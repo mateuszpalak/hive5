@@ -120,13 +120,22 @@ error instead of truncating.
   `getpeereid` on macOS): allowed are the daemon's uid, root, and uids from `--allow-uid` /
   `config.allowUids` (server container: the `node` uid 1000 of `hive-server`; then the socket is
   `0660` with group = that uid's gid). Others are closed immediately (logged, no response).
-- Windows: the pipe is created with a DACL granting only the current user (and SYSTEM);
-  `PIPE_REJECT_REMOTE_CLIENTS`.
+- Windows: the endpoint is a named pipe (`\\.\pipe\hive-core-<username>` by default; any other
+  `--socket` path is mapped to `\\.\pipe\hive-core-<sha256(path)[..16]>`), created with the SDDL
+  `D:P(A;;GA;;;OW)(A;;GA;;;SY)` (protected DACL: owner rights + SYSTEM only),
+  `PIPE_REJECT_REMOTE_CLIENTS` and `FILE_FLAG_FIRST_PIPE_INSTANCE` (a second daemon — or another
+  user squatting the name — cannot take it over). `crates/hive-core/src/transport.rs`.
+- The daemon only changes the permissions of the socket's directory when it created it, when it
+  lies inside the state dir, or when it is a dedicated `hive-core*` directory (`--socket
+  /tmp/x.sock` never chmods `/tmp`).
 - There is **no TCP listener**. Remote access is only the runner's outbound WebSocket (§10).
-- Per agent session the daemon also creates a **permission socket**
-  `<state>/sessions/<id>/permission.sock` owned by the session's uid (§6.4). It accepts exactly
-  one method, `permission.request`, and can only *ask*: approving is impossible from inside a
-  session.
+- Per agent session the daemon also creates a **permission socket** in the session's exchange dir
+  (§9.3; `<state>/sessions/<id>/permission.sock` without run-as, Windows: a per-session pipe). It is
+  owned by the daemon (run-as: group = the session uid's group, `0660`), accepts exactly one method,
+  `permission.request`, and can only *ask*: approving is impossible from inside a session. When the
+  path would not fit `sun_path`, a short name in a fallback dir is used — a fallback dir (e.g.
+  `/tmp/hive-core-<uid>`) is only accepted when it is a real directory owned by the daemon's euid
+  with mode `0700` (another local user cannot pre-create it and plant a listener).
 
 ---
 
@@ -419,10 +428,12 @@ status `error` „Przerwane przez restart hive-core".
   runner.json  runner.token (0600)    # §10
   journal/000000000001.ndjson …       # global event journal segments (10 000 events each)
   journal/seq                         # last seq (fsync'd every 100 events and on shutdown)
-  sessions/<id>/session.json          # CoreSession + private fields (spec, queue, uid, claudeSessionId)
+  sessions/<id>/session.json          # CoreSession + private fields (spec, queue, isolation options, claudeSessionId) — daemon-only
   sessions/<id>/events.ndjson         # this session's persisted events (transcript source)
   sessions/<id>/claude.ndjson         # raw stdout (rotated at 20 MiB, 2 files)
-  sessions/<id>/stderr.log  screen.txt  mcp.json (0600)  prompt.txt (0600)  permission.sock
+  sessions/<id>/stderr.log  screen.txt  [mcp.json  prompt.txt  permission.sock — sessions without run-as]
+  srun/<id>/mcp.json prompt.txt permission.sock   # run-as sessions: exchange dir (root:<uid group> 0750, files 0640)
+  homes/<uid>/                        # HOME of run-as sessions (owned by the uid)
   runner/outbox/<runId>.ndjson        # unacked runner messages (§10.4)
   downloads/<runId>/…                 # runner attachment downloads
   logs/daemon.log                     # rotated
@@ -464,7 +475,8 @@ restart) never affect sessions. A daemon *upgrade* drains first (`server.stop {d
   "journal": { "maxEvents": 200000, "maxAgeDays": 14 },
   "allowUids": [1000],
   "env": { "allow": ["GH_TOKEN"], "set": { "GIT_TERMINAL_PROMPT": "0" } },
-  "isolation": { "runAs": { "enabled": false, "uidRange": [20000, 29999], "sharedGid": 1000 },
+  "isolation": { "runAs": { "enabled": false, "uidRange": [20000, 29999], "sharedGid": 1000,
+                            "configRoots": ["/data/users"] },
                  "sandbox": "none", "required": false }
 }
 ```
@@ -496,7 +508,8 @@ The daemon starts children with an **empty environment** plus:
 
 Always rejected/removed (request env → `-32602 invalid_env`): `DATABASE_URL, SESSION_SECRET,
 GOOGLE_CLIENT_SECRET, GOOGLE_CLIENT_ID, HIVE_SECRETS_FILE, HIVE_CORE_*` (except the one set
-above), `LD_PRELOAD, LD_LIBRARY_PATH, DYLD_*, NODE_OPTIONS`. The server additionally starts the
+above), `LD_PRELOAD, LD_LIBRARY_PATH, DYLD_*, NODE_OPTIONS`, and `PATH` in the request env: the
+daemon resolves `claude` with **its own** `PATH`, a client never chooses the executed binary. The server additionally starts the
 daemon container without any secrets (§11.1). `session.isolation.envKeys` lists the keys a session
 got (names only) for audit.
 
@@ -505,8 +518,26 @@ got (names only) for audit.
 With `isolation.runAs.enabled` (server container) and a `runAsKey` in the request (Hive uses
 `user:<userId>`): the daemon allocates a stable uid from `uidRange` for the key (`uids.json`),
 then for the child: `setgroups([])`, `setgid(uid)`, `setuid(uid)`, `umask(0007)`,
-`PR_SET_NO_NEW_PRIVS`, `HOME=<state>/homes/<uid>` (0700). Before spawning it hands `cwd`,
-`claudeConfigDir`, the home and the session dir to that uid: the top dirs get owner uid, group
+`PR_SET_NO_NEW_PRIVS`, `HOME=<state>/homes/<uid>`. The state dir, `homes/` and `srun/` are `0711`
+(traversable, not listable); `sessions/`, the journal and `uids.json` stay daemon-only.
+
+What the session process reads lives in its **exchange dir** `srun/<id>` (owner root, group = the
+uid's private group, `0750`): `mcp.json` and the prompt file (`0640`, root-owned) and the permission
+socket (`0660`). The uid can read and connect but never replace anything there. The session dir
+with `session.json` is **never** handed to the uid: `session.json` holds the env and the isolation
+options, so on every load the daemon checks it is a regular file owned by its euid with mode `0600`
+(otherwise moved aside as `session.json.untrusted`) and **recomputes** the plan (uid, sandbox) from
+the persisted `isolation` options (`runAsKey`) and the current config instead of trusting a
+serialized plan; denied env keys are dropped again. Dirs of older versions handed to a uid are
+taken back (`root 0700`) before loading.
+
+A root daemon **never starts a process as root**: an agent session needs a `runAsKey` (and
+`runAs.enabled`), and terminal sessions are refused (portable-pty cannot switch uids) —
+`-32005 isolation_required`. `claudeConfigDir` of a run-as session must resolve (symlinks
+resolved) inside `runAs.configRoots` or a workspace root, below the root itself and away from the
+state dir (`config_dir_forbidden`), because it is handed over to the uid.
+
+Before spawning the daemon hands `cwd`, `claudeConfigDir` and the home to that uid: the top dirs get owner uid, group
 `sharedGid` (the `hive-server` user's gid) and mode `2770` (setgid, so files the agent creates stay
 readable by the server through the group, but not by other sessions' uids); **recursively**, every
 entry owned by an `allowUids` user (files hive-server wrote: the user's Claude login
@@ -514,7 +545,9 @@ entry owned by an `allowUids` user (files hive-server wrote: the user's Claude l
 group bits = owner bits and no access for others. Entries owned by anybody else (root, other
 sessions) are left alone; the walk uses directory fds with `O_NOFOLLOW` (`openat`/`fstat`/`fchown`/
 `fchmod`), never follows symlinks (they are `lchown`ed) and skips fifos/sockets/devices, so a
-session cannot point the root daemon at files outside its tree. hive-server runs git in such
+session cannot point the root daemon at files outside its tree. After every turn the config dir is
+handed over again: the CLI rewrites `.credentials.json` with mode `0600` when it refreshes a token,
+and hive-server (group `sharedGid`) must keep reading the login state and the limits. hive-server runs git in such
 workspaces with `safe.directory=*` (command scope). Without root, or `runAs` disabled, sessions
 run as the daemon user (`isolation.uid: null`); `required: true` turns that into
 `-32005 isolation_unavailable`.
@@ -531,6 +564,14 @@ cannot): `bwrap --die-with-parent --unshare-all --share-net --new-session --proc
 `required:false` → runs without sandbox and emits an `agent.event {thinking: "Sandbox niedostępny…"}`;
 `required:true` → `-32005 isolation_unavailable`. macOS/Windows: `sandbox` is `none` (later:
 `sandbox-exec` / AppContainer).
+
+**Production status (docker):** `HIVE_CORE_SANDBOX=none`. bubblewrap is installed in the image, but
+unprivileged user namespaces are not available to the session uids inside the container under the
+default docker seccomp/AppArmor profile, so `auto` would fall back to `none` anyway (and `bwrap`
+would refuse to start sessions). The isolation in production is the per-user uid (§9.3), the
+allowlisted environment, the confined `cwd`/config dir and — because sessions share hive-server's
+network namespace — a mandatory, generated database password (`docker/rotate-postgres-password.sh`).
+Enabling bwrap needs a host/container that grants user namespaces (then `HIVE_CORE_SANDBOX=auto`).
 
 ### 9.5 Limits
 
@@ -725,7 +766,10 @@ URL (`http://hive-server:3560/mcp/run`).
 
 ## 13. Security summary
 
-- Local only: unix socket 0600/0700 + peer-uid check; Windows pipe DACL; no TCP.
+- Local only: unix socket 0600/0700 + peer-uid check; Windows pipe DACL (owner + SYSTEM),
+  remote clients rejected, first-instance only; no TCP.
+- A root daemon never runs a session as root; session state the uid could touch is never trusted
+  (plan recomputed on load, `session.json` ownership checked); `PATH` is the daemon's.
 - Sessions cannot approve their own tool calls (permission socket only asks).
 - Children get an allowlisted environment; server secrets never reach sessions (and the server
   container's secrets are not even in the daemon container).
@@ -740,6 +784,11 @@ URL (`http://hive-server:3560/mcp/run`).
 
 ## 14. Testing
 
+- Root / run-as: `tests/run_as.rs` runs the daemon as root with per-session uids (exchange dir,
+  approvals through the permission socket as the uid, refusals, a tampered `session.json`); it is a
+  no-op unless run as root — `scripts/core-root-test.sh` runs it in a container, CI with `sudo`.
+- Windows: `scripts/core-windows-check.sh` type-checks the crate for `x86_64-pc-windows-gnu`; CI
+  runs the unit tests (incl. a named-pipe round trip) on `windows-latest`.
 - Rust: unit tests (framing, mapper with recorded stream-json fixtures, status machine,
   permission policy, env filter, path confinement, journal replay/gap, outbox) and integration
   tests that run the daemon against a **fake `claude`** script (emits stream-json, honours
@@ -776,9 +825,9 @@ implemented.
 ## 16. Limits and later
 
 - Terminals do not survive daemon restarts (no PTY fd hand-over yet; herdr does it — later).
-- Windows: **not implemented yet** — the transport is unix-socket only (no named pipe), so the
-  Windows desktop build ships without the sidecar (client-only; release matrix `sidecar: false`).
-  Planned: named pipe + ConPTY, no run-as/sandbox.
+- Windows: named-pipe transport (§2.4) and ConPTY terminals (portable-pty); the desktop build ships
+  the sidecar. No run-as uid and no sandbox there (the daemon runs as the signed-in user); the
+  end-to-end daemon tests (`tests/*.rs`, POSIX fake CLI) run on unix only.
 - Device jobs always use the default recovery prompt unless the server sends
   `RunnerJob.recoveryPrompt` (it does since v2 integration).
 - Outbound TLS of the runner (WebSocket, attachment downloads, pairing) trusts the bundled webpki

@@ -201,6 +201,22 @@ async fn core_runner_disable(app: AppHandle, forget: Option<bool>) -> Result<ser
     }
 }
 
+/// New terminal (default shell) in a mapped local project directory.
+#[tauri::command]
+async fn core_terminal_start(app: AppHandle, input: serde_json::Value) -> Result<serde_json::Value, serde_json::Value> {
+    #[cfg(desktop)]
+    {
+        let input: core::TerminalStartInput = serde_json::from_value(input).map_err(|e| serde_json::json!({ "code": -32602, "message": e.to_string() }))?;
+        let mgr = app.state::<core::CoreManager>();
+        return core::start_terminal(&app, &mgr, input).await.map_err(|e| serde_json::to_value(e).unwrap_or_default());
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, input);
+        Err(serde_json::json!({ "code": -32601, "message": NO_CORE }))
+    }
+}
+
 /// Is a device token stored in the keychain?
 #[tauri::command]
 fn core_runner_paired() -> bool {
@@ -329,6 +345,7 @@ pub fn run() {
             core_runner_configure,
             core_runner_disable,
             core_runner_paired,
+            core_terminal_start,
             core_set_keep_running,
             claude_status,
             pick_folder,

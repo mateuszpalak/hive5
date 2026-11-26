@@ -56,6 +56,17 @@ fn try_lock(file: &File) -> bool {
     unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) == 0 }
 }
 
+#[cfg(not(unix))]
+fn try_lock(file: &File) -> bool {
+    file.try_lock().is_ok()
+}
+
+/// Readiness channel of a daemonized process (unix: the write end of a pipe to the parent).
+#[cfg(unix)]
+type Ready = std::os::fd::OwnedFd;
+#[cfg(not(unix))]
+type Ready = std::convert::Infallible;
+
 fn open_lock(paths: &Paths) -> anyhow::Result<File> {
     Ok(store::open_append(&paths.lock_file(), 0o600)?)
 }
@@ -95,12 +106,12 @@ impl std::io::Write for LockedFile<'_> {
 }
 
 /// Entry point of `hive-core daemon`. Returns the process exit code.
-#[cfg(unix)]
 pub fn run_daemon(args: DaemonArgs) -> i32 {
     if let Err(e) = store::ensure_private_dir(&args.paths.state) {
         eprintln!("hive-core: nie można utworzyć katalogu stanu {}: {e}", args.paths.state.display());
         return exit::RUNTIME;
     }
+    #[cfg(unix)]
     if let Err(e) = crate::paths::check_socket_path(&args.paths.socket) {
         eprintln!("hive-core: {e}");
         return exit::USAGE;
@@ -132,12 +143,20 @@ pub fn run_daemon(args: DaemonArgs) -> i32 {
             }
         }
     }
-    let mut ready_fd: Option<std::os::fd::OwnedFd> = None;
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut ready_fd: Option<Ready> = None;
     if !args.foreground {
+        #[cfg(unix)]
         match daemonize(&args.paths) {
             Ok(Some(fd)) => ready_fd = Some(fd),
             Ok(None) => unreachable!(),
             Err(code) => return code,
+        }
+        #[cfg(not(unix))]
+        {
+            // no fork: start a detached copy in the foreground and wait until it answers
+            drop(lock);
+            return spawn_detached(&args.paths);
         }
     }
     let log_file = (!args.foreground).then(|| args.paths.logs().join("daemon.log"));
@@ -165,7 +184,6 @@ enum TakeOver {
     Failed(String),
 }
 
-#[cfg(unix)]
 fn take_over(paths: &Paths, lock: &File) -> TakeOver {
     let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(rt) => rt,
@@ -254,8 +272,63 @@ fn daemonize(paths: &Paths) -> Result<Option<std::os::fd::OwnedFd>, i32> {
     }
 }
 
-#[cfg(unix)]
-async fn serve_daemon(args: DaemonArgs, cfg: Config, ready: Option<std::os::fd::OwnedFd>) -> i32 {
+/// Windows: `hive-core daemon` without `--foreground` runs a detached copy of itself
+/// (`--foreground`, no console window) and returns once its named pipe answers.
+#[cfg(windows)]
+fn spawn_detached(paths: &Paths) -> i32 {
+    use std::os::windows::process::CommandExt;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("hive-core"));
+    let mut argv: Vec<String> = std::env::args().skip(1).collect();
+    argv.push("--foreground".into());
+    let _ = store::ensure_private_dir(&paths.logs());
+    let log = store::open_append(&paths.logs().join("daemon.log"), 0o600).ok();
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(&argv).stdin(std::process::Stdio::null()).creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+    match log.and_then(|l| l.try_clone().ok().map(|c| (l, c))) {
+        Some((out, err)) => {
+            cmd.stdout(out).stderr(err);
+        }
+        None => {
+            cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        }
+    }
+    if let Err(e) = cmd.spawn() {
+        eprintln!("hive-core: nie można uruchomić demona: {e}");
+        return exit::RUNTIME;
+    }
+    let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(rt) => rt,
+        Err(_) => return exit::RUNTIME,
+    };
+    let socket = paths.socket.clone();
+    let up = rt.block_on(async {
+        for _ in 0..100 {
+            if crate::client::Client::connect(&socket, "hive-core-daemon").await.is_ok() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        false
+    });
+    if up {
+        println!("{}", paths.socket.display());
+        exit::OK
+    } else {
+        eprintln!("hive-core: demon nie wystartował — zobacz {}", paths.logs().join("daemon.log").display());
+        exit::RUNTIME
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn spawn_detached(_paths: &Paths) -> i32 {
+    eprintln!("hive-core: uruchom z --foreground na tej platformie");
+    exit::USAGE
+}
+
+async fn serve_daemon(args: DaemonArgs, cfg: Config, ready: Option<Ready>) -> i32 {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let self_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("hive-core"));
     let d = match Daemon::new(DaemonOptions { paths: args.paths.clone(), config: cfg, self_exe, runner: args.runner }) {
@@ -278,11 +351,18 @@ async fn serve_daemon(args: DaemonArgs, cfg: Config, ready: Option<std::os::fd::
     let _ = store::write_json_atomic(&args.paths.daemon_json(), &info, 0o600);
     crate::runner::start_if_enabled(&d);
     tracing::info!(version = VERSION, socket = %args.paths.socket.display(), state = %args.paths.state.display(), "hive-core daemon ready");
-    if let Some(fd) = ready {
+    #[cfg(unix)]
+    let notified = if let Some(fd) = ready {
         use std::io::Write;
         let mut f = File::from(fd);
         let _ = f.write_all(b"ok\n");
-    } else if args.foreground {
+        true
+    } else {
+        false
+    };
+    #[cfg(not(unix))]
+    let notified = ready.is_some();
+    if !notified && args.foreground {
         // tests and supervisors may wait for this line
         eprintln!("hive-core ready {}", args.paths.socket.display());
     }
@@ -310,6 +390,22 @@ fn spawn_maintenance(d: Arc<Daemon>) {
                 _ = stop.changed() => if *stop.borrow() { break },
             }
         }
+    });
+}
+
+#[cfg(windows)]
+fn spawn_signals(d: Arc<Daemon>) {
+    use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_shutdown};
+    tokio::spawn(async move {
+        let (Ok(mut brk), Ok(mut close), Ok(mut shutdown)) = (ctrl_break(), ctrl_close(), ctrl_shutdown()) else { return };
+        let reason = tokio::select! {
+            _ = tokio::signal::ctrl_c() => "CTRL_C",
+            _ = brk.recv() => "CTRL_BREAK",
+            _ = close.recv() => "CTRL_CLOSE",
+            _ = shutdown.recv() => "CTRL_SHUTDOWN",
+        };
+        tracing::info!(signal = reason, "stopping");
+        d.shutdown(false, Duration::from_secs(0), reason).await;
     });
 }
 

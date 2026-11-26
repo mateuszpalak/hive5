@@ -1,15 +1,17 @@
 import { memo } from 'react';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react';
 import { cn } from '@/ui';
-import { HIVE_EDGE, labelPosition, type HiveFlowEdge } from './graph-utils';
+import { HIVE_EDGE, labelPosition, loopBackPath, type HiveFlowEdge } from './graph-utils';
 
 /**
  * Bezier edge whose label sits at a pre-computed spot on the curve (`data.labelPlacement`, see
  * layoutEdgeLabels) — so labels of sibling edges and labels near nodes do not overlap.
  */
 export const FlowEdge = memo(function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, style, markerEnd, data, selected }: EdgeProps<HiveFlowEdge>) {
-  const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
-  const pos = labelPosition({ x: sourceX, y: sourceY }, { x: targetX, y: targetY }, data?.labelPlacement ?? { t: 0.5, shift: 0 });
+  const loop = loopBackPath({ x: sourceX, y: sourceY }, { x: targetX, y: targetY });
+  const [bezier] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
+  const path = loop?.path ?? bezier;
+  const pos = loop?.label ?? labelPosition({ x: sourceX, y: sourceY }, { x: targetX, y: targetY }, data?.labelPlacement ?? { t: 0.5, shift: 0 });
   const color = typeof style?.stroke === 'string' ? style.stroke : undefined;
   return (
     <>

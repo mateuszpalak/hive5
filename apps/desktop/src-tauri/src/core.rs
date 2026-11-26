@@ -274,7 +274,18 @@ async fn open_stream(socket: &Path) -> std::io::Result<(Box<dyn tokio::io::Async
 
 #[cfg(windows)]
 async fn open_stream(socket: &Path) -> std::io::Result<(Box<dyn tokio::io::AsyncRead + Send + Unpin>, Box<dyn tokio::io::AsyncWrite + Send + Unpin>)> {
-    let c = tokio::net::windows::named_pipe::ClientOptions::new().open(socket)?;
+    // ERROR_PIPE_BUSY (231): every pipe instance is taken right now — retry briefly
+    let mut attempt = 0;
+    let c = loop {
+        match tokio::net::windows::named_pipe::ClientOptions::new().open(socket) {
+            Ok(c) => break c,
+            Err(e) if e.raw_os_error() == Some(231) && attempt < 40 => {
+                attempt += 1;
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            Err(e) => return Err(e),
+        }
+    };
     let (r, w) = tokio::io::split(c);
     Ok((Box::new(r), Box::new(w)))
 }
@@ -639,6 +650,31 @@ pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerC
     s.server = Some(input.server);
     save_settings(app, &s).map_err(RpcError::local)?;
     Ok(res)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalStartInput {
+    pub cwd: String,
+    pub cols: u16,
+    pub rows: u16,
+    pub name: Option<String>,
+}
+
+/// Start a terminal session with the user's default shell in a local directory. The webview never
+/// chooses the command (only `session.start` with `kind: terminal`, no `terminal.command`); the
+/// daemon confines `cwd` to its workspace roots (mapped project repositories).
+pub async fn start_terminal(app: &AppHandle, mgr: &CoreManager, input: TerminalStartInput) -> Result<Value, RpcError> {
+    validate_repo_path(&input.cwd).map_err(RpcError::local)?;
+    let name = input.name.unwrap_or_else(|| "Terminal".into()).chars().take(80).collect::<String>();
+    let params = json!({
+        "kind": "terminal",
+        "name": name,
+        "cwd": input.cwd,
+        "labels": {"hive.source": "desktop"},
+        "terminal": {"cols": input.cols.clamp(20, 400), "rows": input.rows.clamp(5, 200)},
+    });
+    mgr.call(app, "session.start", params).await
 }
 
 pub async fn disable_runner(app: &AppHandle, mgr: &CoreManager, forget: bool) -> Result<Value, RpcError> {

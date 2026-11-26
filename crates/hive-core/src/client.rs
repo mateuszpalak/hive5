@@ -22,10 +22,8 @@ pub enum ClientError {
     Io(#[from] std::io::Error),
 }
 
-#[cfg(unix)]
-type ReadHalf = tokio::net::unix::OwnedReadHalf;
-#[cfg(unix)]
-type WriteHalf = tokio::net::unix::OwnedWriteHalf;
+type ReadHalf = crate::transport::BoxRead;
+type WriteHalf = crate::transport::BoxWrite;
 
 pub struct Client {
     reader: LineReader<BufReader<ReadHalf>>,
@@ -37,10 +35,8 @@ pub struct Client {
 
 impl Client {
     /// Connect and perform `server.hello`.
-    #[cfg(unix)]
     pub async fn connect(socket: &Path, client_name: &str) -> Result<Self, ClientError> {
-        let stream = tokio::net::UnixStream::connect(socket).await.map_err(|e| ClientError::Unreachable(socket.display().to_string(), e.to_string()))?;
-        let (r, w) = stream.into_split();
+        let (r, w) = crate::transport::connect(socket).await.map_err(|e| ClientError::Unreachable(socket.display().to_string(), e.to_string()))?;
         let mut c =
             Self { reader: LineReader::new(BufReader::new(r), MAX_LINE_BYTES), writer: w, next_id: 1, notifications: VecDeque::new(), hello: Value::Null };
         let hello = c.call("server.hello", json!({"client": {"name": client_name, "version": VERSION}, "protocol": PROTOCOL_VERSION})).await?;

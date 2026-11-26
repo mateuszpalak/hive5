@@ -1,3 +1,4 @@
+#![cfg(unix)] // daemon end-to-end tests use unix sockets and a POSIX fake CLI
 #![allow(clippy::result_large_err)]
 //! Root daemon with per-session uids (docker: `docker/hive-entrypoint.sh`). Runs only as root —
 //! `scripts/core-root-test.sh` executes it in a container; elsewhere every test is a no-op.

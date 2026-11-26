@@ -9,7 +9,7 @@ import type { UnlistenFn } from '@tauri-apps/api/event';
 import { PlatformCore } from './core';
 
 export { PlatformCore, CoreCallError, CoreUnavailableError, runnerStateLabel } from './core';
-export type { CoreInfo, CoreSettings, LocalClaudeStatus, LocalCoreSession, LocalDeviceInfo, RunnerConfigureInput } from './core';
+export type { AttachMode, CoreAttachment, CoreInfo, CoreScreen, CoreSettings, LocalClaudeStatus, LocalCoreSession, LocalDeviceInfo, RunnerConfigureInput, TerminalOutput } from './core';
 
 export type PlatformKind = 'web' | 'desktop' | 'mobile';
 

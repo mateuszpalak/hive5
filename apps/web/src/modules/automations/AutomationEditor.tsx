@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowDown, ArrowLeft, ArrowUp, Bot, Braces, CalendarClock, ListChecks, MessageSquare, Plus, Trash2, Workflow, X } from 'lucide-react';
-import { ApiError, useSession } from '@/shell';
+import { ApiError, RunnerSelect, useSession } from '@/shell';
 import { Button, EmptyState, Field, Input, Menu, PageHeader, Select, Spinner, Switch, Tabs, Textarea, cn, toast } from '@/ui';
 import { useAutomation, useOptions, useSaveAutomation, useSchedulePreview } from './api';
 import { EntityPicker, Section, TriggerIcon, VariableChips } from './components';
@@ -547,6 +547,19 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
               Czekaj na wynik agenta
             </label>
           </div>
+          <Field label="Gdzie działa agent" help="„Moje urządzenie” = urządzenie właściciela automatyzacji.">
+            {(p) => (
+              <RunnerSelect
+                {...p}
+                value={action.runner ?? null}
+                defaultLabel="Domyślnie (ustawienie agenta)"
+                onChange={(runner) => {
+                  const { runner: _r, ...rest } = action;
+                  onChange(runner ? { ...rest, runner } : rest);
+                }}
+              />
+            )}
+          </Field>
         </>
       );
     case 'run_workflow':

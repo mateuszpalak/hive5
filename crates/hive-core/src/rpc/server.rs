@@ -9,6 +9,7 @@ use tokio::io::{AsyncWriteExt, BufReader};
 
 use crate::daemon::Daemon;
 use crate::error::RpcError;
+#[cfg(unix)]
 use crate::paths::check_socket_path;
 use crate::rpc::conn::{ConnHandle, Outbound};
 use crate::rpc::framing::{FrameError, LineReader};
@@ -92,7 +93,32 @@ pub async fn serve(d: Arc<Daemon>, listener: tokio::net::UnixListener) {
     }
 }
 
-/// Serve one connection over any byte stream (unix socket, or stdio in tests).
+/// Windows: the daemon endpoint is a named pipe (owner-only DACL, remote clients rejected), so
+/// every client is the user running the daemon — there is no peer uid to check.
+#[cfg(windows)]
+pub fn bind(socket: &Path, _allow_uids: &[u32], _state_dir: &Path) -> anyhow::Result<crate::transport::windows::PipeListener> {
+    let name = crate::transport::pipe_name(socket);
+    crate::transport::windows::PipeListener::bind(&name).map_err(|e| anyhow::anyhow!("{name}: {e}"))
+}
+
+#[cfg(windows)]
+pub async fn serve(d: Arc<Daemon>, mut listener: crate::transport::windows::PipeListener) {
+    let mut shutdown = d.closed_signal();
+    loop {
+        tokio::select! {
+            r = listener.accept() => {
+                let Ok(pipe) = r else { continue };
+                let (r, w) = tokio::io::split(pipe);
+                tokio::spawn(handle_connection(d.clone(), r, w, None));
+            }
+            _ = shutdown.changed() => {
+                if *shutdown.borrow() { break; }
+            }
+        }
+    }
+}
+
+/// Serve one connection over any byte stream (unix socket, named pipe, or stdio in tests).
 pub async fn handle_connection<R, W>(d: Arc<Daemon>, r: R, mut w: W, peer_uid: Option<u32>)
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,

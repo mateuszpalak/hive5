@@ -11,7 +11,9 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::daemon::Daemon;
-use crate::paths::{check_socket_path, MAX_SOCKET_PATH};
+#[cfg(unix)]
+use crate::paths::check_socket_path;
+use crate::paths::MAX_SOCKET_PATH;
 use crate::rpc::framing::{encode_line, LineReader};
 use crate::session::{ApprovalAnswer, Session};
 use crate::types::{MAX_LINE_BYTES, VERSION};
@@ -80,55 +82,65 @@ pub fn serve_session(d: Arc<Daemon>, s: &Arc<Session>, uid: Option<u32>) -> std:
                 tracing::warn!(session = %session_id, peer = ?peer, "permission socket: peer not allowed");
                 continue;
             }
-            let d = d.clone();
-            let sid = session_id.clone();
-            tokio::spawn(async move {
-                let (r, mut w) = stream.into_split();
-                let mut lines = LineReader::new(BufReader::new(r), MAX_LINE_BYTES);
-                while let Ok(Some(line)) = lines.next_line().await {
-                    let Ok(msg) = serde_json::from_slice::<Value>(&line) else {
-                        let _ = w
-                            .write_all(
-                                encode_line(
-                                    &json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error","data":{"reason":"parse_error"}}}),
-                                )
-                                .as_bytes(),
-                            )
-                            .await;
-                        continue;
-                    };
-                    let id = msg.get("id").cloned().unwrap_or(Value::Null);
-                    if msg.get("method").and_then(Value::as_str) != Some("permission.request") {
-                        let _ = w
-                            .write_all(
-                                encode_line(
-                                    &json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Method not found","data":{"reason":"method_not_found"}}}),
-                                )
-                                .as_bytes(),
-                            )
-                            .await;
-                        continue;
-                    }
-                    let p = msg.get("params").cloned().unwrap_or(Value::Null);
-                    let tool = p.get("toolName").and_then(Value::as_str).unwrap_or("").to_string();
-                    let input = p.get("input").cloned().unwrap_or_else(|| json!({}));
-                    let tool_use_id = p.get("toolUseId").and_then(Value::as_str).map(str::to_string);
-                    let answer = d.permission_request(&sid, tool, input.clone(), tool_use_id).await;
-                    let result = match answer {
-                        ApprovalAnswer::Allow { updated_input } => json!({"behavior": "allow", "updatedInput": updated_input.unwrap_or(input)}),
-                        ApprovalAnswer::Deny { message } => json!({"behavior": "deny", "message": message}),
-                    };
-                    if w.write_all(encode_line(&json!({"jsonrpc":"2.0","id":id,"result":result})).as_bytes()).await.is_err() {
-                        break;
-                    }
-                }
-            });
+            let (r, w) = stream.into_split();
+            tokio::spawn(serve_permission_stream(d.clone(), session_id.clone(), r, w));
         }
     });
     Ok((path, task))
 }
 
-#[cfg(not(unix))]
+/// One client of a session's permission endpoint: only `permission.request` is served.
+async fn serve_permission_stream<R, W>(d: Arc<Daemon>, sid: String, r: R, mut w: W)
+where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+    W: tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    let mut lines = LineReader::new(BufReader::new(r), MAX_LINE_BYTES);
+    while let Ok(Some(line)) = lines.next_line().await {
+        let Ok(msg) = serde_json::from_slice::<Value>(&line) else {
+            let err = json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error","data":{"reason":"parse_error"}}});
+            let _ = w.write_all(encode_line(&err).as_bytes()).await;
+            continue;
+        };
+        let id = msg.get("id").cloned().unwrap_or(Value::Null);
+        if msg.get("method").and_then(Value::as_str) != Some("permission.request") {
+            let err = json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Method not found","data":{"reason":"method_not_found"}}});
+            let _ = w.write_all(encode_line(&err).as_bytes()).await;
+            continue;
+        }
+        let p = msg.get("params").cloned().unwrap_or(Value::Null);
+        let tool = p.get("toolName").and_then(Value::as_str).unwrap_or("").to_string();
+        let input = p.get("input").cloned().unwrap_or_else(|| json!({}));
+        let tool_use_id = p.get("toolUseId").and_then(Value::as_str).map(str::to_string);
+        let answer = d.permission_request(&sid, tool, input.clone(), tool_use_id).await;
+        let result = match answer {
+            ApprovalAnswer::Allow { updated_input } => json!({"behavior": "allow", "updatedInput": updated_input.unwrap_or(input)}),
+            ApprovalAnswer::Deny { message } => json!({"behavior": "deny", "message": message}),
+        };
+        if w.write_all(encode_line(&json!({"jsonrpc":"2.0","id":id,"result":result})).as_bytes()).await.is_err() {
+            break;
+        }
+    }
+}
+
+/// Windows: a per-session named pipe (owner-only DACL); the "path" handed to
+/// `hive-core mcp-permission --socket` is the pipe name.
+#[cfg(windows)]
+pub fn serve_session(d: Arc<Daemon>, s: &Arc<Session>, _uid: Option<u32>) -> std::io::Result<(PathBuf, tokio::task::JoinHandle<()>)> {
+    let name = format!(r"\\.\pipe\hive-core-perm-{}", s.id.trim_start_matches("s_"));
+    let mut listener = crate::transport::windows::PipeListener::bind(&name)?;
+    let session_id = s.id.clone();
+    let task = tokio::spawn(async move {
+        loop {
+            let Ok(pipe) = listener.accept().await else { break };
+            let (r, w) = tokio::io::split(pipe);
+            tokio::spawn(serve_permission_stream(d.clone(), session_id.clone(), r, w));
+        }
+    });
+    Ok((PathBuf::from(name), task))
+}
+
+#[cfg(not(any(unix, windows)))]
 pub fn serve_session(_d: Arc<Daemon>, s: &Arc<Session>, _uid: Option<u32>) -> std::io::Result<(PathBuf, tokio::task::JoinHandle<()>)> {
     Ok((s.dir.join("permission.sock"), tokio::spawn(async {})))
 }
@@ -156,12 +168,10 @@ fn tool_definition() -> Value {
 /// Ask the daemon over the permission socket; any failure is a deny (deny by default).
 pub async fn ask_daemon(socket: &Path, tool: &str, input: &Value, tool_use_id: Option<&str>) -> Value {
     let deny = |m: &str| json!({"behavior": "deny", "message": m});
-    #[cfg(unix)]
     {
-        let Ok(stream) = tokio::net::UnixStream::connect(socket).await else {
+        let Ok((r, mut w)) = crate::transport::connect(socket).await else {
             return deny("Hive Core jest niedostępny — odmowa");
         };
-        let (r, mut w) = stream.into_split();
         let req = json!({"jsonrpc": "2.0", "id": 1, "method": "permission.request", "params": {"toolName": tool, "input": input, "toolUseId": tool_use_id}});
         if w.write_all(encode_line(&req).as_bytes()).await.is_err() {
             return deny("Hive Core jest niedostępny — odmowa");
@@ -177,11 +187,6 @@ pub async fn ask_daemon(socket: &Path, tool: &str, input: &Value, tool_use_id: O
             }
             _ => deny("Hive Core przerwał prośbę o zgodę"),
         }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (socket, tool, input, tool_use_id);
-        deny("Platforma nieobsługiwana")
     }
 }
 

@@ -206,7 +206,7 @@ export function useSetColumns(projectId: Id) {
 export function useAssignAgent(task: Pick<Task, 'id' | 'projectId'>) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { agentId: Id; instruction?: string; run: boolean }) => api.post<{ task: Task; runId: Id | null }>(`/api/tasks/${task.id}/assign-agent`, input),
+    mutationFn: (input: { agentId: Id; instruction?: string; run: boolean; runnerTarget?: string }) => api.post<{ task: Task; runId: Id | null }>(`/api/tasks/${task.id}/assign-agent`, input),
     onSuccess: ({ task: fresh, runId }) => {
       putTask(qc, fresh);
       void qc.invalidateQueries({ queryKey: tasksKeys.detail(task.id) });

@@ -15,9 +15,5 @@ import { buildSidecar, hostTriple } from '../apps/desktop/scripts/tauri.ts';
 const args = process.argv.slice(2);
 const i = args.indexOf('--target');
 const triple = i >= 0 && args[i + 1] ? args[i + 1]! : hostTriple();
-if (triple.includes('windows')) {
-  console.error('hive-core: Windows (named pipe transport) is not supported yet');
-  process.exit(2);
-}
 const path = buildSidecar(triple, !args.includes('--debug'));
 console.log(path);

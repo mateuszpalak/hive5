@@ -171,3 +171,15 @@ describe('remote A2A agent steps', () => {
     expect(nodeSubtitle({ kind: 'agent', config: { remoteAgent: 'inny' } })).toBe('inny · A2A');
   });
 });
+
+describe('loop-back edges', () => {
+  it('routes edges that go up around the side, normal edges stay bezier', async () => {
+    const { loopBackPath } = await import('./graph-utils');
+    expect(loopBackPath({ x: 100, y: 100 }, { x: 100, y: 300 })).toBeNull();
+    const loop = loopBackPath({ x: 100, y: 400 }, { x: 100, y: 100 });
+    expect(loop).not.toBeNull();
+    expect(loop!.label.x).toBeGreaterThan(200);
+    expect(loop!.label.y).toBe(250);
+    expect(loop!.path.startsWith('M 100,400')).toBe(true);
+  });
+});

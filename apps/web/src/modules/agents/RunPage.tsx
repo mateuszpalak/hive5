@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, Square, Wrench } from 'lucide-react';
 import type { AgentRunEvent } from '@hive/contracts';
-import { useSession, useWsEvent, useWsTopic } from '@/shell';
+import { HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, toast } from '@/ui';
 import { useCancelRun, useMarkSeen, useRun, useRunnerAction, useRunnerDevices } from './api';
 import { ApprovalCard } from './ApprovalCard';
@@ -81,6 +81,13 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
         </p>
       );
     }
+    case 'steer':
+      return (
+        <div className="ml-auto max-w-[85%] rounded-xl bg-accent-soft px-4 py-2 text-sm">
+          <p className="text-xs font-medium text-muted">{item.author ? `${item.author} — korekta w trakcie` : 'Korekta w trakcie'}</p>
+          <p className="whitespace-pre-wrap">{item.text}</p>
+        </div>
+      );
     case 'error':
       return (
         <div className="flex items-start gap-2 rounded-lg border border-danger/40 bg-danger-soft/40 px-3 py-2 text-sm text-danger">
@@ -146,7 +153,7 @@ export function RunPage() {
   const agentId = data?.agent?.id;
   useEffect(() => {
     if (agentId && !active && data?.agent?.status === 'done') seen.mutate(agentId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const canCancel = active && (run.actingUserId === user.id || run.executorUserId === user.id || hasRole('admin'));
   }, [agentId, active]);
 
   if (query.isLoading) return <div className="grid h-full place-items-center"><Spinner className="size-6" /></div>;
@@ -170,8 +177,13 @@ export function RunPage() {
             {usage ? ` · ${formatUsage(usage)}` : ''}
           </p>
           <RunWhereBadge run={run} />
+          {run.executorUserId && <p className="truncate text-xs text-muted">Zlecone: wykonuje {run.executorUserId === user.id ? 'Ty (na Twoim koncie)' : 'inna osoba z zespołu'}</p>}
         </div>
         <RunStatusBadge status={status} />
+        {/* PLAN §5a: work that did not run (e.g. exhausted limits) can go to someone with free limits */}
+        {!active && run.actingUserId === user.id && !run.executorUserId && (status === 'failed' || status === 'cancelled') && (
+          <HandoffButton target={{ kind: 'run', id: run.id, title: preview(run.prompt, 80) }} agentId={run.agentId} variant={new URLSearchParams(window.location.search).has('handoff') ? 'primary' : 'ghost'} />
+        )}
         {canCancel && (
           <Button
             variant="outline"

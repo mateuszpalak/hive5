@@ -1,0 +1,93 @@
+# Continuous integration: typecheck, web build and the whole test suite (server tests on a real
+# Postgres with pgvector, web, packages), Hive Core unit/integration tests (Linux, plus the root
+# run-as isolation tests — production runs the daemon as root), the hive-core binary conformance
+# test of the server, and Hive Core on Windows (named-pipe transport).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: typecheck, build, npm test
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: hive
+          POSTGRES_PASSWORD: ci-only-password-0123456789
+          POSTGRES_DB: hive
+        ports:
+          - 5442:5432
+        options: >-
+          --health-cmd "pg_isready -U hive -d hive"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://hive:ci-only-password-0123456789@127.0.0.1:5442/hive_test
+      HIVE_EMBEDDINGS: fake
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: crates/hive-core -> target
+      - name: Python (fake Claude CLI of the hive-core tests)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Build hive-core (binary conformance test)
+        run: cargo build --locked --manifest-path crates/hive-core/Cargo.toml
+      - name: npm test
+        run: npm test
+        env:
+          HIVE_CORE_BIN: ${{ github.workspace }}/crates/hive-core/target/debug/hive-core
+
+  hive-core:
+    name: hive-core (Linux, incl. root run-as)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: crates/hive-core -> target
+      - name: cargo test
+        run: cargo test --locked --manifest-path crates/hive-core/Cargo.toml
+      - name: clippy
+        run: cargo clippy --locked --manifest-path crates/hive-core/Cargo.toml --all-targets -- -D warnings
+      # the session uids must be able to execute the binary and the fake CLI: run from a world-
+      # traversable copy (the runner's home is not), like scripts/core-root-test.sh in a container
+      - name: run-as isolation tests (root daemon, per-session uids)
+        run: |
+          cp -r crates/hive-core /tmp/hc && chmod -R a+rX /tmp/hc
+          cd /tmp/hc && sudo -E env "PATH=$PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" cargo test --locked --test run_as -- --test-threads=1
+
+  hive-core-windows:
+    name: hive-core (Windows, named pipes)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: crates/hive-core -> target
+      - name: cargo test (unit tests + named-pipe round trip)
+        run: cargo test --locked --manifest-path crates/hive-core/Cargo.toml --lib
+      - name: cargo build
+        run: cargo build --locked --manifest-path crates/hive-core/Cargo.toml
