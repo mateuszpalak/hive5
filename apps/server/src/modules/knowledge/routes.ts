@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import type { Actor, KnowledgeScope } from '@hive/contracts';
+import { searchOptionsSchema, type Actor, type KnowledgeScope } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { forbidden, notFound } from '../../sdk.ts';
+import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { MCP_TOOLS } from './mcp.ts';
 import { MAX_BODY, MAX_MEMORY, MAX_TITLE, type Knowledge } from './service.ts';
+import type { SemanticIndex } from './semantic/index.ts';
 import { ALL_DOC_TYPES, SCOPE_KINDS } from './types.ts';
 
 const uuid = z.string().uuid();
@@ -62,9 +63,13 @@ const updateDocSchema = z.object({
 
 const memoryOwnerQuery = z.object({ agentId: uuid.optional() });
 
-export function registerRoutes(ctx: ModuleContext, k: Knowledge): void {
+/** `mode` is optional here (the org default applies when omitted) */
+const searchOptions = searchOptionsSchema.extend({ mode: searchOptionsSchema.shape.mode.removeDefault().optional() });
+
+export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: SemanticIndex): void {
   const { app, auth } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
+  const admin = { preHandler: auth.requireOrgRole('admin') };
   const userOnly = { preHandler: auth.requireUser };
   const me = (req: Parameters<typeof auth.user>[0]): Actor => ({ kind: 'user', id: auth.user(req).id });
   const idParam = (req: { params: unknown }) => z.object({ id: uuid }).parse(req.params).id;
@@ -95,8 +100,9 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge): void {
         projectId: uuid.optional(),
         limit: z.coerce.number().int().min(1).max(100).optional(),
       })
+      .merge(searchOptions)
       .parse(req.query);
-    const hits = await k.search({
+    const result = await k.searchDetailed({
       orgId: auth.org(req).id,
       viewer: me(req),
       query: q.q,
@@ -104,8 +110,10 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge): void {
       ...(q.types ? { types: q.types } : {}),
       ...(q.projectId ? { projectId: q.projectId } : {}),
       ...(q.limit ? { limit: q.limit } : {}),
+      ...(q.mode ? { mode: q.mode } : {}),
+      ...(q.minScore !== undefined ? { minScore: q.minScore } : {}),
     });
-    return { hits };
+    return result;
   });
 
   app.get('/tree', member, async (req) => ({ counts: await k.treeCounts(auth.org(req).id, me(req)) }));
@@ -169,13 +177,20 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge): void {
   app.get('/memories', member, async (req) => {
     const q = z
       .object({ q: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), agentId: uuid.optional() })
+      .merge(searchOptions)
       .parse(req.query);
     const org = auth.org(req);
     const owner = q.agentId ? ({ kind: 'agent', id: q.agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
     if (!k.canAccessMemories(owner, viewer, 'read')) throw notFound();
-    const memories = await k.recall({ orgId: org.id, owner, ...(q.q ? { query: q.q } : {}), limit: q.limit ?? 200 });
-    return { memories };
+    return k.recallDetailed({
+      orgId: org.id,
+      owner,
+      ...(q.q ? { query: q.q } : {}),
+      limit: q.limit ?? 200,
+      ...(q.mode ? { mode: q.mode } : {}),
+      ...(q.minScore !== undefined ? { minScore: q.minScore } : {}),
+    });
   });
 
   app.post('/memories', member, async (req, reply) => {
@@ -232,6 +247,31 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge): void {
   app.get('/guidelines', member, async (req) => {
     const { projectId } = z.object({ projectId: uuid.optional() }).parse(req.query);
     return k.guidelinesFor(projectId ?? null, auth.org(req).id);
+  });
+
+  // ---- semantic search (Wiedza → Wyszukiwanie) ---------------------------------------------------
+
+  app.get('/semantic', member, async (req) => {
+    const org = auth.org(req);
+    return { status: await semantic.status(org.id), canManage: org.role === 'owner' || org.role === 'admin' };
+  });
+
+  app.put('/semantic/settings', admin, async (req) => {
+    const body = z.object({ semanticEnabled: z.boolean() }).parse(req.body);
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const settings = await semantic.setSettings(org.id, body, user.id);
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'knowledge.semantic.settings', data: { semanticEnabled: settings.semanticEnabled } });
+    return { settings, status: await semantic.status(org.id) };
+  });
+
+  app.post('/semantic/reindex', admin, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    if (!semantic.embedder) throw badRequest('Wyszukiwanie semantyczne jest wyłączone na serwerze');
+    await semantic.reindex(org.id);
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'knowledge.semantic.reindex' });
+    return { status: await semantic.status(org.id) };
   });
 
   // ---- MCP info ----------------------------------------------------------------------------------

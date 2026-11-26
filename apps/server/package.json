@@ -18,6 +18,7 @@
     "@fastify/static": "^10.1.12",
     "@fastify/websocket": "^11.3.7",
     "@hive/contracts": "*",
+    "@hive/hive-core-client": "*",
     "@hive/plugin-sdk": "*",
     "@huggingface/transformers": "^4.3.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -28,6 +29,7 @@
     "pino-pretty": "^13.2.0",
     "postgres": "^4.1.1",
     "semver": "^7.8.6",
+    "sharp": "^0.35.5",
     "ws": "^8.23.0",
     "zod": "^4.6.7"
   }

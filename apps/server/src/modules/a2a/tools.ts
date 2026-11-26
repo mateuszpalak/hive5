@@ -1,0 +1,66 @@
+import { z } from 'zod';
+import { defineTool, type ToolDefinition } from '@hive/plugin-sdk';
+import type { Id } from '@hive/contracts';
+import type { RemoteAgents } from './remote.ts';
+import * as repo from './repo.ts';
+import type { ModuleContext } from '../../sdk.ts';
+
+/**
+ * Agent tools for delegating to remote A2A agents. The agents module can add them to a run with
+ * `ctx.services.a2a.agentTools(orgId)` once that method is part of the contracts (see README).
+ */
+export function remoteAgentTools(ctx: ModuleContext, remote: RemoteAgents, orgId: Id): ToolDefinition[] {
+  const list = defineTool({
+    name: 'list_remote_agents',
+    description: 'Lista zdalnych agentów A2A organizacji (slug, nazwa, opis, umiejętności), do których można delegować zadania.',
+    inputSchema: z.object({}),
+    readOnly: true,
+    async handler() {
+      const agents = (await repo.listRemoteAgents(ctx.db, orgId)).filter((a) => a.enabled);
+      return {
+        content: agents.map((a) => ({
+          slug: a.slug,
+          name: a.name,
+          description: a.card?.description ?? '',
+          skills: (a.card?.skills ?? []).map((s) => ({ id: s.id, name: s.name, description: s.description })),
+          status: a.status,
+        })),
+      };
+    },
+  });
+
+  const delegate = defineTool({
+    name: 'delegate_to_remote_agent',
+    description:
+      'Wysyła wiadomość do zdalnego agenta A2A i czeka na wynik. Podaj `contextId` z poprzedniej odpowiedzi, aby kontynuować tę samą rozmowę, a `taskId`, gdy agent prosi o dodatkowe informacje (input-required).',
+    inputSchema: z.object({
+      agent: z.string().min(1).describe('slug zdalnego agenta'),
+      message: z.string().min(1).max(100_000),
+      contextId: z.string().optional(),
+      taskId: z.string().optional(),
+    }),
+    async handler(input, call) {
+      const agent = await repo.getRemoteAgentBySlug(ctx.db, call.orgId, input.agent);
+      if (!agent || agent.orgId !== orgId) return { content: `Nie znaleziono zdalnego agenta @${input.agent}`, isError: true };
+      try {
+        const task = await remote.send({
+          remoteAgentId: agent.id,
+          actingUserId: call.actingUserId,
+          text: input.message,
+          contextId: input.contextId ?? null,
+          taskId: input.taskId ?? null,
+          context: { source: 'agent', ...(call.agentId ? { agentId: call.agentId } : {}), ...(call.runId ? { runId: call.runId } : {}) },
+          ...(call.signal ? { signal: call.signal } : {}),
+        });
+        return {
+          content: { state: task.state, output: task.output, error: task.error, contextId: task.contextId, taskId: task.taskId, artifacts: task.artifacts },
+          isError: task.state === 'failed' || task.state === 'rejected',
+        };
+      } catch (err) {
+        return { content: (err as Error).message, isError: true };
+      }
+    },
+  });
+
+  return [list as ToolDefinition, delegate as ToolDefinition];
+}

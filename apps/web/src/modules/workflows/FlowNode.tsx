@@ -43,7 +43,7 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Hiv
       </div>
       {status && !compact && (
         <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-1.5 text-[11px]">
-          <span className={cn('font-medium', data.status === 'failed' ? 'text-danger' : data.status === 'blocked' ? 'text-warning' : 'text-muted')}>{status.label}</span>
+          <span className={cn('font-medium', data.status === 'failed' ? 'text-danger' : data.status === 'blocked' || data.status === 'needs_review' ? 'text-warning' : 'text-muted')}>{status.label}</span>
           {data.attempt && data.attempt > 1 ? (
             <span className="inline-flex items-center gap-0.5 text-subtle" title="Próba">
               <RotateCcw className="size-3" />

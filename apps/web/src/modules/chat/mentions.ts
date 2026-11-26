@@ -73,13 +73,16 @@ export function fold(s: string): string {
 }
 
 export interface MentionCandidate {
-  kind: 'user' | 'agent';
+  /** 'remote' = remote A2A agent: inserted as plain `@slug` (the a2a module answers in the thread) */
+  kind: 'user' | 'agent' | 'remote';
   id: string;
   name: string;
   /** agent slug or e-mail */
   hint: string;
   avatar: string | null;
 }
+
+const KIND_ORDER: Record<MentionCandidate['kind'], number> = { agent: 0, remote: 1, user: 2 };
 
 /** Rank candidates: name/hint prefix > word prefix > substring. */
 export function filterCandidates(all: MentionCandidate[], query: string, limit = 8): MentionCandidate[] {
@@ -96,16 +99,16 @@ export function filterCandidates(all: MentionCandidate[], query: string, limit =
     if (score > 0) scored.push({ c, score });
   }
   return scored
-    .sort((a, b) => b.score - a.score || (a.c.kind === b.c.kind ? a.c.name.localeCompare(b.c.name, 'pl') : a.c.kind === 'agent' ? -1 : 1))
+    .sort((a, b) => b.score - a.score || (a.c.kind === b.c.kind ? a.c.name.localeCompare(b.c.name, 'pl') : KIND_ORDER[a.c.kind] - KIND_ORDER[b.c.kind]))
     .slice(0, limit)
     .map((s) => s.c);
 }
 
 /** Insert a picked mention in place of the active "@query". */
-export function insertMention(text: string, caret: number, candidate: { name: string }): { text: string; caret: number } | null {
+export function insertMention(text: string, caret: number, candidate: { name: string; kind?: MentionCandidate['kind']; hint?: string }): { text: string; caret: number } | null {
   const active = activeMentionQuery(text, caret);
   if (!active) return null;
-  const insert = `@${candidate.name} `;
+  const insert = candidate.kind === 'remote' && candidate.hint ? `@${candidate.hint} ` : `@${candidate.name} `;
   const next = text.slice(0, active.start) + insert + text.slice(caret).replace(/^ /, '');
   return { text: next, caret: active.start + insert.length };
 }

@@ -14,10 +14,12 @@ import {
   type OrgRole,
   type PostMessageInput,
   type Reaction,
+  type StoredAttachment,
   type Transcript,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import { ChatAttachments } from './attachments.ts';
 import { findPlainHandles, parseMentions, previewText, resolvePlainMentions } from './mentions.ts';
 import { renderTranscript } from './transcript.ts';
 import type {
@@ -138,10 +140,25 @@ const isUniqueViolation = (err: unknown) => (err as { code?: string } | null)?.c
  */
 export class Chat implements ChatService {
   readonly #ctx: ModuleContext;
+  /** uploads, permissions and lifecycle of message files */
+  readonly attachments: ChatAttachments;
   #agentDirCache = new Map<Id, { at: number; agents: DirectoryAgent[] }>();
 
   constructor(ctx: ModuleContext) {
     this.#ctx = ctx;
+    this.attachments = new ChatAttachments(ctx, this);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // attachments (ChatService v2)
+  // ------------------------------------------------------------------------------------------
+
+  getAttachment(attachmentId: Id): Promise<StoredAttachment | null> {
+    return this.attachments.get(attachmentId);
+  }
+
+  readAttachment(attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null> {
+    return this.attachments.read(attachmentId);
   }
 
   get db() {
@@ -688,7 +705,8 @@ export class Chat implements ChatService {
     if (channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
     const rawBody = input.body ?? '';
     const isPlaceholder = input.metadata?.['streaming'] === true;
-    if (!rawBody.trim() && !isPlaceholder) throw badRequest('Wiadomość nie może być pusta');
+    const attachmentIds = input.attachmentIds ?? [];
+    if (!rawBody.trim() && !isPlaceholder && attachmentIds.length === 0) throw badRequest('Wiadomość nie może być pusta');
     if (rawBody.length > MAX_BODY) throw badRequest(`Wiadomość jest za długa (max ${MAX_BODY} znaków)`);
 
     const author = input.author;
@@ -735,6 +753,11 @@ export class Chat implements ChatService {
         VALUES (${channel.orgId}, ${channel.id}, ${threadId}, ${author.kind}, ${author.id ?? null}, ${body},
                 ${tx.json(mentions as never)}, ${tx.json((input.metadata ?? {}) as never)})
         RETURNING id`;
+      if (attachmentIds.length) {
+        const uploaderId = author.kind === 'user' ? author.id : (input.onBehalfOf ?? null);
+        const files = await this.attachments.claim(tx, { ids: attachmentIds, orgId: channel.orgId, channelId: channel.id, messageId: row!.id, uploaderId });
+        await tx`UPDATE chat_messages SET attachments = ${tx.json(files as never)} WHERE id = ${row!.id}`;
+      }
       if (threadId) {
         await tx`
           UPDATE chat_messages SET
@@ -819,7 +842,7 @@ export class Chat implements ChatService {
     const a = await this.requireRead(userId, existing.channelId);
     if (existing.author.kind !== 'user' || existing.author.id !== userId) throw forbidden('Możesz edytować tylko własne wiadomości');
     if (a.channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
-    if (!body.trim()) throw badRequest('Wiadomość nie może być pusta');
+    if (!body.trim() && existing.attachments.length === 0) throw badRequest('Wiadomość nie może być pusta');
     if (body.length > MAX_BODY) throw badRequest(`Wiadomość jest za długa (max ${MAX_BODY} znaków)`);
     const resolved = await this.resolveHandles(a.channel.orgId, body);
     const mentions = await this.filterMentions(a.channel.orgId, parseMentions(resolved));
@@ -841,14 +864,17 @@ export class Chat implements ChatService {
     const own = existing.author.kind === 'user' && existing.author.id === userId;
     const moderator = roleAtLeast(a.orgRole!, 'admin') || (existing.author.kind !== 'user' && (a.canManage || a.member !== null));
     if (!own && !moderator) throw forbidden('Nie możesz usunąć tej wiadomości');
-    await this.db.begin(async (tx) => {
+    const revoked = await this.db.begin(async (tx) => {
       await tx`UPDATE chat_messages SET deleted_at = now(), body = '', mentions = '[]'::jsonb, attachments = '[]'::jsonb WHERE id = ${messageId}`;
+      const shas = await this.attachments.revokeForMessage(messageId, tx);
       await tx`DELETE FROM chat_reactions WHERE message_id = ${messageId}`;
       if (existing.threadId)
         await tx`UPDATE chat_messages SET reply_count = (SELECT count(*)::int FROM chat_messages r WHERE r.thread_id = ${existing.threadId} AND r.deleted_at IS NULL)
                  WHERE id = ${existing.threadId}`;
+      return shas;
     });
-    await this.#ctx.audit({ orgId: a.channel.orgId, actor: { kind: 'user', id: userId }, action: 'chat.message.delete', target: `message:${messageId}`, data: { own } });
+    await this.attachments.removeBlobsIfUnreferenced(revoked);
+    await this.#ctx.audit({ orgId: a.channel.orgId, actor: { kind: 'user', id: userId }, action: 'chat.message.delete', target: `message:${messageId}`, data: { own, attachments: revoked.length } });
     await this.#ctx.bus.emit('chat.message.deleted', { channelId: existing.channelId, messageId, threadId: existing.threadId }, { audience: this.audience(a.channel) });
     if (existing.threadId) {
       const root = await this.getMessage(existing.threadId);
@@ -895,16 +921,21 @@ export class Chat implements ChatService {
     if (!q) return [];
     const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
     const prefix = prefixTsQuery(q);
-    const rows = await this.db.unsafe<(MessageRow & { cName: string; cKind: ChannelKind; snippet: string; rank: number })[]>(
+    const rows = await this.db.unsafe<(MessageRow & { cName: string; cKind: ChannelKind; snippet: string; rank: number; matchedAttachmentIds: Id[] })[]>(
       `WITH q AS (SELECT CASE WHEN $6::text IS NULL THEN websearch_to_tsquery('hive', $3) ELSE to_tsquery('hive', $6::text) END AS tsq)
        SELECT ${MESSAGE_COLS}, c.name AS c_name, c.kind AS c_kind,
               ts_headline('hive', m.body, q.tsq, 'StartSel=<mark>, StopSel=</mark>, MaxFragments=2, MaxWords=24, MinWords=8') AS snippet,
-              ts_rank(m.search, q.tsq) AS rank
+              ts_rank(m.search, q.tsq) + coalesce(fa.rank, 0) AS rank,
+              coalesce(fa.ids, '[]'::jsonb) AS matched_attachment_ids
        FROM chat_messages m
        JOIN chat_channels c ON c.id = m.channel_id
        LEFT JOIN chat_channel_members cm ON cm.channel_id = c.id AND cm.member_kind = 'user' AND cm.member_id = $1
        CROSS JOIN q
-       WHERE m.org_id = $2 AND m.deleted_at IS NULL AND m.search @@ q.tsq
+       LEFT JOIN LATERAL (
+         SELECT jsonb_agg(a.id ORDER BY a.position) AS ids, max(ts_rank(a.search, q.tsq)) AS rank
+         FROM chat_attachments a WHERE a.message_id = m.id AND a.deleted_at IS NULL AND a.search @@ q.tsq
+       ) fa ON true
+       WHERE m.org_id = $2 AND m.deleted_at IS NULL AND (m.search @@ q.tsq OR fa.ids IS NOT NULL)
          AND (c.kind = 'public' OR cm.member_id IS NOT NULL)
          AND ($4::uuid IS NULL OR m.channel_id = $4::uuid)
        ORDER BY rank DESC, m.created_at DESC
@@ -916,6 +947,7 @@ export class Chat implements ChatService {
       channel: { id: r.channelId, name: r.cName, kind: r.cKind },
       snippet: stripMarkupInSnippet(r.snippet),
       rank: Number(r.rank),
+      matchedAttachmentIds: r.matchedAttachmentIds ?? [],
     }));
   }
 

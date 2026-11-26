@@ -7,11 +7,13 @@ import type {
   DocSummary,
   DocVersion,
   KnowledgeDoc,
-  KnowledgeSearchHit,
   McpInfo,
+  MemoriesResponse,
   MemoryItem,
   RulesOverview,
   ScopeInput,
+  SearchResponse,
+  SemanticStatus,
   TreeCount,
 } from './types';
 
@@ -30,6 +32,7 @@ export const kKeys = {
   memories: (orgId: string, q: string) => ['knowledge', orgId, 'memories', q] as const,
   rules: (orgId: string, projectId: string) => ['knowledge', orgId, 'rules', projectId] as const,
   mcp: ['knowledge', 'mcp-info'] as const,
+  semantic: (orgId: string) => ['knowledge', orgId, 'semantic'] as const,
 };
 
 export function useDocs(filters: DocFilters, enabled = true) {
@@ -51,11 +54,10 @@ export function useSearch(filters: DocFilters & { limit?: number }, enabled = tr
   return useQuery({
     queryKey: kKeys.search(org.id, filters),
     queryFn: ({ signal }) =>
-      api.get<{ hits: KnowledgeSearchHit[] }>(`${BASE}/search`, {
+      api.get<SearchResponse>(`${BASE}/search`, {
         signal,
-        query: { q: filters.q ?? '', scopes: filters.scope, projectId: filters.projectId, types: filters.type, limit: filters.limit ?? 50 },
+        query: { q: filters.q ?? '', scopes: filters.scope, projectId: filters.projectId, types: filters.type, limit: filters.limit ?? 50, mode: filters.mode },
       }),
-    select: (d) => d.hits,
     enabled: enabled && !!filters.q?.trim(),
     placeholderData: keepPreviousData,
   });
@@ -135,8 +137,7 @@ export function useMemories(q: string) {
   const { org } = useSession();
   return useQuery({
     queryKey: kKeys.memories(org.id, q),
-    queryFn: ({ signal }) => api.get<{ memories: MemoryItem[] }>(`${BASE}/memories`, { signal, query: { q: q || undefined } }),
-    select: (d) => d.memories,
+    queryFn: ({ signal }) => api.get<MemoriesResponse>(`${BASE}/memories`, { signal, query: { q: q || undefined } }),
     placeholderData: keepPreviousData,
   });
 }
@@ -176,6 +177,48 @@ export function useSetDisabledGuidelines(projectId: string) {
     mutationFn: (ids: string[]) => api.put<{ disabled: string[] }>(`${BASE}/projects/${projectId}/rules/disabled`, { ids }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: kKeys.rules(org.id, projectId) }),
   });
+}
+
+// ---- semantic search --------------------------------------------------------------------------
+
+export interface SemanticInfo {
+  status: SemanticStatus;
+  canManage: boolean;
+}
+
+export function useSemantic(enabled = true) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: kKeys.semantic(org.id),
+    queryFn: () => api.get<SemanticInfo>(`${BASE}/semantic`),
+    enabled,
+    // while the model loads / the index catches up, poll as a fallback to the realtime event
+    refetchInterval: (q) => {
+      const s = q.state.data?.status;
+      return s && s.available && s.enabled && (s.phase === 'loading' || s.phase === 'idle' || s.pending > 0) ? 5_000 : false;
+    },
+  });
+}
+
+export function useSemanticMutations() {
+  const qc = useQueryClient();
+  const { org } = useSession();
+  const store = (status: SemanticStatus) =>
+    qc.setQueryData<SemanticInfo>(kKeys.semantic(org.id), (prev) => (prev ? { ...prev, status } : { status, canManage: true }));
+  return {
+    setEnabled: useMutation({
+      mutationFn: (semanticEnabled: boolean) => api.put<{ status: SemanticStatus }>(`${BASE}/semantic/settings`, { semanticEnabled }),
+      onSuccess: (r) => {
+        store(r.status);
+        void qc.invalidateQueries({ queryKey: [...kKeys.org(org.id), 'search'] });
+        void qc.invalidateQueries({ queryKey: [...kKeys.org(org.id), 'memories'] });
+      },
+    }),
+    reindex: useMutation({
+      mutationFn: () => api.post<{ status: SemanticStatus }>(`${BASE}/semantic/reindex`),
+      onSuccess: (r) => store(r.status),
+    }),
+  };
 }
 
 // ---- MCP / tokens -----------------------------------------------------------------------------

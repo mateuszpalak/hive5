@@ -17,15 +17,20 @@ export type FlowNodeData = {
 };
 
 export type HiveFlowNode = Node<FlowNodeData, 'hive'>;
-export type HiveFlowEdge = Edge<{ condition?: string; customLabel?: string }>;
+export type HiveFlowEdge = Edge<{ condition?: string; customLabel?: string; labelPlacement?: LabelPlacement }>;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/** custom edge type (FlowEdge) used by the editor and the live diagram */
+export const HIVE_EDGE = 'hive';
 
 /** One-line summary of a node's configuration. */
 export function nodeSubtitle(node: Pick<WorkflowNode, 'kind' | 'config'>, names: { agents?: Map<string, string> } = {}): string {
   const c = node.config;
   switch (node.kind) {
     case 'agent': {
+      const remote = str(c['remoteAgent']) || str(c['remoteAgentId']);
+      if (remote) return `${names.agents?.get(`a2a:${remote}`) ?? remote} · A2A`;
       const id = str(c['agentId']);
       const slug = str(c['agentSlug']);
       return names.agents?.get(id) ?? names.agents?.get(slug) ?? (slug || (id ? 'agent' : 'wybierz agenta'));
@@ -127,29 +132,21 @@ export function graphToFlow(graph: WorkflowGraph, opts: FlowOptions = {}): { nod
       },
     };
   });
-  // labelled siblings (Zatwierdzone / Do poprawy …) get separate step paths so labels never overlap
-  const labelledIndex = new Map<string, number>();
+  // labels are placed along their curves so they never cover a node or each other (FlowEdge)
+  const placements = layoutEdgeLabels(graph, { withStatus: !!opts.steps });
   const edges: HiveFlowEdge[] = graph.edges.map((e) => {
     const sourceKind = kinds.get(e.source);
     const kind = edgeKind(e, sourceKind);
     const label = edgeLabel(e, sourceKind);
     const visual = opts.steps ? runEdgeVisual(e, kind, opts.edgeStates?.[e.id], opts.steps[e.target]?.status, opts.steps[e.source]?.status) : editorEdgeVisual(kind);
-    const sibling = label ? (labelledIndex.get(e.source) ?? 0) : 0;
-    if (label) labelledIndex.set(e.source, sibling + 1);
+    const placement = placements[e.id];
     return {
       id: e.id,
+      type: HIVE_EDGE,
       source: e.source,
       target: e.target,
-      ...(label
-        ? {
-            label,
-            labelBgPadding: [6, 3] as [number, number],
-            labelBgBorderRadius: 4,
-            labelBgStyle: { fill: 'var(--color-surface)', fillOpacity: 0.95 },
-            ...(sibling > 0 ? { type: 'smoothstep', pathOptions: { offset: 24 + sibling * 28, borderRadius: 10 } } : {}),
-          }
-        : {}),
-      data: { ...(e.condition ? { condition: e.condition } : {}), ...(e.label ? { customLabel: e.label } : {}) },
+      ...(label ? { label } : {}),
+      data: { ...(e.condition ? { condition: e.condition } : {}), ...(e.label ? { customLabel: e.label } : {}), ...(placement ? { labelPlacement: placement } : {}) },
       ...visual,
     };
   });
@@ -290,4 +287,124 @@ export function graphToWorkflowFile(graph: WorkflowGraph, agentSlugById: Readonl
     }),
     edges: graph.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, ...(e.condition !== undefined ? { condition: e.condition } : {}), ...(e.label !== undefined ? { label: e.label } : {}) })),
   };
+}
+
+/** Approval gates a non-admin may not change (every gate of the saved definition). */
+export function lockedApprovalIds(saved: WorkflowGraph, isAdmin: boolean): Set<string> {
+  if (isAdmin) return new Set();
+  return new Set(saved.nodes.filter((n) => n.kind === 'approval').map((n) => n.id));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Edge label placement (live diagram + editor): labels sit on their curve, never on a node or
+// on another label.
+// ---------------------------------------------------------------------------------------------
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Placement of a label along its edge: curve parameter + sideways shift (px). */
+export interface LabelPlacement {
+  t: number;
+  shift: number;
+}
+
+/** Rendered size of a node card (FlowNode): w-44 / w-60, taller in the run view (status row). */
+export function nodeSize(kind: WorkflowNodeKind, withStatus: boolean): { w: number; h: number } {
+  const compact = kind === 'start' || kind === 'end';
+  return compact ? { w: 176, h: 44 } : { w: 240, h: withStatus ? 92 : 62 };
+}
+
+/** Approximate pixel size of an edge label (11px font + padding). */
+export function labelSize(text: string): { w: number; h: number } {
+  return { w: Math.round(text.length * 6.4 + 14), h: 20 };
+}
+
+/**
+ * Point on the bezier edge React Flow draws between a bottom source handle and a top target
+ * handle (same control points as `getBezierPath`, curvature 0.25).
+ */
+export function bezierPoint(source: Point, target: Point, t: number, curvature = 0.25): Point {
+  const offset = (distance: number) => (distance >= 0 ? 0.5 * distance : curvature * 25 * Math.sqrt(-distance));
+  const c1 = { x: source.x, y: source.y + offset(target.y - source.y) };
+  const c2 = { x: target.x, y: target.y - offset(target.y - source.y) };
+  const u = 1 - t;
+  const a = u * u * u;
+  const b = 3 * u * u * t;
+  const c = 3 * u * t * t;
+  const d = t * t * t;
+  return { x: a * source.x + b * c1.x + c * c2.x + d * target.x, y: a * source.y + b * c1.y + c * c2.y + d * target.y };
+}
+
+/** Unit normal of the curve at t (for sideways shifts). */
+function normalAt(source: Point, target: Point, t: number): Point {
+  const p1 = bezierPoint(source, target, Math.max(0, t - 0.01));
+  const p2 = bezierPoint(source, target, Math.min(1, t + 0.01));
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const len = Math.hypot(dx, dy) || 1;
+  return { x: -dy / len, y: dx / len };
+}
+
+export function labelPosition(source: Point, target: Point, placement: LabelPlacement): Point {
+  const p = bezierPoint(source, target, placement.t);
+  if (!placement.shift) return p;
+  const n = normalAt(source, target, placement.t);
+  return { x: p.x + n.x * placement.shift, y: p.y + n.y * placement.shift };
+}
+
+export function rectsOverlap(a: Rect, b: Rect, pad = 0): boolean {
+  return a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
+}
+
+const T_CANDIDATES = [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8];
+const SHIFT_CANDIDATES = [0, 16, -16, 30, -30];
+
+/**
+ * Choose where every edge label goes: the first spot along its curve (middle first) whose box
+ * touches no node card and no label placed before it. Deterministic (edge order), pure.
+ */
+export function layoutEdgeLabels(graph: WorkflowGraph, opts: { withStatus?: boolean; label?: (edge: WorkflowEdge) => string | undefined } = {}): Record<string, LabelPlacement> {
+  const withStatus = opts.withStatus ?? false;
+  const kinds = new Map(graph.nodes.map((n) => [n.id, n.kind]));
+  const boxes = new Map(graph.nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y, ...nodeSize(n.kind, withStatus) }]));
+  const nodeRects: Rect[] = [...boxes.values()].map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
+  const placed: Rect[] = [];
+  const out: Record<string, LabelPlacement> = {};
+  for (const edge of graph.edges) {
+    const text = opts.label ? opts.label(edge) : edgeLabel(edge, kinds.get(edge.source));
+    const s = boxes.get(edge.source);
+    const tg = boxes.get(edge.target);
+    if (!text || !s || !tg) continue;
+    const source = { x: s.x + s.w / 2, y: s.y + s.h };
+    const target = { x: tg.x + tg.w / 2, y: tg.y };
+    const size = labelSize(text);
+    const rectAt = (pl: LabelPlacement): Rect => {
+      const p = labelPosition(source, target, pl);
+      return { x: p.x - size.w / 2, y: p.y - size.h / 2, w: size.w, h: size.h };
+    };
+    let best: { placement: LabelPlacement; rect: Rect; score: number } | null = null;
+    for (const shift of SHIFT_CANDIDATES) {
+      for (const t of T_CANDIDATES) {
+        const placement = { t, shift };
+        const rect = rectAt(placement);
+        const score = nodeRects.filter((r) => rectsOverlap(rect, r, 4)).length * 10 + placed.filter((r) => rectsOverlap(rect, r, 2)).length;
+        if (!best || score < best.score) best = { placement, rect, score };
+        if (score === 0) break;
+      }
+      if (best?.score === 0) break;
+    }
+    out[edge.id] = best!.placement;
+    placed.push(best!.rect);
+  }
+  return out;
 }

@@ -1,11 +1,11 @@
-import type { Actor, AgentRunEvent, Id, JsonObject, KnowledgeDocType, MarketplaceService, WorkflowNode } from '@hive/contracts';
-import type { AppContext } from '@hive/plugin-sdk';
+import type { Actor, AgentRunEvent, CreateTaskInput, Id, JsonObject, KnowledgeDocType, MarketplaceService, Task, TasksService, WorkflowNode } from '@hive/contracts';
+import type { AppContext, AppPlugin } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { createPluginKv } from '../../sdk.ts';
 import { evaluate, toStr, truthy } from './expression.ts';
 import { classifyEdge, type GraphIndex } from './graph.ts';
 import { renderDeep } from './template.ts';
-import type { RunRow, StepOutcome, StepRow, WorkflowArtifact } from './types.ts';
+import type { ActionCheckResult, RunRow, StepOutcome, StepRow, WorkflowArtifact } from './types.ts';
 import * as store from './store.ts';
 
 /** Everything an executor gets for one step attempt. */
@@ -21,6 +21,13 @@ export interface ExecContext {
   /** run scope (context, steps, artifacts, task …) */
   scope: Record<string, unknown>;
   signal: AbortSignal;
+  /**
+   * Idempotency key of this step's side effect (`<runId>:<nodeId>:<attempt>`). An attempt that
+   * re-runs an interrupted step inherits the key of the interrupted attempt.
+   */
+  idempotencyKey: string;
+  /** the key was inherited: the effect may already exist — check before acting */
+  recovered: boolean;
   log(line: string): void;
   setMeta(meta: JsonObject): Promise<void>;
   /** register a cancel hook (called when the run is cancelled / step interrupted) */
@@ -180,7 +187,59 @@ export function buildAgentPrompt(ec: Pick<ExecContext, 'input' | 'scope' | 'step
   return parts.join('\n\n');
 }
 
+/**
+ * Agent step handled by a remote A2A agent (`config.remoteAgentId` or `config.remoteAgent: <slug>`):
+ * the rendered instruction goes to the peer as the run's principal; `completed` → step output,
+ * `input-required` → „Sprawdź ręcznie” (the peer needs more information), anything else → failed.
+ */
+async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string }): Promise<StepOutcome> {
+  const a2a = ec.ctx.services.optional('a2a');
+  if (!a2a) return { status: 'failed', error: 'Moduł A2A jest niedostępny — nie można wywołać zdalnego agenta' };
+  const remote = ref.id ? await a2a.getRemoteAgent(ref.id) : await a2a.getRemoteAgentBySlug(ec.run.orgId, ref.slug);
+  if (!remote || remote.orgId !== ec.run.orgId) return { status: 'failed', error: `Nie znaleziono zdalnego agenta ${ref.slug || ref.id}` };
+  if (!remote.enabled) return { status: 'failed', error: `Zdalny agent ${remote.name} jest wyłączony` };
+  const actingUserId = ec.run.actingUserId;
+  if (!actingUserId) return { status: 'failed', error: 'Brak użytkownika, w imieniu którego ma działać agent' };
+  ec.log(`Wysyłam zadanie do zdalnego agenta ${remote.name} (A2A)`);
+  let lastUpdate = '';
+  const task = await a2a.send({
+    remoteAgentId: remote.id,
+    actingUserId,
+    text: buildAgentPrompt(ec),
+    context: { workflowRunId: ec.run.id, workflowNodeId: ec.node.id, idempotencyKey: ec.idempotencyKey },
+    signal: ec.signal,
+    onUpdate: (u) => {
+      const line = u.text?.trim();
+      if (line && line !== lastUpdate) {
+        lastUpdate = line;
+        ec.log(`${remote.name}: ${line.slice(0, 500)}`);
+      }
+    },
+  });
+  await ec.setMeta({ remoteAgentId: remote.id, remoteTaskId: task.id });
+  const base: JsonObject = { remoteAgentId: remote.id, remoteAgentName: remote.name, remoteTaskId: task.id, state: task.state, ...(task.contextId ? { contextId: task.contextId } : {}) };
+  if (task.state === 'completed') {
+    const result = task.output ?? '';
+    const fields = extractJsonBlock(result) ?? {};
+    const output: JsonObject = { ...fields, ...base, result };
+    const spec = artifactSpec(ec.input, ec.node);
+    if (spec && result.trim()) {
+      const art = await ec.saveArtifact({ name: spec.name, title: spec.title, body: result, docType: spec.docType });
+      output['artifact'] = { id: art.id, name: art.name, docId: art.docId };
+    }
+    return { status: 'succeeded', output };
+  }
+  if (task.state === 'input-required' || task.state === 'auth-required') {
+    const ask = task.output?.trim() || (task.state === 'auth-required' ? 'Zdalny agent wymaga uwierzytelnienia' : 'Zdalny agent prosi o dodatkowe informacje');
+    return { status: 'needs_review', reason: `${remote.name}: ${ask.slice(0, 1000)}`, output: { ...base, result: task.output ?? '' } };
+  }
+  return { status: 'failed', error: task.error ?? `Zdalny agent ${remote.name} zakończył zadanie ze stanem ${task.state}`, output: base };
+}
+
 export const agentExecutor: Executor = async (ec) => {
+  const remoteId = s(ec.input['remoteAgentId']);
+  const remoteSlug = s(ec.input['remoteAgent']);
+  if (remoteId || remoteSlug) return remoteAgentStep(ec, { id: remoteId, slug: remoteSlug });
   const agents = ec.ctx.services.optional('agents');
   if (!agents) return { status: 'failed', error: 'Moduł agentów jest niedostępny' };
   const agentId = s(ec.input['agentId']);
@@ -200,10 +259,15 @@ export const agentExecutor: Executor = async (ec) => {
       await sleep(Math.min(2000 * attempt, 10_000), ec.signal);
     }
     ec.log(`Uruchamiam agenta ${agent.name}`);
+    // retries inside one step attempt are new agent runs; a recovered attempt re-attaches to the
+    // agent run of the interrupted one (same key) when the agents module still has it running
+    const agentKey = attempt === 0 ? ec.idempotencyKey : `${ec.idempotencyKey}#${attempt + 1}`;
     const handle = await agents.runAgent(agent.id, {
       prompt,
       actingUserId,
+      idempotencyKey: agentKey,
       context: {
+        idempotencyKey: agentKey,
         ...(ec.run.projectId ? { projectId: ec.run.projectId } : {}),
         ...(ec.run.taskId ? { taskId: ec.run.taskId } : {}),
         workflowRunId: ec.run.id,
@@ -249,7 +313,44 @@ export const agentExecutor: Executor = async (ec) => {
 async function runAppAction(ec: ExecContext, action: string, params: JsonObject): Promise<JsonObject> {
   const marketplace = ec.ctx.services.optional('marketplace');
   if (!marketplace) throw new Error('Marketplace jest niedostępny — nie można uruchomić akcji aplikacji');
-  return marketplace.runAppAction({ orgId: ec.run.orgId, action, input: params });
+  // the key travels as a parameter: plugins that know it mark the effect (older versions drop it)
+  return marketplace.runAppAction({ orgId: ec.run.orgId, action, input: { ...params, idempotencyKey: ec.idempotencyKey } });
+}
+
+/** `AppPlugin.actionChecks` (plugin-sdk v2). */
+type CheckablePlugin = Pick<AppPlugin, 'actionChecks'>;
+
+function errText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * Ask the app whether the action attempt with `key` already happened (comment with the hidden
+ * marker, PR from the branch, Linear comment with the derived id …).
+ */
+export async function checkAppAction(ctx: ModuleContext, orgId: Id, action: string, params: JsonObject, key: string): Promise<ActionCheckResult> {
+  const slug = action.split('.')[0] ?? '';
+  const marketplace = ctx.services.optional('marketplace') as (MarketplaceService & { getAppContext?: (i: { orgId: Id; slug: string }) => Promise<{ plugin: unknown; context: AppContext }> }) | undefined;
+  let handle: { plugin: unknown; context: AppContext } | null = null;
+  if (marketplace && typeof marketplace.getAppContext === 'function') {
+    try {
+      handle = await marketplace.getAppContext({ orgId, slug });
+    } catch (err) {
+      ctx.log.debug({ err, slug }, 'app context unavailable for action check');
+    }
+  }
+  if (!handle) {
+    const automations = ctx.services.optional('automations');
+    if (automations && typeof automations.checkAppAction === 'function') return automations.checkAppAction(orgId, action, params, key);
+    return { status: 'unknown', reason: `Aplikacja „${slug}” jest niedostępna — nie można sprawdzić, czy akcja ${action} została wykonana` };
+  }
+  const checker = (handle.plugin as CheckablePlugin).actionChecks?.[action];
+  if (!checker) return { status: 'unknown', reason: `Zainstalowana wersja aplikacji „${slug}” nie potrafi sprawdzić, czy akcja ${action} została wykonana (zaktualizuj ją w Marketplace)` };
+  try {
+    return await checker.check(handle.context, params, key);
+  } catch (err) {
+    return { status: 'unknown', reason: `Nie udało się sprawdzić efektu akcji ${action}: ${errText(err)}` };
+  }
 }
 
 function taskAssignee(scope: Record<string, unknown> | undefined): Actor | null {
@@ -274,8 +375,34 @@ function asActor(v: unknown, run: RunRow, scope?: Record<string, unknown>, admin
   return null;
 }
 
+/** Tasks module extension (declared in tasks/types.ts): create-or-reuse by dedupe key. */
+type DedupingTasks = TasksService & {
+  createTaskDeduped?: (input: CreateTaskInput & { dedupeKey: string }, actor: Actor) => Promise<{ task: Task; reused: boolean }>;
+  findTaskByDedupeKey?: (orgId: Id, key: string, opts?: { openOnly?: boolean }) => Promise<Task | null>;
+};
+
+/** Create a task once per key (a re-run after a crash finds the task instead of duplicating it). */
+async function createTaskOnce(tasks: TasksService, input: CreateTaskInput, key: string, actor: Actor): Promise<{ task: Task; reused: boolean }> {
+  const t = tasks as DedupingTasks;
+  if (typeof t.createTaskDeduped === 'function') return t.createTaskDeduped({ ...input, dedupeKey: key }, actor);
+  return { task: await tasks.createTask(input, actor), reused: false };
+}
+
+interface BuiltinAction {
+  description: string;
+  params: string[];
+  run(ec: ExecContext, p: JsonObject): Promise<StepOutcome>;
+  /**
+   * Recovery check (see checkAppAction). Missing = the effect cannot be verified → needs_review.
+   * Actions that are harmless to repeat answer `not_found`.
+   */
+  check?(ctx: ModuleContext, run: RunRow, p: JsonObject, key: string): Promise<ActionCheckResult>;
+}
+
+const SAFE_TO_REPEAT = async (): Promise<ActionCheckResult> => ({ status: 'not_found' });
+
 /** Built-in actions that need no app plugin. */
-export const BUILTIN_ACTIONS: Record<string, { description: string; params: string[]; run(ec: ExecContext, p: JsonObject): Promise<StepOutcome> }> = {
+export const BUILTIN_ACTIONS: Record<string, BuiltinAction> = {
   'hive.post_message': {
     description: 'Wyślij wiadomość na kanał czatu',
     params: ['channelId', 'body'],
@@ -289,21 +416,22 @@ export const BUILTIN_ACTIONS: Record<string, { description: string; params: stri
         body: s(p['body']),
         orgId: ec.run.orgId,
         ...(ec.run.actingUserId ? { onBehalfOf: ec.run.actingUserId } : {}),
-        metadata: { workflowRunId: ec.run.id, workflowNodeId: ec.node.id },
+        metadata: { workflowRunId: ec.run.id, workflowNodeId: ec.node.id, idempotencyKey: ec.idempotencyKey },
       });
       return { status: 'succeeded', output: { messageId: msg.id, channelId: msg.channelId } };
     },
   },
   'hive.create_task': {
     description: 'Utwórz zadanie w projekcie',
-    params: ['title', 'description', 'projectId', 'assignee', 'priority'],
+    params: ['title', 'description', 'projectId', 'assignee', 'priority', 'dedupeKey'],
     async run(ec, p) {
       const tasks = ec.ctx.services.optional('tasks');
       if (!tasks) return { status: 'failed', error: 'Moduł zadań jest niedostępny' };
       const projectId = s(p['projectId']) || ec.run.projectId;
       if (!projectId) return { status: 'failed', error: 'Brak projektu dla nowego zadania' };
       if (!s(p['title'])) return { status: 'failed', error: 'Wymagany parametr: title' };
-      const task = await tasks.createTask(
+      const { task, reused } = await createTaskOnce(
+        tasks,
         {
           orgId: ec.run.orgId,
           projectId,
@@ -313,9 +441,18 @@ export const BUILTIN_ACTIONS: Record<string, { description: string; params: stri
           ...(['none', 'low', 'medium', 'high', 'urgent'].includes(s(p['priority'])) ? { priority: s(p['priority']) as 'low' } : {}),
           links: [{ kind: 'workflow_run', runId: ec.run.id }],
         },
+        // an explicit key reuses an open task across runs; otherwise the step key (one task per attempt)
+        s(p['dedupeKey']) || `workflow:${ec.idempotencyKey}`,
         { kind: 'system' },
       );
-      return { status: 'succeeded', output: { taskId: task.id, taskNumber: task.number } };
+      if (reused) ec.log(`Użyto istniejącego zadania #${task.number}`);
+      return { status: 'succeeded', output: { taskId: task.id, taskNumber: task.number, reused } };
+    },
+    async check(ctx, run, p, key) {
+      const tasks = ctx.services.optional('tasks') as DedupingTasks | undefined;
+      if (!tasks || typeof tasks.findTaskByDedupeKey !== 'function') return { status: 'unknown', reason: 'Moduł zadań nie pozwala sprawdzić, czy zadanie zostało utworzone' };
+      const task = await tasks.findTaskByDedupeKey(run.orgId, s(p['dedupeKey']) || `workflow:${key}`);
+      return task ? { status: 'found', output: { taskId: task.id, taskNumber: task.number, reused: true } } : { status: 'not_found' };
     },
   },
   'hive.update_task': {
@@ -332,6 +469,8 @@ export const BUILTIN_ACTIONS: Record<string, { description: string; params: stri
       const task = await tasks.updateTask(taskId, patch, { kind: 'system' });
       return { status: 'succeeded', output: { taskId: task.id, status: task.status } };
     },
+    // setting the same values again is harmless
+    check: SAFE_TO_REPEAT,
   },
   'hive.set': {
     description: 'Ustaw zmienne kontekstu przebiegu',
@@ -341,6 +480,7 @@ export const BUILTIN_ACTIONS: Record<string, { description: string; params: stri
       if (!values || typeof values !== 'object' || Array.isArray(values)) return { status: 'failed', error: 'Parametr values musi być obiektem' };
       return { status: 'succeeded', output: { values }, contextPatch: values as JsonObject };
     },
+    check: SAFE_TO_REPEAT,
   },
   'hive.save_artifact': {
     description: 'Zapisz artefakt (dokument w wiedzy) powiązany z przebiegiem',
@@ -350,6 +490,10 @@ export const BUILTIN_ACTIONS: Record<string, { description: string; params: stri
       if (!name || !s(p['body'])) return { status: 'failed', error: 'Wymagane parametry: name, body' };
       const art = await ec.saveArtifact({ name, title: s(p['title']) || name, body: toStr(p['body']) });
       return { status: 'succeeded', output: { artifactId: art.id, docId: art.docId, name } };
+    },
+    async check(ctx, run, p, key) {
+      const art = await store.findArtifactByStepKey(ctx.db, run.id, key, s(p['name']));
+      return art ? { status: 'found', output: { artifactId: art.id, docId: art.docId, name: art.name } } : { status: 'not_found' };
     },
   },
   'hive.notify': {
@@ -375,13 +519,40 @@ export const BUILTIN_ACTIONS: Record<string, { description: string; params: stri
       );
       return { status: 'succeeded', output: { notified: ids } };
     },
+    // a repeated notification is harmless
+    check: SAFE_TO_REPEAT,
   },
 };
+
+/** Recovery check for any action node (built-in or app). */
+export async function checkActionEffect(ctx: ModuleContext, run: RunRow, action: string, params: JsonObject, key: string): Promise<ActionCheckResult> {
+  const builtin = BUILTIN_ACTIONS[action];
+  if (builtin) {
+    if (!builtin.check) return { status: 'unknown', reason: `Nie można automatycznie sprawdzić, czy akcja ${action} została wykonana` };
+    try {
+      return await builtin.check(ctx, run, params, key);
+    } catch (err) {
+      return { status: 'unknown', reason: `Nie udało się sprawdzić efektu akcji ${action}: ${errText(err)}` };
+    }
+  }
+  return checkAppAction(ctx, run.orgId, action, params, key);
+}
+
+export function actionParams(input: JsonObject): JsonObject {
+  return (input['params'] && typeof input['params'] === 'object' && !Array.isArray(input['params']) ? input['params'] : {}) as JsonObject;
+}
+
+async function withArtifact(ec: ExecContext, output: JsonObject): Promise<JsonObject> {
+  const spec = artifactSpec(ec.input, ec.node);
+  if (!spec) return output;
+  const art = await ec.saveArtifact({ name: spec.name, title: spec.title, docType: spec.docType, body: '```json\n' + JSON.stringify(output, null, 2) + '\n```' });
+  return { ...output, artifact: { id: art.id, name: art.name, docId: art.docId } };
+}
 
 export const actionExecutor: Executor = async (ec) => {
   const action = s(ec.input['action']);
   if (!action) return { status: 'failed', error: 'Nie wybrano akcji' };
-  const params = (ec.input['params'] && typeof ec.input['params'] === 'object' && !Array.isArray(ec.input['params']) ? ec.input['params'] : {}) as JsonObject;
+  const params = actionParams(ec.input);
   const builtin = BUILTIN_ACTIONS[action];
   const retries = Math.min(Math.max(num(ec.input['retries'], 0), 0), 5);
   let lastError = '';
@@ -389,6 +560,17 @@ export const actionExecutor: Executor = async (ec) => {
     if (attempt > 0) {
       ec.log(`Ponawiam akcję (${attempt + 1}/${retries + 1})`);
       await sleep(Math.min(2000 * attempt, 10_000), ec.signal);
+    }
+    // the effect may exist already (re-run after a crash, or a failed call that actually went
+    // through, e.g. a timeout): look for it first when the integration can tell
+    if (ec.recovered || attempt > 0) {
+      const found = await checkActionEffect(ec.ctx, ec.run, action, params, ec.idempotencyKey);
+      if (found.status === 'found') {
+        ec.log(`Akcja ${action} była już wykonana (klucz ${ec.idempotencyKey}) — nie powtarzam`);
+        return { status: 'succeeded', output: await withArtifact(ec, { ...found.output, idempotent: true }) };
+      }
+      // unknown on a recovered attempt: recovery or a person (Retry after review) decided to run it
+      if (found.status === 'unknown' && ec.recovered && attempt === 0) ec.log(`Nie można sprawdzić efektu: ${found.reason}`);
     }
     try {
       ec.log(`Akcja ${action}`);
@@ -402,12 +584,7 @@ export const actionExecutor: Executor = async (ec) => {
         continue;
       }
       const output = await runAppAction(ec, action, params);
-      const spec = artifactSpec(ec.input, ec.node);
-      if (spec) {
-        const art = await ec.saveArtifact({ name: spec.name, title: spec.title, docType: spec.docType, body: '```json\n' + JSON.stringify(output, null, 2) + '\n```' });
-        return { status: 'succeeded', output: { ...output, artifact: { id: art.id, name: art.name, docId: art.docId } } };
-      }
-      return { status: 'succeeded', output };
+      return { status: 'succeeded', output: await withArtifact(ec, output) };
     } catch (err) {
       lastError = errMsg(err);
       ec.log(`Błąd akcji: ${lastError}`);
@@ -563,7 +740,9 @@ export const humanTaskExecutor: Executor = async (ec): Promise<StepOutcome> => {
     return { status: 'blocked', output: { title, instruction } };
   }
   const link = `${ec.ctx.config.baseUrl.replace(/\/$/, '')}/workflows/runs/${ec.run.id}`;
-  const task = await tasks.createTask(
+  // one task per step attempt even when the step is re-run after a crash
+  const { task } = await createTaskOnce(
+    tasks,
     {
       orgId: ec.run.orgId,
       projectId,
@@ -574,6 +753,7 @@ export const humanTaskExecutor: Executor = async (ec): Promise<StepOutcome> => {
       links: [{ kind: 'workflow_run', runId: ec.run.id }],
       context: { workflowRunId: ec.run.id, workflowNodeId: ec.node.id },
     },
+    `workflow:${ec.idempotencyKey}`,
     { kind: 'system' },
   );
   await ec.setMeta({ taskId: task.id });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { JsonObject } from '@hive/contracts';
+import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS } from '@hive/contracts';
 import { INTERNAL_EVENTS } from './catalog.ts';
 import { validateFilter } from './filter.ts';
 import { validateSchedule } from './schedule.ts';
@@ -36,6 +37,20 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
       cron: z.string().trim().max(120).default(''),
       timezone: z.string().max(64).optional(),
       preset: schedulePresetSchema.optional(),
+      catchUp: z.enum(['skip', 'once', 'all']).optional(),
+    }),
+    z.object({
+      kind: z.literal('poll'),
+      source: z.string().trim().min(1).max(64).regex(/^[a-z0-9-]+$/),
+      event: eventName,
+      intervalSeconds: z
+        .number()
+        .int()
+        .min(AUTOMATION_POLL_MIN_INTERVAL_SECONDS, `Interwał odpytywania: co najmniej ${AUTOMATION_POLL_MIN_INTERVAL_SECONDS} s`)
+        .max(AUTOMATION_POLL_MAX_INTERVAL_SECONDS, 'Interwał odpytywania: najwyżej 7 dni'),
+      params: jsonObject.optional(),
+      dedupeKey: z.string().max(500).optional(),
+      filter: filterSchema.optional(),
     }),
     z.object({
       kind: z.literal('webhook'),

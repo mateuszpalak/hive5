@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bug, Check, Copy, GitPullRequest, Plug, Plus, Trash2, Wrench, X } from 'lucide-react';
 import type { Json, JsonObject } from '@hive/contracts';
 import { useSession } from '@/shell';
+import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, cn, toast } from '@/ui';
 import { useIntegrations, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
 import { buildSettingsPatch, MAPPINGS, mappingRows, type MappingRow } from './integration-logic';
@@ -95,6 +96,7 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
             <h3 className="font-semibold">{i.name}</h3>
             {i.version && <span className="text-xs text-subtle">v{i.version}</span>}
             <Badge tone={status.tone}>{status.label}</Badge>
+            {i.available && i.configured && <DeliveryBadge delivery={i.delivery} />}
           </div>
           {i.description && <p className="mt-0.5 text-sm text-muted">{i.description}</p>}
         </div>
@@ -198,6 +200,8 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
               <p className="text-xs text-subtle">Zdarzenia: {i.webhookEvents.join(', ')}</p>
             </div>
           )}
+
+          <DeliveryPanel integration={i} canEdit={canEdit} />
 
           {(i.tools.length > 0 || i.actions.length > 0) && (
             <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">

@@ -54,8 +54,37 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
   moves it to `done` (`doneStatuses` configurable) or manually (`POST …/steps/:nodeId/complete`).
 - Artifacts: `artifact` config on agent/action nodes, `hive.save_artifact`, or `POST …/artifacts` →
   `knowledge.write({ type: 'artifact' })` (inline fallback when knowledge is down) + link on the task.
-- Recovery (`onReady`): running steps of a dead process are re-queued as new attempts; agent steps whose
-  agent run already succeeded take its result; open gates stay open.
+- Recovery (`onReady`, `#recoveryPlan`): steps left `running` by a dead process —
+  agent: its agent run succeeded → result taken; still alive (device / Hive Core) → re-attach
+  (new attempt, same idempotency key → `runAgent({ idempotencyKey })` returns the live run); else re-run.
+  approval with an opened gate → stays open. action that reached its integration (`meta.actionStartedAt`)
+  → `checkActionEffect` asks the integration: `found` → succeeded (`output.idempotent`), `not_found`
+  (provably not executed / safe to repeat) → re-run with the same key, `unknown` → **`needs_review`**.
+  Anything else → re-run (human tasks reuse their task via the key).
+
+## Reliability (v2)
+
+- **Idempotency keys**: every step attempt gets `workflow_steps.idempotency_key` =
+  `workflowStepIdempotencyKey(runId, nodeId, attempt)`; an attempt that re-runs an interrupted one
+  inherits the key (`ExecContext.recovered`). App actions receive it as `params.idempotencyKey`
+  (plugins ≥ 1.1.0 mark the effect: GitHub hidden `<!-- hive:<key> -->`, Sentry note `hive:<ref>`,
+  Linear client-chosen comment/issue ids). Retries inside one attempt look for the effect first.
+- **Checks**: app plugins expose `actionChecks[action].check(ctx, input, key)` (duck-typed, see
+  `plugins/*/1.1.0/extensions.ts`); built-ins: `hive.create_task` (task dedupe key), `hive.save_artifact`
+  (artifact of a step with the key), `hive.set|update_task|notify` (safe to repeat), `hive.post_message`
+  (unknown → review). Reached through `marketplace.getAppContext`, fallback `automations.checkAppAction`.
+- **`needs_review`** („Sprawdź ręcznie”): run is `blocked`; `step.review = { reason, requestedAt, decision… }`;
+  `workflow.review.requested` + notification to the run principal and admins.
+  `POST /runs/:runId/steps/:nodeId/review {decision: accept|retry|reject, comment}` (run principal or
+  admin; reject needs a comment): accept = „Oznacz jako wykonane” (succeeded, `output.manual`), retry =
+  „Ponów” (new attempt, same key), reject = step + run fail. Service: `WorkflowsService.reviewStep`.
+- **Idempotent starts**: `startRun({ idempotencyKey })` (`workflow_runs.idempotency_key`, unique per
+  org) returns the existing run; automations pass `automation:<runId>:<action>:<workflowId>`,
+  the REST start accepts a client key (`user:<id>:<key>`).
+- **Gate protection**: `PUT /:id` by a non-admin (even the author) is 403 when `approvalChanges(prev,
+  next)` reports a removed gate or changed approvers / mode / minApprovals / criteria /
+  requiredArtifacts / decision routing. Adding gates and other edits stay allowed. The editor locks
+  saved gates for non-admins (`lockedApprovalIds`).
 
 ## REST (`/api/workflows`)
 
@@ -81,5 +110,14 @@ agents (`runAgent`, `getAgent(BySlug)`, `listAgents`, `getRun`), chat (`ensureDi
 (`write`), marketplace (`runAppAction` preferred, then `getAppContext`, else plugin + installation
 settings; `getWorkflowGraph` for imports; `marketplace.installed|updated|uninstalled` events).
 
-Tests: `planner.test.ts`, `expression.test.ts` (pure) and `engine.test.ts` (real Postgres, fake
-services from `test-fakes.ts`, incl. a restart/recovery test).
+Tests: `planner.test.ts`, `expression.test.ts` (pure), `engine.test.ts` (real Postgres, fake
+services from `test-fakes.ts`, incl. a restart/recovery test) and `reliability.test.ts` (crash during an
+action: found / not found / unknown → review → retry / mark done / reject, agent re-attach, idempotent
+starts, gate protection).
+
+Migration `502_workflows_reliability.sql`: `needs_review` status, `workflow_steps.idempotency_key|review`,
+`workflow_runs.idempotency_key`.
+
+Shared changes to make after the parallel phase (contracts / plugin-sdk are frozen): `AppPlugin.actionChecks`
+and `AppPlugin.pollers` in `@hive/plugin-sdk` (now local shims in the plugins), `reviewStep` required on
+`WorkflowsService`, `RunAgentOptions.idempotencyKey` honoured by the agents module (re-attach).

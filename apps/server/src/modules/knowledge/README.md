@@ -15,6 +15,11 @@ Wiedza — „second brain” organizacji (PLAN §10). Owner: knowledge module. 
 - **Search**: generated `tsvector` (config `hive` = simple + unaccent; weights title A, tags B, body C)
   + `websearch_to_tsquery` + prefix query (search-as-you-type) + `pg_trgm` word similarity on titles
   (typos). Snippets via `ts_headline` with private markers → `**hit**` in plain text.
+- **Semantic / hybrid search** (`semantic/`, see below): local embeddings
+  (`Xenova/multilingual-e5-small`, 384 dims, PL+EN) of document and memory chunks in pgvector;
+  hybrid = full-text + vector fused with reciprocal rank fusion. Default for UI search,
+  `search`/`recall` (agents' `search_knowledge`/`recall` tools) and MCP when the org has it on;
+  full-text fallback whenever the model is unavailable.
 - **Access control** (`access.ts`, pure + unit tested; SQL mirror `visibleSql`):
   org/project docs — all members and agents; private docs — owner and agents acting on the owner's
   behalf (`actingUserId`); agent docs — the agent and org members (read). Guidelines in org/project
@@ -45,18 +50,21 @@ into instructions.
 | method | path | |
 |---|---|---|
 | GET | `/docs?scope&projectId&ownerId&type&tag&limit` | summaries (no body; `excerpt`, `authorName`, `source`) |
-| GET | `/search?q&scopes=a,b&types=a,b&projectId&limit` | `{ hits: KnowledgeSearchHit[] }` |
+| GET | `/search?q&scopes=a,b&types=a,b&projectId&limit&mode&minScore` | `{ hits: KnowledgeSearchHit[], mode, fallback }` — `mode` = fulltext \| semantic \| hybrid (default: org setting); hits carry `score` (0..1) and `matchedBy` |
 | GET | `/tree`, `/tags` | counts per scope/project/type; tag cloud |
 | POST | `/docs` | `{ scope: {kind:'org'} \| {kind:'project',projectId} \| {kind:'user'} \| {kind:'agent',agentId}, type, title, body, tags, links, message? }` |
 | GET/PATCH/DELETE | `/docs/:id` | detail with links, backlinks, `canEdit/canDelete`; PATCH takes `expectedVersion` |
 | GET | `/docs/:id/versions` | full snapshots, newest first |
 | POST | `/docs/:id/versions/:v/restore` | saves the old content as a new version |
-| GET/POST | `/memories[?agentId]` | own memories (or an agent's: read for members, write for admins) |
+| GET/POST | `/memories[?agentId&q&mode&minScore]` | own memories (or an agent's: read for members, write for admins); GET → `{ memories, mode, fallback }` |
 | PATCH/DELETE | `/memories/:id[?agentId]` | |
 | GET | `/projects/:projectId/rules` | org guidelines (+enabled), project rules, merged text, `canManage` |
 | PUT | `/projects/:projectId/rules/disabled` | `{ ids }` (admin) |
 | GET | `/guidelines?projectId` | exactly what agents get |
 | GET | `/mcp-info` | MCP URL + tool list for the UI |
+| GET | `/semantic` | `{ status: SemanticStatus, canManage }` (model, phase, indexed/total/pending, chunks, lastError) |
+| PUT | `/semantic/settings` | `{ semanticEnabled }` (admin) — per-org switch |
+| POST | `/semantic/reindex` | re-embed everything of the org in the background (admin) |
 
 ## MCP
 
@@ -70,13 +78,49 @@ provides it; otherwise the tool returns a "module unavailable" error).
 claude mcp add --transport http --scope user hive https://<server>/mcp --header "Authorization: Bearer hive_…"
 ```
 
+## Semantic search (`semantic/`)
+
+| file | |
+|---|---|
+| `embed-worker.ts` | worker thread running `@huggingface/transformers` (`feature-extraction`, mean pooling, normalized; ONNX q8 on CPU, 2 threads) |
+| `embedder.ts` | `EmbeddingBackend` (worker backend: spawn/respawn, timeouts, safe close) and `Embedder`: lazy load, error + exponential retry backoff, one call at a time, **queries jump ahead of indexing batches**, LRU of query vectors, `embedQuery` returns null when not ready (→ full-text) |
+| `chunking.ts` | markdown → paragraphs → chunks of ≤1500 chars with 200 chars overlap (max 200 per source); title + tags are embedded with every doc chunk; `CHUNKER_VERSION` is part of the index key |
+| `index.ts` | `createSemanticIndex`: org settings, background indexer, query vectors, status (+ `knowledge.embeddings.status` events) |
+| `rrf.ts` | reciprocal rank fusion (k = 60) with normalized scores |
+| `fake-embedder.ts` | deterministic bag-of-words model with synonyms (tests, `HIVE_EMBEDDINGS=fake`) |
+| `config.ts` | environment switches, backend factory hook for tests |
+
+**Indexing** is derived, not event-sourced: `knowledge_docs.embed_hash` / `knowledge_memories.embed_hash`
+(generated md5 of the embedded text) vs `knowledge_embedding_state(content_hash, index_key)`. Missing or
+different = stale → the background loop embeds it (newest first, 16 sources per pass, yields between
+passes). `knowledge.doc.changed` / `knowledge.memory.changed` only wake the loop; a 60 s poll catches
+anything else (marketplace sync, SQL). Backfill after deploy, model/chunker change and "Przebuduj indeks"
+are the same mechanism. Deleted sources lose their chunks by FK cascade. Sources whose embedding fails
+while the model works are skipped for 30 min.
+
+**Query**: semantic retriever = HNSW (`vector_cosine_ops`, `hnsw.iterative_scan = relaxed_order`,
+`ef_search = 200`) over chunks joined with the same visibility/scope/type filters as full-text, best
+chunk per doc, similarity floor `minScore` (default 0.76 for e5 — unrelated texts score ~0.7–0.78).
+Hybrid fetches `max(30, 2×limit)` candidates from each retriever and fuses ranks; the snippet is the
+full-text headline when available, else the best chunk.
+
+**Environment** (server-wide): `HIVE_EMBEDDINGS=on|off|fake`, `HIVE_EMBEDDING_MODEL`, `HIVE_EMBEDDING_DTYPE`
+(`q8`), `HIVE_EMBEDDING_THREADS` (2), `HIVE_EMBEDDING_CACHE_DIR` (default `<HIVE_DATA_DIR>/models`),
+`HIVE_EMBEDDINGS_OFFLINE=1`, `HIVE_EMBEDDING_MIN_SIMILARITY`. The model (~120 MB) is downloaded from
+Hugging Face on first start. In tests embeddings are off unless a test installs a backend factory
+(`setEmbeddingBackendFactory`). Real-model test: `HIVE_TEST_REAL_EMBEDDINGS=1 npx vitest run --project server
+apps/server/src/modules/knowledge/semantic/real-model.test.ts` (cache: `HIVE_EMBEDDING_CACHE_DIR`, default `<repo>/data/models`).
+
 ## Migrations
 
 `700_knowledge_init.sql` — tables `knowledge_docs`, `knowledge_doc_versions`, `knowledge_links`,
 `knowledge_memories`, `knowledge_project_settings`; function `knowledge_tags_text`.
+`701_knowledge_semantic.sql` — `embed_hash` generated columns, `knowledge_chunks` (vector(384) + HNSW),
+`knowledge_embedding_state`, `knowledge_settings`.
 
 ## Next iteration
 
-- semantic search (pgvector embeddings column + hybrid ranking),
+- semantic search over chat messages (`ChatService.searchMessages`) could reuse `semantic/` once an
+  embeddings service is part of `packages/contracts`,
 - A2A protocol,
 - per-project membership (today every org member sees every project's docs — core has no project ACL).

@@ -23,6 +23,8 @@ export default defineConfig({
       '/auth': { target: SERVER, changeOrigin: false },
       '/mcp': { target: SERVER, changeOrigin: false },
       '/webhooks': { target: SERVER, changeOrigin: false },
+      // A2A endpoints and agent cards (apps/server/src/modules/a2a)
+      '/a2a': { target: SERVER, changeOrigin: false },
       '/ws': { target: SERVER, ws: true, changeOrigin: false },
     },
   },

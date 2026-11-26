@@ -7,7 +7,8 @@ import { Badge, Button, Dialog, EmptyState, Input, Spinner, cn } from '@/ui';
 import { useDocs, useSearch, useTags, useTree } from './api';
 import { Highlight, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
 import { SCOPE_LABEL, TYPE_SHORT, timeAgo } from './labels';
-import { DOC_TYPES, type DocFilters, type DocSummary, type KnowledgeSearchHit, type ScopeKind, type TreeCount } from './types';
+import { MatchBadges, SearchModeNote, SearchModeSelect, parseMode } from './semantic';
+import { DOC_TYPES, type DocFilters, type DocSummary, type ScopeKind, type SearchResponse, type TreeCount } from './types';
 
 const SCOPES: ScopeKind[] = ['org', 'project', 'user', 'agent'];
 
@@ -18,6 +19,7 @@ function parseFilters(p: Record<string, string | undefined>): DocFilters {
     type: (DOC_TYPES as readonly string[]).includes(p['type'] ?? '') ? (p['type'] as KnowledgeDocType) : undefined,
     tag: p['tag'],
     q: p['q'],
+    mode: parseMode(p['mode']),
   };
 }
 
@@ -25,7 +27,7 @@ function clean(f: DocFilters): Record<string, string> {
   return Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== '')) as Record<string, string>;
 }
 
-/** /knowledge — tree by scope / project / type, list and full-text search. */
+/** /knowledge — tree by scope / project / type, list and hybrid (keywords + meaning) search. */
 export function DocsPage() {
   const params = useSearchParams();
   const filters = useMemo(() => parseFilters(params), [params]);
@@ -50,7 +52,7 @@ export function DocsPage() {
 
   const newDocSearch = clean({ scope: filters.scope === 'agent' ? undefined : filters.scope, projectId: filters.projectId, type: filters.type });
 
-  const tree$ = <DocTree counts={tree.data ?? []} filters={filters} onSelect={(f) => { setFilters({ ...f, q: filters.q }); setTreeOpen(false); }} />;
+  const tree$ = <DocTree counts={tree.data ?? []} filters={filters} onSelect={(f) => { setFilters({ ...f, q: filters.q, mode: filters.mode }); setTreeOpen(false); }} />;
 
   return (
     <div className="flex h-full flex-col">
@@ -71,15 +73,16 @@ export function DocsPage() {
             <div className="flex gap-2">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-subtle" />
-                <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Szukaj w wiedzy… (np. „kolejka zadań” albo -draft)" className="pl-8" aria-label="Szukaj w wiedzy" />
+                <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Szukaj w wiedzy… (słowa albo pytanie, np. „jak wdrażamy na produkcję?”)" className="pl-8" aria-label="Szukaj w wiedzy" />
               </div>
+              <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="hidden sm:block" />
               <Button variant="outline" className="md:hidden" icon={<ListFilter className="size-4" />} onClick={() => setTreeOpen(true)} aria-label="Filtry" />
             </div>
             <ActiveFilters filters={filters} onChange={setFilters} />
           </div>
           <div className="px-4 py-3 sm:px-6">
             {searching ? (
-              <SearchResults hits={search.data} loading={search.isLoading} />
+              <SearchResults result={search.data} loading={search.isLoading} />
             ) : (
               <DocList docs={docs.data} loading={docs.isLoading} onTag={(tag) => setFilters({ ...filters, tag })} />
             )}
@@ -87,6 +90,9 @@ export function DocsPage() {
         </section>
       </div>
       <Dialog open={treeOpen} onClose={() => setTreeOpen(false)} title="Filtruj dokumenty">
+        <div className="mb-4">
+          <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="w-full" />
+        </div>
         {tree$}
       </Dialog>
     </div>
@@ -114,7 +120,7 @@ function ActiveFilters({ filters, onChange }: { filters: DocFilters; onChange: (
           {c.label} <span aria-hidden>×</span>
         </button>
       ))}
-      <button type="button" className="px-1 text-muted hover:text-fg" onClick={() => onChange({ q: filters.q })}>
+      <button type="button" className="px-1 text-muted hover:text-fg" onClick={() => onChange({ q: filters.q, mode: filters.mode })}>
         Wyczyść
       </button>
     </div>
@@ -149,16 +155,32 @@ function DocList({ docs, loading, onTag }: { docs: DocSummary[] | undefined; loa
   );
 }
 
-function SearchResults({ hits, loading }: { hits: KnowledgeSearchHit[] | undefined; loading: boolean }) {
+export function SearchResults({ result, loading }: { result: SearchResponse | undefined; loading: boolean }) {
   if (loading) return <Spinner className="mx-auto my-10 size-5" />;
-  if (!hits || hits.length === 0) return <EmptyState icon={<Search />} title="Nic nie znaleziono" description="Spróbuj innych słów albo usuń filtry." />;
+  const hits = result?.hits ?? [];
+  const note = result && <SearchModeNote mode={result.mode} fallback={result.fallback} />;
+  if (hits.length === 0) {
+    return (
+      <>
+        {result?.fallback && <p className="mb-2 text-xs">{note}</p>}
+        <EmptyState icon={<Search />} title="Nic nie znaleziono" description="Spróbuj innych słów, zadaj pytanie innymi słowami albo usuń filtry." />
+      </>
+    );
+  }
   return (
     <>
-      <p className="mb-2 text-xs text-muted">Wyniki: {hits.length}</p>
+      <p className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+        <span>Wyniki: {hits.length}</span>
+        {note}
+      </p>
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
         {hits.map((h) => (
           <li key={h.doc.id}>
-            <DocRow doc={{ ...h.doc, excerpt: '', source: 'hive', authorName: '' }} snippet={<Highlight text={h.snippet} className="line-clamp-3" />} />
+            <DocRow
+              doc={{ ...h.doc, excerpt: '', source: 'hive', authorName: '' }}
+              snippet={<Highlight text={h.snippet} className="line-clamp-3" />}
+              badges={<MatchBadges matchedBy={h.matchedBy} score={h.score} />}
+            />
           </li>
         ))}
       </ul>
@@ -166,7 +188,7 @@ function SearchResults({ hits, loading }: { hits: KnowledgeSearchHit[] | undefin
   );
 }
 
-function DocRow({ doc, snippet, onTag }: { doc: DocSummary; snippet: ReactNode; onTag?: (tag: string) => void }) {
+function DocRow({ doc, snippet, onTag, badges }: { doc: DocSummary; snippet: ReactNode; onTag?: (tag: string) => void; badges?: ReactNode }) {
   return (
     <div className="group relative flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-surface-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -180,6 +202,7 @@ function DocRow({ doc, snippet, onTag }: { doc: DocSummary; snippet: ReactNode; 
             <Store className="size-3" /> Marketplace
           </Badge>
         )}
+        {badges}
       </div>
       {snippet && <div className="text-sm text-muted">{snippet}</div>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">

@@ -4,6 +4,7 @@ import { Button, Card, ConfirmDialog, EmptyState, Input, Spinner, Textarea, toas
 import { useMemories, useMemoryMutations } from './api';
 import { KnowledgeHeader, TagList, TagsInput } from './components';
 import { formatDateTime, timeAgo } from './labels';
+import { SearchModeNote } from './semantic';
 import type { MemoryItem } from './types';
 
 /** /knowledge/memory — "Moja pamięć": personal facts agents acting for me know about. */
@@ -74,12 +75,17 @@ export function MemoryPage() {
 
           <div className="relative">
             <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-subtle" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Przeszukaj pamięć…" className="pl-8" aria-label="Przeszukaj pamięć" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Przeszukaj pamięć… (słowa albo znaczenie)" className="pl-8" aria-label="Przeszukaj pamięć" />
           </div>
+          {debounced && memories.data && (
+            <p className="text-xs text-muted">
+              <SearchModeNote mode={memories.data.mode} fallback={memories.data.fallback} />
+            </p>
+          )}
 
           {memories.isLoading ? (
             <Spinner className="mx-auto my-8 size-5" />
-          ) : (memories.data?.length ?? 0) === 0 ? (
+          ) : (memories.data?.memories.length ?? 0) === 0 ? (
             <EmptyState
               icon={<Brain />}
               title={debounced ? 'Nic nie znaleziono' : 'Pamięć jest pusta'}
@@ -87,7 +93,7 @@ export function MemoryPage() {
             />
           ) : (
             <ul className="space-y-2">
-              {memories.data!.map((m) => (
+              {memories.data!.memories.map((m) => (
                 <MemoryRow key={m.id} memory={m} saving={update.isPending} onSave={(next) => update.mutateAsync({ id: m.id, ...next })} onDelete={() => setDeleting(m)} />
               ))}
             </ul>

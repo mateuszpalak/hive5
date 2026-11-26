@@ -158,7 +158,8 @@ export function deriveRunStatus(nodes: ReadonlyMap<string, NodeRuntime>): Derive
   let blocked = false;
   for (const n of nodes.values()) {
     if (n.status === 'running') return 'running';
-    if (n.status === 'blocked') blocked = true;
+    // needs_review waits for a person like a gate does
+    if (n.status === 'blocked' || n.status === 'needs_review') blocked = true;
   }
   return blocked ? 'blocked' : 'idle';
 }

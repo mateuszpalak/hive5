@@ -37,6 +37,7 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
   const service: WorkflowsService = {
     startRun: (input) => engine.startRun(input),
     approveGate: (input) => engine.approveGate(input),
+    reviewStep: (input) => engine.reviewStep(input),
     getRun: async (runId) => engine.view(runId),
     cancelRun: (input) => engine.cancelRun(input),
     getDefinition: (id) => store.getDefinition(ctx.db, id),

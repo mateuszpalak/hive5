@@ -53,3 +53,15 @@ describe('autocomplete', () => {
     expect(filterCandidates(all, '').map((c) => c.id)).toEqual(['1', '2', '3']);
   });
 });
+
+describe('remote A2A agents in mentions', () => {
+  it('inserts a remote agent as its plain @slug handle and ranks it after Hive agents', () => {
+    expect(insertMention('zapytaj @tl', 11, { name: 'Tłumacz', kind: 'remote', hint: 'tlumacz' })).toEqual({ text: 'zapytaj @tlumacz ', caret: 17 });
+    const all: MentionCandidate[] = [
+      { kind: 'user', id: 'u1', name: 'Tomek', hint: 'tomek@example.com', avatar: null },
+      { kind: 'remote', id: 'r1', name: 'Tłumacz', hint: 'tlumacz', avatar: null },
+      { kind: 'agent', id: 'a1', name: 'Tester', hint: 'tester', avatar: null },
+    ];
+    expect(filterCandidates(all, 't').map((c) => c.id)).toEqual(['a1', 'r1', 'u1']);
+  });
+});

@@ -3,6 +3,7 @@ import { roleAtLeast, type Id, type JsonObject, type OrgRole } from '@hive/contr
 import { forbidden, notFound, type ModuleContext } from '../../sdk.ts';
 import { COMMON_VARIABLES, INTERNAL_EVENTS, WEBHOOK_EVENT_LABELS } from './catalog.ts';
 import type { Integrations } from './integrations.ts';
+import { toPollState, type PollersRepo, type PollManager } from './polling.ts';
 import type { RunsRepo } from './repo.ts';
 import { nextRuns, scheduleFromPreset, validateSchedule } from './schedule.ts';
 import { automationInputSchema, automationPatchSchema, schedulePresetSchema } from './schemas.ts';
@@ -22,9 +23,9 @@ async function optionalList<T>(fn: (() => Promise<T[]>) | undefined): Promise<T[
   }
 }
 
-export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsCore; runs: RunsRepo; integrations: Integrations }): void {
+export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsCore; runs: RunsRepo; integrations: Integrations; polls?: PollManager; pollers?: PollersRepo }): void {
   const { app, auth } = ctx;
-  const { service, runs, integrations } = deps;
+  const { service, runs, integrations, polls, pollers } = deps;
   const member = { preHandler: auth.requireOrgRole('member') };
   const admin = { preHandler: auth.requireOrgRole('admin') };
 
@@ -108,7 +109,21 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
   app.get('/:id', member, async (req) => {
     const org = auth.org(req);
     const { id } = idParams.parse(req.params);
-    return { automation: await loadInOrg(id, org.id) };
+    const automation = await loadInOrg(id, org.id);
+    const poll = automation.trigger.kind === 'poll' && pollers ? await pollers.forAutomation(id) : null;
+    return { automation, poll: poll ? toPollState(poll) : null };
+  });
+
+  /** Poll trigger: poll right now ("Sprawdź teraz"). */
+  app.post('/:id/poll', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParams.parse(req.params);
+    const automation = await loadInOrg(id, org.id);
+    await service.assertCanEdit(automation, user.id);
+    const row = automation.trigger.kind === 'poll' && pollers ? await pollers.forAutomation(id) : null;
+    if (!row || !polls) throw notFound('Ta automatyzacja nie odpytuje integracji');
+    return polls.pollNow(row.id);
   });
 
   app.patch('/:id', member, async (req) => {
@@ -189,6 +204,26 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     const { slug } = slugParams.parse(req.params);
     await integrations.remove(org.id, slug, user.id);
     return reply.status(204).send();
+  });
+
+  /** Integration-wide polling (no public webhook URL needed): enable + interval. */
+  app.put('/integrations/:slug/polling', admin, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { slug } = slugParams.parse(req.params);
+    const body = z.object({ enabled: z.boolean(), intervalSeconds: z.number().int().min(60).max(7 * 24 * 3600).optional() }).parse(req.body);
+    return { integration: await integrations.setPolling(org.id, slug, body, user.id) };
+  });
+
+  app.post('/integrations/:slug/poll', admin, async (req) => {
+    const org = auth.org(req);
+    const { slug } = slugParams.parse(req.params);
+    if (!pollers || !polls) throw notFound('Odpytywanie jest niedostępne');
+    const rows = (await pollers.listForIntegration(org.id, slug)).filter((r) => r.enabled);
+    if (rows.length === 0) throw notFound('Odpytywanie tej integracji jest wyłączone');
+    const results = [];
+    for (const row of rows) results.push(await polls.pollNow(row.id));
+    return { results, integration: await integrations.summary(org.id, slug) };
   });
 
   app.post('/integrations/:slug/test', admin, async (req) => {

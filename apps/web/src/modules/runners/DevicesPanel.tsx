@@ -1,75 +1,114 @@
-import { useState } from 'react';
-import { Copy, Laptop, Plus, Share2, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Copy, KeyRound, Laptop, Plus, Share2, Trash2 } from 'lucide-react';
 import type { Device } from '@hive/contracts';
 import { platform, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusDot, toast } from '@/ui';
-import { detectOs, useDevices, useMembers, useRegisterDevice, useRevokeDevice, useShareDevice } from './api';
+import { detectOs, useDecidePairing, useDevices, useMembers, usePairing, useRegisterDevice, useRevokeDevice, useShareDevice } from './api';
+import { formatUserCode, pairCodeFromUrl } from './pairing';
+import { ThisDeviceCard } from './ThisDevice';
 
 const ago = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : 'nigdy');
 
-/** Ustawienia → Urządzenia: devices that can run agents locally (PLAN §4a). */
+/** Ustawienia → Urządzenia: devices that can run agents locally (PLAN §4a, §4b). */
 export function DevicesPanel() {
   const { user } = useSession();
   const devices = useDevices();
+  const members = useMembers();
   const [registering, setRegistering] = useState(false);
   const [sharing, setSharing] = useState<Device | null>(null);
   const [revoking, setRevoking] = useState<Device | null>(null);
+  // headless runners: `hive-core pair` prints a link with ?pair=CODE
+  const [pairCode, setPairCode] = useState<string | null>(() => pairCodeFromUrl(window.location.search));
+  const [enteringCode, setEnteringCode] = useState(false);
   const revoke = useRevokeDevice();
+  const localDevice = useQuery({ queryKey: ['runners', 'local', 'binding'], queryFn: () => platform.localDevice(), enabled: platform.kind === 'desktop', staleTime: 30_000 });
+  const memberName = (id: string) => members.data?.members.find((m) => m.userId === id)?.user.name ?? 'ktoś';
+
+  const closePairing = () => {
+    setPairCode(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('pair')) {
+      url.searchParams.delete('pair');
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
 
   return (
-    <Card>
-      <CardHeader
-        title="Urządzenia"
-        description="Komputery, na których agenci mogą działać lokalnie (Twoje repozytoria, Twoje logowanie Claude). Wybierz „Moje urządzenie” jako runner agenta, kroku workflow lub rozmowy."
-        actions={
-          <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setRegistering(true)}>
-            Dodaj urządzenie
-          </Button>
-        }
-      />
-      {devices.isLoading ? (
-        <div className="flex justify-center p-6">
-          <Spinner />
-        </div>
-      ) : (devices.data ?? []).length === 0 ? (
-        <p className="p-4 text-sm text-muted">Brak urządzeń. Gdy urządzenie jest offline, przebieg czeka na nie — możesz go też przenieść na serwer.</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {(devices.data ?? []).map((d) => {
-            const mine = d.ownerId === user.id;
-            return (
-              <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <span className="relative">
-                  <Laptop className="size-5 text-muted" />
-                  <StatusDot status={d.online ? 'online' : 'offline'} className="absolute -right-1 -bottom-1" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                    {d.name}
-                    <Badge tone={d.online ? 'success' : 'neutral'}>{d.online ? 'Online' : 'Offline'}</Badge>
-                    {!mine && <Badge tone="info">{d.ownerName ? `Udostępnione przez ${d.ownerName}` : 'Udostępnione'}</Badge>}
-                  </p>
-                  <p className="truncate text-xs text-muted">
-                    {[d.os || null, d.runnerVersion ? `runner ${d.runnerVersion}` : null, `ostatnio online: ${ago(d.lastSeenAt)}`, mine && d.sharedWith.length ? `udostępnione ${d.sharedWith.length} os.` : null]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                </div>
-                {mine && (
-                  <Button size="icon-sm" variant="ghost" aria-label="Udostępnij" onClick={() => setSharing(d)}>
-                    <Share2 className="size-4" />
+    <div className="space-y-4">
+      <ThisDeviceCard devices={devices.data ?? []} memberName={memberName} />
+      <Card>
+        <CardHeader
+          title="Urządzenia"
+          description="Komputery, na których agenci mogą działać lokalnie (Twoje repozytoria, Twoje logowanie Claude). Wybierz „Moje urządzenie” jako runner agenta, kroku workflow lub rozmowy."
+          actions={
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
+                Sparuj kodem
+              </Button>
+              <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setRegistering(true)}>
+                Token ręcznie
+              </Button>
+            </div>
+          }
+        />
+        {devices.isLoading ? (
+          <div className="flex justify-center p-6">
+            <Spinner />
+          </div>
+        ) : (devices.data ?? []).length === 0 ? (
+          <p className="p-4 text-sm text-muted">
+            Brak urządzeń. W aplikacji desktop Hive użyj „Sparuj to urządzenie”; na serwerze bez okna uruchom <code className="font-mono text-xs">hive-core pair --server {platform.absoluteUrl('/')}</code> i wpisz kod tutaj.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {(devices.data ?? []).map((d) => {
+              const mine = d.ownerId === user.id;
+              const here = localDevice.data?.deviceId === d.id;
+              return (
+                <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <span className="relative">
+                    <Laptop className="size-5 text-muted" />
+                    <StatusDot status={d.online ? 'online' : 'offline'} className="absolute -right-1 -bottom-1" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                      {d.name}
+                      <Badge tone={d.online ? 'success' : 'neutral'}>{d.online ? 'Online' : 'Offline'}</Badge>
+                      {here && <Badge tone="accent">To urządzenie</Badge>}
+                      {!mine && <Badge tone="info">{d.ownerName ? `Udostępnione przez ${d.ownerName}` : 'Udostępnione'}</Badge>}
+                    </p>
+                    <p className="truncate text-xs text-muted">
+                      {[d.os || null, d.runnerVersion ? `runner ${d.runnerVersion}` : null, `ostatnio online: ${ago(d.lastSeenAt)}`].filter(Boolean).join(' · ')}
+                    </p>
+                    {mine && d.sharedWith.length > 0 && <p className="truncate text-xs text-muted">Udostępnione: {d.sharedWith.map(memberName).join(', ')}</p>}
+                  </div>
+                  {mine && (
+                    <Button size="icon-sm" variant="ghost" aria-label="Udostępnij" onClick={() => setSharing(d)}>
+                      <Share2 className="size-4" />
+                    </Button>
+                  )}
+                  <Button size="icon-sm" variant="ghost" aria-label="Usuń urządzenie" onClick={() => setRevoking(d)}>
+                    <Trash2 className="size-4" />
                   </Button>
-                )}
-                <Button size="icon-sm" variant="ghost" aria-label="Usuń urządzenie" onClick={() => setRevoking(d)}>
-                  <Trash2 className="size-4" />
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
       {registering && <RegisterDialog onClose={() => setRegistering(false)} />}
-      {sharing && <ShareDialog device={sharing} onClose={() => setSharing(null)} />}
+      {sharing && <ShareDialog device={(devices.data ?? []).find((d) => d.id === sharing.id) ?? sharing} onClose={() => setSharing(null)} />}
+      {enteringCode && (
+        <EnterCodeDialog
+          onClose={() => setEnteringCode(false)}
+          onCode={(code) => {
+            setEnteringCode(false);
+            setPairCode(code);
+          }}
+        />
+      )}
+      {pairCode && <ApprovePairingDialog code={pairCode} onClose={closePairing} />}
       <ConfirmDialog
         open={revoking !== null}
         onClose={() => setRevoking(null)}
@@ -89,7 +128,97 @@ export function DevicesPanel() {
         description="Token urządzenia przestanie działać, a połączenie zostanie zamknięte. Przebiegi czekające na to urządzenie możesz przenieść na serwer."
         confirmLabel="Usuń"
       />
-    </Card>
+    </div>
+  );
+}
+
+function EnterCodeDialog({ onClose, onCode }: { onClose: () => void; onCode: (code: string) => void }) {
+  const [code, setCode] = useState('');
+  const valid = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code);
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Sparuj urządzenie kodem"
+      description="Kod wyświetla `hive-core pair` na urządzeniu bez aplikacji (np. serwer CI)."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Anuluj
+          </Button>
+          <Button variant="primary" disabled={!valid} onClick={() => onCode(code)}>
+            Dalej
+          </Button>
+        </>
+      }
+    >
+      <Field label="Kod parowania">{(p) => <Input {...p} value={code} onChange={(e) => setCode(formatUserCode(e.target.value))} placeholder="KQ7M-4XPD" className="font-mono tracking-widest" data-autofocus />}</Field>
+    </Dialog>
+  );
+}
+
+/** Confirm a pairing requested by a headless runner (or another app instance). */
+function ApprovePairingDialog({ code, onClose }: { code: string; onClose: () => void }) {
+  const { user } = useSession();
+  const pairing = usePairing(code);
+  const decide = useDecidePairing();
+  const [name, setName] = useState('');
+  useEffect(() => {
+    if (pairing.data) setName(pairing.data.name);
+  }, [pairing.data]);
+  const p = pairing.data;
+  const pending = p?.status === 'pending';
+  const act = (approve: boolean) =>
+    decide.mutate(
+      { userCode: code, approve, ...(approve && name.trim() && name.trim() !== p?.name ? { name: name.trim() } : {}) },
+      {
+        onSuccess: () => {
+          toast.success(approve ? 'Sparowano urządzenie' : 'Odrzucono parowanie');
+          onClose();
+        },
+        onError: (err) => toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message }),
+      },
+    );
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Parowanie urządzenia"
+      footer={
+        pending ? (
+          <>
+            <Button variant="ghost" loading={decide.isPending && decide.variables?.approve === false} onClick={() => act(false)}>
+              Odrzuć
+            </Button>
+            <Button variant="primary" disabled={!name.trim()} loading={decide.isPending && decide.variables?.approve === true} onClick={() => act(true)}>
+              Sparuj z moim kontem
+            </Button>
+          </>
+        ) : (
+          <Button variant="primary" onClick={onClose}>
+            Zamknij
+          </Button>
+        )
+      }
+    >
+      {pairing.isLoading ? (
+        <Spinner />
+      ) : pairing.error || !p ? (
+        <p className="text-sm text-danger">{(pairing.error as Error | null)?.message ?? 'Nie znaleziono prośby o sparowanie'}</p>
+      ) : !pending ? (
+        <p className="text-sm text-muted">{p.status === 'expired' ? 'Kod wygasł — uruchom parowanie ponownie na urządzeniu.' : 'Ta prośba została już rozstrzygnięta.'}</p>
+      ) : (
+        <div className="space-y-3 text-sm">
+          <p>
+            Urządzenie <span className="font-medium">{p.name}</span>
+            {p.os ? ` (${p.os}${p.runnerVersion ? `, hive-core ${p.runnerVersion}` : ''})` : ''} chce wykonywać przebiegi agentów jako <span className="font-medium">{user.email}</span>.
+          </p>
+          <p className="text-center font-mono text-xl font-semibold tracking-widest">{p.userCode}</p>
+          <p className="text-xs text-muted">Sprawdź, czy kod jest taki sam jak na urządzeniu. Zatwierdzaj tylko swoje urządzenia.</p>
+          <Field label="Nazwa urządzenia">{(fp) => <Input {...fp} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -132,7 +261,7 @@ function RegisterDialog({ onClose }: { onClose: () => void }) {
           </div>
           <p className="text-muted">
             Runner urządzenia łączy się z <code className="font-mono text-xs">{serverUrl.replace(/^http/, 'ws')}/ws/runner</code> z nagłówkiem{' '}
-            <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>. Runner wbudowany w aplikację desktop pojawi się w kolejnej wersji.
+            <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>, np. <code className="font-mono text-xs">hive-core runner --server {serverUrl} --device-token &lt;token&gt;</code>. Wygodniej: aplikacja desktop („Sparuj to urządzenie”) albo <code className="font-mono text-xs">hive-core pair</code>.
           </p>
         </div>
       </Dialog>

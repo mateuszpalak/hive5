@@ -1,7 +1,8 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Sparkles } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { KnowledgeRealtime } from './KnowledgeRealtime';
+import { SemanticSettingsPanel } from './SemanticSettingsPanel';
 
 /** Wiedza — "second brain" of the org (PLAN §10). */
 export default defineWebModule({
@@ -16,5 +17,14 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/knowledge/mcp', component: lazyRouteComponent(() => import('./McpPage'), 'McpPage') }),
   ],
   navItems: [{ to: '/knowledge', label: 'Wiedza', icon: BookOpen, order: 50 }],
+  settingsPanels: [
+    {
+      id: 'knowledge-search',
+      label: 'Wiedza',
+      icon: Sparkles,
+      order: 40,
+      component: SemanticSettingsPanel,
+    },
+  ],
   Background: KnowledgeRealtime,
 });

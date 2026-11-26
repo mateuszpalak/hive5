@@ -131,10 +131,20 @@ export interface CatalogAction {
   params: { type?: string; properties?: Record<string, { type?: string; description?: string }>; required?: string[] } | null;
 }
 
+/** remote A2A agent (Ustawienia → Agenci A2A) usable in agent steps */
+export interface CatalogRemoteAgent {
+  id: Id;
+  slug: string;
+  name: string;
+  description: string;
+}
+
 export interface Catalog {
   agents: CatalogAgent[];
   members: CatalogMember[];
   actions: CatalogAction[];
+  /** absent on servers without the a2a module */
+  remoteAgents?: CatalogRemoteAgent[];
 }
 
 export interface TaskOption {

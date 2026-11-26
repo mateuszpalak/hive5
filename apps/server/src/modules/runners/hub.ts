@@ -1,14 +1,20 @@
 import type { WebSocket } from 'ws';
 import {
+  RUNNER_FEATURES,
+  RUNNER_PROTOCOL_VERSION,
+  RUNNER_RESUME_GRACE_MS,
   runnerClientMessageSchema,
   type AgentRunEvent,
   type Id,
   type Runner,
   type RunnerClientMessage,
   type RunnerExecution,
+  type RunnerFeature,
   type RunnerJob,
+  type RunnerOrphanHandler,
   type RunnerServerMessage,
   type RunnerSink,
+  type TokenUsage,
 } from '@hive/contracts';
 import type { Logger } from '../../sdk.ts';
 
@@ -16,33 +22,78 @@ import type { Logger } from '../../sdk.ts';
 export const RUNNER_CLOSE = { unauthorized: 4401, replaced: 4409, revoked: 4403, shutdown: 1001 } as const;
 
 const HEARTBEAT_MS = 30_000;
+/** ack at least every N messages / after this long (HIVE-CORE.md §10.4) */
+const ACK_EVERY = 50;
+const ACK_AFTER_MS = 1000;
+/** messages kept for an offline device (steer / approval decisions / interrupts) */
+const MAX_QUEUED = 200;
+
+/** Features this server implements for protocol v2. */
+export const SERVER_RUNNER_FEATURES: RunnerFeature[] = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp'];
+
+/**
+ * Sink of a device run. Besides events and the final result it may answer tool approvals the
+ * device asks for (protocol v2) and learn the last event seq (persisted for resume after a
+ * server restart).
+ */
+export type DeviceRunSink = RunnerSink;
+
+type DoneInput = Parameters<RunnerSink['done']>[0] & { usage?: TokenUsage | null };
 
 interface Connection {
   deviceId: Id;
   socket: WebSocket;
   alive: boolean;
+  /** negotiated protocol (1 until the device's hello says otherwise) */
+  protocol: number;
+  features: Set<string>;
+  helloReceived: boolean;
 }
 
-interface ActiveExecution {
+interface DeviceRun {
+  runId: Id;
   deviceId: Id;
-  sink: RunnerSink;
+  sink: DeviceRunSink;
+  /** highest event seq stored for the run (v2) */
+  lastSeq: number;
+  /** last seq we acked */
+  ackedSeq: number;
+  unacked: number;
+  ackTimer: NodeJS.Timeout | null;
+  /** device disconnected: the run fails when this fires */
+  graceTimer: NodeJS.Timeout | null;
+  /** messages for the device while it is offline */
+  queue: RunnerServerMessage[];
+  /** approvals the device is waiting for (requestId) */
+  approvals: Set<string>;
+  cancelled: boolean;
 }
+
+/** A run the hub does not know (server restarted) — the agents module may adopt it. */
+export type OrphanHandler = RunnerOrphanHandler;
 
 /**
  * Live /ws/runner connections (one per device; a new connection replaces the old one) and the
  * `Runner` implementation for devices. Runs dispatched to a device are tracked by run id; only
  * the device a run was sent to may report its events.
+ *
+ * Protocol v2 (docs/HIVE-CORE.md §10): per-run event seq with acks, reconnect with `activeRuns`
+ * and `run.resume` (runs survive a disconnect for RUNNER_RESUME_GRACE_MS), tool approvals relayed
+ * to the run's requester, `run.rejected`. Devices that say nothing about a protocol speak v1.
  */
 export class RunnerHub {
   readonly #connections = new Map<Id, Connection>();
-  readonly #runs = new Map<Id, ActiveExecution>();
+  readonly #runs = new Map<Id, DeviceRun>();
   readonly #log: Logger;
   readonly #onStatus: (deviceId: Id, online: boolean) => void;
+  readonly #graceMs: number;
+  #orphanHandler: OrphanHandler | null = null;
   #heartbeat: NodeJS.Timeout | null = null;
 
-  constructor(opts: { log: Logger; onStatus: (deviceId: Id, online: boolean) => void }) {
+  constructor(opts: { log: Logger; onStatus: (deviceId: Id, online: boolean) => void; graceMs?: number }) {
     this.#log = opts.log;
     this.#onStatus = opts.onStatus;
+    this.#graceMs = opts.graceMs ?? RUNNER_RESUME_GRACE_MS;
     this.#heartbeat = setInterval(() => {
       for (const conn of this.#connections.values()) {
         if (!conn.alive) {
@@ -60,6 +111,10 @@ export class RunnerHub {
     this.#heartbeat.unref();
   }
 
+  setOrphanHandler(handler: OrphanHandler | null): void {
+    this.#orphanHandler = handler;
+  }
+
   isOnline(deviceId: Id): boolean {
     return this.#connections.has(deviceId);
   }
@@ -68,22 +123,29 @@ export class RunnerHub {
     return [...this.#connections.keys()];
   }
 
+  /** negotiated protocol of a connected device (null = offline) */
+  protocolOf(deviceId: Id): number | null {
+    return this.#connections.get(deviceId)?.protocol ?? null;
+  }
+
+  activeRunIds(deviceId?: Id): Id[] {
+    return [...this.#runs.values()].filter((r) => !deviceId || r.deviceId === deviceId).map((r) => r.runId);
+  }
+
   /** Attach an authenticated socket of a device. */
   attach(deviceId: Id, socket: WebSocket, onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void): void {
     const previous = this.#connections.get(deviceId);
     if (previous) previous.socket.close(RUNNER_CLOSE.replaced, 'replaced by a new connection');
-    const conn: Connection = { deviceId, socket, alive: true };
+    const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false };
     this.#connections.set(deviceId, conn);
     socket.on('pong', () => (conn.alive = true));
     socket.on('message', (raw) => {
       conn.alive = true;
-      this.#onMessage(conn, raw.toString(), onHello);
+      void this.#onMessage(conn, raw.toString(), onHello).catch((err: unknown) => this.#log.error({ err, deviceId }, 'runner message failed'));
     });
     socket.on('close', () => this.#onClose(conn));
     socket.on('error', (err) => this.#log.debug({ err, deviceId }, 'runner socket error'));
-    // v1 only until the hub implements protocol v2 (seq/ack, resume, approvals — docs/HIVE-CORE.md §8);
-    // then announce RUNNER_PROTOCOL_VERSION and negotiate with the runner's hello
-    this.#send(conn, { t: 'hello', deviceId, protocol: 1 });
+    this.#send(conn, { t: 'hello', deviceId, protocol: RUNNER_PROTOCOL_VERSION, features: SERVER_RUNNER_FEATURES });
     if (!previous) this.#onStatus(deviceId, true);
   }
 
@@ -92,7 +154,7 @@ export class RunnerHub {
     this.#connections.get(deviceId)?.socket.close(code, reason);
   }
 
-  #onMessage(conn: Connection, raw: string, onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void): void {
+  async #onMessage(conn: Connection, raw: string, onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void): Promise<void> {
     let msg: RunnerClientMessage;
     try {
       msg = runnerClientMessageSchema.parse(JSON.parse(raw));
@@ -102,46 +164,217 @@ export class RunnerHub {
     }
     switch (msg.t) {
       case 'hello':
+        conn.helloReceived = true;
+        conn.protocol = Math.max(1, Math.min(RUNNER_PROTOCOL_VERSION, msg.protocol ?? 1));
+        conn.features = new Set((msg.features ?? []).filter((f) => (RUNNER_FEATURES as readonly string[]).includes(f)));
         onHello(msg);
+        if (conn.protocol >= 2) await this.#resumeAfterHello(conn, msg.activeRuns ?? []);
         return;
       case 'ping':
         this.#send(conn, { t: 'pong', ...(msg.id ? { id: msg.id } : {}) });
         return;
       case 'run.accepted':
         return;
+      case 'run.rejected': {
+        const run = this.#own(conn, msg.runId);
+        if (!run) return;
+        this.#end(run);
+        run.sink.done({ status: 'failed', result: null, error: rejectionMessage(msg.code, msg.message) });
+        return;
+      }
       case 'run.event': {
-        const exec = this.#runs.get(msg.runId);
-        if (!exec || exec.deviceId !== conn.deviceId) return;
+        const run = this.#own(conn, msg.runId);
+        if (!run || !this.#fresh(conn, run, msg.seq)) return;
         const event = msg.event as unknown as AgentRunEvent;
-        if (event.type === 'done') return; // the run ends with run.done
-        exec.sink.event(event);
+        if (event.type !== 'done' && event.type !== 'status') run.sink.event(event);
+        return;
+      }
+      case 'run.approval.request': {
+        const run = this.#own(conn, msg.runId);
+        if (!run || !this.#fresh(conn, run, msg.seq)) return;
+        this.#approval(run, msg);
         return;
       }
       case 'run.done': {
-        const exec = this.#runs.get(msg.runId);
-        if (!exec || exec.deviceId !== conn.deviceId) return;
-        this.#runs.delete(msg.runId);
-        exec.sink.done({ status: msg.status, result: msg.result, error: msg.error, providerSessionId: msg.providerSessionId ?? null });
+        const run = this.#own(conn, msg.runId);
+        if (!run) return;
+        if (msg.seq !== undefined && msg.seq <= run.lastSeq) {
+          this.#send(conn, { t: 'run.ack', runId: run.runId, seq: run.lastSeq });
+          return;
+        }
+        if (msg.seq !== undefined) {
+          run.lastSeq = msg.seq;
+          run.sink.progress?.(msg.seq);
+          this.#send(conn, { t: 'run.ack', runId: run.runId, seq: msg.seq });
+        }
+        this.#end(run);
+        const done: DoneInput = { status: msg.status, result: msg.result, error: msg.error, providerSessionId: msg.providerSessionId ?? null, ...(msg.usage ? { usage: msg.usage } : {}) };
+        run.sink.done(done);
         return;
       }
+    }
+  }
+
+  /** run of this device (others may not report for it) */
+  #own(conn: Connection, runId: Id): DeviceRun | null {
+    const run = this.#runs.get(runId);
+    return run && run.deviceId === conn.deviceId ? run : null;
+  }
+
+  /** v2 dedupe + ack bookkeeping; v1 messages (no seq) are always fresh */
+  #fresh(conn: Connection, run: DeviceRun, seq: number | undefined): boolean {
+    if (seq === undefined) return true;
+    if (seq <= run.lastSeq) return false;
+    run.lastSeq = seq;
+    run.sink.progress?.(seq);
+    run.unacked += 1;
+    if (run.unacked >= ACK_EVERY) this.#ack(conn, run);
+    else if (!run.ackTimer) {
+      run.ackTimer = setTimeout(() => {
+        run.ackTimer = null;
+        const c = this.#connections.get(run.deviceId);
+        if (c) this.#ack(c, run);
+      }, ACK_AFTER_MS);
+      run.ackTimer.unref?.();
+    }
+    return true;
+  }
+
+  #ack(conn: Connection, run: DeviceRun): void {
+    if (run.ackTimer) clearTimeout(run.ackTimer);
+    run.ackTimer = null;
+    run.unacked = 0;
+    if (run.lastSeq > run.ackedSeq && this.#send(conn, { t: 'run.ack', runId: run.runId, seq: run.lastSeq })) run.ackedSeq = run.lastSeq;
+  }
+
+  #approval(run: DeviceRun, msg: Extract<RunnerClientMessage, { t: 'run.approval.request' }>): void {
+    if (run.approvals.has(msg.requestId)) return;
+    run.approvals.add(msg.requestId);
+    const decide = (decision: 'allow' | 'deny', message: string | null) => {
+      run.approvals.delete(msg.requestId);
+      this.#toDevice(run, { t: 'run.approval.decision', runId: run.runId, requestId: msg.requestId, decision, ...(message ? { message } : {}) });
+    };
+    if (!run.sink.approval) {
+      decide('deny', 'Ten przebieg nie obsługuje zgód — zmień tryb uprawnień agenta.');
+      return;
+    }
+    void run.sink
+      .approval({ requestId: msg.requestId, tool: msg.tool, input: msg.input, title: msg.title, ...(msg.detail ? { detail: msg.detail } : {}) })
+      .then((d) => {
+        if (this.#runs.get(run.runId) === run) decide(d.decision, d.message);
+      })
+      .catch((err: unknown) => {
+        this.#log.warn({ err, runId: run.runId }, 'device approval failed');
+        if (this.#runs.get(run.runId) === run) decide('deny', 'Nie udało się uzyskać decyzji');
+      });
+  }
+
+  /** v2 hello after (re)connect: resume what both sides still have, abandon the rest. */
+  async #resumeAfterHello(conn: Connection, activeRuns: { runId: Id; lastSeq: number; finished: boolean }[]): Promise<void> {
+    const listed = new Set<Id>();
+    for (const ar of activeRuns) {
+      listed.add(ar.runId);
+      let run = this.#runs.get(ar.runId);
+      if (run && run.deviceId !== conn.deviceId) {
+        this.#send(conn, { t: 'run.resume', runId: ar.runId, action: 'abandon', lastSeq: 0 });
+        continue;
+      }
+      if (!run && this.#orphanHandler) {
+        const adopted = await this.#orphanHandler({ deviceId: conn.deviceId, runId: ar.runId, lastSeq: ar.lastSeq, finished: ar.finished }).catch((err: unknown) => {
+          this.#log.warn({ err, runId: ar.runId }, 'adopting device run failed');
+          return null;
+        });
+        if (adopted) {
+          run = this.#track(ar.runId, conn.deviceId, adopted.sink, adopted.lastSeq);
+          adopted.attach(this.#execution(run));
+          for (const a of adopted.approvals ?? []) this.#approval(run, { t: 'run.approval.request', runId: ar.runId, ...a });
+        }
+      }
+      if (!run || run.cancelled) {
+        this.#send(conn, { t: 'run.resume', runId: ar.runId, action: 'abandon', lastSeq: run?.lastSeq ?? 0 });
+        if (run) {
+          this.#end(run);
+          run.sink.done({ status: 'cancelled', result: null, error: 'Anulowano' });
+        }
+        continue;
+      }
+      if (run.graceTimer) clearTimeout(run.graceTimer);
+      run.graceTimer = null;
+      this.#send(conn, { t: 'run.resume', runId: run.runId, action: 'resume', lastSeq: run.lastSeq });
+      const queued = run.queue.splice(0);
+      for (const m of queued) this.#send(conn, m);
+    }
+    // runs we wait for that the device no longer has
+    for (const run of [...this.#runs.values()]) {
+      if (run.deviceId !== conn.deviceId || listed.has(run.runId) || !run.graceTimer) continue;
+      this.#end(run);
+      run.sink.done({ status: 'failed', result: null, error: 'Urządzenie utraciło przebieg (np. aplikacja została zamknięta) — uruchom go ponownie.' });
     }
   }
 
   #onClose(conn: Connection): void {
     if (this.#connections.get(conn.deviceId) !== conn) return; // replaced
     this.#connections.delete(conn.deviceId);
-    for (const [runId, exec] of this.#runs) {
-      if (exec.deviceId !== conn.deviceId) continue;
-      this.#runs.delete(runId);
-      exec.sink.done({ status: 'failed', result: null, error: 'Urządzenie rozłączyło się w trakcie przebiegu — uruchom ponownie albo przenieś na serwer.' });
+    for (const run of [...this.#runs.values()]) {
+      if (run.deviceId !== conn.deviceId) continue;
+      if (run.ackTimer) clearTimeout(run.ackTimer);
+      run.ackTimer = null;
+      if (conn.protocol < 2) {
+        this.#end(run);
+        run.sink.done({ status: 'failed', result: null, error: 'Urządzenie rozłączyło się w trakcie przebiegu — uruchom ponownie albo przenieś na serwer.' });
+        continue;
+      }
+      // v2: the device keeps running and buffering; it may come back within the grace period
+      run.graceTimer ??= setTimeout(() => {
+        if (this.#runs.get(run.runId) !== run) return;
+        this.#end(run);
+        run.sink.done({ status: 'failed', result: null, error: 'Urządzenie nie wróciło online w ciągu 2 minut — uruchom przebieg ponownie albo przenieś go na serwer.' });
+      }, this.#graceMs);
+      run.graceTimer.unref?.();
     }
     this.#onStatus(conn.deviceId, false);
+  }
+
+  #track(runId: Id, deviceId: Id, sink: DeviceRunSink, lastSeq = 0): DeviceRun {
+    const run: DeviceRun = { runId, deviceId, sink, lastSeq, ackedSeq: lastSeq, unacked: 0, ackTimer: null, graceTimer: null, queue: [], approvals: new Set(), cancelled: false };
+    this.#runs.set(runId, run);
+    return run;
+  }
+
+  #end(run: DeviceRun): void {
+    if (run.ackTimer) clearTimeout(run.ackTimer);
+    if (run.graceTimer) clearTimeout(run.graceTimer);
+    run.ackTimer = null;
+    run.graceTimer = null;
+    if (this.#runs.get(run.runId) === run) this.#runs.delete(run.runId);
+  }
+
+  /** send now, or (v2, device away) keep for the resume */
+  #toDevice(run: DeviceRun, message: RunnerServerMessage): boolean {
+    const conn = this.#connections.get(run.deviceId);
+    if (conn && this.#send(conn, message)) return true;
+    if (run.queue.length < MAX_QUEUED) run.queue.push(message);
+    return false;
   }
 
   #send(conn: Connection, message: RunnerServerMessage): boolean {
     if (conn.socket.readyState !== conn.socket.OPEN) return false;
     conn.socket.send(JSON.stringify(message));
     return true;
+  }
+
+  #execution(run: DeviceRun): RunnerExecution {
+    return {
+      steer: async (text) => {
+        const conn = this.#connections.get(run.deviceId);
+        if (!conn && !run.graceTimer) throw new Error('Urządzenie jest offline');
+        this.#toDevice(run, { t: 'run.steer', runId: run.runId, text });
+      },
+      interrupt: async (reason) => {
+        run.cancelled = true;
+        this.#toDevice(run, { t: 'run.interrupt', runId: run.runId, ...(reason ? { reason } : {}) });
+      },
+    };
   }
 
   /** `Runner` for one device. */
@@ -153,28 +386,42 @@ export class RunnerHub {
       start: async (job: RunnerJob, sink: RunnerSink): Promise<RunnerExecution> => {
         const conn = this.#connections.get(deviceId);
         if (!conn) throw new Error('Urządzenie jest offline');
-        this.#runs.set(job.runId, { deviceId, sink });
+        const run = this.#track(job.runId, deviceId, sink as DeviceRunSink);
+        // v1 runners only understand the v1 job fields; extra fields are ignored by them
         if (!this.#send(conn, { t: 'run.start', job })) {
-          this.#runs.delete(job.runId);
+          this.#end(run);
           throw new Error('Nie udało się wysłać zlecenia do urządzenia');
         }
-        return {
-          steer: async (text) => {
-            const c = this.#connections.get(deviceId);
-            if (!c || !this.#send(c, { t: 'run.steer', runId: job.runId, text })) throw new Error('Urządzenie jest offline');
-          },
-          interrupt: async (reason) => {
-            const c = this.#connections.get(deviceId);
-            if (c) this.#send(c, { t: 'run.interrupt', runId: job.runId, ...(reason ? { reason } : {}) });
-          },
-        };
+        return this.#execution(run);
       },
     };
   }
 
   close(): void {
     if (this.#heartbeat) clearInterval(this.#heartbeat);
+    for (const run of this.#runs.values()) {
+      if (run.ackTimer) clearTimeout(run.ackTimer);
+      if (run.graceTimer) clearTimeout(run.graceTimer);
+    }
     for (const conn of this.#connections.values()) conn.socket.close(RUNNER_CLOSE.shutdown, 'server shutdown');
     this.#connections.clear();
+  }
+}
+
+/** Polish message for a rejected job. */
+export function rejectionMessage(code: Extract<RunnerClientMessage, { t: 'run.rejected' }>['code'], message: string): string {
+  switch (code) {
+    case 'no_project_mapping':
+      return message || 'Urządzenie nie ma lokalnej ścieżki dla tego projektu — ustaw ją w aplikacji Hive (Ustawienia → Urządzenia → Projekty).';
+    case 'busy':
+      return `Urządzenie jest zajęte innymi przebiegami${message ? `: ${message}` : ''} — spróbuj później albo przenieś przebieg na serwer.`;
+    case 'unsupported':
+      return message || 'Urządzenie nie obsługuje tego przebiegu (np. innego providera niż Claude).';
+    case 'duplicate':
+      return message || 'Urządzenie już wykonało ten przebieg.';
+    case 'invalid_job':
+      return message || 'Urządzenie odrzuciło zlecenie jako niepoprawne.';
+    default:
+      return message || 'Urządzenie nie mogło uruchomić przebiegu.';
   }
 }

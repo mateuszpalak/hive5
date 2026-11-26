@@ -2,7 +2,8 @@ import type { Id, Json, JsonObject, MarketplaceKind, MarketplaceService } from '
 import type { AppContext, AppPlugin, AppManifest, SettingsField, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
 import { badRequest, createPluginKv, notFound, type ModuleContext } from '../../sdk.ts';
 import { SecretBox } from './crypto.ts';
-import type { IntegrationSummary } from './types.ts';
+import { clampInterval, DEFAULT_POLL_INTERVAL_SECONDS, pollersOf, toPollerStatus, type PollersRepo, type SeenEvents } from './polling.ts';
+import type { ActionCheckResult, IntegrationDelivery, IntegrationSummary } from './types.ts';
 
 interface IntegrationRow {
   orgId: Id;
@@ -59,6 +60,14 @@ export class Integrations {
   readonly #emit: IntegrationEmit;
   /** resolved at call time so tests can `vi.stubGlobal('fetch')` */
   fetchImpl: typeof fetch = (...args) => globalThis.fetch(...args);
+  #pollers: PollersRepo | null = null;
+  #seen: SeenEvents | null = null;
+
+  /** delivery status (webhook / polling) needs the polling tables */
+  attachDelivery(pollers: PollersRepo, seen: SeenEvents): void {
+    this.#pollers = pollers;
+    this.#seen = seen;
+  }
 
   constructor(ctx: ModuleContext, emit: IntegrationEmit) {
     this.#ctx = ctx;
@@ -168,7 +177,9 @@ export class Integrations {
     if (plugin && raw) configured = plugin.settingsSchema.safeParse(await this.#withMapping(orgId, slug, raw.settings)).success;
     const publicSettings: JsonObject = {};
     for (const [k, v] of Object.entries(raw?.settings ?? {})) if (!secretKeys.has(k)) publicSettings[k] = v;
+    const delivery = await this.delivery(orgId, slug, plugin, raw?.settings ?? {}, secretKeys);
     return {
+      delivery,
       slug,
       name: app?.manifest.name ?? slug,
       description: app?.manifest.description ?? '',
@@ -194,6 +205,53 @@ export class Integrations {
       actions: app?.manifest.app.actions ?? [],
       updatedAt: raw?.updatedAt ?? null,
     };
+  }
+
+  /** How events of the app reach Hive: webhook deliveries, polling, both, or nothing yet. */
+  async delivery(orgId: Id, slug: string, plugin: AppPlugin | null, settings: JsonObject, secretKeys: Set<string>): Promise<IntegrationDelivery> {
+    const pollers = pollersOf(plugin);
+    const rows = this.#pollers ? await this.#pollers.listForIntegration(orgId, slug) : [];
+    const activity = this.#seen ? await this.#seen.webhookActivity(orgId, slug) : null;
+    const defaults = Object.values(pollers).map((p) => p.defaultIntervalSeconds);
+    const defaultIntervalSeconds = clampInterval(defaults.length ? Math.min(...defaults) : DEFAULT_POLL_INTERVAL_SECONDS);
+    const enabledRows = rows.filter((r) => r.enabled && pollers[r.poller]);
+    const intervalSeconds = enabledRows[0]?.intervalSeconds ?? rows[0]?.intervalSeconds ?? defaultIntervalSeconds;
+    const webhookConfigured = [...secretKeys].some((k) => /webhook/i.test(k) && isSet(settings[k]));
+    const polling = enabledRows.length > 0;
+    const webhook = webhookConfigured || !!activity?.lastWebhookAt;
+    return {
+      mode: webhook && polling ? 'webhook+polling' : webhook ? 'webhook' : polling ? 'polling' : 'none',
+      webhook: { configured: webhookConfigured, lastAt: activity?.lastWebhookAt ?? null, lastEvent: activity?.lastWebhookEvent ?? null, count: activity?.webhookCount ?? 0 },
+      polling: {
+        supported: Object.keys(pollers).length > 0,
+        enabled: polling,
+        intervalSeconds,
+        defaultIntervalSeconds,
+        pollers: Object.entries(pollers).map(([id, def]) => toPollerStatus(rows.find((r) => r.poller === id), id, def, intervalSeconds)),
+      },
+    };
+  }
+
+  /** Turn integration-wide polling on/off (every poller of the app) and set its interval. */
+  async setPolling(orgId: Id, slug: string, input: { enabled: boolean; intervalSeconds?: number | undefined }, userId: Id): Promise<IntegrationSummary> {
+    if (!this.#pollers) throw badRequest('Odpytywanie jest niedostępne');
+    const raw = await this.rawSettings(orgId, slug);
+    const plugin = await this.#plugin(slug, raw?.version ?? undefined);
+    if (!plugin) throw notFound(`Integracja „${slug}” nie jest dostępna`);
+    const pollers = pollersOf(plugin);
+    if (input.enabled && Object.keys(pollers).length === 0) {
+      throw badRequest(`Zainstalowana wersja aplikacji „${plugin.name}” nie obsługuje odpytywania — zaktualizuj ją w Marketplace`);
+    }
+    const current = await this.#pollers.listForIntegration(orgId, slug);
+    for (const [id, def] of Object.entries(pollers)) {
+      const intervalSeconds = clampInterval(input.intervalSeconds ?? current.find((r) => r.poller === id)?.intervalSeconds ?? def.defaultIntervalSeconds);
+      await this.#pollers.upsertIntegration({ orgId, source: slug, poller: id, enabled: input.enabled, intervalSeconds });
+    }
+    for (const row of current) {
+      if (!pollers[row.poller] && row.enabled) await this.#pollers.upsertIntegration({ orgId, source: slug, poller: row.poller, enabled: false, intervalSeconds: row.intervalSeconds });
+    }
+    await this.#ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'automations.integration.polling', target: slug, data: { enabled: input.enabled, intervalSeconds: input.intervalSeconds ?? null } });
+    return this.summary(orgId, slug);
   }
 
   async list(orgId: Id): Promise<IntegrationSummary[]> {
@@ -358,6 +416,21 @@ export class Integrations {
     return out;
   }
 
+  /** Did the workflow action attempt with this idempotency key already happen? (plugin `actionChecks`) */
+  async checkAction(orgId: Id, action: string, input: JsonObject, idempotencyKey: string): Promise<ActionCheckResult> {
+    const slug = action.split('.')[0] ?? '';
+    const loaded = await this.load(orgId, slug);
+    if (!loaded) return { status: 'unknown', reason: `Integracja „${slug}” nie jest skonfigurowana` };
+    const checks = (loaded.plugin as AppPlugin & { actionChecks?: Record<string, { check(ctx: AppContext, input: Record<string, unknown>, key: string): Promise<ActionCheckResult> }> }).actionChecks;
+    const check = checks?.[action];
+    if (!check) return { status: 'unknown', reason: `Zainstalowana wersja aplikacji „${slug}” nie potrafi sprawdzić, czy akcja ${action} została wykonana (zaktualizuj ją w Marketplace)` };
+    try {
+      return await check.check(loaded.ctx, input, idempotencyKey);
+    } catch (err) {
+      return { status: 'unknown', reason: `Nie udało się sprawdzić efektu akcji ${action}: ${(err as Error).message}` };
+    }
+  }
+
   async runAction(orgId: Id, action: string, input: JsonObject): Promise<JsonObject> {
     const slug = action.split('.')[0] ?? '';
     const loaded = await this.load(orgId, slug);
@@ -390,14 +463,14 @@ export class Integrations {
       }
       if (!ok) continue;
       const events = await loaded.plugin.webhook.handle(loaded.ctx, req);
-      const enriched = await Promise.all(events.map(async (e) => ({ event: e.event, payload: await this.#withProject(orgId, slug, e.payload) })));
+      const enriched = await Promise.all(events.map(async (e) => ({ event: e.event, payload: await this.withProject(orgId, slug, e.payload) })));
       return { orgId, events: enriched };
     }
     return 'unauthorized';
   }
 
   /** Fill `projectId` from core project settings (githubRepo / sentryProject) when the plugin did not. */
-  async #withProject(orgId: Id, slug: string, payload: JsonObject): Promise<JsonObject> {
+  async withProject(orgId: Id, slug: string, payload: JsonObject): Promise<JsonObject> {
     if (typeof payload['projectId'] === 'string' && payload['projectId']) return payload;
     const mapping = CORE_PROJECT_KEYS[slug];
     const value = mapping ? payload[mapping.payloadKey] : undefined;

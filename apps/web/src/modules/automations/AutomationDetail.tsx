@@ -3,9 +3,9 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
 import { PublishButton, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
-import { useAutomation, useDeleteAutomation, useOptions, useRunNow, useRuns, useSaveAutomation } from './api';
+import { useAutomation, useAutomationPoll, useDeleteAutomation, useOptions, usePollAutomationNow, useRunNow, useRuns, useSaveAutomation } from './api';
 import { NextRun, RunStatusBadge, RunStatusIcon, Section, TriggerIcon } from './components';
-import { ACTION_LABEL, RUN_TRIGGER_LABEL, TRIGGER_LABEL, automationToCatalogFile, describeAction, describeTrigger, duration, formatDateTime, timeAgo } from './logic';
+import { ACTION_LABEL, CATCH_UP_OPTIONS, RUN_TRIGGER_LABEL, TRIGGER_LABEL, automationToCatalogFile, describeAction, describePoller, describeTrigger, duration, formatDateTime, timeAgo } from './logic';
 import type { AutomationDef, AutomationRunRecord, RunStep } from './types';
 
 /** Marketplace slug from a name ("Nowy PR → review" → "nowy-pr-review"). */
@@ -160,7 +160,11 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
                       )}
                     </span>
                   </dd>
-                  {a.enabled && <div className="mt-1 pl-6"><NextRun iso={a.nextRunAt} /></div>}
+                  {a.enabled && a.trigger.kind === 'schedule' && <div className="mt-1 pl-6"><NextRun iso={a.nextRunAt} /></div>}
+                  {a.trigger.kind === 'schedule' && (
+                    <p className="mt-1 pl-6 text-xs text-muted">Po przestoju serwera: {catchUpLabel(a)}</p>
+                  )}
+                  {a.trigger.kind === 'poll' && <PollStatus automation={a} canPoll={canEdit} />}
                 </div>
                 <div>
                   <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Akcje</dt>
@@ -323,4 +327,37 @@ function summary(run: AutomationRunRecord): string {
   if (run.status === 'no_changes') return run.output && 'reason' in run.output && run.output['reason'] === 'duplicate' ? 'Już obsłużone wcześniej' : 'Brak zmian — nic nie opublikowano';
   const done = run.steps.filter((s) => s.status === 'succeeded').length;
   return `${done}/${run.steps.length} akcji wykonanych`;
+}
+
+function catchUpLabel(a: AutomationDef): string {
+  const policy = a.trigger.kind === 'schedule' ? (a.trigger.catchUp ?? 'once') : 'once';
+  return (CATCH_UP_OPTIONS.find((o) => o.value === policy)?.label ?? '').toLowerCase();
+}
+
+/** Poll trigger: last poll, errors, "Sprawdź teraz". */
+function PollStatus({ automation, canPoll }: { automation: AutomationDef; canPoll: boolean }) {
+  const poll = useAutomationPoll(automation.id);
+  const pollNow = usePollAutomationNow();
+  const state = poll.data;
+  if (!state) return null;
+  return (
+    <div className="mt-1 space-y-1.5 pl-6">
+      <p className={state.lastError ? 'text-xs text-danger' : 'text-xs text-muted'}>{describePoller(state)}</p>
+      {canPoll && automation.enabled && (
+        <Button
+          size="sm"
+          variant="outline"
+          loading={pollNow.isPending}
+          onClick={() =>
+            pollNow.mutate(automation.id, {
+              onSuccess: (r) => (r.error ? toast.error('Odpytywanie nie powiodło się', { description: r.error }) : toast.success(r.fired ? `Uruchomiono: ${r.fired}` : 'Brak nowych elementów')),
+              onError: (err) => toast.error('Odpytywanie nie powiodło się', { description: (err as Error).message }),
+            })
+          }
+        >
+          Sprawdź teraz
+        </Button>
+      )}
+    </div>
+  );
 }

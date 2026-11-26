@@ -163,3 +163,11 @@ describe('graphToWorkflowFile', () => {
     expect(file.nodes[1]).toEqual({ id: 'a', type: 'agent', position: { x: 0, y: 100 }, data: { label: 'Plan', agentSlug: 'tech-planner', instruction: 'Zaplanuj' } });
   });
 });
+
+describe('remote A2A agent steps', () => {
+  it('shows the remote agent in the node subtitle', () => {
+    const names = new Map([['a2a:tlumacz', 'Tłumacz']]);
+    expect(nodeSubtitle({ kind: 'agent', config: { remoteAgent: 'tlumacz', instruction: 'x' } }, { agents: names })).toBe('Tłumacz · A2A');
+    expect(nodeSubtitle({ kind: 'agent', config: { remoteAgent: 'inny' } })).toBe('inny · A2A');
+  });
+});

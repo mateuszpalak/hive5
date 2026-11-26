@@ -1,0 +1,254 @@
+//! Ask-first approvals (docs/HIVE-CORE.md §6.4):
+//! - the daemon side: a per-session permission socket accepting only `permission.request`
+//!   (it can ask, never approve),
+//! - `hive-core mcp-permission --socket PATH`: the stdio MCP server Claude Code calls through
+//!   `--permission-prompt-tool mcp__hive_core__approve`.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+use crate::daemon::Daemon;
+use crate::paths::{check_socket_path, MAX_SOCKET_PATH};
+use crate::rpc::framing::{encode_line, LineReader};
+use crate::session::{ApprovalAnswer, Session};
+use crate::types::{MAX_LINE_BYTES, VERSION};
+
+pub const MCP_PROTOCOL: &str = "2025-06-18";
+
+/// Socket path of a session: `<session dir>/permission.sock`, or — when that would not fit
+/// into `sun_path` — a short name in the first candidate directory that fits: next to the
+/// daemon socket, `$XDG_RUNTIME_DIR/hive-core`, `/tmp/hive-core-<uid>` (all created 0700).
+pub fn socket_path(d: &Daemon, s: &Session) -> PathBuf {
+    let p = s.dir.join("permission.sock");
+    if p.as_os_str().len() <= MAX_SOCKET_PATH {
+        return p;
+    }
+    let short = format!("{}.sock", s.id.trim_start_matches("s_").chars().filter(|c| *c != '-').take(12).collect::<String>());
+    let mut dirs: Vec<PathBuf> = vec![d.paths.short_sockets()];
+    if let Some(parent) = d.paths.socket.parent() {
+        dirs.push(parent.join("p"));
+    }
+    if let Some(rt) = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()) {
+        dirs.push(PathBuf::from(rt).join("hive-core/p"));
+    }
+    #[cfg(unix)]
+    dirs.push(PathBuf::from(format!("/tmp/hive-core-{}", nix::unistd::geteuid().as_raw())));
+    dirs.into_iter().map(|dir| dir.join(&short)).find(|c| c.as_os_str().len() <= MAX_SOCKET_PATH).unwrap_or(p)
+}
+
+/// Bind the session's permission socket and serve it until the task is aborted.
+#[cfg(unix)]
+pub fn serve_session(d: Arc<Daemon>, s: &Arc<Session>, uid: Option<u32>) -> std::io::Result<(PathBuf, tokio::task::JoinHandle<()>)> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = socket_path(&d, s);
+    check_socket_path(&path).map_err(std::io::Error::other)?;
+    if let Some(parent) = path.parent() {
+        crate::store::ensure_private_dir(parent)?;
+    }
+    let _ = std::fs::remove_file(&path);
+    let listener = tokio::net::UnixListener::bind(&path)?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    if let Some(uid) = uid {
+        let _ = nix::unistd::chown(&path, Some(nix::unistd::Uid::from_raw(uid)), None);
+    }
+    let session_id = s.id.clone();
+    let my_uid = nix::unistd::geteuid().as_raw();
+    let task = tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else { break };
+            let peer = stream.peer_cred().ok().map(|c| c.uid());
+            let allowed = peer.is_some_and(|p| p == my_uid || p == 0 || Some(p) == uid);
+            if !allowed {
+                tracing::warn!(session = %session_id, peer = ?peer, "permission socket: peer not allowed");
+                continue;
+            }
+            let d = d.clone();
+            let sid = session_id.clone();
+            tokio::spawn(async move {
+                let (r, mut w) = stream.into_split();
+                let mut lines = LineReader::new(BufReader::new(r), MAX_LINE_BYTES);
+                while let Ok(Some(line)) = lines.next_line().await {
+                    let Ok(msg) = serde_json::from_slice::<Value>(&line) else {
+                        let _ = w
+                            .write_all(
+                                encode_line(
+                                    &json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error","data":{"reason":"parse_error"}}}),
+                                )
+                                .as_bytes(),
+                            )
+                            .await;
+                        continue;
+                    };
+                    let id = msg.get("id").cloned().unwrap_or(Value::Null);
+                    if msg.get("method").and_then(Value::as_str) != Some("permission.request") {
+                        let _ = w
+                            .write_all(
+                                encode_line(
+                                    &json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Method not found","data":{"reason":"method_not_found"}}}),
+                                )
+                                .as_bytes(),
+                            )
+                            .await;
+                        continue;
+                    }
+                    let p = msg.get("params").cloned().unwrap_or(Value::Null);
+                    let tool = p.get("toolName").and_then(Value::as_str).unwrap_or("").to_string();
+                    let input = p.get("input").cloned().unwrap_or_else(|| json!({}));
+                    let tool_use_id = p.get("toolUseId").and_then(Value::as_str).map(str::to_string);
+                    let answer = d.permission_request(&sid, tool, input.clone(), tool_use_id).await;
+                    let result = match answer {
+                        ApprovalAnswer::Allow { updated_input } => json!({"behavior": "allow", "updatedInput": updated_input.unwrap_or(input)}),
+                        ApprovalAnswer::Deny { message } => json!({"behavior": "deny", "message": message}),
+                    };
+                    if w.write_all(encode_line(&json!({"jsonrpc":"2.0","id":id,"result":result})).as_bytes()).await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    Ok((path, task))
+}
+
+#[cfg(not(unix))]
+pub fn serve_session(_d: Arc<Daemon>, s: &Arc<Session>, _uid: Option<u32>) -> std::io::Result<(PathBuf, tokio::task::JoinHandle<()>)> {
+    Ok((s.dir.join("permission.sock"), tokio::spawn(async {})))
+}
+
+// ---------------------------------------------------------------------------------------------
+// stdio MCP server
+// ---------------------------------------------------------------------------------------------
+
+fn tool_definition() -> Value {
+    json!({
+        "name": "approve",
+        "description": "Hive Core: decides whether Claude may use a tool (asks a human in ask-first mode).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tool_name": {"type": "string", "description": "tool Claude wants to use"},
+                "input": {"type": "object", "description": "the tool input"},
+                "tool_use_id": {"type": "string"}
+            },
+            "required": ["tool_name", "input"]
+        }
+    })
+}
+
+/// Ask the daemon over the permission socket; any failure is a deny (deny by default).
+pub async fn ask_daemon(socket: &Path, tool: &str, input: &Value, tool_use_id: Option<&str>) -> Value {
+    let deny = |m: &str| json!({"behavior": "deny", "message": m});
+    #[cfg(unix)]
+    {
+        let Ok(stream) = tokio::net::UnixStream::connect(socket).await else {
+            return deny("Hive Core jest niedostępny — odmowa");
+        };
+        let (r, mut w) = stream.into_split();
+        let req = json!({"jsonrpc": "2.0", "id": 1, "method": "permission.request", "params": {"toolName": tool, "input": input, "toolUseId": tool_use_id}});
+        if w.write_all(encode_line(&req).as_bytes()).await.is_err() {
+            return deny("Hive Core jest niedostępny — odmowa");
+        }
+        let mut lines = LineReader::new(BufReader::new(r), MAX_LINE_BYTES);
+        match lines.next_line().await {
+            Ok(Some(line)) => {
+                let v: Value = serde_json::from_slice(&line).unwrap_or(Value::Null);
+                match v.get("result") {
+                    Some(r) if r.get("behavior").is_some() => r.clone(),
+                    _ => deny("Hive Core odrzucił prośbę"),
+                }
+            }
+            _ => deny("Hive Core przerwał prośbę o zgodę"),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (socket, tool, input, tool_use_id);
+        deny("Platforma nieobsługiwana")
+    }
+}
+
+/// Handle one MCP request; `None` for notifications.
+pub async fn handle_mcp(socket: &Path, msg: &Value) -> Option<Value> {
+    let id = msg.get("id").cloned()?;
+    let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
+    let params = msg.get("params").cloned().unwrap_or(Value::Null);
+    let result = match method {
+        "initialize" => {
+            let proto = params.get("protocolVersion").and_then(Value::as_str).unwrap_or(MCP_PROTOCOL);
+            json!({"protocolVersion": proto, "capabilities": {"tools": {}}, "serverInfo": {"name": "hive_core", "version": VERSION}})
+        }
+        "ping" => json!({}),
+        "tools/list" => json!({"tools": [tool_definition()]}),
+        "tools/call" => {
+            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            if name != "approve" {
+                return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32602, "message": format!("Unknown tool {name}")}}));
+            }
+            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let tool = args.get("tool_name").and_then(Value::as_str).unwrap_or("");
+            let input = args.get("input").cloned().unwrap_or_else(|| json!({}));
+            let tool_use_id = args.get("tool_use_id").and_then(Value::as_str);
+            let decision = ask_daemon(socket, tool, &input, tool_use_id).await;
+            json!({"content": [{"type": "text", "text": decision.to_string()}]})
+        }
+        _ => return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": format!("Method not found: {method}")}})),
+    };
+    Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+}
+
+/// `hive-core mcp-permission --socket PATH`: stdio MCP server (NDJSON on stdin/stdout).
+pub async fn run_mcp_stdio(socket: PathBuf) -> anyhow::Result<()> {
+    let stdin = tokio::io::stdin();
+    let mut lines = BufReader::new(stdin).lines();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let writer = tokio::spawn(async move {
+        let mut out = tokio::io::stdout();
+        while let Some(line) = rx.recv().await {
+            if out.write_all(line.as_bytes()).await.is_err() || out.flush().await.is_err() {
+                break;
+            }
+        }
+    });
+    let socket = Arc::new(socket);
+    while let Some(line) = lines.next_line().await? {
+        let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
+        let tx = tx.clone();
+        let socket = socket.clone();
+        // tool calls may wait for a human for a long time: handle them concurrently
+        tokio::spawn(async move {
+            if let Some(resp) = handle_mcp(&socket, &msg).await {
+                let _ = tx.send(encode_line(&resp));
+            }
+        });
+    }
+    drop(tx);
+    let _ = writer.await;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn mcp_handshake_and_unreachable_daemon_denies() {
+        let sock = PathBuf::from("/nonexistent/hive-core-test.sock");
+        let init = handle_mcp(&sock, &json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}})).await.unwrap();
+        assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
+        assert!(handle_mcp(&sock, &json!({"jsonrpc":"2.0","method":"notifications/initialized"})).await.is_none());
+        let list = handle_mcp(&sock, &json!({"jsonrpc":"2.0","id":2,"method":"tools/list"})).await.unwrap();
+        assert_eq!(list["result"]["tools"][0]["name"], "approve");
+        let call = handle_mcp(
+            &sock,
+            &json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"approve","arguments":{"tool_name":"Bash","input":{"command":"ls"}}}}),
+        )
+        .await
+        .unwrap();
+        let text = call["result"]["content"][0]["text"].as_str().unwrap();
+        let decision: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(decision["behavior"], "deny");
+    }
+}

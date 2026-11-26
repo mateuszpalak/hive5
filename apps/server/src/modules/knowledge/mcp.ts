@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
-import { ORG_HEADER, type Actor, type Id, type KnowledgeScope, type Project } from '@hive/contracts';
+import { ORG_HEADER, SEARCH_MODES, type Actor, type Id, type KnowledgeScope, type Project } from '@hive/contracts';
 import type { AuthUser, ModuleContext } from '../../sdk.ts';
 import { HttpError, ServiceUnavailableError, badRequest, notFound } from '../../sdk.ts';
 import type { Knowledge } from './service.ts';
@@ -71,8 +71,10 @@ export const MCP_TOOLS = [
   defineTool({
     name: 'search_knowledge',
     description:
-      'Full-text search in the Hive organization knowledge base (notes, PRDs, ADRs, acceptance criteria, guidelines, artifacts). ' +
-      'Returns matching documents with snippets; use read_doc to get a full document. An empty query lists recently updated docs.',
+      'Search the Hive organization knowledge base (notes, PRDs, ADRs, acceptance criteria, guidelines, artifacts). ' +
+      'Hybrid by default: keyword (full-text) matches fused with semantic (meaning-based, multilingual PL/EN) matches, so a question ' +
+      'in natural language works too. Returns matching documents with snippets; use read_doc to get a full document. ' +
+      'An empty query lists recently updated docs.',
     readOnly: true,
     input: z.object({
       query: z.string().max(500).describe('search terms (supports "quoted phrases", OR, -exclusions; prefixes match)'),
@@ -80,15 +82,20 @@ export const MCP_TOOLS = [
       projectId: uuid.optional().describe('only this project for project-scoped docs (see list_projects)'),
       types: z.array(z.enum(ALL_DOC_TYPES)).optional(),
       limit: z.number().int().min(1).max(50).optional(),
+      mode: z
+        .enum(SEARCH_MODES)
+        .optional()
+        .describe('hybrid (default when available) | fulltext (exact keywords) | semantic (meaning only); falls back to fulltext when the model is unavailable'),
     }),
     async run(args, t) {
-      const hits = await t.k.search({
+      const { hits } = await t.k.searchDetailed({
         orgId: t.orgId,
         viewer: t.actor,
         query: args.query,
         ...(args.scopes ? { scopes: args.scopes } : {}),
         ...(args.projectId ? { projectId: args.projectId } : {}),
         ...(args.types ? { types: args.types } : {}),
+        ...(args.mode ? { mode: args.mode } : {}),
         limit: args.limit ?? 10,
       });
       if (hits.length === 0) return 'Brak wyników.';
@@ -103,6 +110,8 @@ export const MCP_TOOLS = [
           version: h.doc.version,
           updatedAt: h.doc.updatedAt,
           snippet: h.snippet,
+          ...(h.score !== undefined ? { score: Math.round(h.score * 1000) / 1000 } : {}),
+          ...(h.matchedBy ? { matchedBy: h.matchedBy } : {}),
           url: docUrl(t, h.doc.id),
         })),
       );
@@ -203,7 +212,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'recall',
-    description: 'Search your personal Hive memory (full-text). Without a query returns the most recent entries.',
+    description: 'Search your personal Hive memory (hybrid: keywords + meaning). Without a query returns the most recent entries.',
     readOnly: true,
     input: z.object({ query: z.string().max(500).optional(), limit: z.number().int().min(1).max(100).optional() }),
     async run(args, t) {

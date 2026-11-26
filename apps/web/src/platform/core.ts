@@ -1,0 +1,223 @@
+/**
+ * `platform.core` — the local Hive Core daemon of the desktop app (docs/HIVE-CORE.md §12).
+ *
+ * Only the Tauri desktop app has it (Rust commands in apps/desktop/src-tauri/src/core.rs); in the
+ * browser and on mobile `available` is false and every call rejects with CoreUnavailableError.
+ */
+import type { UnlistenFn } from '@tauri-apps/api/event';
+import type { CoreRunnerInfo, CoreSessionLifecycle, CoreSessionStatus, Id } from '@hive/contracts';
+
+export interface CoreSettings {
+  /** "Działaj w tle po zamknięciu aplikacji" */
+  keepRunning: boolean;
+  /** "Udostępniaj to urządzenie" */
+  shareDevice: boolean;
+  server: string | null;
+}
+
+export interface CoreInfo {
+  installed: boolean;
+  connected: boolean;
+  socket: string;
+  stateDir: string;
+  sidecar: string | null;
+  version: string | null;
+  daemonId: string | null;
+  error: string | null;
+  settings: CoreSettings;
+}
+
+/** `claude auth status --json` of this computer */
+export interface LocalClaudeStatus {
+  installed: boolean;
+  path: string | null;
+  version: string | null;
+  loggedIn: boolean;
+  email: string | null;
+  plan: string | null;
+  organization: string | null;
+  authMethod: string | null;
+  error: string | null;
+}
+
+export interface LocalDeviceInfo {
+  hostname: string | null;
+  os: string;
+  arch: string;
+}
+
+export interface RunnerConfigureInput {
+  server: string;
+  /** a token from a pairing that just finished (stored in the OS keychain); omitted = the stored one */
+  deviceToken?: string;
+  /** project id → local repository path (null removes the mapping) */
+  projects?: Record<Id, string | null>;
+  enable?: boolean;
+  maxConcurrentRuns?: number;
+}
+
+/** Local session as the daemon reports it (subset of CoreSession used by the UI). */
+export interface LocalCoreSession {
+  id: string;
+  kind: 'agent' | 'terminal';
+  name: string | null;
+  labels: Record<string, string>;
+  status: CoreSessionStatus;
+  statusReason: string | null;
+  lifecycle: CoreSessionLifecycle;
+  cwd: string;
+  createdAt: string;
+  updatedAt: string;
+  pendingApprovals: { requestId: string; tool: string; title: string; detail: string | null; createdAt: string }[];
+}
+
+/** JSON-RPC error forwarded from the daemon */
+export class CoreCallError extends Error {
+  override name = 'CoreCallError';
+  readonly code: number;
+  readonly data: unknown;
+  constructor(code: number, message: string, data?: unknown) {
+    super(message);
+    this.code = code;
+    this.data = data;
+  }
+  get reason(): string | undefined {
+    const d = this.data as { reason?: unknown } | undefined;
+    return typeof d?.reason === 'string' ? d.reason : undefined;
+  }
+}
+
+export class CoreUnavailableError extends Error {
+  override name = 'CoreUnavailableError';
+  constructor() {
+    super('Hive Core jest dostępny tylko w aplikacji desktop Hive');
+  }
+}
+
+function toError(err: unknown): Error {
+  if (err instanceof Error) return err;
+  if (err && typeof err === 'object' && 'message' in err) {
+    const e = err as { code?: unknown; message: unknown; data?: unknown };
+    return new CoreCallError(typeof e.code === 'number' ? e.code : -32603, String(e.message), e.data);
+  }
+  return new Error(String(err));
+}
+
+type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+type Listen = <T>(event: string, handler: (payload: T) => void) => Promise<UnlistenFn>;
+
+const defaultInvoke: Invoke = async (cmd, args) => (await import('@tauri-apps/api/core')).invoke(cmd, args);
+const defaultListen: Listen = async (event, handler) => (await import('@tauri-apps/api/event')).listen(event, (e) => handler(e.payload as never));
+
+export class PlatformCore {
+  readonly available: boolean;
+  readonly #invoke: Invoke;
+  readonly #listen: Listen;
+
+  constructor(available: boolean, deps: { invoke?: Invoke; listen?: Listen } = {}) {
+    this.available = available;
+    this.#invoke = deps.invoke ?? defaultInvoke;
+    this.#listen = deps.listen ?? defaultListen;
+  }
+
+  async #cmd<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+    if (!this.available) throw new CoreUnavailableError();
+    try {
+      return await this.#invoke<T>(cmd, args);
+    } catch (err) {
+      throw toError(err);
+    }
+  }
+
+  info(): Promise<CoreInfo> {
+    return this.#cmd('core_info');
+  }
+
+  /** connect to (or start) the local daemon */
+  start(): Promise<void> {
+    return this.#cmd('core_start');
+  }
+
+  stop(drain = true): Promise<void> {
+    return this.#cmd('core_stop', { drain });
+  }
+
+  /** allow-listed daemon method (server.status, session.*, terminal.*, runner.status) */
+  call<T = unknown>(method: string, params?: unknown): Promise<T> {
+    return this.#cmd('core_call', { method, params: params ?? null });
+  }
+
+  async runnerStatus(): Promise<CoreRunnerInfo> {
+    return (await this.call<{ runner: CoreRunnerInfo }>('runner.status')).runner;
+  }
+
+  async listSessions(): Promise<LocalCoreSession[]> {
+    return (await this.call<{ sessions: LocalCoreSession[] }>('session.list', { includeExited: false })).sessions;
+  }
+
+  async configureRunner(input: RunnerConfigureInput): Promise<CoreRunnerInfo> {
+    return (await this.#cmd<{ runner: CoreRunnerInfo }>('core_runner_configure', { input })).runner;
+  }
+
+  async disableRunner(forget = false): Promise<CoreRunnerInfo> {
+    return (await this.#cmd<{ runner: CoreRunnerInfo }>('core_runner_disable', { forget })).runner;
+  }
+
+  /** a device token is in the OS keychain */
+  isPaired(): Promise<boolean> {
+    return this.available ? this.#cmd('core_runner_paired') : Promise.resolve(false);
+  }
+
+  setKeepRunning(keep: boolean): Promise<void> {
+    return this.#cmd('core_set_keep_running', { keep });
+  }
+
+  claudeStatus(): Promise<LocalClaudeStatus> {
+    return this.#cmd('claude_status');
+  }
+
+  pickFolder(title?: string): Promise<string | null> {
+    return this.#cmd('pick_folder', title ? { title } : {});
+  }
+
+  /** rejects with a Polish message when the path is not a local git repository */
+  checkRepoPath(path: string): Promise<void> {
+    return this.#cmd('check_repo_path', { path });
+  }
+
+  deviceInfo(): Promise<LocalDeviceInfo> {
+    return this.#cmd('device_info');
+  }
+
+  /** daemon events (CoreEvent) of the local daemon */
+  onEvent(handler: (event: { seq: number; type: string; sessionId?: string; data: unknown }) => void): Promise<UnlistenFn> {
+    if (!this.available) return Promise.resolve(() => {});
+    return this.#listen('core://event', handler);
+  }
+
+  /** connection to the daemon dropped / came back */
+  onState(handler: (state: { connected: boolean }) => void): Promise<UnlistenFn> {
+    if (!this.available) return Promise.resolve(() => {});
+    return this.#listen('core://state', handler);
+  }
+}
+
+/** Human label of the runner state (CoreRunnerInfo.state). */
+export function runnerStateLabel(state: CoreRunnerInfo['state'] | null | undefined): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' | 'info' } {
+  switch (state) {
+    case 'online':
+      return { label: 'Połączone z serwerem', tone: 'success' };
+    case 'connecting':
+      return { label: 'Łączenie…', tone: 'info' };
+    case 'offline':
+      return { label: 'Brak połączenia z serwerem', tone: 'warning' };
+    case 'unauthorized':
+      return { label: 'Token urządzenia odrzucony — sparuj ponownie', tone: 'danger' };
+    case 'revoked':
+      return { label: 'Urządzenie usunięte na serwerze — sparuj ponownie', tone: 'danger' };
+    case 'disabled':
+      return { label: 'Nie udostępniane', tone: 'neutral' };
+    default:
+      return { label: 'Nieznany stan', tone: 'neutral' };
+  }
+}

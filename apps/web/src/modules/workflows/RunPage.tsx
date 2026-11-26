@@ -2,11 +2,12 @@ import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useNodesState } from '@xyflow/react';
-import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
+import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
-import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useDecideGate, useRetryRun, useRunDetail } from './api';
+import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useDecideGate, useRetryRun, useReviewStep, useRunDetail } from './api';
+import { defaultEdgeOptions, edgeTypes } from './FlowEdge';
 import { nodeTypes } from './FlowNode';
 import { graphToFlow, latestSteps, type HiveFlowNode } from './graph-utils';
 import { formatDateTime, formatDuration, NODE_KIND_META, STEP_STATUS_META } from './meta';
@@ -30,7 +31,7 @@ export function RunPage() {
 
 function pickFocus(detail: RunDetail): string | null {
   const latest = latestSteps(detail.run.steps);
-  const order: RunStep['status'][] = ['blocked', 'failed', 'running'];
+  const order: RunStep['status'][] = ['needs_review', 'blocked', 'failed', 'running'];
   for (const st of order) {
     const s = Object.values(latest).find((x) => x.status === st);
     if (s) return s.nodeId;
@@ -46,6 +47,10 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
     for (const a of catalog?.agents ?? []) {
       m.set(a.id, a.name);
       m.set(a.slug, a.name);
+    }
+    for (const r of catalog?.remoteAgents ?? []) {
+      m.set(`a2a:${r.slug}`, r.name);
+      m.set(`a2a:${r.id}`, r.name);
     }
     return m;
   }, [catalog]);
@@ -69,6 +74,7 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
   const active = run.status === 'running' || run.status === 'blocked' || run.status === 'pending';
   const task = run.context['task'] as { title?: string; number?: number } | undefined;
   const pending = detail.approvals.filter((a) => a.status === 'pending');
+  const toReview = Object.values(latest).filter((st) => st.status === 'needs_review');
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -136,6 +142,18 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
         </div>
       )}
 
+      {toReview.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm" role="status">
+          <SearchCheck className="size-4 text-warning" />
+          <span className="font-medium">Sprawdź ręcznie:</span>
+          {toReview.map((st) => (
+            <button key={st.id} type="button" onClick={() => setSelected(st.nodeId)} className="rounded-md bg-surface px-2 py-0.5 text-sm font-medium ring-1 ring-border hover:ring-accent">
+              {graph.nodes.find((n) => n.id === st.nodeId)?.label || st.nodeId}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="relative flex min-h-[340px] flex-1 flex-col">
           <Legend />
@@ -144,6 +162,8 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
             nodes={nodes}
             edges={computed.edges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            defaultEdgeOptions={defaultEdgeOptions}
             onNodesChange={onNodesChange}
             nodesDraggable={false}
             nodesConnectable={false}
@@ -185,12 +205,16 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
   );
 }
 
-function Legend() {
-  const items: RunStep['status'][] = ['pending', 'running', 'blocked', 'succeeded', 'failed', 'skipped'];
+export const LEGEND_STATUSES: RunStep['status'][] = ['pending', 'running', 'blocked', 'needs_review', 'succeeded', 'failed', 'skipped'];
+
+/**
+ * Status legend as a strip above the canvas (never an overlay — it used to cover nodes); on
+ * phones it scrolls sideways instead of wrapping into several lines.
+ */
+export function Legend() {
   return (
-    // outside the canvas: an overlay used to cover the Start node
-    <div className="hidden flex-wrap gap-x-3 gap-y-1 border-b border-border bg-surface px-4 py-1.5 text-[11px] text-muted sm:flex">
-      {items.map((s) => (
+    <div aria-label="Legenda statusów" className="flex shrink-0 gap-x-3 overflow-x-auto border-b border-border bg-surface px-4 py-1.5 text-[11px] whitespace-nowrap text-muted scrollbar-thin sm:flex-wrap sm:gap-y-1 sm:overflow-visible">
+      {LEGEND_STATUSES.map((s) => (
         <span key={s} className="inline-flex items-center gap-1">
           <span className={cn('size-2 rounded-full', STEP_STATUS_META[s].dot.replace('animate-pulse', ''))} />
           {STEP_STATUS_META[s].label}
@@ -291,6 +315,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       )}
       {step?.error && <div className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{step.error}</div>}
 
+      {step && isCurrent && step.status === 'needs_review' && detail.run.status !== 'cancelled' && <ReviewBox runId={detail.run.id} nodeId={nodeId} step={step} run={detail.run} />}
       {node.kind === 'approval' && approval && <ApprovalBox detail={detail} approval={approval} catalog={catalog} canDecide={isCurrent && approval.status === 'pending'} />}
       {(node.kind === 'agent' || node.kind === 'action') && step && isCurrent && step.status === 'failed' && detail.run.status !== 'cancelled' && detail.run.status !== 'succeeded' && (
         <ManualResultBox runId={detail.run.id} nodeId={nodeId} hasArtifact={Boolean(node.config['artifact'])} />
@@ -432,6 +457,74 @@ function ApprovalBox({ detail, approval, catalog, canDecide }: { detail: RunDeta
         </div>
       )}
       {canDecide && !mayDecide && approval.status === 'pending' && <p className="text-xs text-muted">Nie jesteś osobą zatwierdzającą tę bramkę.</p>}
+    </Card>
+  );
+}
+
+/**
+ * „Sprawdź ręcznie”: the step's effect is uncertain (e.g. the server restarted during an
+ * integration call that the app cannot verify). A person checks the external system and decides.
+ */
+export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: string; step: RunStep; run: RunDetail['run'] }) {
+  const { user, hasRole } = useSession();
+  const review = useReviewStep(runId);
+  const [comment, setComment] = useState('');
+  const [rejecting, setRejecting] = useState(false);
+  const mayDecide = hasRole('admin') || (run.startedBy.kind === 'user' && run.startedBy.id === user.id);
+  const submit = async (decision: 'accept' | 'retry' | 'reject') => {
+    try {
+      await review.mutateAsync({ nodeId, decision, ...(comment.trim() ? { comment: comment.trim() } : {}) });
+      toast.success(decision === 'accept' ? 'Oznaczono jako wykonane' : decision === 'retry' ? 'Ponawiam krok' : 'Krok odrzucony');
+      setComment('');
+      setRejecting(false);
+    } catch (err) {
+      toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message });
+    }
+  };
+  return (
+    <Card className="space-y-3 border-status-blocked p-3" data-testid="review-box">
+      <div className="flex items-center gap-2">
+        <SearchCheck className="size-4 text-warning" />
+        <span className="font-medium">Sprawdź ręcznie</span>
+      </div>
+      {step.review?.reason && <p className="text-sm whitespace-pre-wrap">{step.review.reason}</p>}
+      {step.idempotencyKey && (
+        <p className="text-xs text-muted">
+          Klucz idempotencji: <code className="font-mono break-all">{step.idempotencyKey}</code> — integracja oznacza nim swoje komentarze i zmiany.
+        </p>
+      )}
+      {mayDecide ? (
+        <div className="space-y-2 border-t border-border pt-3">
+          <Textarea aria-label="Komentarz" rows={2} placeholder={rejecting ? 'Dlaczego odrzucasz? (wymagane)' : 'Co sprawdzono? (opcjonalnie)'} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <div className="flex flex-wrap justify-end gap-2">
+            {rejecting ? (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>
+                  Wróć
+                </Button>
+                <Button size="sm" variant="danger" disabled={!comment.trim()} loading={review.isPending} onClick={() => void submit('reject')}>
+                  Odrzuć krok
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => setRejecting(true)}>
+                  Odrzuć…
+                </Button>
+                <Button size="sm" variant="outline" icon={<RotateCcw className="size-4" />} loading={review.isPending} onClick={() => void submit('retry')}>
+                  Ponów
+                </Button>
+                <Button size="sm" variant="primary" icon={<CheckCircle2 className="size-4" />} loading={review.isPending} onClick={() => void submit('accept')}>
+                  Oznacz jako wykonane
+                </Button>
+              </>
+            )}
+          </div>
+          <p className="text-xs text-muted">„Ponów” uruchomi krok jeszcze raz z tym samym kluczem — jeśli efekt jednak istnieje, integracja go rozpozna i nie powtórzy.</p>
+        </div>
+      ) : (
+        <p className="text-xs text-muted">Decyzję podejmuje osoba uruchamiająca przebieg albo administrator.</p>
+      )}
     </Card>
   );
 }

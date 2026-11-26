@@ -4,6 +4,7 @@ import './types.ts';
 import { registerMcp } from './mcp.ts';
 import { registerRoutes } from './routes.ts';
 import { createKnowledgeService } from './service.ts';
+import { createSemanticIndex } from './semantic/index.ts';
 
 function packageVersion(): string {
   try {
@@ -14,12 +15,13 @@ function packageVersion(): string {
   }
 }
 
-/** Knowledge module — PLAN §10 ("second brain"): docs, versions, links, memories, guidelines, MCP. */
+/** Knowledge module — PLAN §10 ("second brain"): docs, versions, links, memories, guidelines, MCP, semantic search. */
 export async function register(ctx: ModuleContext): Promise<void> {
-  const knowledge = createKnowledgeService(ctx);
+  const semantic = createSemanticIndex(ctx);
+  const knowledge = createKnowledgeService(ctx, semantic);
   ctx.services.provide('knowledge', knowledge);
 
-  registerRoutes(ctx, knowledge);
+  registerRoutes(ctx, knowledge, semantic);
   registerMcp(ctx, knowledge, packageVersion());
 
   // Installed marketplace guidelines are materialized as read-only org guideline docs.
@@ -29,6 +31,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.bus.on('marketplace.installed', ({ installation }) => resync(installation));
   ctx.bus.on('marketplace.updated', ({ installation }) => resync(installation));
   ctx.bus.on('marketplace.uninstalled', (p) => resync(p));
+
+  // Semantic index: re-embed edited docs/memories in the background (the indexer itself finds
+  // what is stale, the events only wake it up).
+  ctx.bus.on('knowledge.doc.changed', () => semantic.wake());
+  ctx.bus.on('knowledge.memory.changed', () => semantic.wake());
+  ctx.onReady(() => semantic.start());
+  ctx.onClose(() => semantic.stop());
 
   ctx.onReady(async () => {
     if (!ctx.services.has('marketplace')) return;

@@ -4,7 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
 import { forbidden, notFound } from '../../sdk.ts';
 import { BUILTIN_ACTIONS } from './executors.ts';
-import { normalizeGraph, validateGraph } from './graph.ts';
+import { approvalChanges, normalizeGraph, validateGraph } from './graph.ts';
 import type { WorkflowsModule } from './service.ts';
 import * as store from './store.ts';
 import { TEMPLATES } from './templates.ts';
@@ -35,7 +35,23 @@ const startBody = z.object({
   projectId: uuid.nullable().optional(),
   taskId: uuid.nullable().optional(),
   context: contextSchema,
+  /** e.g. a client-generated id: a double click / retried request starts one run */
+  idempotencyKey: z.string().trim().min(1).max(200).optional(),
 });
+
+const reviewBody = z.object({
+  decision: z.enum(['accept', 'retry', 'reject']),
+  comment: z.string().max(4000).optional(),
+});
+
+const FIELD_LABELS: Record<string, string> = {
+  approvers: 'zatwierdzający',
+  mode: 'tryb',
+  minApprovals: 'liczba zatwierdzeń',
+  criteria: 'kryteria',
+  requiredArtifacts: 'wymagane artefakty',
+  edges: 'ścieżki decyzji',
+};
 
 const decisionBody = z.object({
   decision: z.enum(['approve', 'reject']),
@@ -180,7 +196,9 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
         actions.push({ name, app: info.slug, description: def?.description ?? name, installed: installedApps.has(info.slug), params });
       }
     }
-    return { agents, members, actions };
+    // remote A2A agents can do agent steps too (config.remoteAgent = slug)
+    const remoteAgents = (await ctx.services.optional('a2a')?.mentionables(org.id).catch(() => []) ?? []).map((r) => ({ id: r.id, slug: r.slug, name: r.name, description: r.description }));
+    return { agents, members, actions, remoteAgents };
   });
 
   app.get('/approvals/pending', member, async (req) => {
@@ -255,6 +273,18 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     } else {
       await mod.engine.completeHumanTask({ runId, nodeId, actingUserId: user.id, ...(body.comment ? { comment: body.comment } : {}), ...(body.failed ? { failed: true } : {}) });
     }
+    return runDetail(runId);
+  });
+
+  /** „Sprawdź ręcznie”: decide a needs_review step (Ponów / Oznacz jako wykonane / Odrzuć). */
+  app.post('/runs/:runId/steps/:nodeId/review', member, async (req) => {
+    const { runId, nodeId } = nodeParams.parse(req.params);
+    const user = auth.user(req);
+    const { run, role } = await loadRun(req, runId);
+    // the decision says whether an external effect happened → run principal or admin
+    if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden('Krok może sprawdzić osoba uruchamiająca przebieg albo administrator');
+    const body = reviewBody.parse(req.body ?? {});
+    await mod.engine.reviewStep({ runId, nodeId, decision: body.decision, ...(body.comment ? { comment: body.comment } : {}), actingUserId: user.id });
     return runDetail(runId);
   });
 
@@ -353,6 +383,17 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       const project = await ctx.identity.getProject(body.projectId);
       if (!project || project.orgId !== org.id) throw notFound('Nie znaleziono projektu');
     }
+    if (body.graph !== undefined && !isAdmin(org.role)) {
+      // gates are the team's control points: weakening them (other approvers, criteria, removing
+      // the gate …) is an admin decision even for the workflow's author
+      const changes = approvalChanges(def.graph, normalizeGraph(body.graph));
+      if (changes.length) {
+        const what = changes
+          .map((c) => (c.change === 'removed' ? `„${c.label}” (usunięcie)` : `„${c.label}” (${c.fields.map((f) => FIELD_LABELS[f] ?? f).join(', ')})`))
+          .join('; ');
+        throw forbidden(`Zmiana zatwierdzających lub kryteriów bramki akceptacji wymaga uprawnień administratora: ${what}`);
+      }
+    }
     const workflow = await mod.updateDefinition(
       id,
       {
@@ -405,6 +446,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       taskId: body.taskId ?? null,
       context: body.context as never,
       startedBy: { kind: 'user', id: user.id },
+      ...(body.idempotencyKey ? { idempotencyKey: `user:${user.id}:${body.idempotencyKey}` } : {}),
     });
     reply.code(201);
     return { run };

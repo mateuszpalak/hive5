@@ -64,3 +64,12 @@ decrypted settings come from the marketplace service (`getInstalledItem` + `getA
 - Linear comments are mirrored as system comments; deleted Linear issues are marked (`context.linear.removed`);
   tasks deleted in Hive are tombstoned and never re-imported.
 - `HIVE_TASKS_LINEAR_SCHEDULER=0` disables the periodic pull.
+
+## De-duplication (v2)
+
+`tasks.dedupe_key` (migration `401_tasks_dedupe.sql`). `createTaskDeduped(input & { dedupeKey }, actor)`
+→ `{ task, reused }`: under a per-(org, key) advisory lock it returns the newest task with the key that
+is **not in a done column**, else creates one (race-free for concurrent webhook + poll deliveries and
+crash re-runs). `findTaskByDedupeKey(orgId, key, { openOnly })` (workflow recovery checks).
+`CreateTaskInput.dedupeKey` / the two methods are declared in `types.ts` (declaration merging) until
+contracts are unfrozen. Tests: `dedupe.test.ts`.

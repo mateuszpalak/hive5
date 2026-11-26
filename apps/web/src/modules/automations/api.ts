@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { JsonObject } from '@hive/contracts';
 import { api, useSession } from '@/shell';
-import type { AutomationDef, AutomationInput, AutomationOptions, AutomationRunRecord, IntegrationSummary, SchedulePreset } from './types';
+import type { AutomationDef, AutomationInput, AutomationOptions, AutomationRunRecord, IntegrationSummary, PollState, SchedulePreset } from './types';
 
 export const automationKeys = {
   all: (orgId: string) => ['automations', orgId] as const,
@@ -116,6 +116,43 @@ export function useRemoveIntegration() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (slug: string) => api.delete(`/api/automations/integrations/${slug}`),
+    onSuccess: () => void invalidate(),
+  });
+}
+
+/** Poll trigger state of an automation (null for other triggers). */
+export function useAutomationPoll(id: string, enabled = true) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: [...automationKeys.detail(org.id, id), 'poll'],
+    queryFn: async () => (await api.get<{ poll: PollState | null }>(`/api/automations/${id}`)).poll,
+    enabled,
+  });
+}
+
+export function usePollAutomationNow() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (id: string) => api.post<{ ok: boolean; fired: number; skipped: number; error: string | null }>(`/api/automations/${id}/poll`, {}),
+    onSuccess: () => void invalidate(),
+  });
+}
+
+/** Integration-wide polling (works without a public webhook URL). */
+export function useSetPolling() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async ({ slug, enabled, intervalSeconds }: { slug: string; enabled: boolean; intervalSeconds?: number }) =>
+      (await api.put<{ integration: IntegrationSummary }>(`/api/automations/integrations/${slug}/polling`, { enabled, ...(intervalSeconds ? { intervalSeconds } : {}) })).integration,
+    onSuccess: () => void invalidate(),
+  });
+}
+
+export function usePollIntegrationNow() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async (slug: string) =>
+      api.post<{ results: { ok: boolean; fired: number; skipped: number; error: string | null }[]; integration: IntegrationSummary }>(`/api/automations/integrations/${slug}/poll`, {}),
     onSuccess: () => void invalidate(),
   });
 }

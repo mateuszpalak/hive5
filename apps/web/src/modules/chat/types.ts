@@ -1,4 +1,4 @@
-import type { Channel, Id, IsoDate, Mention, Message, Reaction, Transcript } from '@hive/contracts';
+import type { Actor, Attachment, Channel, Id, IsoDate, Mention, Message, Reaction, Transcript } from '@hive/contracts';
 
 /** Mirrors apps/server/src/modules/chat/types.ts (wire format of /api/chat). */
 export type ChannelMemberRole = 'owner' | 'member';
@@ -62,6 +62,25 @@ export interface SearchHit {
   channel: { id: Id; name: string; kind: Channel['kind'] };
   snippet: string;
   rank: number;
+  /** attachments whose name/content matched (server ≥ v2) */
+  matchedAttachmentIds?: Id[];
+}
+
+export type AttachmentKind = 'image' | 'media' | 'document' | 'other';
+
+export interface AttachmentListItem {
+  attachment: Attachment;
+  kind: AttachmentKind;
+  messageId: Id;
+  threadId: Id | null;
+  channel: { id: Id; name: string; kind: Channel['kind'] };
+  author: Actor;
+  postedAt: IsoDate;
+}
+
+export interface AttachmentListPage {
+  attachments: AttachmentListItem[];
+  hasMore: boolean;
 }
 
 export interface ChannelDetails {

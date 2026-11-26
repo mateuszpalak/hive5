@@ -4,10 +4,11 @@ import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash
 import type { AgentRunEvent } from '@hive/contracts';
 import { useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, toast } from '@/ui';
-import { useCancelRun, useMarkSeen, useRun, useRunnerAction } from './api';
+import { useCancelRun, useMarkSeen, useRun, useRunnerAction, useRunnerDevices } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, RunStatusBadge } from './components';
 import { duration, formatUsage, preview, pretty, relativeTime } from './format';
+import { RunWhereBadge, SteerBox } from './RunWhere';
 import { buildTranscript, mergeEvents, splitToolName, type TranscriptItem } from './transcript';
 import type { AgentApproval } from './types';
 
@@ -51,7 +52,7 @@ function Thinking({ text }: { text: string }) {
   );
 }
 
-function Item({ item, pending }: { item: TranscriptItem; pending: Map<string, AgentApproval> }) {
+function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem; pending: Map<string, AgentApproval>; approvalsOnTop?: boolean }) {
   switch (item.kind) {
     case 'text':
       return (
@@ -66,6 +67,13 @@ function Item({ item, pending }: { item: TranscriptItem; pending: Map<string, Ag
       return <ToolCall item={item} />;
     case 'approval': {
       const approval = pending.get(item.requestId);
+      if (approval && approvalsOnTop) {
+        return (
+          <p className="flex items-center gap-2 text-sm text-warning">
+            <Hand className="size-4" /> Prośba o akceptację: <span className="font-medium text-fg">{item.title}</span> — czeka na decyzję (u góry)
+          </p>
+        );
+      }
       if (approval) return <ApprovalCard approval={approval} />;
       return (
         <p className="flex items-center gap-2 text-sm text-muted">
@@ -161,6 +169,7 @@ export function RunPage() {
             {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
             {usage ? ` · ${formatUsage(usage)}` : ''}
           </p>
+          <RunWhereBadge run={run} />
         </div>
         <RunStatusBadge status={status} />
         {canCancel && (
@@ -176,7 +185,18 @@ export function RunPage() {
         )}
       </div>
 
-      {status === 'waiting_for_runner' && <WaitingForRunner runId={run.id} canAct={run.actingUserId === user.id || hasRole('admin')} />}
+      {status === 'waiting_for_runner' && <WaitingForRunner runId={run.id} runner={run.runner} canAct={run.actingUserId === user.id || hasRole('admin')} />}
+      {status === 'blocked' && data.approvals.length > 0 && (
+        <div role="alert" className="space-y-2 border-b border-status-blocked/40 bg-accent-soft/20 px-3 py-3 sm:px-6">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <Hand className="size-4 text-warning" />
+            {run.actingUserId === user.id ? 'Agent czeka na Twoją decyzję' : 'Agent czeka na decyzję osoby, która go uruchomiła'}
+          </p>
+          {data.approvals.map((a) => (
+            <ApprovalCard key={a.id} approval={a} compact />
+          ))}
+        </div>
+      )}
 
       <div
         ref={scroller}
@@ -195,7 +215,7 @@ export function RunPage() {
           </div>
           <div className="space-y-3 pl-0 sm:pl-10">
             {transcript.items.map((item) => (
-              <Item key={item.key} item={item} pending={pending} />
+              <Item key={item.key} item={item} pending={pending} approvalsOnTop={status === 'blocked' && data.approvals.length > 0} />
             ))}
             {active && !transcript.items.some((i) => i.kind === 'text' && i.streaming) && (
               <p className="flex items-center gap-2 text-sm text-muted">
@@ -209,13 +229,16 @@ export function RunPage() {
           </div>
         </div>
       </div>
+      {(status === 'running' || status === 'blocked') && run.actingUserId === user.id && (run.runner.startsWith('device:') || run.runtime === 'core') && <SteerBox runId={run.id} />}
     </div>
   );
 }
 
 /** PLAN §4a: the run targets a device that is offline. */
-function WaitingForRunner({ runId, canAct }: { runId: string; canAct: boolean }) {
+function WaitingForRunner({ runId, runner, canAct }: { runId: string; runner: string; canAct: boolean }) {
   const action = useRunnerAction();
+  const devices = useRunnerDevices();
+  const device = runner.startsWith('device:') ? devices.data?.find((d) => d.id === runner.slice('device:'.length)) : undefined;
   const run = (a: 'resume' | 'move-to-server') =>
     action.mutate(
       { runId, action: a },
@@ -227,7 +250,9 @@ function WaitingForRunner({ runId, canAct }: { runId: string; canAct: boolean })
   return (
     <div role="status" className="flex flex-wrap items-center gap-3 border-b border-warning/30 bg-warning/10 px-3 py-2.5 text-sm sm:px-6">
       <Laptop className="size-4 shrink-0 text-warning" />
-      <p className="min-w-0 flex-1">Urządzenie, na którym ma działać agent, jest offline. Przebieg wystartuje automatycznie, gdy wróci online.</p>
+      <p className="min-w-0 flex-1">
+        {device ? `Urządzenie „${device.name}” jest offline.` : 'Urządzenie, na którym ma działać agent, jest offline.'} Przebieg wystartuje automatycznie, gdy aplikacja Hive na nim się połączy (Ustawienia → Urządzenia → „Udostępniaj to urządzenie”) — albo przenieś go na serwer.
+      </p>
       {canAct && (
         <div className="flex gap-2">
           <Button size="sm" variant="outline" loading={action.isPending && action.variables?.action === 'resume'} onClick={() => run('resume')}>

@@ -148,7 +148,7 @@ export function DocPickerDialog({ open, onClose, onPick, excludeId, title = 'Wst
     if (!open) setQ('');
   }, [open]);
   const search = useSearch({ q: debounced, limit: 15 }, open);
-  const hits = (search.data ?? []).filter((h) => h.doc.id !== excludeId);
+  const hits = (search.data?.hits ?? []).filter((h) => h.doc.id !== excludeId);
   return (
     <Dialog open={open} onClose={onClose} title={title}>
       <div className="space-y-3">

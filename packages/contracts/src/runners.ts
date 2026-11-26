@@ -55,6 +55,8 @@ export interface RunnerJob {
   systemPromptMode?: 'append' | 'replace';
   /** dedupe key: a runner that already executed a job with this key must not start it again */
   idempotencyKey?: string | null;
+  /** message the runner resumes an interrupted turn with after it restarted (default: its own) */
+  recoveryPrompt?: string | null;
 }
 
 export interface RunnerJobProject {
@@ -92,10 +94,30 @@ export interface RunAttachment {
   sha256?: string | null;
 }
 
+/** A tool approval a runner asks for (ask-first; protocol v2 `run.approval`). */
+export interface RunnerApprovalRequest {
+  /** runner-side id, echoed in the decision */
+  requestId: string;
+  tool: string;
+  input: unknown;
+  /** short human readable summary (Polish) */
+  title: string;
+  detail?: string;
+}
+
+export interface RunnerApprovalDecision {
+  decision: 'allow' | 'deny';
+  message: string | null;
+}
+
 /** Events a runner reports for one execution. */
 export interface RunnerSink {
   event(event: AgentRunEvent): void;
   done(result: Omit<AgentRunResult, 'runId'> & { providerSessionId?: string | null }): void;
+  /** answer a tool approval the runner asks for (a sink without it = the runner auto-denies) */
+  approval?(request: RunnerApprovalRequest): Promise<RunnerApprovalDecision>;
+  /** highest event seq persisted for the run (v2; used to resume after a server restart) */
+  progress?(seq: number): void;
 }
 
 export interface RunnerExecution {
@@ -325,3 +347,24 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
 export type RunnerClientMessage = z.infer<typeof runnerClientMessageSchema>;
 
 export const DEVICE_TOKEN_PREFIX = 'hive_dev_';
+
+/** A device run the server process does not know (it restarted while the device kept working). */
+export interface RunnerOrphan {
+  deviceId: Id;
+  runId: Id;
+  /** last event seq the device has for the run */
+  lastSeq: number;
+  /** the device already finished the run (only the final result is missing) */
+  finished: boolean;
+}
+
+export interface RunnerOrphanAdoption {
+  sink: RunnerSink;
+  /** last seq already persisted — the device resends everything after it */
+  lastSeq: number;
+  attach(execution: RunnerExecution): void;
+  /** approvals the device was waiting for before the restart — asked again */
+  approvals?: RunnerApprovalRequest[];
+}
+
+export type RunnerOrphanHandler = (orphan: RunnerOrphan) => Promise<RunnerOrphanAdoption | null>;

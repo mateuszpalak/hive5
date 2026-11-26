@@ -97,6 +97,10 @@ export class DevicesRepo {
       WHERE id = ${id}`;
   }
 
+  async touchVersion(id: Id, runnerVersion: string): Promise<void> {
+    await this.#db`UPDATE runner_devices SET runner_version = ${runnerVersion} WHERE id = ${id}`;
+  }
+
   async revoke(id: Id): Promise<void> {
     await this.#db`UPDATE runner_devices SET revoked_at = now() WHERE id = ${id} AND revoked_at IS NULL`;
   }

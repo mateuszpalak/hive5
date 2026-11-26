@@ -416,7 +416,9 @@ describe('engine', () => {
     expect(run.status).toBe('succeeded');
     const calls = marketplace.actions.filter((a) => a.action === 'github.comment');
     expect(calls).toHaveLength(2);
-    expect(calls[1]).toEqual({ app: 'github', action: 'github.comment', input: { repo: 'acme/hive', number: 7, body: 'Review: LGTM' } });
+    // the idempotency key of the step attempt travels with the params (same key for both tries)
+    expect(calls[1]).toEqual({ app: 'github', action: 'github.comment', input: { repo: 'acme/hive', number: 7, body: 'Review: LGTM', idempotencyKey: `${r.id}:comment:1` } });
+    expect(calls[0]!.input['idempotencyKey']).toBe(`${r.id}:comment:1`);
     expect(current(run)['comment']!.output).toMatchObject({ ok: true });
     expect(current(run)['comment']!.log).toContain('Ponawiam akcję');
   });
@@ -651,5 +653,69 @@ describe('durability', () => {
     await fresh.approveGate({ runId: r2.id, nodeId: 'gate', decision: 'approve', actingUserId: owner.id });
     await fresh.idle();
     expect((await getRun(r2.id)).status).toBe('succeeded');
+  });
+});
+
+describe('remote A2A agents in agent steps', () => {
+  const remote = {
+    id: '00000000-0000-4000-8000-0000000000a2',
+    slug: 'tlumacz',
+    name: 'Tłumacz',
+  };
+  const sent: { text: string; actingUserId: string; context: unknown }[] = [];
+  let reply: { state: 'completed' | 'input-required' | 'failed'; output: string | null; error?: string | null } = { state: 'completed', output: 'Hello world' };
+
+  beforeAll(() => {
+    const remoteAgent = (o: string) => ({ ...remote, orgId: o, cardUrl: 'https://peer.example/.well-known/agent-card.json', card: null, auth: { kind: 'none' }, enabled: true, status: 'ok', statusMessage: null, createdBy: owner.id, createdAt: '', updatedAt: '', lastCheckedAt: null });
+    t.services.provide('a2a', {
+      listRemoteAgents: async (o: Id) => [remoteAgent(o)],
+      getRemoteAgent: async (id: Id) => (id === remote.id ? remoteAgent(orgId) : null),
+      getRemoteAgentBySlug: async (o: Id, slug: string) => (slug === remote.slug ? remoteAgent(o) : null),
+      mentionables: async () => [{ id: remote.id, slug: remote.slug, name: remote.name, description: 'tłumaczenia' }],
+      agentTools: () => [],
+      cancel: async () => {
+        throw new Error('unused');
+      },
+      send: async (input: { text: string; actingUserId: string; context?: unknown; onUpdate?: (u: { state: string; text?: string }) => void }) => {
+        sent.push({ text: input.text, actingUserId: input.actingUserId, context: input.context });
+        input.onUpdate?.({ state: 'working', text: 'Tłumaczę…' });
+        return { id: `task-${sent.length}`, remoteAgentId: remote.id, orgId, actingUserId: input.actingUserId, taskId: 'r1', contextId: 'ctx-1', state: reply.state, input: input.text, output: reply.output, artifacts: [], error: reply.error ?? null, context: {}, createdAt: '', updatedAt: '' };
+      },
+    } as never);
+  });
+
+  it('lists remote agents in the editor catalog', async () => {
+    const res = await t.app.inject({ method: 'GET', url: '/api/workflows/catalog', headers: t.bearer(owner.token) });
+    expect((res.json() as { remoteAgents: { slug: string }[] }).remoteAgents).toEqual([{ id: remote.id, slug: 'tlumacz', name: 'Tłumacz', description: 'tłumaczenia' }]);
+  });
+
+  it('a remote agent step completes with the peer answer as output', async () => {
+    reply = { state: 'completed', output: 'Hello world\n\n```json\n{"lang":"en"}\n```' };
+    const id = await createWorkflow({ nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'tlumacz', instruction: 'Przetłumacz: Witaj świecie' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] }, 'A2A krok');
+    const r = await start(id);
+    const run = await waitFor(r.id, settled);
+    expect(run.status).toBe('succeeded');
+    expect(current(run)['tr']).toMatchObject({ status: 'succeeded', output: { remoteAgentId: remote.id, remoteAgentName: 'Tłumacz', state: 'completed', lang: 'en', contextId: 'ctx-1' } });
+    expect(current(run)['tr']!.log).toContain('Tłumaczę');
+    expect(sent.at(-1)).toMatchObject({ actingUserId: owner.id, context: { workflowRunId: r.id, workflowNodeId: 'tr' } });
+    expect(sent.at(-1)!.text).toContain('Przetłumacz: Witaj świecie');
+  });
+
+  it('input-required sends the step to manual review, failures fail it', async () => {
+    reply = { state: 'input-required', output: 'Na jaki język?' };
+    const id = await createWorkflow({ nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgentId: remote.id, instruction: 'Przetłumacz' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] }, 'A2A pytanie');
+    const r = await start(id);
+    const run = await waitFor(r.id, (x) => current(x)['tr']?.status === 'needs_review');
+    expect(run.status).toBe('blocked');
+    reply = { state: 'failed', output: null, error: 'Peer padł' };
+    const id2 = await createWorkflow({ nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'tlumacz', instruction: 'x' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] }, 'A2A błąd');
+    const r2 = await start(id2);
+    const run2 = await waitFor(r2.id, settled);
+    expect(run2.status).toBe('failed');
+    expect(current(run2)['tr']!.error).toBe('Peer padł');
+    // unknown remote agents fail validation-free at run time
+    const id3 = await createWorkflow({ nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'nie-ma', instruction: 'x' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] }, 'A2A brak');
+    const run3 = await waitFor((await start(id3)).id, settled);
+    expect(current(run3)['tr']!.error).toContain('Nie znaleziono zdalnego agenta');
   });
 });

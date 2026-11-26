@@ -7,10 +7,14 @@ import type { Automation, AutomationRun, Id, IsoDate, JsonObject } from '@hive/c
 
 export type SchedulePreset = { type: 'daily'; time: string } | { type: 'weekdays'; time: string } | { type: 'interval'; minutes: number } | { type: 'cron' };
 
+/** missed ticks after downtime: skip / run once (default) / run all (capped) */
+export type CatchUpPolicy = 'skip' | 'once' | 'all';
+
 export type AutomationTriggerDef =
-  | { kind: 'schedule'; cron: string; timezone?: string; preset?: SchedulePreset }
+  | { kind: 'schedule'; cron: string; timezone?: string; preset?: SchedulePreset; catchUp?: CatchUpPolicy }
   | { kind: 'webhook'; source: string; event: string; filter?: JsonObject }
-  | { kind: 'event'; event: string; filter?: JsonObject };
+  | { kind: 'event'; event: string; filter?: JsonObject }
+  | { kind: 'poll'; source: string; event: string; intervalSeconds: number; params?: JsonObject; dedupeKey?: string; filter?: JsonObject };
 
 export type AutomationActionDef =
   | { id?: string; kind: 'run_agent'; agentId: Id; agentSlug?: string; instruction: string; postToChannelId?: string; wait?: boolean; noChangesMarker?: string }
@@ -57,7 +61,7 @@ export interface RunStep {
 
 export interface AutomationRunRecord extends AutomationRun {
   orgId: Id;
-  triggerKind: 'schedule' | 'webhook' | 'event' | 'manual';
+  triggerKind: 'schedule' | 'webhook' | 'event' | 'manual' | 'poll';
   triggerEvent: string | null;
   dedupeKey: string | null;
   steps: RunStep[];
@@ -121,6 +125,46 @@ export interface IntegrationSummary {
   tools: string[];
   actions: string[];
   updatedAt: IsoDate | null;
+  delivery?: IntegrationDelivery;
+}
+
+export type DeliveryMode = 'webhook' | 'polling' | 'webhook+polling' | 'none';
+
+export interface PollerStatus {
+  id: string;
+  description: string;
+  events: string[];
+  enabled: boolean;
+  intervalSeconds: number;
+  lastPolledAt: IsoDate | null;
+  nextPollAt: IsoDate | null;
+  lastError: string | null;
+  failures: number;
+  lastEventCount: number;
+  lastEventAt: IsoDate | null;
+}
+
+export interface IntegrationDelivery {
+  mode: DeliveryMode;
+  webhook: { configured: boolean; lastAt: IsoDate | null; lastEvent: string | null; count: number };
+  polling: { supported: boolean; enabled: boolean; intervalSeconds: number; defaultIntervalSeconds: number; pollers: PollerStatus[] };
+}
+
+/** State of a poll trigger (GET /api/automations/:id → poll). */
+export interface PollState {
+  id: Id;
+  scope: 'integration' | 'automation';
+  source: string;
+  poller: string;
+  enabled: boolean;
+  intervalSeconds: number;
+  lastPolledAt: IsoDate | null;
+  nextPollAt: IsoDate | null;
+  cursor: string | null;
+  lastError: string | null;
+  failures: number;
+  lastEventCount: number;
+  lastEventAt: IsoDate | null;
 }
 
 // Events added by the server automations module (same declaration as on the server side).

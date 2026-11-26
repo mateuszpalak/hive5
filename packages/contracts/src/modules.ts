@@ -36,12 +36,17 @@ export interface AgentDetails extends Agent {
   archivedAt: IsoDate | null;
 }
 
+/** where the agent process ran: in-process Agent SDK, the hive-core daemon, or a device runner */
+export type AgentRunRuntime = 'sdk' | 'core' | 'device';
+
 export interface AgentRunDetails extends AgentRun {
   provider: string;
   model: string | null;
   runner: string;
   cwd: string | null;
   eventCount: number;
+  /** v2: execution runtime (absent for runs recorded before hive-core) */
+  runtime?: AgentRunRuntime | null;
 }
 
 export interface PersistedRunEvent {

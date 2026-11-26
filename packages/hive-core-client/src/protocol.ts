@@ -99,6 +99,16 @@ export type CoreErrorReason =
   | 'unsupported_platform'
   | 'invalid_env'
   | 'duplicate'
+  | 'queue_full'
+  | 'shutting_down'
+  | 'not_terminal'
+  | 'attachment_not_found'
+  | 'spawn_error'
+  | 'invalid_cwd'
+  | 'invalid_kind'
+  | 'uid_range_exhausted'
+  | 'runner_not_configured'
+  | 'batch_unsupported'
   | (string & {});
 
 export interface CoreErrorData {
@@ -231,6 +241,14 @@ export interface AgentSessionSpec {
   idleTimeoutSec?: number;
   /** after a daemon restart interrupted a turn: resume it with this message (default: mark error) */
   recoveryPrompt?: string;
+  /**
+   * Claude Code setting sources (`--setting-sources`); default `['user']`. A repository's
+   * `.claude/settings*.json` (hooks, permission rules, env) only loads with 'project' / 'local'.
+   * `[]` = no settings files at all (server runs).
+   */
+  settingSources?: ('user' | 'project' | 'local')[];
+  /** local Claude Code plugin dirs (`--plugin-dir`, e.g. the agent's Hive skills); inside the workspace roots */
+  pluginDirs?: string[];
 }
 
 export interface TerminalSessionSpec {
@@ -427,7 +445,7 @@ export interface CoreNotificationMap {
   /** live terminal bytes for an attachment (not persisted in the journal) */
   'terminal.output': { attachmentId: string; sessionId: CoreSessionId; outputSeq: number; dataBase64: string };
   /** an attachment ended (session exited, control taken over, detached by the daemon) */
-  'session.detached': { attachmentId: string; sessionId: CoreSessionId; reason: 'exited' | 'taken_over' | 'removed' | 'shutdown' };
+  'session.detached': { attachmentId: string; sessionId: CoreSessionId; reason: 'exited' | 'taken_over' | 'removed' | 'shutdown' | 'slow' };
 }
 
 export type CoreNotificationMethod = keyof CoreNotificationMap & string;

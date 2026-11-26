@@ -50,7 +50,7 @@ export function toAutomation(row: AutomationRow): AutomationDef {
 function triggerColumns(trigger: AutomationTriggerDef): { triggerKind: string; triggerSource: string | null; triggerEvent: string | null } {
   return {
     triggerKind: trigger.kind,
-    triggerSource: trigger.kind === 'webhook' ? trigger.source : null,
+    triggerSource: trigger.kind === 'webhook' || trigger.kind === 'poll' ? trigger.source : null,
     triggerEvent: trigger.kind === 'schedule' ? null : trigger.event,
   };
 }
@@ -103,6 +103,9 @@ export class AutomationsRepo {
       Object.assign(set, triggerColumns(patch.trigger));
     }
     if (Object.keys(set).length === 0) return this.get(id);
+    // the scheduler is not responsible for ticks of a disabled period or of a replaced schedule
+    if (patch.enabled === true) await db`UPDATE automations SET schedule_anchor = now() WHERE id = ${id} AND NOT enabled`;
+    if (patch.trigger !== undefined) await db`UPDATE automations SET schedule_anchor = now() WHERE id = ${id} AND trigger IS DISTINCT FROM ${db.json(patch.trigger as never)}`;
     const [row] = await db<AutomationRow[]>`
       UPDATE automations SET ${db(set as Record<string, never>)} WHERE id = ${id} RETURNING ${db.unsafe(AUTOMATION_COLS)}`;
     return row ? toAutomation(row) : null;
@@ -160,6 +163,13 @@ export class AutomationsRepo {
       UPDATE automations SET last_fired_slot = ${iso}
       WHERE id = ${id} AND enabled AND (last_fired_slot IS NULL OR last_fired_slot < ${iso})`;
     return res.count > 0;
+  }
+
+  /** Start of the not-yet-handled schedule period: max(last fired slot, anchor). */
+  async scheduleAnchor(id: Id): Promise<Date | null> {
+    const [row] = await this.#db<{ since: Date | null }[]>`
+      SELECT greatest(last_fired_slot, schedule_anchor) AS since FROM automations WHERE id = ${id}`;
+    return row?.since ? new Date(row.since) : null;
   }
 
   async markRun(id: Id, status: AutomationRunStatus): Promise<AutomationDef | null> {

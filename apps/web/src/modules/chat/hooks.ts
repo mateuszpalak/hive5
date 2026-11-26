@@ -51,14 +51,23 @@ export function useThread(rootId: Id | null | undefined) {
   return useQuery({ queryKey: chatKeys.thread(rootId ?? ''), queryFn: () => chatApi.thread(rootId!), enabled: !!rootId });
 }
 
+/** Remote A2A agents of the org (a2a module; empty when it is not installed). */
+export function useRemoteAgentMentionables() {
+  const { org } = useSession();
+  return useQuery({ queryKey: chatKeys.remoteAgents(org.id), queryFn: chatApi.remoteAgents, staleTime: 60_000, retry: false });
+}
+
 export function useMentionCandidates(): MentionCandidate[] {
   const { data } = useDirectory();
+  const { data: remote } = useRemoteAgentMentionables();
   const { user } = useSession();
-  return useMemo(
-    () => [
+  return useMemo(() => {
+    const agentSlugs = new Set((data?.agents ?? []).map((a) => a.slug));
+    return [
       ...(data?.agents ?? []).map((a) => ({ kind: 'agent' as const, id: a.id, name: a.name, hint: a.slug, avatar: a.avatar })),
+      // a Hive agent with the same slug wins (the a2a module skips such handles too)
+      ...(remote ?? []).filter((r) => !agentSlugs.has(r.slug)).map((r) => ({ kind: 'remote' as const, id: r.id, name: r.name, hint: r.slug, avatar: null })),
       ...(data?.users ?? []).filter((u) => u.id !== user.id).map((u) => ({ kind: 'user' as const, id: u.id, name: u.name, hint: u.email, avatar: u.avatarUrl })),
-    ],
-    [data, user.id],
-  );
+    ];
+  }, [data, remote, user.id]);
 }

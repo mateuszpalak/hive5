@@ -80,6 +80,13 @@ Kontekst `ctx` udostępnia: `db`, `bus` (eventy wewnętrzne + broadcast WS do up
 - Ustawienia → „Konta AI": połącz Claude (flow jak w a noncommercial project: `claude auth login --claudeai` z przechwyceniem URL przez `BROWSER`, użytkownik wkleja kod; osobny `data/users/<id>/claude`), wyloguj, status, **limity** (okno 5h, 7 dni, opus/sonnet: % użycia + reset), cache odczytu 4 min + backoff.
 - Provider to plugin (`plugins/claude`) z własną wersją — aktualizowany niezależnie od aplikacji. Codex: interfejs przewidziany, plugin w kolejnej iteracji (stub w katalogu jako „coming soon").
 
+## 5a. Wspólne limity w zespole i przekazywanie pracy
+- Każdy użytkownik może w ustawieniach **zezwolić na pokazywanie swoich limitów Claude** zespołowi (domyślnie wyłączone; poziomy: nikt / wybrane osoby / cała organizacja). Widok „Limity zespołu": per osoba okna 5h / 7 dni (% użycia, reset), status urządzeń (online/offline), czy przyjmuje zlecenia.
+- **Przekazanie wykonania**: przy zadaniu, rozmowie z agentem, kroku workflow lub przebiegu, który nie ruszył przez wyczerpany limit, akcja „Zleć wykonanie…" → wybór osoby z wolnym limitem (sortowanie po dostępnym limicie, sugestia najlepszego kandydata). Osoba dostaje prośbę (powiadomienie w aplikacji/desktopie, DM) z kontekstem i szacowanym zakresem; **akceptuje / odrzuca** (opcjonalnie: wybiera urządzenie lub serwer, limit maks. tur/czasu).
+- Po akceptacji praca wykonuje się **na koncie Claude i (opcjonalnie) urządzeniu tej osoby** — przebieg ma `executorUserId` ≠ `requesterUserId`; wyniki, transkrypt i artefakty trafiają do zlecającego i zespołu jak zwykle. Wykonawca widzi, co dzieje się na jego koncie, może przerwać w każdej chwili.
+- Uprawnienia: wykonawca nie dostaje dostępu do prywatnych danych zlecającego poza przekazanym kontekstem; agent działa z zakresem wiedzy zlecającego + projektu, ale narzędzia/integracje wymagają zgody wykonawcy. Audyt kto, komu, kiedy, ile zużyto.
+- Opcja „Automatycznie przyjmuj zlecenia od…" (wybrane osoby, do progu limitu, np. gdy mam >50% wolnego okna 5h). Automatyczny fallback: przy wyczerpaniu limitu system sam proponuje przekazanie.
+
 ## 6. Marketplace i pluginy
 - Typy elementów: **agent, skill, app (integracja), workflow, automation, guideline (zasady), provider**.
 - Każdy element ma manifest `{ kind, slug, name, version (semver), description, author, icon, category, dependencies: {skills, apps}, ... }` i jest instalowany/odinstalowywany/aktualizowany **niezależnie** (tabela `installations` per org z wersją; „Dostępna aktualizacja" gdy katalog ma wyższą wersję; changelog). Wersje niemutowalne, hash SHA-256 zawartości.
@@ -123,3 +130,11 @@ Kontekst `ctx` udostępnia: `db`, `bus` (eventy wewnętrzne + broadcast WS do up
 ## 13. Jakość
 - Testy: vitest (unit dla silnika workflow, uprawnień, pluginów, auth), test e2e smoke (dev-login → kanał → wiadomość → zadanie z rozmowy → workflow z bramką).
 - `npm run build`, `npm run typecheck`, `npm test` muszą przechodzić.
+
+## 14. Dashboard — „co teraz ważne"
+- Strona startowa aplikacji (pierwsza pozycja nawigacji, także na mobile). Personalizowany pod zalogowaną osobę, aktualizowany na żywo (WS).
+- **Wymaga Twojej decyzji**: bramki akceptacji czekające na mnie, prośby o zgodę narzędzi od agentów (blocked), prośby o przekazanie wykonania (§5a), zadania human_task, wzmianki/DM bez odpowiedzi — z akcjami wprost z dashboardu (Zatwierdź/Odrzuć/Otwórz).
+- **Liczniki i stan**: otwarte błędy do naprawy (Sentry, z trendem), zadania per status (moje / zespołu), PR-y czekające na review, przebiegi workflow w toku / zablokowane / nieudane, agenci pracujący teraz, automatyzacje z błędami, urządzenia online.
+- **Moje limity Claude** + skrót „Limity zespołu" (jeśli udostępnione).
+- **Ostatnia aktywność**: oś zdarzeń (deploye, zakończone przebiegi, nowe artefakty/decyzje w wiedzy).
+- Widżety konfigurowalne (włącz/wyłącz, kolejność), filtr projektu; każdy element klikalny do szczegółów.

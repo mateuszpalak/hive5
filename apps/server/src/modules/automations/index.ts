@@ -2,6 +2,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { CatalogBridge } from './catalog-bridge.ts';
 import { AutomationEngine } from './engine.ts';
 import { Integrations } from './integrations.ts';
+import { PollersRepo, PollManager, SeenEvents } from './polling.ts';
 import { AutomationsRepo, RunsRepo } from './repo.ts';
 import { registerRoutes } from './routes.ts';
 import { Scheduler } from './schedule.ts';
@@ -17,6 +18,7 @@ export interface AutomationsInternals {
   scheduler: Scheduler;
   integrations: Integrations;
   service: AutomationsCore;
+  polls: PollManager;
 }
 
 const internals = new WeakMap<object, AutomationsInternals>();
@@ -29,21 +31,25 @@ export function automationsInternals(service: object): AutomationsInternals | un
 export async function register(ctx: ModuleContext): Promise<void> {
   const repo = new AutomationsRepo(ctx.db);
   const runs = new RunsRepo(ctx.db);
-  const engine = new AutomationEngine(ctx, repo, runs);
+  const seen = new SeenEvents(ctx.db);
+  const pollers = new PollersRepo(ctx.db);
+  const engine = new AutomationEngine(ctx, repo, runs, seen);
   const integrations = new Integrations(ctx, async (orgId, source, event, payload) => {
     await engine.emitTrigger({ orgId, kind: 'webhook', source, event, payload });
   });
+  integrations.attachDelivery(pollers, seen);
+  const polls = new PollManager({ ctx, repo: pollers, seen, integrations, engine, automations: repo });
   const scheduler = new Scheduler(
     async (automationId, slot) => {
       await engine.fireSchedule(automationId, slot);
     },
     (automationId, err) => ctx.log.error({ err, automationId }, 'scheduled automation failed'),
   );
-  const service = createAutomationsService({ ctx, repo, engine, scheduler, integrations });
+  const service = createAutomationsService({ ctx, repo, engine, scheduler, integrations, polls });
   ctx.services.provide('automations', service);
-  internals.set(service, { engine, scheduler, integrations, service });
+  internals.set(service, { engine, scheduler, integrations, service, polls });
 
-  registerRoutes(ctx, { service, runs, integrations });
+  registerRoutes(ctx, { service, runs, integrations, polls, pollers });
   registerWebhookRoutes(ctx, { integrations, engine });
 
   const bridge = new CatalogBridge(ctx, repo, service);
@@ -60,11 +66,21 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
     ctx.log.info({ schedules: scheduler.size }, 'automations scheduler started');
     void bridge.syncAll().catch((err) => ctx.log.warn({ err }, 'catalog automations sync failed'));
+    // ticks missed while the server was down, then a watchdog for sleep / clock jumps
+    if (process.env['HIVE_AUTOMATIONS_BACKGROUND'] !== '0') {
+      void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed'));
+      watchdog = setInterval(() => void engine.catchUpAll().catch((err) => ctx.log.warn({ err }, 'schedule catch-up failed')), 60_000);
+      watchdog.unref?.();
+      polls.start();
+    }
   });
 
+  let watchdog: ReturnType<typeof setInterval> | null = null;
   ctx.onClose(async () => {
     offBus();
+    if (watchdog) clearInterval(watchdog);
     scheduler.stop();
+    await polls.stop();
     await engine.close();
   });
 }

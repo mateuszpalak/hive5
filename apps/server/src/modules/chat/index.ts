@@ -1,9 +1,12 @@
 import type { ModuleContext } from '../../sdk.ts';
 import { ChatActions } from './actions.ts';
 import { AgentRunner } from './agent-runner.ts';
+import { registerAttachmentRoutes } from './attachment-routes.ts';
 import { registerRoutes } from './routes.ts';
 import { Chat } from './service.ts';
 import './types.ts';
+
+const ATTACHMENT_GC_INTERVAL_MS = 3600_000;
 
 /**
  * Chat module (PLAN §3): channels, DMs, threads, reactions, mentions, unread, search, agent turns
@@ -35,6 +38,26 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
 
   registerRoutes(ctx, chat, runner, actions);
+  await registerAttachmentRoutes(ctx, chat.attachments);
 
-  ctx.onClose(() => runner.cancelAll());
+  // unposted uploads expire, unreferenced blobs are swept
+  let gcTimer: NodeJS.Timeout | null = null;
+  let firstGc: NodeJS.Timeout | null = null;
+  ctx.onReady(async () => {
+    const gc = () =>
+      void chat.attachments
+        .gc()
+        .then((r) => (r.orphans || r.blobs) && ctx.log.info(r, 'attachments gc'))
+        .catch((err) => ctx.log.warn({ err }, 'attachments gc failed'));
+    gcTimer = setInterval(gc, ATTACHMENT_GC_INTERVAL_MS);
+    gcTimer.unref();
+    firstGc = setTimeout(gc, 30_000);
+    firstGc.unref();
+  });
+
+  ctx.onClose(async () => {
+    if (gcTimer) clearInterval(gcTimer);
+    if (firstGc) clearTimeout(firstGc);
+    await runner.cancelAll();
+  });
 }
