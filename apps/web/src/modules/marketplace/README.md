@@ -17,10 +17,11 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
   `/marketplace/item/$kind/$slug` (detail: opis, zależności, zmiany, pliki, ustawienia aplikacji),
   `/marketplace/create/$kind` and `/marketplace/edit/$id` (markdown editors for skill / guideline,
   „Publikuj do marketplace organizacji”).
-- Nav badge = number of available updates (admins); settings panel „Integracje” (admin) with app settings
-  (secrets write-only, webhook URL, test connection); `MarketplaceRealtime` invalidates queries on
+- Nav badge = number of available updates (admins). App settings (secrets write-only, webhook URL, test
+  connection) are on the item page (tab „Ustawienia”); the Settings → „Integracje” panel belongs to the
+  automations module (it reads/writes the same marketplace installation settings). `MarketplaceRealtime` invalidates queries on
   `marketplace.*` WS events.
 - Files: `api.ts` (TanStack Query hooks, keys `['marketplace', orgId, …]`), `lib.ts` (labels, helpers),
   `MarketplacePage.tsx`, `ItemPage.tsx`, `ContentView.tsx` (SKILL.md / AGENT.md / workflow / automation
-  renderers), `InstallDialog.tsx` (dependency plan), `SettingsForm.tsx`, `OrgItemEditor.tsx`,
-  `IntegrationsPanel.tsx`. Tests: `marketplace.test.tsx`.
+  renderers), `InstallDialog.tsx` (dependency plan), `SettingsForm.tsx`, `OrgItemEditor.tsx`.
+  Tests: `marketplace.test.tsx`.

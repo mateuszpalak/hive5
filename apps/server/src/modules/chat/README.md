@@ -54,5 +54,5 @@ bez członkostwa).
 | GET | `/search?q=&channelId=` | full-text (prefiksy dla zwykłych zapytań, składnia websearch dla `"…"`, `-`, `OR`) |
 
 ## Znane luki
-- `WorkflowsService` nie ma metody listującej definicje — `/task-options` używa `listDefinitions`/`listWorkflows`/`list`, jeśli moduł workflows ją doda.
+- `/task-options` listuje workflow przez `workflows.listDefinitions(orgId)`; `chat.listChannels(orgId)` służy pickerom innych modułów.
 - Załączniki (`attachments`) są w modelu, ale upload plików to kolejna iteracja.

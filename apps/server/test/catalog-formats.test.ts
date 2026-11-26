@@ -61,3 +61,16 @@ describe('catalog automation.json ↔ automations module', () => {
     expect(automationInputSchema.safeParse(input).success).toBe(true);
   });
 });
+
+describe('code plugins', () => {
+  const PLUGINS = resolve(import.meta.dirname, '../../../plugins');
+  const versions = readdirSync(PLUGINS, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .flatMap((d) => readdirSync(join(PLUGINS, d.name)).filter((v) => existsSync(join(PLUGINS, d.name, v, 'manifest.json'))).map((v) => join(PLUGINS, d.name, v)));
+
+  it.each(versions)('%s has a pinned, matching sha256 (immutable versions)', async (dir) => {
+    const { hashPluginDir } = await import('@hive/plugin-sdk/node');
+    const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as { sha256?: string };
+    expect(manifest.sha256, 'run hashPluginDir and pin manifest.sha256').toBe(await hashPluginDir(dir));
+  });
+});

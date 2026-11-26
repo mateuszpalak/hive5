@@ -136,7 +136,7 @@ export class ChatActions {
           channelId: message.channelId,
           threadId: transcript.threadId ?? message.id,
           author: { kind: 'system' },
-          body: `📚 ${await this.#userName(input.userId)} zapisał(a) rozmowę do wiedzy: [${escapeMd(doc.title)}](/knowledge/${doc.id})`,
+          body: `📚 ${await this.#userName(input.userId)} zapisał(a) rozmowę do wiedzy: [${escapeMd(doc.title)}](/knowledge/doc/${doc.id})`,
           metadata: { kind: 'knowledge_saved', docId: doc.id, actorId: input.userId },
         })
         .catch((err) => this.#ctx.log.warn({ err }, 'could not post knowledge confirmation'));

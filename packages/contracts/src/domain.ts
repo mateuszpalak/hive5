@@ -230,6 +230,11 @@ export interface AgentRunContext {
   channelId?: Id;
   threadId?: Id;
   transcript?: string;
+  /**
+   * where the agent works: 'task_worktree' = git worktree of the task's project repo (default
+   * when a taskId is given), 'none' = the agent's scratch directory (no code checkout needed)
+   */
+  workspace?: 'task_worktree' | 'none';
   [key: string]: unknown;
 }
 

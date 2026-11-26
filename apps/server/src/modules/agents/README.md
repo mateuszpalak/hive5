@@ -21,7 +21,7 @@ Agenci (PLAN §4) i konta AI użytkowników (PLAN §5): definicje agentów, stat
 
 ## Implementation notes (v1)
 
-- **Services**: `agents` (base `AgentsService` + extras, duck-typed: `getAgentDetails`, `createAgent`, `updateAgent`,
+- **Services**: `agents` (base `AgentsService` + module extras in `AgentsServiceImpl`: `getAgentDetails`, `createAgent`, `updateAgent`,
   `installFromManifest`, `cancelRun`, `getHandle`) and `providers` (+ `info`, `update`, `userContext`, `plugin`).
 - **runAgent context**: `projectId`, `taskId` (→ git worktree `<HIVE_DATA_DIR>/workspaces/<taskId>` on branch
   `hive/task-<n>` from `project.settings.repoPath | repoUrl | githubRepo`), `channelId/threadId` (default target of
@@ -33,5 +33,5 @@ Agenci (PLAN §4) i konta AI użytkowników (PLAN §5): definicje agentów, stat
   `blocked`; `POST /api/agents/approvals/:id {decision, comment}` (acting user or admin).
 - **Live stream**: WS topic `agent.run:<runId>` (`agent.run.event`); transcript `GET /api/agents/runs/:runId` (all events except text deltas).
 - **Marketplace**: `marketplace.installed|updated|uninstalled` with `kind: agent` create/update/archive agents
-  (`source: marketplace`); app tools via `marketplace.getAppTools` when available.
+  (`source: marketplace`); app tools via `automations.appTools` (includes the project ↔ repo / Sentry mapping), falling back to `marketplace.getAppTools`.
 - Routes: `/api/agents` (CRUD, `/options`, `/:id/runs`, `/runs/:runId[/cancel]`, `/approvals`, `/providers/:provider/{status,login,login/complete,logout,limits,update}`).

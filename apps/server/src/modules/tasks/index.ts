@@ -4,7 +4,6 @@ import type { ModuleContext } from '../../sdk.ts';
 import { createLinearBridge } from './linear-bridge.ts';
 import { registerRoutes } from './routes.ts';
 import { createTasksService } from './service.ts';
-import type { IntegrationEventPayload } from './types.ts';
 
 export const LINEAR_WEBHOOK_PATH = '/api/plugins/linear/webhook';
 
@@ -50,9 +49,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.bus.on('workflow.run.updated', async ({ run }) => {
     await service.onWorkflowRunUpdated(run);
   });
-  // Linear webhooks delivered to the marketplace endpoint (/webhooks/linear/<orgId>).
-  // `integration.event` is declared by the marketplace module, hence the structural cast.
-  (ctx.bus.on as unknown as (type: string, fn: (payload: IntegrationEventPayload) => Promise<void>) => void)('integration.event', async (ev) => {
+  // Linear webhooks delivered to the marketplace alias (/webhooks/linear/<orgId>).
+  ctx.bus.on('integration.event', async (ev) => {
     await linear.handleIntegrationEvent(ev);
   });
 

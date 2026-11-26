@@ -422,6 +422,39 @@ describe('engine', () => {
     expect(current(run)['work']).toMatchObject({ status: 'succeeded', attempt: 2, output: expect.objectContaining({ result: 'udało się' }) });
   });
 
+  it('a failed agent step can be completed by hand (artifact saved) and the run continues to the gate', async () => {
+    const broken = agents.agents.find((a) => a.slug === 'broken')!;
+    const id = await createWorkflow({
+      nodes: [
+        n('start', 'start'),
+        n('prd', 'agent', { agentId: broken.id, instruction: 'PRD', artifact: { key: 'prd', type: 'prd', title: 'PRD: {{task.title}}' } }, 'Wymagania'),
+        n('gate', 'approval', { approvers: [owner.id], criteria: 'ok', requiredArtifacts: ['prd'] }),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'prd'), e('prd', 'gate'), e('gate', 'end')],
+    });
+    const task = await tasks.createTask({ orgId, projectId, title: 'Logowanie' }, { kind: 'user', id: owner.id });
+    const r = await start(id, { taskId: task.id });
+    let run = await waitFor(r.id, settled);
+    expect(run.status).toBe('failed');
+    const url = `/api/workflows/runs/${r.id}/steps/prd/complete`;
+    expect((await t.app.inject({ method: 'POST', url, headers: t.bearer(owner.token), payload: { output: '  ' } })).statusCode).toBe(400);
+    expect((await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/gate/complete`, headers: t.bearer(owner.token), payload: { output: 'x' } })).statusCode).toBe(404);
+    const res = await t.app.inject({ method: 'POST', url, headers: t.bearer(owner.token), payload: { output: '# PRD\n\nWymaganie A\n\n```json\n{"passed": true}\n```', comment: 'ręcznie' } });
+    expect(res.statusCode, res.body).toBe(200);
+    run = await waitFor(r.id, settled);
+    expect(run.status).toBe('blocked');
+    expect(current(run)['prd']).toMatchObject({ status: 'succeeded', attempt: 2, output: expect.objectContaining({ manual: true, passed: true, comment: 'ręcznie', completedBy: owner.id }) });
+    expect(statuses(run)['gate']).toBe('blocked');
+    // the manual result is the node's artifact → the gate's required artifact is present
+    const ok = await decide(run.id, 'gate', 'approve');
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect((ok.json() as { artifacts: { name: string; title: string }[] }).artifacts).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'prd', title: 'PRD: Logowanie' })]));
+    expect((await waitFor(r.id, settled)).status).toBe('succeeded');
+    // finished runs cannot be patched
+    expect((await t.app.inject({ method: 'POST', url, headers: t.bearer(owner.token), payload: { output: 'x' } })).statusCode).toBe(409);
+  });
+
   it('end nodes can finish a run as failed', async () => {
     const id = await createWorkflow({
       nodes: [n('start', 'start'), n('stop', 'end', { outcome: 'failed', message: 'Brak danych wejściowych' })],

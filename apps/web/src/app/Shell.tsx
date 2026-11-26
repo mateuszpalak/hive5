@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useWsEvent } from '@/lib/hooks';
+import { isLinkOnScreen } from '@/lib/links';
 import { useSyncedTheme } from '@/lib/theme';
 import { platform } from '@/platform';
 import { toast } from '@/ui';
@@ -11,9 +12,13 @@ import { BottomNav, TopNav } from './TopNav';
 
 function NotificationBridge() {
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   useWsEvent('notification', ({ notification }) => {
     const link = notification.link;
-    if (!platform.isForeground()) {
+    const foreground = platform.isForeground();
+    // already looking at it (e.g. the DM where the message arrived): no toast, no native popup
+    if (foreground && isLinkOnScreen(link, pathname)) return;
+    if (!foreground) {
       void platform.notify({ title: notification.title, body: notification.body, ...(link ? { link } : {}) });
     }
     toast.info(notification.title, {

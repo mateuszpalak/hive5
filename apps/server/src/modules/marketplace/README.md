@@ -15,7 +15,7 @@ Marketplace (PLAN §6): katalog z `catalog/` + elementy organizacji, instalacja/
 - Services: provides `marketplace` (MarketplaceService) — interfaces in `packages/contracts/src/services.ts`.
 - Events: `marketplace.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
-- Web: /marketplace; nav Marketplace (60); settings panel „Integracje” (apps settings).
+- Web: /marketplace; nav Marketplace (60); app settings on the item page (tab „Ustawienia”); Settings → „Integracje” is the automations module's panel.
 - Tests: `*.test.ts` next to the code, using `createTestApp({ modules: ['marketplace'] })` from
   `apps/server/test/helpers.ts`.
 
@@ -28,7 +28,7 @@ Marketplace (PLAN §6): katalog z `catalog/` + elementy organizacji, instalacja/
 | `resolver.ts` | pure dependency resolution (`planInstall`), dependents, orphans (autoremove), changelog since version |
 | `service.ts` | `MarketplaceService` (+ extensions declared in `types.ts`), installations, settings with AES-GCM secrets, app handles |
 | `org-items.ts` | user-created items (drafts → immutable published versions, materialized to `dataDir/orgs/<org>/…`) |
-| `routes.ts` | REST API below; `webhooks.ts` — `POST /webhooks/<app>/<orgId>` |
+| `routes.ts` | REST API below; `webhooks.ts` — `POST /webhooks/<app>/<orgId>` (alias of the canonical `/api/plugins/<app>/webhook?org=<orgId>`) |
 | `migrations/300_marketplace_init.sql` | `installations`, `marketplace_org_items` |
 
 ## REST (`/api/marketplace`)
@@ -68,5 +68,5 @@ automations → create disabled automation) via `marketplace.installed/updated` 
 `services.marketplace.getInstalledItem()`.
 
 Webhooks: configure external systems with content type `application/json` and URL
-`<HIVE_BASE_URL>/webhooks/<app>/<orgId>` (shown in the app settings). Secrets are encrypted with a key
+`<HIVE_BASE_URL>/webhooks/<app>/<orgId>` (alias; the app settings show the canonical `/api/plugins/<app>/webhook?org=<orgId>`). Secrets are encrypted with a key
 derived from `SESSION_SECRET` — rotating it requires re-entering integration secrets.

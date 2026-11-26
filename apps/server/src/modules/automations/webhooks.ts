@@ -74,6 +74,8 @@ export function registerWebhookRoutes(
       for (const event of result.events) {
         const res = await deps.engine.emitTrigger({ orgId: result.orgId, kind: 'webhook', source: slug, event: event.event, payload: event.payload });
         runIds.push(...res.runIds);
+        // same contract as the marketplace alias /webhooks/<app>/<orgId>: other modules listen on the bus
+        await ctx.bus.emit('integration.event', { orgId: result.orgId, app: slug, event: event.event, payload: event.payload });
       }
       deps.onEvents?.(result.orgId, slug, result.events);
       return reply.status(202).send({ accepted: result.events.length, events: result.events.map((e) => e.event), runIds });

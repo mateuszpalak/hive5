@@ -64,11 +64,3 @@ export interface DocVersion {
   message: string;
   createdAt: IsoDate;
 }
-
-/**
- * Listing method of the tasks service used by the MCP `list_tasks` tool. It is not part of the base
- * TasksService contract (the tasks module adds it), so it is detected at call time.
- */
-export interface TasksLister {
-  listTasks?: (filter: { projectId?: Id; orgId?: Id; status?: string[]; limit?: number }) => Promise<Task[]>;
-}

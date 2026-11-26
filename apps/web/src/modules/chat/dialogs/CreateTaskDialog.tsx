@@ -74,7 +74,7 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
     onSuccess: (task) => {
       toast.success(`Utworzono zadanie #${task.number}`, {
         description: task.title,
-        action: { label: 'Pokaż', onClick: () => void navigate({ to: `/tasks/${task.id}` }) },
+        action: { label: 'Pokaż', onClick: () => void navigate({ to: "/tasks/$taskId", params: { taskId: task.id } }) },
       });
       onClose();
     },
