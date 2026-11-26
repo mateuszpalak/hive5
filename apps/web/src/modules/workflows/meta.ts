@@ -27,6 +27,7 @@ export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone:
   pending: { label: 'Oczekuje', tone: 'neutral', ring: 'border-border', dot: 'bg-status-idle' },
   running: { label: 'W toku', tone: 'info', ring: 'border-status-working ring-4 ring-status-working/20', dot: 'bg-status-working animate-pulse' },
   blocked: { label: 'Czeka na człowieka', tone: 'warning', ring: 'border-status-blocked ring-4 ring-status-blocked/25', dot: 'bg-status-blocked animate-pulse' },
+  needs_review: { label: 'Do przeglądu', tone: 'warning', ring: 'border-status-blocked border-dashed ring-4 ring-status-blocked/20', dot: 'bg-status-blocked' },
   succeeded: { label: 'Gotowe', tone: 'success', ring: 'border-status-done', dot: 'bg-status-done' },
   failed: { label: 'Błąd', tone: 'danger', ring: 'border-danger ring-4 ring-danger/15', dot: 'bg-danger' },
   skipped: { label: 'Pominięty', tone: 'neutral', ring: 'border-dashed border-border opacity-60', dot: 'bg-surface-3' },

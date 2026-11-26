@@ -155,7 +155,15 @@ export interface Attachment {
   name: string;
   mimeType: string;
   size: number;
+  /** server-relative download URL (`/api/chat/attachments/<id>/<name>`), authorized per channel */
   url: string;
+  // ---- v2 (optional; v1 messages stored without them) ----------------------------------------
+  /** SHA-256 of the content (hex) */
+  sha256?: string | null;
+  /** images: pixel size and a small preview (`…?thumb=1`) */
+  width?: number | null;
+  height?: number | null;
+  thumbnailUrl?: string | null;
 }
 
 export interface Message {
@@ -236,6 +244,10 @@ export interface AgentRunContext {
    * when a taskId is given), 'none' = the agent's scratch directory (no code checkout needed)
    */
   workspace?: 'task_worktree' | 'none';
+  /** files attached to the triggering message / task — given to the agent with the prompt */
+  attachments?: Attachment[];
+  /** dedupe key of the trigger (workflow step attempt, automation delivery) */
+  idempotencyKey?: string;
   [key: string]: unknown;
 }
 
@@ -480,7 +492,32 @@ export interface WorkflowDefinition {
 }
 
 export type WorkflowRunStatus = 'pending' | 'running' | 'blocked' | 'succeeded' | 'failed' | 'cancelled';
-export type WorkflowStepStatus = 'pending' | 'running' | 'blocked' | 'succeeded' | 'failed' | 'skipped';
+/**
+ * `needs_review`: the step produced output but a human must look at it before the run continues
+ * (agent output that failed validation / missing required artifact / `review: true` on the node).
+ * The run is `blocked` meanwhile; accept → `succeeded`, reject → retry or `failed`.
+ */
+export type WorkflowStepStatus = 'pending' | 'running' | 'blocked' | 'needs_review' | 'succeeded' | 'failed' | 'skipped';
+export const WORKFLOW_STEP_STATUSES = ['pending', 'running', 'blocked', 'needs_review', 'succeeded', 'failed', 'skipped'] as const satisfies readonly WorkflowStepStatus[];
+
+/** Why a step waits for review and what the reviewer decided (WorkflowStep.review). */
+export interface WorkflowStepReview {
+  reason: string;
+  requestedAt: IsoDate;
+  decision?: 'accept' | 'reject' | 'retry';
+  decidedBy?: Id;
+  comment?: string;
+  decidedAt?: IsoDate;
+}
+
+/**
+ * Idempotency key of a side effect performed by a step (agent run, integration action):
+ * `<runId>:<nodeId>:<attempt>`. Re-executing a step after a restart reuses the key, so actions
+ * (github.comment, linear.update …) and agent runs are not duplicated.
+ */
+export function workflowStepIdempotencyKey(runId: Id, nodeId: string, attempt: number): string {
+  return `${runId}:${nodeId}:${attempt}`;
+}
 
 export interface WorkflowStep {
   id: Id;
@@ -494,6 +531,10 @@ export interface WorkflowStep {
   error: string | null;
   startedAt: IsoDate | null;
   finishedAt: IsoDate | null;
+  /** v2: see workflowStepIdempotencyKey */
+  idempotencyKey?: string | null;
+  /** v2: set while/after the step is `needs_review` */
+  review?: WorkflowStepReview | null;
 }
 
 export interface WorkflowRun {
@@ -509,6 +550,8 @@ export interface WorkflowRun {
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
   steps: WorkflowStep[];
+  /** v2: key given to startRun — a second start with the same key returns this run */
+  idempotencyKey?: string | null;
 }
 
 export type ApprovalDecision = 'approve' | 'reject';
@@ -520,7 +563,44 @@ export type ApprovalDecision = 'approve' | 'reject';
 export type AutomationTrigger =
   | { kind: 'schedule'; cron: string; timezone?: string }
   | { kind: 'webhook'; source: string; event: string; filter?: JsonObject }
-  | { kind: 'event'; event: string; filter?: JsonObject };
+  | { kind: 'event'; event: string; filter?: JsonObject }
+  | AutomationPollTrigger;
+
+/**
+ * v2: periodic pull from an integration when webhooks are not available (e.g. GitHub without a
+ * public URL, an RSS feed). The app plugin's poller `event` (e.g. `pull_request.opened`) returns
+ * items; every item not seen before (by `dedupeKey`, default the item's `id`) fires the automation
+ * like a webhook with the same `source`/`event` would.
+ */
+export interface AutomationPollTrigger {
+  kind: 'poll';
+  /** app slug (github, linear, sentry, rss …) */
+  source: string;
+  /** poller id of the app, also the event name the items are emitted as */
+  event: string;
+  /** seconds between polls (min AUTOMATION_POLL_MIN_INTERVAL_SECONDS) */
+  intervalSeconds: number;
+  /** poller parameters (repo, query, feed URL …) — may use {{settings.*}} */
+  params?: JsonObject;
+  /** template over the item that identifies it, e.g. "{{item.id}}" (default: item.id) */
+  dedupeKey?: string;
+  filter?: JsonObject;
+}
+
+export const AUTOMATION_POLL_MIN_INTERVAL_SECONDS = 60;
+export const AUTOMATION_POLL_MAX_INTERVAL_SECONDS = 7 * 24 * 3600;
+
+/** State of a poll trigger (stored by the automations module, shown in the UI). */
+export interface AutomationPollState {
+  automationId: Id;
+  lastPolledAt: IsoDate | null;
+  nextPollAt: IsoDate | null;
+  /** opaque cursor returned by the poller (etag, since-timestamp …) */
+  cursor: string | null;
+  lastError: string | null;
+  /** number of consecutive failures (backoff) */
+  failures: number;
+}
 
 export type AutomationAction =
   | { kind: 'run_agent'; agentId: Id; instruction: string }
@@ -549,6 +629,8 @@ export interface AutomationRun {
   automationId: Id;
   status: 'running' | 'succeeded' | 'failed' | 'no_changes';
   triggerPayload: JsonObject;
+  /** v2: delivery/poll item key — a trigger with an already-run key is skipped */
+  idempotencyKey?: string | null;
   output: JsonObject | null;
   error: string | null;
   startedAt: IsoDate;
@@ -593,7 +675,19 @@ export interface KnowledgeSearchHit {
   doc: KnowledgeDoc;
   snippet: string;
   rank: number;
+  /** v2: normalized relevance 0..1 (hybrid: fused score) */
+  score?: number;
+  /** v2: which retrievers found the doc */
+  matchedBy?: SearchRetriever[];
 }
+
+/**
+ * v2 search modes: `fulltext` = Postgres tsvector (v1 behaviour, default), `semantic` = vector
+ * similarity over local embeddings (pgvector), `hybrid` = both fused with reciprocal rank fusion.
+ */
+export type SearchMode = 'fulltext' | 'semantic' | 'hybrid';
+export type SearchRetriever = 'fulltext' | 'semantic';
+export const SEARCH_MODES = ['fulltext', 'semantic', 'hybrid'] as const satisfies readonly SearchMode[];
 
 export interface MemoryItem {
   id: Id;

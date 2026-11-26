@@ -28,6 +28,17 @@ Core owns 000–099; 850–999 are for future modules.
 is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
 started when the device connects (`runner.device.changed`), or moved to the server on request.
 
+### v2 groundwork (Hive Core and friends)
+
+`docs/HIVE-CORE.md` is the design of Hive Core (daemon, JSON-RPC protocol, agent/terminal
+sessions, isolation, runner protocol v2, server and desktop integration). Shared v2 types are in
+contracts: `runners.ts` (protocol v2: seq/ack, resume, approvals, pairing, `RunnerJob.project/
+mcp/attachments`), `attachments.ts` (chat uploads), `search.ts` (semantic/hybrid search, local
+embeddings `Xenova/multilingual-e5-small`), `a2a.ts` (remote A2A agents), `core.ts` (session
+status vocabulary), plus `needs_review` step status, idempotency keys and the `poll` automation
+trigger in `domain.ts`. Pre-installed dependencies: `@fastify/multipart`,
+`@huggingface/transformers`, `@a2a-js/sdk` (server), `@xterm/xterm` + `@xterm/addon-fit` (web).
+
 ### Agent sandbox
 
 Agent tool calls pass `SandboxGuard` (plugin `claude`): only the run's workspace is reachable;
@@ -72,6 +83,9 @@ apps/web               React 19 + Vite + Tailwind 4 SPA (browser and Tauri)
   src/modules/<name>/  module.tsx (default export defineWebModule) + components
 apps/desktop           Tauri 2 shell (src-tauri) — loads apps/web; see apps/desktop/README.md
 packages/contracts     shared types: domain, WS protocol + HiveEventMap, service interfaces, API zod
+                       (+ v2: runners protocol v2/pairing, attachments, search, a2a, core)
+packages/hive-core-client  JSON-RPC client for the hive-core daemon + FakeCore test double
+crates/hive-core       Rust daemon "hive-core" (Hive Core, PLAN §4b) — design in docs/HIVE-CORE.md
 packages/plugin-sdk    marketplace manifest schema, ProviderPlugin / AppPlugin / ToolDefinition
 plugins/<slug>/<ver>/  code plugins (provider/app), hot-swappable versions
 catalog/<kind>/        marketplace content

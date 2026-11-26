@@ -12,3 +12,5 @@ apps/desktop/src-tauri/gen/
 test-results/
 playwright-report/
 .DS_Store
+crates/*/target/
+apps/desktop/src-tauri/binaries/

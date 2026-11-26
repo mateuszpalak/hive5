@@ -27,6 +27,10 @@ import type {
   ProviderAccountStatus,
 } from './domain.ts';
 import type { Device } from './runners.ts';
+import type { RemoteAgent, RemoteAgentTask } from './a2a.ts';
+import type { CoreSessionSummary } from './core.ts';
+import type { EmbeddingIndexStatus } from './search.ts';
+import type { AutomationPollState } from './domain.ts';
 import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
 
 /**
@@ -80,6 +84,10 @@ export interface HiveEventMap {
   'agent.run.finished': { runId: Id; agentId: Id; status: RunStatus; result: string | null; error: string | null };
   /** a device runner connected / disconnected / was registered, renamed, shared or revoked */
   'runner.device.changed': { device: Device };
+  /** v2: a headless runner pairing was approved / denied (sent to the approving user) */
+  'runner.pairing.decided': { pairingId: Id; status: 'approved' | 'denied'; device: Device | null };
+  /** v2: a Hive Core session on a device/the server changed (diagnostics UI) */
+  'runner.core.session.changed': { deviceId: Id | null; session: CoreSessionSummary };
 
   // marketplace
   'marketplace.installed': { installation: Installation };
@@ -108,17 +116,28 @@ export interface HiveEventMap {
   'workflow.definition.changed': { workflow: WorkflowDefinition; change: 'created' | 'updated' | 'deleted' };
   'workflow.artifact.created': { runId: Id; artifact: WorkflowArtifact };
   'workflow.approval.decided': { runId: Id; nodeId: string; decision: 'approve' | 'reject'; userId: Id; comment?: string };
+  /** v2: a step entered `needs_review` */
+  'workflow.review.requested': { runId: Id; nodeId: string; reviewerIds: Id[]; title: string; reason: string };
+  'workflow.review.decided': { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; userId: Id; comment?: string };
 
   // automations
   'automation.updated': { automation: Automation };
   'automation.deleted': { automationId: Id; orgId: Id };
   'automation.run.started': { run: AutomationRun };
   'automation.run.finished': { run: AutomationRun };
+  /** v2: poll trigger state changed (polled, failed, rescheduled) */
+  'automation.poll.updated': { orgId: Id; state: AutomationPollState };
 
   // knowledge
   'knowledge.doc.changed': { doc: KnowledgeDoc; change: 'created' | 'updated' | 'deleted' };
   'knowledge.memory.changed': { memory: MemoryItem; change: 'created' | 'updated' | 'deleted' };
   'knowledge.rules.changed': { orgId: Id; projectId: Id | null };
+  /** v2: embedding index progress (admins) */
+  'knowledge.embeddings.status': { orgId: Id; status: EmbeddingIndexStatus };
+
+  // a2a (v2)
+  'a2a.remote_agent.changed': { remoteAgent: RemoteAgent; change: 'created' | 'updated' | 'deleted' };
+  'a2a.task.updated': { task: RemoteAgentTask };
 }
 
 export type HiveEventType = keyof HiveEventMap & string;

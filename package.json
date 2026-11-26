@@ -10,6 +10,7 @@
   "workspaces": [
     "packages/contracts",
     "packages/plugin-sdk",
+    "packages/hive-core-client",
     "apps/server",
     "apps/web",
     "apps/desktop"

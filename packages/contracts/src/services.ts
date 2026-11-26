@@ -28,8 +28,13 @@ import type {
   Channel,
   Mention,
   WorkflowDefinition,
+  SearchMode,
+  Attachment,
 } from './domain.ts';
 import type { Runner } from './runners.ts';
+import type { RemoteAgent, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
+import type { StoredAttachment } from './attachments.ts';
+import type { MessageSearchHit } from './search.ts';
 import type {
   AssignAgentInput,
   ChannelSummary,
@@ -77,6 +82,8 @@ export interface PostMessageInput {
    * owner, acting user of an agent run, workflow starter): they must be able to write the channel.
    */
   onBehalfOf?: Id;
+  /** v2: uploaded attachments (StoredAttachment ids of the same org, not yet posted) */
+  attachmentIds?: Id[];
 }
 
 export interface ChatService {
@@ -97,6 +104,12 @@ export interface ChatService {
   canWrite(userId: Id, channelId: Id): Promise<boolean>;
   /** public and private (non-DM) channels of the org, for pickers */
   listChannels(orgId: Id): Promise<ChannelSummary[]>;
+  /** v2: stored attachment (metadata) — null when unknown */
+  getAttachment?(attachmentId: Id): Promise<StoredAttachment | null>;
+  /** v2: read an attachment's bytes (agents: inline images / workspace files; device downloads) */
+  readAttachment?(attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null>;
+  /** v2: semantic / hybrid message search in channels the user can read */
+  searchMessages?(input: { orgId: Id; userId: Id; query: string; mode?: SearchMode; channelId?: Id; limit?: number }): Promise<MessageSearchHit[]>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -113,6 +126,10 @@ export interface RunAgentOptions {
   /** override model for this run */
   model?: string;
   signal?: AbortSignal;
+  /** v2: files given to the agent with the prompt (also copied into context.attachments) */
+  attachments?: Attachment[];
+  /** v2: a second runAgent with the same key (same agent) returns the existing run */
+  idempotencyKey?: string;
 }
 
 export interface AgentRunResult {
@@ -216,6 +233,8 @@ export interface StartWorkflowRunInput {
   taskId?: Id | null;
   context?: JsonObject;
   startedBy: Actor;
+  /** v2: a second start with the same key (same org) returns the existing run */
+  idempotencyKey?: string;
 }
 
 export interface WorkflowsService {
@@ -227,6 +246,8 @@ export interface WorkflowsService {
     comment?: string;
     actingUserId: Id;
   }): Promise<WorkflowRun>;
+  /** v2: decide a `needs_review` step (accept → continue, retry → run the step again, reject → fail) */
+  reviewStep?(input: { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; comment?: string; actingUserId: Id }): Promise<WorkflowRun>;
   getRun(runId: Id): Promise<WorkflowRun | null>;
   /** Stop a run: running agent steps are cancelled, gates closed. */
   cancelRun(input: { runId: Id; actingUserId: Id | null; reason?: string }): Promise<WorkflowRun>;
@@ -249,6 +270,8 @@ export interface EmitTriggerInput {
   /** webhook: e.g. pull_request.opened / issue.created; event: e.g. task.created */
   event: string;
   payload: JsonObject;
+  /** v2: delivery id (webhook header) or poll item key — duplicates are ignored */
+  idempotencyKey?: string;
 }
 
 export interface AutomationsService {
@@ -276,6 +299,10 @@ export interface KnowledgeSearchInput {
   limit?: number;
   /** agent searching on behalf of a user: that user's private documents are visible too */
   actingUserId?: Id;
+  /** v2: retrieval mode (default 'fulltext' — v1 behaviour) */
+  mode?: SearchMode;
+  /** v2: semantic/hybrid — minimum similarity 0..1 */
+  minScore?: number;
 }
 
 export interface KnowledgeWriteInput {
@@ -324,6 +351,19 @@ export interface RunnersService {
   onlineDeviceOf(userId: Id, orgId: Id): Promise<Id | null>;
 }
 
+// ---------------------------------------------------------------------------------------------
+// a2a (v2) — remote A2A agents of an org
+// ---------------------------------------------------------------------------------------------
+
+export interface A2AService {
+  listRemoteAgents(orgId: Id): Promise<RemoteAgent[]>;
+  getRemoteAgent(remoteAgentId: Id): Promise<RemoteAgent | null>;
+  getRemoteAgentBySlug(orgId: Id, slug: string): Promise<RemoteAgent | null>;
+  /** send a message and wait for the task to reach a terminal or input-required state */
+  send(input: SendToRemoteAgentInput): Promise<RemoteAgentTask>;
+  cancel(taskId: Id, actingUserId: Id): Promise<RemoteAgentTask>;
+}
+
 export interface HiveServices {
   chat: ChatService;
   agents: AgentsService;
@@ -334,6 +374,8 @@ export interface HiveServices {
   automations: AutomationsService;
   knowledge: KnowledgeService;
   runners: RunnersService;
+  /** v2 — optional: use ctx.services.optional('a2a') */
+  a2a: A2AService;
 }
 
 export type HiveServiceName = keyof HiveServices & string;
