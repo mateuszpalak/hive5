@@ -28,16 +28,25 @@
   root.addEventListener('click', function () { animDone = true; appReady = true; leave(); });
   setTimeout(leave, SAFETY_MS);
 
-  // ---- layout ----
+  // ---- layout: the hive stands on the glowing spot of the meadow (63% down the plate) ----
   var W = window.innerWidth, H = window.innerHeight;
   var m = Math.min(W, H);
-  var hiveSize = Math.max(170, Math.min(300, m * 0.36));
+  var hiveSize = Math.max(180, Math.min(340, m * 0.42));
   var beeSize = hiveSize * 0.34;
-  var hiveX = W / 2 - hiveSize / 2, hiveY = H / 2 - hiveSize * 0.62;
-  var hole = { x: W / 2, y: hiveY + hiveSize * 0.82 };
+  var BEE_RATIO = 540 / 480; // bee.webp height / width
+  var hiveX = W / 2 - hiveSize / 2, hiveY = H * 0.67 - hiveSize;
+  var hole = { x: hiveX + hiveSize * 0.484, y: hiveY + hiveSize * 0.775 };
 
-  for (var d = 0; d < 9; d++) {
-    var s = 30 + Math.random() * 70;
+  root.appendChild(el('div', 'bg'));
+  root.appendChild(el('div', 'vignette'));
+
+  var shadow = el('div', 'hive-shadow');
+  shadow.style.cssText = 'width:' + hiveSize * 1.2 + 'px;height:' + hiveSize * 0.22 + 'px;left:' +
+    (W / 2 - hiveSize * 0.6) + 'px;top:' + (hiveY + hiveSize * 0.89) + 'px';
+  root.appendChild(shadow);
+
+  for (var d = 0; d < 6; d++) {
+    var s = 20 + Math.random() * 50;
     var dust = el('div', 'dust');
     dust.style.cssText = 'width:' + s + 'px;height:' + s + 'px;left:' + (Math.random() * 100) + '%;top:' +
       (Math.random() * 100) + '%;animation-delay:-' + (Math.random() * 6).toFixed(2) + 's';
@@ -45,14 +54,15 @@
   }
 
   var hive = el('div', 'hive');
-  hive.style.cssText = 'width:' + hiveSize + 'px;height:' + hiveSize + 'px;left:' + hiveX + 'px;top:' + hiveY + 'px';
+  hive.style.cssText = 'width:' + hiveSize + 'px;height:' + hiveSize + 'px;left:' + hiveX + 'px;top:' + hiveY + 'px' +
+    (reduce ? '' : ';opacity:0');
   hive.appendChild(el('div', 'hive-glow'));
   hive.appendChild(img(root.dataset.hive));
   root.appendChild(hive);
 
   var word = el('div', 'wordmark');
   word.textContent = 'Hive5';
-  word.style.top = hiveY + hiveSize + 22 + 'px';
+  word.style.top = Math.min(H - 60, hiveY + hiveSize + 34) + 'px';
   root.appendChild(word);
 
   if (reduce) {
@@ -74,20 +84,22 @@
   var bees = flights.map(function (f, i) {
     var b = el('div', 'bee');
     b.style.width = beeSize + 'px';
-    b.style.height = beeSize * (100 / 120) + 'px';
+    b.style.height = beeSize * BEE_RATIO + 'px';
     if (root.dataset.wings) {
       var w = img(root.dataset.wings);
       w.className = 'wings';
       w.style.animationDelay = (i * 0.013).toFixed(3) + 's';
       b.appendChild(w);
     }
-    b.appendChild(img(root.dataset.bee));
+    var body = img(root.dataset.bee);
+    body.className = 'body';
+    b.appendChild(body);
     b.style.opacity = '0';
     root.appendChild(b);
     return { el: b, f: f, done: false, lastSpark: 0, phase: Math.random() * 6 };
   });
 
-  var t0 = performance.now();
+  var t0 = 0;
   var arrived = 0;
 
   function bez(a, b, c, d, t) {
@@ -101,6 +113,7 @@
   function ease(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
 
   function frame(now) {
+    if (!t0) t0 = now;
     var el0 = now - t0;
     // hive drops in with a squash
     if (el0 < 600) {
@@ -138,7 +151,7 @@
       var tilt = Math.max(-25, Math.min(25, Math.atan2(dy, Math.abs(dx)) * 57.3 * 0.5));
       var scale = t > 0.78 ? 1 - (t - 0.78) / 0.22 * 0.7 : 1;
       bee.el.style.opacity = t > 0.9 ? String((1 - t) / 0.1) : String(Math.min(1, t * 8));
-      bee.el.style.transform = 'translate(' + (x - beeSize / 2) + 'px,' + (y - beeSize * 0.42) + 'px) rotate(' +
+      bee.el.style.transform = 'translate(' + (x - beeSize / 2) + 'px,' + (y - beeSize * BEE_RATIO * 0.6) + 'px) rotate(' +
         tilt * flip + 'deg) scale(' + scale * flip + ',' + scale + ')';
       if (now - bee.lastSpark > 45 && t < 0.85) {
         bee.lastSpark = now;
@@ -148,7 +161,12 @@
 
     if (!animDone) requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  // start once the artwork is decoded (capped, so a slow disk never stalls startup)
+  var imgs = Array.prototype.slice.call(root.querySelectorAll('img'));
+  var decoded = imgs.map(function (i) { return i.decode ? i.decode().catch(function () {}) : null; });
+  Promise.race([Promise.all(decoded), new Promise(function (r) { setTimeout(r, 400); })]).then(function () {
+    requestAnimationFrame(frame);
+  });
 
   function bump() {
     if (!hive.animate) return;
@@ -165,7 +183,7 @@
 
   function finale() {
     root.classList.add('lit');
-    setTimeout(function () { animDone = true; maybeLeave(); }, 900);
+    setTimeout(function () { animDone = true; maybeLeave(); }, 1400);
   }
 
   function spark(x, y) {
