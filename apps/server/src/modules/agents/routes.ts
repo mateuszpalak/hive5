@@ -81,7 +81,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
   app.patch('/:agentId', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
     if (!canEdit(agent, auth.user(req).id, role)) throw forbidden('Agenta może edytować jego autor albo administrator');
-    return { agent: await service.updateAgent(agent.id, req.body as never) };
+    return { agent: await service.updateAgent(agent.id, req.body as never, auth.user(req).id) };
   });
 
   app.delete('/:agentId', signedIn, async (req, reply) => {
@@ -113,6 +113,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
         trigger: 'manual',
       },
       ...(body.model ? { model: body.model } : {}),
+      ...(body.runnerTarget ? { runnerTarget: body.runnerTarget } : {}),
     });
     const run = await repo.getRun(db, handle.runId);
     return reply.status(201).send({ run });
@@ -144,7 +145,10 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
 
   app.post('/runs/:runId/cancel', signedIn, async (req) => {
     const { run, role, user } = await runFor(req);
-    if (run.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden('Przebieg może anulować osoba, która go uruchomiła, albo administrator');
+    // the executor of a handed-off run may stop work on their account at any time (PLAN §5a)
+    if (run.actingUserId !== user.id && run.executorUserId !== user.id && !roleAtLeast(role, 'admin')) {
+      throw forbidden('Przebieg może anulować osoba, która go uruchomiła, wykonawca albo administrator');
+    }
     const cancelled = await runs.cancel(run.id, `Anulowane przez ${user.name || user.email}`);
     if (!cancelled) throw badRequest('Ten przebieg już się zakończył');
     return { ok: true };
@@ -178,7 +182,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const { run, user } = await runFor(req);
     if (run.actingUserId !== user.id) throw forbidden('Korygować może osoba, która uruchomiła przebieg');
     const { text } = z.object({ text: z.string().trim().min(1).max(20_000) }).parse(req.body);
-    await runs.steer(run.id, text);
+    await runs.steer(run.id, text, { id: user.id, name: user.name || user.email });
     return { ok: true };
   });
 

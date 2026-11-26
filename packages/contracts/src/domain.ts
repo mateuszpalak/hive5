@@ -266,6 +266,8 @@ export interface AgentRun {
   agentId: Id;
   orgId: Id;
   actingUserId: Id;
+  /** v2 (PLAN §5a): whose account/device executed the run when it was handed off (null = actingUserId) */
+  executorUserId?: Id | null;
   status: RunStatus;
   prompt: string;
   context: AgentRunContext;
@@ -286,6 +288,8 @@ export type AgentRunEvent =
   | { type: 'approval_request'; requestId: string; title: string; detail?: string }
   | { type: 'usage'; usage: TokenUsage }
   | { type: 'rate_limit'; limits: ProviderLimits }
+  /** v2: a human correction sent to the run while it works (steer) */
+  | { type: 'user_message'; text: string; mode: 'steer'; authorId?: Id; authorName?: string }
   | { type: 'error'; message: string }
   | { type: 'done'; result: string | null; status: RunStatus };
 

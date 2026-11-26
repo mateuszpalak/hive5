@@ -12,7 +12,9 @@ import { collectMigrations, runMigrations } from '../src/core/migrate.ts';
  */
 export function testServerUrl(): string {
   loadDotEnv();
-  return process.env['TEST_DATABASE_URL'] ?? 'postgres://hive:hive@127.0.0.1:5442/hive_test';
+  if (process.env['TEST_DATABASE_URL']) return process.env['TEST_DATABASE_URL'];
+  const password = process.env['POSTGRES_PASSWORD'] || 'hive';
+  return `postgres://hive:${encodeURIComponent(password)}@127.0.0.1:5442/hive_test`;
 }
 
 export function adminSql(url = testServerUrl()) {

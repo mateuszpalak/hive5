@@ -70,7 +70,9 @@ start_core() {
   if [ "$run_as" = true ]; then core_user=root; else core_user=node; fi
   mkdir -p "$CORE_STATE" "$CORE_SOCKET_DIR"
   if [ "$core_user" = node ]; then chown -R node:node "$CORE_STATE"; else chown root:root "$CORE_STATE"; fi
-  chmod 0700 "$CORE_STATE"
+  # run-as sessions traverse the state dir to their HOME (homes/<uid>) and exchange dir
+  # (srun/<id>); sessions/, the journal and uids.json stay 0700/0600 (docs/HIVE-CORE.md §9.3)
+  if [ "$core_user" = root ]; then chmod 0711 "$CORE_STATE"; else chmod 0700 "$CORE_STATE"; fi
   # the socket dir: daemon user + the node group (hive-server connects; peer uid is checked too)
   chown "$core_user:node" "$CORE_SOCKET_DIR"
   chmod 0750 "$CORE_SOCKET_DIR"
@@ -85,7 +87,7 @@ start_core() {
   "allowUids": [$NODE_UID],
   "env": { "allow": [], "set": { "GIT_TERMINAL_PROMPT": "0", "DISABLE_AUTOUPDATER": "1" } },
   "isolation": {
-    "runAs": { "enabled": $run_as, "uidRange": [20000, 29999], "sharedGid": $NODE_GID },
+    "runAs": { "enabled": $run_as, "uidRange": [20000, 29999], "sharedGid": $NODE_GID, "configRoots": ["$DATA/users"] },
     "sandbox": "${HIVE_CORE_SANDBOX:-auto}",
     "required": $required
   }

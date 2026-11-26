@@ -81,6 +81,9 @@ pub struct Mapper {
     error_emitted: bool,
     last_error: Option<String>,
     windows: Vec<ProviderLimitWindow>,
+    /// an interrupt was sent for the current turn: its non-success `result` is the cancel itself,
+    /// not a failure (no Error event — `agent.turn.finished {cancelled}` carries the reason)
+    pub interrupting: bool,
 }
 
 impl Mapper {
@@ -92,6 +95,7 @@ impl Mapper {
     pub fn reset_turn(&mut self) {
         self.error_emitted = false;
         self.last_error = None;
+        self.interrupting = false;
     }
 
     pub fn map_line(&mut self, line: &str) -> Mapped {
@@ -244,7 +248,7 @@ impl Mapper {
                     .or_else(|| result_text.clone().filter(|r| !r.is_empty()))
                     .unwrap_or_else(|| "Uruchomienie agenta nie powiodło się.".to_string()),
             };
-            if !self.error_emitted {
+            if !self.error_emitted && !self.interrupting {
                 out.events.push(AgentEvent::Error { message: reason.clone() });
             }
             self.error_emitted = true;
@@ -350,6 +354,18 @@ mod tests {
         m.reset_turn();
         let r = m.map(&json!({"type":"result","subtype":"error_max_turns"}));
         assert_eq!(r.result.unwrap().error.as_deref(), Some("Agent przekroczył maksymalną liczbę kroków."));
+        assert!(r.events.iter().any(|e| matches!(e, AgentEvent::Error { .. })));
+    }
+
+    #[test]
+    fn interrupted_turn_is_no_error() {
+        let mut m = Mapper::new(None);
+        m.interrupting = true;
+        let r = m.map(&json!({"type":"result","subtype":"error_during_execution","is_error":true,"usage":{}}));
+        assert!(!r.events.iter().any(|e| matches!(e, AgentEvent::Error { .. })));
+        assert!(r.result.is_some_and(|x| !x.ok));
+        m.reset_turn();
+        let r = m.map(&json!({"type":"result","subtype":"error_during_execution","is_error":true,"usage":{}}));
         assert!(r.events.iter().any(|e| matches!(e, AgentEvent::Error { .. })));
     }
 

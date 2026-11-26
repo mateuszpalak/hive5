@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "kind": "provider",
+  "slug": "claude",
+  "name": "Claude",
+  "version": "1.3.0",
+  "description": "Provider Claude (Anthropic): logowanie kontem claude.ai przez Claude Code CLI, limity planu i uruchamianie agentów przez Claude Agent SDK.",
+  "author": "Hive",
+  "icon": "sparkles",
+  "category": "ai",
+  "tags": [
+    "claude",
+    "anthropic",
+    "provider"
+  ],
+  "changelog": [
+    {
+      "version": "1.3.0",
+      "date": "2026-11-26",
+      "notes": "Limity z Hive Core i urządzeń: limity zgłaszane przez przebiegi poza procesem serwera (rate_limit) odświeżają pamięć podręczną limitów konta; Hive zapamiętuje ostatnie limity, więc panel limitów i widok „Limity zespołu” działają także, gdy odczyt przez CLI chwilowo się nie udaje."
+    },
+    {
+      "version": "1.2.0",
+      "date": "2026-11-26",
+      "notes": "Izolacja sesji: ustawienia Claude Code z repozytorium (.claude/settings.json — hooki, reguły uprawnień, env) nie są wczytywane; skille Hive trafiają do sesji jako lokalny plugin. Czyste środowisko procesu (tylko zmienne z listy dozwolonych — bez sekretów serwera). Współpraca z Hive Core: gdy serwer działa z demonem hive-core, ten plugin służy do logowania, limitów i jako tryb zapasowy."
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-11-26",
+      "notes": "Sandbox systemu plików: narzędzia agenta (Read/Glob/Grep/Edit/Write/Bash) działają tylko w katalogu roboczym przebiegu; dane innych użytkowników, sekrety serwera i /proc są zablokowane. WebFetch wymaga akceptacji (nie jest już traktowany jako tylko do odczytu)."
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja: logowanie z wklejeniem kodu, status konta, limity (5 h / 7 dni / Opus / Sonnet), sesje Agent SDK z narzędziami Hive."
+    }
+  ],
+  "provider": {
+    "entry": "index.ts",
+    "models": [
+      {
+        "id": "sonnet",
+        "label": "Claude Sonnet (zalecany)"
+      },
+      {
+        "id": "opus",
+        "label": "Claude Opus"
+      },
+      {
+        "id": "haiku",
+        "label": "Claude Haiku (szybki)"
+      }
+    ],
+    "login": "cli_code",
+    "status": "stable"
+  },
+  "sha256": "f8bbec2c7ef7af968ab91c56c0c980e38350d3d39f2b36165cd16c8e03910b6a"
+}

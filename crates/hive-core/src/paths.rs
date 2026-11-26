@@ -104,11 +104,23 @@ impl Paths {
     pub fn downloads(&self) -> PathBuf {
         self.state.join("downloads")
     }
+    /// git worktrees of device runs that share a project with another active run
+    pub fn worktrees(&self) -> PathBuf {
+        self.state.join("worktrees")
+    }
     pub fn scratch(&self) -> PathBuf {
         self.state.join("scratch")
     }
     pub fn homes(&self) -> PathBuf {
         self.state.join("homes")
+    }
+    /// Root of the per-session exchange dirs of run-as sessions (mcp.json, prompt file, permission
+    /// socket): traversable for session uids, unlike `sessions/` which stays daemon-only.
+    pub fn session_runs(&self) -> PathBuf {
+        self.state.join("srun")
+    }
+    pub fn session_run_dir(&self, id: &str) -> PathBuf {
+        self.session_runs().join(id)
     }
     pub fn uids_json(&self) -> PathBuf {
         self.state.join("uids.json")

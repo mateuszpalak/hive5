@@ -7,6 +7,7 @@ import type {
   Id,
   IsoDate,
   JsonObject,
+  ProviderLimits,
   RunStatus,
   Task,
 } from './domain.ts';
@@ -47,6 +48,15 @@ export interface AgentRunDetails extends AgentRun {
   eventCount: number;
   /** v2: execution runtime (absent for runs recorded before hive-core) */
   runtime?: AgentRunRuntime | null;
+}
+
+/** v2 (PLAN §5a): last known limits of a user (team limits view, handoff suggestions) */
+export interface ProviderLimitSnapshot {
+  userId: Id;
+  provider: string;
+  limits: ProviderLimits;
+  source: 'pull' | 'push';
+  updatedAt: IsoDate;
 }
 
 export interface PersistedRunEvent {

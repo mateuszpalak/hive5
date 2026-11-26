@@ -47,7 +47,7 @@ describe('pairing this desktop', () => {
     const result = await pairThisDevice(api, { name: 'mac.local', os: 'macOS', runnerVersion: '0.2.0', confirm, activate, sleep: async () => {} });
     expect(result).toEqual(device);
     expect(api.start).toHaveBeenCalledWith({ name: 'mac.local', os: 'macOS', runnerVersion: '0.2.0' });
-    expect(api.approved).toEqual([{ userCode: 'KQ7M-4XPD', name: 'Mój Mac' }]);
+    expect(api.approved).toEqual([{ userCode: 'KQ7M-4XPD', name: 'Mój Mac', useAsMyDevice: true }]);
     expect(activate).toHaveBeenCalledWith({ device, token: 'hive_dev_abc' });
     expect(api.poll).toHaveBeenCalledTimes(2);
   });

@@ -35,11 +35,14 @@ pub struct RunAsConfig {
     pub enabled: bool,
     pub uid_range: [u32; 2],
     pub shared_gid: Option<u32>,
+    /// directories a run-as session's `claudeConfigDir` must be inside (the root daemon hands
+    /// that dir over to the session uid, so it is confined like `cwd`; workspace roots count too)
+    pub config_roots: Vec<PathBuf>,
 }
 
 impl Default for RunAsConfig {
     fn default() -> Self {
-        Self { enabled: false, uid_range: [20000, 29999], shared_gid: None }
+        Self { enabled: false, uid_range: [20000, 29999], shared_gid: None, config_roots: Vec::new() }
     }
 }
 

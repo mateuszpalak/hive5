@@ -64,6 +64,8 @@ export class LiveRun implements AgentRunHandle {
   readonly agentId: Id;
   readonly orgId: Id;
   readonly actingUserId: Id;
+  /** whose Claude account / device / uid executes the run (PLAN §5a; = actingUserId unless handed off) */
+  readonly executorUserId: Id;
   readonly abort = new AbortController();
   readonly done: Promise<AgentRunResult>;
   readonly #buffer: AgentRunEvent[] = [];
@@ -78,11 +80,12 @@ export class LiveRun implements AgentRunHandle {
   execution: RunnerExecution | null = null;
   cancelReason: string | null = null;
 
-  constructor(input: { runId: Id; agentId: Id; orgId: Id; actingUserId: Id }) {
+  constructor(input: { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id | null }) {
     this.runId = input.runId;
     this.agentId = input.agentId;
     this.orgId = input.orgId;
     this.actingUserId = input.actingUserId;
+    this.executorUserId = input.executorUserId ?? input.actingUserId;
     this.done = new Promise((resolve) => (this.#resolve = resolve));
   }
 
@@ -303,15 +306,21 @@ export class RunManager {
     const agent = await repo.getAgent(ctx.db, agentId);
     if (!agent || agent.archivedAt) throw notFound('Nie znaleziono agenta');
     await ctx.auth.assertOrgRole(options.actingUserId, agent.orgId);
+    // PLAN §5a: a handed-off run executes on another member's account (and device)
+    const executorId = options.executorUserId ?? options.actingUserId;
+    if (executorId !== options.actingUserId) await ctx.auth.assertOrgRole(executorId, agent.orgId);
     const context: AgentRunContext = { ...(options.context ?? {}) };
-    const requested = typeof context['runnerTarget'] === 'string' && context['runnerTarget'] ? context['runnerTarget'] : agent.runnerTarget || RUNNER_SERVER;
+    // runner: per run (option / context) → the agent's default (PLAN §4a)
+    const fromContext = typeof context['runnerTarget'] === 'string' && context['runnerTarget'] ? context['runnerTarget'] : null;
+    const requested = options.runnerTarget?.trim() || fromContext || agent.runnerTarget || RUNNER_SERVER;
     const target = parseRunnerTarget(requested);
     if (!target) throw badRequest('Niepoprawny runner — dozwolone: server, my-device, device:<id>');
+    if (options.runnerTarget) context['runnerTarget'] = requested;
     let runner = RUNNER_SERVER;
     if (target.kind !== 'server') {
       const runners = ctx.services.optional('runners');
       if (!runners) throw badRequest('Uruchamianie na urządzeniach jest niedostępne na tym serwerze — ustaw runner „Serwer”.');
-      const resolved = await runners.resolveDevice(options.actingUserId, agent.orgId, requested);
+      const resolved = await runners.resolveDevice(executorId, agent.orgId, requested);
       if (!resolved) {
         throw badRequest(
           target.kind === 'my-device'
@@ -334,15 +343,19 @@ export class RunManager {
       if (existing) return existing;
     }
 
+    // the runtime is known before the row exists: clients never see a provisional value
+    const runtime: 'sdk' | 'core' | 'device' = runner.startsWith('device:') ? 'device' : options.cwd ? 'sdk' : (await this.serverRuntime()) === 'sdk' ? 'sdk' : 'core';
     const run = await repo.insertRun(ctx.db, {
       agentId,
       orgId: agent.orgId,
       actingUserId: options.actingUserId,
+      executorUserId: executorId === options.actingUserId ? null : executorId,
       prompt,
       context,
       provider: agent.provider,
       model: options.model ?? agent.model,
       runner,
+      runtime,
       idempotencyKey,
     });
     if (!run.created) {
@@ -350,13 +363,17 @@ export class RunManager {
       const existing = idempotencyKey ? await this.#existingRun(agentId, idempotencyKey) : null;
       if (existing) return existing;
     }
-    const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId });
+    const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, executorUserId: executorId });
     this.#live.set(run.id, live);
     if (options.signal) {
       if (options.signal.aborted) void live.cancel('Anulowano');
       else options.signal.addEventListener('abort', () => void live.cancel('Anulowano'), { once: true });
     }
-    await ctx.bus.emit('agent.run.started', { runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId }, { audience: { org: agent.orgId } });
+    await ctx.bus.emit(
+      'agent.run.started',
+      { runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, ...(executorId !== options.actingUserId ? { executorUserId: executorId } : {}) },
+      { audience: { org: agent.orgId } },
+    );
     void this.#execute(live, agent, { ...options, prompt, context }).catch((err: unknown) => ctx.log.error({ err, runId: run.id }, 'agent run crashed'));
     return live;
   }
@@ -481,6 +498,10 @@ export class RunManager {
       emit: (event: AgentRunEvent) => {
         if (closed) return;
         if (event.type === 'done') closed = true;
+        // limits pushed by the CLI (hive-core / device / SDK runs) feed the executor's limits
+        if (event.type === 'rate_limit') {
+          void this.#d.providers.recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits).catch((err: unknown) => ctx.log.warn({ err, runId }, 'recording pushed limits failed'));
+        }
         live.push(event);
         void ctx.bus.emit('agent.run.event', { runId, agentId: agent.id, event }, { audience: { topic: `agent.run:${runId}` } });
         if (event.type === 'text_delta') return;
@@ -617,12 +638,13 @@ export class RunManager {
 
     try {
       await setStatus('running');
-      const account = await providers.status(options.actingUserId, agent.provider);
+      await repo.updateRun(ctx.db, runId, { runtime: 'sdk' });
+      const account = await providers.status(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
           account.error && account.error !== 'Wkrótce'
             ? `${account.error}`
-            : `Osoba uruchamiająca agenta nie ma połączonego konta ${agent.provider === 'claude' ? 'Claude' : agent.provider} — połącz je w Ustawieniach → Konta AI.`,
+            : `${live.executorUserId === options.actingUserId ? 'Osoba uruchamiająca agenta' : 'Wykonawca zlecenia'} nie ma połączonego konta ${agent.provider === 'claude' ? 'Claude' : agent.provider} — połącz je w Ustawieniach → Konta AI.`,
         );
       }
 
@@ -634,7 +656,7 @@ export class RunManager {
       const skills = await materializeSkills(workspace.cwd, found);
       if (missing.length) emit({ type: 'thinking', text: `Niedostępne skille: ${missing.join(', ')}` });
 
-      const requestApproval = this.#approvalRequester(live, agent, io, options.actingUserId);
+      const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
 
       const toolContextBase = { orgId: agent.orgId, actingUserId: options.actingUserId, agentId: agent.id, runId, ...(options.context.projectId ? { projectId: options.context.projectId } : {}) };
       const hiveTools = buildHiveTools({
@@ -659,7 +681,7 @@ export class RunManager {
           : null;
 
       const plugin = await providers.plugin(agent.provider);
-      const userCtx = providers.userContext(options.actingUserId, agent.provider, live.abort.signal);
+      const userCtx = providers.userContext(live.executorUserId, agent.provider, live.abort.signal);
       session = await plugin.createSession(userCtx, {
         cwd: workspace.cwd,
         model: options.model ?? agent.model,
@@ -714,7 +736,7 @@ export class RunManager {
   /** Hive tools + app tools of a run, with approvals wired to the run (served by /mcp/run). */
   async #buildRunTools(live: LiveRun, agent: AgentDetails, io: RunIO, options: { actingUserId: Id; context: AgentRunContext }): Promise<RunToolSet & { unavailable: { slug: string; reason: string }[] }> {
     const { ctx } = this.#d;
-    const requestApproval = this.#approvalRequester(live, agent, io, options.actingUserId);
+    const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
     const hiveTools = buildHiveTools({
       services: ctx.services,
       agent,
@@ -788,9 +810,13 @@ export class RunManager {
       await io.setStatus('running');
       await repo.updateRun(ctx.db, runId, { runtime: 'core' });
       if (agent.provider !== 'claude') throw new RunError(`Hive Core obsługuje tylko providera Claude (agent używa „${agent.provider}”).`);
-      const account = await providers.status(options.actingUserId, agent.provider);
+      const account = await providers.status(live.executorUserId, agent.provider);
       if (!account.connected) {
-        throw new RunError(account.error && account.error !== 'Wkrótce' ? account.error : 'Osoba uruchamiająca agenta nie ma połączonego konta Claude — połącz je w Ustawieniach → Konta AI.');
+        throw new RunError(
+          account.error && account.error !== 'Wkrótce'
+            ? account.error
+            : `${live.executorUserId === options.actingUserId ? 'Osoba uruchamiająca agenta' : 'Wykonawca zlecenia'} nie ma połączonego konta Claude — połącz je w Ustawieniach → Konta AI.`,
+        );
       }
 
       const workspace = await this.#workspace(agent, options, { perUser: true });
@@ -820,14 +846,15 @@ export class RunManager {
       const tokens = this.#d.tokens;
       if (!tokens) throw new Error('run tokens unavailable');
       const token = await tokens.issue(runId);
-      const isolation = coreIsolation(options.actingUserId, coreIsolationConfig());
-      const configDir = providers.configDir(options.actingUserId, agent.provider);
+      // the session runs as the executor's uid with the executor's Claude login (PLAN §5a)
+      const isolation = coreIsolation(live.executorUserId, coreIsolationConfig());
+      const configDir = providers.configDir(live.executorUserId, agent.provider);
       // the session's uid must be able to reach the login dir (the daemon makes the dir itself theirs)
       await mkdir(configDir, { recursive: true, mode: 0o700 });
       await chmod(dirname(configDir), 0o711).catch(() => {});
 
       this.#coreRuns.set(runId, { sessionId: null, client });
-      this.#bindCore(live, agent, io, options.actingUserId, client, { sessionId: null, lastSeq: 0 });
+      this.#bindCore(live, agent, io, live.executorUserId, client, { sessionId: null, lastSeq: 0 });
       live.execution = {
         steer: async (text) => {
           const sid = this.#coreRuns.get(runId)?.sessionId;
@@ -848,7 +875,7 @@ export class RunManager {
           [CORE_LABELS.runId]: runId,
           [CORE_LABELS.agentId]: agent.id,
           [CORE_LABELS.orgId]: agent.orgId,
-          [CORE_LABELS.userId]: options.actingUserId,
+          [CORE_LABELS.userId]: live.executorUserId,
           [CORE_LABELS.source]: SERVER_SOURCE,
         },
         env: sessionEnv(workspace.env),
@@ -877,7 +904,8 @@ export class RunManager {
       if (entry) entry.sessionId = session.id;
       core.setSession(runId, session.id);
       await repo.updateRun(ctx.db, runId, { coreSessionId: session.id });
-      if (session.isolation.uid === null) io.emit({ type: 'thinking', text: 'Hive Core: sesja działa bez osobnego użytkownika systemowego (izolacja niedostępna).' });
+      // isolation is run metadata, not part of the agent's transcript
+      if (session.isolation.uid === null) ctx.log.info({ runId, sessionId: session.id }, 'hive-core session runs without a separate system user (isolation unavailable)');
       if (live.abort.signal.aborted) await client.interrupt(session.id, live.cancelReason ?? 'Anulowano').catch(() => {});
     } catch (err) {
       this.#coreRuns.delete(runId);
@@ -1019,7 +1047,7 @@ export class RunManager {
     if (!h) throw new Error('run not found');
     const { live, agent, io } = h;
     this.#coreRuns.set(row.id, { sessionId: row.coreSessionId, client });
-    const handlers = this.#bindCore(live, agent, io, row.actingUserId, client, { sessionId: row.coreSessionId, lastSeq: row.coreLastSeq });
+    const handlers = this.#bindCore(live, agent, io, live.executorUserId, client, { sessionId: row.coreSessionId, lastSeq: row.coreLastSeq });
     live.execution = {
       steer: async (text) => {
         const sid = this.#coreRuns.get(row.id)?.sessionId;
@@ -1117,7 +1145,7 @@ export class RunManager {
       if (live.status !== 'waiting_for_runner') {
         await io.setStatus('waiting_for_runner');
         io.emit({ type: 'thinking', text: 'Urządzenie jest offline — przebieg wystartuje, gdy wróci online (albo przenieś go na serwer).' });
-        await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name} czeka na Twoje urządzenie`, body: 'Włącz aplikację Hive na urządzeniu albo przenieś przebieg na serwer.', link: `/agents/runs/${live.runId}` });
+        await this.#notify(live.executorUserId, { kind: 'agent', title: `${agent.name} czeka na Twoje urządzenie`, body: 'Włącz aplikację Hive na urządzeniu albo przenieś przebieg na serwer.', link: `/agents/runs/${live.runId}` });
       }
       return false;
     }
@@ -1134,7 +1162,7 @@ export class RunManager {
     let usage: TokenUsage | null = null;
     let seqTimer: NodeJS.Timeout | null = null;
     let lastSeq = 0;
-    const requestApproval = this.#approvalRequester(live, agent, io, options.actingUserId);
+    const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
     return {
       event: (event) => {
         if (event.type === 'status' || event.type === 'done') return;
@@ -1253,7 +1281,7 @@ export class RunManager {
     let live = this.#live.get(runId);
     let io = live ? this.#ios.get(runId) : undefined;
     if (!live) {
-      live = new LiveRun({ runId, agentId: run.agentId, orgId: run.orgId, actingUserId: run.actingUserId });
+      live = new LiveRun({ runId, agentId: run.agentId, orgId: run.orgId, actingUserId: run.actingUserId, executorUserId: run.executorUserId ?? null });
       live.status = run.status;
       this.#live.set(runId, live);
     }
@@ -1273,7 +1301,7 @@ export class RunManager {
     if (!job) throw new HttpError(409, 'no_job', 'Brak danych zlecenia — przenieś przebieg na serwer');
     let target = h.run.runner;
     if (h.run.context['requestedRunner'] === 'my-device') {
-      const online = await ctx.services.optional('runners')?.onlineDeviceOf(h.run.actingUserId, h.run.orgId);
+      const online = await ctx.services.optional('runners')?.onlineDeviceOf(h.live.executorUserId, h.run.orgId);
       if (online && `device:${online}` !== target) {
         target = `device:${online}`;
         await repo.updateRun(ctx.db, runId, { runner: target });
@@ -1298,7 +1326,13 @@ export class RunManager {
     if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', 'Ten przebieg nie czeka na urządzenie');
     await repo.updateRun(ctx.db, runId, { runner: RUNNER_SERVER });
     h.io.emit({ type: 'thinking', text: 'Przeniesiono na serwer.' });
-    const options = { prompt: h.run.prompt, actingUserId: h.run.actingUserId, context: h.run.context, ...(h.run.model ? { model: h.run.model } : {}) };
+    const options = {
+      prompt: h.run.prompt,
+      actingUserId: h.run.actingUserId,
+      executorUserId: h.live.executorUserId,
+      context: h.run.context,
+      ...(h.run.model ? { model: h.run.model } : {}),
+    };
     void this.#executeOnServer(h.live, h.agent, options, h.io).catch((err: unknown) => ctx.log.error({ err, runId }, 'agent run crashed'));
   }
 
@@ -1317,9 +1351,20 @@ export class RunManager {
   }
 
   /** Extra instruction for a run in progress (device runs and hive-core runs; SDK runs are turn based). */
-  async steer(runId: Id, text: string): Promise<void> {
+  async steer(runId: Id, text: string, author?: { id: Id; name: string }): Promise<void> {
     const live = this.#live.get(runId);
     if (!live?.execution) throw new HttpError(409, 'not_steerable', 'Tego przebiegu nie można korygować w trakcie (zakończył się albo działa w trybie bez korekt)');
+    // the human correction is part of the run's history (transcript + audit), recorded first
+    const io = this.#ios.get(runId);
+    io?.emit({ type: 'user_message', text, mode: 'steer', ...(author ? { authorId: author.id, authorName: author.name } : {}) });
+    await io?.flush();
+    await this.#d.ctx.audit({
+      orgId: live.orgId,
+      actor: author ? { kind: 'user', id: author.id } : { kind: 'system' },
+      action: 'agent.run.steered',
+      target: runId,
+      data: { text: text.slice(0, 2000) },
+    });
     await live.execution.steer(text);
   }
 
@@ -1338,7 +1383,8 @@ export class RunManager {
    */
   async #workspace(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, opts: { perUser?: boolean } = {}): Promise<WorkspaceInfo> {
     const { ctx, workspaces } = this.#d;
-    const owner = opts.perUser ? options.actingUserId : undefined;
+    // per-user workspaces belong to the session's uid: the executor's
+    const owner = opts.perUser ? (options.executorUserId ?? options.actingUserId) : undefined;
     if (options.cwd) return { cwd: options.cwd, kind: 'custom', branch: null };
     const taskId = options.context.taskId;
     // workflows mark non-coding steps (PRD, triage …) with workspace 'none'

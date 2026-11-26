@@ -12,7 +12,7 @@ import type { Device, PairingPollResponse, PairingStartResponse } from '@hive/co
 
 export interface PairingApi {
   start(input: { name: string; os: string; runnerVersion?: string }): Promise<PairingStartResponse>;
-  approve(input: { userCode: string; name?: string }): Promise<{ device: Device }>;
+  approve(input: { userCode: string; name?: string; useAsMyDevice?: boolean }): Promise<{ device: Device }>;
   poll(pairingId: string, pollToken: string): Promise<PairingPollResponse>;
 }
 
@@ -42,7 +42,8 @@ export async function pairThisDevice(api: PairingApi, input: PairThisDeviceInput
   const name = await input.confirm(pairing);
   if (name === null) throw new PairingCancelled();
   const trimmed = name.trim();
-  await api.approve({ userCode: pairing.userCode, ...(trimmed && trimmed !== input.name ? { name: trimmed } : {}) });
+  // the app asked for this pairing itself, on this machine: it is the user's own device
+  await api.approve({ userCode: pairing.userCode, ...(trimmed && trimmed !== input.name ? { name: trimmed } : {}), useAsMyDevice: true });
   const max = input.maxPolls ?? 20;
   for (let i = 0; i < max; i++) {
     const res = await api.poll(pairing.pairingId, pairing.pollToken);

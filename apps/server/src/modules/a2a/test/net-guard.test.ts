@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { assertPublicUrl, guardedFetch, isPrivateAddress } from '../net-guard.ts';
+
+const lookup = async (host: string) => ({ 'public.test': ['93.184.216.34'], 'evil.test': ['127.0.0.1'], 'ts.test': ['100.101.102.103'], 'v6.test': ['fd00::1'] })[host] ?? [];
+
+describe('A2A outbound guard', () => {
+  it('classifies addresses', () => {
+    for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.5', '192.168.1.1', '169.254.169.254', '100.64.0.1', '100.127.255.255', '::1', 'fd12::1', 'fe80::1', '::ffff:127.0.0.1', '0.0.0.0']) expect(isPrivateAddress(ip), ip).toBe(true);
+    for (const ip of ['93.184.216.34', '1.1.1.1', '2606:4700::1111', '100.128.0.1']) expect(isPrivateAddress(ip), ip).toBe(false);
+  });
+
+  it('refuses private targets unless allowlisted', async () => {
+    await expect(assertPublicUrl('http://public.test/x', { lookup })).resolves.toBeInstanceOf(URL);
+    await expect(assertPublicUrl('http://evil.test/x', { lookup })).rejects.toThrow(/sieć prywatną/);
+    await expect(assertPublicUrl('http://ts.test/x', { lookup })).rejects.toThrow(/sieć prywatną/);
+    await expect(assertPublicUrl('http://v6.test/x', { lookup })).rejects.toThrow(/sieć prywatną/);
+    await expect(assertPublicUrl('http://127.0.0.1:3560/api', { lookup })).rejects.toThrow(/sieć prywatną/);
+    await expect(assertPublicUrl('http://[::1]/', { lookup })).rejects.toThrow(/sieć prywatną/);
+    await expect(assertPublicUrl('file:///etc/passwd', { lookup })).rejects.toThrow(/http/);
+    await expect(assertPublicUrl('http://ts.test/x', { lookup, allowedPrivateHosts: ['ts.test'] })).resolves.toBeInstanceOf(URL);
+  });
+
+  it('follows same-origin redirects only and limits response size', async () => {
+    const calls: string[] = [];
+    const base: typeof fetch = async (input) => {
+      const u = String(input);
+      calls.push(u);
+      if (u.endsWith('/a')) return new Response(null, { status: 302, headers: { location: '/b' } });
+      if (u.endsWith('/b')) return new Response('ok');
+      if (u.endsWith('/out')) return new Response(null, { status: 307, headers: { location: 'http://evil.test/steal' } });
+      if (u.endsWith('/big')) return new Response('x'.repeat(100));
+      return new Response('?', { status: 404 });
+    };
+    const f = guardedFetch(base, { lookup, maxResponseBytes: 50 });
+    expect(await (await f('http://public.test/a')).text()).toBe('ok');
+    expect(calls).toEqual(['http://public.test/a', 'http://public.test/b']);
+    await expect(f('http://public.test/out')).rejects.toThrow(/inny host/);
+    await expect((await f('http://public.test/big')).text()).rejects.toThrow(/przekracza/);
+    await expect(f('http://evil.test/')).rejects.toThrow(/sieć prywatną/);
+  });
+});

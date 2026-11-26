@@ -130,6 +130,17 @@ export interface RunAgentOptions {
   attachments?: Attachment[];
   /** v2: a second runAgent with the same key (same agent) returns the existing run */
   idempotencyKey?: string;
+  /**
+   * v2 (PLAN §4a): where this run executes — `server` | `my-device` | `device:<id>`; overrides the
+   * agent's default runner (workflow step, conversation, task, manual run). Device access is checked.
+   */
+  runnerTarget?: string;
+  /**
+   * v2 (PLAN §5a): member whose Claude account (and device / uid) executes the run after an
+   * accepted handoff; `actingUserId` stays the requester (permissions, knowledge, results).
+   * Only the handoff flow sets it.
+   */
+  executorUserId?: Id;
 }
 
 export interface AgentRunResult {
@@ -177,6 +188,10 @@ export interface ProvidersService {
   limits(userId: Id, provider: string, options?: { force?: boolean }): Promise<ProviderLimits>;
   /** per-user config dir for the provider CLI (e.g. data/users/<id>/claude) */
   configDir(userId: Id, provider: string): string;
+  /** v2: limits pushed by a run (rate_limit events) — merged into the user's latest limits and persisted */
+  recordLimits(userId: Id, provider: string, limits: ProviderLimits): Promise<void>;
+  /** v2: last known limits of these users (pulled or pushed; no CLI call) — team limits view */
+  latestLimits(userIds: Id[], provider: string): Promise<Map<Id, ProviderLimits>>;
 }
 
 // ---------------------------------------------------------------------------------------------

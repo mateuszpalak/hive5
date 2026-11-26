@@ -25,7 +25,7 @@ export type { AgentApprovalStatus as ApprovalStatus } from '@hive/contracts';
 export interface AgentsServiceImpl extends AgentsService {
   getAgentDetails(agentId: Id, viewerId?: Id): Promise<AgentDetails | null>;
   createAgent(orgId: Id, input: AgentInput, actingUserId: Id | null, source?: { source: Agent['source']; sourceSlug?: string | null; version?: string }): Promise<AgentDetails>;
-  updateAgent(agentId: Id, patch: AgentPatch): Promise<AgentDetails>;
+  updateAgent(agentId: Id, patch: AgentPatch, actingUserId?: Id | null): Promise<AgentDetails>;
   /** create/update an agent from a marketplace manifest (`kind: agent`) */
   installFromManifest(input: { orgId: Id; manifest: JsonObject; dir?: string | null; actingUserId: Id | null }): Promise<AgentDetails>;
   cancelRun(runId: Id, reason?: string): Promise<void>;
@@ -45,28 +45,50 @@ export const runnerTargetSchema = z
   .trim()
   .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>');
 
-export const agentInputSchema = z.object({
+/** Agent fields without defaults — shared by create (defaults applied) and PATCH (no defaults). */
+const agentFields = {
   name: trimmed(80).min(1, 'Podaj nazwę agenta'),
+  avatar: z.string().trim().max(2000).nullable(),
+  role: trimmed(200),
+  description: trimmed(2000),
+  persona: trimmed(4000),
+  traits: z.array(trimmed(40).min(1)).max(20),
+  instructions: z.string().max(50_000),
+  model: trimmed(80).min(1),
+  provider: z.string().trim().regex(SLUG_RE),
+  skills: z.array(z.string().trim().regex(SLUG_RE)).max(50),
+  apps: z.array(z.string().trim().regex(SLUG_RE)).max(30),
+  permissions: permissionModeSchema,
+  knowledgeScope: knowledgeScopeSchema,
+  runnerTarget: runnerTargetSchema,
+};
+
+export const agentInputSchema = z.object({
+  name: agentFields.name,
   slug: z.string().trim().regex(SLUG_RE, 'slug: małe litery, cyfry i myślniki').optional(),
-  avatar: z.string().trim().max(2000).nullable().optional(),
-  role: trimmed(200).default(''),
-  description: trimmed(2000).default(''),
-  persona: trimmed(4000).default(''),
-  traits: z.array(trimmed(40).min(1)).max(20).default([]),
-  instructions: z.string().max(50_000).default(''),
-  model: trimmed(80).min(1).default('sonnet'),
-  provider: z.string().trim().regex(SLUG_RE).default('claude'),
-  skills: z.array(z.string().trim().regex(SLUG_RE)).max(50).default([]),
-  apps: z.array(z.string().trim().regex(SLUG_RE)).max(30).default([]),
-  permissions: permissionModeSchema.default('ask_first'),
-  knowledgeScope: knowledgeScopeSchema.default({ kind: 'org' }),
-  runnerTarget: runnerTargetSchema.default(RUNNER_SERVER),
+  avatar: agentFields.avatar.optional(),
+  role: agentFields.role.default(''),
+  description: agentFields.description.default(''),
+  persona: agentFields.persona.default(''),
+  traits: agentFields.traits.default([]),
+  instructions: agentFields.instructions.default(''),
+  model: agentFields.model.default('sonnet'),
+  provider: agentFields.provider.default('claude'),
+  skills: agentFields.skills.default([]),
+  apps: agentFields.apps.default([]),
+  permissions: agentFields.permissions.default('ask_first'),
+  knowledgeScope: agentFields.knowledgeScope.default({ kind: 'org' }),
+  runnerTarget: agentFields.runnerTarget.default(RUNNER_SERVER),
 });
 export type AgentInput = z.input<typeof agentInputSchema>;
 export type AgentInputParsed = z.output<typeof agentInputSchema>;
 
-export const agentPatchSchema = agentInputSchema
-  .omit({ slug: true })
+/**
+ * PATCH body: built from the fields WITHOUT defaults — in Zod 4 `.default()` inside `.partial()`
+ * still fills the default, so `agentInputSchema.partial()` would reset every omitted field.
+ */
+export const agentPatchSchema = z
+  .object(agentFields)
   .partial()
   .extend({ version: z.string().trim().max(40).optional() });
 export type AgentPatch = z.input<typeof agentPatchSchema>;
@@ -78,6 +100,8 @@ export const startRunBodySchema = z.object({
   model: z.string().trim().max(80).optional(),
   /** continue the conversation of a previous run (same agent + user) */
   conversationKey: z.string().trim().max(200).optional(),
+  /** where this run executes (overrides the agent's default runner) */
+  runnerTarget: runnerTargetSchema.optional(),
 });
 
 export const decideApprovalBodySchema = z.object({

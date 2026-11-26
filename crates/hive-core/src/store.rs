@@ -18,6 +18,47 @@ pub fn ensure_private_dir(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// A private directory in a shared location (e.g. `/tmp/hive-core-<uid>`): created 0700 when
+/// missing, and only accepted when it is a real directory (no symlink) owned by the daemon's euid
+/// with no group/other access — another local user who created it first cannot plant sockets.
+pub fn ensure_owned_private_dir(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        match fs::DirBuilder::new().mode(0o700).create(path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+        let meta = fs::symlink_metadata(path)?;
+        let euid = nix::unistd::geteuid().as_raw();
+        if !meta.file_type().is_dir() || meta.uid() != euid || meta.mode() & 0o077 != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("{} nie jest prywatnym katalogiem tego użytkownika (właściciel {}, tryb {:o})", path.display(), meta.uid(), meta.mode() & 0o7777),
+            ));
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    ensure_private_dir(path)
+}
+
+/// Is `path` a regular file (not a symlink) owned by the daemon's euid without group/other access?
+pub fn is_trusted_private_file(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(meta) = fs::symlink_metadata(path) else { return false };
+        meta.file_type().is_file() && meta.uid() == nix::unistd::geteuid().as_raw() && meta.mode() & 0o077 == 0
+    }
+    #[cfg(not(unix))]
+    path.is_file()
+}
+
 pub fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
     #[cfg(unix)]
     fs::set_permissions(path, fs::Permissions::from_mode(mode))?;

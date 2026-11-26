@@ -117,12 +117,21 @@ describe('device pairing (device-code flow)', () => {
 
     // the confirmation screen shows what is being paired
     expect((await api('GET', `/api/runners/pairings/${userCode}`, null)).status).toBe(401);
-    const info = await api<{ pairing: { name: string; status: string } }>('GET', `/api/runners/pairings/${userCode.toLowerCase()}`, owner.token);
+    const info = await api<{ pairing: { name: string; status: string; requesterIp: string | null; createdAt: string } }>('GET', `/api/runners/pairings/${userCode.toLowerCase()}`, owner.token);
     expect(info.body.pairing).toMatchObject({ name: 'Serwer CI', status: 'pending' });
+    expect(info.body.pairing.requesterIp).toBeTruthy();
+    expect(info.body.pairing.createdAt).toBeTruthy();
 
     const approved = await api<{ device: Device }>('POST', '/api/runners/pairings/approve', owner.token, { userCode, name: 'Mój serwer CI' });
     expect(approved.status).toBe(200);
-    expect(approved.body.device).toMatchObject({ name: 'Mój serwer CI', ownerId: owner.user.id, runnerVersion: '0.2.0' });
+    // paired through a code/link: not a `my-device` target until the owner confirms it
+    expect(approved.body.device).toMatchObject({ name: 'Mój serwer CI', ownerId: owner.user.id, runnerVersion: '0.2.0', myDevice: false });
+    const runners = t.services.get('runners');
+    const orgId = approved.body.device.orgId;
+    const before = await runners.resolveDevice(owner.user.id, orgId, 'my-device');
+    expect(before?.deviceId).not.toBe(approved.body.device.id);
+    expect((await api('PATCH', `/api/runners/devices/${approved.body.device.id}`, other.token, { myDevice: true })).status).not.toBe(200);
+    expect((await api<{ device: Device }>('PATCH', `/api/runners/devices/${approved.body.device.id}`, owner.token, { myDevice: true })).body.device.myDevice).toBe(true);
     expect((await api('POST', '/api/runners/pairings/approve', other.token, { userCode })).status).toBe(400);
 
     const got = (await poll()).body;

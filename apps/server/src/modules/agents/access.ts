@@ -12,6 +12,8 @@ import type { ModuleContext } from '../../sdk.ts';
 export interface RunAccessTarget {
   orgId: Id;
   actingUserId: Id;
+  /** executor of a handed-off run — sees what happens on their account (PLAN §5a) */
+  executorUserId?: Id | null;
   context: AgentRunContext;
 }
 
@@ -30,7 +32,7 @@ export type ChannelReadCheck = (userId: Id, channelId: Id) => Promise<boolean>;
 
 export async function canReadRunWith(run: RunAccessTarget, viewer: { userId: Id; role: OrgRole | null }, canReadChannel: ChannelReadCheck): Promise<boolean> {
   if (!viewer.role) return false;
-  if (run.actingUserId === viewer.userId || roleAtLeast(viewer.role, 'admin')) return true;
+  if (run.actingUserId === viewer.userId || run.executorUserId === viewer.userId || roleAtLeast(viewer.role, 'admin')) return true;
   const channelId = runChannelId(run);
   if (channelId) return canReadChannel(viewer.userId, channelId).catch(() => false);
   return isOrgLevelRun(run);

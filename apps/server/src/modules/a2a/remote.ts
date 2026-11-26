@@ -16,6 +16,7 @@ import type { z } from 'zod';
 import { badRequest, conflict, forbidden, notFound, slugify, type ModuleContext } from '../../sdk.ts';
 import { CardFetchError, cardToJson, fetchRemoteCard, normalizeCardUrl, summarizeCard } from './card.ts';
 import { authHeaders, createRemoteClient, withHeaders } from './client.ts';
+import { BlockedRequestError } from './net-guard.ts';
 import { fromSdkState, isSettled, isTerminal, mergeArtifact, messageText, outputText, storeArtifact, userMessage } from './mapping.ts';
 import * as repo from './repo.ts';
 import type { SecretBox } from './secrets.ts';
@@ -36,6 +37,8 @@ type AuthInput = z.output<typeof createRemoteAgentBodySchema>['auth'];
 /** Classify an SDK/transport error into a remote agent status. */
 export function classifyError(err: unknown): { status: RemoteAgentStatus | null; message: string } {
   if (err instanceof CardFetchError) return { status: err.kind, message: err.message };
+  if (err instanceof BlockedRequestError) return { status: 'unreachable', message: err.message };
+  if (err instanceof Error && err.cause instanceof BlockedRequestError) return { status: 'unreachable', message: err.cause.message };
   const message = err instanceof Error ? err.message : String(err);
   if (/\b(401|403)\b|unauthori[sz]ed|forbidden|authentication/i.test(message)) return { status: 'auth_failed', message: `Zdalny agent odrzucił uwierzytelnienie: ${message}` };
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|socket|network/i.test(message)) return { status: 'unreachable', message: `Zdalny agent jest nieosiągalny: ${message}` };
@@ -160,14 +163,19 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
    * Authenticated fetch for a remote agent. `probe.authStatus` records a 401/403 answer: the SDK
    * turns non-JSON-RPC HTTP errors into generic errors, so the status is kept on the side.
    */
-  const fetchFor = (auth: repo.StoredAuth, probe?: { authStatus: number | null }): typeof fetch => {
+  const fetchFor = (auth: repo.StoredAuth, cardUrl: string, probe?: { authStatus: number | null }): typeof fetch => {
     let headers: Record<string, string>;
     try {
       headers = authHeaders(auth, opts.box);
     } catch {
       throw badRequest('Nie można odczytać zapisanego sekretu zdalnego agenta — wprowadź go ponownie');
     }
-    const authed = withHeaders(opts.fetch(), headers);
+    // credentials go only to the origin of the card URL the admin registered
+    const origin = new URL(cardUrl).origin;
+    const base = opts.fetch();
+    const withAuth = withHeaders(base, headers);
+    const plain = withHeaders(base, {});
+    const authed: typeof fetch = (input, init) => (new URL(input instanceof Request ? input.url : String(input)).origin === origin ? withAuth : plain)(input, init);
     if (!probe) return authed;
     return async (input, init) => {
       const res = await authed(input, init);
@@ -207,7 +215,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       const auth = storeAuth(body.auth);
       let fetched;
       try {
-        fetched = await fetchRemoteCard(cardUrl, fetchFor(auth), AbortSignal.timeout(15_000));
+        fetched = await fetchRemoteCard(cardUrl, fetchFor(auth, cardUrl), AbortSignal.timeout(15_000));
       } catch (err) {
         throw badRequest(classifyError(err).message);
       }
@@ -269,7 +277,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       await ctx.auth.assertOrgRole(actingUserId, existing.orgId);
       let updated: repo.StoredRemoteAgent | null;
       try {
-        const fetched = await fetchRemoteCard(existing.cardUrl, fetchFor(existing.storedAuth), AbortSignal.timeout(15_000));
+        const fetched = await fetchRemoteCard(existing.cardUrl, fetchFor(existing.storedAuth, existing.cardUrl), AbortSignal.timeout(15_000));
         updated = await repo.updateRemoteAgent(ctx.db, id, {
           card: summarizeCard(fetched.card),
           cardRaw: cardToJson(fetched.card) as JsonObject,
@@ -343,7 +351,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       let client: Client | null = null;
       const probe: { authStatus: number | null } = { authStatus: null };
       try {
-        client = await createRemoteClient(agent.cardRaw, fetchFor(agent.storedAuth, probe));
+        client = await createRemoteClient(agent.cardRaw, fetchFor(agent.storedAuth, agent.cardUrl, probe));
         const request = {
           tenant: '',
           message: userMessage({
@@ -442,7 +450,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       const agent = await repo.getRemoteAgent(ctx.db, task.remoteAgentId);
       if (agent?.cardRaw && task.taskId) {
         try {
-          const client = await createRemoteClient(agent.cardRaw, fetchFor(agent.storedAuth));
+          const client = await createRemoteClient(agent.cardRaw, fetchFor(agent.storedAuth, agent.cardUrl));
           await client.cancelTask({ tenant: '', id: task.taskId, metadata: undefined }, { signal: AbortSignal.timeout(10_000) });
         } catch (err) {
           ctx.log.info({ err, taskId }, 'a2a remote cancel failed');

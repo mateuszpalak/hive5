@@ -123,6 +123,25 @@ describe('agent definitions', () => {
     expect(after.body.agents.some((a) => a.id === second.id)).toBe(false);
   });
 
+  it('PATCH changes only the given fields (no defaults for omitted ones)', async () => {
+    const agent = await createAgent(member.token, {
+      name: 'Pełny',
+      permissions: 'full',
+      model: 'opus',
+      apps: [],
+      knowledgeScope: { kind: 'org' },
+      runnerTarget: 'my-device',
+      persona: 'Persona',
+    });
+    const res = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, member.token, { description: 'zmiana opisu' });
+    expect(res.status).toBe(200);
+    const { description, updatedAt: _u, version: _v, ...rest } = res.body.agent as AgentDetails & { updatedAt?: string; version?: string };
+    const { description: _d, updatedAt: _u2, version: _v2, ...before } = agent as AgentDetails & { updatedAt?: string; version?: string };
+    expect(description).toBe('zmiana opisu');
+    expect(rest).toMatchObject({ ...before, status: rest.status });
+    expect(rest).toMatchObject({ permissions: 'full', model: 'opus', traits: ['dokładny', 'zwięzły'], skills: ['review-checklist'], persona: 'Persona', runnerTarget: 'my-device', instructions: 'Sprawdzaj bezpieczeństwo i czytelność.' });
+  });
+
   it('validates input', async () => {
     expect((await api('POST', '/api/agents', member.token, { name: '' })).status).toBe(400);
     const codex = await api<{ error: { message: string } }>('POST', '/api/agents', member.token, { name: 'X', provider: 'codex' });
@@ -130,6 +149,8 @@ describe('agent definitions', () => {
     expect(codex.body.error.message).toMatch(/wkrótce/);
     expect((await api('POST', '/api/agents', member.token, { name: 'X', model: 'gpt-5' })).status).toBe(400);
     expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'gdzieś' })).status).toBe(400);
+    // a fixed device must be usable by the person saving the agent (no runners module here)
+    expect((await api('POST', '/api/agents', member.token, { name: 'X', runnerTarget: 'device:abc' })).status).toBe(400);
   });
 
   it('offers skills, apps and providers for the form', async () => {

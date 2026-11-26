@@ -155,6 +155,8 @@ export interface Device {
   revokedAt: IsoDate | null;
   /** runner version reported on connect */
   runnerVersion?: string | null;
+  /** v2: may runs with runner `my-device` go here? (devices paired through a link: only after the owner confirms) */
+  myDevice?: boolean;
 }
 
 export const registerDeviceBodySchema = z.object({
@@ -217,6 +219,8 @@ export const pairingApproveBodySchema = z.object({
     .regex(PAIRING_USER_CODE_RE, 'Niepoprawny kod parowania'),
   /** rename the device while approving */
   name: z.string().trim().min(1).max(80).optional(),
+  /** the owner confirms it is their own machine: `my-device` runs may go there */
+  useAsMyDevice: z.boolean().optional(),
 });
 
 export const pairingPollBodySchema = z.object({ pollToken: z.string().min(16).max(200) });

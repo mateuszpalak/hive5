@@ -64,6 +64,17 @@ impl Daemon {
             store::ensure_private_dir(&d)?;
         }
         let cfg = opts.config;
+        #[cfg(unix)]
+        if nix::unistd::geteuid().is_root() && cfg.isolation.run_as.enabled {
+            // run-as sessions must traverse <state> to reach their HOME and exchange dir; every
+            // daemon-private entry below stays 0700/0600 (sessions/, journal, uids.json …)
+            store::set_mode(&paths.state, 0o711)?;
+            for d in [paths.homes(), paths.session_runs()] {
+                std::fs::create_dir_all(&d)?;
+                let _ = nix::unistd::chown(&d, Some(nix::unistd::Uid::from_raw(0)), Some(nix::unistd::Gid::from_raw(0)));
+                store::set_mode(&d, 0o711)?;
+            }
+        }
         let jopts = JournalOptions {
             max_events: cfg.journal.max_events.max(1),
             max_age: Duration::from_secs(cfg.journal.max_age_days.max(1) * 86_400),
@@ -250,10 +261,11 @@ impl Daemon {
         let id = format!("s_{}", uuid::Uuid::new_v4());
         let dir = self.paths.session_dir(&id);
         let plan = isolation::plan(&self.caps, &self.cfg, p.isolation.as_ref(), &roots, kind == SessionKind::Agent, |k| self.uids.uid_for(k))?;
+        isolation::require_dropped_uid(&self.caps, &plan, kind)?;
 
         let mut fixed: Vec<(&str, String)> = vec![("HIVE_CORE_SESSION_ID", id.clone())];
         let ts = now_iso();
-        let mut private = PrivateState { idempotency_key: p.idempotency_key.clone(), plan: plan.clone(), ..Default::default() };
+        let mut private = PrivateState { idempotency_key: p.idempotency_key.clone(), plan: plan.clone(), isolation: p.isolation.clone(), ..Default::default() };
         let (agent_info, terminal_info) = match kind {
             SessionKind::Agent => {
                 let mut spec = p.agent.clone().ok_or_else(|| RpcError::invalid_params("agent: brak specyfikacji sesji agenta"))?;
@@ -270,11 +282,17 @@ impl Daemon {
                     }
                     spec.plugin_dirs = Some(confined);
                 }
-                if let Some(dir) = &spec.claude_config_dir {
-                    if !Path::new(dir).is_absolute() {
+                if let Some(dir) = spec.claude_config_dir.clone() {
+                    if !Path::new(&dir).is_absolute() {
                         return Err(RpcError::invalid_params("claudeConfigDir musi być ścieżką bezwzględną"));
                     }
-                    fixed.push(("CLAUDE_CONFIG_DIR", dir.clone()));
+                    if plan.uid.is_some() {
+                        // the dir is handed over to the session uid: it must be a dedicated
+                        // config dir under the configured roots (never /etc, never the state dir)
+                        let canon = isolation::confine_config_dir(&self.cfg, &roots, &self.paths.state, &dir)?;
+                        spec.claude_config_dir = Some(canon.to_string_lossy().into_owned());
+                    }
+                    fixed.push(("CLAUDE_CONFIG_DIR", spec.claude_config_dir.clone().unwrap_or(dir)));
                 }
                 fixed.push(("CLAUDE_CODE_ENTRYPOINT", "hive-core".into()));
                 fixed.push(("DISABLE_AUTOUPDATER", "1".into()));
@@ -340,13 +358,15 @@ impl Daemon {
         store::ensure_private_dir(&dir).map_err(|e| RpcError::internal(format!("Nie można utworzyć katalogu sesji: {e}")))?;
         #[cfg(unix)]
         if let Some(uid) = plan.uid {
+            // the session dir (session.json, journal) stays daemon-only; what the session uid
+            // needs lives in its exchange dir (root-owned, readable by the uid's group only)
+            self.prepare_exchange_dir(&id, uid).map_err(|e| RpcError::spawn_failed("isolation_unavailable", format!("Nie można przygotować katalogu wymiany sesji: {e}")))?;
             let home = self.paths.homes().join(uid.to_string());
-            let mut dirs: Vec<&Path> = vec![&dir, &home, &cwd];
+            let mut dirs: Vec<&Path> = vec![&home, &cwd];
             let cfgdir = private.agent_spec.as_ref().and_then(|s| s.claude_config_dir.clone()).map(PathBuf::from);
             if let Some(c) = &cfgdir {
                 dirs.push(c);
             }
-            store::ensure_private_dir(&self.paths.homes()).ok();
             isolation::prepare_dirs_for_uid(&dirs, uid, self.cfg.isolation.run_as.shared_gid, &self.cfg.allow_uids)
                 .map_err(|e| RpcError::spawn_failed("isolation_unavailable", format!("Nie można przygotować katalogów dla uid {uid}: {e}")))?;
         }
@@ -402,8 +422,62 @@ impl Daemon {
         };
         if result.is_err() && !self.sessions.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&id) {
             let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::remove_dir_all(self.paths.session_run_dir(&id));
         }
         result
+    }
+
+    /// The CLI rewrites `.credentials.json` with mode 0600 when it refreshes a token: hand the
+    /// session's Claude config dir over again after every turn, so the shared group (hive-server,
+    /// which reads the login state and the limits) keeps read access (§9.3).
+    pub fn refresh_config_dir(&self, s: &Session) {
+        #[cfg(unix)]
+        {
+            let (uid, dir) = {
+                let st = s.lock();
+                (st.private.plan.uid, st.private.agent_spec.as_ref().and_then(|a| a.claude_config_dir.clone()))
+            };
+            if let (Some(uid), Some(dir), Some(_)) = (uid, dir, self.cfg.isolation.run_as.shared_gid) {
+                if let Err(e) = isolation::prepare_dirs_for_uid(&[Path::new(&dir)], uid, self.cfg.isolation.run_as.shared_gid, &self.cfg.allow_uids) {
+                    tracing::warn!(session = %s.id, error = %e, "refreshing the config dir permissions failed");
+                }
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = s;
+    }
+
+    /// Directory with the files a session's process reads (mcp.json, prompt file) and its
+    /// permission socket: `srun/<id>` for run-as sessions, the session dir otherwise.
+    pub fn exchange_dir(&self, s: &Session) -> PathBuf {
+        if s.lock().private.plan.uid.is_some() {
+            self.paths.session_run_dir(&s.id)
+        } else {
+            s.dir.clone()
+        }
+    }
+
+    /// `srun/<id>`: owner root, group = the session uid's private group, mode 0750 — the uid can
+    /// read and connect inside but never replace anything.
+    #[cfg(unix)]
+    pub fn prepare_exchange_dir(&self, id: &str, uid: u32) -> std::io::Result<PathBuf> {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+        let root = self.paths.session_runs();
+        std::fs::create_dir_all(&root)?;
+        store::set_mode(&root, 0o711)?;
+        let dir = self.paths.session_run_dir(id);
+        match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+        let meta = std::fs::symlink_metadata(&dir)?;
+        if !meta.file_type().is_dir() || meta.uid() != nix::unistd::geteuid().as_raw() {
+            return Err(std::io::Error::other(format!("{} nie jest katalogiem demona", dir.display())));
+        }
+        nix::unistd::chown(&dir, None, Some(nix::unistd::Gid::from_raw(uid))).map_err(std::io::Error::from)?;
+        store::set_mode(&dir, 0o750)?;
+        Ok(dir)
     }
 
     // ---- simple methods ----------------------------------------------------------------------
@@ -540,6 +614,7 @@ impl Daemon {
         if let Err(e) = std::fs::remove_dir_all(&s.dir) {
             tracing::warn!(session = %s.id, error = %e, "removing session dir failed");
         }
+        let _ = std::fs::remove_dir_all(self.paths.session_run_dir(&s.id));
     }
 
     pub fn approve(&self, p: ApproveParams) -> RpcResult<CoreSession> {
@@ -828,8 +903,38 @@ impl Daemon {
             if !dir.is_dir() {
                 continue;
             }
+            #[cfg(unix)]
+            if self.caps.root {
+                // dirs of older versions were handed to the session uid — take them back first
+                let _ = nix::unistd::chown(&dir, Some(nix::unistd::Uid::from_raw(0)), Some(nix::unistd::Gid::from_raw(0)));
+                let _ = store::set_mode(&dir, 0o700);
+            }
             let file = session::load_session_file(&dir).or_else(|| reconstruct_from_events(&dir));
-            let Some(SessionFile { session: info, private }) = file else { continue };
+            let Some(SessionFile { session: info, mut private }) = file else { continue };
+            // never trust the persisted plan / env: derive them from the start options + config
+            let roots = self.workspace_roots();
+            let kind = info.kind;
+            let lifecycle = info.lifecycle;
+            private.env.retain(|k, _| !isolation::is_denied_env(k));
+            match isolation::plan(&self.caps, &self.cfg, private.isolation.as_ref(), &roots, kind == SessionKind::Agent, |k| self.uids.uid_for(k)) {
+                Ok(plan) => {
+                    if let Some(uid) = plan.uid {
+                        private.env.insert("HOME".into(), self.paths.homes().join(uid.to_string()).to_string_lossy().into_owned());
+                        #[cfg(unix)]
+                        if lifecycle != Lifecycle::Exited {
+                            if let Err(e) = self.prepare_exchange_dir(&info.id, uid) {
+                                tracing::warn!(session = %info.id, error = %e, "exchange dir could not be prepared");
+                            }
+                        }
+                    }
+                    private.plan = plan;
+                }
+                Err(e) => {
+                    tracing::warn!(session = %info.id, error = %e.message, "isolation of a persisted session is not available any more");
+                    private.plan = isolation::Plan { uid: None, ..Default::default() };
+                    private.agent_spec = None;
+                }
+            }
             let s = Session::new(info.id.clone(), dir.clone(), info, private);
             self.bus.set_labels(&s.id, &s.lock().info.labels);
             self.register(&s);

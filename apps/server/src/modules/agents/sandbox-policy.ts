@@ -26,6 +26,7 @@ export function readOnlyToolNames(tools: Pick<ToolDefinition, 'name' | 'readOnly
 export const FORBIDDEN_SESSION_ENV = new Set([
   'DATABASE_URL',
   'TEST_DATABASE_URL',
+  'POSTGRES_PASSWORD',
   'SESSION_SECRET',
   'GOOGLE_CLIENT_SECRET',
   'GOOGLE_CLIENT_ID',

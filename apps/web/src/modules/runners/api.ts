@@ -28,6 +28,10 @@ export interface PairingInfo {
   runnerVersion: string | null;
   status: 'pending' | 'approved' | 'denied' | 'expired' | 'delivered';
   expiresAt: string;
+  createdAt?: string;
+  /** where the pairing request came from (shown with the new-device warning) */
+  requesterIp?: string | null;
+  requesterAgent?: string | null;
   deviceId: Id | null;
 }
 
@@ -44,8 +48,10 @@ export function usePairing(code: string | null) {
 export function useDecidePairing() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { userCode: string; approve: boolean; name?: string }) =>
-      input.approve ? api.post<{ device: Device }>('/api/runners/pairings/approve', { userCode: input.userCode, ...(input.name ? { name: input.name } : {}) }) : api.post('/api/runners/pairings/deny', { userCode: input.userCode }),
+    mutationFn: (input: { userCode: string; approve: boolean; name?: string; useAsMyDevice?: boolean }) =>
+      input.approve
+        ? api.post<{ device: Device }>('/api/runners/pairings/approve', { userCode: input.userCode, ...(input.name ? { name: input.name } : {}), useAsMyDevice: input.useAsMyDevice === true })
+        : api.post('/api/runners/pairings/deny', { userCode: input.userCode }),
     onSuccess: invalidate,
   });
 }
@@ -133,6 +139,12 @@ export function useRegisterDevice() {
 export function useRenameDevice() {
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: (input: { id: string; name: string }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { name: input.name }), onSuccess: invalidate });
+}
+
+/** may `my-device` runs go to this device (owner's confirmation) */
+export function useSetMyDevice() {
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: (input: { id: string; myDevice: boolean }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { myDevice: input.myDevice }), onSuccess: invalidate });
 }
 
 export function useShareDevice() {
