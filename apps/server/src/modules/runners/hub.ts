@@ -1,6 +1,5 @@
 import type { WebSocket } from 'ws';
 import {
-  RUNNER_PROTOCOL_VERSION,
   runnerClientMessageSchema,
   type AgentRunEvent,
   type Id,
@@ -82,7 +81,9 @@ export class RunnerHub {
     });
     socket.on('close', () => this.#onClose(conn));
     socket.on('error', (err) => this.#log.debug({ err, deviceId }, 'runner socket error'));
-    this.#send(conn, { t: 'hello', deviceId, protocol: RUNNER_PROTOCOL_VERSION });
+    // v1 only until the hub implements protocol v2 (seq/ack, resume, approvals — docs/HIVE-CORE.md §8);
+    // then announce RUNNER_PROTOCOL_VERSION and negotiate with the runner's hello
+    this.#send(conn, { t: 'hello', deviceId, protocol: 1 });
     if (!previous) this.#onStatus(deviceId, true);
   }
 

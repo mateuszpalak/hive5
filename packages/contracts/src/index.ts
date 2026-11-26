@@ -4,3 +4,7 @@ export * from './services.ts';
 export * from './api.ts';
 export * from './modules.ts';
 export * from './runners.ts';
+export * from './attachments.ts';
+export * from './search.ts';
+export * from './a2a.ts';
+export * from './core.ts';

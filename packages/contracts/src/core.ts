@@ -1,0 +1,84 @@
+import type { Id, IsoDate, TokenUsage } from './domain.ts';
+
+/**
+ * Hive Core (PLAN §4b, docs/HIVE-CORE.md) — shared vocabulary of the `hive-core` daemon that the
+ * server, the web UI (desktop) and `@hive/hive-core-client` use. The full JSON-RPC protocol lives
+ * in `@hive/hive-core-client` (`protocol.ts`); this file holds only what other packages show or
+ * store.
+ */
+
+export type CoreSessionKind = 'agent' | 'terminal';
+
+/**
+ * Attention status (herdr pattern, extended with `error`):
+ * - working — a turn is running / the terminal produced output recently
+ * - blocked — waiting for a human (pending tool approval)
+ * - done    — the last turn finished successfully and nobody looked yet (`session.ack` → idle)
+ * - idle    — nothing to do
+ * - error   — the last turn failed or the process died unexpectedly
+ */
+export type CoreSessionStatus = 'working' | 'blocked' | 'done' | 'idle' | 'error';
+export const CORE_SESSION_STATUSES = ['working', 'blocked', 'done', 'idle', 'error'] as const satisfies readonly CoreSessionStatus[];
+
+/**
+ * Process lifecycle, independent of the attention status:
+ * - starting  — spawning
+ * - running   — process alive
+ * - suspended — agent only: the CLI process was stopped while idle (or lost with a daemon
+ *               restart); the next `session.send` respawns it with `--resume`
+ * - exited    — terminal process ended / agent session closed for good
+ */
+export type CoreSessionLifecycle = 'starting' | 'running' | 'suspended' | 'exited';
+
+/** Compact session view for lists (UI: device sessions, server diagnostics). */
+export interface CoreSessionSummary {
+  id: string;
+  kind: CoreSessionKind;
+  name: string | null;
+  status: CoreSessionStatus;
+  statusReason: string | null;
+  lifecycle: CoreSessionLifecycle;
+  labels: Record<string, string>;
+  cwd: string;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+  /** Hive run executed by this session (label `hive.runId`) */
+  runId?: Id | null;
+  usage?: TokenUsage | null;
+  pendingApprovals: number;
+}
+
+/** Health of the local daemon as reported to the UI (desktop: Ustawienia → Urządzenie). */
+export interface CoreDaemonInfo {
+  version: string;
+  protocol: number;
+  pid: number;
+  startedAt: IsoDate;
+  stateDir: string;
+  socket: string;
+  sessions: { total: number; working: number; blocked: number };
+  runner: CoreRunnerInfo | null;
+  isolation: { runAs: boolean; sandbox: 'none' | 'bwrap' };
+}
+
+export type CoreRunnerState = 'disabled' | 'connecting' | 'online' | 'offline' | 'unauthorized' | 'revoked';
+
+export interface CoreRunnerInfo {
+  state: CoreRunnerState;
+  server: string | null;
+  deviceId: Id | null;
+  lastError: string | null;
+  connectedAt: IsoDate | null;
+  activeRuns: number;
+  /** project id → local repository path (runner config) */
+  projects: Record<Id, string>;
+}
+
+/** Labels hive-core sessions created for Hive runs carry (filters, recovery). */
+export const CORE_LABELS = {
+  runId: 'hive.runId',
+  agentId: 'hive.agentId',
+  orgId: 'hive.orgId',
+  userId: 'hive.userId',
+  source: 'hive.source',
+} as const;

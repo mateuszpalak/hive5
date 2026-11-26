@@ -40,6 +40,56 @@ export interface RunnerJob {
   taskId: Id | null;
   /** provider session to resume (conversation continuity) */
   resumeSessionId: string | null;
+  // ---- protocol v2 (all optional: v1 servers/runners ignore them) -----------------------------
+  /** project the run belongs to — the device maps `project.id` to a local repository path */
+  project?: RunnerJobProject | null;
+  /** 'none' = no repository needed: the runner uses its scratch directory (PLAN §4a) */
+  workspace?: 'task_worktree' | 'none';
+  /** remote Hive MCP (`/mcp`) with a run-scoped token: knowledge, tasks, chat tools */
+  mcp?: RunnerJobMcp | null;
+  /** files attached to the prompt (chat attachments); the runner downloads them before starting */
+  attachments?: RunAttachment[];
+  /** max agent turns (tool round trips) for this run */
+  maxTurns?: number | null;
+  /** how `systemPrompt` is passed to Claude Code: appended to its default prompt (default) or replacing it */
+  systemPromptMode?: 'append' | 'replace';
+  /** dedupe key: a runner that already executed a job with this key must not start it again */
+  idempotencyKey?: string | null;
+}
+
+export interface RunnerJobProject {
+  id: Id;
+  name: string;
+  slug: string;
+  /** "owner/repo" when the project is linked to GitHub — helps the user pick a local path */
+  githubRepo: string | null;
+  defaultBranch: string | null;
+}
+
+export interface RunnerJobMcp {
+  /** absolute URL of the server's MCP endpoint, e.g. https://hive.example/mcp */
+  url: string;
+  /** run-scoped bearer token (`hive_run_…`), valid until `expiresAt` or the run finishes */
+  token: string;
+  expiresAt: IsoDate;
+}
+
+/** Prefix of run-scoped tokens accepted by `/mcp` (tools of one agent run, acting user's rights). */
+export const RUN_TOKEN_PREFIX = 'hive_run_';
+
+/**
+ * File given to an agent run (from a chat message or a task). `url` is server-relative
+ * (`/api/...`) — device runners download it with their device token, the server runner reads the
+ * stored file directly. Images are passed to Claude inline; other files are saved into the
+ * workspace (`.hive/attachments/<runId>/<name>`) and listed in the prompt.
+ */
+export interface RunAttachment {
+  id: Id;
+  name: string;
+  mimeType: string;
+  size: number;
+  url: string;
+  sha256?: string | null;
 }
 
 /** Events a runner reports for one execution. */
@@ -103,28 +153,163 @@ export interface DevicesResponse {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Device pairing (headless `hive-core pair` / one-click pairing from the desktop app)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Headless pairing (device-code flow):
+ *   1. runner:  POST /api/runners/pairings {name, os}            (no auth, rate limited) → PairingStartResponse
+ *   2. human:   opens `verificationUrl` (or types `userCode` in Ustawienia → Urządzenia) and approves:
+ *               POST /api/runners/pairings/approve {userCode, name?} (session auth)    → { device }
+ *   3. runner:  POST /api/runners/pairings/:pairingId/poll {pollToken} every `intervalSeconds`
+ *               → PairingPollResponse (`approved` carries the device token exactly once)
+ * The desktop app, which already has the user's session, skips this and calls
+ * POST /api/runners/devices directly ("Połącz to urządzenie" — one click).
+ */
+export const pairingStartBodySchema = z.object({
+  name: z.string().trim().min(1, 'Podaj nazwę urządzenia').max(80),
+  os: z.string().trim().max(40).default(''),
+  runnerVersion: z.string().trim().max(40).optional(),
+});
+export type PairingStartBody = z.input<typeof pairingStartBodySchema>;
+
+export interface PairingStartResponse {
+  pairingId: Id;
+  /** short code shown to the user, e.g. "KQ7M-4XPD" */
+  userCode: string;
+  /** page where a logged-in user approves the device (contains the code) */
+  verificationUrl: string;
+  /** secret only the runner knows; required to poll */
+  pollToken: string;
+  intervalSeconds: number;
+  expiresAt: IsoDate;
+}
+
+export const PAIRING_USER_CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
+export const pairingApproveBodySchema = z.object({
+  userCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(PAIRING_USER_CODE_RE, 'Niepoprawny kod parowania'),
+  /** rename the device while approving */
+  name: z.string().trim().min(1).max(80).optional(),
+});
+
+export const pairingPollBodySchema = z.object({ pollToken: z.string().min(16).max(200) });
+
+export type PairingPollResponse =
+  | { status: 'pending'; expiresAt: IsoDate }
+  | { status: 'approved'; device: Device; token: string }
+  | { status: 'denied' }
+  | { status: 'expired' };
+
+// ---------------------------------------------------------------------------------------------
 // /ws/runner protocol
 // ---------------------------------------------------------------------------------------------
 
-export const RUNNER_PROTOCOL_VERSION = 1;
+/**
+ * Protocol versions:
+ *  1 — run.start / run.steer / run.interrupt, run.event / run.done (v1 desktop runner).
+ *  2 — Hive Core runner (docs/HIVE-CORE.md §8): per-run event `seq` + `run.ack`, reconnect with
+ *      `activeRuns` and `run.resume`, tool approvals relayed to the server
+ *      (`run.approval.request` → `run.approval.decision`), `run.rejected`, attachments and MCP in
+ *      the job. A v2 server talks v1 to runners whose hello has no `protocol` (or `protocol: 1`).
+ */
+export const RUNNER_PROTOCOL_VERSION = 2;
+export const RUNNER_PROTOCOL_MIN_VERSION = 1;
+
+/** optional capabilities a runner announces in its hello (protocol ≥ 2) */
+export const RUNNER_FEATURES = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'terminal'] as const;
+export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
+
+/** How long the server keeps a device run alive after the device disconnected (it may resume). */
+export const RUNNER_RESUME_GRACE_MS = 120_000;
 
 /** server → device */
 export type RunnerServerMessage =
-  | { t: 'hello'; deviceId: Id; protocol: number }
+  | {
+      t: 'hello';
+      deviceId: Id;
+      protocol: number;
+      /** v2: features the server supports (intersection decides what is used) */
+      features?: RunnerFeature[];
+    }
   | { t: 'run.start'; job: RunnerJob }
   | { t: 'run.steer'; runId: Id; text: string }
   | { t: 'run.interrupt'; runId: Id; reason?: string }
+  /** v2: the user decided a tool approval the runner asked for */
+  | { t: 'run.approval.decision'; runId: Id; requestId: string; decision: 'allow' | 'deny'; message?: string }
+  /** v2: events up to and including `seq` are persisted — the runner may drop them from its outbox */
+  | { t: 'run.ack'; runId: Id; seq: number }
+  /**
+   * v2: answer to `activeRuns` in the device hello. `resume` = keep going and (re)send events after
+   * `lastSeq`; `abandon` = the server gave up on the run (grace expired / cancelled) — stop it.
+   */
+  | { t: 'run.resume'; runId: Id; action: 'resume' | 'abandon'; lastSeq: number }
   | { t: 'pong'; id?: string }
   | { t: 'error'; code: string; message: string };
 
 const runStatusSchema = z.enum(['queued', 'running', 'blocked', 'waiting_for_runner', 'succeeded', 'failed', 'cancelled']) satisfies z.ZodType<RunStatus>;
 
+const usageSchema = z.object({
+  inputTokens: z.number().nonnegative(),
+  outputTokens: z.number().nonnegative(),
+  cacheReadTokens: z.number().nonnegative().optional(),
+  cacheWriteTokens: z.number().nonnegative().optional(),
+  costUsd: z.number().nonnegative().optional(),
+});
+
+export const runnerActiveRunSchema = z.object({
+  runId: z.string().uuid(),
+  /** last event seq the runner produced for the run */
+  lastSeq: z.number().int().nonnegative(),
+  /** the run already finished on the device; `run.done` follows from the outbox */
+  finished: z.boolean().default(false),
+});
+export type RunnerActiveRun = z.infer<typeof runnerActiveRunSchema>;
+
 /** device → server (events are validated loosely: same AgentRunEvent union as the server runner) */
 export const runnerClientMessageSchema = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('hello'), runnerVersion: z.string().max(40).optional(), os: z.string().max(40).optional() }),
+  z.object({
+    t: z.literal('hello'),
+    runnerVersion: z.string().max(40).optional(),
+    os: z.string().max(40).optional(),
+    // v2
+    protocol: z.number().int().min(1).max(100).optional(),
+    features: z.array(z.string().max(40)).max(40).optional(),
+    /** runs still alive (or finished but not yet reported) on the device after a reconnect */
+    activeRuns: z.array(runnerActiveRunSchema).max(200).optional(),
+    maxConcurrentRuns: z.number().int().min(1).max(64).optional(),
+  }),
   z.object({ t: z.literal('ping'), id: z.string().max(40).optional() }),
   z.object({ t: z.literal('run.accepted'), runId: z.string().uuid() }),
-  z.object({ t: z.literal('run.event'), runId: z.string().uuid(), event: z.object({ type: z.string().min(1).max(40) }).passthrough() }),
+  /** v2: the runner cannot execute the job (no project mapping, busy, unsupported provider …) */
+  z.object({
+    t: z.literal('run.rejected'),
+    runId: z.string().uuid(),
+    code: z.enum(['no_project_mapping', 'busy', 'unsupported', 'duplicate', 'invalid_job', 'internal']),
+    message: z.string().max(2000),
+  }),
+  z.object({
+    t: z.literal('run.event'),
+    runId: z.string().uuid(),
+    event: z.object({ type: z.string().min(1).max(40) }).passthrough(),
+    /** v2: per-run sequence number (1, 2, …); the server ignores seq ≤ the last one it stored */
+    seq: z.number().int().positive().optional(),
+  }),
+  /** v2: ask-first tool use waiting for a human — the server creates an AgentApproval and blocks the run */
+  z.object({
+    t: z.literal('run.approval.request'),
+    runId: z.string().uuid(),
+    requestId: z.string().min(1).max(100),
+    tool: z.string().min(1).max(200),
+    input: z.unknown(),
+    title: z.string().min(1).max(500),
+    detail: z.string().max(20_000).optional(),
+    seq: z.number().int().positive().optional(),
+  }),
   z.object({
     t: z.literal('run.done'),
     runId: z.string().uuid(),
@@ -132,6 +317,9 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     result: z.string().max(1_000_000).nullable().default(null),
     error: z.string().max(20_000).nullable().default(null),
     providerSessionId: z.string().max(200).nullable().optional(),
+    // v2
+    usage: usageSchema.nullable().optional(),
+    seq: z.number().int().positive().optional(),
   }),
 ]);
 export type RunnerClientMessage = z.infer<typeof runnerClientMessageSchema>;

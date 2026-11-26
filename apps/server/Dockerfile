@@ -7,6 +7,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/plugin-sdk/package.json packages/plugin-sdk/
+COPY packages/hive-core-client/package.json packages/hive-core-client/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY apps/desktop/package.json apps/desktop/
@@ -22,10 +23,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/plugin-sdk/package.json packages/plugin-sdk/
+COPY packages/hive-core-client/package.json packages/hive-core-client/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY apps/desktop/package.json apps/desktop/
-RUN npm ci --omit=dev --no-audit --no-fund -w @hive/server -w @hive/contracts -w @hive/plugin-sdk --include-workspace-root
+RUN npm ci --omit=dev --no-audit --no-fund -w @hive/server -w @hive/contracts -w @hive/plugin-sdk -w @hive/hive-core-client --include-workspace-root
 
 # ---- runtime -------------------------------------------------------------------------------
 FROM node:26-bookworm-slim

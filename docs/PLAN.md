@@ -5,7 +5,7 @@ discovery → wymagania produktowe → planowanie → implementacja → code rev
 
 Inspiracje (tylko pomysły/wzorce — **nie kopiujemy kodu a noncommercial project**, licencja PolyForm Noncommercial; herdr jest Apache-2.0):
 - `~/refs/a noncommercial project` — logowanie do Claude przez CLI (`claude auth login --claudeai`, osobny `CLAUDE_CONFIG_DIR` na konto), odczyt limitów (Agent SDK `usage_EXPERIMENTAL...` → `rate_limits.five_hour/seven_day...` + `rate_limit_event`), manifesty pluginów, skille (Agent Skills `SKILL.md`), kanały z liderem i delegacją, pamięć z FTS5, rutyny, workflow-graf z węzłami approval. Dokumenty: `~/refs/a noncommercial project/docs/architecture/*.md`, `docs/plugin-distribution.md`.
-- `~/refs/herdr-core` — runtime trwałych terminali dla agentów (JSON-RPC po unix sockecie, `schema/hc.openrpc.json`), statusy working/blocked/done. W v1 tylko jako opcjonalny runtime „terminal" (patrz §11), domyślnie agenci działają przez Claude Agent SDK.
+- `~/refs/herdr-core` — runtime trwałych terminali dla agentów (JSON-RPC po unix sockecie, `schema/hc.openrpc.json`), statusy working/blocked/done. Tylko inspiracja dla własnego Hive Core (§4b) — bez integracji.
 - `~/refs/herdr-app` — wzorce UI: sidebar agentów ze statusem (Working / Blocked = potrzebuje Ciebie / Done / Idle), „peek", oznaczanie „seen".
 
 ## 1. Stos technologiczny
@@ -68,6 +68,14 @@ Kontekst `ctx` udostępnia: `db`, `bus` (eventy wewnętrzne + broadcast WS do up
 - Gdy urządzenie jest offline: run w stanie `waiting_for_runner`; można wznowić po powrocie lub przenieść na serwer.
 - v1 (bieżący przebieg): kontrakt runnera + runner serwerowy + rejestr urządzeń i protokół `/ws/runner`; runner lokalny w desktopie — następny przebieg.
 
+## 4b. Hive Core — własny runtime agentów (zamiast herdr-core)
+- Daemon w Rust (`crates/hive-core`, binarka `hive-core`), wzorowany na pomysłach herdr-core (Apache-2.0): trwałe sesje, które przeżywają rozłączenie klienta i restart aplikacji; JSON-RPC 2.0 po unix sockecie (Windows: named pipe) + `hive-core connect` (stdio), schemat OpenRPC w repo; strumień eventów z `seq` i odtwarzaniem po reconnect.
+- Rodzaje sesji: `agent` (Claude Code CLI w trybie stream-json, transkrypt zapisywany, wznawianie przez `--resume`, steer/interrupt, statusy working/blocked/done/idle/error wyliczane ze strumienia) oraz `terminal` (PTY, ekran jako tekst, attach/observe na żywo, przejęcie przez człowieka).
+- Prośby o zgodę narzędzi (tryb ask-first) zgłaszane jako `blocked` z treścią prośby; klient (serwer Hive / desktop) odpowiada allow/deny.
+- Tryb runnera: `hive-core runner` łączy się z serwerem Hive (`/ws/runner`, token urządzenia), wykonuje `run.start/steer/interrupt` jako sesje i streamuje eventy w formacie serwera. Narzędzia Hive (wiedza, zadania, czat) przez zdalny MCP `/mcp`.
+- Desktop: `hive-core` dołączony jako sidecar Tauri (budowany per platforma w CI), uruchamiany z aplikacją; parowanie urządzenia z kontem jednym kliknięciem; mapowanie projekt → lokalna ścieżka repo; używa lokalnego logowania Claude Code użytkownika i jego limitów.
+- Serwer: runner serwerowy też korzysta z Hive Core (sesje przeżywają restart serwera Hive), z izolacją każdej sesji (osobny użytkownik systemowy / namespace, czyste środowisko bez sekretów serwera).
+
 ## 5. Konto użytkownika: Claude/Codex jako plugin providera
 - Ustawienia → „Konta AI": połącz Claude (flow jak w a noncommercial project: `claude auth login --claudeai` z przechwyceniem URL przez `BROWSER`, użytkownik wkleja kod; osobny `data/users/<id>/claude`), wyloguj, status, **limity** (okno 5h, 7 dni, opus/sonnet: % użycia + reset), cache odczytu 4 min + backoff.
 - Provider to plugin (`plugins/claude`) z własną wersją — aktualizowany niezależnie od aplikacji. Codex: interfejs przewidziany, plugin w kolejnej iteracji (stub w katalogu jako „coming soon").
@@ -103,7 +111,7 @@ Kontekst `ctx` udostępnia: `db`, `bus` (eventy wewnętrzne + broadcast WS do up
 
 ## 11. Integracje v1
 - **Claude** (provider plugin), **GitHub** (token PAT/App per org; pobranie PR i diffu, komentarz/review, webhooki PR), **Linear** (API key; sync zadań, webhook), **Sentry** (auth token + webhook issue → automatyzacja). Kolejne integracje = nowe pluginy app.
-- Opcjonalny runtime `herdr-core` (`hc`): dla zadań wymagających interaktywnego terminala — w v1 tylko interfejs runtime i adapter-szkic (status „experimental").
+- Bez integracji z herdr-core — zamiast tego własny **Hive Core** (§4b).
 
 ## 12. Wdrożenie
 - `docker compose` (projekt `hive`): `hive-postgres` (wolumen, bez wystawionego portu na host lub tylko 127.0.0.1:5442) + `hive-server` (127.0.0.1:3560, wolumen `hive-data` na dane pluginów/CLAUDE_CONFIG_DIR/workspace'y; obraz zawiera `claude` CLI i git). Na minipc dostęp do dockera przez `sg docker -c '…'` (sesja nie ma jeszcze grupy). Nie ruszać istniejących kontenerów `gator-*`.
