@@ -1,0 +1,109 @@
+@import 'tailwindcss';
+
+/* class-based dark mode: <html class="dark"> (set by theme.ts) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Use semantic utilities in modules: bg-surface, bg-surface-2, text-fg, text-muted,
+ * border-border, bg-accent, text-accent-fg, ring-ring … (they switch automatically in dark mode).
+ */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-surface-2: #f1f3f6;
+  --color-surface-3: #e7eaef;
+  --color-sidebar: #16181d;
+  --color-sidebar-fg: #c9ced8;
+  --color-sidebar-muted: #8a91a0;
+  --color-sidebar-hover: #23262e;
+  --color-sidebar-active: #2e323c;
+  --color-fg: #12151b;
+  --color-muted: #5f6878;
+  --color-subtle: #8a93a3;
+  --color-border: #e2e6ec;
+  --color-ring: #f59e0b;
+  --color-accent: #f59e0b;
+  --color-accent-hover: #d97706;
+  --color-accent-fg: #1c1300;
+  --color-accent-soft: #fef3c7;
+  --color-danger: #dc2626;
+  --color-danger-soft: #fee2e2;
+  --color-success: #16a34a;
+  --color-success-soft: #dcfce7;
+  --color-warning: #d97706;
+  --color-info: #2563eb;
+  --color-info-soft: #dbeafe;
+
+  /* agent statuses (herdr pattern) */
+  --color-status-working: #2563eb;
+  --color-status-blocked: #f59e0b;
+  --color-status-done: #16a34a;
+  --color-status-idle: #9ca3af;
+
+  --radius-xl: 0.875rem;
+  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
+
+  --animate-fade-in: fade-in 120ms ease-out;
+  --animate-pop-in: pop-in 140ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(4px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+.dark {
+  --color-bg: #0b0e13;
+  --color-surface: #12161d;
+  --color-surface-2: #181d26;
+  --color-surface-3: #212835;
+  --color-sidebar: #0d1015;
+  --color-sidebar-fg: #c3c9d4;
+  --color-sidebar-muted: #7d8595;
+  --color-sidebar-hover: #191d25;
+  --color-sidebar-active: #232935;
+  --color-fg: #e6e9ef;
+  --color-muted: #9aa3b2;
+  --color-subtle: #6b7383;
+  --color-border: #252c38;
+  --color-accent-soft: #3a2a06;
+  --color-danger-soft: #3b1010;
+  --color-success-soft: #0f2e1a;
+  --color-info-soft: #0f1f3d;
+  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-bg text-fg font-sans antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-muted) 40%, transparent) transparent;
+}
+
+@utility safe-area-pad {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}

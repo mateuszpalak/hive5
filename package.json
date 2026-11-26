@@ -1,0 +1,42 @@
+{
+  "name": "hive",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Hive — wieloosobowa aplikacja dla zespołu ludzi i agentów AI",
+  "engines": {
+    "node": ">=26"
+  },
+  "workspaces": [
+    "packages/contracts",
+    "packages/plugin-sdk",
+    "apps/server",
+    "apps/web",
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "dev:server": "npm run dev -w @hive/server",
+    "dev:web": "npm run dev -w @hive/web",
+    "build": "npm run build -w @hive/web",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.plugins.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "start": "node apps/server/src/main.ts",
+    "migrate": "node apps/server/src/migrate-cli.ts",
+    "db:up": "sg docker -c 'docker compose up -d hive-postgres'",
+    "db:down": "sg docker -c 'docker compose stop hive-postgres'",
+    "desktop:dev": "npm run tauri -w @hive/desktop -- dev",
+    "desktop:build": "npm run tauri -w @hive/desktop -- build"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.10",
+    "@types/semver": "^7.8.0",
+    "@types/ws": "^8.18.2",
+    "happy-dom": "^21.0.4",
+    "playwright": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

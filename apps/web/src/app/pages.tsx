@@ -1,0 +1,40 @@
+import { Link } from '@tanstack/react-router';
+import { Compass } from 'lucide-react';
+import { Button, EmptyState } from '@/ui';
+import { allNavItems } from './TopNav';
+import { useSession } from './session';
+
+export function HomePage() {
+  const { user } = useSession();
+  return (
+    <div className="mx-auto max-w-3xl p-6">
+      <h1 className="text-2xl font-semibold">Cześć, {user.name.split(' ')[0]} 👋</h1>
+      <p className="mt-1 text-muted">Od czego zaczynamy?</p>
+      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        {allNavItems.map((item) => (
+          <Link key={item.to} to={item.to} className="flex items-center gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-accent/60">
+            <span className="grid size-10 place-items-center rounded-lg bg-accent-soft text-accent-hover dark:text-accent">
+              <item.icon className="size-5" />
+            </span>
+            <span className="font-medium">{item.label}</span>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function NotFoundPage() {
+  return (
+    <EmptyState
+      className="h-full"
+      icon={<Compass />}
+      title="Nie ma takiej strony"
+      action={
+        <Link to="/">
+          <Button variant="primary">Strona główna</Button>
+        </Link>
+      }
+    />
+  );
+}

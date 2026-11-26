@@ -1,0 +1,73 @@
+import { useEffect, useReducer, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { platform } from '@/platform';
+import { ws } from '@/lib/ws';
+import { FullPageSpinner, EmptyState, Button } from '@/ui';
+import { CloudOff } from 'lucide-react';
+import { FirstRunPage } from './FirstRunPage';
+import { LoginPage } from './LoginPage';
+import { moduleProviders } from './modules';
+import { SessionProvider, useMeQuery } from './session';
+import { Shell } from './Shell';
+
+function ModuleProviders({ children }: { children: ReactNode }) {
+  return moduleProviders.reduceRight<ReactNode>((acc, Provider) => <Provider>{acc}</Provider>, children);
+}
+
+/**
+ * Root route component: server setup (native first run) → login → authenticated shell.
+ */
+export function AppGate() {
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const qc = useQueryClient();
+  const me = useMeQuery();
+  const signedIn = Boolean(me.data);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    ws.start();
+    return () => ws.stop();
+  }, [signedIn]);
+
+  if (platform.needsServerSetup()) {
+    return (
+      <FirstRunPage
+        onDone={() => {
+          qc.clear();
+          rerender();
+        }}
+      />
+    );
+  }
+  if (me.isLoading) return <FullPageSpinner label="Łączenie z Hive…" />;
+  if (me.isError) {
+    return (
+      <EmptyState
+        className="h-full"
+        icon={<CloudOff />}
+        title="Brak połączenia z serwerem"
+        description={platform.isNative ? platform.serverUrl() : 'Serwer Hive nie odpowiada.'}
+        action={<Button variant="primary" onClick={() => void me.refetch()}>Spróbuj ponownie</Button>}
+      />
+    );
+  }
+  if (!me.data) {
+    return (
+      <LoginPage
+        onChangeServer={() => {
+          void platform.setServerUrl('').then(() => window.location.reload());
+        }}
+      />
+    );
+  }
+  if (me.data.orgs.length === 0) {
+    return <EmptyState className="h-full" title="Brak organizacji" description="Twoje konto nie należy jeszcze do żadnej organizacji." />;
+  }
+  return (
+    <SessionProvider me={me.data}>
+      <ModuleProviders>
+        <Shell />
+      </ModuleProviders>
+    </SessionProvider>
+  );
+}

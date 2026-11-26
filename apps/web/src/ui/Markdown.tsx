@@ -1,0 +1,55 @@
+import { memo } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { platform } from '@/platform';
+import { cn } from './cn';
+
+const components: Components = {
+  a: ({ href, children, ...rest }) => (
+    <a
+      {...rest}
+      href={href}
+      className="text-info underline-offset-2 hover:underline"
+      onClick={(e) => {
+        if (!href || href.startsWith('/') || href.startsWith('#')) return;
+        e.preventDefault();
+        void platform.openExternal(href);
+      }}
+    >
+      {children}
+    </a>
+  ),
+  code: ({ className, children, ...rest }) => {
+    const block = /language-/.test(className ?? '') || String(children).includes('\n');
+    if (!block) return <code className="rounded bg-surface-3 px-1 py-0.5 font-mono text-[0.85em]" {...rest}>{children}</code>;
+    return <code className={cn('font-mono text-[0.85em]', className)} {...rest}>{children}</code>;
+  },
+  pre: ({ children }) => <pre className="my-2 overflow-x-auto rounded-lg border border-border bg-surface-2 p-3 scrollbar-thin">{children}</pre>,
+  table: ({ children }) => (
+    <div className="my-2 overflow-x-auto">
+      <table className="w-full border-collapse text-sm">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => <th className="border border-border bg-surface-2 px-2 py-1 text-left font-semibold">{children}</th>,
+  td: ({ children }) => <td className="border border-border px-2 py-1">{children}</td>,
+  blockquote: ({ children }) => <blockquote className="my-2 border-l-4 border-border pl-3 text-muted">{children}</blockquote>,
+  ul: ({ children }) => <ul className="my-1 list-disc pl-5">{children}</ul>,
+  ol: ({ children }) => <ol className="my-1 list-decimal pl-5">{children}</ol>,
+  h1: ({ children }) => <h1 className="mt-3 mb-1 text-xl font-semibold">{children}</h1>,
+  h2: ({ children }) => <h2 className="mt-3 mb-1 text-lg font-semibold">{children}</h2>,
+  h3: ({ children }) => <h3 className="mt-2 mb-1 font-semibold">{children}</h3>,
+  p: ({ children }) => <p className="my-1 leading-relaxed">{children}</p>,
+  hr: () => <hr className="my-3 border-border" />,
+  img: ({ src, alt }) => <img src={typeof src === 'string' ? src : undefined} alt={alt ?? ''} className="my-2 max-h-96 rounded-lg" loading="lazy" />,
+};
+
+/** GitHub-flavoured markdown renderer (raw HTML disabled). External links open in the system browser. */
+export const Markdown = memo(function Markdown({ children, className }: { children: string; className?: string }) {
+  return (
+    <div className={cn('text-sm break-words text-fg [&>*:first-child]:mt-0 [&>*:last-child]:mb-0', className)}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        {children}
+      </ReactMarkdown>
+    </div>
+  );
+});

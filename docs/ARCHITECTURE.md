@@ -1,0 +1,387 @@
+# Hive — architecture & conventions for module authors
+
+`docs/PLAN.md` is the product spec. This file is the **engineering contract**: how the foundation
+works and how a module plugs into it. Seven modules are developed in parallel in the same tree:
+
+| module | server dir | web dir | migration numbers | provides service(s) |
+|---|---|---|---|---|
+| chat | `apps/server/src/modules/chat` | `apps/web/src/modules/chat` | 100–199 | `chat` |
+| agents | `…/modules/agents` | `…/modules/agents` | 200–299 | `agents`, `providers` (+ `plugins/claude`) |
+| marketplace | `…/modules/marketplace` | `…/modules/marketplace` | 300–399 | `marketplace` (+ `plugins/github|linear|sentry`, `catalog/`) |
+| tasks | `…/modules/tasks` | `…/modules/tasks` | 400–499 | `tasks` |
+| workflows | `…/modules/workflows` | `…/modules/workflows` | 500–599 | `workflows` |
+| automations | `…/modules/automations` | `…/modules/automations` | 600–699 | `automations` |
+| knowledge | `…/modules/knowledge` | `…/modules/knowledge` | 700–799 | `knowledge` |
+
+Core owns 000–099; 800–999 are for future modules.
+
+## Golden rules
+
+1. **Stay in your directories.** Shared code — `apps/server/src/core`, `apps/server/src/app.ts`,
+   `packages/contracts`, `packages/plugin-sdk`, `apps/web/src/{app,ui,lib,platform}`, root configs —
+   is read-only for module agents. If you need something new from another module, call its
+   service; if you need a new event or service method, extend the contracts with **declaration
+   merging inside your module** (below). Write down real gaps in your module README.
+2. **No `npm install`.** Every dependency is already installed at the root (see `package.json` of
+   each workspace). Use what is there.
+3. **Talk to other modules only through `ctx.services.<name>` and bus events** — never import
+   another module's files.
+4. **UI text in Polish**, code/comments in English. Tailwind tokens from `apps/web/src/styles.css`;
+   dark + light must both work; layouts must work at phone width (future mobile app).
+5. **Native features only via `platform`** (`apps/web/src/platform`). Never import `@tauri-apps/*`
+   in a module.
+6. `npm run typecheck`, `npm run build`, `npm test` must stay green.
+
+## Repository layout
+
+```
+apps/server            Fastify 5 API (Node 26 runs the .ts sources directly — no build step)
+  src/main.ts          entry (loads .env, buildApp, listen)
+  src/app.ts           buildApp(): db, migrations, auth, ws, plugins, modules, static web
+  src/sdk.ts           ← the ONLY import surface for server modules
+  src/core/            config, db, migrate, bus, ws, services, auth/*, identity, plugins, errors
+  src/core/migrations/ 000_core_extensions.sql, 001_core_init.sql
+  src/modules/<name>/  index.ts (register), migrations/, *.test.ts, README.md
+  test/                helpers.ts (createTestApp), test-db.ts, global-setup.ts, core tests
+apps/web               React 19 + Vite + Tailwind 4 SPA (browser and Tauri)
+  src/main.tsx         entry; src/app/* shell (router, session, sidebar, nav, login, settings)
+  src/shell.ts         ← import surface for web modules (useSession, api, ws hooks, platform …)
+  src/ui/              UI kit (Button, Input, Dialog, Menu, Avatar, Badge, Tabs, Markdown, Toast …)
+  src/lib/             api client, ws client, hooks, query client, theme, auth helpers
+  src/platform/        native adapter (Tauri ↔ browser fallbacks)
+  src/modules/<name>/  module.tsx (default export defineWebModule) + components
+apps/desktop           Tauri 2 shell (src-tauri) — loads apps/web; see apps/desktop/README.md
+packages/contracts     shared types: domain, WS protocol + HiveEventMap, service interfaces, API zod
+packages/plugin-sdk    marketplace manifest schema, ProviderPlugin / AppPlugin / ToolDefinition
+plugins/<slug>/<ver>/  code plugins (provider/app), hot-swappable versions
+catalog/<kind>/        marketplace content
+docker-compose.yml     hive-postgres (127.0.0.1:5442) + hive-server (127.0.0.1:3560)
+```
+
+TypeScript rules (enforced by `tsconfig.base.json`): `strict`, `noUncheckedIndexedAccess`,
+`verbatimModuleSyntax` (use `import type`), `erasableSyntaxOnly` (**no enums, no namespaces, no
+constructor parameter properties** — Node strips types and cannot run them), relative imports on the
+server **must include the `.ts` extension** (`import { x } from './x.ts'`). In the web app use
+extension-less imports and the `@/` alias.
+
+## Running
+
+```bash
+npm run db:up          # docker postgres (pgvector/pg17) on 127.0.0.1:5442
+cp .env.example .env   # ALLOW_DEV_LOGIN=1 for local work
+npm run dev            # server :3560 (node --watch) + vite :5173 (proxies /api /auth /ws /mcp /webhooks)
+open http://127.0.0.1:5173   # dev login form on the login page
+npm test               # vitest: server (real postgres), web (happy-dom), packages
+npm run typecheck && npm run build
+```
+
+Dev login with curl:
+
+```bash
+curl -s -X POST localhost:3560/auth/dev-login -H 'content-type: application/json' \
+  -d '{"email":"ala@example.com","name":"Ala","client":"desktop"}'      # → { token, user, expiresAt }
+curl -s localhost:3560/api/me -H "authorization: Bearer $TOKEN"
+```
+
+## Server modules
+
+### Registering
+
+`apps/server/src/modules/<name>/index.ts`:
+
+```ts
+import { z } from 'zod';
+import type { ModuleContext } from '../../sdk.ts';
+import { notFound } from '../../sdk.ts';
+import { createTasksService } from './service.ts';
+
+export async function register(ctx: ModuleContext): Promise<void> {
+  const service = createTasksService(ctx);
+  ctx.services.provide('tasks', service);
+
+  // routes are mounted under /api/<name>
+  ctx.app.get('/projects/:projectId/tasks', { preHandler: ctx.auth.requireOrgRole('member') }, async (req) => {
+    const org = ctx.auth.org(req);               // { id, role } — resolved & checked by the guard
+    const user = ctx.auth.user(req);             // AuthUser
+    const { projectId } = z.object({ projectId: z.string().uuid() }).parse(req.params);
+    …
+  });
+
+  ctx.onReady(async () => { /* start workers / schedulers after every module registered */ });
+  ctx.onClose(async () => { /* stop them */ });
+}
+```
+
+Discovery: every directory in `src/modules` that contains `index.ts` is imported in alphabetical
+order and `register(ctx)` is awaited inside a Fastify plugin with prefix `/api/<name>`. A directory
+without `index.ts` is ignored. A throwing `register` aborts server start (fail fast).
+
+`ModuleContext` (see `src/core/modules.ts`):
+
+| field | what |
+|---|---|
+| `app` | Fastify instance scoped to `/api/<name>` (decorators/content parsers you add stay local) |
+| `rootApp` | root instance — only for paths outside `/api/<name>`: `/mcp` (knowledge), `/webhooks/<app>` (marketplace) |
+| `db` | postgres (porsager) client — see Database |
+| `bus` | typed event bus + WS fan-out — see Events |
+| `services` | cross-module service registry (lazy) |
+| `auth` | guards & token helpers (`requireUser`, `requireOrgRole(role)`, `user(req)`, `org(req)`, `verifyToken`, `assertOrgRole`, `getOrgRole`, `createApiToken`) |
+| `presence` | `status(userId)`, `isOnline(userId)`, `list(orgId?)` |
+| `identity` | users/orgs/projects lookups (`getUser`, `listMembers`, `orgMemberIds`, `getProject`, …) |
+| `config` | parsed `.env` (`HiveConfig`) — e.g. `config.baseUrl`, `config.dataDir`, `config.catalogDir`, `config.pluginsDir` |
+| `plugins` | `PluginRegistry` — `scan()`, `available()`, `load()`, `activate(slug, ver)`, `deactivate`, `getProvider(id)`, `getApp(slug)` |
+| `log` | pino child logger `{ module }` |
+| `dataDir` | `<HIVE_DATA_DIR>/<name>` (created) — e.g. agents put `users/<id>/claude` and workspaces in their own dirs |
+| `audit(entry)` | append to `audit_log` |
+| `onReady(fn)` / `onClose(fn)` | lifecycle hooks |
+
+### HTTP conventions
+
+- Validate every input with **zod** (`schema.parse(req.body)`); a `ZodError` becomes
+  `400 { error: { code: 'validation_error', details } }` automatically.
+- Throw `HttpError` helpers from `sdk.ts` (`badRequest`, `unauthorized`, `forbidden`, `notFound`,
+  `conflict`) → `{ error: { code, message } }` with the right status. Messages are Polish
+  (they reach the UI).
+- Access a missing service → `503 service_unavailable` automatically.
+- Return plain JSON objects wrapped in a key (`{ task }`, `{ tasks }`), status `201` for creates.
+- Auth: every route needs a guard. `requireOrgRole()` resolves the org from route param `orgId`,
+  header `x-hive-org` (the web client always sends it), query `orgId`, else the user's first org.
+  For entities that carry `org_id`, load the row and call `ctx.auth.assertOrgRole(user.id, row.orgId)`.
+- Webhooks for external systems: `ctx.rootApp.post('/webhooks/<app>', { config: { rawBody… } })`
+  (marketplace owns this), verify signatures, no session auth.
+
+### Database
+
+- Client: `ctx.db` (porsager `postgres`). Tagged templates are parameterized:
+  `` await ctx.db`SELECT * FROM tasks WHERE id = ${id}` ``. Transactions: `ctx.db.begin(async (tx) => …)`.
+- **camelCase mapping**: result columns are converted to camelCase (`created_at` → `createdAt`) and
+  the `sql(obj)` insert/update helpers convert camelCase keys to snake_case.
+  Write SQL in snake_case, read results in camelCase.
+- **Timestamps come back as ISO strings** (`IsoDate`), never `Date`.
+- JSONB: pass `ctx.db.json(value)` (or `${JSON.stringify(v)}::jsonb`); reads are parsed objects.
+- IDs: `uuid PRIMARY KEY DEFAULT gen_random_uuid()`. Always `org_id uuid NOT NULL REFERENCES orgs(id) ON DELETE CASCADE`
+  on top-level entities so permission checks are one lookup.
+- `updated_at` triggers: `CREATE TRIGGER x_touch BEFORE UPDATE ON x FOR EACH ROW EXECUTE FUNCTION hive_touch_updated_at();`
+- Full-text: config **`hive`** (simple + unaccent; good for PL/EN):
+  `search tsvector GENERATED ALWAYS AS (to_tsvector('hive', coalesce(title,'') || ' ' || coalesce(body,''))) STORED`
+  + GIN index; query with `websearch_to_tsquery('hive', $q)`, rank with `ts_rank`, snippets with `ts_headline('hive', …)`.
+  Trigram search on names: `gin (hive_unaccent(name) gin_trgm_ops)`. `vector` (pgvector) is available.
+- Core tables you may reference (FK) and read: `users`, `orgs`, `org_members`, `projects`,
+  `sessions` (don't touch), `user_settings`, `audit_log`, `plugin_kv`.
+
+### Migrations
+
+- File: `apps/server/src/modules/<name>/migrations/NNN_<name>_<description>.sql`, `NNN` inside your
+  range, e.g. `400_tasks_init.sql`, `401_tasks_labels.sql`. Names are validated at startup.
+- Applied once, in **global numeric order** across modules, all pending ones in a single
+  transaction (no `CREATE INDEX CONCURRENTLY`). Applied files are **immutable** (checksum) — add a
+  new file instead of editing.
+- Cross-module foreign keys only to **lower-numbered** modules (they exist first): e.g. tasks (400)
+  may reference chat (100) tables; agents (200) may NOT reference tasks (400) — store a plain `uuid`
+  instead. Core tables are always available.
+- Prefix your tables with the module name when ambiguous (`chat_messages`, `workflow_runs`, …).
+- `npm run migrate` applies migrations without starting the server; the server applies them on boot.
+
+### Services (cross-module calls)
+
+Interfaces: `packages/contracts/src/services.ts` (`ChatService`, `AgentsService`,
+`ProvidersService`, `MarketplaceService`, `TasksService`, `WorkflowsService`, `AutomationsService`,
+`KnowledgeService`). Provide yours in `register`, consume others **at call time**:
+
+```ts
+ctx.services.provide('tasks', service);                     // once
+await ctx.services.chat.postMessage({ channelId, author: { kind: 'agent', id: agentId }, body });
+const knowledge = ctx.services.optional('knowledge');       // undefined when not loaded
+```
+
+Never call another service inside `register()` itself (it may not be provided yet) — use
+`ctx.onReady` for startup work that needs other services.
+
+Extending a contract without editing shared files (inside your module, e.g. `types.ts`):
+
+```ts
+declare module '@hive/contracts' {
+  interface TasksService { listTasks(projectId: string): Promise<Task[]> }   // extra method
+  interface HiveEventMap { 'task.comment.created': { taskId: string; commentId: string } }
+}
+```
+
+Keep the base methods working exactly as declared — other agents rely on them.
+
+### Events & realtime
+
+`ctx.bus` is typed by `HiveEventMap` (`packages/contracts/src/events.ts`):
+
+```ts
+await ctx.bus.emit('task.created', { task }, { audience: { project: task.projectId } });
+ctx.bus.on('chat.message.created', async ({ message }) => { … });   // in-process listener
+ctx.bus.onAny((type, payload) => …);                                 // automations use this
+```
+
+- `emit` without `audience` = internal only. With an audience the event is also sent over WS:
+  `{ users: [ids] }`, `{ org: id }`, `{ project: id }` (org members), `{ channel: id }`
+  (resolved by the chat module), `{ topic: 'workflow.run:<id>' }` (subscribers), or an array.
+- Listeners run asynchronously and never block the emitter; failures are logged. In tests use
+  `await t.bus.idle()` or `await t.bus.waitFor('task.created', pred)`.
+- Owners register resolvers/authorizers in `register()`:
+  - chat: `ctx.bus.registerAudienceResolver('channel', (channelId) => userIdsOfMembers)`
+  - topics: `ctx.bus.registerTopicAuthorizer('workflow.run', async (userId, topic) => canSee)`;
+    core already authorizes `user:<ownId>` and `org:<orgId>`.
+- Notifications: emit `notification` with `{ users: [...] }` audience — the shell shows a toast
+  and, when the window is in background, a native notification:
+  `ctx.bus.emit('notification', { notification: { id, kind: 'mention', title, body, link: '/chat/…', createdAt } }, { audience: { users: [uid] } })`.
+
+WebSocket (`/ws`, protocol in `events.ts`): auth by cookie, `Authorization: Bearer` or `?token=`.
+Client frames: `subscribe`/`unsubscribe` topics, `typing {channelId, threadId}` (forwarded to
+other channel members — requires the chat `channel` resolver), `presence online|away`, `ping`.
+Server frames: `hello` (with online users), `event`, `presence`, `typing`, `subscribed`, `pong`, `error`.
+
+### Auth model
+
+- Google OAuth (authorization code + PKCE + nonce, id_token verified against Google JWKS),
+  allowlist `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS` (empty = nobody), first user → owner of
+  a new org (`HIVE_ORG_NAME`), next users → members of the oldest org.
+- Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
+  `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
+  Settings → Tokeny API) authenticate MCP and scripts.
+- Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
+  → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
+- `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`.
+- Roles: `owner > admin > member` (`roleAtLeast` in contracts).
+
+Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST|DELETE /api/me/tokens`,
+`GET /api/orgs`, `PATCH /api/orgs/:orgId`, `GET /api/orgs/:orgId/members`,
+`PATCH /api/orgs/:orgId/members/:userId`, `GET|POST /api/projects`, `GET|PATCH /api/projects/:id`, `GET /api/audit`.
+
+### Plugins (provider / app code)
+
+- `plugins/<slug>/<semver>/manifest.json` (+ entry `index.ts`), schema in
+  `packages/plugin-sdk/src/manifest.ts`. Default export: `defineProviderPlugin(host => ProviderPlugin)`
+  or `defineAppPlugin(host => AppPlugin)` (interfaces in `packages/plugin-sdk/src/types.ts`).
+- `ctx.plugins.load(slug, version?)` imports a version once; `activate(slug, version)` switches the
+  active version and disposes others → updates without restart. Highest version is active by default.
+- Tools for agents are provider-neutral `ToolDefinition`s (zod input schema + handler); the agents
+  module converts them to an MCP server for the Claude Agent SDK. Apps expose tools/actions/webhooks/sync jobs.
+- `createPluginKv(db, plugin, orgId)` (from `sdk.ts`) implements `PluginKv` on the `plugin_kv` table.
+- Marketplace content: `catalog/<kind>s/<slug>/<semver>/manifest.json`; `sha256` = `hashPluginDir(dir)`
+  from `@hive/plugin-sdk/node` (all files except manifest.json).
+
+### Server tests
+
+```ts
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+
+let t: TestApp;
+beforeAll(async () => { t = await createTestApp({ modules: ['tasks'] }); });   // fresh migrated DB
+afterAll(() => t.close());
+
+it('creates a task', async () => {
+  const { token, user } = await t.login('ala@example.com');                  // dev login (first = owner)
+  const res = await t.app.inject({ method: 'POST', url: '/api/tasks/…', headers: t.bearer(token), payload: {…} });
+  expect(res.statusCode).toBe(201);
+});
+```
+
+- Each test file gets its own database cloned from a per-run template that has **all** modules'
+  migrations; parallel `npm test` runs (several agents at once) don't interfere.
+- Load other modules you depend on (`modules: ['chat', 'tasks']`) or provide a fake:
+  `t.services.provide('chat', fakeChat)` right after `createTestApp` (only if that module is not loaded).
+- For WebSocket tests see `apps/server/test/bus.test.ts` (`t.app.listen({ port: 0 })` + `ws`).
+- Run only server tests: `npx vitest run --project server`; one file: `npx vitest run apps/server/src/modules/tasks`.
+- No network in tests: inject fakes (Google client, provider plugin, fetch).
+
+## Web modules
+
+`apps/web/src/modules/<name>/module.tsx`:
+
+```tsx
+import { createRoute } from '@tanstack/react-router';
+import { KanbanSquare } from 'lucide-react';
+import { defineWebModule } from '@/shell';
+import { TasksPage } from './TasksPage';
+
+export default defineWebModule({
+  id: 'tasks',
+  routes: (parent) => [
+    createRoute({ getParentRoute: () => parent, path: '/tasks', component: TasksPage }),
+    createRoute({ getParentRoute: () => parent, path: '/tasks/$taskId', component: TaskPage }),
+  ],
+  navItems: [{ to: '/tasks', label: 'Zadania', icon: KanbanSquare, order: 20 }],
+  sidebarSections: [],      // { id, order, component } — rendered in the left sidebar
+  settingsPanels: [],       // { id, label, icon, order, minRole?, component } — tabs in /settings
+  Provider: undefined,      // context provider around the authenticated app
+  Background: undefined,    // mounted once (global listeners, badge sync …)
+});
+```
+
+- Modules are discovered by `import.meta.glob('./modules/*/module.tsx', { eager: true })`.
+  For heavy pages (React Flow, kanban) lazy-load components: `component: lazyRouteComponent(() => import('./WorkflowEditor'))`.
+- Route params: `const { taskId } = useParams({ strict: false }) as { taskId: string }`.
+  Links: `<Link to="/tasks/$taskId" params={{ taskId }}>`.
+- Nav order: Czat 10, Zadania 20, Workflow 30, Automatyzacje 40, Wiedza 50, Marketplace 60
+  (Ustawienia is core). Sidebar order: Kanały 10, Wiadomości 20, Agenci 30.
+- **Import only from `@/shell`, `@/ui`, `@hive/contracts` and your own module.** `@/shell` exports:
+  `useSession()` (`user`, `org`, `orgs`, `projects`, `project` (current or null), `setProject`,
+  `hasRole`, `settings`, `updateSettings`), `api` (`get/post/put/patch/delete`, sends cookie or
+  bearer + `x-hive-org`, throws `ApiError` with Polish message), `ws`, hooks `useWsEvent(type, fn)`,
+  `useWsTopic(topic)`, `useWsStatus()`, `usePresence(userId)`, `useOnlineUsers()`,
+  `useTyping(channelId, threadId?)`, `queryClient`, `coreKeys`, `platform`, `ComingSoon`,
+  sidebar building blocks `SidebarHeading`, `SidebarItem`, `SidebarAddButton`.
+  Nothing reachable from `@/shell` may import `src/app/modules.ts` (would create an import cycle).
+- Data: TanStack Query with keys prefixed by the module (`['tasks', projectId]`); invalidate on WS events:
+
+  ```ts
+  useWsEvent('task.updated', ({ task }) => queryClient.invalidateQueries({ queryKey: ['tasks', task.projectId] }));
+  ```
+- Typing indicator: `ws.sendTyping(channelId, threadId)`; read with `useTyping(channelId)`.
+
+### UI kit (`@/ui`)
+
+`Button` (variants primary/secondary/outline/ghost/danger, sizes sm/md/lg/icon/icon-sm, `loading`, `icon`),
+`Input`, `Textarea`, `Select`, `Field` (label/help/error render-prop), `Switch`, `Dialog`, `ConfirmDialog`,
+`Menu` (dropdown with keyboard nav), `Avatar` (initials/image/emoji, `kind: 'agent'` = rounded square,
+`status` dot), `Badge`, `CountBadge`, `StatusDot` (agent `working|blocked|done|idle`, presence
+`online|away|offline`, labels in `STATUS_LABEL`), `Tabs`, `Markdown` (GFM, external links via
+`platform.openExternal`), `EmptyState`, `toast.success|error|info|warning()` (+ `Toaster` mounted by
+the shell), `Spinner`, `FullPageSpinner`, `Card`, `CardHeader`, `PageHeader`, `Kbd`, `cn()`.
+
+Design tokens (Tailwind utilities from `styles.css`, auto dark mode): `bg-bg`, `bg-surface`,
+`bg-surface-2/3`, `text-fg`, `text-muted`, `text-subtle`, `border-border`, `bg-accent`,
+`text-accent-fg`, `bg-accent-soft`, `text-danger`/`bg-danger-soft`, `text-success`, `text-info`,
+`bg-sidebar*`, `bg-status-working|blocked|done|idle`, `shadow-pop`, `animate-pop-in`.
+Don't hardcode hex colours; use `dark:` only when a token is not enough.
+
+### Platform adapter (`platform` from `@/shell`)
+
+| call | browser | Tauri desktop / mobile |
+|---|---|---|
+| `platform.kind` / `isNative` | `'web'` | `'desktop'` / `'mobile'` |
+| `openExternal(url)` | new tab | system browser |
+| `notify({ title, body, link })` | Notification API | native notification |
+| `setBadge(n)` | `(n) Hive` title | dock/taskbar badge + tray tooltip |
+| `isForeground()` | visible & focused | same |
+| `serverUrl()` / `absoluteUrl(path)` / `wsUrl()` | same origin | configured server |
+| `token()` | null (cookie) | bearer from OS keychain |
+| `checkForUpdate()` | null | Tauri updater |
+
+### Web tests
+
+`apps/web/src/**/*.test.{ts,tsx}` run in happy-dom (`@testing-library/react` available).
+Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.ts`.
+
+## Desktop / mobile
+
+`apps/desktop` is a thin Tauri 2 shell around the web build (details and Linux packages in
+`apps/desktop/README.md`). `npm run desktop:dev` / `npm run desktop:build`. Anything native that a
+module needs must be added to the platform adapter (+ Rust command/capability) by the foundation
+owner — modules never call Tauri directly. Mobile (iOS/Android) will reuse the same UI, so keep
+pages responsive (`md:` breakpoints, no hover-only actions, touch-size targets).
+
+## Deployment
+
+`docker compose up -d` → `hive-postgres` (volume `hive-pg`, 127.0.0.1:5442) and `hive-server`
+(image from `apps/server/Dockerfile`: Node 26, git, `claude` CLI; serves the built web UI;
+127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`). Exposed through
+`tailscale serve --bg --https=10000 http://127.0.0.1:3560`. Config via `.env` (see `.env.example`).
+Never touch other containers (`gator-*`) or ports 3552/8080/8742/8090/9090.

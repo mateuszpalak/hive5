@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+data
+.env
+.env.*
+.git
+apps/desktop/src-tauri/target
+apps/desktop/src-tauri/gen
+**/*.log
+test-results
+playwright-report

@@ -1,0 +1,57 @@
+import { useEffect, useState } from 'react';
+import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import { useWsEvent } from '@/lib/hooks';
+import { useSyncedTheme } from '@/lib/theme';
+import { platform } from '@/platform';
+import { toast } from '@/ui';
+import { moduleBackgrounds } from './modules';
+import { useSession } from './session';
+import { Sidebar } from './Sidebar';
+import { BottomNav, TopNav } from './TopNav';
+
+function NotificationBridge() {
+  const navigate = useNavigate();
+  useWsEvent('notification', ({ notification }) => {
+    const link = notification.link;
+    if (!platform.isForeground()) {
+      void platform.notify({ title: notification.title, body: notification.body, ...(link ? { link } : {}) });
+    }
+    toast.info(notification.title, {
+      description: notification.body,
+      ...(link ? { action: { label: 'Pokaż', onClick: () => void navigate({ to: link }) } } : {}),
+    });
+  });
+  return null;
+}
+
+/** Authenticated app layout: sidebar (drawer on phones) + top nav + routed content. */
+export function Shell() {
+  const { settings } = useSession();
+  useSyncedTheme(settings.theme);
+  const [drawer, setDrawer] = useState(false);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => setDrawer(false), [pathname]);
+
+  return (
+    <div className="flex h-full overflow-hidden">
+      <Sidebar className="hidden md:flex" />
+      {drawer && (
+        <div className="fixed inset-0 z-40 md:hidden">
+          <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={() => setDrawer(false)} />
+          <Sidebar className="relative z-10 animate-pop-in shadow-pop safe-area-pad" />
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopNav onOpenSidebar={() => setDrawer(true)} />
+        <main className="min-h-0 flex-1 overflow-auto">
+          <Outlet />
+        </main>
+        <BottomNav />
+      </div>
+      <NotificationBridge />
+      {moduleBackgrounds.map(({ id, Component }) => (
+        <Component key={id} />
+      ))}
+    </div>
+  );
+}

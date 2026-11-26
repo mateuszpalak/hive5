@@ -1,0 +1,252 @@
+import type {
+  Actor,
+  Agent,
+  AgentRun,
+  AgentRunContext,
+  AgentRunEvent,
+  ApprovalDecision,
+  CatalogItem,
+  CreateTaskInput,
+  Id,
+  Installation,
+  JsonObject,
+  KnowledgeDoc,
+  KnowledgeDocType,
+  KnowledgeScope,
+  KnowledgeSearchHit,
+  MarketplaceKind,
+  MemoryItem,
+  Message,
+  ProviderAccountStatus,
+  ProviderLimits,
+  ProviderLoginStart,
+  RunStatus,
+  Task,
+  Transcript,
+  UpdateTaskInput,
+  WorkflowRun,
+} from './domain.ts';
+
+/**
+ * Cross-module service interfaces. A module provides its implementation during register():
+ *
+ *   ctx.services.provide('tasks', tasksService)
+ *
+ * and other modules use it lazily at call time (never at register time, the provider may
+ * register later):
+ *
+ *   await ctx.services.tasks.createTask(...)
+ *
+ * Accessing a service that no module has provided throws `ServiceUnavailableError`;
+ * use `ctx.services.optional('tasks')` when the dependency is optional.
+ *
+ * Modules can add methods/services with declaration merging (`declare module '@hive/contracts'`),
+ * but must keep the methods declared here working.
+ */
+
+// ---------------------------------------------------------------------------------------------
+// chat
+// ---------------------------------------------------------------------------------------------
+
+export interface PostMessageInput {
+  channelId: Id;
+  author: Actor;
+  body: string;
+  /** root message id to reply in a thread */
+  threadId?: Id | null;
+  metadata?: JsonObject;
+}
+
+export interface ChatService {
+  postMessage(input: PostMessageInput): Promise<Message>;
+  /** Transcript of a single message, or of the whole thread when the message is (or belongs to) a thread. */
+  getThreadTranscript(input: { messageId: Id; includeThread?: boolean }): Promise<Transcript>;
+  /** user ids (not agents) that are members of the channel — used for WS audiences */
+  getChannelUserIds(channelId: Id): Promise<Id[]>;
+  /** find or create a DM between a user and an agent/user */
+  ensureDirectChannel(input: { orgId: Id; members: { kind: 'user' | 'agent'; id: Id }[] }): Promise<{ channelId: Id }>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// agents
+// ---------------------------------------------------------------------------------------------
+
+export interface RunAgentOptions {
+  prompt: string;
+  /** user whose provider account (CLAUDE_CONFIG_DIR) and permissions are used */
+  actingUserId: Id;
+  context?: AgentRunContext;
+  /** working directory (e.g. git worktree of the task); defaults to an agent scratch workspace */
+  cwd?: string;
+  /** override model for this run */
+  model?: string;
+  signal?: AbortSignal;
+}
+
+export interface AgentRunResult {
+  runId: Id;
+  status: RunStatus;
+  result: string | null;
+  error: string | null;
+}
+
+export interface AgentRunHandle {
+  runId: Id;
+  agentId: Id;
+  /** live events; iterating after completion replays buffered events then ends */
+  events: AsyncIterable<AgentRunEvent>;
+  /** subscribe to events; returns unsubscribe */
+  onEvent(listener: (event: AgentRunEvent) => void): () => void;
+  /** resolves when the run finishes (never rejects; check status) */
+  done: Promise<AgentRunResult>;
+  cancel(reason?: string): Promise<void>;
+}
+
+export interface AgentsService {
+  runAgent(agentId: Id, options: RunAgentOptions): Promise<AgentRunHandle>;
+  getAgent(agentId: Id): Promise<Agent | null>;
+  getAgentBySlug(orgId: Id, slug: string): Promise<Agent | null>;
+  listAgents(orgId: Id): Promise<Agent[]>;
+  getRun(runId: Id): Promise<AgentRun | null>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// providers (Claude, later Codex) — implemented by the agents module on top of provider plugins
+// ---------------------------------------------------------------------------------------------
+
+export interface ProvidersService {
+  list(): Promise<{ id: string; name: string; version: string; available: boolean }[]>;
+  status(userId: Id, provider: string): Promise<ProviderAccountStatus>;
+  startLogin(userId: Id, provider: string): Promise<ProviderLoginStart>;
+  completeLogin(userId: Id, provider: string, input: { loginId: string; code: string }): Promise<ProviderAccountStatus>;
+  logout(userId: Id, provider: string): Promise<void>;
+  limits(userId: Id, provider: string, options?: { force?: boolean }): Promise<ProviderLimits>;
+  /** per-user config dir for the provider CLI (e.g. data/users/<id>/claude) */
+  configDir(userId: Id, provider: string): string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// marketplace
+// ---------------------------------------------------------------------------------------------
+
+export interface InstalledItem {
+  installation: Installation;
+  /** parsed manifest (see @hive/plugin-sdk manifestSchema) */
+  manifest: JsonObject;
+  /** absolute directory with the item's files (SKILL.md, agent.json, index.ts …) */
+  dir: string;
+}
+
+export interface MarketplaceService {
+  list(input: { orgId: Id; kind?: MarketplaceKind; query?: string }): Promise<CatalogItem[]>;
+  install(input: { orgId: Id; kind: MarketplaceKind; slug: string; version?: string; actingUserId: Id }): Promise<Installation>;
+  uninstall(input: { orgId: Id; kind: MarketplaceKind; slug: string; actingUserId: Id }): Promise<void>;
+  getInstalled(input: { orgId: Id; kind?: MarketplaceKind }): Promise<Installation[]>;
+  getInstalledItem(input: { orgId: Id; kind: MarketplaceKind; slug: string }): Promise<InstalledItem | null>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// tasks
+// ---------------------------------------------------------------------------------------------
+
+export interface TasksService {
+  createTask(input: CreateTaskInput, actor: Actor): Promise<Task>;
+  updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor): Promise<Task>;
+  getTask(taskId: Id): Promise<Task | null>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// workflows
+// ---------------------------------------------------------------------------------------------
+
+export interface StartWorkflowRunInput {
+  workflowId: Id;
+  orgId: Id;
+  projectId?: Id | null;
+  taskId?: Id | null;
+  context?: JsonObject;
+  startedBy: Actor;
+}
+
+export interface WorkflowsService {
+  startRun(input: StartWorkflowRunInput): Promise<WorkflowRun>;
+  approveGate(input: {
+    runId: Id;
+    nodeId: string;
+    decision: ApprovalDecision;
+    comment?: string;
+    actingUserId: Id;
+  }): Promise<WorkflowRun>;
+  getRun(runId: Id): Promise<WorkflowRun | null>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// automations
+// ---------------------------------------------------------------------------------------------
+
+export interface EmitTriggerInput {
+  orgId: Id;
+  kind: 'webhook' | 'event';
+  /** webhook: integration source (github, sentry, linear); event: ignored */
+  source?: string;
+  /** webhook: e.g. pull_request.opened / issue.created; event: e.g. task.created */
+  event: string;
+  payload: JsonObject;
+}
+
+export interface AutomationsService {
+  /** Fire matching automations. Returns ids of started automation runs. */
+  emitTrigger(input: EmitTriggerInput): Promise<{ runIds: Id[] }>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// knowledge
+// ---------------------------------------------------------------------------------------------
+
+export interface KnowledgeSearchInput {
+  orgId: Id;
+  query: string;
+  /** who is searching — results are filtered to scopes they may read */
+  viewer: Actor;
+  scopes?: KnowledgeScope['kind'][];
+  projectId?: Id;
+  types?: KnowledgeDocType[];
+  limit?: number;
+}
+
+export interface KnowledgeWriteInput {
+  /** update when given, otherwise create */
+  id?: Id;
+  scope: KnowledgeScope;
+  type: KnowledgeDocType;
+  title: string;
+  body: string;
+  tags?: string[];
+  links?: Id[];
+  author: Actor;
+}
+
+export interface KnowledgeService {
+  search(input: KnowledgeSearchInput): Promise<KnowledgeSearchHit[]>;
+  write(input: KnowledgeWriteInput): Promise<KnowledgeDoc>;
+  get(docId: Id): Promise<KnowledgeDoc | null>;
+  remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[] }): Promise<MemoryItem>;
+  recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number }): Promise<MemoryItem[]>;
+  /** org + project guidelines merged into one markdown block for agent instructions */
+  guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }>;
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export interface HiveServices {
+  chat: ChatService;
+  agents: AgentsService;
+  providers: ProvidersService;
+  marketplace: MarketplaceService;
+  tasks: TasksService;
+  workflows: WorkflowsService;
+  automations: AutomationsService;
+  knowledge: KnowledgeService;
+}
+
+export type HiveServiceName = keyof HiveServices & string;

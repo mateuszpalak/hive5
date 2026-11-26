@@ -1,0 +1,101 @@
+import { ORG_HEADER, type ApiErrorBody } from '@hive/contracts';
+import { platform } from '@/platform';
+
+/** Error thrown by `api.*` for non-2xx responses. */
+export class ApiError extends Error {
+  override name = 'ApiError';
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+let currentOrgId: string | null = null;
+const unauthorizedListeners = new Set<() => void>();
+
+/** Set by the session provider; sent as `x-hive-org` on every request. */
+export function setApiOrg(orgId: string | null): void {
+  currentOrgId = orgId;
+}
+
+export function onUnauthorized(fn: () => void): () => void {
+  unauthorizedListeners.add(fn);
+  return () => unauthorizedListeners.delete(fn);
+}
+
+export interface RequestOptions {
+  query?: Record<string, string | number | boolean | null | undefined>;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+  /** skip the x-hive-org header */
+  noOrg?: boolean;
+}
+
+export function apiUrl(path: string, query?: RequestOptions['query']): string {
+  const base = platform.serverUrl();
+  const url = new URL(path, base || window.location.origin);
+  for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+  return base ? url.toString() : `${url.pathname}${url.search}`;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { accept: 'application/json', ...opts.headers };
+  const token = platform.token();
+  if (token) headers['authorization'] = `Bearer ${token}`;
+  if (currentOrgId && !opts.noOrg) headers[ORG_HEADER] = currentOrgId;
+  let payload: BodyInit | undefined;
+  if (body instanceof FormData) payload = body;
+  else if (body !== undefined) {
+    headers['content-type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
+  let res: Response;
+  try {
+    res = await fetch(apiUrl(path, opts.query), {
+      method,
+      headers,
+      body: payload ?? null,
+      credentials: platform.isNative ? 'omit' : 'include',
+      ...(opts.signal ? { signal: opts.signal } : {}),
+    });
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    throw new ApiError(0, 'network', 'Brak połączenia z serwerem Hive');
+  }
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  const data: unknown = text ? safeJson(text) : undefined;
+  if (!res.ok) {
+    if (res.status === 401) unauthorizedListeners.forEach((fn) => fn());
+    const err = (data as ApiErrorBody | undefined)?.error;
+    throw new ApiError(res.status, err?.code ?? 'http_error', err?.message ?? `Błąd ${res.status}`, err?.details);
+  }
+  return data as T;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * Typed JSON client for the Hive server. Handles base URL (desktop), auth (cookie or bearer),
+ * current org header and error mapping.
+ *
+ *   const { projects } = await api.get<ProjectsResponse>('/api/projects');
+ */
+export const api = {
+  get: <T>(path: string, opts?: RequestOptions) => request<T>('GET', path, undefined, opts),
+  post: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>('POST', path, body ?? {}, opts),
+  put: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>('PUT', path, body ?? {}, opts),
+  patch: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>('PATCH', path, body ?? {}, opts),
+  delete: <T>(path: string, opts?: RequestOptions) => request<T>('DELETE', path, undefined, opts),
+};
