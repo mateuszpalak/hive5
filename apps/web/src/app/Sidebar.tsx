@@ -1,0 +1,161 @@
+import { useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Building2, Check, ChevronsUpDown, FolderKanban, LogOut, Monitor, Moon, Plus, Settings, Sun, Wifi, WifiOff } from 'lucide-react';
+import type { Project } from '@hive/contracts';
+import { api } from '@/lib/api';
+import { logout } from '@/lib/auth';
+import { usePresence, useWsStatus } from '@/lib/hooks';
+import { coreKeys } from '@/lib/query';
+import { useTheme } from '@/lib/theme';
+import { ws } from '@/lib/ws';
+import { Avatar, Button, cn, Dialog, Field, Input, Menu, Textarea, toast } from '@/ui';
+export { SidebarHeading, SidebarItem, SidebarAddButton } from './sidebar-parts';
+import { sidebarSections } from './modules';
+import { useSession } from './session';
+import { Logo } from './Logo';
+
+function OrgProjectSwitcher() {
+  const { org, orgs, projects, project, setOrg, setProject, hasRole } = useSession();
+  const [creating, setCreating] = useState(false);
+  return (
+    <div className="space-y-1 px-2 pt-3">
+      <Menu
+        items={[
+          { type: 'label', label: 'Organizacje' },
+          ...orgs.map((o) => ({ label: o.name, icon: o.id === org.id ? <Check /> : <Building2 />, onSelect: () => setOrg(o.id) })),
+        ]}
+        trigger={(p) => (
+          <button {...p} type="button" className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-hover">
+            <Logo className="size-7" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-semibold text-white">{org.name}</span>
+            </span>
+            <ChevronsUpDown className="size-4 text-sidebar-muted" />
+          </button>
+        )}
+      />
+      <Menu
+        items={[
+          { label: 'Wszystkie projekty', icon: project === null ? <Check /> : <FolderKanban />, onSelect: () => setProject(null) },
+          ...(projects.length ? [{ type: 'separator' as const }] : []),
+          ...projects.map((p) => ({ label: p.name, icon: p.id === project?.id ? <Check /> : <FolderKanban />, onSelect: () => setProject(p.id) })),
+          ...(hasRole('admin') ? [{ type: 'separator' as const }, { label: 'Nowy projekt…', icon: <Plus />, onSelect: () => setCreating(true) }] : []),
+        ]}
+        trigger={(p) => (
+          <button {...p} type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-sm text-sidebar-fg hover:bg-sidebar-hover">
+            <FolderKanban className="size-4 text-sidebar-muted" />
+            <span className="min-w-0 flex-1 truncate">{project?.name ?? 'Wszystkie projekty'}</span>
+            <ChevronsUpDown className="size-3.5 text-sidebar-muted" />
+          </button>
+        )}
+      />
+      <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
+    </div>
+  );
+}
+
+export function CreateProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { org, setProject } = useSession();
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const create = useMutation({
+    mutationFn: () => api.post<{ project: Project }>('/api/projects', { name, description }),
+    onSuccess: ({ project }) => {
+      void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) });
+      setProject(project.id);
+      toast.success(`Utworzono projekt ${project.name}`);
+      setName('');
+      setDescription('');
+      onClose();
+    },
+    onError: (err) => toast.error('Nie udało się utworzyć projektu', { description: (err as Error).message }),
+  });
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Nowy projekt"
+      description="Projekt grupuje repozytorium, zadania, workflow i wiedzę."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Anuluj
+          </Button>
+          <Button variant="primary" loading={create.isPending} disabled={!name.trim()} onClick={() => create.mutate()}>
+            Utwórz
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Nazwa">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder="np. Sklep internetowy" data-autofocus />}</Field>
+        <Field label="Opis">{(p) => <Textarea {...p} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
+      </div>
+    </Dialog>
+  );
+}
+
+function UserFooter() {
+  const { user } = useSession();
+  const presence = usePresence(user.id);
+  const status = useWsStatus();
+  const [theme, setTheme] = useTheme();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  return (
+    <div className="flex items-center gap-1 border-t border-white/5 p-2">
+      <Menu
+        items={[
+          { type: 'label', label: user.email },
+          { label: 'Ustawienia', icon: <Settings />, onSelect: () => void navigate({ to: '/settings' }) },
+          { type: 'separator' },
+          { label: 'Jasny motyw', icon: theme === 'light' ? <Check /> : <Sun />, onSelect: () => setTheme('light') },
+          { label: 'Ciemny motyw', icon: theme === 'dark' ? <Check /> : <Moon />, onSelect: () => setTheme('dark') },
+          { label: 'Systemowy', icon: theme === 'system' ? <Check /> : <Monitor />, onSelect: () => setTheme('system') },
+          { type: 'separator' },
+          {
+            label: 'Wyloguj',
+            icon: <LogOut />,
+            danger: true,
+            onSelect: () =>
+              void logout().then(() => {
+                ws.stop();
+                qc.setQueryData(coreKeys.me, null);
+                qc.clear();
+              }),
+          },
+        ]}
+        trigger={(p) => (
+          <button {...p} type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-hover">
+            <Avatar name={user.name} src={user.avatarUrl} size="sm" status={presence === 'offline' ? 'online' : presence} />
+            <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-fg">{user.name}</span>
+          </button>
+        )}
+      />
+      <span
+        title={status === 'open' ? 'Połączono' : 'Brak połączenia — ponawiam…'}
+        className={cn('grid size-8 place-items-center', status === 'open' ? 'text-sidebar-muted' : 'text-warning')}
+      >
+        {status === 'open' ? <Wifi className="size-4" /> : <WifiOff className="size-4 animate-pulse" />}
+      </span>
+    </div>
+  );
+}
+
+/** Left sidebar: org/project switcher, module sections (channels, DMs, agents …), user footer. */
+export function Sidebar({ className }: { className?: string }) {
+  return (
+    <aside className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
+      <OrgProjectSwitcher />
+      <nav className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 scrollbar-thin">
+        {sidebarSections.map(({ id, component: Section }) => (
+          <Section key={id} />
+        ))}
+      </nav>
+      <UserFooter />
+    </aside>
+  );
+}
+

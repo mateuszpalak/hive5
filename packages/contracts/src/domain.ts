@@ -1,0 +1,615 @@
+/**
+ * Shared domain types for Hive.
+ *
+ * Conventions:
+ * - All ids are UUID strings (`Id`).
+ * - All timestamps are ISO-8601 strings (`IsoDate`) — the server's postgres client is configured
+ *   to return timestamptz columns as ISO strings, so the same types work in-process and on the wire.
+ * - Object keys are camelCase (the postgres client maps snake_case columns to camelCase).
+ */
+
+export type Id = string;
+export type IsoDate = string;
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+export type JsonObject = { [key: string]: Json };
+
+// ---------------------------------------------------------------------------------------------
+// Identity, orgs, projects
+// ---------------------------------------------------------------------------------------------
+
+/** Roles in ascending order of privilege. */
+export const ORG_ROLES = ['member', 'admin', 'owner'] as const;
+export type OrgRole = (typeof ORG_ROLES)[number];
+
+export function roleAtLeast(role: OrgRole, required: OrgRole): boolean {
+  return ORG_ROLES.indexOf(role) >= ORG_ROLES.indexOf(required);
+}
+
+export interface User {
+  id: Id;
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+  createdAt: IsoDate;
+}
+
+export interface Org {
+  id: Id;
+  name: string;
+  slug: string;
+  createdAt: IsoDate;
+}
+
+export interface OrgWithRole extends Org {
+  role: OrgRole;
+}
+
+export interface OrgMember {
+  orgId: Id;
+  userId: Id;
+  role: OrgRole;
+  joinedAt: IsoDate;
+  user?: User;
+}
+
+export interface ProjectSettings {
+  /** e.g. "owner/repo" */
+  githubRepo?: string;
+  /** default branch for worktrees */
+  defaultBranch?: string;
+  linearTeamId?: string;
+  linearProjectId?: string;
+  sentryProject?: string;
+  [key: string]: unknown;
+}
+
+export interface Project {
+  id: Id;
+  orgId: Id;
+  name: string;
+  slug: string;
+  description: string;
+  settings: ProjectSettings;
+  createdAt: IsoDate;
+  archivedAt: IsoDate | null;
+}
+
+export type SessionClient = 'web' | 'desktop' | 'mobile' | 'api';
+
+export type ThemePreference = 'light' | 'dark' | 'system';
+
+export interface UserSettings {
+  theme?: ThemePreference;
+  locale?: 'pl' | 'en';
+  /** last selected org/project in the UI */
+  currentOrgId?: Id;
+  currentProjectId?: Id;
+  notifications?: { mentions?: boolean; dms?: boolean; approvals?: boolean };
+  [key: string]: unknown;
+}
+
+export interface Me {
+  user: User;
+  orgs: OrgWithRole[];
+  settings: UserSettings;
+}
+
+/** Who did something. Agents act on behalf of a user (see AgentRun.actingUserId). */
+export type Actor =
+  | { kind: 'user'; id: Id }
+  | { kind: 'agent'; id: Id }
+  | { kind: 'system'; id?: undefined };
+
+export type PresenceStatus = 'online' | 'away' | 'offline';
+
+export interface AuditEntry {
+  id: Id;
+  orgId: Id | null;
+  actor: Actor;
+  action: string;
+  target: string | null;
+  data: JsonObject;
+  createdAt: IsoDate;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chat
+// ---------------------------------------------------------------------------------------------
+
+export type ChannelKind = 'public' | 'private' | 'dm' | 'group_dm';
+
+export interface Channel {
+  id: Id;
+  orgId: Id;
+  projectId: Id | null;
+  kind: ChannelKind;
+  name: string;
+  topic: string;
+  createdBy: Id;
+  createdAt: IsoDate;
+  archivedAt: IsoDate | null;
+}
+
+export type MemberKind = 'user' | 'agent';
+
+export interface ChannelMember {
+  channelId: Id;
+  memberKind: MemberKind;
+  memberId: Id;
+  lastReadAt: IsoDate | null;
+  joinedAt: IsoDate;
+}
+
+export interface Mention {
+  kind: MemberKind;
+  id: Id;
+}
+
+export interface Reaction {
+  emoji: string;
+  userIds: Id[];
+}
+
+export interface Attachment {
+  id: Id;
+  name: string;
+  mimeType: string;
+  size: number;
+  url: string;
+}
+
+export interface Message {
+  id: Id;
+  channelId: Id;
+  /** id of the root message when this is a thread reply */
+  threadId: Id | null;
+  author: Actor;
+  body: string;
+  mentions: Mention[];
+  reactions: Reaction[];
+  attachments: Attachment[];
+  replyCount: number;
+  metadata: JsonObject;
+  editedAt: IsoDate | null;
+  deletedAt: IsoDate | null;
+  createdAt: IsoDate;
+}
+
+export interface Transcript {
+  channelId: Id;
+  threadId: Id | null;
+  messages: Message[];
+  /** human/agent readable rendering ("**Jan** (12:01): …") */
+  markdown: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Agents & providers
+// ---------------------------------------------------------------------------------------------
+
+/** Status in the agent sidebar (herdr pattern). `blocked` = waiting for a human. */
+export type AgentStatus = 'working' | 'blocked' | 'done' | 'idle';
+export type AgentPermissionMode = 'read_only' | 'ask_first' | 'full';
+export type KnowledgeScopeRef = { kind: 'org' } | { kind: 'project'; projectId: Id };
+
+export interface Agent {
+  id: Id;
+  orgId: Id;
+  slug: string;
+  name: string;
+  avatar: string | null;
+  role: string;
+  description: string;
+  persona: string;
+  instructions: string;
+  model: string;
+  provider: string;
+  /** skill slugs */
+  skills: string[];
+  /** app (integration) slugs */
+  apps: string[];
+  permissions: AgentPermissionMode;
+  knowledgeScope: KnowledgeScopeRef;
+  authorId: Id | null;
+  version: string;
+  source: 'marketplace' | 'custom';
+  status: AgentStatus;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+}
+
+export type RunStatus = 'queued' | 'running' | 'blocked' | 'succeeded' | 'failed' | 'cancelled';
+
+export interface AgentRunContext {
+  projectId?: Id;
+  taskId?: Id;
+  workflowRunId?: Id;
+  workflowNodeId?: string;
+  automationId?: Id;
+  /** chat place where the run was triggered / should reply */
+  channelId?: Id;
+  threadId?: Id;
+  transcript?: string;
+  [key: string]: unknown;
+}
+
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  costUsd?: number;
+}
+
+export interface AgentRun {
+  id: Id;
+  agentId: Id;
+  orgId: Id;
+  actingUserId: Id;
+  status: RunStatus;
+  prompt: string;
+  context: AgentRunContext;
+  result: string | null;
+  error: string | null;
+  usage: TokenUsage | null;
+  startedAt: IsoDate;
+  finishedAt: IsoDate | null;
+}
+
+export type AgentRunEvent =
+  | { type: 'status'; status: RunStatus }
+  | { type: 'text_delta'; text: string }
+  | { type: 'message'; text: string }
+  | { type: 'thinking'; text: string }
+  | { type: 'tool_use'; id: string; name: string; input: unknown }
+  | { type: 'tool_result'; id: string; output: unknown; isError: boolean }
+  | { type: 'approval_request'; requestId: string; title: string; detail?: string }
+  | { type: 'usage'; usage: TokenUsage }
+  | { type: 'rate_limit'; limits: ProviderLimits }
+  | { type: 'error'; message: string }
+  | { type: 'done'; result: string | null; status: RunStatus };
+
+export interface ProviderAccountStatus {
+  provider: string;
+  connected: boolean;
+  account?: { email?: string; plan?: string; organization?: string };
+  /** login flow in progress */
+  pendingLogin?: boolean;
+  error?: string;
+  checkedAt: IsoDate;
+}
+
+export interface ProviderLimitWindow {
+  /** e.g. five_hour, seven_day, seven_day_opus, seven_day_sonnet */
+  id: string;
+  label: string;
+  /** 0..100, null when unknown */
+  usedPercent: number | null;
+  resetsAt: IsoDate | null;
+}
+
+export interface ProviderLimits {
+  provider: string;
+  windows: ProviderLimitWindow[];
+  fetchedAt: IsoDate;
+  /** served from cache after a failed refresh */
+  stale: boolean;
+}
+
+export interface ProviderLoginStart {
+  loginId: string;
+  /** URL the user must open in a browser */
+  url: string;
+  /** e.g. "Wklej kod z przeglądarki" */
+  instructions?: string;
+  expiresAt: IsoDate;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Marketplace
+// ---------------------------------------------------------------------------------------------
+
+export const MARKETPLACE_KINDS = [
+  'agent',
+  'skill',
+  'app',
+  'workflow',
+  'automation',
+  'guideline',
+  'provider',
+] as const;
+export type MarketplaceKind = (typeof MARKETPLACE_KINDS)[number];
+
+export interface Installation {
+  id: Id;
+  orgId: Id;
+  kind: MarketplaceKind;
+  slug: string;
+  version: string;
+  enabled: boolean;
+  /** app/provider settings (secrets are stored encrypted server side and never returned) */
+  settings: JsonObject;
+  installedBy: Id;
+  installedAt: IsoDate;
+  updatedAt: IsoDate;
+}
+
+export interface CatalogItem {
+  kind: MarketplaceKind;
+  slug: string;
+  name: string;
+  description: string;
+  author: string;
+  icon: string | null;
+  category: string;
+  latestVersion: string;
+  versions: string[];
+  source: 'builtin' | 'org';
+  installed: Installation | null;
+  updateAvailable: boolean;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------------------------------
+
+export const DEFAULT_TASK_COLUMNS = ['backlog', 'todo', 'in_progress', 'in_review', 'done'] as const;
+/** Columns are configurable per project; these are the defaults. */
+export type TaskStatus = (typeof DEFAULT_TASK_COLUMNS)[number] | (string & {});
+export type TaskPriority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
+export type TaskSourceKind = 'hive' | 'linear' | 'sentry' | 'github';
+
+export interface TaskConversationContext {
+  channelId: Id;
+  messageId: Id;
+  threadId: Id | null;
+  transcript: string;
+}
+
+export interface TaskContext {
+  conversation?: TaskConversationContext;
+  [key: string]: unknown;
+}
+
+export type TaskLink =
+  | { kind: 'message'; channelId: Id; messageId: Id }
+  | { kind: 'workflow_run'; runId: Id }
+  | { kind: 'knowledge'; docId: Id }
+  | { kind: 'url'; url: string; title?: string };
+
+export interface Task {
+  id: Id;
+  orgId: Id;
+  projectId: Id;
+  /** per-project sequential number (HIVE-12) */
+  number: number;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  assignee: Actor | null;
+  labels: string[];
+  source: { kind: TaskSourceKind; externalId?: string; url?: string };
+  context: TaskContext;
+  links: TaskLink[];
+  position: number;
+  createdBy: Actor;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+  dueAt: IsoDate | null;
+}
+
+export interface CreateTaskInput {
+  orgId: Id;
+  projectId: Id;
+  title: string;
+  description?: string;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  assignee?: Actor | null;
+  labels?: string[];
+  source?: Task['source'];
+  context?: TaskContext;
+  links?: TaskLink[];
+  dueAt?: IsoDate | null;
+  /** start this workflow for the task right away */
+  startWorkflowId?: Id;
+}
+
+export type UpdateTaskInput = Partial<
+  Pick<
+    Task,
+    'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'position' | 'dueAt' | 'context'
+  >
+>;
+
+// ---------------------------------------------------------------------------------------------
+// Workflows
+// ---------------------------------------------------------------------------------------------
+
+export type WorkflowNodeKind = 'start' | 'end' | 'agent' | 'approval' | 'condition' | 'action' | 'human_task';
+
+export interface WorkflowNode {
+  id: string;
+  kind: WorkflowNodeKind;
+  label: string;
+  position: { x: number; y: number };
+  /**
+   * agent: { agentSlug | agentId, instruction }   (instruction may use {{variables}})
+   * approval: { approvers: Id[] | 'project_admins', criteria: string, requiredArtifacts?: string[] }
+   * condition: { expression }
+   * action: { action: 'github.comment' | 'linear.update' | …, params }
+   * human_task: { assignee, instruction }
+   */
+  config: JsonObject;
+}
+
+export interface WorkflowEdge {
+  id: string;
+  source: string;
+  target: string;
+  /** expression evaluated against run context; empty = always */
+  condition?: string;
+  label?: string;
+}
+
+export interface WorkflowGraph {
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+}
+
+export interface WorkflowDefinition {
+  id: Id;
+  orgId: Id;
+  projectId: Id | null;
+  slug: string;
+  name: string;
+  description: string;
+  version: number;
+  graph: WorkflowGraph;
+  source: 'marketplace' | 'custom';
+  createdBy: Id | null;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+}
+
+export type WorkflowRunStatus = 'pending' | 'running' | 'blocked' | 'succeeded' | 'failed' | 'cancelled';
+export type WorkflowStepStatus = 'pending' | 'running' | 'blocked' | 'succeeded' | 'failed' | 'skipped';
+
+export interface WorkflowStep {
+  id: Id;
+  runId: Id;
+  nodeId: string;
+  status: WorkflowStepStatus;
+  attempt: number;
+  input: JsonObject;
+  output: JsonObject | null;
+  log: string;
+  error: string | null;
+  startedAt: IsoDate | null;
+  finishedAt: IsoDate | null;
+}
+
+export interface WorkflowRun {
+  id: Id;
+  workflowId: Id;
+  workflowVersion: number;
+  orgId: Id;
+  projectId: Id | null;
+  taskId: Id | null;
+  status: WorkflowRunStatus;
+  context: JsonObject;
+  startedBy: Actor;
+  startedAt: IsoDate;
+  finishedAt: IsoDate | null;
+  steps: WorkflowStep[];
+}
+
+export type ApprovalDecision = 'approve' | 'reject';
+
+// ---------------------------------------------------------------------------------------------
+// Automations
+// ---------------------------------------------------------------------------------------------
+
+export type AutomationTrigger =
+  | { kind: 'schedule'; cron: string; timezone?: string }
+  | { kind: 'webhook'; source: string; event: string; filter?: JsonObject }
+  | { kind: 'event'; event: string; filter?: JsonObject };
+
+export type AutomationAction =
+  | { kind: 'run_agent'; agentId: Id; instruction: string }
+  | { kind: 'run_workflow'; workflowId: Id; context?: JsonObject }
+  | { kind: 'create_task'; projectId: Id; title: string; description?: string }
+  | { kind: 'post_message'; channelId: Id; body: string };
+
+export interface Automation {
+  id: Id;
+  orgId: Id;
+  projectId: Id | null;
+  name: string;
+  description: string;
+  enabled: boolean;
+  trigger: AutomationTrigger;
+  actions: AutomationAction[];
+  /** user on whose behalf actions run (their Claude account etc.) */
+  ownerId: Id;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+  lastRunAt: IsoDate | null;
+}
+
+export interface AutomationRun {
+  id: Id;
+  automationId: Id;
+  status: 'running' | 'succeeded' | 'failed' | 'no_changes';
+  triggerPayload: JsonObject;
+  output: JsonObject | null;
+  error: string | null;
+  startedAt: IsoDate;
+  finishedAt: IsoDate | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Knowledge
+// ---------------------------------------------------------------------------------------------
+
+export type KnowledgeScope =
+  | { kind: 'org'; orgId: Id }
+  | { kind: 'project'; orgId: Id; projectId: Id }
+  | { kind: 'user'; orgId: Id; userId: Id }
+  | { kind: 'agent'; orgId: Id; agentId: Id };
+
+export type KnowledgeDocType =
+  | 'note'
+  | 'prd'
+  | 'adr'
+  | 'acceptance_criteria'
+  | 'guideline'
+  | 'artifact'
+  | 'memory';
+
+export interface KnowledgeDoc {
+  id: Id;
+  scope: KnowledgeScope;
+  type: KnowledgeDocType;
+  title: string;
+  body: string;
+  tags: string[];
+  /** ids of linked documents */
+  links: Id[];
+  author: Actor;
+  version: number;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+}
+
+export interface KnowledgeSearchHit {
+  doc: KnowledgeDoc;
+  snippet: string;
+  rank: number;
+}
+
+export interface MemoryItem {
+  id: Id;
+  orgId: Id;
+  owner: { kind: 'user' | 'agent'; id: Id };
+  content: string;
+  tags: string[];
+  createdAt: IsoDate;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Notifications (rendered as toast in web and as a native notification on desktop/mobile)
+// ---------------------------------------------------------------------------------------------
+
+export type NotificationKind = 'mention' | 'dm' | 'approval' | 'task' | 'workflow' | 'agent' | 'system';
+
+export interface HiveNotification {
+  id: Id;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  /** in-app path, e.g. /chat/<channelId>?message=<id> */
+  link?: string;
+  createdAt: IsoDate;
+}

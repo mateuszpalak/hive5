@@ -1,0 +1,289 @@
+/**
+ * Platform adapter — the ONLY place that talks to native (Tauri) APIs.
+ *
+ * Modules must use `platform.*` for anything native (opening links, notifications, badge, token
+ * storage, server URL). In a plain browser every call has a sensible fallback, so the same UI runs
+ * in the browser (dev, e2e), in the Tauri desktop app, and later in Tauri mobile.
+ */
+import type { UnlistenFn } from '@tauri-apps/api/event';
+
+export type PlatformKind = 'web' | 'desktop' | 'mobile';
+
+export const DEFAULT_SERVER_URL = 'https://minipc.example.ts.net:10000';
+
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: unknown;
+  }
+}
+
+export function isTauri(): boolean {
+  return typeof window !== 'undefined' && window.__TAURI_INTERNALS__ !== undefined;
+}
+
+function detectKind(): PlatformKind {
+  if (!isTauri()) return 'web';
+  const platform = (import.meta.env['TAURI_ENV_PLATFORM'] as string | undefined) ?? '';
+  if (platform === 'android' || platform === 'ios' || /Android|iPhone|iPad/i.test(navigator.userAgent)) return 'mobile';
+  return 'desktop';
+}
+
+const STORE_FILE = 'hive.json';
+const TOKEN_KEY = 'session.token';
+
+type StoreLike = { get<T>(key: string): Promise<T | undefined>; set(key: string, value: unknown): Promise<void>; delete(key: string): Promise<boolean>; save(): Promise<void> };
+let storePromise: Promise<StoreLike> | null = null;
+function nativeStore(): Promise<StoreLike> {
+  storePromise ??= import('@tauri-apps/plugin-store').then(({ load }) => load(STORE_FILE, { defaults: {}, autoSave: 200 }) as Promise<StoreLike>);
+  return storePromise;
+}
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(cmd, args);
+}
+
+/** Normalise user input like "minipc:10000" → "https://minipc:10000". */
+export function normalizeServerUrl(input: string): string {
+  let v = input.trim();
+  if (!v) return '';
+  if (!/^https?:\/\//i.test(v)) v = `https://${v}`;
+  const url = new URL(v);
+  return `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}`;
+}
+
+export interface NotifyOptions {
+  title: string;
+  body?: string;
+  /** in-app path opened when the notification is clicked (desktop: focuses the window) */
+  link?: string;
+}
+
+export type AuthCallback = { code: string } | { error: string };
+
+class Platform {
+  readonly kind: PlatformKind = detectKind();
+  #serverUrl: string | null = null;
+  #token: string | null = null;
+  #ready: Promise<void> | null = null;
+
+  get isNative(): boolean {
+    return this.kind !== 'web';
+  }
+
+  /** Load persisted settings (server URL, token). Call once before rendering. */
+  init(): Promise<void> {
+    this.#ready ??= (async () => {
+      if (!this.isNative) return;
+      const store = await nativeStore();
+      this.#serverUrl = (await store.get<string>('serverUrl')) ?? null;
+      this.#token = await this.#secureGet();
+    })();
+    return this.#ready;
+  }
+
+  // ---- server -----------------------------------------------------------------------------------
+
+  /**
+   * Base URL for API/WS calls. Browser: same origin ('' — Vite proxies in dev). Native: the
+   * configured server (asked on first run).
+   */
+  serverUrl(): string {
+    if (!this.isNative) return '';
+    return this.#serverUrl ?? '';
+  }
+
+  /** Native apps must pick a server before anything else. */
+  needsServerSetup(): boolean {
+    return this.isNative && !this.#serverUrl;
+  }
+
+  async setServerUrl(url: string): Promise<void> {
+    const normalized = normalizeServerUrl(url);
+    if (!this.isNative) return; // the browser always talks to its own origin
+    const store = await nativeStore();
+    await store.set('serverUrl', normalized);
+    await store.save();
+    this.#serverUrl = normalized;
+  }
+
+  /** Absolute URL for a server path (for links opened outside the app). */
+  absoluteUrl(path: string): string {
+    const base = this.serverUrl() || window.location.origin;
+    return new URL(path, base).toString();
+  }
+
+  wsUrl(path = '/ws'): string {
+    const base = this.serverUrl() || window.location.origin;
+    const url = new URL(path, base);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    if (this.#token) url.searchParams.set('token', this.#token);
+    return url.toString();
+  }
+
+  // ---- session token (native only; the browser uses an httpOnly cookie) -------------------------
+
+  token(): string | null {
+    return this.#token;
+  }
+
+  async setToken(token: string | null): Promise<void> {
+    this.#token = token;
+    if (!this.isNative) return;
+    await this.#secureSet(token);
+  }
+
+  /** OS keychain via Rust commands; falls back to the app store (e.g. on mobile / no keyring). */
+  async #secureGet(): Promise<string | null> {
+    try {
+      const v = await invoke<string | null>('secure_get', { key: TOKEN_KEY });
+      if (v) return v;
+    } catch {
+      /* keyring unavailable */
+    }
+    const store = await nativeStore();
+    return (await store.get<string>(TOKEN_KEY)) ?? null;
+  }
+
+  async #secureSet(value: string | null): Promise<void> {
+    let inKeyring = false;
+    try {
+      if (value) await invoke('secure_set', { key: TOKEN_KEY, value });
+      else await invoke('secure_delete', { key: TOKEN_KEY });
+      inKeyring = true;
+    } catch {
+      /* keyring unavailable */
+    }
+    const store = await nativeStore();
+    if (value && !inKeyring) await store.set(TOKEN_KEY, value);
+    else await store.delete(TOKEN_KEY);
+    await store.save();
+  }
+
+  // ---- native features ------------------------------------------------------------------------
+
+  /** Open a URL in the system browser (native) or a new tab (web). */
+  async openExternal(url: string): Promise<void> {
+    if (!this.isNative) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const { openUrl } = await import('@tauri-apps/plugin-opener');
+    await openUrl(url);
+  }
+
+  /** System notification (native) or the browser Notification API when permitted. */
+  async notify(opts: NotifyOptions): Promise<void> {
+    if (this.isNative) {
+      const n = await import('@tauri-apps/plugin-notification');
+      let granted = await n.isPermissionGranted();
+      if (!granted) granted = (await n.requestPermission()) === 'granted';
+      if (granted) n.sendNotification({ title: opts.title, ...(opts.body ? { body: opts.body } : {}) });
+      return;
+    }
+    if (typeof Notification === 'undefined') return;
+    if (Notification.permission === 'default') await Notification.requestPermission();
+    if (Notification.permission !== 'granted') return;
+    const notification = new Notification(opts.title, { body: opts.body ?? '', icon: '/favicon.svg' });
+    if (opts.link) {
+      const link = opts.link;
+      notification.onclick = () => {
+        window.focus();
+        window.history.pushState({}, '', link);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      };
+    }
+  }
+
+  /** Unread badge: dock/taskbar badge + tray tooltip (native) or the document title (web). */
+  async setBadge(count: number): Promise<void> {
+    const n = Math.max(0, Math.floor(count));
+    if (!this.isNative) {
+      document.title = n > 0 ? `(${n}) Hive` : 'Hive';
+      return;
+    }
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      await getCurrentWindow().setBadgeCount(n > 0 ? n : undefined);
+    } catch {
+      /* not supported on this OS */
+    }
+    if (this.kind === 'desktop') await invoke('set_unread', { count: n }).catch(() => {});
+  }
+
+  /** Is the app window visible and focused (to skip notifications while the user is looking)? */
+  isForeground(): boolean {
+    return document.visibilityState === 'visible' && document.hasFocus();
+  }
+
+  // ---- login callback (desktop/mobile Google sign-in) -----------------------------------------
+
+  /**
+   * Prepare a redirect URI for the native Google login and a promise for the callback.
+   * Desktop prefers a loopback listener on 127.0.0.1 (works in `tauri dev` on every OS) and falls
+   * back to the `hive://auth` deep link; mobile uses the deep link.
+   */
+  async prepareAuthCallback(timeoutMs = 5 * 60_000): Promise<{ redirectUri: string; result: Promise<AuthCallback>; cancel: () => void }> {
+    const unlisteners: UnlistenFn[] = [];
+    let settle!: (v: AuthCallback) => void;
+    const result = new Promise<AuthCallback>((resolve) => (settle = resolve));
+    const timer = setTimeout(() => settle({ error: 'timeout' }), timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      for (const u of unlisteners) u();
+    };
+    const handleUrl = (raw: string) => {
+      try {
+        const url = new URL(raw);
+        const code = url.searchParams.get('code');
+        const error = url.searchParams.get('error');
+        if (code) settle({ code });
+        else if (error) settle({ error });
+      } catch {
+        /* ignore unrelated urls */
+      }
+    };
+    void result.then(cleanup);
+
+    const { onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
+    unlisteners.push(await onOpenUrl((urls) => urls.forEach(handleUrl)));
+
+    let redirectUri = 'hive://auth';
+    if (this.kind === 'desktop') {
+      try {
+        const { listen } = await import('@tauri-apps/api/event');
+        unlisteners.push(await listen<string>('auth-callback', (e) => handleUrl(e.payload)));
+        const port = await invoke<number>('start_auth_listener');
+        redirectUri = `http://127.0.0.1:${port}/auth/callback`;
+      } catch {
+        /* loopback unavailable → deep link */
+      }
+    }
+    return { redirectUri, result, cancel: () => settle({ error: 'cancelled' }) };
+  }
+
+  // ---- updates (desktop) ----------------------------------------------------------------------
+
+  /** Check for an app update; returns a function that installs it and restarts, or null. */
+  async checkForUpdate(): Promise<{ version: string; notes: string; install: () => Promise<void> } | null> {
+    if (this.kind !== 'desktop') return null;
+    try {
+      const { check } = await import('@tauri-apps/plugin-updater');
+      const update = await check();
+      if (!update) return null;
+      return {
+        version: update.version,
+        notes: update.body ?? '',
+        install: async () => {
+          await update.downloadAndInstall();
+          const { relaunch } = await import('@tauri-apps/plugin-process');
+          await relaunch();
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
+}
+
+export const platform = new Platform();

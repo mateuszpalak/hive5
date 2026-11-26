@@ -1,0 +1,213 @@
+import type { z } from 'zod';
+import type {
+  AgentPermissionMode,
+  AgentRunEvent,
+  Id,
+  JsonObject,
+  ProviderAccountStatus,
+  ProviderLimits,
+  ProviderLoginStart,
+} from '@hive/contracts';
+import type { Manifest, SettingsField } from './manifest.ts';
+
+/** Minimal logger (pino compatible). */
+export interface PluginLogger {
+  debug(obj: unknown, msg?: string): void;
+  info(obj: unknown, msg?: string): void;
+  warn(obj: unknown, msg?: string): void;
+  error(obj: unknown, msg?: string): void;
+  child?(bindings: Record<string, unknown>): PluginLogger;
+}
+
+/** What the server gives a code plugin when it is loaded. */
+export interface PluginHost {
+  manifest: Manifest;
+  /** absolute path of plugins/<slug>/<version> */
+  dir: string;
+  /** writable dir shared by all versions of this plugin: <HIVE_DATA_DIR>/plugins/<slug> */
+  dataDir: string;
+  /** HIVE_DATA_DIR */
+  hiveDataDir: string;
+  log: PluginLogger;
+  /** public base URL of the Hive server (for webhook URLs, OAuth redirects) */
+  baseUrl: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tools (provider-neutral). The agents module turns them into an MCP server for the provider.
+// ---------------------------------------------------------------------------------------------
+
+export interface ToolCallContext {
+  orgId: Id;
+  actingUserId: Id;
+  agentId?: Id;
+  runId?: Id;
+  projectId?: Id;
+  signal?: AbortSignal;
+}
+
+export type ToolResult =
+  | { content: string; isError?: boolean }
+  | { content: JsonObject | unknown[]; isError?: boolean };
+
+export interface ToolDefinition<I extends z.ZodType = z.ZodType> {
+  /** snake_case, unique within the provider session (apps prefix with their slug: github_get_pr) */
+  name: string;
+  description: string;
+  inputSchema: I;
+  /** read-only tools may run without approval in `ask_first` mode */
+  readOnly?: boolean;
+  handler(input: z.infer<I>, ctx: ToolCallContext): Promise<ToolResult>;
+}
+
+export function defineTool<I extends z.ZodType>(tool: ToolDefinition<I>): ToolDefinition<I> {
+  return tool;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Provider plugins (Claude, Codex …)
+// ---------------------------------------------------------------------------------------------
+
+export interface ProviderUserContext {
+  userId: Id;
+  /** per-user, per-provider config dir, e.g. data/users/<id>/claude (CLAUDE_CONFIG_DIR) */
+  configDir: string;
+  log: PluginLogger;
+  signal?: AbortSignal;
+}
+
+export interface ProviderModel {
+  id: string;
+  label: string;
+}
+
+/** External MCP server attached to a session in addition to `tools`. */
+export type McpServerSpec =
+  | { type: 'http'; url: string; headers?: Record<string, string> }
+  | { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> };
+
+export interface ProviderSessionOptions {
+  cwd: string;
+  model?: string;
+  systemPrompt: string;
+  /** tools served in-process to the model */
+  tools: ToolDefinition[];
+  toolContext: ToolCallContext;
+  mcpServers?: Record<string, McpServerSpec>;
+  permissionMode: AgentPermissionMode;
+  /** called for tools needing approval in ask_first mode; resolve true to allow */
+  requestApproval?: (request: { tool: string; input: unknown; title: string }) => Promise<boolean>;
+  /** provider-specific session id to resume */
+  resumeSessionId?: string;
+  env?: Record<string, string>;
+  maxTurns?: number;
+}
+
+export interface ProviderSession {
+  /** provider session id (persist it to resume) */
+  readonly id: string | null;
+  /** run one turn; yields events and ends with a `done` event */
+  run(prompt: string, options?: { signal?: AbortSignal }): AsyncIterable<AgentRunEvent>;
+  interrupt(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface ProviderPlugin {
+  id: string;
+  name: string;
+  models: ProviderModel[];
+  login: {
+    start(ctx: ProviderUserContext): Promise<ProviderLoginStart>;
+    complete(ctx: ProviderUserContext, input: { loginId: string; code: string }): Promise<ProviderAccountStatus>;
+  };
+  status(ctx: ProviderUserContext): Promise<ProviderAccountStatus>;
+  logout(ctx: ProviderUserContext): Promise<void>;
+  /** usage limits (5h / 7d windows…). Implementations should cache (~4 min) and back off. */
+  limits(ctx: ProviderUserContext, options?: { force?: boolean }): Promise<ProviderLimits>;
+  createSession(ctx: ProviderUserContext, options: ProviderSessionOptions): Promise<ProviderSession>;
+  dispose?(): Promise<void>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// App plugins (integrations: GitHub, Linear, Sentry …)
+// ---------------------------------------------------------------------------------------------
+
+/** Small persistent key-value store scoped to (plugin, org). */
+export interface PluginKv {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  set(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
+export interface AppContext<S = JsonObject> {
+  orgId: Id;
+  /** validated installation settings (secrets decrypted) */
+  settings: S;
+  log: PluginLogger;
+  kv: PluginKv;
+  fetch: typeof fetch;
+  /** emit an integration event (feeds automations: kind=webhook, source=<app slug>) */
+  emit(event: string, payload: JsonObject): Promise<void>;
+}
+
+export interface WebhookRequest {
+  headers: Record<string, string | string[] | undefined>;
+  /** raw body (needed for signature verification) */
+  rawBody: string;
+  body: unknown;
+  query: Record<string, string>;
+}
+
+export interface WebhookEvent {
+  /** e.g. "pull_request.opened", "issue.created" */
+  event: string;
+  payload: JsonObject;
+}
+
+export interface ActionDefinition<S = JsonObject, I extends z.ZodType = z.ZodType> {
+  description: string;
+  inputSchema: I;
+  run(ctx: AppContext<S>, input: z.infer<I>): Promise<JsonObject>;
+}
+
+export interface SyncJob<S = JsonObject> {
+  id: string;
+  /** cron expression (croner syntax) */
+  schedule: string;
+  run(ctx: AppContext<S>): Promise<void>;
+}
+
+export interface AppPlugin<S = JsonObject> {
+  slug: string;
+  name: string;
+  /** runtime validation of installation settings */
+  settingsSchema: z.ZodType<S>;
+  /** form rendered in the UI (usually mirrors manifest.app.settings) */
+  settingsFields: SettingsField[];
+  testConnection?(ctx: AppContext<S>): Promise<{ ok: boolean; message: string }>;
+  tools?(ctx: AppContext<S>): ToolDefinition[];
+  /** workflow `action` nodes, keyed by action name ("github.comment") */
+  actions?: Record<string, ActionDefinition<S>>;
+  webhook?: {
+    verify(ctx: AppContext<S>, req: WebhookRequest): Promise<boolean> | boolean;
+    handle(ctx: AppContext<S>, req: WebhookRequest): Promise<WebhookEvent[]>;
+  };
+  syncJobs?: SyncJob<S>[];
+  dispose?(): Promise<void>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Plugin module shape: plugins/<slug>/<version>/index.ts default-exports one of these.
+// ---------------------------------------------------------------------------------------------
+
+export type PluginModule =
+  | { kind: 'provider'; create(host: PluginHost): ProviderPlugin | Promise<ProviderPlugin> }
+  | { kind: 'app'; create(host: PluginHost): AppPlugin<any> | Promise<AppPlugin<any>> };
+
+export function defineProviderPlugin(create: (host: PluginHost) => ProviderPlugin | Promise<ProviderPlugin>): PluginModule {
+  return { kind: 'provider', create };
+}
+
+export function defineAppPlugin<S>(create: (host: PluginHost) => AppPlugin<S> | Promise<AppPlugin<S>>): PluginModule {
+  return { kind: 'app', create: create as (host: PluginHost) => AppPlugin<any> | Promise<AppPlugin<any>> };
+}

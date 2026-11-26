@@ -1,0 +1,51 @@
+name: hive
+
+services:
+  hive-postgres:
+    image: pgvector/pgvector:pg17
+    container_name: hive-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hive}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hive}
+      POSTGRES_DB: ${POSTGRES_DB:-hive}
+    ports:
+      # dev access only; never exposed beyond localhost
+      - "127.0.0.1:5442:5432"
+    volumes:
+      - hive-pg:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-hive} -d $${POSTGRES_DB:-hive}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  hive-server:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    image: hive-server:latest
+    container_name: hive-server
+    restart: unless-stopped
+    depends_on:
+      hive-postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3560"
+      DATABASE_URL: postgres://${POSTGRES_USER:-hive}:${POSTGRES_PASSWORD:-hive}@hive-postgres:5432/${POSTGRES_DB:-hive}
+      HIVE_DATA_DIR: /data
+      HIVE_WEB_DIST: /app/apps/web/dist
+    ports:
+      - "127.0.0.1:3560:3560"
+    volumes:
+      - hive-data:/data
+
+volumes:
+  hive-pg:
+  hive-data:
