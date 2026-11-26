@@ -5,8 +5,8 @@
   "name": "Linear",
   "version": "1.1.0",
   "sha256": "3a4291ae5f29a2142fb9e97e3082cba911aa859da988757092b01c99dc2b7255",
-  "description": "Synchronizacja zgłoszeń Linear z tablicą zadań Hive (webhook + okresowy pull, dwukierunkowy status), narzędzia dla agentów i akcje workflow.",
-  "author": "Hive",
+  "description": "Synchronizacja zgłoszeń Linear z tablicą zadań Hive5 (webhook + okresowy pull, dwukierunkowy status), narzędzia dla agentów i akcje workflow.",
+  "author": "Hive5",
   "icon": "linear",
   "category": "project-management",
   "tags": [
@@ -49,10 +49,10 @@
       },
       {
         "key": "defaultProject",
-        "label": "Domyślny projekt Hive",
+        "label": "Domyślny projekt Hive5",
         "type": "string",
         "required": false,
-        "help": "Slug projektu Hive, do którego trafiają zgłoszenia bez dopasowania.",
+        "help": "Slug projektu Hive5, do którego trafiają zgłoszenia bez dopasowania.",
         "placeholder": "web-app"
       },
       {
@@ -60,7 +60,7 @@
         "label": "Mapowanie projektów",
         "type": "string",
         "required": false,
-        "help": "Pary „projekt lub zespół Linear => slug projektu Hive” oddzielone przecinkami lub nowymi liniami, np. „Website => web, API => backend”. Projekty Hive z ustawieniem linearProjectId / linearTeamId są dopasowywane automatycznie.",
+        "help": "Pary „projekt lub zespół Linear => slug projektu Hive5” oddzielone przecinkami lub nowymi liniami, np. „Website => web, API => backend”. Projekty Hive5 z ustawieniem linearProjectId / linearTeamId są dopasowywane automatycznie.",
         "placeholder": "Website => web"
       },
       {
@@ -68,7 +68,7 @@
         "label": "Mapowanie statusów",
         "type": "string",
         "required": false,
-        "help": "Opcjonalnie: „stan Linear => kolumna Hive”, np. „QA => in_review, Canceled => done”.",
+        "help": "Opcjonalnie: „stan Linear => kolumna Hive5”, np. „QA => in_review, Canceled => done”.",
         "placeholder": "QA => in_review"
       },
       {
@@ -76,7 +76,7 @@
         "label": "Sekret webhooka",
         "type": "secret",
         "required": false,
-        "help": "Signing secret webhooka Linear. Adres webhooka: <adres Hive>/webhooks/linear/<ID organizacji> albo <adres Hive>/api/plugins/linear/webhook?org=<ID organizacji>."
+        "help": "Signing secret webhooka Linear. Adres webhooka: <adres Hive5>/webhooks/linear/<ID organizacji> albo <adres Hive5>/api/plugins/linear/webhook?org=<ID organizacji>."
       },
       {
         "key": "pushStatus",

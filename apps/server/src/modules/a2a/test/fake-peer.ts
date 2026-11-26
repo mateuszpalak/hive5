@@ -236,7 +236,7 @@ export function createLegacyPeer(opts: { origin: string; pollsUntilDone?: number
   return { fetch: fetchImpl, log, baseUrl: opts.origin };
 }
 
-/** `fetch` served by a Fastify app through `inject` (Hive talking to itself in tests). */
+/** `fetch` served by a Fastify app through `inject` (Hive5 talking to itself in tests). */
 export function injectFetch(app: FastifyInstance): typeof fetch {
   return async (input, init) => {
     const url = urlOf(input);

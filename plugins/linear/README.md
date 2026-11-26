@@ -6,7 +6,7 @@ App plugin **Linear** (PLAN §7, §11). Versions are immutable and hot-swapped b
 plugins/linear/1.0.0/manifest.json   # kind: app, settings, webhooks, tools, actions
 plugins/linear/1.0.0/index.ts        # defineAppPlugin(...)
 plugins/linear/1.0.0/client.ts       # GraphQL client (fetch from AppContext)
-plugins/linear/1.0.0/mapping.ts      # Linear ⇄ Hive (priority, state ⇄ column, project mapping)
+plugins/linear/1.0.0/mapping.ts      # Linear ⇄ Hive5 (priority, state ⇄ column, project mapping)
 plugins/linear/1.0.0/webhook.ts      # Linear-Signature (HMAC-SHA256, replay window 5 min), payload parsing
 plugins/linear/1.0.0/tools.ts        # agent tools + workflow actions
 plugins/linear/tests/                # vitest (outside the version dir, so it is not part of the hash)

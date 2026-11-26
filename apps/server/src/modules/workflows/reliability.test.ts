@@ -86,7 +86,7 @@ beforeAll(async () => {
   member = { token: b.token, id: b.user.id };
   const orgs = (await t.app.inject({ method: 'GET', url: '/api/orgs', headers: t.bearer(owner.token) })).json() as { orgs: { id: Id }[] };
   orgId = orgs.orgs[0]!.id;
-  const p = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Hive' } });
+  const p = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Hive5' } });
   projectId = (p.json() as { project: { id: Id } }).project.id;
 });
 

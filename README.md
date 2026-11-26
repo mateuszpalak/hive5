@@ -1,4 +1,4 @@
-# Hive
+# Hive5
 
 Wieloosobowa aplikacja dla zespołu ludzi i agentów AI: pulpit „co teraz ważne", czat (kanały, DM,
 wątki), agenci Claude, wspólne limity Claude i zlecanie pracy w zespole, zadania (kanban + Linear),
@@ -7,7 +7,7 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 
 - Specyfikacja produktu: [`docs/PLAN.md`](docs/PLAN.md)
 - Architektura i konwencje dla autorów modułów: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-- Hive Core (daemon agentów, runner urządzeń): [`docs/HIVE-CORE.md`](docs/HIVE-CORE.md)
+- Hive5 Core (daemon agentów, runner urządzeń): [`docs/HIVE-CORE.md`](docs/HIVE-CORE.md)
 - Desktop (szczegóły techniczne): [`apps/desktop/README.md`](apps/desktop/README.md)
 - Wdrożenie Docker: [`docker/README.md`](docker/README.md)
 
@@ -23,7 +23,7 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 8. [Połączenie konta Claude](#połączenie-konta-claude)
 9. [Integracje: GitHub, Sentry, Linear](#integracje-github-sentry-linear)
 10. [Webhooki czy odpytywanie (polling)](#webhooki-czy-odpytywanie-polling)
-11. [Hive Core — runtime agentów](#hive-core--runtime-agentów)
+11. [Hive5 Core — runtime agentów](#hive-core--runtime-agentów)
 12. [Bezpieczeństwo agentów](#bezpieczeństwo-agentów)
 13. [Urządzenia (runnery) i parowanie](#urządzenia-runnery-i-parowanie)
 14. [Załączniki i pliki](#załączniki-i-pliki)
@@ -39,8 +39,8 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 
 - **Node 26** (np. przez `mise`) — serwer uruchamia pliki `.ts` bezpośrednio, bez kroku budowania.
 - **Docker** + `docker compose` (Postgres 17 z pgvector; na minipc przez `sg docker -c '…'`).
-- **Rust stable** (rustup/mise): Hive Core (`crates/hive-core`) i aplikacja desktop (+ biblioteki
-  systemowe Tauri, niżej). Obraz Dockera buduje Hive Core sam (etap `rust`).
+- **Rust stable** (rustup/mise): Hive5 Core (`crates/hive-core`) i aplikacja desktop (+ biblioteki
+  systemowe Tauri, niżej). Obraz Dockera buduje Hive5 Core sam (etap `rust`).
 
 ## Szybki start (dev)
 
@@ -48,11 +48,11 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 npm ci
 npm run db:up                 # postgres (pgvector/pg17) na 127.0.0.1:5442
 cp .env.example .env          # ustaw SESSION_SECRET; ALLOW_DEV_LOGIN=1 do pracy lokalnej
-npm run core:build            # (opcjonalnie) Hive Core — `npm run dev` uruchomi go sam
-npm run dev                   # API :3560 + UI (Vite) :5173 + Hive Core (data/core) → http://127.0.0.1:5173
+npm run core:build            # (opcjonalnie) Hive5 Core — `npm run dev` uruchomi go sam
+npm run dev                   # API :3560 + UI (Vite) :5173 + Hive5 Core (data/core) → http://127.0.0.1:5173
 ```
 
-`npm run dev` startuje też daemon Hive Core (stan `data/core`, gniazdo
+`npm run dev` startuje też daemon Hive5 Core (stan `data/core`, gniazdo
 `data/core/run/hive-core.sock`), jeśli binarka jest zbudowana — przebiegi agentów idą wtedy tą samą
 ścieżką co w produkcji. Bez binarki (albo z `HIVE_DEV_CORE=0`) agenci działają w procesie serwera
 (Agent SDK).
@@ -65,15 +65,15 @@ Pierwsza zalogowana osoba zostaje właścicielem organizacji, kolejne — człon
 
 | skrypt | co robi |
 |---|---|
-| `npm run dev` | serwer (watch) + Vite + Hive Core (gdy zbudowany) |
+| `npm run dev` | serwer (watch) + Vite + Hive5 Core (gdy zbudowany) |
 | `npm run build` | build UI (`apps/web/dist`, serwowany przez serwer w produkcji) |
 | `npm run typecheck` | TypeScript we wszystkich workspace'ach + pluginy |
 | `npm test` | vitest: serwer (prawdziwy Postgres, osobna baza na plik testów), web (happy-dom), pakiety, pluginy |
 | `npm start` | serwer produkcyjny (`node apps/server/src/main.ts`) |
 | `npm run migrate` | zastosuj migracje bez startu serwera (serwer robi to też przy starcie) |
 | `npm run smoke` | test e2e działającego serwera (HTTP + WebSocket, załączniki, wyszukiwanie semantyczne, A2A, runner urządzenia; opcjonalnie zrzuty UI) |
-| `npm run core:build` / `core:test` | Hive Core: `cargo build --release` / `cargo test` (`crates/hive-core`) |
-| `npm run core:sidecar` | Hive Core jako sidecar aplikacji desktop (`apps/desktop/src-tauri/binaries/hive-core-<triple>`) |
+| `npm run core:build` / `core:test` | Hive5 Core: `cargo build --release` / `cargo test` (`crates/hive-core`) |
+| `npm run core:sidecar` | Hive5 Core jako sidecar aplikacji desktop (`apps/desktop/src-tauri/binaries/hive-core-<triple>`) |
 | `npm run desktop:dev` / `desktop:build` | aplikacja Tauri (dev / paczki instalacyjne) |
 | `npm run desktop:build:mac-universal` | paczka macOS uniwersalna (Apple Silicon + Intel) |
 
@@ -82,8 +82,8 @@ Pierwsza zalogowana osoba zostaje właścicielem organizacji, kolejne — człon
 Stack `docker compose` (projekt `hive`): `hive-postgres` (wolumen `hive-pg`, tylko
 `127.0.0.1:5442`) i `hive-server` (`127.0.0.1:3560`, wolumen `hive-data` = `/data`: konta
 `CLAUDE_CONFIG_DIR` użytkowników, workspace'y agentów, elementy marketplace organizacji). Obraz
-zawiera zbudowane UI, `git`, CLI `claude` i daemon **Hive Core** (`hive-core`, uruchamiany przez
-`docker/hive-entrypoint.sh` jako root z pustym środowiskiem; każdy użytkownik Hive dostaje osobny
+zawiera zbudowane UI, `git`, CLI `claude` i daemon **Hive5 Core** (`hive-core`, uruchamiany przez
+`docker/hive-entrypoint.sh` jako root z pustym środowiskiem; każdy użytkownik Hive5 dostaje osobny
 uid dla swoich sesji agentów). Szczegóły procesów i uprawnień: [`docker/README.md`](docker/README.md).
 
 ```bash
@@ -132,12 +132,12 @@ Aktualizacja: `git pull && sg docker -c 'docker compose -p hive up -d --build'`.
 
 1. [Google Cloud Console](https://console.cloud.google.com/) → utwórz (lub wybierz) projekt.
 2. **APIs & Services → OAuth consent screen** (Google Auth Platform → Branding/Audience):
-   typ **External** (lub Internal dla Google Workspace), nazwa aplikacji „Hive", e-mail kontaktowy.
+   typ **External** (lub Internal dla Google Workspace), nazwa aplikacji „Hive5", e-mail kontaktowy.
    Zakresy: `openid`, `email`, `profile` (nie wymagają weryfikacji). W trybie *Testing* dodaj
    adresy członków zespołu jako **Test users**.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - Application type: **Web application** (również dla aplikacji desktop — OAuth robi serwer),
-   - Name: `Hive`,
+   - Name: `Hive5`,
    - **Authorized redirect URIs**: `https://host.example.ts.net:10000/auth/google/callback`
      (do pracy lokalnej możesz dodać też `http://localhost:3560/auth/google/callback`),
    - Authorized JavaScript origins: niepotrzebne.
@@ -157,7 +157,7 @@ Aktualizacja: `git pull && sg docker -c 'docker compose -p hive up -d --build'`.
 
 Aplikacja (`apps/desktop`, Tauri 2) ładuje to samo UI co przeglądarka i łączy się z serwerem
 zespołu. Funkcje natywne: powiadomienia systemowe (wzmianki, DM, bramki akceptacji), licznik
-nieprzeczytanych (badge + tray), zamykanie do traya, deep linki `hive://`, token sesji w pęku kluczy
+nieprzeczytanych (badge + tray), zamykanie do traya, deep linki `hive5://`, token sesji w pęku kluczy
 systemu (Keychain / Credential Manager / Secret Service).
 
 ### Linux
@@ -195,7 +195,7 @@ Paczkę macOS budujesz na swoim MacBooku (Apple Silicon). Jednorazowo:
    npm ci
    ```
 
-Budowa (najpierw powstaje sidecar **Hive Core** — `cargo build` z `crates/hive-core`, kopiowany do
+Budowa (najpierw powstaje sidecar **Hive5 Core** — `cargo build` z `crates/hive-core`, kopiowany do
 `apps/desktop/src-tauri/binaries/hive-core-<triple>`; dla `universal` oba targety sklejane przez `lipo`):
 
 ```bash
@@ -209,19 +209,19 @@ Wynik:
 
 | build | `.app` | `.dmg` |
 |---|---|---|
-| natywny | `apps/desktop/src-tauri/target/release/bundle/macos/Hive.app` | `apps/desktop/src-tauri/target/release/bundle/dmg/Hive_0.1.0_aarch64.dmg` |
-| universal | `apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Hive.app` | `…/universal-apple-darwin/release/bundle/dmg/Hive_0.1.0_universal.dmg` |
+| natywny | `apps/desktop/src-tauri/target/release/bundle/macos/Hive5.app` | `apps/desktop/src-tauri/target/release/bundle/dmg/Hive5_0.1.0_aarch64.dmg` |
+| universal | `apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Hive5.app` | `…/universal-apple-darwin/release/bundle/dmg/Hive5_0.1.0_universal.dmg` |
 
-Instalacja: otwórz `.dmg` i przeciągnij **Hive** do **Applications** (deep linki `hive://` działają
-dopiero z aplikacji w `/Applications`). Sidecar `hive-core` jest w `Hive.app/Contents/MacOS/` —
+Instalacja: otwórz `.dmg` i przeciągnij **Hive5** do **Applications** (deep linki `hive5://` działają
+dopiero z aplikacji w `/Applications`). Sidecar `hive-core` jest w `Hive5.app/Contents/MacOS/` —
 aplikacja uruchamia go sama (albo używa już działającego daemona w tej samej lub nowszej wersji).
 `HIVE_DESKTOP_SIDECAR=0 npm run desktop:build` buduje aplikację bez sidecara (tylko klient serwera).
 
 **Gatekeeper (aplikacja niepodpisana):** paczka jest podpisana tylko ad-hoc (bez certyfikatu Apple
 Developer), więc macOS przy pierwszym uruchomieniu ją zablokuje. Wybierz jedno:
 
-- w Finderze **prawy klik na Hive.app → Otwórz → Otwórz** (tylko za pierwszym razem), albo
-- `xattr -cr /Applications/Hive.app` (usuwa atrybut kwarantanny po pobraniu), albo
+- w Finderze **prawy klik na Hive5.app → Otwórz → Otwórz** (tylko za pierwszym razem), albo
+- `xattr -cr /Applications/Hive5.app` (usuwa atrybut kwarantanny po pobraniu), albo
 - Ustawienia systemowe → Prywatność i ochrona → „Otwórz mimo to".
 
 Pierwsze uruchomienie pyta o **adres serwera** — wpisz `https://host.example.ts.net:10000`
@@ -229,7 +229,7 @@ Pierwsze uruchomienie pyta o **adres serwera** — wpisz `https://host.example.t
 na ekranie logowania („zmień serwer").
 
 Konfiguracja bundla macOS jest w `apps/desktop/src-tauri/tauri.conf.json` (`identifier`
-`app.hive.desktop`, ikony z `icon.icns`, `bundle.macOS.minimumSystemVersion` 11.0, podpis ad-hoc
+`app.hive5.desktop`, ikony z `icon.icns`, `bundle.macOS.minimumSystemVersion` 11.0, podpis ad-hoc
 `signingIdentity: "-"`, schemat deep linków `hive`). Do dystrybucji poza zespołem potrzebny jest
 certyfikat Developer ID i notaryzacja (sekrety `APPLE_*` w workflow wydań).
 
@@ -237,7 +237,7 @@ certyfikat Developer ID i notaryzacja (sekrety `APPLE_*` w workflow wydań).
 
 Wymagania: Microsoft C++ Build Tools (MSVC), WebView2 (jest w Windows 10/11), Rust (rustup), Node 26.
 `npm ci && npm run desktop:build` → `apps/desktop/src-tauri/target/release/bundle/{msi,nsis}/`.
-Na Windows aplikacja jest na razie **bez Hive Core** (daemon nie ma jeszcze transportu named pipe):
+Na Windows aplikacja jest na razie **bez Hive5 Core** (daemon nie ma jeszcze transportu named pipe):
 działa jako klient serwera, agenci pracują na serwerze albo na innych urządzeniach.
 
 ### Wydania z GitHub Actions
@@ -255,7 +255,7 @@ wygenerowany przy konfiguracji; publiczny jest w `tauri.conf.json`) i pusty
 `latest.json`, które serwer udostępnia aplikacjom pod `/api/desktop/updates/…`
 (`HIVE_DESKTOP_UPDATE_MANIFEST_URL`). Opcjonalne: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
 `APPLE_PASSWORD`, `APPLE_TEAM_ID` (podpis + notaryzacja macOS). Paczki macOS i Linux zawierają
-sidecar Hive Core; do wydania dołączane są też same binarki `hive-core-<platforma>.tar.gz`
+sidecar Hive5 Core; do wydania dołączane są też same binarki `hive-core-<platforma>.tar.gz`
 (runner bez aplikacji: serwer CI, drugi komputer).
 
 ## Logowanie w aplikacji desktop
@@ -266,7 +266,7 @@ Google nie pozwala logować się w osadzonym webview, dlatego:
    (`/auth/google/start?client=desktop…` z PKCE).
 2. Logujesz się w Google; serwer weryfikuje konto (lista dozwolonych) i przekierowuje z
    jednorazowym kodem (ważny 120 s) do aplikacji: przez lokalny port
-   `http://127.0.0.1:<port>/auth/callback` (domyślnie) albo deep link `hive://auth?code=…`.
+   `http://127.0.0.1:<port>/auth/callback` (domyślnie) albo deep link `hive5://auth?code=…`.
 3. Aplikacja wymienia kod na token sesji (`POST /auth/exchange` z weryfikatorem PKCE) i zapisuje go
    w pęku kluczy systemu. Przeglądarkę można zamknąć.
 
@@ -279,7 +279,7 @@ właściciel automatyzacji) — każdy członek zespołu łączy własną subskr
 
 1. Ustawienia → **Konta AI** → **Połącz konto Claude**.
 2. Kliknij link logowania (otwiera claude.ai), zaloguj się i zatwierdź dostęp.
-3. Skopiuj wyświetlony **kod** i wklej go w oknie Hive → **Połącz**.
+3. Skopiuj wyświetlony **kod** i wklej go w oknie Hive5 → **Połącz**.
 
 Panel pokazuje e-mail i plan konta oraz **limity** (okno 5 h, 7 dni, Opus/Sonnet: % użycia i czas
 resetu; odświeżane co ~4 min). Dane logowania leżą na serwerze w
@@ -292,7 +292,7 @@ Claude…"); w workflow taki krok można **uzupełnić ręcznie** i kontynuować
 Instalacja: **Marketplace → Aplikacje** (lub automatycznie jako zależność, np. agent Code Reviewer
 instaluje GitHub). Konfiguracja (administrator): **Ustawienia → Integracje** — pola z manifestu
 pluginu, sekrety są szyfrowane (AES-256-GCM, klucz z `SESSION_SECRET`) i nigdy nie są wyświetlane,
-mapowanie projekt Hive ↔ repozytorium / projekt Sentry, adres webhooka do skopiowania,
+mapowanie projekt Hive5 ↔ repozytorium / projekt Sentry, adres webhooka do skopiowania,
 „Testuj połączenie".
 
 Adres webhooka (ten sam schemat dla wszystkich aplikacji):
@@ -339,18 +339,18 @@ GitHub, Sentry i Linear potrafią **odpytywać** API integracji:
 | Sentry | nowe błędy (issues) |
 | Linear | utworzone / zmienione zadania |
 
-Niezawodność (ta sama wersja 1.1.0): akcje workflow mają klucz idempotencji — po awarii serwera Hive
+Niezawodność (ta sama wersja 1.1.0): akcje workflow mają klucz idempotencji — po awarii serwera Hive5
 sprawdza w integracji, czy akcja już się wykonała (ukryty znacznik w komentarzu GitHub, referencja
 `hive:` w Sentry, deterministyczne id w Linear); gdy nie da się tego ustalić, krok trafia do
 **„Sprawdź ręcznie"** (Ponów / Oznacz jako wykonane / Odrzuć). Pominięte uruchomienia z harmonogramu
 są nadrabiane (opcja „Po przestoju serwera": pomiń / raz / wszystkie, maks. 24). Starsze instalacje
 1.0.0 zaktualizuj w **Marketplace**.
 
-## Hive Core — runtime agentów
+## Hive5 Core — runtime agentów
 
 `hive-core` (Rust, `crates/hive-core`, bez zależności od herdr) to daemon, w którym działają sesje
 agentów Claude Code (`claude -p` w trybie stream-json) i terminale (PTY). Sesje przeżywają rozłączenie
-klienta i restart serwera Hive; zdarzenia mają globalny `seq` i są odtwarzane po ponownym
+klienta i restart serwera Hive5; zdarzenia mają globalny `seq` i są odtwarzane po ponownym
 połączeniu. Protokół: JSON-RPC 2.0 po unix sockecie (schemat OpenRPC:
 `crates/hive-core/schema/hive-core.openrpc.json`), klient TS: `packages/hive-core-client`.
 
@@ -359,7 +359,7 @@ połączeniu. Protokół: JSON-RPC 2.0 po unix sockecie (schemat OpenRPC:
   Każdy użytkownik ma osobny uid sesji (`HIVE_CORE_RUN_AS=1`), czyste środowisko bez sekretów
   serwera, własny workspace; ustawienia `.claude/` repozytorium nie są ładowane (`--setting-sources`
   puste, skille agenta jako lokalny plugin). Zgody narzędzi (tryb „pytaj najpierw") trafiają do
-  Hive jako prośby o akceptację. Restart `hive-server` nie przerywa pracy agentów.
+  Hive5 jako prośby o akceptację. Restart `hive-server` nie przerywa pracy agentów.
 - **Na urządzeniu**: ten sam daemon w trybie runnera (sidecar aplikacji desktop albo samodzielna
   binarka) wykonuje zlecenia z serwera na lokalnych repozytoriach, lokalnym logowaniu Claude Code i
   limitach użytkownika.
@@ -379,8 +379,8 @@ npm run core:test
 
 ## Bezpieczeństwo agentów
 
-- **Hive Core na serwerze**: sesja agenta działa jako osobny użytkownik systemowy (uid z puli
-  20000–29999 per użytkownik Hive), z `no_new_privs`, bez sekretów serwera w środowisku, z dostępem
+- **Hive5 Core na serwerze**: sesja agenta działa jako osobny użytkownik systemowy (uid z puli
+  20000–29999 per użytkownik Hive5), z `no_new_privs`, bez sekretów serwera w środowisku, z dostępem
   tylko do swojego workspace'u i swojego katalogu logowania Claude (`/data` nie da się listować).
   Daemon przekazuje sesji jej katalogi bez podążania za dowiązaniami symbolicznymi; daemon
   działający jako root nigdy nie uruchamia procesu jako root (terminale serwerowe są wyłączone),
@@ -433,7 +433,7 @@ drugi dostaje własny git worktree (`<stan>/worktrees/<przebieg>`).
 
 ```bash
 hive-core pair --server https://host.example.ts.net:10000 --name "Laptop Ali"
-#   → wypisze adres i kod; potwierdź go w Hive: Ustawienia → Urządzenia → „Sparuj kodem"
+#   → wypisze adres i kod; potwierdź go w Hive5: Ustawienia → Urządzenia → „Sparuj kodem"
 #     (albo otwórz link ?pair=<kod>)
 hive-core runner --project <id projektu>=/home/ala/src/repo   # daemon + runner na pierwszym planie
 ```
@@ -441,8 +441,8 @@ hive-core runner --project <id projektu>=/home/ala/src/repo   # daemon + runner 
 Token urządzenia jest wydawany raz (plik `0600` w katalogu stanu albo pęk kluczy w desktopie).
 Protokół `/ws/runner` v2: numerowane zdarzenia z potwierdzeniami, wznowienie po zerwaniu
 połączenia (2 min), kolejkowanie steer i decyzji, przekazywanie **próśb o zgodę narzędzi** —
-decyduje osoba, która uruchomiła przebieg. Przebiegi na urządzeniu przeżywają restart serwera Hive.
-Narzędzia Hive (wiedza, zadania, czat) urządzenie dostaje przez `/mcp/run` z tokenem przebiegu;
+decyduje osoba, która uruchomiła przebieg. Przebiegi na urządzeniu przeżywają restart serwera Hive5.
+Narzędzia Hive5 (wiedza, zadania, czat) urządzenie dostaje przez `/mcp/run` z tokenem przebiegu;
 załączniki — przez podpisane linki (1 h, odświeżane przy wznowieniu).
 
 ## Załączniki i pliki
@@ -458,7 +458,7 @@ Typ pliku jest rozpoznawany z zawartości; HTML/SVG/JS zawsze są pobierane, nie
 - **Pliki** (górne menu): wyszukiwarka plików ze wszystkich dostępnych rozmów, filtr typu,
   podgląd i „Pokaż w rozmowie". Wyszukiwanie w czacie znajduje też treść plików tekstowych.
 - Agenci dostają załączniki wiadomości, która ich uruchomiła: tekst w poleceniu, obrazy jako obrazy
-  (Hive Core), pozostałe pliki w workspace (`.hive/attachments/<przebieg>/`); urządzenia pobierają
+  (Hive5 Core), pozostałe pliki w workspace (`.hive/attachments/<przebieg>/`); urządzenia pobierają
   je przez podpisane linki.
 
 ## Wyszukiwanie semantyczne w wiedzy
@@ -478,10 +478,10 @@ Wiedza ma wyszukiwanie **hybrydowe**: pełnotekstowe (Postgres) + wektorowe (lok
 
 ## A2A — agenci innych systemów
 
-Hive mówi protokołem **Agent2Agent** (A2A v1.0, zgodnie wstecz z v0.3) w obie strony —
+Hive5 mówi protokołem **Agent2Agent** (A2A v1.0, zgodnie wstecz z v0.3) w obie strony —
 **Ustawienia → Agenci A2A**:
 
-- **Publikowanie agentów Hive**: przełącznik przy agencie publikuje go pod
+- **Publikowanie agentów Hive5**: przełącznik przy agencie publikuje go pod
   `/a2a/<organizacja>/<agent>` (karta: `…/.well-known/agent-card.json`). Klient uwierzytelnia się
   osobistym tokenem API członka organizacji (Ustawienia → Tokeny API); agent działa w imieniu
   właściciela tokenu, a kolejne wiadomości w tym samym `contextId` kontynuują rozmowę.
@@ -491,7 +491,7 @@ Hive mówi protokołem **Agent2Agent** (A2A v1.0, zgodnie wstecz z v0.3) w obie 
     wiadomości w wątku kontynuują rozmowę;
   - w workflow: krok **Agent** → wybór z grupy „Zdalni agenci (A2A)"; wynik trafia do wyjścia kroku,
     a prośba o dodatkowe informacje (`input-required`) — do „Sprawdź ręcznie";
-  - agenci Hive mogą delegować zadania narzędziami `list_remote_agents` / `delegate_to_remote_agent`.
+  - agenci Hive5 mogą delegować zadania narzędziami `list_remote_agents` / `delegate_to_remote_agent`.
 - Okno **Testuj** wysyła wiadomość i pokazuje odpowiedź oraz ostatnie zadania (z anulowaniem).
 
 ## Agenci zewnętrzni przez MCP
@@ -515,7 +515,7 @@ ręczne → bramka akceptacji → zatwierdzenie), dokument wiedzy (wyszukiwanie 
 **załączniki** (upload, uprawnienia, podpisany link, wyszukiwanie po treści), **wyszukiwanie
 semantyczne** (dokument znaleziony po znaczeniu albo poprawny powrót do pełnotekstowego), **A2A**
 (fałszywy agent v0.3 uruchamiany przez skrypt: test, wzmianka w czacie, publikacja karty agenta
-Hive) i **runner urządzenia** (`hive-core pair` + `hive-core runner`, tura agenta i akceptacja
+Hive5) i **runner urządzenia** (`hive-core pair` + `hive-core runner`, tura agenta i akceptacja
 narzędzia na urządzeniu).
 
 ```bash
@@ -550,7 +550,7 @@ Strona **/team** pokazuje osoby, które udostępniają Ci limity (okna 5 h / 7 d
 online, czy przyjmują zlecenia), prośby do Ciebie i Twoje zlecenia.
 
 **„Zleć wykonanie…"** jest przy zadaniu, przebiegu agenta (np. gdy nie ruszył przez wyczerpany
-limit — Hive sam to proponuje), kroku workflow i rozmowie z agentem: wybierasz osobę (sugestia: ta
+limit — Hive5 sam to proponuje), kroku workflow i rozmowie z agentem: wybierasz osobę (sugestia: ta
 z największym wolnym limitem), szacowany zakres i limity tur/czasu. Wykonawca dostaje powiadomienie
 i DM, przyjmuje (wybierając serwer lub urządzenie) albo odrzuca. Praca wykonuje się na **jego**
 koncie Claude (przebieg ma `executorUserId`), wynik wraca do zlecającego; wykonawca widzi przebieg,
@@ -559,5 +559,5 @@ decyduje o zgodach narzędzi i może go przerwać. Kto, komu, kiedy i ile zużyt
 ## CI
 
 `.github/workflows/ci.yml`: typecheck, build UI, `npm test` (Postgres z pgvector), test zgodności
-z binarką hive-core, `cargo test` + clippy, testy izolacji uid z daemonem jako root oraz Hive Core na
+z binarką hive-core, `cargo test` + clippy, testy izolacji uid z daemonem jako root oraz Hive5 Core na
 Windows. Lokalnie: `scripts/core-root-test.sh` i `scripts/core-windows-check.sh` (w kontenerze).

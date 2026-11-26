@@ -56,13 +56,13 @@ delivered to the marketplace endpoint `/webhooks/linear/<orgId>`).
 The `linear` app plugin (`plugins/linear/<ver>`) exposes a `taskSync` extension (`version: 1`). Installation and
 decrypted settings come from the marketplace service (`getInstalledItem` + `getAppSettings`).
 - Pull: every minute the scheduler checks orgs whose `syncIntervalMinutes` elapsed (watermark in `plugin_kv`).
-- Projects: plugin `projectMapping` / `defaultProject`, then Hive project settings `linearProjectId` / `linearTeamId`,
+- Projects: plugin `projectMapping` / `defaultProject`, then Hive5 project settings `linearProjectId` / `linearTeamId`,
   then the only project of the org.
 - Status: Linear state → column (`backlog/todo/in_progress/in_review/done`, custom columns matched by name).
-  Hive status changes are pushed back (`pushStatus`); a pull only changes the Hive status when the Linear state
+  Hive5 status changes are pushed back (`pushStatus`); a pull only changes the Hive5 status when the Linear state
   changed, so Hive-only columns are not reverted.
 - Linear comments are mirrored as system comments; deleted Linear issues are marked (`context.linear.removed`);
-  tasks deleted in Hive are tombstoned and never re-imported.
+  tasks deleted in Hive5 are tombstoned and never re-imported.
 - `HIVE_TASKS_LINEAR_SCHEDULER=0` disables the periodic pull.
 
 ## De-duplication (v2)

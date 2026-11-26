@@ -45,7 +45,7 @@ export interface RunnerJob {
   project?: RunnerJobProject | null;
   /** 'none' = no repository needed: the runner uses its scratch directory (PLAN §4a) */
   workspace?: 'task_worktree' | 'none';
-  /** remote Hive MCP (`/mcp`) with a run-scoped token: knowledge, tasks, chat tools */
+  /** remote Hive5 MCP (`/mcp`) with a run-scoped token: knowledge, tasks, chat tools */
   mcp?: RunnerJobMcp | null;
   /** files attached to the prompt (chat attachments); the runner downloads them before starting */
   attachments?: RunAttachment[];
@@ -238,7 +238,7 @@ export type PairingPollResponse =
 /**
  * Protocol versions:
  *  1 — run.start / run.steer / run.interrupt, run.event / run.done (v1 desktop runner).
- *  2 — Hive Core runner (docs/HIVE-CORE.md §8): per-run event `seq` + `run.ack`, reconnect with
+ *  2 — Hive5 Core runner (docs/HIVE-CORE.md §8): per-run event `seq` + `run.ack`, reconnect with
  *      `activeRuns` and `run.resume`, tool approvals relayed to the server
  *      (`run.approval.request` → `run.approval.decision`), `run.rejected`, attachments and MCP in
  *      the job. A v2 server talks v1 to runners whose hello has no `protocol` (or `protocol: 1`).

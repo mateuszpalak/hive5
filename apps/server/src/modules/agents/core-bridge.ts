@@ -253,7 +253,7 @@ export class CoreBridge {
           // the daemon resumed the interrupted turn (recovery prompt) — the run goes on
           clearTimeout(b.interruptTimer);
           b.interruptTimer = null;
-          b.handlers.event({ type: 'thinking', text: 'Hive Core wznowił pracę agenta po restarcie.' });
+          b.handlers.event({ type: 'thinking', text: 'Hive5 Core wznowił pracę agenta po restarcie.' });
         }
         return;
       case 'approval.requested':
@@ -268,7 +268,7 @@ export class CoreBridge {
           if (b.interruptTimer) clearTimeout(b.interruptTimer);
           b.interruptTimer = setTimeout(() => {
             b.interruptTimer = null;
-            this.#finish(b, { status: 'failed', result: d.result, error: d.error ?? 'Przebieg przerwany przez restart Hive Core', usage: d.usage, claudeSessionId: d.claudeSessionId });
+            this.#finish(b, { status: 'failed', result: d.result, error: d.error ?? 'Przebieg przerwany przez restart Hive5 Core', usage: d.usage, claudeSessionId: d.claudeSessionId });
           }, this.#o.recoveryWaitMs);
           b.interruptTimer.unref?.();
           return;
@@ -282,7 +282,7 @@ export class CoreBridge {
         }
         return;
       case 'session.removed':
-        if (!b.finished) this.#finish(b, { status: 'failed', result: null, error: 'Sesja agenta została usunięta z Hive Core', usage: null, claudeSessionId: null });
+        if (!b.finished) this.#finish(b, { status: 'failed', result: null, error: 'Sesja agenta została usunięta z Hive5 Core', usage: null, claudeSessionId: null });
         return;
       default:
         return;
@@ -303,7 +303,7 @@ export class CoreBridge {
     const b = this.#bindings.get(runId);
     if (!b || b.finished) return false;
     if (!session) {
-      this.#finish(b, { status: 'failed', result: null, error: 'Sesja agenta zaginęła po restarcie Hive Core', usage: null, claudeSessionId: null });
+      this.#finish(b, { status: 'failed', result: null, error: 'Sesja agenta zaginęła po restarcie Hive5 Core', usage: null, claudeSessionId: null });
       return true;
     }
     const agent = session.agent;

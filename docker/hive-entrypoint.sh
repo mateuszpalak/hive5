@@ -1,5 +1,5 @@
 #!/bin/sh
-# Hive server container entrypoint (PID 1 is tini). Runs two processes:
+# Hive5 server container entrypoint (PID 1 is tini). Runs two processes:
 #
 #   hive-core daemon  — as root (only to drop each agent session to its own unprivileged uid),
 #                       with an EMPTY environment: no DATABASE_URL, SESSION_SECRET, GOOGLE_* …

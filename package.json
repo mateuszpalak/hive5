@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Hive — wieloosobowa aplikacja dla zespołu ludzi i agentów AI",
+  "description": "Hive5 — wieloosobowa aplikacja dla zespołu ludzi i agentów AI",
   "engines": {
     "node": ">=26"
   },

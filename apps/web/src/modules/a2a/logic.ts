@@ -123,7 +123,7 @@ export function authLabel(a: RemoteAgent['auth']): string {
   }
 }
 
-/** curl example for calling a published Hive agent (v0.3 JSON-RPC `message/send`). */
+/** curl example for calling a published Hive5 agent (v0.3 JSON-RPC `message/send`). */
 export function curlExample(endpointUrl: string): string {
   const body = JSON.stringify({
     jsonrpc: '2.0',

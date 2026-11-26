@@ -25,7 +25,7 @@ function msg(partial: Partial<Message>): Message {
 }
 
 describe('renderTranscript', () => {
-  const nameOf = (a: Message['author']) => (a.kind === 'user' ? 'Ala' : a.kind === 'agent' ? 'Reviewer' : 'Hive');
+  const nameOf = (a: Message['author']) => (a.kind === 'user' ? 'Ala' : a.kind === 'agent' ? 'Reviewer' : 'Hive5');
 
   it('renders names, agent tag, local time and date changes', () => {
     const md = renderTranscript(

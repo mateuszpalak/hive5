@@ -6,7 +6,7 @@ import type { ApprovalOutcome } from './approvals.ts';
 import type { AgentDetails } from './types.ts';
 
 /**
- * Hive tools given to every agent run (served in-process as the "hive" MCP server by the provider).
+ * Hive5 tools given to every agent run (served in-process as the "hive" MCP server by the provider).
  * Other modules are reached lazily through ctx.services; a missing module yields a tool error
  * instead of failing the run.
  */
@@ -31,7 +31,7 @@ const ok = (value: unknown): ToolResult => ({ content: JSON.parse(JSON.stringify
 const fail = (message: string): ToolResult => ({ content: message, isError: true });
 
 function unavailable(name: string): ToolResult {
-  return fail(`Moduł „${name}” nie jest dostępny na tym serwerze Hive.`);
+  return fail(`Moduł „${name}” nie jest dostępny na tym serwerze Hive5.`);
 }
 
 function docSummary(doc: KnowledgeDoc) {

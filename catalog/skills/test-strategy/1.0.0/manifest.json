@@ -5,7 +5,7 @@
   "name": "Strategia testów QA",
   "version": "1.0.0",
   "description": "Plan testów z kryteriów akceptacji, testy automatyczne i eksploracyjne, zgłaszanie błędów z reprodukcją oraz raport z werdyktem passed/failed.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🧪",
   "category": "quality",
   "tags": [

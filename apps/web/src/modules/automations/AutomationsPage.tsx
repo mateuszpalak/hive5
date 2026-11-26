@@ -37,7 +37,7 @@ export function AutomationsPage() {
       <PageHeader
         icon={<Zap />}
         title="Automatyzacje"
-        description="Rutyny uruchamiane harmonogramem, webhookiem integracji lub zdarzeniem w Hive."
+        description="Rutyny uruchamiane harmonogramem, webhookiem integracji lub zdarzeniem w Hive5."
         actions={
           <>
             {hasRole('admin') && (

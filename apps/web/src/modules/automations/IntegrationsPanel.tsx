@@ -151,7 +151,7 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
               </div>
               {rows.map((r, idx) => (
                 <div key={idx} className="grid grid-cols-[1fr_1fr_auto] gap-2">
-                  <Select value={r.projectId} onChange={(e) => setRows(rows.map((x, j) => (j === idx ? { ...x, projectId: e.target.value } : x)))} aria-label="Projekt Hive">
+                  <Select value={r.projectId} onChange={(e) => setRows(rows.map((x, j) => (j === idx ? { ...x, projectId: e.target.value } : x)))} aria-label="Projekt Hive5">
                     <option value="">Projekt…</option>
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>

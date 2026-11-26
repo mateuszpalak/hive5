@@ -260,7 +260,7 @@ export class WorkspaceManager {
     const missing = ['/.claude/skills/', '/.hive/'].filter((line) => !current.split('\n').includes(line));
     if (!missing.length) return;
     await mkdir(join(resolve(repo, common), 'info'), { recursive: true });
-    await appendFile(file, `${current && !current.endsWith('\n') ? '\n' : ''}# Hive: skills materialised for agents, run attachments\n${missing.join('\n')}\n`);
+    await appendFile(file, `${current && !current.endsWith('\n') ? '\n' : ''}# Hive5: skills materialised for agents, run attachments\n${missing.join('\n')}\n`);
   }
 }
 

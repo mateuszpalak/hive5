@@ -48,7 +48,7 @@ Server runs execute in one of two runtimes (`agent_runs.runtime`):
   `HIVE_GIT_TOKEN`; never DATABASE_URL/SESSION_SECRET/…), in a **per-user workspace**
   (`workspaces/agents/<agent>/users/<user>`, tasks: standalone clone `workspaces/users/<user>/<task>`)
   whose repository Claude Code settings are neutralised first (`WorkspaceManager.neutralizeClaudeSettings`).
-  Hive tools reach the session through the run-scoped MCP **`POST /mcp/run`** (`run-mcp.ts`,
+  Hive5 tools reach the session through the run-scoped MCP **`POST /mcp/run`** (`run-mcp.ts`,
   `hive_run_…` tokens, HMAC in `agent_run_tokens`, expire 15 min after the run). Read-only tools are
   `allowedTools`; ask-first prompts arrive as `approval.requested` → `ApprovalCenter` (row with
   `external_id` = core request id) → `session.approve`. Steer works (`POST /runs/:id/steer`).
@@ -69,4 +69,4 @@ keeps device runs for `RUNNER_RESUME_GRACE_MS`; the device's hello lists them an
 
 Routes added: `GET /api/agents/runtime` → `{ server: 'core' | 'sdk' | 'unavailable' }`. The run
 detail includes `run.runtime`. Migration `202_agents_core_runtime.sql`. The experimental herdr runtime
-was removed (Hive Core replaces it).
+was removed (Hive5 Core replaces it).

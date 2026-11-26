@@ -1,6 +1,6 @@
-# Hive Core — design (PLAN §4a, §4b)
+# Hive5 Core — design (PLAN §4a, §4b)
 
-`hive-core` is Hive's own runtime for agents and terminals: a small Rust daemon that owns
+`hive-core` is Hive5's own runtime for agents and terminals: a small Rust daemon that owns
 long-lived **sessions** (Claude Code CLI processes and PTYs), keeps their transcripts on disk,
 computes an attention **status** for each (working / blocked / done / idle / error), and serves
 clients over **JSON-RPC 2.0 on a per-user unix socket**. The same binary is
@@ -37,7 +37,7 @@ events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 pers
                      └─────────────────────────────────┼──────────────────────────────────────────────┘
                                                        │ wss (device token, protocol v2)
                      ┌──── user's laptop ──────────────┴──────────────────────────────────────────────┐
-                     │ Hive.app (Tauri) ── spawns ──▶ hive-core daemon --runner  ── claude ×N          │
+                     │ Hive5.app (Tauri) ── spawns ──▶ hive-core daemon --runner  ── claude ×N          │
                      │   web UI ⇄ Tauri commands ⇄ unix socket   (local repos, local Claude login)     │
                      └─────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -189,7 +189,7 @@ error instead of truncating.
 ### 4.1 Session
 
 The full shape is `CoreSession` in `protocol.ts`: `id` (`s_<uuid>`), `kind` (`agent` |
-`terminal`), `name`, `labels` (string map; Hive uses `hive.runId`, `hive.agentId`, `hive.orgId`,
+`terminal`), `name`, `labels` (string map; Hive5 uses `hive.runId`, `hive.agentId`, `hive.orgId`,
 `hive.userId`, `hive.source` — `CORE_LABELS` in contracts), `status`, `statusReason`, `lifecycle`,
 `cwd`, `pid`, timestamps, `lastSeq`, `isolation` (what was applied), `pendingApprovals`, and
 `agent` / `terminal` details.
@@ -297,9 +297,9 @@ claude -p --verbose
   `--system-prompt-file`, mode 0600 in the session dir).
 - Settings sources: a repository's `.claude/settings*.json` (hooks, permission rules, env) is only
   loaded when the client asks for `project`/`local`. Default `["user"]` (devices: the user's own
-  `~/.claude/settings.json`); Hive server sessions pass `[]` and hand the agent's skills over as a
+  `~/.claude/settings.json`); Hive5 server sessions pass `[]` and hand the agent's skills over as a
   local plugin (`<workspace>/.hive/claude-plugin`, `pluginDirs`).
-- `CLAUDE_CONFIG_DIR = spec.claudeConfigDir` when given (server: per Hive user), otherwise
+- `CLAUDE_CONFIG_DIR = spec.claudeConfigDir` when given (server: per Hive5 user), otherwise
   inherited from the allowlisted environment (desktop: the user's own login).
 - `mcp.json` (0600, owned by the session uid):
   ```json
@@ -386,12 +386,12 @@ claude ──tools/call approve {tool_name, input, tool_use_id}──▶ hive-co
 ### 6.5 Turns and results
 
 `turn` counts user turns of the session (1-based). The session's `agent.lastResult/lastError/
-usage` are updated at `agent.turn.finished`. A Hive *run* is one turn: the server/runner maps
+usage` are updated at `agent.turn.finished`. A Hive5 *run* is one turn: the server/runner maps
 `agent.turn.finished` to `run.done` (§10, §11).
 
 ### 6.6 Recovery prompt
 
-`spec.recoveryPrompt` (e.g. „Hive Core został zrestartowany w trakcie Twojej pracy — sprawdź stan
+`spec.recoveryPrompt` (e.g. „Hive5 Core został zrestartowany w trakcie Twojej pracy — sprawdź stan
 workspace i dokończ zadanie.") makes the daemon, after a restart that interrupted a turn, emit
 `agent.turn.finished {interrupted}` and immediately start a new turn with that text in mode
 `recovery` (respawning with `--resume`). Without it the session ends the turn as `interrupted`,
@@ -515,7 +515,7 @@ got (names only) for audit.
 
 ### 9.3 Run as a separate uid (optional, Linux/macOS, root daemon)
 
-With `isolation.runAs.enabled` (server container) and a `runAsKey` in the request (Hive uses
+With `isolation.runAs.enabled` (server container) and a `runAsKey` in the request (Hive5 uses
 `user:<userId>`): the daemon allocates a stable uid from `uidRange` for the key (`uids.json`),
 then for the child: `setgroups([])`, `setgid(uid)`, `setuid(uid)`, `umask(0007)`,
 `PR_SET_NO_NEW_PRIVS`, `HOME=<state>/homes/<uid>`. The state dir, `homes/` and `srun/` are `0711`
@@ -618,7 +618,7 @@ keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
 | server → device | runner action |
 |---|---|
 | `hello {deviceId, protocol, features}` | negotiate `min(2, protocol)`; then (v2) send own hello |
-| `run.start {job}` | validate; resolve cwd: `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, „Brak lokalnej ścieżki dla projektu <name> — ustaw ją w aplikacji Hive (Urządzenie → Projekty)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt}}` and send `run.accepted` |
+| `run.start {job}` | validate; resolve cwd: `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, „Brak lokalnej ścieżki dla projektu <name> — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt}}` and send `run.accepted` |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
 | `run.approval.decision {runId, requestId, decision, message}` | `session.approve {decidedBy:'hive-server'}` |
@@ -653,7 +653,7 @@ messages with `seq ≤` the last one it stored for the run (idempotent replay).
 
 ### 10.5 Tools on the device
 
-Hive tools (knowledge, tasks, chat, request_approval, app tools) reach the local Claude through
+Hive5 tools (knowledge, tasks, chat, request_approval, app tools) reach the local Claude through
 the remote MCP in `job.mcp` (`/mcp/run`, run token, §11.4). No server secrets go to the device;
 GitHub access for coding on devices is the user's local git credentials.
 
@@ -713,7 +713,7 @@ for nothing — it never calls the server).
   every run that the DB has as `running`/`blocked` with `runner = 'server'` to its session (by
   `hive.runId`), and resubscribes from the cursor — missed events are replayed in order and
   persisted with the run's own `PersistedRunEvent.seq` (dedupe by core seq). Runs whose session
-  no longer exists are failed („Sesja agenta zaginęła po restarcie Hive Core").
+  no longer exists are failed („Sesja agenta zaginęła po restarcie Hive5 Core").
 - Pending approvals are re-created from `session.pendingApprovals` if the DB lost them.
 - `replay_gap` → resync from `session.get` of each bound session (final state is in the session).
 

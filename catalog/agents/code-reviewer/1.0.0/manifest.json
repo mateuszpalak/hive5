@@ -5,7 +5,7 @@
   "name": "Code Reviewer",
   "version": "1.0.0",
   "description": "Recenzuje pull requesty: pobiera diff z GitHuba, sprawdza poprawność, testy i bezpieczeństwo, publikuje jedno zbiorcze review z werdyktem.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🔍",
   "category": "engineering",
   "tags": [

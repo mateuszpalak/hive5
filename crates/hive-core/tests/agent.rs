@@ -140,7 +140,7 @@ async fn steer_queue_and_interrupt() {
 
 #[tokio::test]
 async fn steer_after_cli_step_continues_the_turn() {
-    // the CLI finishes its step before it sees the steered message (it queues it): the Hive
+    // the CLI finishes its step before it sees the steered message (it queues it): the Hive5
     // turn must continue until the steered message was answered
     let d = TestDaemon::start().await;
     let mut c = d.client().await;

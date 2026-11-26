@@ -412,7 +412,7 @@ export class RunnerHub {
 export function rejectionMessage(code: Extract<RunnerClientMessage, { t: 'run.rejected' }>['code'], message: string): string {
   switch (code) {
     case 'no_project_mapping':
-      return message || 'Urządzenie nie ma lokalnej ścieżki dla tego projektu — ustaw ją w aplikacji Hive (Ustawienia → Urządzenia → Projekty).';
+      return message || 'Urządzenie nie ma lokalnej ścieżki dla tego projektu — ustaw ją w aplikacji Hive5 (Ustawienia → Urządzenia → Projekty).';
     case 'busy':
       return `Urządzenie jest zajęte innymi przebiegami${message ? `: ${message}` : ''} — spróbuj później albo przenieś przebieg na serwer.`;
     case 'unsupported':

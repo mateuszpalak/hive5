@@ -212,7 +212,7 @@ export interface IntegrationSummary {
   tools: string[];
   actions: string[];
   updatedAt: IsoDate | null;
-  /** how events reach Hive: webhooks, polling (no public URL needed) or both */
+  /** how events reach Hive5: webhooks, polling (no public URL needed) or both */
   delivery: IntegrationDelivery;
 }
 

@@ -5,7 +5,7 @@ import { DEFAULT_SERVER_URL, normalizeServerUrl, platform } from '@/platform';
 import { Button, Field, Input } from '@/ui';
 import { Logo } from './Logo';
 
-/** Native apps only: choose the Hive server before signing in. */
+/** Native apps only: choose the Hive5 server before signing in. */
 export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?: string }) {
   const [url, setUrl] = useState(initial || DEFAULT_SERVER_URL);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +29,7 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
       await platform.setServerUrl(normalized);
       onDone();
     } catch {
-      setError('Nie udało się połączyć z serwerem Hive pod tym adresem. Sprawdź adres i połączenie (Tailscale?).');
+      setError('Nie udało się połączyć z serwerem Hive5 pod tym adresem. Sprawdź adres i połączenie (Tailscale?).');
     } finally {
       setBusy(false);
     }
@@ -41,7 +41,7 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
         <div className="flex items-center gap-3">
           <Logo className="size-10" />
           <div>
-            <h1 className="text-xl font-semibold">Witaj w Hive</h1>
+            <h1 className="text-xl font-semibold">Witaj w Hive5</h1>
             <p className="text-sm text-muted">Połącz aplikację z serwerem Twojego zespołu.</p>
           </div>
         </div>

@@ -5,7 +5,7 @@
   "name": "Go",
   "version": "1.0.0",
   "description": "gofmt i golangci-lint, małe interfejsy po stronie konsumenta, błędy opakowane %w, context i errgroup, slog, testy tablicowe z -race.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🐹",
   "category": "guidelines",
   "tags": [

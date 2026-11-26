@@ -41,7 +41,7 @@ export interface A2AServiceImpl extends A2AService {
   listRemoteAgents(orgId: Id): Promise<RemoteAgent[]>;
   listExposures(orgId: Id): Promise<ExposedAgentView[]>;
   setExposure(agentId: Id, actingUserId: Id, body: unknown): Promise<ExposedAgentView>;
-  /** v1.0 card JSON of a Hive agent (published or not — preview) */
+  /** v1.0 card JSON of a Hive5 agent (published or not — preview) */
   previewCard(agentId: Id): Promise<Record<string, unknown>>;
   remote: RemoteAgents;
 }

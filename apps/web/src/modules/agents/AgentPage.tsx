@@ -33,7 +33,7 @@ export function agentPublishPayload(agent: AgentDetails): PublishPayload {
   };
 }
 
-/** where a run executed: device runs vs server runs (Hive Core / in-process) */
+/** where a run executed: device runs vs server runs (Hive5 Core / in-process) */
 function RunnerBadge({ run }: { run: AgentRunDetails }) {
   const devices = useRunnerDeviceList();
   if (run.runner.startsWith('device:')) {
@@ -45,7 +45,7 @@ function RunnerBadge({ run }: { run: AgentRunDetails }) {
     );
   }
   return (
-    <Badge tone="neutral" title={run.runtime === 'core' ? 'Serwer Hive (Hive Core)' : 'Serwer Hive'}>
+    <Badge tone="neutral" title={run.runtime === 'core' ? 'Serwer Hive5 (Hive5 Core)' : 'Serwer Hive5'}>
       <Server className="mr-1 inline size-3" />
       serwer
     </Badge>

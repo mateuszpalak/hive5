@@ -65,7 +65,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts: Re
     });
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err;
-    throw new ApiError(0, 'network', 'Brak połączenia z serwerem Hive');
+    throw new ApiError(0, 'network', 'Brak połączenia z serwerem Hive5');
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -87,7 +87,7 @@ function safeJson(text: string): unknown {
 }
 
 /**
- * Typed JSON client for the Hive server. Handles base URL (desktop), auth (cookie or bearer),
+ * Typed JSON client for the Hive5 server. Handles base URL (desktop), auth (cookie or bearer),
  * current org header and error mapping.
  *
  *   const { projects } = await api.get<ProjectsResponse>('/api/projects');

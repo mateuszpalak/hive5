@@ -5,7 +5,7 @@ import { usePresence } from '@/shell';
 import { Avatar, cn, Input } from '@/ui';
 import { filterCandidates, type MentionCandidate } from '../mentions';
 
-/** channel members are people and Hive agents (remote A2A agents are only mentioned) */
+/** channel members are people and Hive5 agents (remote A2A agents are only mentioned) */
 type MemberCandidate = MentionCandidate & { kind: 'user' | 'agent' };
 
 function Row({ c, selected, onToggle, disabled }: { c: MemberCandidate; selected: boolean; onToggle: () => void; disabled?: boolean }) {

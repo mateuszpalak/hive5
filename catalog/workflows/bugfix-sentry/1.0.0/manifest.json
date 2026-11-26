@@ -5,7 +5,7 @@
   "name": "Bugfix z Sentry",
   "version": "1.0.0",
   "description": "Obsługa błędu z Sentry: triaż i analiza przyczyny → (szum kończy przebieg) → poprawka z testem regresyjnym → review → QA → bramka → deploy i obserwacja.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🩹",
   "category": "delivery",
   "tags": [

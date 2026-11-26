@@ -33,7 +33,7 @@ export function SemanticSettingsPanel() {
             <Sparkles className="size-4 text-accent" /> Wyszukiwanie znaczeniowe
           </span>
         }
-        description="Dokumenty i pamięć są dzielone na fragmenty i zamieniane na wektory lokalnym modelem na serwerze — żaden tekst nie opuszcza Hive. Wyszukiwarka, narzędzia agentów (search_knowledge, recall) i serwer MCP łączą wtedy dopasowanie słów ze znaczeniem (także między polskim i angielskim)."
+        description="Dokumenty i pamięć są dzielone na fragmenty i zamieniane na wektory lokalnym modelem na serwerze — żaden tekst nie opuszcza Hive5. Wyszukiwarka, narzędzia agentów (search_knowledge, recall) i serwer MCP łączą wtedy dopasowanie słów ze znaczeniem (także między polskim i angielskim)."
         actions={
           <Switch
             checked={s.enabled}

@@ -15,7 +15,7 @@ import './types.ts';
 
 /**
  * Agents module (PLAN §4, §4a server runner, §5): agent definitions, sidebar statuses, runs on the
- * Claude provider plugin with the acting user's account, Hive tools as in-process MCP, skills and
+ * Claude provider plugin with the acting user's account, Hive5 tools as in-process MCP, skills and
  * guidelines, approvals, and the "Konta AI" provider account API. Routes: /api/agents/*.
  */
 export async function register(ctx: ModuleContext): Promise<void> {

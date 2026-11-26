@@ -3,7 +3,7 @@
   "info": {
     "title": "hive-core",
     "version": "0.2.0",
-    "description": "Hive Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached.",
+    "description": "Hive5 Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached.",
     "x-protocol": 1
   },
   "methods": [

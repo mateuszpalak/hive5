@@ -1,5 +1,5 @@
 /**
- * `platform.core` — the local Hive Core daemon of the desktop app (docs/HIVE-CORE.md §12).
+ * `platform.core` — the local Hive5 Core daemon of the desktop app (docs/HIVE-CORE.md §12).
  *
  * Only the Tauri desktop app has it (Rust commands in apps/desktop/src-tauri/src/core.rs); in the
  * browser and on mobile `available` is false and every call rejects with CoreUnavailableError.
@@ -115,7 +115,7 @@ export class CoreCallError extends Error {
 export class CoreUnavailableError extends Error {
   override name = 'CoreUnavailableError';
   constructor() {
-    super('Hive Core jest dostępny tylko w aplikacji desktop Hive');
+    super('Hive5 Core jest dostępny tylko w aplikacji desktop Hive5');
   }
 }
 

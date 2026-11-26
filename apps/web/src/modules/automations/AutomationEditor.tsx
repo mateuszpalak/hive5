@@ -245,7 +245,7 @@ function TriggerSection({ draft, update, options, errors }: { draft: Draft; upda
         <div className="space-y-3">
           <WebhookEditor draft={draft} update={update} options={options} error={errors['trigger']} polling />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Odpytuj co (minuty)" error={errors['poll']} help={`Hive sam sprawdza integrację ${describeIntervalSeconds(Math.round((draft.poll.intervalMinutes || 0) * 60))} — publiczny adres webhooka nie jest potrzebny.`}>
+            <Field label="Odpytuj co (minuty)" error={errors['poll']} help={`Hive5 sam sprawdza integrację ${describeIntervalSeconds(Math.round((draft.poll.intervalMinutes || 0) * 60))} — publiczny adres webhooka nie jest potrzebny.`}>
               {(p) => <Input {...p} type="number" min={1} max={10080} value={draft.poll.intervalMinutes} onChange={(e) => update({ poll: { intervalMinutes: Number(e.target.value) } })} />}
             </Field>
           </div>

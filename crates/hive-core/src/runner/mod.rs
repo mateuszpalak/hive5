@@ -1,4 +1,4 @@
-//! Runner mode (docs/HIVE-CORE.md §10): the daemon connects to Hive's `/ws/runner` with a
+//! Runner mode (docs/HIVE-CORE.md §10): the daemon connects to Hive5's `/ws/runner` with a
 //! device token and executes server jobs as local agent sessions.
 
 pub mod client;
@@ -134,7 +134,7 @@ pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let cfg = RunnerConfig::load(&d.paths);
     d.set_extra_roots(project_roots(&cfg));
     let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state("runner_not_configured", "Brak tokenu urządzenia — sparuj urządzenie"))?;
-    let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state("runner_not_configured", "Brak adresu serwera Hive"))?;
+    let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state("runner_not_configured", "Brak adresu serwera Hive5"))?;
     let url = ws_url(&server)?;
     if let Some(old) = d.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
         old.stop();

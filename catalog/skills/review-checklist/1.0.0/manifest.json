@@ -5,7 +5,7 @@
   "name": "Lista kontrolna code review",
   "version": "1.0.0",
   "description": "Systematyczna recenzja PR: poprawność, testy, czytelność, wydajność; komentarze z poziomami [blocker]…[nit] i werdykt approve/request_changes.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "✅",
   "category": "engineering",
   "tags": [

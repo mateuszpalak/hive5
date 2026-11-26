@@ -151,8 +151,8 @@ pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::Session
     Err(RpcError::spawn_failed(
         "isolation_required",
         match kind {
-            crate::types::SessionKind::Terminal => "Terminale są niedostępne, gdy Hive Core działa jako root (sesje muszą działać jako osobny użytkownik)",
-            crate::types::SessionKind::Agent => "Hive Core działa jako root — sesja agenta wymaga osobnego użytkownika (isolation.runAsKey i isolation.runAs.enabled)",
+            crate::types::SessionKind::Terminal => "Terminale są niedostępne, gdy Hive5 Core działa jako root (sesje muszą działać jako osobny użytkownik)",
+            crate::types::SessionKind::Agent => "Hive5 Core działa jako root — sesja agenta wymaga osobnego użytkownika (isolation.runAsKey i isolation.runAs.enabled)",
         },
     ))
 }

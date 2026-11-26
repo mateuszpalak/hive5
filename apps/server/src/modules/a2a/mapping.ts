@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Role, TaskState, type Artifact, type Message, type Part } from '@a2a-js/sdk';
 import { A2A_TERMINAL_STATES, type A2ATaskState, type RemoteAgentTask, type RunStatus } from '@hive/contracts';
 
-/** SDK (protobuf) task state → wire name used by Hive (`A2ATaskState`, kebab-case as in v0.3). */
+/** SDK (protobuf) task state → wire name used by Hive5 (`A2ATaskState`, kebab-case as in v0.3). */
 export function fromSdkState(state: TaskState | undefined): A2ATaskState {
   switch (state) {
     case TaskState.TASK_STATE_SUBMITTED:
@@ -50,9 +50,9 @@ export function toSdkState(state: A2ATaskState): TaskState {
 }
 
 /**
- * Hive agent run status → A2A task state (server side). `blocked` (waiting for a human approval
- * inside Hive) and `waiting_for_runner` stay `working` for the A2A client: nothing it can send
- * would unblock them; the status message explains what Hive waits for.
+ * Hive5 agent run status → A2A task state (server side). `blocked` (waiting for a human approval
+ * inside Hive5) and `waiting_for_runner` stay `working` for the A2A client: nothing it can send
+ * would unblock them; the status message explains what Hive5 waits for.
  */
 export function runStatusToA2A(status: RunStatus): A2ATaskState {
   switch (status) {
@@ -115,7 +115,7 @@ export function userMessage(input: { text: string; contextId?: string | null; ta
 }
 
 /**
- * Render parts as text for a Hive agent prompt / chat: text as is, structured data as a JSON
+ * Render parts as text for a Hive5 agent prompt / chat: text as is, structured data as a JSON
  * block, files as a reference line (bytes are not forwarded).
  */
 export function partsToText(parts: readonly Part[] | undefined): string {

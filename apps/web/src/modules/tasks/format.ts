@@ -21,7 +21,7 @@ export const PRIORITY_TONE: Record<TaskPriority, string> = {
 };
 
 export const SOURCE_LABEL: Record<TaskSourceKind, string> = {
-  hive: 'Hive',
+  hive: 'Hive5',
   linear: 'Linear',
   sentry: 'Sentry',
   github: 'GitHub',

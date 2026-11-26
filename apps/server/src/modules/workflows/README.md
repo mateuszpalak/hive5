@@ -55,7 +55,7 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
 - Artifacts: `artifact` config on agent/action nodes, `hive.save_artifact`, or `POST …/artifacts` →
   `knowledge.write({ type: 'artifact' })` (inline fallback when knowledge is down) + link on the task.
 - Recovery (`onReady`, `#recoveryPlan`): steps left `running` by a dead process —
-  agent: its agent run succeeded → result taken; still alive (device / Hive Core) → re-attach
+  agent: its agent run succeeded → result taken; still alive (device / Hive5 Core) → re-attach
   (new attempt, same idempotency key → `runAgent({ idempotencyKey })` returns the live run); else re-run.
   approval with an opened gate → stays open. action that reached its integration (`meta.actionStartedAt`)
   → `checkActionEffect` asks the integration: `found` → succeeded (`output.idempotent`), `not_found`

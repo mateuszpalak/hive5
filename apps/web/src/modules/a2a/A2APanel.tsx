@@ -28,7 +28,7 @@ function copy(text: string, what: string) {
     .catch(() => toast.error('Nie udało się skopiować'));
 }
 
-/** Ustawienia → A2A: publish Hive agents over the Agent2Agent protocol and connect remote agents. */
+/** Ustawienia → A2A: publish Hive5 agents over the Agent2Agent protocol and connect remote agents. */
 export function A2APanel() {
   return (
     <div className="space-y-6">
@@ -39,7 +39,7 @@ export function A2APanel() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// published Hive agents
+// published Hive5 agents
 // ---------------------------------------------------------------------------------------------
 
 function PublishedAgents() {
@@ -63,7 +63,7 @@ function PublishedAgents() {
   return (
     <Card>
       <CardHeader
-        title="Agenci Hive w A2A"
+        title="Agenci Hive5 w A2A"
         description="Opublikowani agenci są dostępni dla innych systemów zgodnych z protokołem Agent2Agent. Klient uwierzytelnia się osobistym tokenem API (Ustawienia → Tokeny API), a agent działa w imieniu właściciela tokenu — na jego koncie Claude i z jego uprawnieniami."
       />
       {exposures.isLoading ? (
@@ -202,7 +202,7 @@ function RemoteAgents() {
         title="Zdalni agenci"
         description={
           <>
-            Zewnętrzni agenci A2A, z którymi rozmawia Hive. Wspomnij <code className="font-mono text-xs">@slug</code> w czacie, aby wysłać im wiadomość — odpowiedź pojawi się w wątku, a kolejne wiadomości w tym wątku kontynuują rozmowę.
+            Zewnętrzni agenci A2A, z którymi rozmawia Hive5. Wspomnij <code className="font-mono text-xs">@slug</code> w czacie, aby wysłać im wiadomość — odpowiedź pojawi się w wątku, a kolejne wiadomości w tym wątku kontynuują rozmowę.
           </>
         }
         actions={
@@ -370,7 +370,7 @@ function RemoteAgentDialog({ agent, onClose }: { agent?: RemoteAgent; onClose: (
       open
       onClose={onClose}
       title={agent ? `Edytuj „${agent.name}”` : 'Dodaj zdalnego agenta'}
-      description={agent ? undefined : 'Hive pobierze kartę agenta (Agent Card) i sprawdzi połączenie. Obsługiwane są wersje protokołu 1.0 i 0.3.'}
+      description={agent ? undefined : 'Hive5 pobierze kartę agenta (Agent Card) i sprawdzi połączenie. Obsługiwane są wersje protokołu 1.0 i 0.3.'}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -429,7 +429,7 @@ function TestDialog({ agent, onClose }: { agent: RemoteAgent; onClose: () => voi
   const test = useTestRemoteAgent();
   const tasks = useRemoteTasks(agent.id);
   const cancel = useCancelRemoteTask();
-  const [text, setText] = useState('Cześć! To test połączenia z Hive. Przedstaw się w jednym zdaniu.');
+  const [text, setText] = useState('Cześć! To test połączenia z Hive5. Przedstaw się w jednym zdaniu.');
   const result = test.data;
 
   return (
@@ -438,7 +438,7 @@ function TestDialog({ agent, onClose }: { agent: RemoteAgent; onClose: () => voi
       onClose={onClose}
       size="lg"
       title={`Test — ${agent.name}`}
-      description="Wiadomość zostanie wysłana w Twoim imieniu. Przed wysłaniem Hive odświeża kartę agenta."
+      description="Wiadomość zostanie wysłana w Twoim imieniu. Przed wysłaniem Hive5 odświeża kartę agenta."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

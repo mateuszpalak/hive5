@@ -1,4 +1,4 @@
-//! OpenRPC 1.3 document of the Hive Core protocol (served by `rpc.discover`, printed by
+//! OpenRPC 1.3 document of the Hive5 Core protocol (served by `rpc.discover`, printed by
 //! `hive-core schema`, committed as `schema/hive-core.openrpc.json`). Mirrors
 //! `packages/hive-core-client/src/protocol.ts`.
 
@@ -488,7 +488,7 @@ pub fn document() -> Value {
         "info": {
             "title": "hive-core",
             "version": VERSION,
-            "description": "Hive Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached.",
+            "description": "Hive5 Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached.",
             "x-protocol": PROTOCOL_VERSION,
         },
         "methods": methods,

@@ -50,7 +50,7 @@ export function replyBody(name: string, task: RemoteAgentTask): string {
  * Chat ↔ remote agents: a user message with `@<slug>` of an enabled remote agent of the org is
  * sent to that agent (as the author) and the answer is posted in the message's thread. Follow-ups
  * in the same thread continue the remote A2A context (and answer `input-required` tasks).
- * Handles that are also Hive agent slugs are left to the chat module.
+ * Handles that are also Hive5 agent slugs are left to the chat module.
  */
 export function registerChatBridge(ctx: ModuleContext, remote: RemoteAgents): { idle(): Promise<void> } {
   const inflight = new Set<Promise<void>>();

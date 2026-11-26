@@ -15,7 +15,7 @@ export function makeLookup(dir: Directory | undefined): NameLookup {
   return {
     userName,
     agentName,
-    actorName: (a) => (a.kind === 'system' ? 'Hive' : a.kind === 'user' ? userName(a.id) : agentName(a.id)),
+    actorName: (a) => (a.kind === 'system' ? 'Hive5' : a.kind === 'user' ? userName(a.id) : agentName(a.id)),
   };
 }
 

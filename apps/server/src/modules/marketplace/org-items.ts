@@ -271,7 +271,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       const slug = input.slug ?? slugify(input.name);
       if (!slugSchema.safeParse(slug).success) throw badRequest('Nie udało się utworzyć slugu z nazwy — podaj slug ręcznie');
       const index = (await marketplace.catalog()).index;
-      if (index.has(input.kind, slug)) throw conflict(`Element „${slug}” istnieje już w katalogu Hive — wybierz inny slug`);
+      if (index.has(input.kind, slug)) throw conflict(`Element „${slug}” istnieje już w katalogu Hive5 — wybierz inny slug`);
       const [exists] = await db`SELECT 1 FROM marketplace_org_items WHERE org_id = ${orgId} AND kind = ${input.kind} AND slug = ${slug} LIMIT 1`;
       if (exists) throw conflict(`Element „${slug}” już istnieje w marketplace organizacji`);
       const built = await buildOrgVersion({

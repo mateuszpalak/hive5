@@ -88,7 +88,7 @@ function ArtifactFields({ config, set }: { config: JsonObject; set: (k: string, 
   );
 }
 
-/** value of the agent picker: `<slug>` for Hive agents, `a2a:<slug>` for remote A2A agents */
+/** value of the agent picker: `<slug>` for Hive5 agents, `a2a:<slug>` for remote A2A agents */
 export function agentChoiceValue(config: Record<string, unknown>, catalog: Catalog | undefined): string {
   const remote = str(config['remoteAgent']) || str(config['remoteAgentId']);
   if (remote) {
@@ -127,7 +127,7 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
               <Select {...p} value={known ? agentChoiceValue(config, catalog) : ''} onChange={(e) => choose(e.target.value)}>
                 <option value="">— wybierz agenta —</option>
                 {agents.length > 0 && (
-                  <optgroup label="Agenci Hive">
+                  <optgroup label="Agenci Hive5">
                     {agents.map((a) => (
                       <option key={a.id} value={a.slug}>
                         {a.name}
@@ -340,7 +340,7 @@ function ActionForm({ config, set, catalog, nodeIds }: FormProps) {
               <option value="">— wybierz akcję —</option>
               {!action && current && <option value={current}>{current}</option>}
               {byApp.map(([app, list]) => (
-                <optgroup key={app} label={app === 'hive' ? 'Hive' : app}>
+                <optgroup key={app} label={app === 'hive' ? 'Hive5' : app}>
                   {list.map((a) => (
                     <option key={a.name} value={a.name}>
                       {a.name}

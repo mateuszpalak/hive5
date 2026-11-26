@@ -1,5 +1,5 @@
 /**
- * Shared domain types for Hive.
+ * Shared domain types for Hive5.
  *
  * Conventions:
  * - All ids are UUID strings (`Id`).

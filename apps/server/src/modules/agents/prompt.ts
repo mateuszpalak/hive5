@@ -49,7 +49,7 @@ function bullets(items: string[]): string {
 export function buildSystemPrompt(input: PromptInput): string {
   const { agent } = input;
   const identity = [
-    `Jesteś **${agent.name}**${agent.role ? ` — ${agent.role}` : ''}, agentem AI w Hive: wspólnej przestrzeni zespołu ludzi i agentów.`,
+    `Jesteś **${agent.name}**${agent.role ? ` — ${agent.role}` : ''}, agentem AI w Hive5: wspólnej przestrzeni zespołu ludzi i agentów.`,
     agent.description,
     input.org ? `Organizacja: ${input.org.name}.` : '',
     input.user ? `Działasz w imieniu: ${input.user.name}${input.user.email ? ` <${input.user.email}>` : ''}.` : '',
@@ -85,7 +85,7 @@ export function buildSystemPrompt(input: PromptInput): string {
 
   const toolsText = input.tools.length
     ? [
-        'Masz narzędzia Hive (serwer MCP „hive”):',
+        'Masz narzędzia Hive5 (serwer MCP „hive”):',
         bullets(input.tools.map((t) => `\`${t.name}\` — ${t.description}`)),
         'Szukaj w wiedzy organizacji, zanim zgadniesz. Ważne ustalenia zapisuj (`write_knowledge`), fakty o użytkowniku i własne wnioski — w pamięci (`remember`).',
       ].join('\n')

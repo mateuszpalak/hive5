@@ -87,7 +87,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
       </button>
 
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <ItemIcon kind={item.kind} icon={item.icon} size="lg" />
+        <ItemIcon kind={item.kind} icon={item.icon} slug={item.slug} size="lg" />
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <h1 className="text-xl font-semibold sm:text-2xl">{item.name}</h1>
@@ -224,7 +224,7 @@ function DependenciesTab({ item }: { item: CatalogItemDetail }) {
             {item.dependencies.map((d) => (
               <li key={`${d.kind}:${d.slug}`}>
                 <Link to="/marketplace/item/$kind/$slug" params={{ kind: d.kind, slug: d.slug }} className="flex items-center gap-3 px-3 py-2.5 hover:bg-surface-2">
-                  <ItemIcon kind={d.kind} icon={null} size="sm" />
+                  <ItemIcon kind={d.kind} icon={null} slug={d.slug} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{d.name ?? d.slug}</p>
                     <p className="text-xs text-muted">
@@ -247,7 +247,7 @@ function DependenciesTab({ item }: { item: CatalogItemDetail }) {
             {item.dependents.map((d) => (
               <li key={`${d.kind}:${d.slug}`}>
                 <Link to="/marketplace/item/$kind/$slug" params={{ kind: d.kind, slug: d.slug }} className="flex items-center gap-3 px-3 py-2.5 hover:bg-surface-2">
-                  <ItemIcon kind={d.kind} icon={null} size="sm" />
+                  <ItemIcon kind={d.kind} icon={null} slug={d.slug} size="sm" />
                   <span className="flex-1 truncate text-sm">{d.slug}</span>
                   <span className="font-mono text-xs text-muted">{d.version}</span>
                 </Link>

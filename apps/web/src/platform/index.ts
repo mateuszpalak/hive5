@@ -70,7 +70,7 @@ export interface NotifyOptions {
 
 export type AuthCallback = { code: string } | { error: string };
 
-/** `hive://auth?code=…` / `?error=…` → callback (null for unrelated URLs). */
+/** `hive5://auth?code=…` / `?error=…` → callback (null for unrelated URLs). */
 export function parseAuthUrl(raw: string): AuthCallback | null {
   try {
     const url = new URL(raw);
@@ -95,7 +95,7 @@ const DEVICE_KEY = 'runner.device';
 
 class Platform {
   readonly kind: PlatformKind = detectKind();
-  /** local Hive Core daemon (desktop only — `core.available`) */
+  /** local Hive5 Core daemon (desktop only — `core.available`) */
   readonly core = new PlatformCore(this.kind === 'desktop');
   #serverUrl: string | null = null;
   #token: string | null = null;
@@ -125,7 +125,7 @@ class Platform {
   }
 
   /**
-   * hive://auth links that arrive while no login is waiting for them (cold start, relaunch,
+   * hive5://auth links that arrive while no login is waiting for them (cold start, relaunch,
    * second instance) are queued for `onLateAuthCallback`, and the launch URL is read once.
    */
   async #watchDeepLinks(): Promise<void> {
@@ -134,7 +134,7 @@ class Platform {
       const route = (raw: string) => {
         if (this.#authHandler) return this.#authHandler(raw);
         const cb = parseAuthUrl(raw);
-        if (!cb || !raw.startsWith('hive://auth')) return;
+        if (!cb || !raw.startsWith('hive5://auth')) return;
         if (this.#lateAuth.size) for (const l of this.#lateAuth) l(cb);
         else this.#lateAuthQueue.push(cb);
       };
@@ -361,7 +361,7 @@ class Platform {
   async setBadge(count: number): Promise<void> {
     const n = Math.max(0, Math.floor(count));
     if (!this.isNative) {
-      document.title = n > 0 ? `(${n}) Hive` : 'Hive';
+      document.title = n > 0 ? `(${n}) Hive5` : 'Hive5';
       return;
     }
     try {
@@ -383,7 +383,7 @@ class Platform {
   /**
    * Prepare a redirect URI for the native Google login and a promise for the callback.
    * Desktop prefers a loopback listener on 127.0.0.1 (works in `tauri dev` on every OS) and falls
-   * back to the `hive://auth` deep link; mobile uses the deep link.
+   * back to the `hive5://auth` deep link; mobile uses the deep link.
    */
   async prepareAuthCallback(timeoutMs = 5 * 60_000): Promise<{ redirectUri: string; result: Promise<AuthCallback>; cancel: () => void }> {
     const unlisteners: UnlistenFn[] = [];
@@ -406,7 +406,7 @@ class Platform {
     // deep links are routed by the global listener installed in init()
     this.#authHandler = handleUrl;
 
-    let redirectUri = 'hive://auth';
+    let redirectUri = 'hive5://auth';
     if (this.kind === 'desktop') {
       try {
         const { listen } = await import('@tauri-apps/api/event');

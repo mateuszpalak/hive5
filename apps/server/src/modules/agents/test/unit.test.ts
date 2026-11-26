@@ -36,7 +36,7 @@ const basePrompt = (over: Partial<PromptInput> = {}): PromptInput => ({
   agent: { name: 'Reviewer', role: 'Recenzent', description: 'Pilnuje jakości.', persona: 'Spokojny.', traits: ['dokładny'], instructions: 'Czytaj diff.', permissions: 'read_only' },
   user: { name: 'Ala', email: 'ala@example.com' },
   org: { name: 'Acme' },
-  project: { name: 'Hive', githubRepo: 'acme/hive' },
+  project: { name: 'Hive5', githubRepo: 'acme/hive' },
   task: { number: 7, title: 'Popraw logowanie', status: 'in_progress' },
   guidelines: 'Commity po angielsku.',
   userMemories: [{ id: '1', orgId: 'o', owner: { kind: 'user', id: 'u' }, content: 'Woli krótkie odpowiedzi', tags: [], createdAt: '' }],
@@ -60,7 +60,7 @@ describe('system prompt', () => {
       '## Instrukcje\n\nCzytaj diff.',
       '## Zasady organizacji i projektu (obowiązkowe)\n\nCommity po angielsku.',
       'tylko do odczytu',
-      'Projekt: **Hive** (repozytorium acme/hive)',
+      'Projekt: **Hive5** (repozytorium acme/hive)',
       'Zadanie #7: **Popraw logowanie** (status: in_progress)',
       'na gałęzi `hive/task-7`',
       '**Jan**: zrób review',
@@ -102,7 +102,7 @@ describe('skills', () => {
     expect(ensureSkillFrontmatter(kept, 'x', '').text).toBe(kept);
   });
 
-  it('resolves from the catalog, copies references and cleans stale Hive skills only', async () => {
+  it('resolves from the catalog, copies references and cleans stale Hive5 skills only', async () => {
     const catalog = join(root, 'catalog');
     for (const v of ['1.0.0', '1.2.0']) {
       const d = join(catalog, 'skills', 'sec', v);

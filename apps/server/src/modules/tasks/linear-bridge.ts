@@ -9,7 +9,7 @@ import type { IntegrationEventPayload, TaskColumn } from './types.ts';
  * Bridge between the `linear` app plugin and the task board:
  * - periodic pull (scheduler) and on-demand sync of Linear issues into tasks,
  * - webhook handling (signature verified by the plugin),
- * - pushing Hive status changes back to Linear.
+ * - pushing Hive5 status changes back to Linear.
  *
  * The plugin is reached through the plugin registry and its `taskSync` extension (duck-typed,
  * see plugins/linear/<ver>/types.ts). Installation + settings come from the marketplace service;
@@ -468,7 +468,7 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     return 'commented';
   }
 
-  // push Hive → Linear status changes
+  // push Hive5 → Linear status changes
   service.onAfterUpdate(async ({ task, changes, origin }) => {
     if (origin !== 'hive' || task.source.kind !== 'linear' || !task.source.externalId || !changes.includes('status')) return;
     const r = await resolve(task.orgId);

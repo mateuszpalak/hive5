@@ -5,7 +5,7 @@
   "name": "Feature delivery",
   "version": "1.0.0",
   "description": "Pełna ścieżka funkcji: wymagania (PRD) → bramka → plan techniczny → bramka → implementacja → code review → testy QA → bramka wydania → deploy. Odrzucenie na bramce wraca do poprawy.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🚀",
   "category": "delivery",
   "tags": [

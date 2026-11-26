@@ -207,9 +207,9 @@ describe('runs', () => {
     expect(s2!.resumeSessionId).toMatch(/^fake-session-/);
   });
 
-  it('gives agents working Hive tools', async () => {
+  it('gives agents working Hive5 tools', async () => {
     const agent = await createAgent(member.token, { name: 'Planista', permissions: 'full' });
-    const projectRes = await api<{ project: { id: string } }>('POST', '/api/projects', owner.token, { name: 'Hive' });
+    const projectRes = await api<{ project: { id: string } }>('POST', '/api/projects', owner.token, { name: 'Hive5' });
     const projectId = projectRes.body.project.id;
     const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, {
       prompt: `tool:create_task ${JSON.stringify({ title: 'Napisać testy', priority: 'high' })}`,

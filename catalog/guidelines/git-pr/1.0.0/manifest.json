@@ -5,7 +5,7 @@
   "name": "Git i pull requesty",
   "version": "1.0.0",
   "description": "Krótkie gałęzie, Conventional Commits, małe PR-y z szablonem opisu, poziomy uwag w review, squash merge i zakazy (sekrety, force-push).",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🔀",
   "category": "guidelines",
   "tags": [

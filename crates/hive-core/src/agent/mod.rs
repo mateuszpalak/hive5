@@ -370,7 +370,7 @@ impl Actor {
             return Err(RpcError::invalid_state("session_exited", "Sesja zakończyła działanie"));
         }
         if self.stopping == Stopping::Shutdown {
-            return Err(RpcError::invalid_state("shutting_down", "Hive Core kończy działanie"));
+            return Err(RpcError::invalid_state("shutting_down", "Hive5 Core kończy działanie"));
         }
         let Some(turn) = self.turn.as_ref().map(|t| t.number) else {
             let n = self.start_turn(text, mode.as_str(), attachments).await?;

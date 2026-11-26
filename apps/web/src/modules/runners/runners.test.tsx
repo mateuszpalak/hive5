@@ -76,7 +76,7 @@ describe('pairing this desktop', () => {
 describe('run location', () => {
   it('describes server runs by runtime and device runs by device', () => {
     expect(describeRunLocation({ runner: 'server', context: {}, runtime: 'core' }, [])).toMatchObject({ kind: 'server', online: null });
-    expect(describeRunLocation({ runner: 'server', context: {}, runtime: 'core' }, []).detail).toMatch(/Hive Core/);
+    expect(describeRunLocation({ runner: 'server', context: {}, runtime: 'core' }, []).detail).toMatch(/Hive5 Core/);
     expect(describeRunLocation({ runner: 'server', context: {}, runtime: 'sdk' }, []).detail).toMatch(/Agent SDK/);
     expect(describeRunLocation({ runner: 'device:d1', context: { requestedRunner: 'my-device' } }, [device])).toMatchObject({ kind: 'device', label: 'Moje urządzenie: MacBook Oli', online: true });
     expect(describeRunLocation({ runner: 'device:zz', context: {} }, [device])).toMatchObject({ label: 'Urządzenie: nieznane', online: false });

@@ -5,7 +5,7 @@
   "name": "Codzienny digest",
   "version": "1.0.0",
   "description": "Krótkie poranne podsumowanie zespołu: co wymaga uwagi (bramki, błędy, blokady), co się wydarzyło i co w planie; BRAK_ZMIAN gdy nic nowego.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "☀️",
   "category": "team",
   "tags": [

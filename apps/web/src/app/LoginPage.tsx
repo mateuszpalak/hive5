@@ -33,7 +33,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
     await qc.invalidateQueries({ queryKey: coreKeys.me });
   };
 
-  // desktop: a hive://auth code delivered after a relaunch / outside the waiting login
+  // desktop: a hive5://auth code delivered after a relaunch / outside the waiting login
   useEffect(
     () =>
       watchLateNativeLogin((error) => {
@@ -74,7 +74,7 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
         <div className="flex flex-col items-center gap-3 text-center">
           <Logo className="size-14" />
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Zaloguj się do Hive</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Zaloguj się do Hive5</h1>
             <p className="mt-1 text-sm text-muted">Zespół ludzi i agentów AI w jednym miejscu.</p>
           </div>
         </div>

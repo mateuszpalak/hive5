@@ -71,7 +71,7 @@ export const MCP_TOOLS = [
   defineTool({
     name: 'search_knowledge',
     description:
-      'Search the Hive organization knowledge base (notes, PRDs, ADRs, acceptance criteria, guidelines, artifacts). ' +
+      'Search the Hive5 organization knowledge base (notes, PRDs, ADRs, acceptance criteria, guidelines, artifacts). ' +
       'Hybrid by default: keyword (full-text) matches fused with semantic (meaning-based, multilingual PL/EN) matches, so a question ' +
       'in natural language works too. Returns matching documents with snippets; use read_doc to get a full document. ' +
       'An empty query lists recently updated docs.',
@@ -202,7 +202,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'remember',
-    description: 'Save a short fact, preference or decision to your personal Hive memory (private to you; injected into agents acting on your behalf).',
+    description: 'Save a short fact, preference or decision to your personal Hive5 memory (private to you; injected into agents acting on your behalf).',
     readOnly: false,
     input: z.object({ content: z.string().min(1).max(20_000), tags: z.array(z.string().max(60)).max(20).optional() }),
     async run(args, t) {
@@ -212,7 +212,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'recall',
-    description: 'Search your personal Hive memory (hybrid: keywords + meaning). Without a query returns the most recent entries.',
+    description: 'Search your personal Hive5 memory (hybrid: keywords + meaning). Without a query returns the most recent entries.',
     readOnly: true,
     input: z.object({ query: z.string().max(500).optional(), limit: z.number().int().min(1).max(100).optional() }),
     async run(args, t) {
@@ -223,7 +223,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'get_guidelines',
-    description: 'Organization-wide guidelines merged with the project rules — the same instructions Hive agents follow.',
+    description: 'Organization-wide guidelines merged with the project rules — the same instructions Hive5 agents follow.',
     readOnly: true,
     input: z.object({ projectId: uuid.optional() }),
     async run(args, t) {
@@ -248,7 +248,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'list_tasks',
-    description: 'List tasks of a project from the Hive kanban board.',
+    description: 'List tasks of a project from the Hive5 kanban board.',
     readOnly: true,
     input: z.object({
       projectId: uuid,
@@ -291,7 +291,7 @@ export function buildMcpServer(t: McpToolContext, version: string): McpServer {
     { name: 'hive', version },
     {
       instructions:
-        'Hive is the shared brain of the team: search the knowledge base before making assumptions, ' +
+        'Hive5 is the shared brain of the team: search the knowledge base before making assumptions, ' +
         'record decisions (ADR), requirements (PRD) and useful findings with write_doc, and keep personal facts with remember/recall.',
     },
   );
@@ -344,7 +344,7 @@ export function registerMcp(ctx: ModuleContext, k: Knowledge, version: string): 
 
   ctx.rootApp.post('/mcp', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req, reply) => {
     const token = bearerToken(req);
-    if (!token) return rpcError(reply, 401, 'Brak tokenu: użyj nagłówka Authorization: Bearer <token API Hive>');
+    if (!token) return rpcError(reply, 401, 'Brak tokenu: użyj nagłówka Authorization: Bearer <token API Hive5>');
     const user = await ctx.auth.verifyToken(token);
     if (!user) return rpcError(reply, 401, 'Token jest nieprawidłowy, wygasł albo został unieważniony');
     const orgId = await resolveOrg(req, user.id);
@@ -372,7 +372,7 @@ export function registerMcp(ctx: ModuleContext, k: Knowledge, version: string): 
   // Stateless server: no SSE stream / sessions.
   const notAllowed = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('allow', 'POST');
-    return rpcError(reply, 405, 'Metoda niedozwolona — serwer MCP Hive działa bezstanowo (tylko POST)', -32000);
+    return rpcError(reply, 405, 'Metoda niedozwolona — serwer MCP Hive5 działa bezstanowo (tylko POST)', -32000);
   };
   ctx.rootApp.get('/mcp', notAllowed);
   ctx.rootApp.delete('/mcp', notAllowed);

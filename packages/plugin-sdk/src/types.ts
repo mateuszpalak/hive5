@@ -29,7 +29,7 @@ export interface PluginHost {
   /** HIVE_DATA_DIR */
   hiveDataDir: string;
   log: PluginLogger;
-  /** public base URL of the Hive server (for webhook URLs, OAuth redirects) */
+  /** public base URL of the Hive5 server (for webhook URLs, OAuth redirects) */
   baseUrl: string;
 }
 
@@ -271,7 +271,7 @@ export function defineAppPlugin<S>(create: (host: PluginHost) => AppPlugin<S> | 
  */
 export type AgentRuntimeKind = 'sdk' | 'terminal';
 
-/** Status words of terminal programs, mapped to Hive agent statuses. */
+/** Status words of terminal programs, mapped to Hive5 agent statuses. */
 export type TerminalRuntimeStatus = 'working' | 'blocked' | 'done' | 'idle' | 'error' | 'exited';
 
 export interface AgentRuntime {

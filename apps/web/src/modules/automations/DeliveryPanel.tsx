@@ -8,14 +8,14 @@ import type { IntegrationDelivery, IntegrationSummary } from './types';
 export function DeliveryBadge({ delivery }: { delivery: IntegrationDelivery | undefined }) {
   if (!delivery) return null;
   return (
-    <Badge tone={deliveryTone(delivery.mode)} title="Jak zdarzenia integracji docierają do Hive">
+    <Badge tone={deliveryTone(delivery.mode)} title="Jak zdarzenia integracji docierają do Hive5">
       {DELIVERY_LABEL[delivery.mode]}
     </Badge>
   );
 }
 
 /**
- * How events reach Hive: the webhook (needs a public URL) and/or polling (Hive asks the app
+ * How events reach Hive5: the webhook (needs a public URL) and/or polling (Hive5 asks the app
  * periodically — works on a private network, e.g. Tailscale). Admin controls for polling.
  */
 export function DeliveryPanel({ integration: i, canEdit }: { integration: IntegrationSummary; canEdit: boolean }) {

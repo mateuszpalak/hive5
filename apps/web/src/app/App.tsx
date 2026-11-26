@@ -39,14 +39,14 @@ export function AppGate() {
       />
     );
   }
-  if (me.isLoading) return <FullPageSpinner label="Łączenie z Hive…" />;
+  if (me.isLoading) return <FullPageSpinner label="Łączenie z Hive5…" />;
   if (me.isError) {
     return (
       <EmptyState
         className="h-full"
         icon={<CloudOff />}
         title="Brak połączenia z serwerem"
-        description={platform.isNative ? platform.serverUrl() : 'Serwer Hive nie odpowiada.'}
+        description={platform.isNative ? platform.serverUrl() : 'Serwer Hive5 nie odpowiada.'}
         action={<Button variant="primary" onClick={() => void me.refetch()}>Spróbuj ponownie</Button>}
       />
     );

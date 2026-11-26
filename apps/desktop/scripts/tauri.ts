@@ -1,7 +1,7 @@
 /**
  * `npm run tauri -w @hive/desktop -- <dev|build|…>` wrapper (docs/HIVE-CORE.md §12).
  *
- * For `dev` and `build` it makes sure the Hive Core sidecar exists as
+ * For `dev` and `build` it makes sure the Hive5 Core sidecar exists as
  * `src-tauri/binaries/hive-core-<target-triple>[.exe]` (built from crates/hive-core with cargo when
  * missing or older than the crate sources) and merges `src-tauri/tauri.sidecar.conf.json`
  * (`bundle.externalBin`). Everything else is passed to the Tauri CLI unchanged.
@@ -77,7 +77,7 @@ function main(): number {
   const args = process.argv.slice(2);
   const command = args[0];
   const finalArgs = [...args];
-  // every desktop platform ships the Hive Core sidecar (Windows: named-pipe transport)
+  // every desktop platform ships the Hive5 Core sidecar (Windows: named-pipe transport)
   const wantsSidecar = (command === 'dev' || command === 'build') && process.env['HIVE_DESKTOP_SIDECAR'] !== '0';
   if (wantsSidecar && !args.includes(sidecarConfig)) {
     try {
@@ -90,7 +90,7 @@ function main(): number {
         console.error(`[tauri] ${(err as Error).message}`);
         return 1;
       }
-      console.warn(`[tauri] running without the Hive Core sidecar: ${(err as Error).message}`);
+      console.warn(`[tauri] running without the Hive5 Core sidecar: ${(err as Error).message}`);
     }
   }
   const bin = join(repoRoot, 'node_modules/.bin', process.platform === 'win32' ? 'tauri.cmd' : 'tauri');

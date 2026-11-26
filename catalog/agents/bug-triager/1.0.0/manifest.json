@@ -5,7 +5,7 @@
   "name": "Bug Triager",
   "version": "1.0.0",
   "description": "Obsługuje nowe błędy z Sentry: ważność, duplikaty, reprodukcja i wstępna analiza przyczyny — przygotowuje zadanie do poprawki.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🐞",
   "category": "quality",
   "tags": [

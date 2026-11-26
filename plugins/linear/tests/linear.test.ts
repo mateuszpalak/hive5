@@ -73,13 +73,13 @@ describe('mapping', () => {
     expect(priorityToLinear('none')).toBe(0);
   });
 
-  it('maps Linear states to Hive columns', () => {
+  it('maps Linear states to Hive5 columns', () => {
     expect(STATES.map((s) => statusFromLinear(s))).toEqual(['backlog', 'backlog', 'todo', 'in_progress', 'in_review', 'done', 'done']);
     expect(statusFromLinear(null)).toBe('backlog');
     expect(statusFromLinear(STATES[6]!, 'canceled => archived')).toBe('archived');
   });
 
-  it('picks the Linear state for a Hive column', () => {
+  it('picks the Linear state for a Hive5 column', () => {
     expect(stateForStatus(STATES, 'todo', 'Do zrobienia')?.id).toBe('s-todo');
     expect(stateForStatus(STATES, 'in_progress', 'W toku')?.id).toBe('s-progress');
     expect(stateForStatus(STATES, 'in_review', 'W przeglądzie')?.id).toBe('s-review');

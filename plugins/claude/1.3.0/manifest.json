@@ -5,7 +5,7 @@
   "name": "Claude",
   "version": "1.3.0",
   "description": "Provider Claude (Anthropic): logowanie kontem claude.ai przez Claude Code CLI, limity planu i uruchamianie agentów przez Claude Agent SDK.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "sparkles",
   "category": "ai",
   "tags": [
@@ -17,12 +17,12 @@
     {
       "version": "1.3.0",
       "date": "2026-11-26",
-      "notes": "Limity z Hive Core i urządzeń: limity zgłaszane przez przebiegi poza procesem serwera (rate_limit) odświeżają pamięć podręczną limitów konta; Hive zapamiętuje ostatnie limity, więc panel limitów i widok „Limity zespołu” działają także, gdy odczyt przez CLI chwilowo się nie udaje."
+      "notes": "Limity z Hive5 Core i urządzeń: limity zgłaszane przez przebiegi poza procesem serwera (rate_limit) odświeżają pamięć podręczną limitów konta; Hive5 zapamiętuje ostatnie limity, więc panel limitów i widok „Limity zespołu” działają także, gdy odczyt przez CLI chwilowo się nie udaje."
     },
     {
       "version": "1.2.0",
       "date": "2026-11-26",
-      "notes": "Izolacja sesji: ustawienia Claude Code z repozytorium (.claude/settings.json — hooki, reguły uprawnień, env) nie są wczytywane; skille Hive trafiają do sesji jako lokalny plugin. Czyste środowisko procesu (tylko zmienne z listy dozwolonych — bez sekretów serwera). Współpraca z Hive Core: gdy serwer działa z demonem hive-core, ten plugin służy do logowania, limitów i jako tryb zapasowy."
+      "notes": "Izolacja sesji: ustawienia Claude Code z repozytorium (.claude/settings.json — hooki, reguły uprawnień, env) nie są wczytywane; skille Hive5 trafiają do sesji jako lokalny plugin. Czyste środowisko procesu (tylko zmienne z listy dozwolonych — bez sekretów serwera). Współpraca z Hive5 Core: gdy serwer działa z demonem hive-core, ten plugin służy do logowania, limitów i jako tryb zapasowy."
     },
     {
       "version": "1.1.0",
@@ -32,7 +32,7 @@
     {
       "version": "1.0.0",
       "date": "2026-11-26",
-      "notes": "Pierwsza wersja: logowanie z wklejeniem kodu, status konta, limity (5 h / 7 dni / Opus / Sonnet), sesje Agent SDK z narzędziami Hive."
+      "notes": "Pierwsza wersja: logowanie z wklejeniem kodu, status konta, limity (5 h / 7 dni / Opus / Sonnet), sesje Agent SDK z narzędziami Hive5."
     }
   ],
   "provider": {

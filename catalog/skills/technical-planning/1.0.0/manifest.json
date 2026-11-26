@@ -5,7 +5,7 @@
   "name": "Planowanie techniczne i ADR",
   "version": "1.0.0",
   "description": "Plan techniczny z PRD: kroki pionowe z weryfikacją, mapowanie wymagań na testy, migracje expand→contract, wdrożenie z planem wycofania i decyzje ADR.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🗺️",
   "category": "engineering",
   "tags": [

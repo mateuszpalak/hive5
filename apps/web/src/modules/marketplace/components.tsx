@@ -2,13 +2,22 @@ import { Link } from '@tanstack/react-router';
 import { ArrowUpCircle, CheckCircle2, Clock, Users } from 'lucide-react';
 import type { MarketplaceKind } from '@hive/contracts';
 import { Badge, cn } from '@/ui';
+import { BrandGlyph, findBrand } from './brands';
 import { isEmojiIcon, KIND_META } from './lib';
 import type { CatalogItemView } from './types';
 
-export function ItemIcon({ kind, icon, size = 'md', className }: { kind: MarketplaceKind; icon: string | null; size?: 'sm' | 'md' | 'lg'; className?: string }) {
+export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: MarketplaceKind; icon: string | null; slug?: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const Icon = KIND_META[kind].icon;
   const box = { sm: 'size-8 rounded-lg text-base', md: 'size-11 rounded-xl text-xl', lg: 'size-14 rounded-2xl text-3xl' }[size];
-  const svg = { sm: '[&>svg]:size-4', md: '[&>svg]:size-5', lg: '[&>svg]:size-7' }[size];
+  const svg = { sm: '[&>svg]:size-4', md: '[&>svg]:size-6', lg: '[&>svg]:size-8' }[size];
+  const brand = isEmojiIcon(icon) ? null : findBrand(icon, kind === 'app' || kind === 'provider' ? slug : null);
+  if (brand) {
+    return (
+      <span aria-hidden className={cn('grid shrink-0 place-items-center border border-black/10 shadow-sm dark:border-white/10', box, svg, className)} style={{ backgroundColor: `#${brand.hex}` }}>
+        <BrandGlyph brand={brand} />
+      </span>
+    );
+  }
   return (
     <span aria-hidden className={cn('grid shrink-0 place-items-center border border-border bg-surface-2 text-muted', box, svg, className)}>
       {isEmojiIcon(icon) ? <span className="leading-none">{icon}</span> : <Icon />}
@@ -67,7 +76,7 @@ export function ItemCard({ item, showKind }: { item: CatalogItemView; showKind?:
       className="group flex min-h-40 flex-col gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-accent/60 hover:bg-surface-2/40 focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none"
     >
       <div className="flex items-start gap-3">
-        <ItemIcon kind={item.kind} icon={item.icon} />
+        <ItemIcon kind={item.kind} icon={item.icon} slug={item.slug} />
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-semibold group-hover:text-fg">{item.name}</h3>
           <p className="truncate font-mono text-xs text-subtle">

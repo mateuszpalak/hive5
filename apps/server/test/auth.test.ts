@@ -38,7 +38,7 @@ const cookieFrom = (setCookie: string | string[] | undefined) => {
 
 describe('auth helpers', () => {
   it('validates native redirects', () => {
-    expect(isAllowedNativeRedirect('hive://auth')).toBe(true);
+    expect(isAllowedNativeRedirect('hive5://auth')).toBe(true);
     expect(isAllowedNativeRedirect('http://127.0.0.1:53111/callback')).toBe(true);
     expect(isAllowedNativeRedirect('http://localhost:9000/')).toBe(true);
     expect(isAllowedNativeRedirect('http://127.0.0.1/')).toBe(false); // port required
@@ -251,10 +251,10 @@ describe('Google OAuth flow', () => {
   it('desktop: deep link with one-time code, exchanged with PKCE verifier for a bearer token', async () => {
     const verifier = randomBytes(32).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const { state } = await start(`client=desktop&redirect=${encodeURIComponent('hive://auth')}&challenge=${challenge}`);
+    const { state } = await start(`client=desktop&redirect=${encodeURIComponent('hive5://auth')}&challenge=${challenge}`);
     const cb = await t.app.inject({ url: `/auth/google/callback?code=code-jan&state=${state}` });
     expect(cb.statusCode).toBe(200);
-    const deepLink = /href="(hive:\/\/auth[^"]+)"/.exec(cb.body)![1]!.replace(/&amp;/g, '&');
+    const deepLink = /href="(hive5:\/\/auth[^"]+)"/.exec(cb.body)![1]!.replace(/&amp;/g, '&');
     const code = new URL(deepLink).searchParams.get('code')!;
     expect(cb.headers['set-cookie']).toBeUndefined();
 
@@ -265,9 +265,9 @@ describe('Google OAuth flow', () => {
     expect(after.statusCode).toBe(401);
 
     // fresh login with the right verifier succeeds; omitting it fails
-    const second = await start(`client=desktop&redirect=${encodeURIComponent('hive://auth')}&challenge=${challenge}`);
+    const second = await start(`client=desktop&redirect=${encodeURIComponent('hive5://auth')}&challenge=${challenge}`);
     const cb2 = await t.app.inject({ url: `/auth/google/callback?code=code-jan&state=${second.state}` });
-    const code2 = new URL(/href="(hive:\/\/auth[^"]+)"/.exec(cb2.body)![1]!.replace(/&amp;/g, '&')).searchParams.get('code')!;
+    const code2 = new URL(/href="(hive5:\/\/auth[^"]+)"/.exec(cb2.body)![1]!.replace(/&amp;/g, '&')).searchParams.get('code')!;
     const ok = await t.app.inject({ method: 'POST', url: '/auth/exchange', payload: { code: code2, verifier } });
     expect(ok.statusCode).toBe(200);
     expect((ok.json() as AuthTokenResponse).token).toMatch(/^hive_/);
@@ -306,9 +306,9 @@ describe('Google OAuth flow', () => {
     const denied = await t.app.inject({ url: `/auth/google/callback?code=code-evil&state=${a.state}` });
     expect(denied.statusCode).toBe(403);
     expect(denied.body).toContain('nie ma dostępu');
-    const b = await start(`client=desktop&redirect=${encodeURIComponent('hive://auth')}&challenge=${'a'.repeat(43)}`);
+    const b = await start(`client=desktop&redirect=${encodeURIComponent('hive5://auth')}&challenge=${'a'.repeat(43)}`);
     const unverified = await t.app.inject({ url: `/auth/google/callback?code=code-unverified&state=${b.state}` });
-    expect(unverified.body).toContain('hive://auth?error=unverified');
+    expect(unverified.body).toContain('hive5://auth?error=unverified');
     const users = await t.db<{ email: string }[]>`SELECT email FROM users ORDER BY email`;
     expect(users.map((u) => u.email)).toEqual(['ala@firma.example', 'jan@firma.example']);
   });

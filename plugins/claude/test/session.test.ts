@@ -100,7 +100,7 @@ async function collect(it: AsyncIterable<AgentRunEvent>): Promise<AgentRunEvent[
 
 const baseOptions = (over: Partial<ProviderSessionOptions> = {}): ProviderSessionOptions => ({
   cwd: '/tmp',
-  systemPrompt: 'Jesteś agentem Hive.',
+  systemPrompt: 'Jesteś agentem Hive5.',
   tools: [],
   toolContext: { orgId: 'o', actingUserId: 'u1' },
   permissionMode: 'ask_first',
@@ -120,7 +120,7 @@ describe('ClaudeSession', () => {
     expect(approvals).toEqual(['Uruchomienie polecenia: rm -rf build']);
     expect(events.at(-1)).toEqual({ type: 'done', result: 'allow', status: 'succeeded' });
     expect(session.id).toBe('sess-1');
-    expect(calls[0]).toMatchObject({ cwd: '/tmp', permissionMode: 'default', systemPrompt: { type: 'preset', append: 'Jesteś agentem Hive.' } });
+    expect(calls[0]).toMatchObject({ cwd: '/tmp', permissionMode: 'default', systemPrompt: { type: 'preset', append: 'Jesteś agentem Hive5.' } });
     expect(calls[0]!.env!['CLAUDE_CONFIG_DIR']).toBe('/tmp/hive-none');
 
     await collect(session.run('dalej'));

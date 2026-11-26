@@ -111,7 +111,7 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
             </Field>
             <Field label="Linear — zespół (ID)">{(p) => <Input {...p} value={draft.linearTeamId} onChange={set('linearTeamId')} autoComplete="off" />}</Field>
             <Field label="Linear — projekt (ID)">{(p) => <Input {...p} value={draft.linearProjectId} onChange={set('linearProjectId')} autoComplete="off" />}</Field>
-            <Field label="Sentry — projekt (slug)" help="Błędy z tego projektu Sentry trafiają do tego projektu Hive">
+            <Field label="Sentry — projekt (slug)" help="Błędy z tego projektu Sentry trafiają do tego projektu Hive5">
               {(p) => <Input {...p} value={draft.sentryProject} onChange={set('sentryProject')} placeholder="backend" autoComplete="off" />}
             </Field>
           </div>

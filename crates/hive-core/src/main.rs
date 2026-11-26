@@ -13,7 +13,7 @@ use hive_core::process::{exit, run_daemon, DaemonArgs};
 use hive_core::types::{PROTOCOL_VERSION, VERSION};
 
 #[derive(Parser)]
-#[command(name = "hive-core", about = "Hive Core — sesje agentów Claude Code i terminali", disable_version_flag = true)]
+#[command(name = "hive-core", about = "Hive5 Core — sesje agentów Claude Code i terminali", disable_version_flag = true)]
 struct Cli {
     /// print the version
     #[arg(long = "version", short = 'V')]
@@ -48,7 +48,7 @@ struct DaemonOpts {
     /// stay in the foreground (no daemonizing)
     #[arg(long)]
     foreground: bool,
-    /// enable runner mode (connects to the Hive server from runner.json)
+    /// enable runner mode (connects to the Hive5 server from runner.json)
     #[arg(long)]
     runner: bool,
     /// additional uid allowed to connect
@@ -187,7 +187,7 @@ enum Cmd {
         #[command(flatten)]
         daemon: DaemonOpts,
     },
-    /// pair this machine with a Hive server (device code)
+    /// pair this machine with a Hive5 server (device code)
     Pair {
         #[arg(long)]
         server: String,
@@ -463,7 +463,7 @@ async fn bridge(paths: &Paths) -> i32 {
     let (mut r, mut w) = match hive_core::transport::connect(&paths.socket).await {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("hive-core: Hive Core nie odpowiada na {}: {e}", paths.socket.display());
+            eprintln!("hive-core: Hive5 Core nie odpowiada na {}: {e}", paths.socket.display());
             return exit::UNREACHABLE;
         }
     };

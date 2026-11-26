@@ -1,4 +1,4 @@
-//! JSON-RPC errors with Hive Core's application codes (docs/HIVE-CORE.md §3).
+//! JSON-RPC errors with Hive5 Core's application codes (docs/HIVE-CORE.md §3).
 
 use serde_json::{json, Map, Value};
 

@@ -1,6 +1,6 @@
 # catalog — zawartość marketplace
 
-Wbudowane elementy marketplace Hive (PLAN §6). Ładuje je moduł `marketplace`
+Wbudowane elementy marketplace Hive5 (PLAN §6). Ładuje je moduł `marketplace`
 (`apps/server/src/modules/marketplace/catalog.ts`) przy starcie i po `POST /api/marketplace/catalog/reload`.
 Pluginy kodowe (app/provider) leżą w `/plugins/<slug>/<wersja>` i pojawiają się w marketplace automatycznie.
 

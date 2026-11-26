@@ -1,6 +1,6 @@
-//! Hive desktop shell. The UI is the `apps/web` build; this crate only adds native glue:
-//! deep links (`hive://`), loopback login listener, OS keychain for the session token,
-//! notifications, tray with unread badge, single instance, auto-update, and the Hive Core sidecar
+//! Hive5 desktop shell. The UI is the `apps/web` build; this crate only adds native glue:
+//! deep links (`hive5://`), loopback login listener, OS keychain for the session token,
+//! notifications, tray with unread badge, single instance, auto-update, and the Hive5 Core sidecar
 //! (local agent runtime + device runner, see `core.rs`).
 
 use tauri::{AppHandle, Manager};
@@ -99,10 +99,10 @@ fn set_unread(app: AppHandle, count: u32) {
     let _ = (app, count);
 }
 
-// ---- Hive Core sidecar (desktop only; mobile reports "unavailable") -----------------------------
+// ---- Hive5 Core sidecar (desktop only; mobile reports "unavailable") -----------------------------
 
 #[cfg(mobile)]
-const NO_CORE: &str = "Hive Core nie jest dostępny na tym urządzeniu";
+const NO_CORE: &str = "Hive5 Core nie jest dostępny na tym urządzeniu";
 
 /// Daemon availability, connection, version and the app's core settings.
 #[tauri::command]
@@ -315,7 +315,7 @@ pub fn run() {
 
     #[cfg(desktop)]
     {
-        // Must be the first plugin. With the "deep-link" feature, hive:// URLs passed to a second
+        // Must be the first plugin. With the "deep-link" feature, hive5:// URLs passed to a second
         // instance (Linux/Windows) are forwarded to the deep-link plugin of the running one.
         builder = builder
             .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
@@ -355,7 +355,7 @@ pub fn run() {
         .setup(|app| {
             #[cfg(desktop)]
             {
-                // Register hive:// at runtime too (needed for `tauri dev` and AppImage on Linux,
+                // Register hive5:// at runtime too (needed for `tauri dev` and AppImage on Linux,
                 // and for unbundled runs on Windows). macOS registers via Info.plist when bundled.
                 #[cfg(any(target_os = "linux", windows))]
                 {
@@ -371,7 +371,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window keeps Hive running in the tray (like a chat app); quit from the tray.
+            // Closing the window keeps Hive5 running in the tray (like a chat app); quit from the tray.
             #[cfg(desktop)]
             {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -385,7 +385,7 @@ pub fn run() {
             let _ = (window, event);
         })
         .build(tauri::generate_context!())
-        .expect("error while building Hive")
+        .expect("error while building Hive5")
         .run(|app, event| {
             // quitting: stop the daemon unless it keeps running in the background
             #[cfg(desktop)]

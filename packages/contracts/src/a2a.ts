@@ -6,8 +6,8 @@ import type { Id, IsoDate, JsonObject } from './domain.ts';
  *
  *  1. Remote agents: an org registers an external A2A agent by its Agent Card URL. It shows up in
  *     the agents list (provider `a2a`), can be mentioned in chat, used in workflow agent steps and
- *     delegated to by Hive agents (`delegate_to_remote_agent` tool).
- *  2. Exposed agents: a Hive agent marked `exposed` is published at
+ *     delegated to by Hive5 agents (`delegate_to_remote_agent` tool).
+ *  2. Exposed agents: a Hive5 agent marked `exposed` is published at
  *     `/a2a/<orgSlug>/<agentSlug>` with its card at `/.well-known/agent-card.json` under that path,
  *     authenticated with a personal API token (Bearer).
  *
@@ -30,7 +30,7 @@ export type A2ATaskState = (typeof A2A_TASK_STATES)[number];
 
 export const A2A_TERMINAL_STATES: readonly A2ATaskState[] = ['completed', 'canceled', 'failed', 'rejected'];
 
-/** Subset of the Agent Card Hive stores and shows. */
+/** Subset of the Agent Card Hive5 stores and shows. */
 export interface A2AAgentCardSummary {
   name: string;
   description: string;
@@ -120,7 +120,7 @@ export interface RemoteAgentTask {
   output: string | null;
   artifacts: { name: string; mimeType: string; text?: string; url?: string }[];
   error: string | null;
-  /** Hive context the task was started from (chat, workflow step, agent delegation) */
+  /** Hive5 context the task was started from (chat, workflow step, agent delegation) */
   context: JsonObject;
   createdAt: IsoDate;
   updatedAt: IsoDate;
@@ -140,7 +140,7 @@ export interface SendToRemoteAgentInput {
   onUpdate?: (update: { state: A2ATaskState; text?: string }) => void;
 }
 
-/** Settings of a Hive agent published over A2A (agents module, `agent.a2a`). */
+/** Settings of a Hive5 agent published over A2A (agents module, `agent.a2a`). */
 export interface AgentA2AExposure {
   exposed: boolean;
   /** absolute card URL when exposed */
@@ -159,7 +159,7 @@ export interface AdvertisedSkill {
 }
 
 /**
- * A Hive agent as shown in Ustawienia → Agenci A2A. `published` = an enabled exposure; URLs are
+ * A Hive5 agent as shown in Ustawienia → Agenci A2A. `published` = an enabled exposure; URLs are
  * always computed so the UI can show them up front.
  */
 export interface ExposedAgentView {

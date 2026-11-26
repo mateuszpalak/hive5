@@ -5,7 +5,7 @@ import type { ActionKind, AutomationActionDef, AutomationDef, AutomationInput, A
 // Labels
 // ---------------------------------------------------------------------------------------------
 
-export const TRIGGER_LABEL: Record<TriggerKind, string> = { schedule: 'Harmonogram', webhook: 'Webhook integracji', poll: 'Odpytywanie integracji', event: 'Zdarzenie w Hive' };
+export const TRIGGER_LABEL: Record<TriggerKind, string> = { schedule: 'Harmonogram', webhook: 'Webhook integracji', poll: 'Odpytywanie integracji', event: 'Zdarzenie w Hive5' };
 
 export const CATCH_UP_OPTIONS: { value: CatchUpPolicy; label: string; help: string }[] = [
   { value: 'once', label: 'Uruchom raz', help: 'Po przestoju serwera pominięte uruchomienia są nadrabiane jednym przebiegiem.' },

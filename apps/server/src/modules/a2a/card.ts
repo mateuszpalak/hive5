@@ -6,16 +6,16 @@ import type { A2AAgentCardSummary, Agent } from '@hive/contracts';
 export const CARD_PATH = '.well-known/agent-card.json';
 /** v0.2/v0.3-era card path still served by some agents. */
 export const LEGACY_CARD_PATH = '.well-known/agent.json';
-/** v0.3 protocol version Hive advertises next to v1.0 (same JSON-RPC endpoint, `A2A-Version` header). */
+/** v0.3 protocol version Hive5 advertises next to v1.0 (same JSON-RPC endpoint, `A2A-Version` header). */
 export const LEGACY_PROTOCOL_VERSION = '0.3';
-/** name of the security scheme in Hive's cards */
+/** name of the security scheme in Hive5's cards */
 export const SECURITY_SCHEME = 'hiveToken';
 
 import type { AdvertisedSkill } from '@hive/contracts';
 export type { AdvertisedSkill };
 
 // ---------------------------------------------------------------------------------------------
-// server side — cards of published Hive agents
+// server side — cards of published Hive5 agents
 // ---------------------------------------------------------------------------------------------
 
 export interface BuildCardInput {
@@ -29,7 +29,7 @@ export interface BuildCardInput {
 
 export function agentDescription(agent: Pick<Agent, 'name' | 'role' | 'description'>): string {
   const parts = [agent.role.trim(), agent.description.trim()].filter(Boolean);
-  return parts.length ? parts.join(' — ') : `Agent Hive „${agent.name}”`;
+  return parts.length ? parts.join(' — ') : `Agent Hive5 „${agent.name}”`;
 }
 
 export function buildAgentCard(input: BuildCardInput): AgentCard {
@@ -49,7 +49,7 @@ export function buildAgentCard(input: BuildCardInput): AgentCard {
       [SECURITY_SCHEME]: {
         httpAuthSecurityScheme: {
           scheme: 'Bearer',
-          description: 'Osobisty token API Hive (Ustawienia → Tokeny API). Agent działa w imieniu właściciela tokenu.',
+          description: 'Osobisty token API Hive5 (Ustawienia → Tokeny API). Agent działa w imieniu właściciela tokenu.',
         },
       },
     },
@@ -164,7 +164,7 @@ export class CardFetchError extends Error {
 
 /**
  * Every interface of a remote card must live on the card URL's origin: the card is controlled by
- * the remote party, and Hive's requests (with the stored credentials) go to those URLs.
+ * the remote party, and Hive5's requests (with the stored credentials) go to those URLs.
  */
 export function assertSameOrigin(card: AgentCard, cardUrl: string): AgentCard {
   const origin = new URL(cardUrl).origin;

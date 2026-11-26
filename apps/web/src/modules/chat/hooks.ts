@@ -65,7 +65,7 @@ export function useMentionCandidates(): MentionCandidate[] {
     const agentSlugs = new Set((data?.agents ?? []).map((a) => a.slug));
     return [
       ...(data?.agents ?? []).map((a) => ({ kind: 'agent' as const, id: a.id, name: a.name, hint: a.slug, avatar: a.avatar })),
-      // a Hive agent with the same slug wins (the a2a module skips such handles too)
+      // a Hive5 agent with the same slug wins (the a2a module skips such handles too)
       ...(remote ?? []).filter((r) => !agentSlugs.has(r.slug)).map((r) => ({ kind: 'remote' as const, id: r.id, name: r.name, hint: r.slug, avatar: null })),
       ...(data?.users ?? []).filter((u) => u.id !== user.id).map((u) => ({ kind: 'user' as const, id: u.id, name: u.name, hint: u.email, avatar: u.avatarUrl })),
     ];
