@@ -1,5 +1,11 @@
 # Desktop release: builds the Tauri app for macOS (Apple Silicon + Intel), Windows and Linux when a
 # tag `v*` is pushed and attaches the bundles to a *draft* GitHub Release (publish it by hand).
+# Every bundle contains the Hive Core sidecar (crates/hive-core, built per target first and passed
+# as `bundle.externalBin` through src-tauri/tauri.sidecar.conf.json — docs/HIVE-CORE.md §12); the
+# plain hive-core binaries are attached too (headless runners: `hive-core pair --server …`).
+# Windows: hive-core has no named-pipe transport yet (unix sockets only), so the Windows app is
+# built without the sidecar (it works as a client of the server; agents run on the server or on
+# other devices) — `sidecar: false` in the matrix.
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
@@ -35,18 +41,22 @@ jobs:
             platform: macos-latest
             target: aarch64-apple-darwin
             args: --target aarch64-apple-darwin
+            sidecar: true
           - name: macos-x64
             platform: macos-latest
             target: x86_64-apple-darwin
             args: --target x86_64-apple-darwin
+            sidecar: true
           - name: linux-x64
             platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             args: ''
+            sidecar: true
           - name: windows-x64
             platform: windows-latest
             target: x86_64-pc-windows-msvc
             args: ''
+            sidecar: false
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
@@ -69,12 +79,35 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop/src-tauri -> target
+          workspaces: |
+            apps/desktop/src-tauri -> target
+            crates/hive-core -> target
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      # Tauri sidecar naming: src-tauri/binaries/hive-core-<target-triple>[.exe]
+      - name: Build Hive Core sidecar
+        if: matrix.sidecar
+        shell: bash
+        run: |
+          set -euo pipefail
+          triple='${{ matrix.target }}'
+          ext=''
+          [[ "$triple" == *windows* ]] && ext='.exe'
+          cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml --target "$triple"
+          mkdir -p apps/desktop/src-tauri/binaries
+          cp "crates/hive-core/target/$triple/release/hive-core$ext" "apps/desktop/src-tauri/binaries/hive-core-$triple$ext"
+          "apps/desktop/src-tauri/binaries/hive-core-$triple$ext" --version || true
+          mkdir -p dist-core
+          if [[ -n "$ext" ]]; then
+            (cd crates/hive-core/target/$triple/release && 7z a "$GITHUB_WORKSPACE/dist-core/hive-core-$triple.zip" "hive-core$ext")
+          else
+            tar -C "crates/hive-core/target/$triple/release" -czf "dist-core/hive-core-$triple.tar.gz" hive-core
+          fi
+
       - uses: tauri-apps/tauri-action@v0
+        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -88,8 +121,9 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: npx tauri
-          # signed updater artifacts (+ latest.json) — the server serves them at /api/desktop/updates/…
-          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+          # signed updater artifacts (+ latest.json) — the server serves them at /api/desktop/updates/…;
+          # the sidecar merge config adds bundle.externalBin (binaries/hive-core-<triple>)
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json ${{ matrix.sidecar && '--config src-tauri/tauri.sidecar.conf.json' || '' }}
           tagName: ${{ github.ref_name }}
           releaseName: Hive ${{ github.ref_name }}
           releaseBody: |
@@ -100,7 +134,21 @@ jobs:
               (albo `xattr -cr /Applications/Hive.app`).
             - Windows: `Hive_*_x64-setup.exe` lub `.msi`.
             - Linux: `.AppImage`, `.deb` lub `.rpm`.
+            - Hive Core bez aplikacji (serwer / CI jako runner): `hive-core-<platforma>.tar.gz|zip`,
+              potem `hive-core pair --server https://…` i `hive-core runner`.
 
             Po uruchomieniu podaj adres serwera (domyślnie https://host.example.ts.net:10000).
           releaseDraft: true
           prerelease: false
+
+      - name: Upload hive-core binary to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        if: startsWith(github.ref, 'refs/tags/') && matrix.sidecar
+        run: |
+          set -euo pipefail
+          tag='${{ github.ref_name }}'
+          # the draft release was created by tauri-action (same tag)
+          gh release upload "$tag" dist-core/* --clobber
+

@@ -7,7 +7,9 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 
 - Specyfikacja produktu: [`docs/PLAN.md`](docs/PLAN.md)
 - Architektura i konwencje dla autorów modułów: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- Hive Core (daemon agentów, runner urządzeń): [`docs/HIVE-CORE.md`](docs/HIVE-CORE.md)
 - Desktop (szczegóły techniczne): [`apps/desktop/README.md`](apps/desktop/README.md)
+- Wdrożenie Docker: [`docker/README.md`](docker/README.md)
 
 ## Spis treści
 
@@ -20,16 +22,22 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 7. [Logowanie w aplikacji desktop](#logowanie-w-aplikacji-desktop)
 8. [Połączenie konta Claude](#połączenie-konta-claude)
 9. [Integracje: GitHub, Sentry, Linear](#integracje-github-sentry-linear)
-10. [Bezpieczeństwo agentów](#bezpieczeństwo-agentów)
-11. [Urządzenia (runnery)](#urządzenia-runnery)
-12. [Agenci zewnętrzni przez MCP](#agenci-zewnętrzni-przez-mcp)
-13. [Test e2e (smoke)](#test-e2e-smoke)
+10. [Webhooki czy odpytywanie (polling)](#webhooki-czy-odpytywanie-polling)
+11. [Hive Core — runtime agentów](#hive-core--runtime-agentów)
+12. [Bezpieczeństwo agentów](#bezpieczeństwo-agentów)
+13. [Urządzenia (runnery) i parowanie](#urządzenia-runnery-i-parowanie)
+14. [Załączniki i pliki](#załączniki-i-pliki)
+15. [Wyszukiwanie semantyczne w wiedzy](#wyszukiwanie-semantyczne-w-wiedzy)
+16. [A2A — agenci innych systemów](#a2a--agenci-innych-systemów)
+17. [Agenci zewnętrzni przez MCP](#agenci-zewnętrzni-przez-mcp)
+18. [Test e2e (smoke)](#test-e2e-smoke)
 
 ## Wymagania
 
 - **Node 26** (np. przez `mise`) — serwer uruchamia pliki `.ts` bezpośrednio, bez kroku budowania.
 - **Docker** + `docker compose` (Postgres 17 z pgvector; na minipc przez `sg docker -c '…'`).
-- Do aplikacji desktop: **Rust stable** (rustup/mise) i biblioteki systemowe Tauri (niżej).
+- **Rust stable** (rustup/mise): Hive Core (`crates/hive-core`) i aplikacja desktop (+ biblioteki
+  systemowe Tauri, niżej). Obraz Dockera buduje Hive Core sam (etap `rust`).
 
 ## Szybki start (dev)
 
@@ -54,7 +62,9 @@ Pierwsza zalogowana osoba zostaje właścicielem organizacji, kolejne — człon
 | `npm test` | vitest: serwer (prawdziwy Postgres, osobna baza na plik testów), web (happy-dom), pakiety, pluginy |
 | `npm start` | serwer produkcyjny (`node apps/server/src/main.ts`) |
 | `npm run migrate` | zastosuj migracje bez startu serwera (serwer robi to też przy starcie) |
-| `npm run smoke` | test e2e działającego serwera (HTTP + WebSocket, opcjonalnie zrzuty UI) |
+| `npm run smoke` | test e2e działającego serwera (HTTP + WebSocket, załączniki, wyszukiwanie semantyczne, A2A, runner urządzenia; opcjonalnie zrzuty UI) |
+| `npm run core:build` / `core:test` | Hive Core: `cargo build --release` / `cargo test` (`crates/hive-core`) |
+| `npm run core:sidecar` | Hive Core jako sidecar aplikacji desktop (`apps/desktop/src-tauri/binaries/hive-core-<triple>`) |
 | `npm run desktop:dev` / `desktop:build` | aplikacja Tauri (dev / paczki instalacyjne) |
 | `npm run desktop:build:mac-universal` | paczka macOS uniwersalna (Apple Silicon + Intel) |
 
@@ -63,7 +73,9 @@ Pierwsza zalogowana osoba zostaje właścicielem organizacji, kolejne — człon
 Stack `docker compose` (projekt `hive`): `hive-postgres` (wolumen `hive-pg`, tylko
 `127.0.0.1:5442`) i `hive-server` (`127.0.0.1:3560`, wolumen `hive-data` = `/data`: konta
 `CLAUDE_CONFIG_DIR` użytkowników, workspace'y agentów, elementy marketplace organizacji). Obraz
-zawiera zbudowane UI, `git` i CLI `claude`.
+zawiera zbudowane UI, `git`, CLI `claude` i daemon **Hive Core** (`hive-core`, uruchamiany przez
+`docker/hive-entrypoint.sh` jako root z pustym środowiskiem; każdy użytkownik Hive dostaje osobny
+uid dla swoich sesji agentów). Szczegóły procesów i uprawnień: [`docker/README.md`](docker/README.md).
 
 ```bash
 # 1. konfiguracja (.env jest wspólny z dev; w kontenerze NODE_ENV=production i poniższe nadpisania)
@@ -71,10 +83,15 @@ zawiera zbudowane UI, `git` i CLI `claude`.
 #    HIVE_ALLOWED_EMAILS (lub HIVE_ALLOWED_DOMAINS), HIVE_ORG_NAME
 $EDITOR .env
 
+#    POSTGRES_PASSWORD: dla istniejącej instalacji wygeneruj i zastosuj hasło bazy (dane zostają):
+docker/rotate-postgres-password.sh     # ALTER USER przez stdin, aktualizuje DATABASE_URL/TEST_DATABASE_URL w .env
+#    (bez POSTGRES_PASSWORD compose używa starego domyślnego hasła `hive`; port bazy jest tylko na 127.0.0.1)
+
 # 2. budowa i start (migracje wykonują się przy starcie serwera)
 sg docker -c 'docker compose -p hive up -d --build'
 sg docker -c 'docker exec hive-server node apps/server/src/migrate-cli.ts'   # opcjonalnie: stan migracji
 curl -s http://127.0.0.1:3560/api/health                                    # {"ok":true,...}
+sg docker -c 'docker logs hive-server 2>&1 | grep hive-core'                # "hive-core listening on /run/hive-core/hive-core.sock"
 
 # 3. HTTPS w tailnecie
 tailscale serve --bg --https=10000 http://127.0.0.1:3560
@@ -168,9 +185,11 @@ Paczkę macOS budujesz na swoim MacBooku (Apple Silicon). Jednorazowo:
    npm ci
    ```
 
-Budowa:
+Budowa (najpierw powstaje sidecar **Hive Core** — `cargo build` z `crates/hive-core`, kopiowany do
+`apps/desktop/src-tauri/binaries/hive-core-<triple>`; dla `universal` oba targety sklejane przez `lipo`):
 
 ```bash
+npm run core:sidecar                     # opcjonalnie osobno (desktop:build robi to sam)
 npm run desktop:build                    # natywnie dla Apple Silicon (aarch64)
 npm run desktop:build:mac-universal      # universal (Apple Silicon + Intel), wymaga obu targetów
 # albo dla Intela: npm run desktop:build -- --target x86_64-apple-darwin
@@ -184,7 +203,9 @@ Wynik:
 | universal | `apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Hive.app` | `…/universal-apple-darwin/release/bundle/dmg/Hive_0.1.0_universal.dmg` |
 
 Instalacja: otwórz `.dmg` i przeciągnij **Hive** do **Applications** (deep linki `hive://` działają
-dopiero z aplikacji w `/Applications`).
+dopiero z aplikacji w `/Applications`). Sidecar `hive-core` jest w `Hive.app/Contents/MacOS/` —
+aplikacja uruchamia go sama (albo używa już działającego daemona w tej samej lub nowszej wersji).
+`HIVE_DESKTOP_SIDECAR=0 npm run desktop:build` buduje aplikację bez sidecara (tylko klient serwera).
 
 **Gatekeeper (aplikacja niepodpisana):** paczka jest podpisana tylko ad-hoc (bez certyfikatu Apple
 Developer), więc macOS przy pierwszym uruchomieniu ją zablokuje. Wybierz jedno:
@@ -206,6 +227,8 @@ certyfikat Developer ID i notaryzacja (sekrety `APPLE_*` w workflow wydań).
 
 Wymagania: Microsoft C++ Build Tools (MSVC), WebView2 (jest w Windows 10/11), Rust (rustup), Node 26.
 `npm ci && npm run desktop:build` → `apps/desktop/src-tauri/target/release/bundle/{msi,nsis}/`.
+Na Windows aplikacja jest na razie **bez Hive Core** (daemon nie ma jeszcze transportu named pipe):
+działa jako klient serwera, agenci pracują na serwerze albo na innych urządzeniach.
 
 ### Wydania z GitHub Actions
 
@@ -221,7 +244,9 @@ wygenerowany przy konfiguracji; publiczny jest w `tauri.conf.json`) i pusty
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — wydania zawierają podpisane paczki aktualizacji i
 `latest.json`, które serwer udostępnia aplikacjom pod `/api/desktop/updates/…`
 (`HIVE_DESKTOP_UPDATE_MANIFEST_URL`). Opcjonalne: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
-`APPLE_PASSWORD`, `APPLE_TEAM_ID` (podpis + notaryzacja macOS).
+`APPLE_PASSWORD`, `APPLE_TEAM_ID` (podpis + notaryzacja macOS). Paczki macOS i Linux zawierają
+sidecar Hive Core; do wydania dołączane są też same binarki `hive-core-<platforma>.tar.gz`
+(runner bez aplikacji: serwer CI, drugi komputer).
 
 ## Logowanie w aplikacji desktop
 
@@ -285,33 +310,154 @@ Repozytoria projektów**. Prywatne repozytoria są klonowane tokenem GitHub orga
 gitowi tylko przez środowisko, nigdy w URL ani `.git/config`); agent w worktree może też wypchnąć
 gałąź (`git push`, helper poświadczeń czyta `$HIVE_GIT_TOKEN`).
 
+## Webhooki czy odpytywanie (polling)
+
+Webhooki wymagają publicznego adresu serwera. Bez niego (sam tailnet) wersje **1.1.0** aplikacji
+GitHub, Sentry i Linear potrafią **odpytywać** API integracji:
+
+- **Ustawienia → Integracje → aplikacja → Odpytywanie** (administrator): włącz, wybierz interwał,
+  „Sprawdź teraz". Zdarzenia z odpytywania mają te same nazwy, dane i klucze deduplikacji co
+  webhooki, więc zasilają wszystkie istniejące automatyzacje. Pierwsze odpytanie tylko zapamiętuje
+  stan (nie odpala niczego wstecz); pozycja jest zapisywana, błędy wydłużają odstęp.
+- albo per automatyzacja: wyzwalacz **„Odpytywanie"** w edytorze automatyzacji.
+- Karta integracji pokazuje tryb: **Webhook / Odpytywanie / Webhook + odpytywanie**, ostatnią dostawę
+  i błędy. To samo zdarzenie z webhooka i z odpytywania uruchamia automatyzację **raz**.
+
+| aplikacja | co odpytuje |
+|---|---|
+| GitHub | PR-y: otwarte / zamknięte / nowe commity |
+| Sentry | nowe błędy (issues) |
+| Linear | utworzone / zmienione zadania |
+
+Niezawodność (ta sama wersja 1.1.0): akcje workflow mają klucz idempotencji — po awarii serwera Hive
+sprawdza w integracji, czy akcja już się wykonała (ukryty znacznik w komentarzu GitHub, referencja
+`hive:` w Sentry, deterministyczne id w Linear); gdy nie da się tego ustalić, krok trafia do
+**„Sprawdź ręcznie"** (Ponów / Oznacz jako wykonane / Odrzuć). Pominięte uruchomienia z harmonogramu
+są nadrabiane (opcja „Po przestoju serwera": pomiń / raz / wszystkie, maks. 24). Starsze instalacje
+1.0.0 zaktualizuj w **Marketplace**.
+
+## Hive Core — runtime agentów
+
+`hive-core` (Rust, `crates/hive-core`, bez zależności od herdr) to daemon, w którym działają sesje
+agentów Claude Code (`claude -p` w trybie stream-json) i terminale (PTY). Sesje przeżywają rozłączenie
+klienta i restart serwera Hive; zdarzenia mają globalny `seq` i są odtwarzane po ponownym
+połączeniu. Protokół: JSON-RPC 2.0 po unix sockecie (schemat OpenRPC:
+`crates/hive-core/schema/hive-core.openrpc.json`), klient TS: `packages/hive-core-client`.
+
+- **Na serwerze** (Docker): przebiegi agentów idą przez daemon w kontenerze `hive-server`
+  (`HIVE_AGENT_RUNTIME=auto|core|sdk`; `auto` = daemon, gdy odpowiada, inaczej wbudowany Agent SDK).
+  Każdy użytkownik ma osobny uid sesji (`HIVE_CORE_RUN_AS=1`), czyste środowisko bez sekretów
+  serwera, własny workspace; ustawienia `.claude/` repozytorium nie są ładowane (`--setting-sources`
+  puste, skille agenta jako lokalny plugin). Zgody narzędzi (tryb „pytaj najpierw") trafiają do
+  Hive jako prośby o akceptację. Restart `hive-server` nie przerywa pracy agentów.
+- **Na urządzeniu**: ten sam daemon w trybie runnera (sidecar aplikacji desktop albo samodzielna
+  binarka) wykonuje zlecenia z serwera na lokalnych repozytoriach, lokalnym logowaniu Claude Code i
+  limitach użytkownika.
+- CLI: `hive-core server start|status|stop`, `hive-core ls`, `hive-core run "…"`,
+  `hive-core attach <sesja>`, `hive-core approve`, `hive-core pair`, `hive-core runner`.
+
+```bash
+npm run core:build && crates/hive-core/target/release/hive-core --version
+npm run core:test
+```
+
 ## Bezpieczeństwo agentów
 
-- **Sandbox systemu plików** (plugin `claude` 1.1.0): narzędzia Read/Glob/Grep/LS/Edit/Write działają
+- **Hive Core na serwerze**: sesja agenta działa jako osobny użytkownik systemowy (uid z puli
+  20000–29999 per użytkownik Hive), z `no_new_privs`, bez sekretów serwera w środowisku, z dostępem
+  tylko do swojego workspace'u i swojego katalogu logowania Claude (`/data` nie da się listować).
+  Daemon przekazuje sesji jej katalogi bez podążania za dowiązaniami symbolicznymi. Sandbox
+  bubblewrap (`HIVE_CORE_SANDBOX=auto|bwrap`) działa tylko tam, gdzie są nieuprzywilejowane
+  przestrzenie nazw użytkownika — w Dockerze zwykle nie, wtedy daemon to wykrywa i działa bez niego.
+- **Sandbox systemu plików** (plugin `claude` 1.1.0+, runtime Agent SDK): narzędzia Read/Glob/Grep/LS/Edit/Write działają
   wyłącznie w katalogu roboczym przebiegu; dane innych użytkowników (`HIVE_DATA_DIR/users`), kod
   serwera, `.env`, plik sekretów i `/proc` są zablokowane w każdym trybie uprawnień (hook
   PreToolUse — działa też wbrew regułom `allow` z `.claude/settings.json` repozytorium). Polecenia
   Bash są skanowane pod kątem tych ścieżek (heurystyka). `WebFetch` wymaga akceptacji (w trybie
   tylko do odczytu jest niedostępny).
-- Pełna izolacja (osobny uid / kontener na przebieg) to kolejny krok — do tego czasu przyznawaj
-  tryb „Pełne uprawnienia" tylko zaufanym agentom.
+- Tryb „Pełne uprawnienia" przyznawaj tylko zaufanym agentom — agent może wtedy uruchamiać dowolne
+  polecenia w swoim workspace bez pytania.
 - Przebiegi agentów z rozmów prywatnych widzi tylko osoba uruchamiająca, administratorzy i osoby z
   dostępem do danego kanału; automatyzacje dostają tylko zdarzenia, które widzi ich właściciel.
 
-## Urządzenia (runnery)
+## Urządzenia (runnery) i parowanie
 
-Agent może działać na serwerze albo na urządzeniu użytkownika (**Ustawienia → Urządzenia**: lista
-z statusem online, udostępnianie osobom, usuwanie). Runner agenta: „Serwer", „Moje urządzenie"
-(dowolne online) albo konkretne urządzenie. Gdy urządzenie jest offline, przebieg czeka
-(`waiting_for_runner`) — startuje sam po powrocie urządzenia albo przenosisz go przyciskiem
-**„Przenieś na serwer"**. Urządzenie łączy się z `wss://…/ws/runner` tokenem urządzenia (protokół
-`run.start / run.steer / run.interrupt` + strumień zdarzeń w tym samym formacie co runner serwerowy,
-`packages/contracts/src/runners.ts`); runner wbudowany w aplikację desktop powstanie w kolejnej
-iteracji.
+Agent może działać na serwerze albo na urządzeniu użytkownika. Runner agenta (w jego ustawieniach,
+nadpisywany per krok workflow / rozmowę): **„Serwer"**, **„Moje urządzenie"** (dowolne online) albo
+konkretne urządzenie. Gdy urządzenie jest offline, przebieg czeka (`waiting_for_runner`) — z nazwą
+urządzenia, przyciskami **„Wznów"** i **„Przenieś na serwer"**.
 
-Eksperymentalny runtime terminalowy **herdr-core** (`hc`, JSON-RPC po unix sockecie) jest
-zaimplementowany jako adapter (`apps/server/src/modules/agents/runtimes/herdr.ts`), domyślnie
-wyłączony (`HIVE_EXPERIMENTAL_HERDR=1`).
+**Aplikacja desktop (macOS / Linux):** Ustawienia → **Urządzenia → To urządzenie** →
+**„Sparuj"** (jedno kliknięcie, potwierdzenie kodu) → przełącznik **„Udostępniaj to urządzenie"**.
+Tam też: stan runnera, lokalne logowanie Claude Code (`claude auth login` na tym komputerze),
+mapowanie **projekt → lokalne repozytorium** (wybór folderu), „Działaj w tle po zamknięciu
+aplikacji", lokalne sesje z akceptacją/odrzuceniem zgód, rozparowanie i lista osób, którym
+udostępniasz urządzenie.
+
+**Bez aplikacji (serwer, drugi komputer, CI):**
+
+```bash
+hive-core pair --server https://host.example.ts.net:10000 --name "Laptop Ali"
+#   → wypisze adres i kod; potwierdź go w Hive: Ustawienia → Urządzenia → „Sparuj kodem"
+#     (albo otwórz link ?pair=<kod>)
+hive-core runner --project <id projektu>=/home/ala/src/repo   # daemon + runner na pierwszym planie
+```
+
+Token urządzenia jest wydawany raz (plik `0600` w katalogu stanu albo pęk kluczy w desktopie).
+Protokół `/ws/runner` v2: numerowane zdarzenia z potwierdzeniami, wznowienie po zerwaniu
+połączenia (2 min), kolejkowanie steer i decyzji, przekazywanie **próśb o zgodę narzędzi** —
+decyduje osoba, która uruchomiła przebieg. Przebiegi na urządzeniu przeżywają restart serwera Hive.
+Narzędzia Hive (wiedza, zadania, czat) urządzenie dostaje przez `/mcp/run` z tokenem przebiegu;
+załączniki — przez podpisane linki (1 h, odświeżane przy wznowieniu).
+
+## Załączniki i pliki
+
+Czat przyjmuje pliki: spinacz w polu wiadomości, wklejenie zrzutu ekranu, przeciągnięcie na rozmowę
+(do 10 plików na wiadomość, limit rozmiaru `HIVE_ATTACHMENT_MAX_BYTES`, domyślnie 25 MiB). Obrazy
+mają miniatury i podgląd (strzałki, gest, Esc), audio/wideo odtwarzacz, pozostałe — kartę pliku.
+Typ pliku jest rozpoznawany z zawartości; HTML/SVG/JS zawsze są pobierane, nie wyświetlane.
+
+- Dostęp = prawo odczytu kanału (sprawdzane przy każdym pobraniu; usunięcie z kanału od razu
+  odbiera dostęp). Podpisane linki (`HIVE_ATTACHMENT_URL_TTL_S`, domyślnie 300 s) służą do otwarcia
+  w przeglądarce systemowej i dla runnerów.
+- **Pliki** (górne menu): wyszukiwarka plików ze wszystkich dostępnych rozmów, filtr typu,
+  podgląd i „Pokaż w rozmowie". Wyszukiwanie w czacie znajduje też treść plików tekstowych.
+- Agenci dostają załączniki wiadomości, która ich uruchomiła: tekst w poleceniu, obrazy jako obrazy
+  (Hive Core), pozostałe pliki w workspace (`.hive/attachments/<przebieg>/`); urządzenia pobierają
+  je przez podpisane linki.
+
+## Wyszukiwanie semantyczne w wiedzy
+
+Wiedza ma wyszukiwanie **hybrydowe**: pełnotekstowe (Postgres) + wektorowe (lokalny model
+`Xenova/multilingual-e5-small`, pgvector), łączone metodą RRF. Znajduje dokumenty i wspomnienia
+„po znaczeniu", także bez wspólnych słów. Używają go UI, narzędzia agentów (`search_knowledge`,
+`recall`) i serwer MCP.
+
+- Model (~120 MB) pobiera się przy pierwszym starcie do `<HIVE_DATA_DIR>/models` (kontener potrzebuje
+  wyjścia HTTPS) i działa w osobnym wątku (~200–300 MB RAM). `HIVE_EMBEDDINGS=off` wyłącza go dla
+  całego serwera — wtedy (oraz gdy model się ładuje) wyszukiwanie wraca do pełnotekstowego.
+- **Ustawienia → Wiedza**: stan modelu i indeksu (postęp), administrator włącza/wyłącza wyszukiwanie
+  semantyczne dla organizacji i może **przebudować indeks**.
+- W wyszukiwarce dokumentów: tryb domyślny / hybrydowe / słowa kluczowe / znaczeniowe; trafienia
+  mają znaczniki „słowa" / „znaczenie" i trafność.
+
+## A2A — agenci innych systemów
+
+Hive mówi protokołem **Agent2Agent** (A2A v1.0, zgodnie wstecz z v0.3) w obie strony —
+**Ustawienia → Agenci A2A**:
+
+- **Publikowanie agentów Hive**: przełącznik przy agencie publikuje go pod
+  `/a2a/<organizacja>/<agent>` (karta: `…/.well-known/agent-card.json`). Klient uwierzytelnia się
+  osobistym tokenem API członka organizacji (Ustawienia → Tokeny API); agent działa w imieniu
+  właściciela tokenu, a kolejne wiadomości w tym samym `contextId` kontynuują rozmowę.
+- **Zdalni agenci**: administrator dodaje agenta po adresie karty (bez uwierzytelnienia, token
+  Bearer albo klucz API w nagłówku — sekrety szyfrowane). Potem:
+  - w czacie: `@<slug>` (podpowiadany w autouzupełnianiu) — odpowiedź pojawia się w wątku, dalsze
+    wiadomości w wątku kontynuują rozmowę;
+  - w workflow: krok **Agent** → wybór z grupy „Zdalni agenci (A2A)"; wynik trafia do wyjścia kroku,
+    a prośba o dodatkowe informacje (`input-required`) — do „Sprawdź ręcznie";
+  - agenci Hive mogą delegować zadania narzędziami `list_remote_agents` / `delegate_to_remote_agent`.
+- Okno **Testuj** wysyła wiadomość i pokazuje odpowiedź oraz ostatnie zadania (z anulowaniem).
 
 ## Agenci zewnętrzni przez MCP
 
@@ -330,10 +476,21 @@ claude mcp add --transport http hive https://host.example.ts.net:10000/mcp \
 użytkowników, kanał publiczny i prywatny z wiadomościami w czasie rzeczywistym, wątek, DM, zadanie z
 wątku (z transkryptem), przeniesienie na kanbanie, instalację Code Reviewera z zależnościami,
 workflow *Feature delivery* (krok agenta bez konta Claude kończy się czytelnym błędem → uzupełnienie
-ręczne → bramka akceptacji → zatwierdzenie), dokument wiedzy (wyszukiwanie + `/mcp`) i automatyzację.
+ręczne → bramka akceptacji → zatwierdzenie), dokument wiedzy (wyszukiwanie + `/mcp`), automatyzację,
+**załączniki** (upload, uprawnienia, podpisany link, wyszukiwanie po treści), **wyszukiwanie
+semantyczne** (dokument znaleziony po znaczeniu albo poprawny powrót do pełnotekstowego), **A2A**
+(fałszywy agent v0.3 uruchamiany przez skrypt: test, wzmianka w czacie, publikacja karty agenta
+Hive) i **runner urządzenia** (`hive-core pair` + `hive-core runner`, tura agenta i akceptacja
+narzędzia na urządzeniu).
 
 ```bash
 # serwer z ALLOW_DEV_LOGIN=1 na ŚWIEŻEJ bazie (pierwszy użytkownik skryptu musi być właścicielem)
 HIVE_URL=http://127.0.0.1:3560 npm run smoke
 npm run smoke -- --screenshots /tmp/hive-shots    # + zrzuty UI (Playwright, systemowy Chrome; jasny/ciemny, desktop/telefon)
+# runner urządzenia z prawdziwym Claude Code (lokalne logowanie, 2 krótkie tury):
+SMOKE_CLAUDE=$(which claude) HIVE_URL=http://127.0.0.1:3571 npm run smoke
 ```
+
+Runner urządzenia używa binarki `crates/hive-core/target/{release,debug}/hive-core`
+(`SMOKE_HIVE_CORE_BIN`; bez niej ta część jest pomijana) i domyślnie fałszywego CLI Claude
+(`crates/hive-core/tests/fake_claude.py`). `SMOKE_A2A=0` / `SMOKE_DEVICE=0` wyłączają części.

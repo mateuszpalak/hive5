@@ -17,3 +17,38 @@ describe('platform adapter (browser)', () => {
     expect(normalizeServerUrl('')).toBe('');
   });
 });
+
+describe('platform.core', () => {
+  it('is unavailable in the browser', async () => {
+    const { CoreUnavailableError } = await import('./index');
+    expect(platform.core.available).toBe(false);
+    await expect(platform.core.info()).rejects.toBeInstanceOf(CoreUnavailableError);
+    expect(await platform.core.isPaired()).toBe(false);
+    expect(await platform.localDevice()).toBeNull();
+    const off = await platform.core.onEvent(() => {});
+    off();
+  });
+
+  it('calls the desktop commands and maps daemon errors', async () => {
+    const { PlatformCore, CoreCallError, runnerStateLabel } = await import('./index');
+    const calls: { cmd: string; args: unknown }[] = [];
+    const core = new PlatformCore(true, {
+      invoke: (async (cmd: string, args?: Record<string, unknown>) => {
+        calls.push({ cmd, args });
+        if (cmd === 'core_call' && args?.['method'] === 'session.get') throw { code: -32001, message: 'Nie ma takiej sesji', data: { reason: 'session_not_found' } };
+        if (cmd === 'core_runner_configure') return { runner: { state: 'connecting' } };
+        if (cmd === 'core_call') return { runner: { state: 'online' } };
+        return null;
+      }) as never,
+      listen: (async () => () => {}) as never,
+    });
+    expect((await core.configureRunner({ server: 'https://h', deviceToken: 'hive_dev_x', projects: { p1: '/repo' } })).state).toBe('connecting');
+    expect(calls.at(-1)).toEqual({ cmd: 'core_runner_configure', args: { input: { server: 'https://h', deviceToken: 'hive_dev_x', projects: { p1: '/repo' } } } });
+    expect((await core.runnerStatus()).state).toBe('online');
+    const err = await core.call('session.get', { sessionId: 's' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CoreCallError);
+    expect((err as InstanceType<typeof CoreCallError>).reason).toBe('session_not_found');
+    expect(runnerStateLabel('revoked').tone).toBe('danger');
+    expect(runnerStateLabel('online').label).toMatch(/Połączone/);
+  });
+});

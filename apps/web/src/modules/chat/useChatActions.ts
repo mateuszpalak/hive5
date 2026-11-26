@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { Id } from '@hive/contracts';
+import type { Attachment, Id } from '@hive/contracts';
 import { platform, useSession } from '@/shell';
 import { toast } from '@/ui';
 import { chatApi, chatKeys } from './api';
@@ -17,7 +17,7 @@ export function useSendMessage(channelId: Id, threadId: Id | null = null) {
   const qc = useQueryClient();
   const { user } = useSession();
   return useCallback(
-    async (body: string): Promise<boolean> => {
+    async (body: string, attachments: Attachment[] = []): Promise<boolean> => {
       const clientId = newClientId();
       const optimistic: ChatMessage = {
         id: `pending-${clientId}`,
@@ -27,7 +27,7 @@ export function useSendMessage(channelId: Id, threadId: Id | null = null) {
         body,
         mentions: [],
         reactions: [],
-        attachments: [],
+        attachments,
         replyCount: 0,
         metadata: { clientId },
         editedAt: null,
@@ -37,7 +37,7 @@ export function useSendMessage(channelId: Id, threadId: Id | null = null) {
       };
       applyMessage(qc, optimistic);
       try {
-        const message = await chatApi.post(channelId, { body, threadId, clientId });
+        const message = await chatApi.post(channelId, { body, threadId, clientId, ...(attachments.length ? { attachmentIds: attachments.map((a) => a.id) } : {}) });
         applyMessage(qc, message);
         return true;
       } catch (err) {

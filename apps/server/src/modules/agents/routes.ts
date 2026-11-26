@@ -150,7 +150,10 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     return { ok: true };
   });
 
-  // ---- device runners (PLAN §4a) -------------------------------------------------------------
+  // ---- runtimes / device runners (PLAN §4a, §4b) ----------------------------------------------
+
+  /** where server runs execute right now: hive-core daemon, in-process SDK, or nowhere (core required but down) */
+  app.get('/runtime', signedIn, async () => ({ server: await runs.serverRuntime() }));
 
   const assertRunOwner = (run: { actingUserId: Id }, user: { id: Id }, role: string) => {
     if (run.actingUserId !== user.id && !roleAtLeast(role as 'member', 'admin')) throw forbidden('Decyduje osoba, która uruchomiła przebieg, albo administrator');

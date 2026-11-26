@@ -15,16 +15,18 @@ import {
 } from '@xyflow/react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, History, Play, Save, Store } from 'lucide-react';
 import type { Id, JsonObject, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
-import { api } from '@/shell';
+import { api, useSession } from '@/shell';
 import { Badge, Button, cn, Dialog, EmptyState, FullPageSpinner, Input, Menu, toast } from '@/ui';
 import { useCatalog, useSaveWorkflow, useWorkflow, validateGraph, wfKeys } from './api';
 import { EdgeConfigPanel, NodeConfigPanel } from './ConfigPanel';
+import { defaultEdgeOptions, edgeTypes } from './FlowEdge';
 import { nodeTypes } from './FlowNode';
 import {
   defaultNode,
   flowToGraph,
   graphSignature,
   graphToFlow,
+  lockedApprovalIds,
   newEdgeId,
   newNodeId,
   nextPosition,
@@ -62,6 +64,10 @@ function agentNames(catalog: Catalog | undefined): Map<string, string> {
     m.set(a.id, a.name);
     m.set(a.slug, a.name);
   }
+  for (const r of catalog?.remoteAgents ?? []) {
+    m.set(`a2a:${r.slug}`, r.name);
+    m.set(`a2a:${r.id}`, r.name);
+  }
   return m;
 }
 
@@ -88,6 +94,10 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
   const sig = graphSignature(graph);
   const dirty = sig !== savedSig || name !== savedName;
   const errors = issues.filter((i) => i.level === 'error');
+  // saved gates are the team's control points: members may not weaken them (server enforces it)
+  const { hasRole } = useSession();
+  const lockedGates = useMemo(() => lockedApprovalIds(detail.workflow.graph, hasRole('admin')), [detail.workflow.graph, hasRole]);
+  const savedEdgeIds = useMemo(() => new Set(detail.workflow.graph.edges.map((e) => e.id)), [detail.workflow.graph]);
 
   // live validation (server is the source of truth for rules), debounced
   const validateSeq = useRef(0);
@@ -114,6 +124,15 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
       }),
     );
   }, [issues, names, setNodes]);
+
+  // locked gates (and their saved decision paths) cannot be deleted by members
+  useEffect(() => {
+    setNodes((ns) => ns.map((n) => (n.deletable === !lockedGates.has(n.id) ? n : { ...n, deletable: !lockedGates.has(n.id) })));
+    setEdges((es) => es.map((e) => {
+      const deletable = !(lockedGates.has(e.source) && savedEdgeIds.has(e.id));
+      return e.deletable === deletable ? e : { ...e, deletable };
+    }));
+  }, [lockedGates, savedEdgeIds, setNodes, setEdges]);
 
   // warn before leaving with unsaved changes
   useEffect(() => {
@@ -353,6 +372,8 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            defaultEdgeOptions={defaultEdgeOptions}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
@@ -380,6 +401,7 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
           <aside className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-pop md:static md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l md:shadow-none">
             {selectedNode && (
               <NodeConfigPanel
+                locked={lockedGates.has(selectedNode.id)}
                 node={selectedNode}
                 catalog={catalog}
                 nodeIds={nodes.map((n) => n.id)}
@@ -391,6 +413,7 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
             )}
             {selectedEdge && (
               <EdgeConfigPanel
+                locked={lockedGates.has(selectedEdge.source) && savedEdgeIds.has(selectedEdge.id)}
                 edge={selectedEdge}
                 sourceKind={kindOf(selectedEdge.source)}
                 onChange={(patch) => updateEdge(selectedEdge.id, patch)}

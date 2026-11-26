@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useWsEvent } from '@/shell';
-import { kKeys } from './api';
+import { kKeys, type SemanticInfo } from './api';
 import './types';
 
 /** Keeps knowledge queries fresh when docs / memories / rules change (other users, agents, MCP). */
@@ -11,6 +11,9 @@ export function KnowledgeRealtime() {
     void qc.invalidateQueries({ queryKey: kKeys.all });
   });
   useWsEvent('knowledge.memory.changed', ({ memory }) => void qc.invalidateQueries({ queryKey: [...kKeys.org(memory.orgId), 'memories'] }));
+  useWsEvent('knowledge.embeddings.status', ({ orgId, status }) =>
+    qc.setQueryData<SemanticInfo>(kKeys.semantic(orgId), (prev) => (prev ? { ...prev, status: { ...prev.status, ...status } } : prev)),
+  );
   useWsEvent('knowledge.rules.changed', ({ orgId }) => void qc.invalidateQueries({ queryKey: [...kKeys.org(orgId), 'rules'] }));
   return null;
 }

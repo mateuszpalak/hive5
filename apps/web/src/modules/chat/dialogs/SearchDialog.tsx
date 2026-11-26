@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Hash, Lock, MessageCircle, Search } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Avatar, Dialog, EmptyState, Input, Spinner, Switch } from '@/ui';
+import { Avatar, cn, Dialog, EmptyState, Input, Spinner, Switch } from '@/ui';
+import { FileIcon } from '../attachments/FileIcon';
+import { formatBytes } from '../attachments/files';
 import { chatApi, chatKeys } from '../api';
 import { dayLabel, snippetParts, timeLabel } from '../format';
 import { useLookup } from '../hooks';
@@ -95,6 +97,26 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
                           ),
                         )}
                       </span>
+                      {m.attachments.length > 0 && (
+                        <span className="mt-1 flex flex-wrap gap-1" aria-label="Załączniki">
+                          {m.attachments.map((a) => {
+                            const matched = hit.matchedAttachmentIds?.includes(a.id) ?? false;
+                            return (
+                              <span
+                                key={a.id}
+                                className={cn(
+                                  'inline-flex max-w-[14rem] items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-xs',
+                                  matched ? 'border-accent bg-accent-soft text-fg dark:bg-accent/20' : 'border-border bg-surface-2 text-muted',
+                                )}
+                                title={`${a.name} · ${formatBytes(a.size)}`}
+                              >
+                                <FileIcon mimeType={a.mimeType} name={a.name} className="size-4 rounded-sm bg-transparent [&>svg]:size-3.5" />
+                                <span className="truncate">{a.name}</span>
+                              </span>
+                            );
+                          })}
+                        </span>
+                      )}
                     </span>
                   </button>
                 </li>

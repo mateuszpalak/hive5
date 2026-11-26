@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, Hash, Info, Lock, MessageCircle, Search, Users } from 'lucide-react';
@@ -8,7 +8,8 @@ import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, toast } fro
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { patchChannel } from './cache';
-import { Composer } from './components/Composer';
+import { filesFromDataTransfer, hasFiles } from './attachments/files';
+import { Composer, type ComposerHandle } from './components/Composer';
 import { MessageList } from './components/MessageList';
 import { ThreadPanel } from './components/ThreadPanel';
 import { TypingLine } from './components/TypingLine';
@@ -73,6 +74,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const send = useSendMessage(channelId);
   const [settings, setSettings] = useState<null | 'about' | 'members'>(null);
   const [searching, setSearching] = useState(false);
+  const composerRef = useRef<ComposerHandle>(null);
+  const [dropping, setDropping] = useState(false);
 
   const isMember = channel?.isMember ?? false;
   // read position when the conversation was opened (before we mark it read)
@@ -150,6 +153,26 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const peer = dmPeer(channel, user.id);
   const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
   const placeholder = direct ? `Napisz do ${title}` : `Napisz na #${channel.name}`;
+  const canAttach = canWrite && isMember && !channel.archivedAt;
+  // files dropped anywhere on the conversation go to the composer
+  const dropZone = canAttach
+    ? {
+        onDragOver: (e: DragEvent) => {
+          if (!hasFiles(e.dataTransfer)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          if (!dropping) setDropping(true);
+        },
+        onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropping(false),
+        onDrop: (e: DragEvent) => {
+          if (!hasFiles(e.dataTransfer)) return;
+          e.preventDefault();
+          setDropping(false);
+          composerRef.current?.addFiles(filesFromDataTransfer(e.dataTransfer));
+          composerRef.current?.focus();
+        },
+      }
+    : {};
 
   const intro = (
     <div className="px-5 pt-8 pb-4">
@@ -169,7 +192,15 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
   return (
     <div className="flex h-full min-h-0">
-      <section className="flex min-w-0 flex-1 flex-col bg-surface" aria-label={title}>
+      <section className="relative flex min-w-0 flex-1 flex-col bg-surface" aria-label={title} {...dropZone}>
+        {dropping && (
+          <div className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-accent bg-surface/85 text-center backdrop-blur-sm">
+            <div>
+              <p className="text-base font-semibold text-fg">Upuść pliki</p>
+              <p className="text-sm text-muted">Zostaną dołączone do wiadomości {direct ? `do ${title}` : `na #${channel.name}`}</p>
+            </div>
+          </div>
+        )}
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 md:px-5">
           <span className="flex shrink-0 items-center">
             <ChannelIcon channel={channel} me={user.id} />
@@ -233,7 +264,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
           ) : (
             <>
               <TypingLine entries={typing} lookup={lookup} />
-              <Composer channelId={channelId} placeholder={placeholder} disabled={!canWrite} onSubmit={send} autoFocus={!search.thread && isWide()} />
+              <Composer ref={composerRef} channelId={channelId} placeholder={placeholder} disabled={!canWrite} onSubmit={send} autoFocus={!search.thread && isWide()} />
             </>
           )}
         </div>

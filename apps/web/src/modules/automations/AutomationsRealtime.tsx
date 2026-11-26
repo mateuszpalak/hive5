@@ -15,5 +15,10 @@ export function AutomationsRealtime() {
   useWsEvent('automation.run.finished', ({ run }) => refresh(run.automationId));
   useWsEvent('automation.run.started', ({ run }) => refresh(run.automationId));
   useWsEvent('automation.deleted', ({ automationId }) => refresh(automationId));
+  // poll state (integration status "webhook / polling", poll triggers)
+  useWsEvent('automation.poll.updated', ({ state }) => {
+    void queryClient.invalidateQueries({ queryKey: automationKeys.integrations(org.id) });
+    if (state.automationId) void queryClient.invalidateQueries({ queryKey: automationKeys.detail(org.id, state.automationId) });
+  });
   return null;
 }

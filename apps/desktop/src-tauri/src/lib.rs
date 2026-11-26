@@ -1,11 +1,14 @@
 //! Hive desktop shell. The UI is the `apps/web` build; this crate only adds native glue:
 //! deep links (`hive://`), loopback login listener, OS keychain for the session token,
-//! notifications, tray with unread badge, single instance, auto-update.
+//! notifications, tray with unread badge, single instance, auto-update, and the Hive Core sidecar
+//! (local agent runtime + device runner, see `core.rs`).
 
 use tauri::{AppHandle, Manager};
 
 #[cfg(desktop)]
 mod auth_listener;
+#[cfg(desktop)]
+mod core;
 #[cfg(desktop)]
 mod secure;
 #[cfg(desktop)]
@@ -81,6 +84,200 @@ fn set_unread(app: AppHandle, count: u32) {
     let _ = (app, count);
 }
 
+// ---- Hive Core sidecar (desktop only; mobile reports "unavailable") -----------------------------
+
+#[cfg(mobile)]
+const NO_CORE: &str = "Hive Core nie jest dostępny na tym urządzeniu";
+
+/// Daemon availability, connection, version and the app's core settings.
+#[tauri::command]
+async fn core_info(app: AppHandle) -> Result<serde_json::Value, String> {
+    #[cfg(desktop)]
+    {
+        let mgr = app.state::<core::CoreManager>();
+        return serde_json::to_value(mgr.info(&app).await).map_err(|e| e.to_string());
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        Ok(serde_json::json!({ "installed": false, "connected": false, "error": NO_CORE }))
+    }
+}
+
+/// Connect to (or start) the local daemon.
+#[tauri::command]
+async fn core_start(app: AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        let mgr = app.state::<core::CoreManager>();
+        return mgr.ensure(&app).await.map(|_| ());
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        Err(NO_CORE.into())
+    }
+}
+
+/// Stop the local daemon (`drain` = let running agent turns finish).
+#[tauri::command]
+async fn core_stop(app: AppHandle, drain: Option<bool>) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        let mgr = app.state::<core::CoreManager>();
+        return mgr.stop(drain.unwrap_or(true)).await;
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, drain);
+        Err(NO_CORE.into())
+    }
+}
+
+/// Allow-listed JSON-RPC call to the daemon (HIVE-CORE.md §12). Errors keep code/message/data.
+#[tauri::command]
+async fn core_call(app: AppHandle, method: String, params: Option<serde_json::Value>) -> Result<serde_json::Value, serde_json::Value> {
+    #[cfg(desktop)]
+    {
+        if !core::method_allowed(&method) {
+            return Err(serde_json::json!({ "code": -32601, "message": format!("Metoda {method} jest niedostępna z aplikacji") }));
+        }
+        let mgr = app.state::<core::CoreManager>();
+        return mgr
+            .call(&app, &method, params.unwrap_or(serde_json::Value::Null))
+            .await
+            .map_err(|e| serde_json::to_value(e).unwrap_or_default());
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, method, params);
+        Err(serde_json::json!({ "code": -32007, "message": NO_CORE }))
+    }
+}
+
+/// Start/refresh the device runner; a new device token is stored in the OS keychain first.
+#[tauri::command]
+async fn core_runner_configure(app: AppHandle, input: serde_json::Value) -> Result<serde_json::Value, serde_json::Value> {
+    #[cfg(desktop)]
+    {
+        let input: core::RunnerConfigureInput = serde_json::from_value(input).map_err(|e| serde_json::json!({ "code": -32602, "message": e.to_string() }))?;
+        let mgr = app.state::<core::CoreManager>();
+        return core::configure_runner(&app, &mgr, input).await.map_err(|e| serde_json::to_value(e).unwrap_or_default());
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, input);
+        Err(serde_json::json!({ "code": -32007, "message": NO_CORE }))
+    }
+}
+
+/// Stop sharing this device (`forget` also removes the device token from the keychain).
+#[tauri::command]
+async fn core_runner_disable(app: AppHandle, forget: Option<bool>) -> Result<serde_json::Value, serde_json::Value> {
+    #[cfg(desktop)]
+    {
+        let mgr = app.state::<core::CoreManager>();
+        return core::disable_runner(&app, &mgr, forget.unwrap_or(false)).await.map_err(|e| serde_json::to_value(e).unwrap_or_default());
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, forget);
+        Err(serde_json::json!({ "code": -32007, "message": NO_CORE }))
+    }
+}
+
+/// Is a device token stored in the keychain?
+#[tauri::command]
+fn core_runner_paired() -> bool {
+    #[cfg(desktop)]
+    return core::has_token();
+    #[cfg(mobile)]
+    false
+}
+
+/// "Działaj w tle po zamknięciu aplikacji".
+#[tauri::command]
+fn core_set_keep_running(app: AppHandle, keep: bool) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        let mut s = core::load_settings(&app);
+        s.keep_running = keep;
+        return core::save_settings(&app, &s);
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, keep);
+        Err(NO_CORE.into())
+    }
+}
+
+/// Local Claude Code login of this computer (`claude auth status --json`).
+#[tauri::command]
+async fn claude_status() -> Result<serde_json::Value, String> {
+    #[cfg(desktop)]
+    return serde_json::to_value(core::claude_status().await).map_err(|e| e.to_string());
+    #[cfg(mobile)]
+    Ok(serde_json::json!({ "installed": false, "loggedIn": false, "error": NO_CORE }))
+}
+
+/// Folder picker (project → local repository). Returns null when cancelled.
+#[tauri::command]
+async fn pick_folder(app: AppHandle, title: Option<String>) -> Result<Option<String>, String> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let mut dialog = app.dialog().file();
+        if let Some(t) = title {
+            dialog = dialog.set_title(t);
+        }
+        dialog.pick_folder(move |folder| {
+            let _ = tx.send(folder.and_then(|f| f.into_path().ok()).map(|p| p.to_string_lossy().into_owned()));
+        });
+        return rx.await.map_err(|e| e.to_string());
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, title);
+        Err(NO_CORE.into())
+    }
+}
+
+/// Check that a path is a local git repository (project mapping).
+#[tauri::command]
+fn check_repo_path(path: String) -> Result<(), String> {
+    #[cfg(desktop)]
+    return core::validate_repo_path(&path);
+    #[cfg(mobile)]
+    {
+        let _ = path;
+        Err(NO_CORE.into())
+    }
+}
+
+/// Name and OS of this computer (prefills the device name when pairing).
+#[tauri::command]
+fn device_info() -> serde_json::Value {
+    serde_json::json!({ "hostname": hostname(), "os": std::env::consts::OS, "arch": std::env::consts::ARCH })
+}
+
+fn hostname() -> Option<String> {
+    let clean = |s: String| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+    #[cfg(target_os = "macos")]
+    if let Ok(out) = std::process::Command::new("scutil").args(["--get", "ComputerName"]).output() {
+        if let Some(n) = clean(String::from_utf8_lossy(&out.stdout).into_owned()) {
+            return Some(n);
+        }
+    }
+    if let Some(n) = std::env::var("COMPUTERNAME").ok().and_then(clean) {
+        return Some(n);
+    }
+    if let Some(n) = std::fs::read_to_string("/etc/hostname").ok().and_then(clean) {
+        return Some(n);
+    }
+    std::process::Command::new("hostname").output().ok().and_then(|o| clean(String::from_utf8_lossy(&o.stdout).into_owned()))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
@@ -94,7 +291,9 @@ pub fn run() {
                 show_main_window(app);
             }))
             .plugin(tauri_plugin_updater::Builder::new().build())
-            .plugin(tauri_plugin_process::init());
+            .plugin(tauri_plugin_process::init())
+            .plugin(tauri_plugin_dialog::init())
+            .manage(core::CoreManager::default());
     }
 
     builder
@@ -107,7 +306,19 @@ pub fn run() {
             secure_set,
             secure_delete,
             start_auth_listener,
-            set_unread
+            set_unread,
+            core_info,
+            core_start,
+            core_stop,
+            core_call,
+            core_runner_configure,
+            core_runner_disable,
+            core_runner_paired,
+            core_set_keep_running,
+            claude_status,
+            pick_folder,
+            check_repo_path,
+            device_info
         ])
         .setup(|app| {
             #[cfg(desktop)]
@@ -122,6 +333,8 @@ pub fn run() {
                     }
                 }
                 tray::create(app.handle())?;
+                // local agent runtime / device runner (no-op when the sidecar is missing in dev)
+                tauri::async_runtime::spawn(core::on_app_start(app.handle().clone()));
             }
             Ok(())
         })
@@ -142,6 +355,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Hive")
         .run(|app, event| {
+            // quitting: stop the daemon unless it keeps running in the background
+            #[cfg(desktop)]
+            {
+                if let tauri::RunEvent::Exit = event {
+                    tauri::async_runtime::block_on(core::on_app_exit(app));
+                }
+            }
             // macOS: clicking the dock icon re-opens the hidden window.
             #[cfg(target_os = "macos")]
             {
@@ -149,7 +369,7 @@ pub fn run() {
                     show_main_window(app);
                 }
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(any(target_os = "macos", desktop)))]
             let _ = (app, event);
         });
 }

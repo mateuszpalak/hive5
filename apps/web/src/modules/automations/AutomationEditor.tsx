@@ -11,6 +11,8 @@ import {
   PRIORITY_LABEL,
   TEMPLATES,
   TRIGGER_LABEL,
+  CATCH_UP_OPTIONS,
+  describeIntervalSeconds,
   draftFromAutomation,
   draftToInput,
   draftTrigger,
@@ -228,7 +230,7 @@ function formatApiError(err: ApiError): string {
 // ---------------------------------------------------------------------------------------------
 
 function TriggerSection({ draft, update, options, errors }: { draft: Draft; update: (p: Partial<Draft>) => void; options: AutomationOptions | undefined; errors: Record<string, string> }) {
-  const kinds: TriggerKind[] = ['schedule', 'webhook', 'event'];
+  const kinds: TriggerKind[] = ['schedule', 'webhook', 'poll', 'event'];
   return (
     <Section title="Wyzwalacz" description="Kiedy automatyzacja ma się uruchomić.">
       <Tabs
@@ -239,6 +241,17 @@ function TriggerSection({ draft, update, options, errors }: { draft: Draft; upda
       />
       {draft.triggerKind === 'schedule' && <ScheduleEditor draft={draft} update={update} error={errors['schedule']} />}
       {draft.triggerKind === 'webhook' && <WebhookEditor draft={draft} update={update} options={options} error={errors['trigger']} />}
+      {draft.triggerKind === 'poll' && (
+        <div className="space-y-3">
+          <WebhookEditor draft={draft} update={update} options={options} error={errors['trigger']} polling />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Odpytuj co (minuty)" error={errors['poll']} help={`Hive sam sprawdza integrację ${describeIntervalSeconds(Math.round((draft.poll.intervalMinutes || 0) * 60))} — publiczny adres webhooka nie jest potrzebny.`}>
+              {(p) => <Input {...p} type="number" min={1} max={10080} value={draft.poll.intervalMinutes} onChange={(e) => update({ poll: { intervalMinutes: Number(e.target.value) } })} />}
+            </Field>
+          </div>
+          <p className="text-xs text-muted">Pierwsze odpytanie zapamiętuje stan (istniejące elementy nie uruchamiają automatyzacji). Zdarzenia, które dotrą też webhookiem, są uruchamiane tylko raz.</p>
+        </div>
+      )}
       {draft.triggerKind === 'event' && (
         <Field label="Zdarzenie" error={errors['trigger']} help={options?.events.find((e) => e.event === draft.event.event)?.description}>
           {(p) => (
@@ -303,6 +316,17 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
             {(p) => <Input {...p} value={s.cron} onChange={(e) => set({ cron: e.target.value })} placeholder="0 9 * * 1-5" className="font-mono" />}
           </Field>
         )}
+        <Field label="Po przestoju serwera" help={CATCH_UP_OPTIONS.find((o) => o.value === s.catchUp)?.help}>
+          {(p) => (
+            <Select {...p} value={s.catchUp} onChange={(e) => set({ catchUp: e.target.value as Draft['schedule']['catchUp'] })}>
+              {CATCH_UP_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
         <Field label="Strefa czasowa">
           {(p) => (
             <Select {...p} value={s.timezone} onChange={(e) => set({ timezone: e.target.value })}>
@@ -329,7 +353,7 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
   );
 }
 
-function WebhookEditor({ draft, update, options, error }: { draft: Draft; update: (p: Partial<Draft>) => void; options: AutomationOptions | undefined; error: string | undefined }) {
+function WebhookEditor({ draft, update, options, error, polling }: { draft: Draft; update: (p: Partial<Draft>) => void; options: AutomationOptions | undefined; error: string | undefined; polling?: boolean }) {
   const apps = options?.apps ?? [];
   const app = apps.find((a) => a.slug === draft.webhook.source);
   return (
@@ -353,7 +377,16 @@ function WebhookEditor({ draft, update, options, error }: { draft: Draft; update
           </Select>
         )}
       </Field>
-      <Field label="Zdarzenie" help={<Link to="/settings" search={{ tab: 'automations-integrations' } as never} className="underline">Skonfiguruj webhook w Ustawienia → Integracje</Link>}>
+      <Field
+        label="Zdarzenie"
+        help={
+          polling ? undefined : (
+            <Link to="/settings" search={{ tab: 'automations-integrations' } as never} className="underline">
+              Skonfiguruj webhook lub odpytywanie w Ustawienia → Integracje
+            </Link>
+          )
+        }
+      >
         {(p) => (
           <Select {...p} value={draft.webhook.event} onChange={(e) => update({ webhook: { ...draft.webhook, event: e.target.value } })}>
             {(app?.events ?? []).map((e) => (

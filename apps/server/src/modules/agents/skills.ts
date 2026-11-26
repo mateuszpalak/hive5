@@ -151,3 +151,25 @@ export async function materializeSkills(cwd: string, sources: SkillSource[]): Pr
   }
   return out;
 }
+
+/** plugin dir (inside the workspace, git-excluded via `/.hive/`) that carries the Hive skills to Claude Code */
+export const SKILLS_PLUGIN_DIR = '.hive/claude-plugin';
+
+/**
+ * Hive-materialised skills as a local Claude Code plugin (`--plugin-dir`), for sessions that load
+ * no settings sources (`--setting-sources ""`): a repository's own `.claude/` (hooks, agents,
+ * commands, settings) is then never picked up, only the skills Hive marked. Returns the plugin
+ * dir, or null when there are no Hive skills.
+ */
+export async function prepareSkillsPlugin(cwd: string): Promise<string | null> {
+  const src = join(cwd, SKILLS_DIR);
+  const dir = join(cwd, SKILLS_PLUGIN_DIR);
+  await rm(dir, { recursive: true, force: true });
+  if (!existsSync(src)) return null;
+  const skills = (await readdir(src, { withFileTypes: true })).filter((e) => e.isDirectory() && existsSync(join(src, e.name, MARKER)) && existsSync(join(src, e.name, 'SKILL.md')));
+  if (!skills.length) return null;
+  await mkdir(join(dir, '.claude-plugin'), { recursive: true });
+  await writeFile(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'hive', version: '1.0.0', description: 'Skille przypisane agentowi w Hive' }, null, 2));
+  for (const e of skills) await cp(join(src, e.name), join(dir, 'skills', e.name), { recursive: true, filter: (from) => !from.endsWith(`/${MARKER}`) });
+  return dir;
+}

@@ -36,7 +36,7 @@ export class ApprovalCenter {
 
   /** Create an approval request; `onCreated` runs before waiting (emit events, set status). */
   async request(
-    input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'>,
+    input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'> & { externalId?: string | null },
     hooks: { onCreated?: (a: AgentApproval) => Promise<void> | void; signal?: AbortSignal } = {},
   ): Promise<ApprovalOutcome> {
     const approval = await insertApproval(this.#db, input);
@@ -52,6 +52,36 @@ export class ApprovalCenter {
     } finally {
       hooks.signal?.removeEventListener('abort', onAbort);
     }
+  }
+
+  /**
+   * Wait again for an approval that is still pending in the database (asked before a server
+   * restart by a run that survived it — hive-core session / device). No events are emitted.
+   */
+  adopt(approval: AgentApproval, hooks: { signal?: AbortSignal } = {}): Promise<ApprovalOutcome> {
+    const existing = this.#waiters.get(approval.id);
+    if (existing) this.#waiters.delete(approval.id);
+    const outcome = new Promise<ApprovalOutcome>((resolve) => {
+      this.#waiters.set(approval.id, {
+        approval,
+        resolve: (o) => {
+          existing?.resolve(o);
+          resolve(o);
+        },
+      });
+    });
+    const onAbort = () => void this.cancel(approval.id);
+    hooks.signal?.addEventListener('abort', onAbort, { once: true });
+    if (hooks.signal?.aborted) void this.cancel(approval.id);
+    return outcome.finally(() => hooks.signal?.removeEventListener('abort', onAbort));
+  }
+
+  /**
+   * Forget the in-memory waiters of a run without deciding (the run outlives this process — its
+   * approvals stay pending in the database and are adopted again after the restart).
+   */
+  detachRun(runId: Id): void {
+    for (const [id, w] of this.#waiters) if (w.approval.runId === runId) this.#waiters.delete(id);
   }
 
   /** Record a human decision. Returns null when the approval is not pending anymore. */

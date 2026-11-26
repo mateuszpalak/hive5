@@ -1,0 +1,328 @@
+#![allow(clippy::result_large_err)]
+//! Runner mode against a tiny `/ws/runner` test server: protocol v2 (seq, ack, approvals,
+//! resume after reconnect), rejections, v1 fallback and close codes.
+
+mod common;
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use common::*;
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+use tokio_tungstenite::tungstenite::Message;
+
+type Ws = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
+
+struct Server {
+    listener: TcpListener,
+    port: u16,
+}
+
+impl Server {
+    async fn new() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        Self { listener, port }
+    }
+
+    fn url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    /// Accept one runner connection; returns the socket and the Authorization header.
+    async fn accept(&self) -> (Ws, String) {
+        let (tcp, _) = tokio::time::timeout(Duration::from_secs(20), self.listener.accept()).await.expect("runner connects").unwrap();
+        let auth = Arc::new(Mutex::new(String::new()));
+        let a2 = auth.clone();
+        let ws = tokio_tungstenite::accept_hdr_async(tcp, move |req: &Request, resp: Response| {
+            assert_eq!(req.uri().path(), "/ws/runner");
+            *a2.lock().unwrap() = req.headers().get("authorization").map(|h| h.to_str().unwrap().to_string()).unwrap_or_default();
+            Ok(resp)
+        })
+        .await
+        .unwrap();
+        let auth = auth.lock().unwrap().clone();
+        (ws, auth)
+    }
+}
+
+async fn send(ws: &mut Ws, v: Value) {
+    ws.send(Message::Text(v.to_string().into())).await.unwrap();
+}
+
+async fn recv(ws: &mut Ws) -> Value {
+    loop {
+        let m = tokio::time::timeout(T, ws.next()).await.expect("message from runner").expect("open").unwrap();
+        if let Message::Text(t) = m {
+            let v: Value = serde_json::from_str(&t).unwrap();
+            if v["t"] == "ping" {
+                continue;
+            }
+            return v;
+        }
+    }
+}
+
+async fn recv_until(ws: &mut Ws, mut pred: impl FnMut(&Value) -> bool) -> Vec<Value> {
+    let mut out = vec![];
+    loop {
+        let v = recv(ws).await;
+        let done = pred(&v);
+        out.push(v);
+        if done {
+            return out;
+        }
+    }
+}
+
+fn job(run_id: &str, prompt: &str, project: Option<&str>, mode: &str, port: u16) -> Value {
+    json!({
+        "runId": run_id, "agentId": "a1", "orgId": "o1", "actingUserId": "u1", "prompt": prompt, "systemPrompt": "Jesteś testem",
+        "provider": "claude", "model": null, "permissionMode": mode, "projectId": project, "taskId": null, "resumeSessionId": null,
+        "project": project.map(|p| json!({"id": p, "name": "Repozytorium", "slug": "repo", "githubRepo": null, "defaultBranch": "main"})),
+        "workspace": if project.is_some() { "task_worktree" } else { "none" },
+        "mcp": {"url": format!("http://127.0.0.1:{port}/mcp/run"), "token": "hive_run_abc", "expiresAt": "2030-01-01T00:00:00.000Z"},
+        "idempotencyKey": format!("key-{run_id}"),
+    })
+}
+
+fn uuid() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+async fn configure(d: &TestDaemon, server: &Server, extra: Value) -> hive_core::client::Client {
+    let repo = d.path("repo");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    let mut c = d.client().await;
+    let mut p = json!({"server": server.url(), "deviceToken": "hive_dev_test", "projects": {"p1": repo}});
+    for (k, v) in extra.as_object().unwrap() {
+        p[k] = v.clone();
+    }
+    let r = c.call("runner.configure", p).await.unwrap();
+    assert_eq!(r["runner"]["state"], "connecting");
+    c
+}
+
+async fn handshake(server: &Server, protocol: u32) -> (Ws, Value) {
+    let (mut ws, auth) = server.accept().await;
+    assert_eq!(auth, "Bearer hive_dev_test");
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": protocol, "features": ["seq", "resume", "approvals"]})).await;
+    let hello = recv(&mut ws).await;
+    assert_eq!(hello["t"], "hello");
+    (ws, hello)
+}
+
+#[tokio::test]
+async fn v2_run_with_approval_and_ack() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mut c = configure(&d, &server, json!({})).await;
+    let (mut ws, hello) = handshake(&server, 2).await;
+    assert_eq!(hello["protocol"], 2);
+    assert_eq!(hello["activeRuns"], json!([]));
+    assert_eq!(hello["maxConcurrentRuns"], 2);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let st = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(st["runner"]["state"], "online");
+    assert_eq!(st["runner"]["deviceId"], "dev-1");
+
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "tool:Bash:cargo test", Some("p1"), "ask_first", server.port)})).await;
+    let acc = recv(&mut ws).await;
+    assert_eq!(acc, json!({"t": "run.accepted", "runId": run}));
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.approval.request").await;
+    let req = msgs.last().unwrap().clone();
+    assert_eq!(req["title"], "Uruchomienie polecenia: cargo test");
+    assert_eq!(req["tool"], "Bash");
+    assert!(req["detail"].as_str().unwrap().contains("cargo test"));
+    let st = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(st["runner"]["activeRuns"], 1);
+    // the session runs in the mapped project with the run MCP server
+    let l = c.call("session.list", json!({"labels": {"hive.runId": run}})).await.unwrap();
+    let s = &l["sessions"][0];
+    assert_eq!(s["cwd"], json!(std::fs::canonicalize(d.path("repo")).unwrap()));
+    assert_eq!(s["labels"]["hive.source"], "runner");
+    assert_eq!(s["labels"]["hive.userId"], "u1");
+    let sid = s["id"].as_str().unwrap().to_string();
+    let mcp: Value = serde_json::from_slice(&std::fs::read(d.state.join("sessions").join(&sid).join("mcp.json")).unwrap()).unwrap();
+    assert_eq!(mcp["mcpServers"]["hive"]["headers"]["Authorization"], "Bearer hive_run_abc");
+    assert_eq!(mcp["mcpServers"]["hive_core"]["args"][0], "mcp-permission");
+
+    send(&mut ws, json!({"t": "run.approval.decision", "runId": run, "requestId": req["requestId"], "decision": "allow"})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    let done = msgs.last().unwrap().clone();
+    assert_eq!(done["status"], "succeeded");
+    assert_eq!(done["result"], "allowed");
+    assert!(done["providerSessionId"].is_string());
+    assert_eq!(done["usage"]["inputTokens"], 10.0);
+    // per-run seq: 1, 2, 3 … without gaps across all seq'd messages
+    let mut all: Vec<Value> = vec![req.clone()];
+    all.extend(msgs.iter().cloned());
+    let seqs: Vec<u64> = all.iter().filter_map(|m| m["seq"].as_u64()).collect();
+    assert!(seqs.windows(2).all(|w| w[1] == w[0] + 1), "{seqs:?}");
+    // events: text deltas are coalesced, tool events forwarded
+    assert!(msgs.iter().any(|m| m["t"] == "run.event" && m["event"]["type"] == "tool_result"));
+    assert!(msgs.iter().any(|m| m["t"] == "run.event" && m["event"]["type"] == "text_delta"));
+    let outbox = d.state.join("runner/outbox").join(format!("{run}.ndjson"));
+    assert!(outbox.exists());
+    send(&mut ws, json!({"t": "run.ack", "runId": run, "seq": done["seq"]})).await;
+    for _ in 0..50 {
+        if !outbox.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!outbox.exists(), "acked outbox is removed");
+    let st = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(st["runner"]["activeRuns"], 0);
+    // the session was ended after run.done (state kept)
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let g = c.call("session.get", json!({"sessionId": sid})).await.unwrap();
+    assert_eq!(g["session"]["lifecycle"], "exited");
+
+    // a repeated job with the same runId is a duplicate
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "x", Some("p1"), "full", server.port)})).await;
+    // run was forgotten after the ack → idempotency on the session level returns the old session
+    let m = recv(&mut ws).await;
+    assert!(m["t"] == "run.accepted" || m["t"] == "run.rejected", "{m}");
+
+    c.call("runner.disable", json!({})).await.unwrap();
+    let st = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(st["runner"]["state"], "disabled");
+}
+
+#[tokio::test]
+async fn rejections_steer_and_interrupt() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({"maxConcurrentRuns": 1})).await;
+    let (mut ws, hello) = handshake(&server, 2).await;
+    assert_eq!(hello["maxConcurrentRuns"], 1);
+
+    let r = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&r, "x", Some("unmapped"), "full", server.port)})).await;
+    let m = recv(&mut ws).await;
+    assert_eq!(m["t"], "run.rejected");
+    assert_eq!(m["code"], "no_project_mapping");
+    assert!(m["message"].as_str().unwrap().contains("Brak lokalnej ścieżki dla projektu Repozytorium"));
+
+    let mut j = job(&uuid(), "x", Some("p1"), "full", server.port);
+    j["provider"] = json!("codex");
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    assert_eq!(recv(&mut ws).await["code"], "unsupported");
+
+    // scratch workspace (no project) + steer
+    let slow = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&slow, "slow:2", None, "full", server.port)})).await;
+    assert_eq!(recv(&mut ws).await["t"], "run.accepted");
+    recv_until(&mut ws, |m| m["t"] == "run.event").await;
+    // busy
+    send(&mut ws, json!({"t": "run.start", "job": job(&uuid(), "x", None, "full", server.port)})).await;
+    let m = recv_until(&mut ws, |m| m["t"] == "run.rejected").await;
+    assert_eq!(m.last().unwrap()["code"], "busy");
+    // duplicate while alive → accepted again
+    send(&mut ws, json!({"t": "run.start", "job": job(&slow, "slow:2", None, "full", server.port)})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.accepted").await;
+    send(&mut ws, json!({"t": "run.steer", "runId": slow, "text": "pospiesz się"})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    assert_eq!(msgs.last().unwrap()["result"], "Skończyłem (steered: pospiesz się)");
+    assert!(d.state.join("scratch/a1").is_dir());
+
+    let int = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&int, "slow:30", None, "full", server.port)})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.event" && m["runId"] == int.as_str()).await;
+    send(&mut ws, json!({"t": "run.interrupt", "runId": int, "reason": "użytkownik"})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == int.as_str()).await;
+    assert_eq!(msgs.last().unwrap()["status"], "cancelled");
+}
+
+#[tokio::test]
+async fn reconnect_resumes_from_outbox() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mut c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "slow:1.5", None, "full", server.port)})).await;
+    assert_eq!(recv(&mut ws).await["t"], "run.accepted");
+    let first = recv_until(&mut ws, |m| m["t"] == "run.event").await;
+    let first_seq = first.last().unwrap()["seq"].as_u64().unwrap();
+    // server goes away (e.g. deploy) while the run continues on the device
+    drop(ws);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let st = c.call("runner.status", json!({})).await.unwrap();
+    assert_ne!(st["runner"]["state"], "online");
+    let (mut ws, hello) = handshake(&server, 2).await;
+    let active = hello["activeRuns"].as_array().unwrap();
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0]["runId"], run.as_str());
+    assert!(active[0]["lastSeq"].as_u64().unwrap() >= first_seq);
+    send(&mut ws, json!({"t": "run.resume", "runId": run, "action": "resume", "lastSeq": first_seq})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    let seqs: Vec<u64> = msgs.iter().filter_map(|m| m["seq"].as_u64()).collect();
+    assert_eq!(seqs[0], first_seq + 1, "resent from the outbox after lastSeq: {seqs:?}");
+    assert!(seqs.windows(2).all(|w| w[1] == w[0] + 1), "{seqs:?}");
+    assert_eq!(msgs.last().unwrap()["status"], "succeeded");
+
+    // abandon: the server gave up → the runner kills the session
+    let run2 = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run2, "slow:30", None, "full", server.port)})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.event" && m["runId"] == run2.as_str()).await;
+    send(&mut ws, json!({"t": "run.resume", "runId": run2, "action": "abandon", "lastSeq": 0})).await;
+    let mut ok = false;
+    for _ in 0..100 {
+        let l = c.call("session.list", json!({"labels": {"hive.runId": run2}, "includeExited": true})).await.unwrap();
+        if l["sessions"][0]["lifecycle"] == "exited" {
+            ok = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(ok, "abandoned run's session is killed");
+
+    // 4403 revoked → no reconnect
+    ws.close(Some(CloseFrame { code: CloseCode::from(4403), reason: "revoked".into() })).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let st = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(st["runner"]["state"], "revoked");
+    assert!(tokio::time::timeout(Duration::from_millis(2500), server.listener.accept()).await.is_err(), "no reconnect after revoke");
+}
+
+#[tokio::test]
+async fn v1_server_fallback() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, hello) = handshake(&server, 1).await;
+    assert!(hello.get("protocol").is_none(), "v1 hello has no protocol: {hello}");
+    let run = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": job(&run, "tool:Bash:ls", Some("p1"), "ask_first", server.port)})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    assert!(msgs.iter().all(|m| m.get("seq").is_none()), "no seq in v1");
+    assert!(!msgs.iter().any(|m| m["t"] == "run.approval.request"));
+    assert_eq!(msgs.last().unwrap()["result"], "denied: Serwer nie obsługuje zgód z urządzenia");
+}
+
+#[tokio::test]
+async fn unauthorized_close_and_cli_runner() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mut c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    ws.close(Some(CloseFrame { code: CloseCode::from(4401), reason: "unauthorized".into() })).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let st = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(st["runner"]["state"], "unauthorized");
+    assert!(st["runner"]["lastError"].as_str().unwrap().contains("token"));
+    // the config survives in runner.json / runner.token (0600)
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(std::fs::metadata(d.state.join("runner.token")).unwrap().permissions().mode() & 0o777, 0o600);
+    let r = c.call("runner.disable", json!({"forget": true})).await.unwrap();
+    assert_eq!(r["runner"]["server"], Value::Null);
+    assert!(!d.state.join("runner.token").exists());
+}

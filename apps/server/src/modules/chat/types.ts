@@ -1,4 +1,4 @@
-import type { Actor, Channel, Id, IsoDate, Mention, Message } from '@hive/contracts';
+import type { Actor, Attachment, Channel, Id, IsoDate, Mention, Message } from '@hive/contracts';
 
 export type ChannelMemberRole = 'owner' | 'member';
 
@@ -61,4 +61,20 @@ export interface SearchHit {
   channel: { id: Id; name: string; kind: Channel['kind'] };
   snippet: string;
   rank: number;
+  /** attachments of the message whose name/content matched the query */
+  matchedAttachmentIds: Id[];
+}
+
+/** Files browser filter (`GET /attachments?kind=`). */
+export type AttachmentKind = 'image' | 'media' | 'document' | 'other';
+
+/** A posted attachment with its message context (files browser). */
+export interface AttachmentListItem {
+  attachment: Attachment;
+  kind: AttachmentKind;
+  messageId: Id;
+  threadId: Id | null;
+  channel: { id: Id; name: string; kind: Channel['kind'] };
+  author: Actor;
+  postedAt: IsoDate;
 }

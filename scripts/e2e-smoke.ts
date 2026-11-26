@@ -11,8 +11,32 @@
  * fail *cleanly* (step failed with a message, run not crashed); the workflow part then completes
  * the agent step by hand and approves the first gate.
  *
+ * v2 parts (each can be skipped, see the env below):
+ * - chat attachments: upload (text + PNG), post, download with channel permission, outsider
+ *   denied, signed link, search by file content, files list;
+ * - semantic knowledge search: status, a document found by meaning (mode=semantic) or a clean
+ *   full-text fallback when the model is off / not ready (SMOKE_SEMANTIC_WAIT_MS, default 120 s);
+ * - A2A: a fake v0.3 peer served by this script (127.0.0.1, random port) registered as a remote
+ *   agent (test message, chat @mention answered in the thread), a Hive agent published with its
+ *   Agent Card fetched over HTTP with a personal API token;
+ * - device runner: `hive-core pair` (device code approved through the API), `hive-core runner`
+ *   with that token, one agent turn and one ask-first tool approval round trip on the device.
+ *   SMOKE_HIVE_CORE_BIN (default crates/hive-core/target/{release,debug}/hive-core; skipped when
+ *   missing), SMOKE_CLAUDE = path of the Claude CLI for the device (default: the crate's fake
+ *   CLI, tests/fake_claude.py; `claude` = the real local Claude Code login — uses 2 real turns).
+ *
  * Exit code 0 = all checks passed. Every check prints one line.
  */
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const BASE = (process.env['HIVE_URL'] ?? 'http://127.0.0.1:3560').replace(/\/+$/, '');
 const ADMIN_EMAIL = process.env['SMOKE_ADMIN'] ?? 'ala@smoke.test';
@@ -59,6 +83,7 @@ async function check<T>(name: string, fn: () => Promise<T>): Promise<T | undefin
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const env = (name: string): string | undefined => process.env[name]?.trim() || undefined;
 
 async function waitUntil<T>(what: string, fn: () => Promise<T | null | undefined | false>, timeoutMs = 15_000): Promise<T> {
   const until = Date.now() + timeoutMs;
@@ -123,9 +148,27 @@ class Client {
     return json;
   }
 
+  /** multipart upload (field `file`) */
+  async upload(path: string, file: { name: string; type: string; data: Uint8Array | string }, fields: Record<string, string> = {}, expect = 201): Promise<Json> {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    form.append('file', new Blob([typeof file.data === 'string' ? file.data : Buffer.from(file.data)], { type: file.type }), file.name);
+    const res = await fetch(`${BASE}${path}`, { method: 'POST', headers: { authorization: `Bearer ${this.token}`, ...(this.orgId ? { 'x-hive-org': this.orgId } : {}) }, body: form });
+    const text = await res.text();
+    if (res.status !== expect) throw new Error(`POST ${path} → ${res.status}: ${text.slice(0, 300)}`);
+    return text ? (JSON.parse(text) as Json) : {};
+  }
+
+  /** raw GET with this user's token (downloads) */
+  raw(path: string, init: RequestInit = {}): Promise<Response> {
+    return fetch(path.startsWith('http') ? path : `${BASE}${path}`, { ...init, headers: { authorization: `Bearer ${this.token}`, ...(this.orgId ? { 'x-hive-org': this.orgId } : {}), ...(init.headers ?? {}) } });
+  }
+
   get = (p: string, expect?: number) => this.req('GET', p, undefined, expect);
   post = (p: string, b: unknown = {}, expect?: number) => this.req('POST', p, b, expect);
   patch = (p: string, b: unknown, expect?: number) => this.req('PATCH', p, b, expect);
+  put = (p: string, b: unknown, expect?: number) => this.req('PUT', p, b, expect);
+  del = (p: string, expect?: number) => this.req('DELETE', p, undefined, expect);
 
   async connect(): Promise<void> {
     const url = `${BASE.replace(/^http/, 'ws')}/ws?token=${encodeURIComponent(this.token)}`;
@@ -389,6 +432,12 @@ async function main(): Promise<void> {
     return `następne uruchomienie ${automation['nextRunAt']}`;
   });
 
+  // ---- v2 ---------------------------------------------------------------------------------
+  await attachmentsPart(ala, bartek, cezary, project);
+  await semanticPart(ala, bartek);
+  await a2aPart(ala, bartek);
+  await devicePart(ala);
+
   ala.close();
   bartek.close();
 
@@ -396,6 +445,303 @@ async function main(): Promise<void> {
 
   console.log(`\n${passed} ok, ${failures} failed`);
   process.exit(failures ? 1 : 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// v2: chat attachments
+// ---------------------------------------------------------------------------------------------
+
+/** 1×1 PNG */
+const PNG_1PX = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/ePQ3bwAAAABJRU5ErkJggg==', 'base64'));
+
+async function attachmentsPart(ala: Client, bartek: Client, cezary: Client, project: Json): Promise<void> {
+  await check('attachments: upload, post, permissions, signed link, search', async () => {
+    const { channel } = await ala.post('/api/chat/channels', { name: `pliki-${RUN}`, kind: 'private', projectId: project['id'], members: [{ kind: 'user', id: bartek.user['id'] }] }, 201);
+    const word = `zalacznikowy${RUN}`;
+    const { attachment: txt } = await ala.upload('/api/chat/attachments', { name: 'notatka.txt', type: 'text/plain', data: `Raport: ${word}\nWszystko działa.` }, { channelId: channel.id });
+    const { attachment: png } = await ala.upload('/api/chat/attachments', { name: 'zrzut.png', type: 'application/octet-stream', data: PNG_1PX }, { channelId: channel.id });
+    assert(txt['mimeType'].startsWith('text/plain'), `text file sniffed as ${txt['mimeType']}`);
+    assert(png['mimeType'] === 'image/png', `PNG sniffed as ${png['mimeType']} (declared type must be ignored)`);
+    const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Raport w załączniku', attachmentIds: [txt['id'], png['id']] }, 201);
+    assert(message.attachments?.length === 2, 'message should carry 2 attachments');
+    await bartek.waitEvent('chat.message.created', (p) => p['message']?.id === message.id);
+    const a = (message.attachments as Json[]).find((x) => x['id'] === txt['id'])!;
+    const dl = await bartek.raw(a['url']);
+    assert(dl.ok && (await dl.text()).includes(word), `member download failed (${dl.status})`);
+    assert(dl.headers.get('x-content-type-options') === 'nosniff', 'download without nosniff');
+    const denied = await cezary.raw(a['url']);
+    assert(denied.status === 404 || denied.status === 403, `outsider could download the file (${denied.status})`);
+    const anon = await fetch(`${BASE}${a['url']}`);
+    assert(anon.status === 401 || anon.status === 404, `anonymous download should fail (${anon.status})`);
+    const { url } = await bartek.post(`/api/chat/attachments/${png['id']}/link`, {});
+    const signed = await fetch(url.replace(/^https?:\/\/[^/]+/, BASE));
+    assert(signed.ok && signed.headers.get('content-type')?.startsWith('image/png'), `signed link failed (${signed.status})`);
+    const hits = await waitUntil('search by attachment content', async () => {
+      const { results } = await bartek.get(`/api/chat/search?q=${encodeURIComponent(word)}`);
+      return (results as Json[]).find((h) => h['message']?.id === message.id);
+    });
+    assert((hits['matchedAttachmentIds'] as string[]).includes(txt['id']), 'search hit does not mark the matching file');
+    const list = await bartek.get(`/api/chat/attachments?channelId=${channel.id}`);
+    assert((list['attachments'] as Json[]).length === 2, 'files list should show both files');
+    pages.push(['files', '/files']);
+    return `${txt['mimeType']}, ${png['mimeType']} ${png['width'] ?? '?'}×${png['height'] ?? '?'}`;
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// v2: semantic knowledge search
+// ---------------------------------------------------------------------------------------------
+
+async function semanticPart(ala: Client, bartek: Client): Promise<void> {
+  await check('semantic search: found by meaning (or clean full-text fallback)', async () => {
+    const { status } = await ala.get('/api/knowledge/semantic');
+    const { doc } = await ala.post(
+      '/api/knowledge/docs',
+      { scope: { kind: 'org' }, type: 'note', title: `Polityka urlopowa ${RUN}`, body: 'Każdy pracownik ma 26 dni wolnego od pracy w roku. Wniosek o urlop składa się w kadrach z tygodniowym wyprzedzeniem.', tags: ['hr'] },
+      201,
+    );
+    if (!status['available']) {
+      const res = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent('urlop')}&mode=semantic`);
+      assert(res['fallback'] || res['mode'] === 'fulltext', 'semantic search without a model must fall back to full-text');
+      return `model wyłączony na serwerze (${status['unavailableReason']}) → full-text`;
+    }
+    const waitMs = Number(env('SMOKE_SEMANTIC_WAIT_MS') ?? 120_000);
+    const ready = await waitUntil(
+      'embedding index up to date',
+      async () => {
+        const s = (await ala.get('/api/knowledge/semantic'))['status'] as Json;
+        if (s['phase'] === 'error') throw new Error(`model: ${s['lastError']}`);
+        return s['ready'] && s['pending'] === 0 ? s : null;
+      },
+      waitMs,
+    ).catch((err: unknown) => err as Error);
+    if (ready instanceof Error) {
+      const res = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent('dni wolne')}&mode=semantic`);
+      assert(res['fallback'] || res['mode'] === 'fulltext', 'not ready but no full-text fallback reported');
+      return `model niegotowy (${ready.message}) → full-text`;
+    }
+    // no shared word with the document: only the vector retriever can find it
+    const query = 'ile przysługuje dni odpoczynku zatrudnionym';
+    const res = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent(query)}&mode=semantic&minScore=0`);
+    const hits = (res['hits'] ?? []) as Json[];
+    const hit = hits.find((h) => h['doc']?.id === doc.id);
+    assert(hit, `semantic search did not find the doc (mode ${res['mode']}, ${hits.length} hits)`);
+    assert((hit['matchedBy'] as string[]).includes('semantic'), 'hit not marked as semantic');
+    const hybrid = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent(`Polityka urlopowa ${RUN}`)}`);
+    assert(hybrid['mode'] === 'hybrid', `default mode should be hybrid (is ${hybrid['mode']})`);
+    return `${ready['model']}: ${ready['indexed']}/${ready['total']}, trafność ${Number(hit['score']).toFixed(2)}`;
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// v2: A2A (fake v0.3 peer served by this script + a published Hive agent)
+// ---------------------------------------------------------------------------------------------
+
+/** Minimal A2A v0.3 agent: card + blocking `message/send` (completes immediately) + `tasks/get`. */
+async function startFakePeer(): Promise<{ url: string; texts: string[]; close(): Promise<void> }> {
+  const texts: string[] = [];
+  const tasks = new Map<string, Json>();
+  let origin = '';
+  const handler = async (req: IncomingMessage, res: ServerResponse) => {
+    const send = (code: number, body: unknown) => {
+      res.writeHead(code, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (req.method === 'GET' && (req.url === '/.well-known/agent-card.json' || req.url === '/.well-known/agent.json')) {
+      return send(200, {
+        protocolVersion: '0.3.0',
+        name: 'Echo (smoke)',
+        description: 'Testowy agent A2A testu e2e — odpowiada echem',
+        url: `${origin}/rpc`,
+        preferredTransport: 'JSONRPC',
+        version: '1.0.0',
+        capabilities: { streaming: false, pushNotifications: false },
+        defaultInputModes: ['text/plain'],
+        defaultOutputModes: ['text/plain'],
+        skills: [{ id: 'echo', name: 'Echo', description: 'Powtarza wiadomość', tags: ['test'] }],
+      });
+    }
+    if (req.method !== 'POST' || req.url !== '/rpc') return send(404, { error: 'not found' });
+    let raw = '';
+    for await (const chunk of req) raw += String(chunk);
+    const body = JSON.parse(raw) as { id: number | string; method: string; params: Json };
+    const wire = (t: Json) => ({
+      kind: 'task',
+      id: t['id'],
+      contextId: t['contextId'],
+      status: { state: 'completed', timestamp: new Date().toISOString(), message: { kind: 'message', role: 'agent', messageId: `${t['id']}-m`, parts: [{ kind: 'text', text: `Echo: ${t['text']}` }] } },
+      artifacts: [{ artifactId: 'answer', name: 'Odpowiedź', parts: [{ kind: 'text', text: `Echo: ${t['text']}` }] }],
+    });
+    if (body.method === 'message/send') {
+      const message = body.params['message'] as { parts: { kind: string; text?: string }[]; contextId?: string };
+      const text = message.parts.map((p) => p.text ?? '').join('');
+      texts.push(text);
+      const t = { id: `t-${texts.length}-${RUN}`, contextId: message.contextId ?? `c-${RUN}`, text };
+      tasks.set(t.id, t);
+      return send(200, { jsonrpc: '2.0', id: body.id, result: wire(t) });
+    }
+    if (body.method === 'tasks/get' || body.method === 'tasks/cancel') {
+      const t = tasks.get(String(body.params['id']));
+      return send(200, t ? { jsonrpc: '2.0', id: body.id, result: wire(t) } : { jsonrpc: '2.0', id: body.id, error: { code: -32001, message: 'Task not found' } });
+    }
+    return send(200, { jsonrpc: '2.0', id: body.id, error: { code: -32601, message: 'Method not found' } });
+  };
+  const server: Server = createServer((req, res) => void handler(req, res).catch(() => res.end()));
+  await new Promise<void>((r) => server.listen(0, env('SMOKE_PEER_HOST') ?? '127.0.0.1', r));
+  const addr = server.address();
+  origin = `http://${env('SMOKE_PEER_HOST') ?? '127.0.0.1'}:${typeof addr === 'object' && addr ? addr.port : 0}`;
+  return { url: origin, texts, close: () => new Promise((r) => server.close(() => r())) };
+}
+
+async function a2aPart(ala: Client, bartek: Client): Promise<void> {
+  if (env('SMOKE_A2A') === '0') return;
+  const peer = await startFakePeer();
+  try {
+    const slug = `echo-${RUN}`.toLowerCase();
+    const remote = await check('A2A: register a remote agent (fake v0.3 peer) and send a message', async () => {
+      const { remoteAgent } = await ala.post('/api/a2a/remote-agents', { cardUrl: `${peer.url}/.well-known/agent-card.json`, slug, auth: { kind: 'none' } }, 201);
+      assert(remoteAgent['status'] === 'ok', `remote agent status ${remoteAgent['status']}: ${remoteAgent['statusMessage']}`);
+      const { task } = await ala.post(`/api/a2a/remote-agents/${remoteAgent.id}/test`, { text: `Ping ${RUN}` });
+      assert(task?.['state'] === 'completed' && String(task['output']).includes(`Echo: Ping ${RUN}`), `test message: ${JSON.stringify(task).slice(0, 300)}`);
+      const { remoteAgents } = await bartek.get('/api/a2a/mentionables');
+      assert((remoteAgents as Json[]).some((r) => r['slug'] === slug), 'remote agent missing in mentionables');
+      return `${remoteAgent['card']?.name} (${remoteAgent['card']?.protocolVersion})`;
+    });
+    if (remote) {
+      await check('A2A: @mention in chat answered in the thread', async () => {
+        const { channel } = await bartek.post('/api/chat/channels', { name: `a2a-${RUN}`, kind: 'public' }, 201);
+        const { message } = await bartek.post(`/api/chat/channels/${channel.id}/messages`, { body: `@${slug} Jak się masz?` }, 201);
+        const reply = await waitUntil('remote agent reply', async () => {
+          const { replies } = await bartek.get(`/api/chat/messages/${message.id}/thread`);
+          return (replies as Json[]).find((m) => m['metadata']?.a2a?.state === 'completed');
+        });
+        assert(String(reply['body']).includes('Echo: Jak się masz?'), `unexpected reply: ${String(reply['body']).slice(0, 200)}`);
+        return 'odpowiedź w wątku';
+      });
+    }
+    await check('A2A: publish a Hive agent and fetch its Agent Card', async () => {
+      const { agent } = await ala.post('/api/agents', { name: `Publiczny ${RUN}`, role: 'Agent udostępniony przez A2A', permissions: 'read_only' }, 201);
+      const { agent: view } = await ala.put(`/api/a2a/exposures/${agent.id}`, { enabled: true });
+      assert(view['published'], 'exposure not published');
+      const { token } = await bartek.post('/api/me/tokens', { name: `a2a ${RUN}` });
+      const path = new URL(view['cardUrl']).pathname;
+      const res = await fetch(`${BASE}${path}`, { headers: { authorization: `Bearer ${token}`, 'A2A-Version': '1.0' } });
+      assert(res.ok, `card fetch ${res.status}`);
+      const card = (await res.json()) as Json;
+      assert(card['name'] === agent.name, `card name ${card['name']}`);
+      const spa = await fetch(`${BASE}/a2a/nie-ma/nic/.well-known/agent-card.json`);
+      assert(!String(spa.headers.get('content-type')).includes('text/html'), 'unknown /a2a/ path must not fall back to the web app');
+      return path;
+    });
+  } finally {
+    await peer.close();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// v2: device runner (real hive-core binary: pair → runner → agent turn + approval on the device)
+// ---------------------------------------------------------------------------------------------
+
+function hiveCoreBin(): string | null {
+  const explicit = env('SMOKE_HIVE_CORE_BIN');
+  if (explicit) return existsSync(explicit) ? explicit : null;
+  for (const p of ['crates/hive-core/target/release/hive-core', 'crates/hive-core/target/debug/hive-core']) {
+    if (existsSync(join(REPO, p))) return join(REPO, p);
+  }
+  return null;
+}
+
+async function devicePart(ala: Client): Promise<void> {
+  const bin = hiveCoreBin();
+  if (!bin || env('SMOKE_DEVICE') === '0') {
+    console.log('  – device runner: pominięto (brak binarki hive-core — cargo build -p hive-core / SMOKE_HIVE_CORE_BIN)');
+    return;
+  }
+  const claude = env('SMOKE_CLAUDE') ?? join(REPO, 'crates/hive-core/tests/fake_claude.py');
+  const real = !claude.endsWith('fake_claude.py');
+  const state = await mkdtemp(join(tmpdir(), 'hive-smoke-device-'));
+  const socket = join(state, 'hive-core.sock');
+  // the real CLI needs the user's own login (~/.claude); the fake one gets an empty home
+  const childEnv: Record<string, string> = { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: real ? (process.env['HOME'] ?? state) : state, HIVE_CORE_CLAUDE_PATH: claude, RUST_LOG: 'warn' };
+  if (process.env['LANG']) childEnv['LANG'] = process.env['LANG'];
+  let runner: ChildProcess | null = null;
+  let deviceId = '';
+  try {
+    deviceId =
+      (await check('device: hive-core pair (device code approved in Hive)', async () => {
+        const pair = spawn(bin, ['pair', '--server', BASE, '--name', `Smoke ${RUN}`, '--state-dir', state, '--socket', socket], { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+        let out = '';
+        pair.stdout.on('data', (d) => (out += String(d)));
+        pair.stderr.on('data', (d) => (out += String(d)));
+        const exited = new Promise<number>((r) => pair.on('exit', (code) => r(code ?? -1)));
+        const code = await waitUntil('pairing code printed', async () => /kod:\s*(\S+)/.exec(out)?.[1], 15_000);
+        const { pairing } = await ala.get(`/api/runners/pairings/${encodeURIComponent(code)}`);
+        assert(pairing['status'] === 'pending', `pairing ${pairing['status']}`);
+        const { device } = await ala.post('/api/runners/pairings/approve', { userCode: code });
+        const exit = await Promise.race([exited, sleep(20_000).then(() => -2)]);
+        assert(exit === 0, `hive-core pair exited with ${exit}: ${out.slice(-300)}`);
+        return device['id'] as string;
+      })) ?? '';
+    if (!deviceId) return;
+    const online = await check('device: hive-core runner connects (/ws/runner v2)', async () => {
+      runner = spawn(bin, ['runner', '--state-dir', state, '--socket', socket, '--foreground'], { env: childEnv, stdio: ['ignore', 'ignore', 'pipe'] });
+      let err = '';
+      runner.stderr?.on('data', (d) => (err = (err + String(d)).slice(-2000)));
+      await waitUntil('device online', async () => ((await ala.get('/api/runners/devices'))['devices'] as Json[]).find((d) => d['id'] === deviceId && d['online']), 20_000).catch((e: unknown) => {
+        throw new Error(`${(e as Error).message}; runner: ${err.slice(-400)}`);
+      });
+      return real ? `Claude Code: ${claude}` : 'fake Claude CLI';
+    });
+    if (!online) return;
+    const { agent } = await ala.post('/api/agents', { name: `Urządzenie ${RUN}`, role: 'Agent testu e2e na urządzeniu', permissions: 'ask_first', runnerTarget: `device:${deviceId}` }, 201);
+    const runOf = async (runId: string) => ala.get(`/api/agents/runs/${runId}`);
+    await check('device: agent turn on the device', async () => {
+      const prompt = real ? 'Odpowiedz dokładnie jednym słowem: OK' : 'cześć z testu e2e';
+      const { run } = await ala.post(`/api/agents/${agent.id}/runs`, { prompt }, 201);
+      const done = await waitUntil('device run finished', async () => {
+        const d = await runOf(run.id);
+        return d['run']['finishedAt'] ? d : null;
+      }, 180_000);
+      assert(done['run']['status'] === 'succeeded', `run ${done['run']['status']}: ${done['run']['error']}`);
+      assert(done['run']['runtime'] === 'device' && String(done['run']['runner']).startsWith('device:'), `run executed on ${done['run']['runner']} (${done['run']['runtime']})`);
+      const result = String(done['run']['result'] ?? '');
+      assert(real ? /\bOK\b/i.test(result) : result.includes(prompt), `unexpected result: ${result.slice(0, 200)}`);
+      const types = (done['events'] as Json[]).map((e) => e['type']);
+      assert(types.includes('message') && types.at(-1) === 'done', `transcript: ${types.join(',')}`);
+      pages.push(['device-run', `/agents/runs/${run.id}`]);
+      return `„${result.trim().slice(0, 40)}”, ${types.length} zdarzeń`;
+    });
+    await check('device: ask-first tool approval round trip', async () => {
+      const prompt = real ? 'Użyj narzędzia Write, aby utworzyć plik hive-smoke.txt z treścią OK. Potem odpowiedz jednym słowem: Zapisane' : 'tool:Bash:echo smoke';
+      const { run } = await ala.post(`/api/agents/${agent.id}/runs`, { prompt }, 201);
+      const blocked = await waitUntil('approval requested', async () => {
+        const d = await runOf(run.id);
+        if (d['run']['finishedAt']) throw new Error(`run finished without asking: ${d['run']['status']} ${d['run']['error'] ?? ''}`);
+        return (d['approvals'] as Json[]).find((a) => a['status'] === 'pending') ? d : null;
+      }, 180_000);
+      assert(blocked['run']['status'] === 'blocked', `run should be blocked (is ${blocked['run']['status']})`);
+      const approval = (blocked['approvals'] as Json[]).find((a) => a['status'] === 'pending')!;
+      await ala.post(`/api/agents/approvals/${approval['id']}`, { decision: 'approve' });
+      const done = await waitUntil('approved run finished', async () => {
+        const d = await runOf(run.id);
+        return d['run']['finishedAt'] ? d : null;
+      }, 180_000);
+      assert(done['run']['status'] === 'succeeded', `run ${done['run']['status']}: ${done['run']['error']}`);
+      // run details list open approvals only: the decided one is gone, the transcript has the tool call
+      assert(!(done['approvals'] as Json[]).some((a) => a['id'] === approval['id'] && a['status'] === 'pending'), 'approval still pending');
+      const types = (done['events'] as Json[]).map((e) => e['type']);
+      assert(types.includes('approval_request') || types.includes('tool_use'), `no approval/tool in the transcript: ${types.join(',')}`);
+      return `${approval['title'] ?? approval['tool'] ?? 'narzędzie'} → zatwierdzone`;
+    });
+  } finally {
+    const r = runner as ChildProcess | null;
+    if (r && r.exitCode === null) {
+      r.kill('SIGTERM');
+      await Promise.race([new Promise((res) => r.on('exit', res)), sleep(10_000)]);
+    }
+    if (deviceId) await ala.del(`/api/runners/devices/${deviceId}`).catch(() => {});
+    await rm(state, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -26,11 +26,14 @@
     "start": "node apps/server/src/main.ts",
     "migrate": "node apps/server/src/migrate-cli.ts",
     "smoke": "node scripts/e2e-smoke.ts",
+    "core:sidecar": "node scripts/build-core-sidecar.ts",
     "db:up": "sg docker -c 'docker compose up -d hive-postgres'",
     "db:down": "sg docker -c 'docker compose stop hive-postgres'",
     "desktop:dev": "npm run tauri -w @hive/desktop -- dev",
     "desktop:build": "npm run tauri -w @hive/desktop -- build",
-    "desktop:build:mac-universal": "npm run tauri -w @hive/desktop -- build --target universal-apple-darwin"
+    "desktop:build:mac-universal": "npm run tauri -w @hive/desktop -- build --target universal-apple-darwin",
+    "core:build": "cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml",
+    "core:test": "cargo test --locked --manifest-path crates/hive-core/Cargo.toml"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",

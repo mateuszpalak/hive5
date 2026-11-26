@@ -1,15 +1,44 @@
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
-import { parseRunnerTarget, type AgentRunContext, type AgentRunEvent, type AgentRunHandle, type AgentRunResult, type Id, type MemoryItem, type RunAgentOptions, type Runner, type RunnerExecution, type RunnerJob, type RunnerSink, type RunStatus, type TokenUsage } from '@hive/contracts';
-import type { ProviderSession, ToolDefinition } from '@hive/plugin-sdk';
+import { chmod, mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import {
+  CORE_LABELS,
+  parseRunnerTarget,
+  type AgentRunContext,
+  type AgentRunEvent,
+  type AgentRunHandle,
+  type AgentRunResult,
+  type Attachment,
+  type Id,
+  type RunInput,
+  type MemoryItem,
+  type RunAgentOptions,
+  type Runner,
+  type RunnerExecution,
+  type RunnerJob,
+  type RunnerSink,
+  type RunStatus,
+  type TokenUsage,
+} from '@hive/contracts';
+import type { CoreApproval, HiveCoreClient } from '@hive/hive-core-client';
+import type { ProviderSession, ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, HttpError, notFound, REPO_ROOT } from '../../sdk.ts';
-import type { ApprovalCenter } from './approvals.ts';
+import type { ApprovalCenter, ApprovalOutcome } from './approvals.ts';
 import { loadAppTools } from './apps.ts';
+import { SERVER_SOURCE, type AgentRuntimeMode, type CoreBridge, type CoreRunHandlers } from './core-bridge.ts';
+import { runMcpUrls, type RunTokens, type RunToolSet } from './run-mcp.ts';
+import { activeCoreRuns, pendingExternalApprovals, setCoreLastSeq, type CoreRunRow } from './runtime-repo.ts';
+
+/** Pending approvals of a run that died with the previous process (no waiter can answer them). */
+async function cancelPendingApprovals(ctx: ModuleContext, runId: Id): Promise<void> {
+  await ctx.db`UPDATE agent_approvals SET status = 'cancelled', decided_at = now() WHERE run_id = ${runId} AND status = 'pending'`;
+}
 import { buildSystemPrompt, type PromptInput } from './prompt.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
-import { materializeSkills, resolveSkills } from './skills.ts';
+import { materializeSkills, prepareSkillsPlugin, resolveSkills } from './skills.ts';
+import { coreIsolation, coreIsolationConfig, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from './sandbox-policy.ts';
 import { aggregateStatus } from './status.ts';
 import { buildHiveTools } from './tools.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
@@ -19,7 +48,12 @@ import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
  * Executes agent runs on the server runner (PLAN §4 / §4a): resolves the workspace, skills,
  * tools and system prompt, opens a provider session with the acting user's account, streams
  * events to the bus (topic `agent.run:<runId>`), persists the transcript, and keeps the agent's
- * sidebar status in sync. Device runners (Tauri sidecar) are the next iteration.
+ * sidebar status in sync.
+ *
+ * Server runs execute either in the hive-core daemon (`runtime = core`, docs/HIVE-CORE.md §11:
+ * sessions survive hive-server restarts, run as a separate uid with a clean environment) or — as
+ * a fallback (`HIVE_AGENT_RUNTIME=sdk`, or `auto` without a daemon) — in-process through the
+ * provider plugin (Agent SDK). Device runs are sent to the user's device (runners module).
  */
 
 const KEEP_FINISHED_MS = 10 * 60_000;
@@ -204,13 +238,51 @@ export interface RunManagerDeps {
   providers: ProvidersServiceImpl;
   approvals: ApprovalCenter;
   workspaces: WorkspaceManager;
+  /** hive-core connection (null = SDK only) */
+  core?: CoreBridge | null;
+  runtime?: AgentRuntimeMode;
+  tokens?: RunTokens | null;
 }
+
+/** Sink of device runs with the protocol v2 approval relay (runners hub). */
+export type ApprovalRelaySink = RunnerSink & Required<Pick<RunnerSink, 'approval'>>;
+
+const FINISHED_STATUSES = new Set<RunStatus>(['succeeded', 'failed', 'cancelled']);
+
+/** Attachments of the run (options or the persisted context). */
+function runAttachmentsOf(options: Pick<RunAgentOptions, 'attachments'> & { context: AgentRunContext }): Attachment[] {
+  return options.attachments ?? options.context.attachments ?? [];
+}
+
+function inlinedIds(options: { context: AgentRunContext }): Id[] {
+  const ids = options.context.inlinedAttachmentIds;
+  return Array.isArray(ids) ? ids.filter((x): x is Id => typeof x === 'string') : [];
+}
+
+/** attachments the prompt does not contain yet (the chat inlined its text files already) */
+function pendingAttachments(options: Pick<RunAgentOptions, 'attachments'> & { context: AgentRunContext }): Attachment[] {
+  const skip = new Set(inlinedIds(options));
+  return runAttachmentsOf(options).filter((a) => !skip.has(a.id));
+}
+
+function withSuffix(prompt: string, suffix: string | undefined | null): string {
+  return suffix ? `${prompt}\n\n${suffix}` : prompt;
+}
+
+/** hive-core turns get this after a daemon restart interrupted them (HIVE-CORE.md §6.6) */
+export const CORE_RECOVERY_PROMPT = 'Hive Core został zrestartowany w trakcie Twojej pracy — sprawdź stan katalogu roboczego i dokończ zadanie.';
 
 export class RunManager {
   readonly #d: RunManagerDeps;
   readonly #live = new Map<Id, LiveRun>();
   readonly #ios = new Map<Id, RunIO>();
   readonly #statusLocks = new Map<Id, Promise<unknown>>();
+  /** runs executed by hive-core (they survive this process) */
+  readonly #coreRuns = new Map<Id, { sessionId: string | null; client: HiveCoreClient }>();
+  /** runs currently executing on a device */
+  readonly #deviceRuns = new Set<Id>();
+  /** tool sets served by /mcp/run, per run */
+  readonly #runTools = new Map<Id, Promise<RunToolSet | null>>();
   #closing = false;
 
   constructor(deps: RunManagerDeps) {
@@ -256,6 +328,11 @@ export class RunManager {
     }
     const prompt = options.prompt.trim();
     if (!prompt) throw badRequest('Puste polecenie');
+    const idempotencyKey = options.idempotencyKey?.trim().slice(0, 300) || null;
+    if (idempotencyKey) {
+      const existing = await this.#existingRun(agentId, idempotencyKey);
+      if (existing) return existing;
+    }
 
     const run = await repo.insertRun(ctx.db, {
       agentId,
@@ -266,7 +343,13 @@ export class RunManager {
       provider: agent.provider,
       model: options.model ?? agent.model,
       runner,
+      idempotencyKey,
     });
+    if (!run.created) {
+      // a concurrent start with the same key won the insert
+      const existing = idempotencyKey ? await this.#existingRun(agentId, idempotencyKey) : null;
+      if (existing) return existing;
+    }
     const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId });
     this.#live.set(run.id, live);
     if (options.signal) {
@@ -276,6 +359,24 @@ export class RunManager {
     await ctx.bus.emit('agent.run.started', { runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId }, { audience: { org: agent.orgId } });
     void this.#execute(live, agent, { ...options, prompt, context }).catch((err: unknown) => ctx.log.error({ err, runId: run.id }, 'agent run crashed'));
     return live;
+  }
+
+  /**
+   * Handle of the run started earlier with this idempotency key: the live run (also one re-attached
+   * after a restart — hive-core / device runs), or a finished handle with the stored result.
+   */
+  async #existingRun(agentId: Id, key: string): Promise<LiveRun | null> {
+    const { ctx } = this.#d;
+    const run = await repo.findRunByIdempotencyKey(ctx.db, agentId, key);
+    if (!run) return null;
+    const live = this.#live.get(run.id);
+    if (live) return live;
+    const h = await this.#rehydrate(run.id);
+    if (!h) return null;
+    if (FINISHED_STATUSES.has(h.run.status) && !h.live.finished) {
+      h.live.finish({ runId: run.id, status: h.run.status, result: h.run.result ?? null, error: h.run.error ?? null });
+    }
+    return h.live;
   }
 
   async cancel(runId: Id, reason?: string): Promise<boolean> {
@@ -314,8 +415,27 @@ export class RunManager {
   async close(): Promise<void> {
     this.#closing = true;
     const active = [...this.#live.values()].filter((r) => !r.finished);
-    await Promise.all(active.map((r) => this.cancel(r.runId, 'Serwer jest zamykany')));
-    await Promise.race([Promise.all(active.map((r) => r.done)), new Promise((r) => setTimeout(r, 10_000))]);
+    // hive-core sessions outlive this process: detach (approvals stay pending, re-attached on boot)
+    const survivors = active.filter((r) => this.#coreRuns.has(r.runId));
+    for (const r of survivors) {
+      this.#d.core?.unbind(r.runId);
+      this.#d.approvals.detachRun(r.runId);
+    }
+    // device runs keep going on the device; the next server process adopts them when it reconnects
+    const onDevice = active.filter((r) => this.#deviceRuns.has(r.runId));
+    for (const r of onDevice) this.#d.approvals.detachRun(r.runId);
+    const rest = active.filter((r) => !this.#coreRuns.has(r.runId) && !this.#deviceRuns.has(r.runId));
+    await Promise.all(rest.map((r) => this.cancel(r.runId, 'Serwer jest zamykany')));
+    await Promise.race([Promise.all(rest.map((r) => r.done)), new Promise((r) => setTimeout(r, 10_000))]);
+  }
+
+  /** runtime of server runs right now (for the UI / diagnostics) */
+  async serverRuntime(): Promise<'core' | 'sdk' | 'unavailable'> {
+    const mode = this.#d.runtime ?? 'sdk';
+    if (mode === 'sdk' || !this.#d.core) return 'sdk';
+    const client = await this.#d.core.connect();
+    if (client) return 'core';
+    return mode === 'core' ? 'unavailable' : 'sdk';
   }
 
   /** Recompute the agent's raw status from its active runs (serialised per agent). */
@@ -355,8 +475,12 @@ export class RunManager {
     const { runId } = live;
     let seq = startSeq;
     let persistChain: Promise<void> = Promise.resolve();
+    /** `done` is the last event of a run: late notices (racing the finish) are dropped */
+    let closed = false;
     const io: RunIO = {
       emit: (event: AgentRunEvent) => {
+        if (closed) return;
+        if (event.type === 'done') closed = true;
         live.push(event);
         void ctx.bus.emit('agent.run.event', { runId, agentId: agent.id, event }, { audience: { topic: `agent.run:${runId}` } });
         if (event.type === 'text_delta') return;
@@ -400,6 +524,16 @@ export class RunManager {
     if (out.providerSessionId !== undefined) await repo.updateRun(ctx.db, runId, { providerSessionId: out.providerSessionId });
     await repo.updateRun(ctx.db, runId, { status, result, error, usage, finished: true, eventCount: io.seq() });
     live.status = status;
+    this.#runTools.delete(runId);
+    this.#deviceRuns.delete(runId);
+    await this.#d.tokens?.finish(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'expiring run tokens failed'));
+    const core = this.#coreRuns.get(runId);
+    if (core) {
+      this.#coreRuns.delete(runId);
+      this.#d.core?.unbind(runId);
+      // the transcript stays in the daemon's state dir for diagnostics
+      if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
+    }
     await this.refreshAgentStatus(agent.id, { runId, finishedTurn: true, reason: status === 'succeeded' ? null : status });
     await ctx.bus.emit('agent.run.finished', { runId, agentId: agent.id, status, result, error }, { audience: { org: agent.orgId } });
     live.finish({ runId, status, result, error });
@@ -418,7 +552,59 @@ export class RunManager {
     }, KEEP_FINISHED_MS).unref?.();
   }
 
+  /** Server runner: hive-core when available (or required), else the in-process Agent SDK. */
   async #executeOnServer(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
+    const mode = this.#d.runtime ?? 'sdk';
+    if (mode !== 'sdk' && this.#d.core && !options.cwd) {
+      const client = await this.#d.core.ready();
+      if (client) return this.#executeOnCore(live, agent, options, io, client);
+      if (mode === 'core') {
+        const error = 'Hive Core (runtime agentów na serwerze) jest niedostępny — spróbuj ponownie za chwilę.';
+        io.emit({ type: 'error', message: error });
+        await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
+        return;
+      }
+    }
+    return this.#executeOnSdk(live, agent, options, io);
+  }
+
+  /** Human approval for a run (ask_first tool calls, request_approval, device/core prompts). */
+  #approvalRequester(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id) {
+    const { approvals } = this.#d;
+    const { runId } = live;
+    return async (input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null }): Promise<ApprovalOutcome> => {
+      live.blocked += 1;
+      try {
+        return await approvals.request(
+          {
+            runId,
+            agentId: agent.id,
+            orgId: agent.orgId,
+            actingUserId,
+            kind: input.kind,
+            title: input.title,
+            detail: input.detail,
+            tool: input.tool ?? null,
+            input: input.toolInput ?? null,
+            ...(input.externalId ? { externalId: input.externalId } : {}),
+          },
+          {
+            signal: live.abort.signal,
+            onCreated: async (approval) => {
+              io.emit({ type: 'approval_request', requestId: approval.id, title: approval.title, ...(approval.detail ? { detail: approval.detail } : {}) });
+              if (live.blocked === 1) await io.setStatus('blocked');
+              await this.#notify(actingUserId, { kind: 'approval', title: `${agent.name} czeka na Twoją decyzję`, body: approval.title, link: `/agents/runs/${runId}` });
+            },
+          },
+        );
+      } finally {
+        live.blocked -= 1;
+        if (live.blocked === 0 && !live.abort.signal.aborted && !live.finished) await io.setStatus('running');
+      }
+    };
+  }
+
+  async #executeOnSdk(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
     const { ctx, providers, approvals } = this.#d;
     const { runId } = live;
     const { emit, setStatus } = io;
@@ -448,40 +634,7 @@ export class RunManager {
       const skills = await materializeSkills(workspace.cwd, found);
       if (missing.length) emit({ type: 'thinking', text: `Niedostępne skille: ${missing.join(', ')}` });
 
-      const requestApproval = async (input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown }) => {
-        live.blocked += 1;
-        try {
-          return await approvals.request(
-            {
-              runId,
-              agentId: agent.id,
-              orgId: agent.orgId,
-              actingUserId: options.actingUserId,
-              kind: input.kind,
-              title: input.title,
-              detail: input.detail,
-              tool: input.tool ?? null,
-              input: input.toolInput ?? null,
-            },
-            {
-              signal: live.abort.signal,
-              onCreated: async (approval) => {
-                emit({ type: 'approval_request', requestId: approval.id, title: approval.title, ...(approval.detail ? { detail: approval.detail } : {}) });
-                if (live.blocked === 1) await setStatus('blocked');
-                await this.#notify(options.actingUserId, {
-                  kind: 'approval',
-                  title: `${agent.name} czeka na Twoją decyzję`,
-                  body: approval.title,
-                  link: `/agents/runs/${runId}`,
-                });
-              },
-            },
-          );
-        } finally {
-          live.blocked -= 1;
-          if (live.blocked === 0 && !live.abort.signal.aborted) await setStatus('running');
-        }
-      };
+      const requestApproval = this.#approvalRequester(live, agent, io, options.actingUserId);
 
       const toolContextBase = { orgId: agent.orgId, actingUserId: options.actingUserId, agentId: agent.id, runId, ...(options.context.projectId ? { projectId: options.context.projectId } : {}) };
       const hiveTools = buildHiveTools({
@@ -495,7 +648,9 @@ export class RunManager {
       });
       const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
       for (const u of apps.unavailable) emit({ type: 'thinking', text: `Aplikacja ${u.slug} niedostępna: ${u.reason}` });
-      const tools: ToolDefinition[] = [...hiveTools, ...apps.tools];
+      const tools: ToolDefinition[] = [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...apps.tools];
+      // the Agent SDK session takes text only: images are saved into the workspace (Claude reads them with Read)
+      const input = await this.#attachmentInput(runId, options, workspace.cwd, false, emit);
 
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skills, tools));
       const resumeSessionId =
@@ -523,7 +678,7 @@ export class RunManager {
       // the server runner implements the same Runner contract as device runners
       const outcome = await new Promise<{ status: RunStatus; result: string | null; error: string | null }>((resolve, reject) => {
         new ServerRunner(session!, live.abort.signal)
-          .start({ runId, prompt: options.prompt } as RunnerJob, {
+          .start({ runId, prompt: withSuffix(options.prompt, input?.promptSuffix) } as RunnerJob, {
             event: (event) => {
               if (event.type === 'usage') usage = event.usage;
               emit(event);
@@ -554,6 +709,343 @@ export class RunManager {
     await this.#finalize(live, agent, io, { status, result, error, usage }, options);
   }
 
+  // ---- hive-core runtime (docs/HIVE-CORE.md §11) ------------------------------------------------
+
+  /** Hive tools + app tools of a run, with approvals wired to the run (served by /mcp/run). */
+  async #buildRunTools(live: LiveRun, agent: AgentDetails, io: RunIO, options: { actingUserId: Id; context: AgentRunContext }): Promise<RunToolSet & { unavailable: { slug: string; reason: string }[] }> {
+    const { ctx } = this.#d;
+    const requestApproval = this.#approvalRequester(live, agent, io, options.actingUserId);
+    const hiveTools = buildHiveTools({
+      services: ctx.services,
+      agent,
+      orgId: agent.orgId,
+      actingUserId: options.actingUserId,
+      runId: live.runId,
+      context: options.context,
+      requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
+    });
+    const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
+    const context: ToolCallContext = { orgId: agent.orgId, actingUserId: options.actingUserId, agentId: agent.id, runId: live.runId, ...(options.context.projectId ? { projectId: options.context.projectId } : {}) };
+    return { tools: [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...apps.tools], context, unavailable: apps.unavailable };
+  }
+
+  /** `list_remote_agents` / `delegate_to_remote_agent` when the org has the a2a module. */
+  #remoteAgentTools(orgId: Id): ToolDefinition[] {
+    try {
+      return this.#d.ctx.services.optional('a2a')?.agentTools(orgId) ?? [];
+    } catch (err) {
+      this.#d.ctx.log.warn({ err, orgId }, 'remote agent tools unavailable');
+      return [];
+    }
+  }
+
+  /**
+   * Files attached to the run's trigger that the prompt does not carry yet (chat inlines text
+   * files itself: `context.inlinedAttachmentIds`) → run input: text inlined, images as image
+   * blocks (`supportsImages`) or files, everything else written to `.hive/attachments/<runId>/`.
+   */
+  async #attachmentInput(runId: Id, options: RunAgentOptions & { context: AgentRunContext }, workspaceDir: string, supportsImages: boolean, emit: (e: AgentRunEvent) => void): Promise<RunInput | null> {
+    const attachments = pendingAttachments(options);
+    if (!attachments.length) return null;
+    const files = this.#d.ctx.services.optional('files');
+    if (!files) {
+      emit({ type: 'thinking', text: `Załączniki niedostępne (brak modułu plików): ${attachments.map((a) => a.name).join(', ')}` });
+      return null;
+    }
+    const input = await files.prepareRunInput({ attachments, runId, workspaceDir, supportsImages, skipIds: inlinedIds(options) });
+    for (const sk of input.skipped) emit({ type: 'thinking', text: `Załącznik ${sk.name} jest niedostępny (${sk.reason === 'not_found' ? 'usunięty' : 'brak katalogu roboczego'})` });
+    return input;
+  }
+
+  /**
+   * Tools for `/mcp/run` (run token → run). Built once per run; after a restart rebuilt from the
+   * database. null when the run is not active.
+   */
+  async toolsForRun(runId: Id): Promise<RunToolSet | null> {
+    const cached = this.#runTools.get(runId);
+    if (cached) return cached;
+    const p = (async (): Promise<RunToolSet | null> => {
+      const h = await this.#rehydrate(runId);
+      if (!h || !['running', 'blocked', 'queued'].includes(h.run.status) || h.live.finished) return null;
+      const set = await this.#buildRunTools(h.live, h.agent, h.io, { actingUserId: h.run.actingUserId, context: h.run.context });
+      return { tools: set.tools, context: set.context };
+    })();
+    this.#runTools.set(runId, p);
+    const set = await p.catch((err: unknown) => {
+      this.#d.ctx.log.warn({ err, runId }, 'building run tools failed');
+      return null;
+    });
+    if (!set) this.#runTools.delete(runId);
+    return set;
+  }
+
+  /** Execute a server run as a hive-core agent session. */
+  async #executeOnCore(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO, client: HiveCoreClient): Promise<void> {
+    const { ctx, providers } = this.#d;
+    const core = this.#d.core!;
+    const { runId } = live;
+    try {
+      await io.setStatus('running');
+      await repo.updateRun(ctx.db, runId, { runtime: 'core' });
+      if (agent.provider !== 'claude') throw new RunError(`Hive Core obsługuje tylko providera Claude (agent używa „${agent.provider}”).`);
+      const account = await providers.status(options.actingUserId, agent.provider);
+      if (!account.connected) {
+        throw new RunError(account.error && account.error !== 'Wkrótce' ? account.error : 'Osoba uruchamiająca agenta nie ma połączonego konta Claude — połącz je w Ustawieniach → Konta AI.');
+      }
+
+      const workspace = await this.#workspace(agent, options, { perUser: true });
+      if (workspace.note) io.emit({ type: 'thinking', text: `Workspace: ${workspace.note}` });
+      await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd });
+      // repository-provided Claude Code settings (hooks, permission rules, env) never run
+      const stripped = await this.#d.workspaces.neutralizeClaudeSettings(workspace.cwd);
+      if (stripped.length) io.emit({ type: 'thinking', text: `Pominięto ustawienia Claude Code z repozytorium: ${stripped.join(', ')}` });
+
+      const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir });
+      const skills = await materializeSkills(workspace.cwd, found);
+      if (missing.length) io.emit({ type: 'thinking', text: `Niedostępne skille: ${missing.join(', ')}` });
+
+      const set = await this.#buildRunTools(live, agent, io, { actingUserId: options.actingUserId, context: options.context });
+      for (const u of set.unavailable) io.emit({ type: 'thinking', text: `Aplikacja ${u.slug} niedostępna: ${u.reason}` });
+      this.#runTools.set(runId, Promise.resolve({ tools: set.tools, context: set.context }));
+
+      const skillsPlugin = await prepareSkillsPlugin(workspace.cwd).catch((err: unknown) => {
+        ctx.log.warn({ err, runId }, 'preparing the skills plugin failed');
+        return null;
+      });
+      const input = await this.#attachmentInput(runId, options, workspace.cwd, true, io.emit);
+      const skillHints = skills.map((sk, i) => ({ name: sk.name, description: `${sk.description} (instrukcje: .claude/skills/${found[i]?.slug ?? sk.name}/SKILL.md)` }));
+      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skillHints, set.tools));
+      const resumeSessionId =
+        typeof options.context['conversationKey'] === 'string' ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey']) : null;
+      const tokens = this.#d.tokens;
+      if (!tokens) throw new Error('run tokens unavailable');
+      const token = await tokens.issue(runId);
+      const isolation = coreIsolation(options.actingUserId, coreIsolationConfig());
+      const configDir = providers.configDir(options.actingUserId, agent.provider);
+      // the session's uid must be able to reach the login dir (the daemon makes the dir itself theirs)
+      await mkdir(configDir, { recursive: true, mode: 0o700 });
+      await chmod(dirname(configDir), 0o711).catch(() => {});
+
+      this.#coreRuns.set(runId, { sessionId: null, client });
+      this.#bindCore(live, agent, io, options.actingUserId, client, { sessionId: null, lastSeq: 0 });
+      live.execution = {
+        steer: async (text) => {
+          const sid = this.#coreRuns.get(runId)?.sessionId;
+          if (!sid) throw new HttpError(409, 'not_steerable', 'Sesja agenta jeszcze się nie uruchomiła');
+          await client.send({ sessionId: sid, text, mode: 'steer' });
+        },
+        interrupt: async (reason) => {
+          const sid = this.#coreRuns.get(runId)?.sessionId;
+          if (sid) await client.interrupt(sid, reason);
+        },
+      };
+      const { session } = await client.startSession({
+        kind: 'agent',
+        name: `${agent.name}`.slice(0, 80),
+        cwd: workspace.cwd,
+        idempotencyKey: runId,
+        labels: {
+          [CORE_LABELS.runId]: runId,
+          [CORE_LABELS.agentId]: agent.id,
+          [CORE_LABELS.orgId]: agent.orgId,
+          [CORE_LABELS.userId]: options.actingUserId,
+          [CORE_LABELS.source]: SERVER_SOURCE,
+        },
+        env: sessionEnv(workspace.env),
+        isolation,
+        agent: {
+          prompt: withSuffix(options.prompt, input?.promptSuffix),
+          ...(input?.images.length ? { attachments: input.images.map((im) => ({ name: im.name, mimeType: im.mediaType, dataBase64: im.dataBase64 })) } : {}),
+          systemPrompt,
+          systemPromptMode: 'append',
+          ...(options.model ?? agent.model ? { model: (options.model ?? agent.model)! } : {}),
+          permissionMode: agent.permissions,
+          allowedTools: readOnlyToolNames(set.tools),
+          mcpServers: { [HIVE_MCP_SERVER]: { type: 'http', url: runMcpUrls(ctx).local, headers: { Authorization: `Bearer ${token.token}` } } },
+          ...(resumeSessionId ? { resume: resumeSessionId } : {}),
+          maxTurns: 60,
+          claudeConfigDir: configDir,
+          idleTimeoutSec: 0,
+          recoveryPrompt: CORE_RECOVERY_PROMPT,
+          // no settings files at all (repository hooks / permission rules / env never apply);
+          // the agent's Hive skills come as a local plugin
+          settingSources: [],
+          ...(skillsPlugin ? { pluginDirs: [skillsPlugin] } : {}),
+        },
+      });
+      const entry = this.#coreRuns.get(runId);
+      if (entry) entry.sessionId = session.id;
+      core.setSession(runId, session.id);
+      await repo.updateRun(ctx.db, runId, { coreSessionId: session.id });
+      if (session.isolation.uid === null) io.emit({ type: 'thinking', text: 'Hive Core: sesja działa bez osobnego użytkownika systemowego (izolacja niedostępna).' });
+      if (live.abort.signal.aborted) await client.interrupt(session.id, live.cancelReason ?? 'Anulowano').catch(() => {});
+    } catch (err) {
+      this.#coreRuns.delete(runId);
+      core.unbind(runId);
+      live.execution = null;
+      const cancelled = live.abort.signal.aborted;
+      const error = cancelled ? (live.cancelReason ?? 'Anulowano') : err instanceof Error ? err.message : String(err);
+      if (!cancelled) {
+        if (!(err instanceof RunError) && !(err instanceof HttpError)) ctx.log.error({ err, runId }, 'hive-core run failed to start');
+        io.emit({ type: 'error', message: error });
+      }
+      await this.#d.approvals.cancelRun(runId).catch(() => {});
+      await this.#finalize(live, agent, io, { status: cancelled ? 'cancelled' : 'failed', result: null, error, usage: null }, options);
+    }
+  }
+
+  /** Route a hive-core session's events into the run (live and after a restart). */
+  #bindCore(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id, client: HiveCoreClient, input: { sessionId: string | null; lastSeq: number }): CoreRunHandlers {
+    const { ctx, approvals } = this.#d;
+    const core = this.#d.core!;
+    const { runId } = live;
+    const requestApproval = this.#approvalRequester(live, agent, io, actingUserId);
+    /** core requestId → our approval id (dedupe of replayed / re-asked approvals) */
+    const asked = new Map<string, Id>();
+    let usage: TokenUsage | null = null;
+
+    const answer = async (requestId: string, outcome: ApprovalOutcome) => {
+      const sessionId = this.#coreRuns.get(runId)?.sessionId;
+      if (!sessionId || outcome.status === 'cancelled') return;
+      await client
+        .approve({
+          sessionId,
+          requestId,
+          decision: outcome.approved ? 'allow' : 'deny',
+          ...(outcome.approved ? {} : { message: outcome.comment ? `Użytkownik odmówił: ${outcome.comment}` : 'Użytkownik nie zgodził się na tę operację. Zaproponuj inne rozwiązanie albo zakończ.' }),
+          ...(outcome.decidedBy ? { decidedBy: `user:${outcome.decidedBy}` } : {}),
+        })
+        .catch((err: unknown) => ctx.log.warn({ err, runId, requestId }, 'sending approval decision to hive-core failed'));
+    };
+
+    const handlers: CoreRunHandlers = {
+      event: (event) => {
+        if (event.type === 'usage') usage = event.usage;
+        io.emit(event);
+      },
+      approval: (a: CoreApproval) => {
+        if (asked.has(a.requestId)) return;
+        asked.set(a.requestId, '');
+        void (async () => {
+          // after a restart the approval may already be in the database (pending or decided)
+          const [existing] = await ctx.db<{ id: Id; status: string; comment: string | null; decidedBy: Id | null }[]>`
+            SELECT id, status, comment, decided_by FROM agent_approvals WHERE run_id = ${runId} AND external_id = ${a.requestId} ORDER BY created_at DESC LIMIT 1`;
+          if (existing && existing.status !== 'pending') {
+            if (existing.status !== 'cancelled') await answer(a.requestId, { approved: existing.status === 'approved', status: existing.status as ApprovalOutcome['status'], comment: existing.comment, decidedBy: existing.decidedBy });
+            return;
+          }
+          let outcome: ApprovalOutcome;
+          if (existing) {
+            asked.set(a.requestId, existing.id);
+            const row = await repo.getApproval(ctx.db, existing.id);
+            if (!row) return;
+            live.blocked += 1;
+            try {
+              if (live.status !== 'blocked') await io.setStatus('blocked');
+              outcome = await approvals.adopt(row, { signal: live.abort.signal });
+            } finally {
+              live.blocked -= 1;
+              if (live.blocked === 0 && !live.abort.signal.aborted && !live.finished) await io.setStatus('running');
+            }
+          } else {
+            outcome = await requestApproval({ kind: 'tool', title: a.title, detail: a.detail ?? '', tool: a.tool, toolInput: a.input, externalId: a.requestId });
+          }
+          await answer(a.requestId, outcome);
+        })().catch((err: unknown) => ctx.log.error({ err, runId }, 'hive-core approval failed'));
+      },
+      approvalResolved: (requestId, decision) => {
+        if (decision !== 'cancelled') return;
+        void (async () => {
+          const rows = await ctx.db<{ id: Id }[]>`SELECT id FROM agent_approvals WHERE run_id = ${runId} AND external_id = ${requestId} AND status = 'pending'`;
+          for (const r of rows) await approvals.cancel(r.id);
+        })().catch(() => {});
+      },
+      done: (outcome) => {
+        live.execution = null;
+        const status: RunStatus = live.abort.signal.aborted && outcome.status !== 'succeeded' ? 'cancelled' : outcome.status;
+        void (async () => {
+          await approvals.cancelRun(runId).catch(() => {});
+          if (outcome.claudeSessionId) await repo.updateRun(ctx.db, runId, { providerSessionId: outcome.claudeSessionId });
+          if (status === 'failed' && outcome.error) io.emit({ type: 'error', message: outcome.error });
+          await this.#finalize(live, agent, io, {
+            status,
+            result: outcome.result,
+            error: status === 'cancelled' ? (live.cancelReason ?? outcome.error ?? 'Anulowano') : status === 'failed' ? (outcome.error ?? 'Uruchomienie agenta nie powiodło się') : null,
+            usage: outcome.usage ?? usage,
+            ...(outcome.claudeSessionId ? { providerSessionId: outcome.claudeSessionId } : {}),
+          }, { actingUserId, context: (await repo.getRun(ctx.db, runId))?.context ?? {} });
+        })().catch((err: unknown) => ctx.log.error({ err, runId }, 'finishing hive-core run failed'));
+      },
+    };
+    core.bind(runId, { sessionId: input.sessionId, lastSeq: input.lastSeq, handlers });
+    return handlers;
+  }
+
+  /**
+   * Boot (after a hive-server restart): server runs executed by hive-core are still alive in the
+   * daemon — re-bind them (missed events are replayed from the persisted cursor), adopt their
+   * pending approvals, and fail the ones whose session vanished. Returns the re-attached run ids;
+   * everything else interrupted by the restart is failed by the caller.
+   */
+  async reattachCoreRuns(): Promise<Id[]> {
+    const { ctx } = this.#d;
+    const core = this.#d.core;
+    if (!core || (this.#d.runtime ?? 'sdk') === 'sdk') return [];
+    const rows = await activeCoreRuns(ctx.db);
+    const client = await core.connect({ force: true });
+    if (!client) {
+      if (rows.length) ctx.log.warn({ runs: rows.length }, 'hive-core unreachable on boot — its runs are failed');
+      return [];
+    }
+    const kept: Id[] = [];
+    for (const row of rows) {
+      try {
+        await this.#reattach(row, client);
+        kept.push(row.id);
+      } catch (err) {
+        ctx.log.warn({ err, runId: row.id }, 're-attaching hive-core run failed');
+      }
+    }
+    await core.startSubscription();
+    if (kept.length) {
+      ctx.log.info({ runs: kept.length }, 're-attached hive-core runs');
+      void core.resync({ waitForReplayMs: 5000 }).catch((err: unknown) => ctx.log.warn({ err }, 'hive-core resync failed'));
+    }
+    return kept;
+  }
+
+  async #reattach(row: CoreRunRow, client: HiveCoreClient): Promise<void> {
+    const h = await this.#rehydrate(row.id);
+    if (!h) throw new Error('run not found');
+    const { live, agent, io } = h;
+    this.#coreRuns.set(row.id, { sessionId: row.coreSessionId, client });
+    const handlers = this.#bindCore(live, agent, io, row.actingUserId, client, { sessionId: row.coreSessionId, lastSeq: row.coreLastSeq });
+    live.execution = {
+      steer: async (text) => {
+        const sid = this.#coreRuns.get(row.id)?.sessionId;
+        if (!sid) throw new HttpError(409, 'not_steerable', 'Sesja agenta nie jest dostępna');
+        await client.send({ sessionId: sid, text, mode: 'steer' });
+      },
+      interrupt: async (reason) => {
+        const sid = this.#coreRuns.get(row.id)?.sessionId;
+        if (sid) await client.interrupt(sid, reason);
+      },
+    };
+    // approvals asked before the restart: wait for them again (the daemon still waits too)
+    for (const approval of await pendingExternalApprovals(this.#d.ctx.db, row.id)) {
+      handlers.approval({
+        requestId: approval.externalId,
+        sessionId: row.coreSessionId ?? '',
+        tool: approval.tool ?? '',
+        input: approval.input,
+        toolUseId: null,
+        title: approval.title,
+        detail: approval.detail || null,
+        createdAt: approval.createdAt,
+      });
+    }
+  }
+
   // ---- device runners (PLAN §4a) ------------------------------------------------------------------
 
   /** Prepare the job on the server (instructions, guidelines, memories) and hand it to the device. */
@@ -577,6 +1069,10 @@ export class RunManager {
         typeof options.context['conversationKey'] === 'string'
           ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
           : null;
+      const projectId = options.context.projectId ?? null;
+      const project = projectId ? await ctx.identity.getProject(projectId).catch(() => null) : null;
+      // the device reaches Hive tools through the run-scoped remote MCP
+      const token = this.#d.tokens ? await this.#d.tokens.issue(live.runId) : null;
       const job: RunnerJob = {
         runId: live.runId,
         agentId: agent.id,
@@ -587,11 +1083,22 @@ export class RunManager {
         provider: agent.provider,
         model: options.model ?? agent.model,
         permissionMode: agent.permissions,
-        projectId: options.context.projectId ?? null,
+        projectId,
         taskId: options.context.taskId ?? null,
         resumeSessionId,
+        project:
+          project && project.orgId === agent.orgId
+            ? { id: project.id, name: project.name, slug: project.slug, githubRepo: project.settings.githubRepo ?? null, defaultBranch: typeof project.settings.defaultBranch === 'string' ? project.settings.defaultBranch : null }
+            : null,
+        workspace: options.context.workspace === 'none' || !project ? 'none' : 'task_worktree',
+        mcp: token ? { url: runMcpUrls(ctx).public, token: token.token, expiresAt: token.expiresAt } : null,
+        attachments: this.#runAttachments(pendingAttachments(options)),
+        maxTurns: 60,
+        systemPromptMode: 'append',
+        idempotencyKey: live.runId,
+        recoveryPrompt: CORE_RECOVERY_PROMPT,
       };
-      await repo.updateRun(ctx.db, live.runId, { runnerJob: job });
+      await repo.updateRun(ctx.db, live.runId, { runnerJob: job, runtime: 'device' });
       await this.#dispatch(live, agent, io, job, run.runner, options);
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
@@ -614,23 +1121,126 @@ export class RunManager {
       }
       return false;
     }
-    let usage: TokenUsage | null = null;
     await io.setStatus('running');
-    live.execution = await runner.start(job, {
+    const sink = this.#deviceSink(live, agent, io, options);
+    live.execution = await runner.start(job, sink);
+    this.#deviceRuns.add(live.runId);
+    return true;
+  }
+
+  /** Sink of a device run: events, approvals decided by the run's requester, resume cursor. */
+  #deviceSink(live: LiveRun, agent: AgentDetails, io: RunIO, options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext }): ApprovalRelaySink & { progress(seq: number): void } {
+    const { ctx } = this.#d;
+    let usage: TokenUsage | null = null;
+    let seqTimer: NodeJS.Timeout | null = null;
+    let lastSeq = 0;
+    const requestApproval = this.#approvalRequester(live, agent, io, options.actingUserId);
+    return {
       event: (event) => {
         if (event.type === 'status' || event.type === 'done') return;
         if (event.type === 'usage') usage = event.usage;
         io.emit(event);
       },
+      // protocol v2: ask-first tool calls on the device are decided here, by the run's requester
+      approval: async (req) => {
+        const outcome = await requestApproval({ kind: 'tool', title: req.title, detail: req.detail ?? '', tool: req.tool, toolInput: req.input, externalId: req.requestId });
+        return {
+          decision: outcome.approved ? 'allow' : 'deny',
+          message: outcome.approved ? null : outcome.comment ? `Użytkownik odmówił: ${outcome.comment}` : outcome.status === 'cancelled' ? 'Przebieg przerwany' : 'Użytkownik nie zgodził się na tę operację.',
+        };
+      },
+      // the last stored seq survives a server restart (resume without duplicates)
+      progress: (seq) => {
+        lastSeq = Math.max(lastSeq, seq);
+        seqTimer ??= setTimeout(() => {
+          seqTimer = null;
+          void io.flush().then(() => setCoreLastSeq(ctx.db, live.runId, lastSeq)).catch(() => {});
+        }, 500);
+        seqTimer.unref?.();
+      },
       done: (r) => {
         live.execution = null;
+        if (seqTimer) clearTimeout(seqTimer);
         const status = live.abort.signal.aborted && r.status !== 'succeeded' ? 'cancelled' : r.status;
-        void this.#finalize(live, agent, io, { status, result: r.result, error: status === 'cancelled' ? (live.cancelReason ?? r.error ?? 'Anulowano') : r.error, usage, ...(r.providerSessionId !== undefined ? { providerSessionId: r.providerSessionId } : {}) }, options).catch((err) =>
-          ctx.log.error({ err, runId: live.runId }, 'finishing device run failed'),
-        );
+        void (async () => {
+          await io.flush();
+          if (lastSeq) await setCoreLastSeq(ctx.db, live.runId, lastSeq).catch(() => {});
+          await this.#d.approvals.cancelRun(live.runId).catch(() => {});
+          await this.#finalize(
+            live,
+            agent,
+            io,
+            {
+              status,
+              result: r.result,
+              error: status === 'cancelled' ? (live.cancelReason ?? r.error ?? 'Anulowano') : r.error,
+              usage: (r as { usage?: TokenUsage | null }).usage ?? usage,
+              ...(r.providerSessionId !== undefined ? { providerSessionId: r.providerSessionId } : {}),
+            },
+            options,
+          );
+        })().catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'finishing device run failed'));
       },
-    });
-    return true;
+    };
+  }
+
+  /** device runs left running by a previous server process, waiting for their device to resume them */
+  readonly #orphanDeviceRuns = new Set<Id>();
+
+  /**
+   * Boot: device runs that were running keep going on the device (protocol v2). They are kept for
+   * RUNNER_RESUME_GRACE_MS: the device's hello lists them and the runners hub hands them to
+   * `adoptDeviceRun`; the rest fail after the grace period.
+   */
+  async keepDeviceRuns(graceMs: number): Promise<Id[]> {
+    const { ctx } = this.#d;
+    const rows = await ctx.db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE runtime = 'device' AND status IN ('running', 'blocked')`;
+    if (!rows.length) return [];
+    for (const r of rows) this.#orphanDeviceRuns.add(r.id);
+    setTimeout(() => {
+      for (const id of [...this.#orphanDeviceRuns]) {
+        this.#orphanDeviceRuns.delete(id);
+        void this.#failOrphan(id, 'Urządzenie nie wznowiło przebiegu po restarcie serwera — uruchom go ponownie.').catch((err: unknown) => ctx.log.warn({ err, runId: id }, 'failing device run failed'));
+      }
+    }, graceMs).unref?.();
+    return rows.map((r) => r.id);
+  }
+
+  async #failOrphan(runId: Id, error: string): Promise<void> {
+    const h = await this.#rehydrate(runId);
+    if (!h || h.live.finished || !['running', 'blocked'].includes(h.run.status)) return;
+    await this.#d.approvals.cancelRun(runId).catch(() => {});
+    await cancelPendingApprovals(this.#d.ctx, runId);
+    h.io.emit({ type: 'error', message: error });
+    await this.#finalize(h.live, h.agent, h.io, { status: 'failed', result: null, error, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
+  }
+
+  /** A device resumed a run this process does not know (server restart) — adopt it. */
+  async adoptDeviceRun(input: { deviceId: Id; runId: Id }): Promise<{
+    sink: ApprovalRelaySink;
+    lastSeq: number;
+    attach(execution: RunnerExecution): void;
+    approvals: { requestId: string; tool: string; input: unknown; title: string; detail?: string }[];
+  } | null> {
+    if (!this.#orphanDeviceRuns.has(input.runId)) return null;
+    const h = await this.#rehydrate(input.runId);
+    if (!h || h.run.runner !== `device:${input.deviceId}` || !['running', 'blocked'].includes(h.run.status)) return null;
+    this.#orphanDeviceRuns.delete(input.runId);
+    const [row] = await this.#d.ctx.db<{ coreLastSeq: string | number }[]>`SELECT core_last_seq FROM agent_runs WHERE id = ${input.runId}`;
+    const options = { actingUserId: h.run.actingUserId, context: h.run.context };
+    // approvals asked before the restart lost their waiter: ask again (new requests, same device ids)
+    const pending = await pendingExternalApprovals(this.#d.ctx.db, input.runId);
+    await cancelPendingApprovals(this.#d.ctx, input.runId);
+    h.io.emit({ type: 'thinking', text: 'Serwer Hive został zrestartowany — urządzenie wznowiło przebieg.' });
+    return {
+      sink: this.#deviceSink(h.live, h.agent, h.io, options),
+      lastSeq: Number(row?.coreLastSeq ?? 0),
+      attach: (execution) => {
+        h.live.execution = execution;
+        this.#deviceRuns.add(input.runId);
+      },
+      approvals: pending.map((a) => ({ requestId: a.externalId, tool: a.tool ?? '', input: a.input, title: a.title, ...(a.detail ? { detail: a.detail } : {}) })),
+    };
   }
 
   /** In-memory handle for a persisted run (after a restart the waiting run only exists in the DB). */
@@ -669,7 +1279,16 @@ export class RunManager {
         await repo.updateRun(ctx.db, runId, { runner: target });
       }
     }
-    return this.#dispatch(h.live, h.agent, h.io, job, target, { actingUserId: h.run.actingUserId, context: h.run.context });
+    // signed download links expire (1 h): fresh ones for the attachments of a job that waited
+    const fresh: RunnerJob = job.attachments?.length ? { ...job, attachments: this.#runAttachments(job.attachments.map((a) => ({ ...a, url: a.url.split('?')[0]! }))) } : job;
+    return this.#dispatch(h.live, h.agent, h.io, fresh, target, { actingUserId: h.run.actingUserId, context: h.run.context });
+  }
+
+  /** `RunnerJob.attachments`: signed download URLs the device fetches (files module). */
+  #runAttachments(attachments: Attachment[]): RunnerJob['attachments'] {
+    if (!attachments.length) return [];
+    const files = this.#d.ctx.services.optional('files');
+    return files ? files.toRunAttachments(attachments) : [];
   }
 
   /** Waiting run → execute it on the server runner instead. */
@@ -697,10 +1316,10 @@ export class RunManager {
     return started;
   }
 
-  /** Extra instruction for a device run in progress (server runs are turn based). */
+  /** Extra instruction for a run in progress (device runs and hive-core runs; SDK runs are turn based). */
   async steer(runId: Id, text: string): Promise<void> {
     const live = this.#live.get(runId);
-    if (!live?.execution) throw new HttpError(409, 'not_steerable', 'Można korygować tylko przebieg trwający na urządzeniu');
+    if (!live?.execution) throw new HttpError(409, 'not_steerable', 'Tego przebiegu nie można korygować w trakcie (zakończył się albo działa w trybie bez korekt)');
     await live.execution.steer(text);
   }
 
@@ -712,8 +1331,14 @@ export class RunManager {
     );
   }
 
-  async #workspace(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }): Promise<WorkspaceInfo> {
+  /**
+   * Workspace of a server run. `perUser` (hive-core sessions run as a per-user uid): the scratch
+   * dir and the task checkout are private to the acting user — a standalone clone instead of a
+   * worktree, so the session never needs access to the shared base repository.
+   */
+  async #workspace(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, opts: { perUser?: boolean } = {}): Promise<WorkspaceInfo> {
     const { ctx, workspaces } = this.#d;
+    const owner = opts.perUser ? options.actingUserId : undefined;
     if (options.cwd) return { cwd: options.cwd, kind: 'custom', branch: null };
     const taskId = options.context.taskId;
     // workflows mark non-coding steps (PRD, triage …) with workspace 'none'
@@ -730,15 +1355,15 @@ export class RunManager {
               .optional('automations')
               ?.githubAccess(agent.orgId, project.id)
               .catch(() => null);
-            return await workspaces.forTask({ task: { id: task.id, number: task.number }, project, ...(github ? { github } : {}) });
+            return await workspaces.forTask({ task: { id: task.id, number: task.number }, project, ...(github ? { github } : {}), ...(owner ? { owner } : {}) });
           } catch (err) {
-            const scratch = await workspaces.scratch(agent.id);
+            const scratch = await workspaces.scratch(agent.id, owner);
             return { ...scratch, note: `nie udało się przygotować git worktree (${err instanceof Error ? err.message : String(err)}) — używam katalogu roboczego agenta.` };
           }
         }
       }
     }
-    return workspaces.scratch(agent.id);
+    return workspaces.scratch(agent.id, owner);
   }
 
   async #promptInput(

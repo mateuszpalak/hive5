@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Lock, Trash2, X } from 'lucide-react';
 import type { Json, JsonObject, WorkflowNodeKind } from '@hive/contracts';
 import { Badge, Button, cn, Field, Input, Select, Switch, Textarea } from '@/ui';
 import { edgeKind, type HiveFlowEdge, type HiveFlowNode } from './graph-utils';
@@ -87,38 +87,72 @@ function ArtifactFields({ config, set }: { config: JsonObject; set: (k: string, 
   );
 }
 
+/** value of the agent picker: `<slug>` for Hive agents, `a2a:<slug>` for remote A2A agents */
+export function agentChoiceValue(config: Record<string, unknown>, catalog: Catalog | undefined): string {
+  const remote = str(config['remoteAgent']) || str(config['remoteAgentId']);
+  if (remote) {
+    const r = (catalog?.remoteAgents ?? []).find((x) => x.slug === remote || x.id === remote);
+    return `a2a:${r?.slug ?? remote}`;
+  }
+  const current = str(config['agentId']) || str(config['agentSlug']);
+  return (catalog?.agents ?? []).find((a) => a.id === current || a.slug === current)?.slug ?? '';
+}
+
 function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
   const agents = catalog?.agents ?? [];
-  const current = str(config['agentId']) || str(config['agentSlug']);
-  const known = agents.some((a) => a.id === current || a.slug === current);
+  const remoteAgents = catalog?.remoteAgents ?? [];
+  const remote = str(config['remoteAgent']) || str(config['remoteAgentId']);
+  const current = remote || str(config['agentId']) || str(config['agentSlug']);
+  const known = remote ? remoteAgents.some((r) => r.slug === remote || r.id === remote) : agents.some((a) => a.id === current || a.slug === current);
+  const choose = (value: string) => {
+    if (value.startsWith('a2a:')) {
+      set('remoteAgent', value.slice(4));
+      set('remoteAgentId', undefined);
+      set('agentSlug', undefined);
+      set('agentId', undefined);
+    } else {
+      set('agentSlug', value);
+      set('agentId', undefined);
+      set('remoteAgent', undefined);
+      set('remoteAgentId', undefined);
+    }
+  };
   return (
     <>
       <Section title="Agent">
-        <Field label="Agent" help={agents.length === 0 ? 'Brak agentów w organizacji — wpisz slug agenta (np. z marketplace).' : undefined}>
+        <Field label="Agent" help={agents.length === 0 && remoteAgents.length === 0 ? 'Brak agentów w organizacji — wpisz slug agenta (np. z marketplace).' : remote ? 'Zdalny agent A2A: dostaje instrukcję i zwraca wynik; gdy poprosi o więcej informacji, krok trafia do „Sprawdź ręcznie”.' : undefined}>
           {(p) =>
-            agents.length ? (
-              <Select
-                {...p}
-                value={known ? (agents.find((a) => a.id === current || a.slug === current)?.slug ?? '') : ''}
-                onChange={(e) => {
-                  set('agentSlug', e.target.value);
-                  set('agentId', undefined);
-                }}
-              >
+            agents.length || remoteAgents.length ? (
+              <Select {...p} value={known ? agentChoiceValue(config, catalog) : ''} onChange={(e) => choose(e.target.value)}>
                 <option value="">— wybierz agenta —</option>
-                {agents.map((a) => (
-                  <option key={a.id} value={a.slug}>
-                    {a.name}
-                    {a.role ? ` · ${a.role}` : ''}
-                  </option>
-                ))}
+                {agents.length > 0 && (
+                  <optgroup label="Agenci Hive">
+                    {agents.map((a) => (
+                      <option key={a.id} value={a.slug}>
+                        {a.name}
+                        {a.role ? ` · ${a.role}` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {remoteAgents.length > 0 && (
+                  <optgroup label="Zdalni agenci (A2A)">
+                    {remoteAgents.map((r) => (
+                      <option key={r.id} value={`a2a:${r.slug}`}>
+                        {r.name} · A2A
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </Select>
             ) : (
               <Input {...p} value={str(config['agentSlug'])} placeholder="code-reviewer" onChange={(e) => set('agentSlug', e.target.value)} />
             )
           }
         </Field>
-        {!known && current && agents.length > 0 && <p className="text-xs text-warning">Agent „{current}” nie jest zainstalowany w organizacji.</p>}
+        {!known && current && (agents.length > 0 || remoteAgents.length > 0) && (
+          <p className="text-xs text-warning">{remote ? `Zdalny agent „${current}” nie jest zarejestrowany w organizacji.` : `Agent „${current}” nie jest zainstalowany w organizacji.`}</p>
+        )}
         <TemplateArea label="Instrukcja" value={str(config['instruction'])} onChange={(v) => set('instruction', v)} nodeIds={nodeIds} rows={7} placeholder="Przygotuj plan techniczny dla {{task.title}}…" />
       </Section>
       <Section title="Wynik">
@@ -139,7 +173,19 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
   );
 }
 
-function ApprovalForm({ config, set, catalog, nodeIds }: FormProps) {
+/** Shown on gates a member cannot change (server: PUT /api/workflows/:id → 403). */
+export const APPROVAL_LOCK_MESSAGE = 'Zatwierdzających, kryteria i ścieżki decyzji tej bramki może zmienić tylko administrator.';
+
+function LockNote({ children }: { children: ReactNode }) {
+  return (
+    <p role="note" className="flex items-start gap-2 rounded-lg bg-accent-soft px-3 py-2 text-xs text-warning">
+      <Lock className="mt-0.5 size-3.5 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
   const approvers = config['approvers'];
   const mode = Array.isArray(approvers) ? 'specific' : approvers === 'project_admins' || approvers === 'org_admins' ? 'admins' : 'starter';
   const selected = new Set(Array.isArray(approvers) ? approvers.map(String) : []);
@@ -147,7 +193,8 @@ function ApprovalForm({ config, set, catalog, nodeIds }: FormProps) {
   const [requiredText, setRequiredText] = useState(required.join(', '));
   useEffect(() => setRequiredText(required.join(', ')), [required.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <>
+    <fieldset disabled={locked} className="space-y-4">
+      {locked && <LockNote>{APPROVAL_LOCK_MESSAGE}</LockNote>}
       <Section title="Kto zatwierdza">
         <Select
           aria-label="Zatwierdzający"
@@ -206,7 +253,7 @@ function ApprovalForm({ config, set, catalog, nodeIds }: FormProps) {
         </Select>
         <p className="text-xs text-muted">Połącz bramkę z poprzednim krokiem i ustaw warunek krawędzi na „Odrzucono”, aby wrócić do poprawki. Komentarz trafi do agenta.</p>
       </Section>
-    </>
+    </fieldset>
   );
 }
 
@@ -360,6 +407,8 @@ interface FormProps {
   set: (key: string, value: Json | undefined) => void;
   catalog: Catalog | undefined;
   nodeIds: string[];
+  /** approval settings are admin-only for this node */
+  locked?: boolean;
 }
 
 const FORMS: Partial<Record<WorkflowNodeKind, (p: FormProps) => ReactNode>> = {
@@ -380,6 +429,7 @@ export function NodeConfigPanel({
   onDelete,
   onClose,
   readOnly,
+  locked,
 }: {
   node: HiveFlowNode;
   catalog: Catalog | undefined;
@@ -389,14 +439,19 @@ export function NodeConfigPanel({
   onDelete: () => void;
   onClose: () => void;
   readOnly?: boolean;
+  /** a saved approval gate edited by a non-admin: its settings and removal are locked */
+  locked?: boolean;
 }) {
   const meta = NODE_KIND_META[node.data.kind];
   const Icon = meta.icon;
   const config = node.data.config;
+  // several set() calls in one handler build on each other (not on the stale render's config)
+  let pending: JsonObject | null = null;
   const set = (key: string, value: Json | undefined) => {
-    const next: JsonObject = { ...config };
+    const next: JsonObject = { ...(pending ?? config) };
     if (value === undefined) delete next[key];
     else next[key] = value;
+    pending = next;
     onChange({ config: next });
   };
   const Form = FORMS[node.data.kind];
@@ -410,7 +465,7 @@ export function NodeConfigPanel({
           <div className="truncate text-sm font-semibold">{meta.label}</div>
           <div className="truncate font-mono text-[11px] text-subtle">{node.id}</div>
         </div>
-        {!readOnly && (
+        {!readOnly && !locked && (
           <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label="Usuń węzeł" title="Usuń węzeł">
             <Trash2 className="size-4" />
           </Button>
@@ -432,7 +487,7 @@ export function NodeConfigPanel({
         <Section title="Ogólne">
           <Field label="Nazwa">{(p) => <Input {...p} value={node.data.label} onChange={(e) => onChange({ label: e.target.value })} />}</Field>
         </Section>
-        {Form ? <Form config={config} set={set} catalog={catalog} nodeIds={nodeIds.filter((id) => id !== node.id)} /> : <p className="text-sm text-muted">{meta.description}. Ten węzeł nie ma ustawień.</p>}
+        {Form ? <Form config={config} set={set} catalog={catalog} nodeIds={nodeIds.filter((id) => id !== node.id)} locked={!!locked} /> : <p className="text-sm text-muted">{meta.description}. Ten węzeł nie ma ustawień.</p>}
         {incomingCount > 1 && (
           <Section title="Łączenie ścieżek">
             <Select aria-label="Łączenie ścieżek" value={config['join'] === 'any' ? 'any' : 'all'} onChange={(e) => set('join', e.target.value === 'any' ? 'any' : undefined)}>
@@ -453,6 +508,7 @@ export function EdgeConfigPanel({
   onDelete,
   onClose,
   readOnly,
+  locked,
 }: {
   edge: HiveFlowEdge;
   sourceKind: WorkflowNodeKind | undefined;
@@ -460,6 +516,8 @@ export function EdgeConfigPanel({
   onDelete: () => void;
   onClose: () => void;
   readOnly?: boolean;
+  /** a decision path of a saved gate, edited by a non-admin */
+  locked?: boolean;
 }) {
   const condition = edge.data?.condition ?? '';
   const kind = edgeKind({ condition }, sourceKind);
@@ -486,7 +544,7 @@ export function EdgeConfigPanel({
             {edge.source} → {edge.target}
           </div>
         </div>
-        {!readOnly && (
+        {!readOnly && !locked && (
           <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label="Usuń połączenie">
             <Trash2 className="size-4" />
           </Button>
@@ -495,7 +553,8 @@ export function EdgeConfigPanel({
           <X className="size-4" />
         </Button>
       </header>
-      <fieldset disabled={readOnly} className="space-y-4 overflow-y-auto p-4">
+      <fieldset disabled={readOnly || locked} className="space-y-4 overflow-y-auto p-4">
+        {locked && <LockNote>{APPROVAL_LOCK_MESSAGE}</LockNote>}
         <Section title="Kiedy przejść">
           <div className="flex flex-wrap gap-1.5">
             {presets.map((p) => (

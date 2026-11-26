@@ -1,0 +1,230 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Download, ExternalLink, File, FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, MessageSquare, Paperclip, Search } from 'lucide-react';
+import type { Attachment } from '@hive/contracts';
+import { apiUrl, platform, useSession, useWsEvent } from '@/shell';
+import { Button, cn, Dialog, EmptyState, Input, PageHeader, Spinner, Tabs, toast } from '@/ui';
+import { filesApi, filesKeys, type FilesFilter } from './api';
+import { formatBytes, isImage, messageSearch, placeLabel, postedLabel } from './format';
+import type { FileItem, FileKindFilter } from './types';
+import { useFileSrc } from './useFileSrc';
+
+type TabId = 'all' | FileKindFilter;
+const TABS: { id: TabId; label: string }[] = [
+  { id: 'all', label: 'Wszystkie' },
+  { id: 'image', label: 'Obrazy' },
+  { id: 'document', label: 'Dokumenty' },
+  { id: 'media', label: 'Multimedia' },
+  { id: 'other', label: 'Inne' },
+];
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+async function download(a: Attachment) {
+  try {
+    if (platform.isNative) {
+      const { url } = await filesApi.link(a.id, { download: true });
+      await platform.openExternal(url);
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = apiUrl(`${a.url}?download=1`);
+    link.download = a.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } catch (err) {
+    toast.error('Nie udało się pobrać pliku', { description: (err as Error).message });
+  }
+}
+
+async function openOriginal(a: Attachment) {
+  try {
+    if (platform.isNative) await platform.openExternal((await filesApi.link(a.id, {})).url);
+    else window.open(apiUrl(a.url), '_blank', 'noopener,noreferrer');
+  } catch (err) {
+    toast.error('Nie udało się otworzyć pliku', { description: (err as Error).message });
+  }
+}
+
+function KindIcon({ a, className }: { a: Attachment; className?: string }) {
+  const m = a.mimeType;
+  const Icon = m.startsWith('image/')
+    ? FileImage
+    : m.startsWith('video/')
+      ? FileVideo
+      : m.startsWith('audio/')
+        ? FileAudio
+        : m === 'application/pdf' || /word|opendocument\.text/.test(m)
+          ? FileText
+          : /sheet|excel|csv/.test(m)
+            ? FileSpreadsheet
+            : /zip|tar|gzip|7z|rar/.test(m)
+              ? FileArchive
+              : m.startsWith('text/') || /json|yaml|xml/.test(m)
+                ? FileCode
+                : File;
+  return <Icon className={className} aria-hidden />;
+}
+
+/** /files — every file shared in conversations the user can read (search, type filter, preview). */
+export function FilesPage() {
+  const { org } = useSession();
+  const qc = useQueryClient();
+  const [text, setText] = useState('');
+  const [tab, setTab] = useState<TabId>('all');
+  const [preview, setPreview] = useState<FileItem | null>(null);
+  const q = useDebounced(text.trim(), 250);
+  const filter: FilesFilter = { q, kind: tab === 'all' ? null : tab };
+
+  const list = useInfiniteQuery({
+    queryKey: filesKeys.list(org.id, filter),
+    queryFn: ({ pageParam }) => filesApi.list(filter, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.hasMore ? last.attachments.at(-1)?.postedAt : undefined),
+    placeholderData: (prev) => prev,
+  });
+  const directory = useQuery({ queryKey: filesKeys.directory(org.id), queryFn: filesApi.directory, staleTime: 5 * 60_000 });
+  const nameOf = useMemo(() => {
+    const users = new Map(directory.data?.users.map((u) => [u.id, u.name]));
+    const agents = new Map(directory.data?.agents.map((a) => [a.id, a.name]));
+    return (item: FileItem) => (item.author.kind === 'user' ? (users.get(item.author.id) ?? 'Użytkownik') : item.author.kind === 'agent' ? (agents.get(item.author.id) ?? 'Agent') : 'System');
+  }, [directory.data]);
+
+  // new / deleted messages change the list
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['files', 'list', org.id] });
+  useWsEvent('chat.message.created', ({ message }) => message.attachments.length > 0 && refresh());
+  useWsEvent('chat.message.deleted', () => refresh());
+
+  const items = list.data?.pages.flatMap((p) => p.attachments) ?? [];
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader icon={<Paperclip />} title="Pliki" description="Załączniki z kanałów i rozmów, do których masz dostęp" />
+      <div className="space-y-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
+        <div className="relative max-w-xl">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
+          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Szukaj po nazwie lub treści pliku…" className="pl-9" aria-label="Szukaj plików" />
+        </div>
+        <div className="-mx-1 overflow-x-auto">
+          <Tabs items={TABS} value={tab} onChange={setTab} variant="pill" />
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+        {list.isLoading ? (
+          <div className="grid place-items-center py-16">
+            <Spinner />
+          </div>
+        ) : list.isError ? (
+          <EmptyState icon={<Paperclip />} title="Nie udało się wczytać plików" description={(list.error as Error).message} action={<Button onClick={() => void list.refetch()}>Spróbuj ponownie</Button>} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={<Paperclip />}
+            title={q || tab !== 'all' ? 'Nic nie znaleziono' : 'Brak plików'}
+            description={q || tab !== 'all' ? 'Zmień wyszukiwanie lub filtr.' : 'Pliki dodane do wiadomości w czacie pojawią się tutaj.'}
+          />
+        ) : (
+          <>
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3" aria-label="Pliki">
+              {items.map((item) => (
+                <FileTile key={item.attachment.id} item={item} author={nameOf(item)} onPreview={() => setPreview(item)} />
+              ))}
+            </ul>
+            {list.hasNextPage && (
+              <div className="mt-4 flex justify-center">
+                <Button variant="outline" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                  Pokaż więcej
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      <PreviewDialog item={preview} author={preview ? nameOf(preview) : ''} onClose={() => setPreview(null)} />
+    </div>
+  );
+}
+
+function FileTile({ item, author, onPreview }: { item: FileItem; author: string; onPreview: () => void }) {
+  const a = item.attachment;
+  const image = isImage(a);
+  const thumb = useFileSrc(image ? (a.thumbnailUrl ?? a.url) : null);
+  return (
+    <li className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+      <button
+        type="button"
+        onClick={image ? onPreview : () => void openOriginal(a)}
+        aria-label={image ? `Podgląd ${a.name}` : `Otwórz ${a.name}`}
+        className="relative grid h-36 w-full shrink-0 place-items-center overflow-hidden bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        {image && thumb ? (
+          <img src={thumb} alt={a.name} loading="lazy" className="absolute inset-0 size-full object-cover" />
+        ) : (
+          <KindIcon a={a} className="size-10 text-muted" />
+        )}
+      </button>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 p-3">
+        <span className="truncate text-sm font-medium" title={a.name}>
+          {a.name}
+        </span>
+        <span className="truncate text-xs text-subtle">
+          {formatBytes(a.size)} · {postedLabel(item.postedAt)}
+        </span>
+        <span className="truncate text-xs text-muted" title={`${author} w ${placeLabel(item)}`}>
+          {author} · {placeLabel(item)}
+        </span>
+        <div className="mt-2 flex items-center gap-1">
+          <Link
+            to="/chat/$channelId"
+            params={{ channelId: item.channel.id }}
+            search={messageSearch(item) as never}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-info hover:bg-info-soft"
+          >
+            <MessageSquare className="size-3.5" /> Pokaż w rozmowie
+          </Link>
+          <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label={`Pobierz ${a.name}`} title="Pobierz" onClick={() => void download(a)}>
+            <Download className="size-4" />
+          </Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function PreviewDialog({ item, author, onClose }: { item: FileItem | null; author: string; onClose: () => void }) {
+  const src = useFileSrc(item ? item.attachment.url : null);
+  const a = item?.attachment;
+  return (
+    <Dialog
+      open={!!item}
+      onClose={onClose}
+      size="xl"
+      title={a?.name ?? ''}
+      description={item ? `${author} · ${placeLabel(item)} · ${formatBytes(item.attachment.size)}${a?.width && a.height ? ` · ${a.width}×${a.height}` : ''}` : undefined}
+      footer={
+        a && (
+          <div className="flex w-full flex-wrap justify-end gap-2">
+            <Button variant="ghost" icon={<ExternalLink className="size-4" />} onClick={() => void openOriginal(a)}>
+              Otwórz oryginał
+            </Button>
+            <Button variant="primary" icon={<Download className="size-4" />} onClick={() => void download(a)}>
+              Pobierz
+            </Button>
+          </div>
+        )
+      }
+    >
+      <div className={cn('grid min-h-48 place-items-center rounded-lg bg-surface-2')}>
+        {src ? <img src={src} alt={a?.name ?? ''} className="max-h-[70dvh] max-w-full object-contain" /> : <Spinner />}
+      </div>
+    </Dialog>
+  );
+}

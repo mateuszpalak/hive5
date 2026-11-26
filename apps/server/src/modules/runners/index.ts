@@ -1,19 +1,29 @@
 import { z } from 'zod';
 import {
   DEVICE_TOKEN_PREFIX,
+  pairingApproveBodySchema,
+  pairingPollBodySchema,
+  pairingStartBodySchema,
+  PAIRING_USER_CODE_RE,
   parseRunnerTarget,
   registerDeviceBodySchema,
   roleAtLeast,
   shareDeviceBodySchema,
   type Device,
   type Id,
+  type PairingPollResponse,
+  type PairingStartResponse,
   type RegisterDeviceResponse,
   type RunnersService,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, hmac, notFound, randomToken } from '../../sdk.ts';
 import { RUNNER_CLOSE, RunnerHub } from './hub.ts';
+import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, PairingsRepo, TokenBox, type PairingRow } from './pairing.ts';
 import { DevicesRepo, type DeviceRecord } from './repo.ts';
+
+/** Runners service (contracts `RunnersService`, incl. the v2 orphan handler / protocol lookup). */
+export type RunnersServiceImpl = RunnersService;
 
 /**
  * Runners module (PLAN §4a): device registry (name, OS, owner, device token, online status,
@@ -26,7 +36,11 @@ import { DevicesRepo, type DeviceRecord } from './repo.ts';
  *   POST   /api/runners/devices/:id/shares         share with a member (owner)
  *   DELETE /api/runners/devices/:id/shares/:userId stop sharing (owner)
  *   DELETE /api/runners/devices/:id                revoke (owner or admin) — closes the connection
- *   WS     /ws/runner                              Authorization: Bearer hive_dev_…
+ *   POST   /api/runners/pairings                   device-code pairing: runner asks (no auth, rate limited)
+ *   GET    /api/runners/pairings/:userCode         what is being paired (for the confirmation)
+ *   POST   /api/runners/pairings/approve|deny      the logged-in user decides { userCode, name? }
+ *   POST   /api/runners/pairings/:id/poll          runner polls { pollToken } → token once
+ *   WS     /ws/runner                              Authorization: Bearer hive_dev_… (protocol v1 + v2)
  */
 export async function register(ctx: ModuleContext): Promise<void> {
   const repo = new DevicesRepo(ctx.db);
@@ -45,14 +59,18 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await ctx.bus.emit('runner.device.changed', { device: view(d) }, { audience: { users: await audienceOf(d) } });
   }
 
+  const graceOverride = Number(process.env['HIVE_RUNNER_RESUME_GRACE_MS'] ?? '');
   const hub = new RunnerHub({
     log: ctx.log,
+    ...(Number.isFinite(graceOverride) && graceOverride > 0 ? { graceMs: graceOverride } : {}),
     onStatus: (deviceId) => {
       void announce(deviceId).catch((err) => ctx.log.warn({ err, deviceId }, 'device status broadcast failed'));
     },
   });
 
-  const service: RunnersService = {
+  const service: RunnersServiceImpl = {
+    setOrphanHandler: (handler) => hub.setOrphanHandler(handler),
+    protocolOf: (deviceId) => hub.protocolOf(deviceId),
     async resolveDevice(userId, orgId, target) {
       const parsed = parseRunnerTarget(target);
       if (!parsed || parsed.kind === 'server') return null;
@@ -157,6 +175,99 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const revoked = await repo.get(id);
     if (revoked) await ctx.bus.emit('runner.device.changed', { device: { ...revoked, online: false } }, { audience: { users: await audienceOf(revoked) } });
     return reply.status(204).send();
+  });
+
+  // ---- pairing (device-code flow, HIVE-CORE.md §10.2) ---------------------------------------------
+
+  const pairings = new PairingsRepo(ctx.db);
+  const box = new TokenBox(ctx.config.sessionSecret);
+  const pollHash = (token: string) => hmac(ctx.config.sessionSecret, `pairing:${token}`);
+  const codeParams = z.object({ userCode: z.string().trim().toUpperCase().regex(PAIRING_USER_CODE_RE, 'Niepoprawny kod parowania') });
+  const pairingView = (p: PairingRow) => ({ id: p.id, userCode: p.userCode, name: p.name, os: p.os, runnerVersion: p.runnerVersion, status: p.status, expiresAt: p.expiresAt, deviceId: p.deviceId });
+
+  ctx.app.post('/pairings', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply): Promise<PairingStartResponse> => {
+    const body = pairingStartBodySchema.parse(req.body);
+    const pollToken = randomToken(32, 'hive_pair_');
+    let row: PairingRow | null = null;
+    for (let i = 0; i < 5 && !row; i++) {
+      try {
+        row = await pairings.create({ userCode: generateUserCode(), pollTokenHash: pollHash(pollToken), name: body.name, os: body.os, runnerVersion: body.runnerVersion ?? null, expiresAt: new Date(Date.now() + PAIRING_TTL_MS) });
+      } catch (err) {
+        if ((err as { code?: string }).code !== '23505') throw err; // user code collision → retry
+      }
+    }
+    if (!row) throw new Error('could not allocate a pairing code');
+    void pairings.cleanup().catch(() => {});
+    reply.status(201);
+    return {
+      pairingId: row.id,
+      userCode: row.userCode,
+      verificationUrl: `${ctx.config.baseUrl.replace(/\/+$/, '')}/settings?tab=devices&pair=${encodeURIComponent(row.userCode)}`,
+      pollToken,
+      intervalSeconds: PAIRING_POLL_INTERVAL_S,
+      expiresAt: row.expiresAt,
+    };
+  });
+
+  ctx.app.get('/pairings/:userCode', member, async (req) => {
+    const { userCode } = codeParams.parse(req.params);
+    const p = await pairings.byCode(userCode);
+    if (!p) throw notFound('Nie znaleziono prośby o sparowanie — sprawdź kod');
+    return { pairing: pairingView(p) };
+  });
+
+  ctx.app.post('/pairings/approve', { ...member, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const body = pairingApproveBodySchema.parse(req.body);
+    const p = await pairings.byCode(body.userCode);
+    if (!p) throw notFound('Nie znaleziono prośby o sparowanie — sprawdź kod');
+    if (p.status !== 'pending') throw badRequest(p.status === 'expired' ? 'Kod parowania wygasł — uruchom parowanie ponownie' : 'Ta prośba o sparowanie została już rozstrzygnięta');
+    const token = randomToken(32, DEVICE_TOKEN_PREFIX);
+    const created = await ctx.db.begin(async (tx) => {
+      const txRepo = new DevicesRepo(tx);
+      const d = await txRepo.insert({ orgId: org.id, ownerId: user.id, name: body.name ?? p.name, os: p.os, tokenHash: hashToken(token) });
+      if (p.runnerVersion) await txRepo.touchVersion(d.id, p.runnerVersion);
+      const ok = await new PairingsRepo(tx).approve(p.id, { userId: user.id, orgId: org.id, deviceId: d.id, tokenEnc: box.seal(token) });
+      if (!ok) throw badRequest('Ta prośba o sparowanie została już rozstrzygnięta');
+      return d;
+    });
+    const device = (await repo.get(created.id)) ?? created;
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.paired', target: device.id, data: { name: device.name } });
+    await announce(device.id);
+    await ctx.bus.emit('runner.pairing.decided', { pairingId: p.id, status: 'approved', device: view(device) }, { audience: { users: [user.id] } });
+    return { device: view(device) };
+  });
+
+  ctx.app.post('/pairings/deny', member, async (req) => {
+    const user = ctx.auth.user(req);
+    const { userCode } = codeParams.parse(req.body);
+    const p = await pairings.byCode(userCode);
+    if (!p) throw notFound('Nie znaleziono prośby o sparowanie — sprawdź kod');
+    if (!(await pairings.deny(p.id, user.id))) throw badRequest('Ta prośba o sparowanie została już rozstrzygnięta');
+    await ctx.bus.emit('runner.pairing.decided', { pairingId: p.id, status: 'denied', device: null }, { audience: { users: [user.id] } });
+    return { ok: true };
+  });
+
+  ctx.app.post('/pairings/:pairingId/poll', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req): Promise<PairingPollResponse> => {
+    const { pairingId } = z.object({ pairingId: z.string().uuid() }).parse(req.params);
+    const { pollToken } = pairingPollBodySchema.parse(req.body);
+    const p = await pairings.get(pairingId);
+    if (!p || p.pollTokenHash !== pollHash(pollToken)) throw notFound('Nie znaleziono parowania');
+    switch (p.status) {
+      case 'pending':
+        return { status: 'pending', expiresAt: p.expiresAt };
+      case 'denied':
+        return { status: 'denied' };
+      case 'approved': {
+        const delivered = await pairings.deliver(p.id);
+        const device = delivered?.deviceId ? await repo.get(delivered.deviceId) : null;
+        if (!delivered?.tokenEnc || !device || device.revokedAt) return { status: 'expired' };
+        return { status: 'approved', device: view(device), token: box.open(delivered.tokenEnc) };
+      }
+      default:
+        return { status: 'expired' };
+    }
   });
 
   // ---- /ws/runner ----------------------------------------------------------------------------------

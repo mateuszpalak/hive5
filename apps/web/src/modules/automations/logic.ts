@@ -1,11 +1,29 @@
 import type { Json, JsonObject } from '@hive/contracts';
-import type { ActionKind, AutomationActionDef, AutomationDef, AutomationInput, AutomationOptions, AutomationTriggerDef, RunStatus, SchedulePreset, TriggerKind } from './types';
+import type { ActionKind, AutomationActionDef, AutomationDef, AutomationInput, AutomationOptions, AutomationTriggerDef, CatchUpPolicy, DeliveryMode, RunStatus, SchedulePreset, TriggerKind } from './types';
 
 // ---------------------------------------------------------------------------------------------
 // Labels
 // ---------------------------------------------------------------------------------------------
 
-export const TRIGGER_LABEL: Record<TriggerKind, string> = { schedule: 'Harmonogram', webhook: 'Webhook integracji', event: 'Zdarzenie w Hive' };
+export const TRIGGER_LABEL: Record<TriggerKind, string> = { schedule: 'Harmonogram', webhook: 'Webhook integracji', poll: 'Odpytywanie integracji', event: 'Zdarzenie w Hive' };
+
+export const CATCH_UP_OPTIONS: { value: CatchUpPolicy; label: string; help: string }[] = [
+  { value: 'once', label: 'Uruchom raz', help: 'Po przestoju serwera pominięte uruchomienia są nadrabiane jednym przebiegiem.' },
+  { value: 'all', label: 'Uruchom wszystkie pominięte', help: 'Każde pominięte uruchomienie po kolei (najwyżej 24).' },
+  { value: 'skip', label: 'Pomiń', help: 'Pominięte uruchomienia przepadają; następne o zwykłej porze.' },
+];
+
+export const DELIVERY_LABEL: Record<DeliveryMode, string> = {
+  webhook: 'Webhook',
+  polling: 'Odpytywanie',
+  'webhook+polling': 'Webhook + odpytywanie',
+  none: 'Brak dostarczania zdarzeń',
+};
+
+/** "co 5 min" for poll intervals given in seconds. */
+export function describeIntervalSeconds(seconds: number): string {
+  return seconds % 60 === 0 ? describeInterval(seconds / 60) : `co ${seconds} s`;
+}
 export const ACTION_LABEL: Record<ActionKind, string> = {
   run_agent: 'Uruchom agenta',
   run_workflow: 'Uruchom workflow',
@@ -18,7 +36,7 @@ export const RUN_STATUS: Record<RunStatus, { label: string; tone: 'info' | 'succ
   failed: { label: 'Błąd', tone: 'danger' },
   no_changes: { label: 'Brak zmian', tone: 'neutral' },
 };
-export const RUN_TRIGGER_LABEL = { schedule: 'harmonogram', webhook: 'webhook', event: 'zdarzenie', manual: 'ręcznie' } as const;
+export const RUN_TRIGGER_LABEL = { schedule: 'harmonogram', webhook: 'webhook', event: 'zdarzenie', manual: 'ręcznie', poll: 'odpytywanie' } as const;
 export const PRIORITY_LABEL = { none: 'Brak', low: 'Niski', medium: 'Średni', high: 'Wysoki', urgent: 'Pilny' } as const;
 
 const EVERY_DAY = ['każdą niedzielę', 'każdy poniedziałek', 'każdy wtorek', 'każdą środę', 'każdy czwartek', 'każdy piątek', 'każdą sobotę'];
@@ -77,6 +95,11 @@ export function describeTrigger(trigger: AutomationTriggerDef, options?: Pick<Au
     case 'event': {
       const label = options?.events.find((e) => e.event === trigger.event)?.label ?? trigger.event;
       return label;
+    }
+    case 'poll': {
+      const app = options?.apps.find((a) => a.slug === trigger.source);
+      const label = app?.events.find((e) => e.event === trigger.event)?.label ?? trigger.event;
+      return `${app?.name ?? capitalize(trigger.source)}: ${label} (odpytywanie ${describeIntervalSeconds(trigger.intervalSeconds)})`;
     }
   }
 }
@@ -229,8 +252,10 @@ export interface Draft {
   enabled: boolean;
   ownerId: string;
   triggerKind: TriggerKind;
-  schedule: { preset: SchedulePreset['type']; time: string; minutes: number; cron: string; timezone: string };
+  schedule: { preset: SchedulePreset['type']; time: string; minutes: number; cron: string; timezone: string; catchUp: CatchUpPolicy };
+  /** integration + event of webhook and poll triggers */
   webhook: { source: string; event: string };
+  poll: { intervalMinutes: number };
   event: { event: string };
   filters: FilterRow[];
   /** raw JSON filter (advanced mode / unsupported constructs) */
@@ -249,8 +274,9 @@ export function emptyDraft(ownerId: string): Draft {
     enabled: true,
     ownerId,
     triggerKind: 'schedule',
-    schedule: { preset: 'weekdays', time: '09:00', minutes: 60, cron: '0 9 * * 1-5', timezone: DEFAULT_TIMEZONE },
+    schedule: { preset: 'weekdays', time: '09:00', minutes: 60, cron: '0 9 * * 1-5', timezone: DEFAULT_TIMEZONE, catchUp: 'once' },
     webhook: { source: 'github', event: 'pull_request.opened' },
+    poll: { intervalMinutes: 5 },
     event: { event: 'task.created' },
     filters: [],
     filterJson: null,
@@ -290,9 +316,14 @@ export function draftFromAutomation(a: AutomationDef): Draft {
       minutes: p.type === 'interval' ? p.minutes : 60,
       cron: t.cron,
       timezone: t.timezone ?? DEFAULT_TIMEZONE,
+      catchUp: t.catchUp ?? 'once',
     };
   } else {
     if (t.kind === 'webhook') d.webhook = { source: t.source, event: t.event };
+    else if (t.kind === 'poll') {
+      d.webhook = { source: t.source, event: t.event };
+      d.poll = { intervalMinutes: Math.max(1, Math.round(t.intervalSeconds / 60)) };
+    }
     else d.event = { event: t.event };
     const rows = filterToRows(t.filter);
     if (rows) d.filters = rows;
@@ -306,7 +337,8 @@ export function draftTrigger(d: Draft): AutomationTriggerDef {
     const s = d.schedule;
     const preset: SchedulePreset =
       s.preset === 'daily' ? { type: 'daily', time: s.time } : s.preset === 'weekdays' ? { type: 'weekdays', time: s.time } : s.preset === 'interval' ? { type: 'interval', minutes: s.minutes } : { type: 'cron' };
-    return { kind: 'schedule', cron: s.preset === 'cron' ? s.cron.trim() : '', timezone: s.timezone || DEFAULT_TIMEZONE, preset };
+    // the default policy is not stored, so existing automations keep an unchanged trigger
+    return { kind: 'schedule', cron: s.preset === 'cron' ? s.cron.trim() : '', timezone: s.timezone || DEFAULT_TIMEZONE, preset, ...(s.catchUp !== 'once' ? { catchUp: s.catchUp } : {}) };
   }
   let filter: JsonObject | undefined;
   if (d.filterJson !== null) {
@@ -314,6 +346,7 @@ export function draftTrigger(d: Draft): AutomationTriggerDef {
     filter = raw ? (JSON.parse(raw) as JsonObject) : undefined;
   } else filter = rowsToFilter(d.filters);
   if (d.triggerKind === 'webhook') return { kind: 'webhook', source: d.webhook.source, event: d.webhook.event.trim(), ...(filter ? { filter } : {}) };
+  if (d.triggerKind === 'poll') return { kind: 'poll', source: d.webhook.source, event: d.webhook.event.trim(), intervalSeconds: Math.round(d.poll.intervalMinutes * 60), ...(filter ? { filter } : {}) };
   return { kind: 'event', event: d.event.event.trim(), ...(filter ? { filter } : {}) };
 }
 
@@ -367,7 +400,8 @@ export function validateDraft(d: Draft): Record<string, string> {
     if (d.schedule.preset === 'interval' && (!Number.isInteger(d.schedule.minutes) || d.schedule.minutes < 1)) e['schedule'] = 'Interwał to co najmniej 1 minuta';
     if (d.schedule.preset === 'cron' && d.schedule.cron.trim().split(/\s+/).length < 5) e['schedule'] = 'Wyrażenie cron ma 5 pól, np. 0 9 * * 1-5';
   } else {
-    if (d.triggerKind === 'webhook' && (!d.webhook.source || !d.webhook.event.trim())) e['trigger'] = 'Wybierz integrację i zdarzenie';
+    if ((d.triggerKind === 'webhook' || d.triggerKind === 'poll') && (!d.webhook.source || !d.webhook.event.trim())) e['trigger'] = 'Wybierz integrację i zdarzenie';
+    if (d.triggerKind === 'poll' && (!Number.isFinite(d.poll.intervalMinutes) || d.poll.intervalMinutes < 1 || d.poll.intervalMinutes > 7 * 24 * 60)) e['poll'] = 'Odpytuj co 1 minutę – 7 dni';
     if (d.triggerKind === 'event' && !d.event.event.trim()) e['trigger'] = 'Wybierz zdarzenie';
     if (d.filterJson !== null && d.filterJson.trim()) {
       try {
@@ -452,9 +486,9 @@ export type TemplateId = keyof typeof TEMPLATES;
 export function variablesFor(d: Pick<Draft, 'triggerKind' | 'webhook' | 'event'>, options: AutomationOptions | undefined): string[] {
   const common = options?.variables ?? ['automation.name', 'date', 'now'];
   let specific: string[] = [];
-  if (d.triggerKind === 'webhook') specific = options?.apps.find((a) => a.slug === d.webhook.source)?.events.find((e) => e.event === d.webhook.event)?.variables ?? [];
+  if (d.triggerKind === 'webhook' || d.triggerKind === 'poll') specific = options?.apps.find((a) => a.slug === d.webhook.source)?.events.find((e) => e.event === d.webhook.event)?.variables ?? [];
   else if (d.triggerKind === 'event') specific = options?.events.find((e) => e.event === d.event.event)?.variables ?? [];
-  else specific = ['payload.scheduledAt'];
+  else specific = ['payload.scheduledAt', 'catchUp.missed'];
   return [...new Set([...specific, ...common])];
 }
 
@@ -488,10 +522,12 @@ export function automationToCatalogFile(a: Pick<AutomationDef, 'trigger' | 'acti
   };
   const trigger =
     a.trigger.kind === 'schedule'
-      ? { kind: 'schedule', cron: a.trigger.cron, timezone: a.trigger.timezone || 'Europe/Warsaw' }
+      ? { kind: 'schedule', cron: a.trigger.cron, timezone: a.trigger.timezone || 'Europe/Warsaw', ...(a.trigger.catchUp ? { catchUp: a.trigger.catchUp } : {}) }
       : a.trigger.kind === 'webhook'
         ? { kind: 'webhook', source: a.trigger.source, event: a.trigger.event, ...(a.trigger.filter ? { filter: a.trigger.filter } : {}) }
-        : { kind: 'event', event: a.trigger.event, ...(a.trigger.filter ? { filter: a.trigger.filter } : {}) };
+        : a.trigger.kind === 'poll'
+          ? { kind: 'poll', source: a.trigger.source, event: a.trigger.event, intervalSeconds: a.trigger.intervalSeconds, ...(a.trigger.filter ? { filter: a.trigger.filter } : {}) }
+          : { kind: 'event', event: a.trigger.event, ...(a.trigger.filter ? { filter: a.trigger.filter } : {}) };
   const actions = a.actions.map((act) => {
     const id = act.id ? { id: act.id } : {};
     switch (act.kind) {
@@ -523,4 +559,30 @@ export function automationToCatalogFile(a: Pick<AutomationDef, 'trigger' | 'acti
     }
   });
   return { schemaVersion: 1, trigger, actions, settings: [...settings.values()] };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Delivery (webhook / polling)
+// ---------------------------------------------------------------------------------------------
+
+export const POLL_INTERVALS: { seconds: number; label: string }[] = [
+  { seconds: 60, label: 'co minutę' },
+  { seconds: 120, label: 'co 2 minuty' },
+  { seconds: 300, label: 'co 5 minut' },
+  { seconds: 900, label: 'co 15 minut' },
+  { seconds: 1800, label: 'co 30 minut' },
+  { seconds: 3600, label: 'co godzinę' },
+];
+
+export function deliveryTone(mode: DeliveryMode): 'success' | 'info' | 'warning' {
+  return mode === 'none' ? 'warning' : mode === 'polling' ? 'info' : 'success';
+}
+
+/** One-line state of a poller for the UI. */
+export function describePoller(p: { enabled: boolean; lastPolledAt: string | null; lastError: string | null; failures: number; lastEventCount: number; nextPollAt: string | null }, now: number = Date.now()): string {
+  if (!p.enabled) return 'Wyłączone';
+  if (p.lastError) return `Błąd${p.failures > 1 ? ` (${p.failures}×)` : ''}: ${p.lastError}`;
+  if (!p.lastPolledAt) return 'Czeka na pierwsze odpytanie (zapamięta stan początkowy)';
+  const events = p.lastEventCount === 1 ? '1 nowe zdarzenie' : `${p.lastEventCount} nowych zdarzeń`;
+  return `Ostatnio ${timeAgo(p.lastPolledAt, now)} · ${events}${p.nextPollAt ? ` · następne ${timeAgo(p.nextPollAt, now)}` : ''}`;
 }

@@ -40,10 +40,25 @@ export interface EmbeddingIndexStatus {
   /** documents/chunks with an up-to-date embedding vs. all */
   indexed: number;
   total: number;
-  /** chunks waiting in the background queue */
+  /** sources (documents + memories) that still need (re-)embedding */
   pending: number;
   lastError: string | null;
   updatedAt: IsoDate | null;
+}
+
+export type EmbedderPhase = 'disabled' | 'idle' | 'loading' | 'ready' | 'error';
+
+/** GET /api/knowledge/semantic and the `knowledge.embeddings.status` event. */
+export interface SemanticStatus extends EmbeddingIndexStatus {
+  /** server-wide switch (HIVE_EMBEDDINGS) */
+  available: boolean;
+  /** why the server has semantic search off ('' when available) */
+  unavailableReason: string;
+  /** organization setting */
+  enabled: boolean;
+  phase: EmbedderPhase;
+  /** stored vector chunks */
+  chunks: number;
 }
 
 /** Semantic chat search hit (chat module, `mode=semantic|hybrid`). */

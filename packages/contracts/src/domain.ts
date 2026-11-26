@@ -246,6 +246,8 @@ export interface AgentRunContext {
   workspace?: 'task_worktree' | 'none';
   /** files attached to the triggering message / task — given to the agent with the prompt */
   attachments?: Attachment[];
+  /** attachments whose text the prompt already contains (chat inlines text files) */
+  inlinedAttachmentIds?: Id[];
   /** dedupe key of the trigger (workflow step attempt, automation delivery) */
   idempotencyKey?: string;
   [key: string]: unknown;
@@ -432,6 +434,11 @@ export interface CreateTaskInput {
   dueAt?: IsoDate | null;
   /** start this workflow for the task right away */
   startWorkflowId?: Id;
+  /**
+   * v2 de-duplication key (automations: "sentry:<issue id>", workflow steps: their idempotency
+   * key). Stored on the task; `TasksService.createTaskDeduped` reuses an open task with the same key.
+   */
+  dedupeKey?: string;
 }
 
 export type UpdateTaskInput = Partial<

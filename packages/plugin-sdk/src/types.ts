@@ -182,6 +182,41 @@ export interface SyncJob<S = JsonObject> {
   run(ctx: AppContext<S>): Promise<void>;
 }
 
+/**
+ * Result of an action check after a crash: did the action attempt with this idempotency key
+ * already reach the integration? `found` (with the action's output), `not_found` (provably not
+ * executed — or safe to repeat) or `unknown` (a person has to check: step → needs_review).
+ */
+export type ActionCheckResult = { status: 'found'; output: JsonObject } | { status: 'not_found' } | { status: 'unknown'; reason: string };
+
+export interface ActionCheck<S = JsonObject> {
+  check(ctx: AppContext<S>, input: Record<string, unknown>, idempotencyKey: string): Promise<ActionCheckResult>;
+}
+
+export interface PollInput {
+  /** opaque cursor returned by the previous poll; null = first poll (establish a baseline, emit nothing) */
+  cursor: string | null;
+  params: Record<string, unknown>;
+  signal?: AbortSignal;
+}
+
+export interface PollResult {
+  events: WebhookEvent[];
+  cursor: string | null;
+}
+
+/**
+ * Pulls new items when the integration cannot deliver webhooks (no public URL). Emitted events
+ * have the same names and payloads (incl. `dedupeKey`) as webhook deliveries.
+ */
+export interface AppPoller<S = JsonObject> {
+  description: string;
+  /** event names this poller emits (same as the webhook events) */
+  events: string[];
+  defaultIntervalSeconds: number;
+  poll(ctx: AppContext<S>, input: PollInput): Promise<PollResult>;
+}
+
 export interface AppPlugin<S = JsonObject> {
   slug: string;
   name: string;
@@ -198,6 +233,10 @@ export interface AppPlugin<S = JsonObject> {
     handle(ctx: AppContext<S>, req: WebhookRequest): Promise<WebhookEvent[]>;
   };
   syncJobs?: SyncJob<S>[];
+  /** v2: per action — did an attempt with this idempotency key already happen? (crash recovery) */
+  actionChecks?: Record<string, ActionCheck<S>>;
+  /** v2: pollers feeding automations without webhooks, keyed by poller id */
+  pollers?: Record<string, AppPoller<S>>;
   dispose?(): Promise<void>;
 }
 

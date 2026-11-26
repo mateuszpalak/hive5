@@ -1,13 +1,18 @@
-import type { Actor, Id, JsonObject, KnowledgeDocType, Task, WorkflowGraph, WorkflowNode, WorkflowRun } from '@hive/contracts';
+import type { Actor, Id, JsonObject, KnowledgeDocType, Task, WorkflowGraph, WorkflowNode, WorkflowRun, WorkflowStepReview } from '@hive/contracts';
+import { workflowStepIdempotencyKey } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
-import { artifactSpec, EXECUTORS, extractJsonBlock, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
+import { actionParams, artifactSpec, checkActionEffect, EXECUTORS, extractJsonBlock, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
 import { hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, plan, type NodeRuntime } from './planner.ts';
 import * as store from './store.ts';
 import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow, WorkflowArtifact, WorkflowRunView } from './types.ts';
 
 const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
+/** step states that wait for something (an executor, a person) — not settled yet */
+const OPEN_STEP = new Set<string>(['running', 'blocked', 'needs_review']);
+/** agent run states in which the run may still finish (e.g. on a device / Hive Core session) */
+const LIVE_AGENT_RUN = new Set<string>(['pending', 'running', 'blocked', 'waiting_for_runner', 'queued']);
 /** max attempts of a node inside loops (protects against endless reject → redo cycles) */
 export const DEFAULT_MAX_ITERATIONS = 20;
 const LOG_FLUSH_MS = 600;
@@ -19,6 +24,8 @@ export interface StartRunInput {
   taskId?: Id | null;
   context?: JsonObject;
   startedBy: Actor;
+  /** a second start with the same key (same org) returns the existing run */
+  idempotencyKey?: string;
 }
 
 interface ActiveStep {
@@ -226,6 +233,11 @@ export class WorkflowEngine {
   // -------------------------------------------------------------------------------------------
 
   async startRun(input: StartRunInput): Promise<WorkflowRunView> {
+    const key = input.idempotencyKey?.trim().slice(0, 300) || null;
+    if (key) {
+      const existing = await store.getRunByIdempotencyKey(this.#ctx.db, input.orgId, key);
+      if (existing) return (await this.view(existing.id))!;
+    }
     const def = await store.getDefinition(this.#ctx.db, input.workflowId);
     if (!def || def.orgId !== input.orgId) throw notFound('Nie znaleziono workflow');
     if (def.archivedAt) throw conflict('Workflow jest zarchiwizowany');
@@ -266,7 +278,9 @@ export class WorkflowEngine {
         context,
         startedBy: input.startedBy,
         actingUserId,
+        idempotencyKey: key,
       });
+      if (!row) return null; // lost a race against a start with the same key
       await store.insertSteps(
         tx,
         row.id,
@@ -274,6 +288,11 @@ export class WorkflowEngine {
       );
       return row;
     });
+    if (!run) {
+      const existing = key ? await store.getRunByIdempotencyKey(this.#ctx.db, input.orgId, key) : null;
+      if (!existing) throw conflict('Nie udało się uruchomić przebiegu');
+      return (await this.view(existing.id))!;
+    }
     await this.#ctx.audit({ orgId: input.orgId, actor: input.startedBy, action: 'workflow.run.started', target: run.id, data: { workflowId: def.id, version: def.version } });
     if (taskId) void this.#track(this.#linkRunToTask(taskId, run.id));
     await this.#emit(run, { steps: [], run: true }, def.name);
@@ -350,6 +369,7 @@ export class WorkflowEngine {
             status: 'running',
             input: rendered.input,
             started: true,
+            idempotencyKey: workflowStepIdempotencyKey(run.id, nodeId, st.attempt),
             ...(notes.length ? { appendLog: notes.map((n) => `[${clock()}] ${n}\n`).join('') } : {}),
           });
           changed.push(upd);
@@ -390,6 +410,8 @@ export class WorkflowEngine {
     const controller = new AbortController();
     const active: ActiveStep = { runId: run.id, controller, cancelHooks: [] };
     this.#active.set(step.id, active);
+    const ownKey = workflowStepIdempotencyKey(run.id, node.id, step.attempt);
+    const idempotencyKey = step.idempotencyKey ?? ownKey;
     const ec: ExecContext = {
       ctx: this.#ctx,
       run,
@@ -400,6 +422,8 @@ export class WorkflowEngine {
       input,
       scope,
       signal: controller.signal,
+      idempotencyKey,
+      recovered: idempotencyKey !== ownKey,
       log: (line) => this.#log(run.id, step.id, line),
       setMeta: async (meta) => {
         await store.updateStep(this.#ctx.db, step.id, { meta });
@@ -482,15 +506,15 @@ export class WorkflowEngine {
       const step = (await store.getStep(tx, stepId))!;
       const latest = await store.latestSteps(tx, run.id);
       const isCurrent = latest.some((s) => s.id === step.id);
-      if (!isCurrent || (step.status !== 'running' && step.status !== 'blocked')) return null; // stale
+      if (!isCurrent || !OPEN_STEP.has(step.status)) return null; // stale
       const log = this.#takeLog(stepId) + (outcome.log ? `[${clock()}] ${outcome.log}\n` : '');
       const changed: StepRow[] = [];
 
       if (TERMINAL.has(run.status)) {
         // run already finished (cancelled while this step was running): record the outcome only
         const upd = await store.updateStep(tx, stepId, {
-          status: outcome.status === 'blocked' ? 'failed' : outcome.status,
-          ...(outcome.status === 'failed' ? { error: outcome.error } : outcome.status === 'blocked' ? { error: 'Przebieg zakończony' } : {}),
+          status: outcome.status === 'blocked' || outcome.status === 'needs_review' ? 'failed' : outcome.status,
+          ...(outcome.status === 'failed' ? { error: outcome.error } : outcome.status === 'blocked' || outcome.status === 'needs_review' ? { error: 'Przebieg zakończony' } : {}),
           ...('output' in outcome && outcome.output ? { output: outcome.output } : {}),
           ...(log ? { appendLog: log } : {}),
           finished: true,
@@ -514,6 +538,22 @@ export class WorkflowEngine {
         const status = deriveRunStatus(runtime) === 'running' ? 'running' : 'blocked';
         const updatedRun = status !== run.status ? await store.updateRun(tx, run.id, { status }) : run;
         return { run: updatedRun, changed, runChanged: status !== run.status, advance: false };
+      }
+
+      if (outcome.status === 'needs_review') {
+        const review: WorkflowStepReview = { reason: outcome.reason, requestedAt: now() };
+        const upd = await store.updateStep(tx, stepId, {
+          status: 'needs_review',
+          review,
+          error: null,
+          ...(outcome.output ? { output: outcome.output } : {}),
+          appendLog: `${log}[${clock()}] Sprawdź ręcznie: ${outcome.reason}\n`,
+        });
+        changed.push(upd);
+        const runtime = new Map<string, NodeRuntime>(latest.map((s) => [s.nodeId, { status: s.id === stepId ? 'needs_review' : s.status, attempt: s.attempt }]));
+        const status = deriveRunStatus(runtime) === 'running' ? 'running' : 'blocked';
+        const updatedRun = status !== run.status ? await store.updateRun(tx, run.id, { status }) : run;
+        return { run: updatedRun, changed, runChanged: status !== run.status, advance: false, review: { nodeId: step.nodeId, title: node?.label || step.nodeId, reason: outcome.reason } };
       }
 
       if (outcome.status === 'failed') {
@@ -610,7 +650,46 @@ export class WorkflowEngine {
     if (!result) return;
     for (const id of toAbort) await this.#abortStep(id);
     await this.#emit(result.run, { steps: result.changed, run: result.runChanged });
+    if ('review' in result && result.review) await this.#requestReview(result.run, result.review);
     if (result.advance) await this.#advanceLocked(result.run.id);
+  }
+
+  /** People who may decide a `needs_review` step: the run's principal(s) and the org admins. */
+  async reviewersOf(run: RunRow): Promise<Id[]> {
+    const members = await this.#ctx.identity.listMembers(run.orgId);
+    const ids = new Set<Id>(members.filter((m) => m.role === 'owner' || m.role === 'admin').map((m) => m.userId));
+    if (run.startedByKind === 'user' && run.startedById) ids.add(run.startedById);
+    if (run.actingUserId) ids.add(run.actingUserId);
+    const memberIds = new Set(members.map((m) => m.userId));
+    return [...ids].filter((id) => memberIds.has(id));
+  }
+
+  async #requestReview(run: RunRow, review: { nodeId: string; title: string; reason: string }): Promise<void> {
+    try {
+      const reviewerIds = await this.reviewersOf(run);
+      const workflowName = await this.#workflowName(run.workflowId);
+      await this.#ctx.bus.emit(
+        'workflow.review.requested',
+        { runId: run.id, nodeId: review.nodeId, reviewerIds, title: review.title, reason: review.reason },
+        { audience: [{ users: reviewerIds }, { topic: `workflow.run:${run.id}` }] },
+      );
+      await this.#ctx.bus.emit(
+        'notification',
+        {
+          notification: {
+            id: crypto.randomUUID(),
+            kind: 'workflow',
+            title: `Sprawdź ręcznie: ${review.title}`,
+            body: `${workflowName} — ${review.reason.slice(0, 200)}`,
+            link: `/workflows/runs/${run.id}`,
+            createdAt: now(),
+          },
+        },
+        { audience: { users: reviewerIds } },
+      );
+    } catch (err) {
+      this.#ctx.log.warn({ err, runId: run.id }, 'review request notification failed');
+    }
   }
 
   /** Mark running/blocked steps (except `exceptId`) as interrupted; returns changed rows. */
@@ -626,7 +705,7 @@ export class WorkflowEngine {
     const out: StepRow[] = [];
     const ids: Id[] = [];
     for (const s of steps) {
-      if (s.id === exceptId || (s.status !== 'running' && s.status !== 'blocked')) continue;
+      if (s.id === exceptId || !OPEN_STEP.has(s.status)) continue;
       const log = this.#takeLog(s.id);
       out.push(await store.updateStep(tx, s.id, { status, error: reason, appendLog: `${log}[${clock()}] ${reason}\n`, finished: true }));
       ids.push(s.id);
@@ -783,7 +862,7 @@ export class WorkflowEngine {
           const latest = await store.latestSteps(tx, run.id);
           const step = latest.find((st) => st.nodeId === input.nodeId);
           if (!step || (step.nodeKind !== 'agent' && step.nodeKind !== 'action')) throw notFound('Nie znaleziono kroku agenta lub akcji w przebiegu');
-          if (step.status !== 'failed' && step.status !== 'blocked' && step.status !== 'running') throw conflict('Ten krok nie wymaga uzupełnienia');
+          if (step.status !== 'failed' && !OPEN_STEP.has(step.status)) throw conflict('Ten krok nie wymaga uzupełnienia');
           let target = step;
           const changed: StepRow[] = [];
           if (step.status === 'failed') {
@@ -821,6 +900,77 @@ export class WorkflowEngine {
         await this.#ctx.audit({ orgId: prepared.run.orgId, actor: { kind: 'user', id: input.actingUserId }, action: 'workflow.step.completed_manually', target: prepared.step.id, data: { runId: prepared.run.id, nodeId: input.nodeId } });
       }),
     );
+    return (await this.view(input.runId))!;
+  }
+
+  /**
+   * Decide a `needs_review` step ("Sprawdź ręcznie"): `accept` = the effect happened / the output
+   * is fine → the step succeeds and the run continues; `retry` = run the step again (same
+   * idempotency key, so an integration that can tell skips an effect that exists after all);
+   * `reject` = the step fails (and with it the run).
+   */
+  async reviewStep(input: { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; comment?: string; actingUserId: Id }): Promise<WorkflowRunView> {
+    const comment = input.comment?.trim() || null;
+    const user = await this.#ctx.identity.getUser(input.actingUserId);
+    const who = user?.name ?? input.actingUserId;
+    const orgId = await this.#track(
+      this.#withLock(input.runId, async () => {
+        const prepared = await this.#ctx.db.begin(async (tx) => {
+          const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
+          if (!run) throw notFound('Nie znaleziono przebiegu');
+          if (TERMINAL.has(run.status)) throw conflict('Przebieg jest już zakończony');
+          const step = (await store.latestSteps(tx, run.id)).find((st) => st.nodeId === input.nodeId);
+          if (!step || step.status !== 'needs_review') throw conflict('Ten krok nie czeka na sprawdzenie');
+          if (input.decision === 'reject' && !comment) throw badRequest('Podaj powód odrzucenia');
+          const review: WorkflowStepReview = {
+            ...(step.review ?? { reason: '', requestedAt: now() }),
+            decision: input.decision,
+            decidedBy: input.actingUserId,
+            decidedAt: now(),
+            ...(comment ? { comment } : {}),
+          };
+          const reviewed = await store.updateStep(tx, step.id, { review });
+          if (input.decision !== 'retry') return { run, step: reviewed, changed: [] as StepRow[] };
+          // a fresh attempt that inherits the key; the planner starts it (its incoming edges are taken)
+          const closed = await store.updateStep(tx, step.id, {
+            status: 'failed',
+            error: 'Ponowiono po sprawdzeniu',
+            appendLog: `[${clock()}] Ponowienie po sprawdzeniu przez ${who}${comment ? `: ${comment}` : ''}\n`,
+            finished: true,
+          });
+          const [fresh] = await store.insertSteps(tx, run.id, [
+            { nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, idempotencyKey: step.idempotencyKey, log: `[${clock()}] Ponowienie po sprawdzeniu\n` },
+          ]);
+          const updatedRun = await store.updateRun(tx, run.id, { status: 'running' });
+          return { run: updatedRun, step: closed, changed: [closed, fresh!] };
+        });
+        if (input.decision === 'retry') {
+          await this.#emit(prepared.run, { steps: prepared.changed, run: true });
+          await this.#advanceLocked(prepared.run.id);
+        } else if (input.decision === 'accept') {
+          await this.#completeLocked(prepared.step.id, {
+            status: 'succeeded',
+            output: { ...(prepared.step.output ?? {}), manual: true, reviewedBy: input.actingUserId, reviewedByName: user?.name ?? null, ...(comment ? { comment } : {}) },
+            log: `Oznaczono jako wykonane przez ${who}${comment ? `: ${comment}` : ''}`,
+          });
+        } else {
+          await this.#completeLocked(prepared.step.id, { status: 'failed', error: `Odrzucono po sprawdzeniu: ${comment}`, log: `Odrzucone przez ${who}` });
+        }
+        return prepared.run.orgId;
+      }),
+    );
+    await this.#ctx.bus.emit(
+      'workflow.review.decided',
+      { runId: input.runId, nodeId: input.nodeId, decision: input.decision, userId: input.actingUserId, ...(comment ? { comment } : {}) },
+      { audience: [{ topic: `workflow.run:${input.runId}` }, { org: orgId }] },
+    );
+    await this.#ctx.audit({
+      orgId,
+      actor: { kind: 'user', id: input.actingUserId },
+      action: `workflow.review.${input.decision}`,
+      target: input.runId,
+      data: { nodeId: input.nodeId, ...(comment ? { comment } : {}) },
+    });
     return (await this.view(input.runId))!;
   }
 
@@ -969,12 +1119,53 @@ export class WorkflowEngine {
   }
 
   /**
-   * Resume runs after a restart: steps that were `running` when the process died are re-queued
-   * (agent steps whose agent run already succeeded are completed with its result; action steps
-   * that had already called their integration are failed for a manual decision instead of being
-   * executed twice), blocked human
-   * tasks are re-checked, then every active run is advanced.
+   * What to do with a step that was `running` when the process died:
+   * - agent: its agent run succeeded → take the result; still alive (device / Hive Core session)
+   *   → re-attach (new attempt with the same idempotency key); else run it again;
+   * - approval with an opened gate → keep waiting;
+   * - action that may have called its integration (`actionStartedAt`) → ask the integration by the
+   *   idempotency key: found → succeeded, provably not executed → run again (same key),
+   *   unknown → `needs_review` („Sprawdź ręcznie”);
+   * - anything else (never reached its side effect) → run again.
    */
+  async #recoveryPlan(run: RunRow, st: StepRow): Promise<{ kind: 'complete'; outcome: StepOutcome } | { kind: 'requeue'; inheritKey: boolean; log: string }> {
+    if (st.nodeKind === 'agent' && typeof st.meta['agentRunId'] === 'string') {
+      const agentRun = await this.#ctx.services.optional('agents')?.getRun(st.meta['agentRunId']).catch(() => null);
+      if (agentRun?.status === 'succeeded') {
+        return {
+          kind: 'complete',
+          outcome: { status: 'succeeded', output: { result: agentRun.result ?? '', agentRunId: agentRun.id, agentId: agentRun.agentId }, log: 'Wynik agenta odzyskany po restarcie' },
+        };
+      }
+      if (agentRun && LIVE_AGENT_RUN.has(String(agentRun.status))) return { kind: 'requeue', inheritKey: true, log: 'Wznowiono po restarcie serwera — dołączam do trwającego przebiegu agenta' };
+      return { kind: 'requeue', inheritKey: false, log: 'Wznowiono po restarcie serwera' };
+    }
+    if (st.nodeKind === 'approval' && typeof st.meta['approvalId'] === 'string') {
+      // approval row exists → the gate was opened, just mark it blocked
+      return { kind: 'complete', outcome: { status: 'blocked', log: 'Bramka wznowiona po restarcie' } };
+    }
+    if (st.nodeKind === 'action' && typeof st.meta['actionStartedAt'] === 'string') {
+      const key = st.idempotencyKey ?? workflowStepIdempotencyKey(run.id, st.nodeId, st.attempt);
+      const action = typeof st.input['action'] === 'string' ? st.input['action'] : '';
+      const check = await checkActionEffect(this.#ctx, run, action, actionParams(st.input), key);
+      if (check.status === 'found') {
+        return { kind: 'complete', outcome: { status: 'succeeded', output: { ...check.output, idempotent: true, recovered: true }, log: `Akcja ${action} została wykonana przed restartem (klucz ${key})` } };
+      }
+      if (check.status === 'not_found') return { kind: 'requeue', inheritKey: true, log: `Wznowiono po restarcie serwera — akcja ${action} nie została wykonana` };
+      return {
+        kind: 'complete',
+        outcome: {
+          status: 'needs_review',
+          reason: `Serwer został zrestartowany w trakcie akcji ${action}. ${check.reason}. Sprawdź, czy efekt (np. komentarz, wdrożenie) istnieje, i wybierz „Ponów” albo „Oznacz jako wykonane”.`,
+        },
+      };
+    }
+    // human tasks / actions that never reached the integration: running them again is safe
+    // (human tasks reuse the task created under the same key)
+    return { kind: 'requeue', inheritKey: st.nodeKind === 'human_task', log: 'Wznowiono po restarcie serwera' };
+  }
+
+  /** Resume runs after a restart (see #recoveryPlan), re-check blocked human tasks, advance. */
   async recover(): Promise<number> {
     const ids = await store.activeRunIds(this.#ctx.db);
     for (const runId of ids) {
@@ -983,52 +1174,39 @@ export class WorkflowEngine {
           const latest = await store.latestSteps(this.#ctx.db, runId);
           const run = await store.getRunRow(this.#ctx.db, runId);
           if (!run) return;
-          const requeue: StepRow[] = [];
+          const requeue: { step: StepRow; inheritKey: boolean; log: string }[] = [];
           const completions: { step: StepRow; outcome: StepOutcome }[] = [];
-          const interruptedActions: StepRow[] = [];
           for (const st of latest) {
             if (st.status !== 'running' || this.#active.has(st.id)) continue;
-            if (st.nodeKind === 'agent' && typeof st.meta['agentRunId'] === 'string') {
-              const agentRun = await this.#ctx.services.optional('agents')?.getRun(st.meta['agentRunId']).catch(() => null);
-              if (agentRun?.status === 'succeeded') {
-                completions.push({
-                  step: st,
-                  outcome: { status: 'succeeded', output: { result: agentRun.result ?? '', agentRunId: agentRun.id, agentId: agentRun.agentId }, log: 'Wynik agenta odzyskany po restarcie' },
-                });
-                continue;
-              }
+            let decision;
+            try {
+              decision = await this.#recoveryPlan(run, st);
+            } catch (err) {
+              decision = { kind: 'complete' as const, outcome: { status: 'needs_review' as const, reason: `Nie udało się wznowić kroku po restarcie: ${errMsg(err)}` } };
             }
-            if (st.nodeKind === 'approval' && typeof st.meta['approvalId'] === 'string') {
-              // approval row exists → the gate was opened, just mark it blocked
-              completions.push({ step: st, outcome: { status: 'blocked', log: 'Bramka wznowiona po restarcie' } });
-              continue;
-            }
-            if (st.nodeKind === 'action' && typeof st.meta['actionStartedAt'] === 'string') {
-              // the integration call may have happened (comment posted, deploy started …): a person decides
-              interruptedActions.push(st);
-              continue;
-            }
-            requeue.push(st);
+            if (decision.kind === 'complete') completions.push({ step: st, outcome: decision.outcome });
+            else requeue.push({ step: st, inheritKey: decision.inheritKey, log: decision.log });
           }
           for (const c of completions) await this.#completeLocked(c.step.id, c.outcome);
-          for (const st of interruptedActions) {
-            await this.#completeLocked(st.id, {
-              status: 'failed',
-              error:
-                'Serwer został zrestartowany w trakcie akcji integracji — sprawdź, czy efekt (np. komentarz, wdrożenie) nie został już wykonany, a następnie ponów przebieg albo uzupełnij krok ręcznie.',
-            });
-          }
           if (requeue.length) {
             const changed = await this.#ctx.db.begin(async (tx) => {
               const out: StepRow[] = [];
-              for (const st of requeue) {
-                out.push(await store.updateStep(tx, st.id, { status: 'failed', error: 'Przerwano przez restart serwera', finished: true }));
+              for (const { step } of requeue) {
+                out.push(await store.updateStep(tx, step.id, { status: 'failed', error: 'Przerwano przez restart serwera', finished: true }));
               }
+              // a gate opened by the dead attempt (approval row written, meta not yet) is closed
+              await store.cancelPendingApprovals(tx, runId, requeue.map((r) => r.step.id));
               out.push(
                 ...(await store.insertSteps(
                   tx,
                   runId,
-                  requeue.map((st) => ({ nodeId: st.nodeId, nodeKind: st.nodeKind, attempt: st.attempt + 1, log: `[${clock()}] Wznowiono po restarcie serwera\n` })),
+                  requeue.map(({ step, inheritKey, log }) => ({
+                    nodeId: step.nodeId,
+                    nodeKind: step.nodeKind,
+                    attempt: step.attempt + 1,
+                    log: `[${clock()}] ${log}\n`,
+                    idempotencyKey: inheritKey ? (step.idempotencyKey ?? workflowStepIdempotencyKey(runId, step.nodeId, step.attempt)) : null,
+                  })),
                 )),
               );
               return out;

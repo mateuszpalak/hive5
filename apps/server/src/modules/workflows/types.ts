@@ -1,4 +1,6 @@
-import type { Actor, Id, IsoDate, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowStep } from '@hive/contracts';
+import type { Actor, Id, IsoDate, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowStep, WorkflowStepReview } from '@hive/contracts';
+
+export type { WorkflowStepReview } from '@hive/contracts';
 
 export type { WorkflowArtifact } from '@hive/contracts';
 
@@ -34,6 +36,8 @@ export type EdgeStateMap = Record<string, 'taken' | 'skipped'>;
 
 /** Internal step row (WorkflowStep + executor metadata). */
 export interface StepRow extends WorkflowStep {
+  idempotencyKey: string | null;
+  review: WorkflowStepReview | null;
   nodeKind: string;
   meta: JsonObject;
   createdAt: IsoDate;
@@ -54,6 +58,8 @@ export interface RunRow {
   startedByKind: Actor['kind'];
   startedById: Id | null;
   actingUserId: Id | null;
+  /** v2: key given to startRun (a second start with it returns this run) */
+  idempotencyKey: string | null;
   error: string | null;
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
@@ -85,4 +91,13 @@ export interface WorkflowVersionSnapshot extends WorkflowVersionInfo {
 export type StepOutcome =
   | { status: 'succeeded'; output: JsonObject; log?: string; /** merged into run.context */ contextPatch?: JsonObject }
   | { status: 'failed'; error: string; output?: JsonObject; log?: string }
-  | { status: 'blocked'; output?: JsonObject; meta?: JsonObject; log?: string };
+  | { status: 'blocked'; output?: JsonObject; meta?: JsonObject; log?: string }
+  /** a person must check the step (e.g. an action interrupted by a crash whose effect is unknown) */
+  | { status: 'needs_review'; reason: string; output?: JsonObject; log?: string };
+
+/**
+ * Result of asking an integration whether an action attempt (by idempotency key) already
+ * happened: `found` → the step succeeds with `output`, `not_found` → provably not executed (or
+ * safe to repeat) → run it again, `unknown` → a person decides (`needs_review`).
+ */
+export type { ActionCheckResult } from '@hive/plugin-sdk';

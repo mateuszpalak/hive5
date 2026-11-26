@@ -68,10 +68,12 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
   const tools: ToolDefinition[] = [
     defineTool({
       name: 'search_knowledge',
-      description: 'Szukaj w bazie wiedzy organizacji (notatki, PRD, ADR, kryteria akceptacji, zasady). Zwraca tytuły, fragmenty i id dokumentów.',
+      description:
+        'Szukaj w bazie wiedzy organizacji (notatki, PRD, ADR, kryteria akceptacji, zasady). Domyślnie wyszukiwanie hybrydowe: słowa kluczowe + znaczenie (gdy organizacja ma włączone wyszukiwanie semantyczne). Zwraca tytuły, fragmenty, id dokumentów i trafność.',
       readOnly: true,
       inputSchema: z.object({
-        query: z.string().min(1).describe('zapytanie pełnotekstowe'),
+        query: z.string().min(1).describe('zapytanie — słowa kluczowe albo opis tego, czego szukasz, własnymi słowami'),
+        mode: z.enum(['hybrid', 'fulltext', 'semantic']).optional().describe('tryb: hybrid (domyślny), fulltext = tylko słowa kluczowe, semantic = tylko znaczenie'),
         scopes: z.array(z.enum(['org', 'project', 'user', 'agent'])).optional().describe('zakresy wiedzy (domyślnie wszystkie dostępne)'),
         projectId: z.string().uuid().optional(),
         types: z.array(z.enum(KNOWLEDGE_TYPES)).optional(),
@@ -90,9 +92,17 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           ...(input.scopes ? { scopes: input.scopes } : {}),
           ...(projectId ? { projectId } : {}),
           ...(input.types ? { types: [...input.types] } : {}),
+          ...(input.mode ? { mode: input.mode } : {}),
         };
         const hits = await knowledge.search(search);
-        return ok({ results: hits.map((h) => ({ ...docSummary(h.doc), snippet: h.snippet })) });
+        return ok({
+          results: hits.map((h) => ({
+            ...docSummary(h.doc),
+            snippet: h.snippet,
+            ...(typeof h.score === 'number' ? { score: Math.round(h.score * 1000) / 1000 } : {}),
+            ...(h.matchedBy?.length ? { matchedBy: h.matchedBy } : {}),
+          })),
+        });
       },
     }),
     defineTool({

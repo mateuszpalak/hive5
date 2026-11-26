@@ -6,6 +6,10 @@
  * in the browser (dev, e2e), in the Tauri desktop app, and later in Tauri mobile.
  */
 import type { UnlistenFn } from '@tauri-apps/api/event';
+import { PlatformCore } from './core';
+
+export { PlatformCore, CoreCallError, CoreUnavailableError, runnerStateLabel } from './core';
+export type { CoreInfo, CoreSettings, LocalClaudeStatus, LocalCoreSession, LocalDeviceInfo, RunnerConfigureInput } from './core';
 
 export type PlatformKind = 'web' | 'desktop' | 'mobile';
 
@@ -80,8 +84,19 @@ export function parseAuthUrl(raw: string): AuthCallback | null {
   return null;
 }
 
+/** this desktop app's device registration on a server (paired with `platform.core`) */
+export interface LocalDeviceBinding {
+  serverUrl: string;
+  deviceId: string;
+  name: string;
+}
+
+const DEVICE_KEY = 'runner.device';
+
 class Platform {
   readonly kind: PlatformKind = detectKind();
+  /** local Hive Core daemon (desktop only — `core.available`) */
+  readonly core = new PlatformCore(this.kind === 'desktop');
   #serverUrl: string | null = null;
   #token: string | null = null;
   #ready: Promise<void> | null = null;
@@ -232,6 +247,24 @@ class Platform {
     const store = await nativeStore();
     if (value && !inKeyring) await store.set(TOKEN_KEY, value);
     else await store.delete(TOKEN_KEY);
+    await store.save();
+  }
+
+  // ---- this device (desktop runner pairing) ----------------------------------------------------
+
+  /** device id of this app on the current server (null = not paired / browser) */
+  async localDevice(): Promise<LocalDeviceBinding | null> {
+    if (this.kind !== 'desktop') return null;
+    const store = await nativeStore();
+    const v = await store.get<LocalDeviceBinding>(DEVICE_KEY);
+    return v && v.serverUrl === this.serverUrl() ? v : null;
+  }
+
+  async setLocalDevice(binding: LocalDeviceBinding | null): Promise<void> {
+    if (this.kind !== 'desktop') return;
+    const store = await nativeStore();
+    if (binding) await store.set(DEVICE_KEY, binding);
+    else await store.delete(DEVICE_KEY);
     await store.save();
   }
 

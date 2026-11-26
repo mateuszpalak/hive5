@@ -16,8 +16,10 @@ typed, catalog formats pinned by tests):
 | knowledge | `…/modules/knowledge` | `…/modules/knowledge` | 700–799 | `knowledge` |
 | runners | `…/modules/runners` | `…/modules/runners` | 800–849 | `runners` (device registry, `/ws/runner`) |
 | desktop | `…/modules/desktop` | — | — | Tauri updater endpoint `/api/desktop/updates/…` |
+| files | `…/modules/files` | `…/modules/files` (Pliki page) | — | `files` (blob storage, signed URLs, agent run input) |
+| a2a | `…/modules/a2a` | `…/modules/a2a` | 850–869 | `a2a` (remote A2A agents, published agents at `/a2a/…`) |
 
-Core owns 000–099; 850–999 are for future modules.
+Core owns 000–099; 870–999 are for future modules.
 
 ### Runners (PLAN §4a)
 
@@ -28,16 +30,40 @@ Core owns 000–099; 850–999 are for future modules.
 is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
 started when the device connects (`runner.device.changed`), or moved to the server on request.
 
-### v2 groundwork (Hive Core and friends)
+### Hive Core (PLAN §4b)
 
-`docs/HIVE-CORE.md` is the design of Hive Core (daemon, JSON-RPC protocol, agent/terminal
-sessions, isolation, runner protocol v2, server and desktop integration). Shared v2 types are in
-contracts: `runners.ts` (protocol v2: seq/ack, resume, approvals, pairing, `RunnerJob.project/
-mcp/attachments`), `attachments.ts` (chat uploads), `search.ts` (semantic/hybrid search, local
-embeddings `Xenova/multilingual-e5-small`), `a2a.ts` (remote A2A agents), `core.ts` (session
-status vocabulary), plus `needs_review` step status, idempotency keys and the `poll` automation
-trigger in `domain.ts`. Pre-installed dependencies: `@fastify/multipart`,
-`@huggingface/transformers`, `@a2a-js/sdk` (server), `@xterm/xterm` + `@xterm/addon-fit` (web).
+`crates/hive-core` (Rust) is our own agent runtime daemon — no herdr integration; design in
+`docs/HIVE-CORE.md`. JSON-RPC 2.0 over a unix socket (`schema/hive-core.openrpc.json`), TS client
+`packages/hive-core-client` (+ `FakeCore` for tests). Agent sessions = one long-lived
+`claude -p --input-format stream-json` per session (steer, interrupt, `--resume`, approvals through
+a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
+
+- Server runs: `agents` module → `CoreBridge` (one subscription, cursor in the DB) →
+  `session.start` with `runAsKey: user:<id>`, an allowlisted env, `settingSources: []` and the
+  agent's Hive skills as `pluginDirs`; tools through `POST /mcp/run` (run tokens `hive_run_…`).
+  `HIVE_AGENT_RUNTIME=auto|core|sdk` (`sdk` = in-process Agent SDK fallback via the provider plugin).
+- Device runs: `runners` module hub, `/ws/runner` protocol v2 (seq/ack, resume, approval relay,
+  device-code pairing); the device is `hive-core runner` (desktop sidecar or standalone).
+- Docker: the daemon runs as root with an empty env inside `hive-server` (`docker/hive-entrypoint.sh`),
+  hive-server as `node`; sessions survive hive-server restarts.
+
+### v2 modules and shared types
+
+Contracts: `runners.ts` (protocol v2, `RunnerSink.approval/progress`, orphan adoption, pairing),
+`attachments.ts` (uploads + `FilesService` run input), `search.ts` (semantic/hybrid,
+`SemanticStatus`), `a2a.ts` (remote agents, `ExposedAgentView`, mentionables), `core.ts`;
+`domain.ts` has `needs_review`, idempotency/dedupe keys and the `poll` automation trigger.
+Plugin SDK: `AppPlugin.actionChecks` (did an action with this idempotency key happen?) and
+`AppPlugin.pollers` (polling instead of webhooks). Cross-module hooks:
+
+- chat → agents: trigger attachments as `RunAgentOptions.attachments` (+ `context.inlinedAttachmentIds`
+  for text the chat already inlined); agents → `files.prepareRunInput` (images as image blocks on
+  Hive Core, files in `.hive/attachments/<runId>/`) or `files.toRunAttachments` (device jobs).
+- a2a → chat (bus listener on `chat.message.created`, `@slug`), → workflows (agent node
+  `remoteAgent`/`remoteAgentId`), → agents (`a2a.agentTools(orgId)` added to every run's tool set;
+  declared server-side because tool definitions come from the plugin SDK).
+- workflows → agents: `runAgent({ idempotencyKey })` returns the existing run for the same key
+  (`agent_runs.idempotency_key`), so a recovered step re-attaches instead of starting a second run.
 
 ### Agent sandbox
 
@@ -243,13 +269,16 @@ What each service offers beyond the basics (all typed in contracts):
 | service | notable methods used across modules |
 |---|---|
 | `chat` | `postMessage`, `getThreadTranscript`, `ensureDirectChannel`, `getChannel`, `getMessage`, `addMembers`, `canRead`, `listChannels` |
-| `agents` | `runAgent` (handle with events / cancel), `getAgent(BySlug)`, `listAgents`, `getRun` |
+| `agents` | `runAgent` (handle with events / cancel; idempotent per `idempotencyKey`), `getAgent(BySlug)`, `listAgents`, `getRun` |
 | `providers` | account status, login start/complete, limits per user |
 | `marketplace` | `install`/`uninstall`/`getInstalled(Item)`, `getAppSettings` (decrypted), `getAppTools`, `runAppAction`, `getWorkflowGraph`, `updateSettings`, `setEnabled` |
 | `tasks` | `createTask`/`updateTask`/`getTask`, `listTasks`, `moveTask`, `createFromConversation`, `assignToAgent`, `runWorkflow`, comments, activity |
 | `workflows` | `startRun`, `approveGate`, `getRun`, `cancelRun`, `getDefinition(BySlug)`, `listDefinitions`, `listRuns` |
 | `automations` | `emitTrigger`, `createAutomation`, `runNow`, `appTools` (app tools with project ↔ repo mapping), `runAppAction` |
-| `knowledge` | `search`, `write`, `get`, `remember`, `recall`, `guidelinesFor` |
+| `knowledge` | `search` / `recall` (hybrid by default when semantic search is on), `write`, `get`, `remember`, `guidelinesFor` |
+| `runners` | `resolveDevice`, `deviceRunner`, `onlineDeviceOf`, `setOrphanHandler`, `protocolOf` |
+| `files` | `prepareRunInput`, `toRunAttachments`, `signUrl`/`verifyUrl` (+ server-only blob storage by declaration merging) |
+| `a2a` | `listRemoteAgents`, `getRemoteAgent(BySlug)`, `send`, `cancel`, `mentionables` (+ server-only `agentTools`) |
 
 The marketplace and automations extensions reference `@hive/plugin-sdk` types, so they are declared
 with declaration merging in `apps/server/src/modules/{marketplace,automations}/types.ts` (server
@@ -449,7 +478,10 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 running server over HTTP + WebSocket: dev logins, public/private channels + DM with realtime
 delivery, thread → task (transcript kept), kanban move, marketplace install with dependencies,
 Feature delivery up to and through the first approval gate, knowledge search + `/mcp`, an
-automation run. `--screenshots <dir>` adds Playwright screenshots (system Chrome, light/dark,
+automation run, and the v2 parts: chat attachments, semantic knowledge search (or the full-text
+fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive agent card), and a
+device runner (`hive-core pair` + `hive-core runner`, fake or — `SMOKE_CLAUDE=$(which claude)` —
+real Claude Code: one turn + one ask-first approval). `--screenshots <dir>` adds Playwright screenshots (system Chrome, light/dark,
 desktop/phone) and fails on page errors or horizontal overflow.
 
 ## Desktop / mobile
@@ -463,11 +495,14 @@ pages responsive (`md:` breakpoints, no hover-only actions, touch-size targets).
 ## Deployment
 
 `sg docker -c 'docker compose -p hive up -d --build'` → `hive-postgres` (volume `hive-pg`,
-127.0.0.1:5442) and `hive-server` (image from `apps/server/Dockerfile`: Node 26, git, `claude` CLI;
-serves the built web UI; 127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`;
+127.0.0.1:5442) and `hive-server` (image from `apps/server/Dockerfile`: Node 26, git, `claude` CLI,
+`hive-core` built in a Rust stage, bubblewrap; serves the built web UI; processes in `docker/README.md`; 127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`;
 migrations run on boot). Exposed through `tailscale serve --bg --https=10000 http://127.0.0.1:3560`.
 Config via `.env` (see `.env.example`); the container forces `NODE_ENV=production`,
 `HIVE_BASE_URL=${HIVE_PUBLIC_URL:-https://host.example.ts.net:10000}` and
 `ALLOW_DEV_LOGIN=${HIVE_DOCKER_DEV_LOGIN:-0}`. Desktop releases: `.github/workflows/release.yml`
-(tauri-action, tags `v*`, draft release for macOS arm64/x64, Windows, Linux).
+(tauri-action, tags `v*`, draft release for macOS arm64/x64, Windows, Linux; macOS/Linux bundles
+contain the `hive-core` sidecar, Windows is client-only until hive-core has a named-pipe transport).
+`POSTGRES_PASSWORD` in `.env` (`docker/rotate-postgres-password.sh`); without it compose falls back
+to the legacy default.
 Never touch other containers (`gator-*`) or ports 3552/8080/8742/8090/9090.

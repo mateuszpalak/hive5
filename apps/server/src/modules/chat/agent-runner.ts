@@ -50,6 +50,8 @@ export function buildAgentPrompt(input: {
   transcript: string;
   trigger: { authorName: string; body: string };
   inThread: boolean;
+  /** markdown about the trigger's attachments (inlined text files, other file names) */
+  attachments?: string;
 }): string {
   return [
     `Jesteś agentem „${input.agentName}” w czacie zespołu Hive (${input.where}).`,
@@ -61,8 +63,9 @@ export function buildAgentPrompt(input: {
     '',
     `Odpowiedz na ostatnią wiadomość od ${input.trigger.authorName}${input.inThread ? ' (w wątku)' : ''}:`,
     '',
-    stripMentionMarkup(input.trigger.body),
+    stripMentionMarkup(input.trigger.body) || '(wiadomość bez tekstu — tylko załączniki)',
     '',
+    ...(input.attachments ? [input.attachments, ''] : []),
     'Twoja odpowiedź zostanie opublikowana w czacie jako wiadomość markdown — pisz zwięźle, w języku rozmówcy.',
   ].join('\n');
 }
@@ -146,12 +149,14 @@ export class AgentRunner {
     const nameOf = await this.#chat.nameResolver(channel.orgId, [...history.map((m) => m.author), trigger.author]);
     const where = channel.kind === 'public' || channel.kind === 'private' ? `kanał #${channel.name}` : 'wiadomość prywatna';
     const transcript = renderTranscript(history, { nameOf });
+    const attachmentInput = await this.#attachmentInput(trigger);
     const prompt = buildAgentPrompt({
       agentName: agent.name,
       where,
       transcript,
       trigger: { authorName: nameOf(trigger.author), body: trigger.body },
       inThread: threadId !== null,
+      ...(attachmentInput.promptSuffix ? { attachments: attachmentInput.promptSuffix } : {}),
     });
 
     const placeholder = await this.#chat.createMessage({
@@ -192,7 +197,9 @@ export class AgentRunner {
       const handle = await agents.runAgent(agentId, {
         prompt,
         actingUserId,
+        ...(trigger.attachments.length ? { attachments: trigger.attachments } : {}),
         context: {
+          ...(trigger.attachments.length ? { attachments: trigger.attachments, inlinedAttachmentIds: attachmentInput.inlined } : {}),
           channelId: channel.id,
           ...(threadId ? { threadId } : {}),
           ...(channel.projectId ? { projectId: channel.projectId } : {}),
@@ -227,6 +234,24 @@ export class AgentRunner {
     // the finished reply may mention other agents (delegation) — bounded by MAX_AGENT_DEPTH
     if (final && status === 'succeeded') await this.handleMessage(final);
     return final;
+  }
+
+  /**
+   * Text attachments of the trigger are inlined into the prompt here (works with every runner);
+   * images and binary files go to the agents module as `RunAgentOptions.attachments` (with
+   * `context.inlinedAttachmentIds`) to be materialized in the run's workspace / image input.
+   */
+  async #attachmentInput(trigger: Message): Promise<{ promptSuffix: string; inlined: Id[] }> {
+    if (!trigger.attachments.length) return { promptSuffix: '', inlined: [] };
+    const files = this.#ctx.services.optional('files');
+    if (!files) return { promptSuffix: `Załączniki: ${trigger.attachments.map((a) => a.name).join(', ')}.`, inlined: [] };
+    try {
+      const input = await files.prepareRunInput({ attachments: trigger.attachments, runId: trigger.id, textOnly: true });
+      return { promptSuffix: input.promptSuffix, inlined: input.inlined };
+    } catch (err) {
+      this.#ctx.log.warn({ err, messageId: trigger.id }, 'attachment input failed');
+      return { promptSuffix: `Załączniki: ${trigger.attachments.map((a) => a.name).join(', ')}.`, inlined: [] };
+    }
   }
 
   /** Cancel the run streaming into `messageId`. Returns false when nothing is running. */

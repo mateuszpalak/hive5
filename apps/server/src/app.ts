@@ -59,7 +59,7 @@ export interface HiveApp {
   close(): Promise<void>;
 }
 
-const NON_SPA_PREFIXES = ['/api/', '/auth/', '/ws', '/mcp', '/webhooks/'];
+const NON_SPA_PREFIXES = ['/api/', '/auth/', '/ws', '/mcp', '/webhooks/', '/a2a/'];
 
 export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   const { config } = opts;

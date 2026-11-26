@@ -12,7 +12,7 @@ import { checkExpression } from './expression.ts';
  * `data` instead of `config` (React-Flow style); `normalizeGraph` converts them.
  *
  * Node `config` per kind (all strings may use `{{variables}}`):
- *   agent:      { agentId? | agentSlug?, instruction, model?, artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
+ *   agent:      { agentId? | agentSlug? | remoteAgentId? | remoteAgent? (A2A slug), instruction, model?, artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
  *   approval:   { approvers: Id[] | 'project_admins' | 'org_admins' | 'starter', criteria, requiredArtifacts?: string[],
  *                 mode?: 'any' | 'all', onReject?: 'route' | 'fail', title? }
  *   condition:  { expression }
@@ -302,7 +302,7 @@ export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
         if (outgoing.length) issues.push({ level: 'warning', nodeId: n.id, message: 'Krawędzie wychodzące z węzła Koniec są ignorowane' });
         break;
       case 'agent':
-        if (!str(c['agentId']) && !str(c['agentSlug'])) issues.push({ level: 'error', nodeId: n.id, message: `Węzeł „${name}”: wybierz agenta` });
+        if (!str(c['agentId']) && !str(c['agentSlug']) && !str(c['remoteAgentId']) && !str(c['remoteAgent'])) issues.push({ level: 'error', nodeId: n.id, message: `Węzeł „${name}”: wybierz agenta` });
         if (!str(c['instruction'])) issues.push({ level: 'warning', nodeId: n.id, message: `Węzeł „${name}”: brak instrukcji dla agenta` });
         break;
       case 'approval': {
@@ -354,4 +354,69 @@ export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
 
 export function hasErrors(issues: GraphIssue[]): boolean {
   return issues.some((i) => i.level === 'error');
+}
+
+// ---------------------------------------------------------------------------------------------
+// approval gate protection
+// ---------------------------------------------------------------------------------------------
+
+export interface ApprovalChange {
+  nodeId: string;
+  label: string;
+  /** removed = the gate is gone (or changed kind); changed = protected fields / routing differ */
+  change: 'removed' | 'changed';
+  fields: string[];
+}
+
+/** Gate settings only an admin may change: who approves, how many, against which criteria. */
+const PROTECTED_APPROVAL_FIELDS = ['approvers', 'mode', 'minApprovals', 'criteria', 'requiredArtifacts'] as const;
+
+function approvalField(config: Record<string, unknown>, key: (typeof PROTECTED_APPROVAL_FIELDS)[number]): string {
+  const v = config[key];
+  switch (key) {
+    case 'approvers': {
+      if (v === undefined || v === null || v === '') return JSON.stringify('starter');
+      if (Array.isArray(v)) return JSON.stringify([...v.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))].sort());
+      return JSON.stringify(v);
+    }
+    case 'mode':
+      return v === 'all' ? 'all' : 'any';
+    case 'minApprovals':
+      return typeof v === 'number' && v > 1 ? String(Math.floor(v)) : typeof v === 'string' && Number(v) > 1 ? String(Math.floor(Number(v))) : '';
+    case 'criteria':
+      return typeof v === 'string' ? v.trim() : '';
+    case 'requiredArtifacts':
+      return JSON.stringify(Array.isArray(v) ? [...v.map(String)].sort() : []);
+  }
+}
+
+function gateRouting(graph: WorkflowGraph, nodeId: string): string {
+  return JSON.stringify(
+    graph.edges
+      .filter((e) => e.source === nodeId)
+      .map((e) => `${e.target}|${classifyEdge(e, 'approval').kind}|${(e.condition ?? '').trim().toLowerCase()}`)
+      .sort(),
+  );
+}
+
+/**
+ * Approval gates of `prev` that `next` removes or weakens (approvers, mode, min approvals,
+ * criteria, required artifacts or the decision routing). New gates are not listed: adding a gate
+ * only adds control.
+ */
+export function approvalChanges(prev: WorkflowGraph, next: WorkflowGraph): ApprovalChange[] {
+  const out: ApprovalChange[] = [];
+  const nextNodes = new Map(next.nodes.map((n) => [n.id, n]));
+  for (const before of prev.nodes) {
+    if (before.kind !== 'approval') continue;
+    const after = nextNodes.get(before.id);
+    if (!after || after.kind !== 'approval') {
+      out.push({ nodeId: before.id, label: before.label || before.id, change: 'removed', fields: [] });
+      continue;
+    }
+    const fields: string[] = PROTECTED_APPROVAL_FIELDS.filter((k) => approvalField(before.config, k) !== approvalField(after.config, k));
+    if (gateRouting(prev, before.id) !== gateRouting(next, before.id)) fields.push('edges');
+    if (fields.length) out.push({ nodeId: before.id, label: after.label || before.label || before.id, change: 'changed', fields });
+  }
+  return out;
 }

@@ -1,0 +1,104 @@
+import { ATTACHMENT_MAX_BYTES, ATTACHMENTS_PER_MESSAGE_MAX, type Attachment } from '@hive/contracts';
+
+/** Attachment helpers shared by the composer, messages, lightbox and search (no React). */
+
+export type FileKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'archive' | 'sheet' | 'doc' | 'other';
+
+export function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1).replace('.0', '').replace('.', ',')} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(1).replace('.', ',')} GB`;
+}
+
+export function fileKind(mimeType: string, name = ''): FileKind {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  if (mimeType.startsWith('image/')) return 'image';
+  if (mimeType.startsWith('video/')) return 'video';
+  if (mimeType.startsWith('audio/')) return 'audio';
+  if (mimeType === 'application/pdf') return 'pdf';
+  if (/spreadsheet|ms-excel|text\/csv/.test(mimeType) || ['xls', 'xlsx', 'ods', 'csv'].includes(ext)) return 'sheet';
+  if (/wordprocessing|msword|opendocument\.text|rtf/.test(mimeType) || ['doc', 'docx', 'odt'].includes(ext)) return 'doc';
+  if (/zip|tar|gzip|7z|rar|bzip|xz/.test(mimeType)) return 'archive';
+  if (mimeType.startsWith('text/') || /json|yaml|toml|xml|sql|ndjson/.test(mimeType)) return 'text';
+  return 'other';
+}
+
+/** Short Polish label of the type ("Obraz PNG", "Dokument PDF" …). */
+export function kindLabel(a: Pick<Attachment, 'mimeType' | 'name'>): string {
+  const ext = (a.name.includes('.') ? a.name.split('.').pop() : '')?.toUpperCase() ?? '';
+  switch (fileKind(a.mimeType, a.name)) {
+    case 'image':
+      return `Obraz${ext ? ` ${ext}` : ''}`;
+    case 'video':
+      return 'Wideo';
+    case 'audio':
+      return 'Dźwięk';
+    case 'pdf':
+      return 'Dokument PDF';
+    case 'sheet':
+      return `Arkusz${ext ? ` ${ext}` : ''}`;
+    case 'doc':
+      return `Dokument${ext ? ` ${ext}` : ''}`;
+    case 'archive':
+      return `Archiwum${ext ? ` ${ext}` : ''}`;
+    case 'text':
+      return ext ? `Plik ${ext}` : 'Plik tekstowy';
+    default:
+      return ext ? `Plik ${ext}` : 'Plik';
+  }
+}
+
+const RASTER = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp'];
+
+/** Shown as an image tile (and in the lightbox). SVG never: it is served as a download. */
+export function isPreviewableImage(a: Pick<Attachment, 'mimeType' | 'thumbnailUrl'>): boolean {
+  return !!a.thumbnailUrl || RASTER.includes(a.mimeType);
+}
+
+export function isPlayable(a: Pick<Attachment, 'mimeType'>): 'video' | 'audio' | null {
+  if (/^video\/(mp4|webm|quicktime)$/.test(a.mimeType)) return 'video';
+  if (a.mimeType.startsWith('audio/')) return 'audio';
+  return null;
+}
+
+/** Files from a paste/drop. Pasted screenshots get a readable name. */
+export function filesFromDataTransfer(dt: DataTransfer | null, now = new Date()): File[] {
+  if (!dt) return [];
+  const out: File[] = [];
+  const list = dt.files?.length ? Array.from(dt.files) : Array.from(dt.items ?? []).flatMap((i) => (i.kind === 'file' ? [i.getAsFile()].filter((f): f is File => !!f) : []));
+  for (const f of list) {
+    if (f.name && f.name !== 'image.png') {
+      out.push(f);
+      continue;
+    }
+    const ext = f.type.split('/')[1]?.replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '') || 'png';
+    const stamp = now.toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '.');
+    out.push(new File([f], `Wklejony obraz ${stamp}${out.length ? ` (${out.length + 1})` : ''}.${ext}`, { type: f.type, lastModified: f.lastModified }));
+  }
+  return out;
+}
+
+export function hasFiles(dt: DataTransfer | null): boolean {
+  return !!dt && Array.from(dt.types ?? []).includes('Files');
+}
+
+export interface UploadLimits {
+  maxBytes: number;
+  perMessage: number;
+}
+
+export const DEFAULT_UPLOAD_LIMITS: UploadLimits = { maxBytes: ATTACHMENT_MAX_BYTES, perMessage: ATTACHMENTS_PER_MESSAGE_MAX };
+
+/** Split files into accepted ones and rejections (size, count) before uploading. */
+export function checkFiles(files: File[], limits: UploadLimits, alreadyAttached: number): { accepted: File[]; rejected: { name: string; reason: string }[] } {
+  const accepted: File[] = [];
+  const rejected: { name: string; reason: string }[] = [];
+  for (const f of files) {
+    if (f.size > limits.maxBytes) rejected.push({ name: f.name, reason: `za duży (maks. ${formatBytes(limits.maxBytes)})` });
+    else if (alreadyAttached + accepted.length >= limits.perMessage) rejected.push({ name: f.name, reason: `maksymalnie ${limits.perMessage} plików w wiadomości` });
+    else accepted.push(f);
+  }
+  return { accepted, rejected };
+}

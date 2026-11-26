@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { AtSign, SendHorizontal } from 'lucide-react';
-import type { Id } from '@hive/contracts';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from 'react';
+import { AtSign, Paperclip, SendHorizontal } from 'lucide-react';
+import type { Attachment, Id } from '@hive/contracts';
 import { ws } from '@/shell';
 import { Avatar, Button, cn, Kbd } from '@/ui';
 import { useMentionCandidates } from '../hooks';
+import { filesFromDataTransfer, hasFiles } from '../attachments/files';
+import { PendingAttachments } from '../attachments/PendingAttachments';
+import { usePendingUploads } from '../attachments/usePendingUploads';
 import { activeMentionQuery, filterCandidates, insertMention, toMarkup, type MentionCandidate, type PickedMention } from '../mentions';
 
 export interface ComposerProps {
@@ -14,18 +17,25 @@ export interface ComposerProps {
   /** edit mode: start with this text/mentions, Esc cancels */
   initial?: { text: string; mentions: PickedMention[] };
   onCancel?: () => void;
-  /** receives the body with mention markup; return false to keep the text (e.g. failed) */
-  onSubmit: (body: string) => void | boolean | Promise<void | boolean>;
+  /** receives the body with mention markup and the uploaded files; return false to keep the text (e.g. failed) */
+  onSubmit: (body: string, attachments: Attachment[]) => void | boolean | Promise<void | boolean>;
   autoFocus?: boolean;
   submitLabel?: string;
   compact?: boolean;
+  /** imperative access (drop zone of the conversation adds files) */
+  ref?: Ref<ComposerHandle>;
+}
+
+export interface ComposerHandle {
+  addFiles(files: File[]): void;
+  focus(): void;
 }
 
 const DRAFTS = new Map<string, { text: string; mentions: PickedMention[] }>();
 const TYPING_EVERY_MS = 2500;
 
-/** Message composer: autosizing textarea, Enter to send, @mention autocomplete, typing signal, drafts per conversation. */
-export function Composer({ channelId, threadId = null, placeholder, disabled, initial, onCancel, onSubmit, autoFocus, submitLabel, compact }: ComposerProps) {
+/** Message composer: autosizing textarea, Enter to send, @mention autocomplete, typing signal, drafts per conversation, file attachments (button, paste, drag & drop). */
+export function Composer({ channelId, threadId = null, placeholder, disabled, initial, onCancel, onSubmit, autoFocus, submitLabel, compact, ref: handleRef }: ComposerProps) {
   const draftKey = initial ? null : `${channelId}:${threadId ?? ''}`;
   const draft = draftKey ? DRAFTS.get(draftKey) : undefined;
   const [text, setText] = useState(initial?.text ?? draft?.text ?? '');
@@ -37,6 +47,12 @@ export function Composer({ channelId, threadId = null, placeholder, disabled, in
   const ref = useRef<HTMLTextAreaElement>(null);
   const lastTyping = useRef(0);
   const candidates = useMentionCandidates();
+  const withFiles = !initial;
+  const uploads = usePendingUploads(channelId, draftKey);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  useImperativeHandle(handleRef, () => ({ addFiles: (files) => withFiles && !disabled && uploads.add(files), focus: () => ref.current?.focus() }), [withFiles, disabled, uploads.add]);
 
   const query = activeMentionQuery(text, caret);
   const open = !!query && dismissedAt !== query.start && !disabled;
@@ -70,7 +86,9 @@ export function Composer({ channelId, threadId = null, placeholder, disabled, in
     const res = insertMention(text, el?.selectionStart ?? caret, c);
     if (!res) return;
     setText(res.text);
-    setPicked((p) => (p.some((x) => x.id === c.id && x.kind === c.kind) ? p : [...p, { kind: c.kind, id: c.id, name: c.name }]));
+    // remote A2A agents stay plain `@slug` text (no markup)
+    const kind = c.kind;
+    if (kind !== 'remote') setPicked((p) => (p.some((x) => x.id === c.id && x.kind === kind) ? p : [...p, { kind, id: c.id, name: c.name }]));
     requestAnimationFrame(() => {
       el?.focus();
       el?.setSelectionRange(res.caret, res.caret);
@@ -78,17 +96,21 @@ export function Composer({ channelId, threadId = null, placeholder, disabled, in
     });
   };
 
+  const files = withFiles ? uploads.ready : [];
+  const canSend = (!!text.trim() || files.length > 0) && !(withFiles && uploads.uploading) && !disabled;
+
   const submit = async () => {
     const trimmed = text.trim();
-    if (!trimmed || sending || disabled) return;
+    if (!canSend || sending) return;
     const body = toMarkup(trimmed, picked);
     setSending(true);
     try {
-      const keep = (await onSubmit(body)) === false;
+      const keep = (await onSubmit(body, files)) === false;
       if (!keep && !initial) {
         setText('');
         setPicked([]);
         if (draftKey) DRAFTS.delete(draftKey);
+        uploads.clear();
       }
     } finally {
       setSending(false);
@@ -149,8 +171,32 @@ export function Composer({ channelId, threadId = null, placeholder, disabled, in
     });
   };
 
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!withFiles || disabled) return;
+    const pasted = filesFromDataTransfer(e.clipboardData);
+    // copied text that also carries an image (rich text from Office …) pastes as text
+    if (!pasted.length || e.clipboardData.getData('text/plain').trim()) return;
+    e.preventDefault();
+    uploads.add(pasted);
+  };
+  const onDragOver = (e: DragEvent) => {
+    if (!withFiles || disabled || !hasFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+    setDragging(true);
+  };
+  const onDrop = (e: DragEvent) => {
+    if (!withFiles || disabled || !hasFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setDragging(false);
+    uploads.add(filesFromDataTransfer(e.dataTransfer));
+    ref.current?.focus();
+  };
+
   return (
-    <div className="relative">
+    <div className="relative" onDragOver={onDragOver} onDragEnter={onDragOver} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)} onDrop={onDrop}>
       {open && options.length > 0 && (
         <div role="listbox" aria-label="Wzmianki" className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm animate-pop-in rounded-xl border border-border bg-surface p-1 shadow-pop">
           <div className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-subtle">Wspomnij osobę lub agenta</div>
@@ -165,19 +211,50 @@ export function Composer({ channelId, threadId = null, placeholder, disabled, in
               onClick={() => choose(c)}
               className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm', i === activeIdx && 'bg-surface-2')}
             >
-              <Avatar name={c.name} src={c.avatar} size="xs" kind={c.kind} />
+              <Avatar name={c.name} src={c.avatar} size="xs" kind={c.kind === 'user' ? 'user' : 'agent'} />
               <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
-              <span className="truncate text-xs text-subtle">{c.kind === 'agent' ? `agent · ${c.hint}` : c.hint}</span>
+              <span className="truncate text-xs text-subtle">{c.kind === 'agent' ? `agent · ${c.hint}` : c.kind === 'remote' ? `agent A2A · @${c.hint}` : c.hint}</span>
             </button>
           ))}
         </div>
       )}
       <div
         className={cn(
-          'flex items-end gap-1 rounded-xl border border-border bg-surface px-2 py-1.5 shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-ring/25',
+          'rounded-xl border border-border bg-surface px-2 py-1.5 shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-ring/25',
           disabled && 'opacity-60',
+          dragging && 'border-accent bg-accent-soft/40 ring-2 ring-ring/25',
         )}
       >
+        {withFiles && <PendingAttachments items={uploads.items} onRemove={uploads.remove} />}
+        <div className="flex items-end gap-1">
+        {withFiles && (
+          <>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Dodaj pliki"
+              title="Dodaj pliki (możesz też wkleić lub upuścić)"
+              onClick={() => fileInput.current?.click()}
+              disabled={disabled}
+              className="mb-0.5 shrink-0"
+            >
+              <Paperclip className="size-4" />
+            </Button>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              tabIndex={-1}
+              aria-hidden
+              data-testid="composer-file-input"
+              onChange={(e) => {
+                uploads.add(Array.from(e.target.files ?? []));
+                e.target.value = '';
+              }}
+            />
+          </>
+        )}
         <Button variant="ghost" size="icon-sm" aria-label="Wspomnij" title="Wspomnij (@)" onClick={startMention} disabled={disabled} className="mb-0.5 shrink-0">
           <AtSign className="size-4" />
         </Button>
@@ -196,6 +273,7 @@ export function Composer({ channelId, threadId = null, placeholder, disabled, in
           }}
           onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
           className={cn('max-h-60 min-h-[36px] flex-1 resize-none bg-transparent px-1 py-1.5 text-[15px] leading-6 text-fg outline-none placeholder:text-subtle', compact && 'min-h-[32px] py-1')}
         />
         {initial ? (
@@ -209,22 +287,28 @@ export function Composer({ channelId, threadId = null, placeholder, disabled, in
           </div>
         ) : (
           <Button
-            variant={text.trim() ? 'primary' : 'ghost'}
+            variant={canSend ? 'primary' : 'ghost'}
             size="icon-sm"
             aria-label="Wyślij"
-            title="Wyślij (Enter)"
+            title={withFiles && uploads.uploading ? 'Poczekaj na wysłanie plików' : 'Wyślij (Enter)'}
             loading={sending}
-            disabled={!text.trim() || disabled}
+            disabled={!canSend}
             onClick={() => void submit()}
             className="mb-0.5 shrink-0"
           >
             <SendHorizontal className="size-4" />
           </Button>
         )}
+        </div>
       </div>
+      {dragging && (
+        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl border-2 border-dashed border-accent bg-surface/80 text-sm font-medium text-fg">
+          Upuść pliki, aby je załączyć
+        </div>
+      )}
       {!compact && (
         <p className="mt-1 hidden px-1 text-[11px] text-subtle md:block">
-          <Kbd>Enter</Kbd> wyślij · <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> nowa linia · <Kbd>@</Kbd> wzmianka · markdown
+          <Kbd>Enter</Kbd> wyślij · <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> nowa linia · <Kbd>@</Kbd> wzmianka · markdown{withFiles ? ' · pliki: wklej lub upuść' : ''}
         </p>
       )}
     </div>

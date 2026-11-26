@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { Id, Project } from '@hive/contracts';
@@ -11,6 +11,10 @@ const execFileAsync = promisify(execFile);
  * Agent workspaces under <HIVE_DATA_DIR>/workspaces:
  * - scratch:  workspaces/agents/<agentId>   — default for non-coding runs
  * - worktree: workspaces/<taskId>           — git worktree of the project repo on branch hive/task-<n>
+ * Isolated (hive-core, per-user uid) runs get private copies instead:
+ * - scratch:  workspaces/agents/<agentId>/users/<userId>
+ * - clone:    workspaces/users/<userId>/<taskId> — standalone clone (objects copied, no link to the
+ *   shared base repo, which the session's uid cannot access) with `origin` = the upstream URL
  *
  * The project repo comes from `project.settings.repoPath` (existing local clone) or is cloned once
  * from `settings.repoUrl` / `https://github.com/<settings.githubRepo>.git` (or the repo mapped to the
@@ -101,9 +105,10 @@ export class WorkspaceManager {
     }
   }
 
-  async scratch(agentId: Id): Promise<WorkspaceInfo> {
+  async scratch(agentId: Id, owner?: Id): Promise<WorkspaceInfo> {
     if (!SAFE_ID.test(agentId)) throw new Error('Niepoprawny identyfikator agenta');
-    const cwd = join(this.root, 'agents', agentId);
+    if (owner !== undefined && !SAFE_ID.test(owner)) throw new Error('Niepoprawny identyfikator użytkownika');
+    const cwd = owner ? join(this.root, 'agents', agentId, 'users', owner) : join(this.root, 'agents', agentId);
     await mkdir(cwd, { recursive: true });
     return { cwd, kind: 'scratch', branch: null };
   }
@@ -134,9 +139,13 @@ export class WorkspaceManager {
     });
   }
 
-  /** git worktree for a task (reused when it already exists). */
-  async forTask(input: { task: { id: Id; number?: number | null }; project: Pick<Project, 'id' | 'settings'>; github?: GitHubAccess }): Promise<WorkspaceInfo> {
+  /**
+   * git worktree for a task (reused when it already exists). With `owner` (isolated runs): a
+   * standalone clone private to that user instead.
+   */
+  async forTask(input: { task: { id: Id; number?: number | null }; project: Pick<Project, 'id' | 'settings'>; github?: GitHubAccess; owner?: Id }): Promise<WorkspaceInfo> {
     if (!SAFE_ID.test(input.task.id)) throw new Error('Niepoprawny identyfikator zadania');
+    if (input.owner !== undefined) return this.#cloneForTask({ ...input, owner: input.owner });
     const cwd = join(this.root, input.task.id);
     const branch = taskBranchName(input.task);
     const github = input.github ?? {};
@@ -159,6 +168,77 @@ export class WorkspaceManager {
     });
   }
 
+  async #cloneForTask(input: { task: { id: Id; number?: number | null }; project: Pick<Project, 'id' | 'settings'>; github?: GitHubAccess; owner: Id }): Promise<WorkspaceInfo> {
+    if (!SAFE_ID.test(input.owner)) throw new Error('Niepoprawny identyfikator użytkownika');
+    const cwd = join(this.root, 'users', input.owner, input.task.id);
+    const branch = taskBranchName(input.task);
+    const github = input.github ?? {};
+    const src = repoSource(input.project, github);
+    const repo = await this.repoFor(input.project, github);
+    const env = github.token ? { HIVE_GIT_TOKEN: github.token } : undefined;
+    return this.#locked(repo, async () => {
+      if (existsSync(join(cwd, '.git'))) {
+        const current = (await this.#git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd).catch(() => branch)) || branch;
+        return { cwd, kind: 'worktree', branch: current, ...(env ? { env } : {}) };
+      }
+      await mkdir(join(this.root, 'users', input.owner), { recursive: true });
+      const base = await this.#baseRef(repo, input.project.settings?.defaultBranch);
+      // --no-local copies the objects: the clone never points back at the shared base repo
+      await this.#git(['clone', '--no-local', '--no-tags', '--no-checkout', repo, cwd], this.root);
+      const upstream = src?.kind === 'url' ? src.url : null;
+      if (upstream) await this.#git(['remote', 'set-url', 'origin', upstream], cwd);
+      else await this.#git(['remote', 'remove', 'origin'], cwd).catch(() => '');
+      if (github.token && upstream?.startsWith('https://github.com/')) {
+        await this.#git(['config', '--local', 'credential.https://github.com.helper', GITHUB_CREDENTIAL_HELPER], cwd);
+      }
+      const baseCommit = await this.#git(['rev-parse', `${base}^{commit}`], repo);
+      const branchExists = await this.#git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], repo).then(
+        () => true,
+        () => false,
+      );
+      const start = branchExists ? await this.#git(['rev-parse', `refs/heads/${branch}^{commit}`], repo) : baseCommit;
+      await this.#git(['checkout', '-B', branch, start], cwd);
+      await this.#excludeHiveFiles(cwd);
+      return { cwd, kind: 'worktree', branch, ...(env ? { env } : {}) };
+    });
+  }
+
+  /**
+   * Claude Code settings shipped by the repository must not run on the server: hooks execute
+   * shell commands, permission rules could allow tools without approval, `env`/`apiKeyHelper` could
+   * change the account. Local settings files are removed; the committed `.claude/settings.json` is
+   * reduced to harmless keys and hidden from git (`skip-worktree`) so the agent never commits the
+   * change. Returns the neutralized files.
+   */
+  async neutralizeClaudeSettings(cwd: string): Promise<string[]> {
+    const changed: string[] = [];
+    for (const rel of ['.claude/settings.local.json', 'CLAUDE.local.md']) {
+      if (existsSync(join(cwd, rel)) && !(await this.#tracked(cwd, rel))) {
+        await rm(join(cwd, rel), { force: true });
+        changed.push(rel);
+      }
+    }
+    for (const rel of ['.claude/settings.json', '.claude/settings.local.json']) {
+      const file = join(cwd, rel);
+      if (!existsSync(file)) continue;
+      const raw = await readFile(file, 'utf8').catch(() => '');
+      const safe = safeClaudeSettings(raw);
+      if (safe === null) continue;
+      await writeFile(file, safe);
+      if (await this.#tracked(cwd, rel)) await this.#git(['update-index', '--skip-worktree', '--', rel], cwd).catch(() => '');
+      changed.push(rel);
+    }
+    return changed;
+  }
+
+  async #tracked(cwd: string, rel: string): Promise<boolean> {
+    if (!existsSync(join(cwd, '.git'))) return false;
+    return this.#git(['ls-files', '--error-unmatch', '--', rel], cwd).then(
+      () => true,
+      () => false,
+    );
+  }
+
   async #baseRef(repo: string, defaultBranch: string | undefined): Promise<string> {
     const candidates = defaultBranch ? [`origin/${defaultBranch}`, defaultBranch] : [];
     candidates.push('origin/HEAD', 'HEAD');
@@ -177,8 +257,30 @@ export class WorkspaceManager {
     const common = await this.#git(['rev-parse', '--git-common-dir'], repo).catch(() => '.git');
     const file = join(resolve(repo, common), 'info', 'exclude');
     const current = await readFile(file, 'utf8').catch(() => '');
-    if (current.includes('/.claude/skills/')) return;
+    const missing = ['/.claude/skills/', '/.hive/'].filter((line) => !current.split('\n').includes(line));
+    if (!missing.length) return;
     await mkdir(join(resolve(repo, common), 'info'), { recursive: true });
-    await appendFile(file, `${current && !current.endsWith('\n') ? '\n' : ''}# Hive: skills materialised for agents\n/.claude/skills/\n`);
+    await appendFile(file, `${current && !current.endsWith('\n') ? '\n' : ''}# Hive: skills materialised for agents, run attachments\n${missing.join('\n')}\n`);
   }
+}
+
+/** Keys of Claude Code settings that cannot run code, grant tools or change the account. */
+const SAFE_SETTINGS_KEYS = new Set(['$schema', 'includeCoAuthoredBy', 'cleanupPeriodDays', 'outputStyle', 'spinnerTipsEnabled', 'alwaysThinkingEnabled']);
+
+/**
+ * Reduce a settings.json to harmless keys. Returns the new content, or null when the file has
+ * nothing dangerous (no change needed).
+ */
+export function safeClaudeSettings(raw: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return raw.trim() ? '{}\n' : null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '{}\n';
+  const entries = Object.entries(parsed as Record<string, unknown>);
+  const kept = entries.filter(([k]) => SAFE_SETTINGS_KEYS.has(k));
+  if (kept.length === entries.length) return null;
+  return `${JSON.stringify(Object.fromEntries(kept), null, 2)}\n`;
 }

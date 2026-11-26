@@ -119,6 +119,8 @@ export function useRunDetail(runId: Id) {
   useWsEvent('workflow.approval.requested', refresh);
   useWsEvent('workflow.approval.decided', refresh);
   useWsEvent('workflow.artifact.created', refresh);
+  useWsEvent('workflow.review.requested', refresh);
+  useWsEvent('workflow.review.decided', refresh);
   return useQuery({ queryKey: key, queryFn: () => api.get<RunDetail>(`${BASE}/runs/${runId}`) });
 }
 
@@ -197,6 +199,11 @@ export function useDecideGate(runId: Id) {
 
 export function useCompleteHumanTask(runId: Id) {
   return useRunAction<{ nodeId: string; comment?: string; failed?: boolean; output?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/complete`);
+}
+
+/** „Sprawdź ręcznie”: accept (Oznacz jako wykonane), retry (Ponów) or reject a needs_review step. */
+export function useReviewStep(runId: Id) {
+  return useRunAction<{ nodeId: string; decision: 'accept' | 'retry' | 'reject'; comment?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/review`);
 }
 
 export function useCancelRun(runId: Id) {

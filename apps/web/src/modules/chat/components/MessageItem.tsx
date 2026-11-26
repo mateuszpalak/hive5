@@ -5,6 +5,7 @@ import { useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
+import { AttachmentList } from '../attachments/AttachmentList';
 import { useAgentActivity } from '../store';
 import type { ChatMessage, Directory } from '../types';
 import { Composer } from './Composer';
@@ -191,6 +192,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
                   <StreamingIndicator messageId={m.id} />
                 </div>
               )}
+              {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}
               {m.editedAt && <span className="text-[11px] text-subtle">(edytowano)</span>}
               {m.failed && (
                 <div className="text-xs text-danger">

@@ -9,6 +9,7 @@ import type {
   WorkflowApproval,
   WorkflowArtifact,
   WorkflowRunView,
+  WorkflowStepReview,
   WorkflowVersionInfo,
   WorkflowVersionSnapshot,
 } from './types.ts';
@@ -181,15 +182,24 @@ export async function insertRun(
     context: JsonObject;
     startedBy: Actor;
     actingUserId: Id | null;
+    idempotencyKey?: string | null;
   },
-): Promise<RunRow> {
+): Promise<RunRow | null> {
+  // with a key: a concurrent start with the same key loses the race and gets null (→ existing run)
   const [row] = await db<RunRow[]>`
     INSERT INTO workflow_runs (workflow_id, workflow_version, org_id, project_id, task_id, status, context, state,
-                               started_by_kind, started_by_id, acting_user_id)
+                               started_by_kind, started_by_id, acting_user_id, idempotency_key)
     VALUES (${input.workflowId}, ${input.workflowVersion}, ${input.orgId}, ${input.projectId}, ${input.taskId}, 'running',
-            ${j(db, input.context)}, ${j(db, { edges: {} })}, ${input.startedBy.kind}, ${input.startedBy.id ?? null}, ${input.actingUserId})
+            ${j(db, input.context)}, ${j(db, { edges: {} })}, ${input.startedBy.kind}, ${input.startedBy.id ?? null}, ${input.actingUserId},
+            ${input.idempotencyKey ?? null})
+    ON CONFLICT (org_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
     RETURNING *`;
-  return row!;
+  return row ?? null;
+}
+
+export async function getRunByIdempotencyKey(db: Queryable, orgId: Id, key: string): Promise<RunRow | null> {
+  const [row] = await db<RunRow[]>`SELECT * FROM workflow_runs WHERE org_id = ${orgId} AND idempotency_key = ${key}`;
+  return row ?? null;
 }
 
 export async function getRunRow(db: Queryable, id: Id, opts: { forUpdate?: boolean } = {}): Promise<RunRow | null> {
@@ -233,6 +243,15 @@ export async function listRunRows(
     LIMIT ${Math.min(Math.max(input.limit ?? 50, 1), 200)}`;
 }
 
+/** Artifact saved by a step attempt with this idempotency key (recovery check of hive.save_artifact). */
+export async function findArtifactByStepKey(db: Queryable, runId: Id, key: string, name: string): Promise<WorkflowArtifact | null> {
+  const [row] = await db<ArtifactRow[]>`
+    SELECT a.* FROM workflow_artifacts a JOIN workflow_steps s ON s.id = a.step_id
+    WHERE a.run_id = ${runId} AND s.idempotency_key = ${key} AND a.name = ${name}
+    ORDER BY a.created_at DESC LIMIT 1`;
+  return row ? toArtifact(row) : null;
+}
+
 export async function activeRunIds(db: Queryable): Promise<Id[]> {
   const rows = await db<{ id: Id }[]>`SELECT id FROM workflow_runs WHERE status IN ('pending', 'running', 'blocked') ORDER BY started_at`;
   return rows.map((r) => r.id);
@@ -241,7 +260,7 @@ export async function activeRunIds(db: Queryable): Promise<Id[]> {
 export async function insertSteps(
   db: Queryable,
   runId: Id,
-  steps: { nodeId: string; nodeKind: string; attempt: number; status?: WorkflowStepStatus; log?: string }[],
+  steps: { nodeId: string; nodeKind: string; attempt: number; status?: WorkflowStepStatus; log?: string; idempotencyKey?: string | null }[],
 ): Promise<StepRow[]> {
   if (steps.length === 0) return [];
   const rows = steps.map((s) => ({
@@ -251,8 +270,9 @@ export async function insertSteps(
     attempt: s.attempt,
     status: s.status ?? 'pending',
     log: s.log ?? '',
+    idempotencyKey: s.idempotencyKey ?? null,
   }));
-  return db<StepRow[]>`INSERT INTO workflow_steps ${db(rows, 'runId', 'nodeId', 'nodeKind', 'attempt', 'status', 'log')} RETURNING *`;
+  return db<StepRow[]>`INSERT INTO workflow_steps ${db(rows, 'runId', 'nodeId', 'nodeKind', 'attempt', 'status', 'log', 'idempotencyKey')} RETURNING *`;
 }
 
 /** Latest attempt of every node of a run. */
@@ -283,6 +303,9 @@ export async function updateStep(
     meta?: JsonObject;
     started?: boolean;
     finished?: boolean;
+    /** set only when the step has no key yet (inherited keys win) */
+    idempotencyKey?: string;
+    review?: WorkflowStepReview | null;
   },
 ): Promise<StepRow> {
   const [row] = await db<StepRow[]>`
@@ -294,7 +317,9 @@ export async function updateStep(
       error = ${patch.error !== undefined ? db`${patch.error}` : db`error`},
       meta = ${patch.meta ? db`meta || ${j(db, patch.meta)}` : db`meta`},
       started_at = ${patch.started ? db`now()` : db`started_at`},
-      finished_at = ${patch.finished ? db`now()` : db`finished_at`}
+      finished_at = ${patch.finished ? db`now()` : db`finished_at`},
+      idempotency_key = ${patch.idempotencyKey ? db`coalesce(idempotency_key, ${patch.idempotencyKey})` : db`idempotency_key`},
+      review = ${patch.review !== undefined ? (patch.review === null ? null : j(db, patch.review)) : db`review`}
     WHERE id = ${stepId}
     RETURNING *`;
   return row!;
@@ -315,6 +340,8 @@ export function toStep(row: StepRow): WorkflowStep & { nodeKind: string; meta: J
     meta: row.meta,
     startedAt: row.startedAt,
     finishedAt: row.finishedAt,
+    idempotencyKey: row.idempotencyKey ?? null,
+    review: row.review ?? null,
   };
 }
 
@@ -336,6 +363,7 @@ export function toRunView(row: RunRow, steps: StepRow[], workflowName: string): 
     workflowName,
     edgeStates: row.state?.edges ?? {},
     updatedAt: row.updatedAt,
+    idempotencyKey: row.idempotencyKey ?? null,
   };
 }
 

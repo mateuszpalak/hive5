@@ -66,6 +66,7 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
   calls: { agentId: Id; options: RunAgentOptions; runId: Id }[] = [];
   runs = new Map<Id, AgentRun>();
   cancelled: Id[] = [];
+  reattached: Id[] = [];
   behaviour: Record<string, AgentBehaviour> = {};
 
   add(agent: Agent, behaviour: AgentBehaviour): Agent {
@@ -79,7 +80,15 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
     return this.calls.filter((c) => c.agentId === agent?.id);
   }
 
+  /** idempotency key → handle (a second runAgent with the key re-attaches) */
+  byKey = new Map<string, AgentRunHandle>();
+
   async runAgent(agentId: Id, options: RunAgentOptions): Promise<AgentRunHandle> {
+    const existing = options.idempotencyKey ? this.byKey.get(`${agentId}:${options.idempotencyKey}`) : undefined;
+    if (existing) {
+      this.reattached.push(existing.runId);
+      return existing;
+    }
     const runId = crypto.randomUUID();
     const call = this.calls.filter((c) => c.agentId === agentId).length;
     this.calls.push({ agentId, options, runId });
@@ -114,6 +123,7 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
       emit({ type: 'done', result: r.result, status: r.status });
       finish(r);
     };
+    this.#finishers.set(runId, complete);
     const handle: AgentRunHandle = {
       runId,
       agentId,
@@ -131,6 +141,7 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
         complete({ runId, status: 'cancelled', result: null, error: 'Anulowano' });
       },
     };
+    if (options.idempotencyKey) this.byKey.set(`${agentId}:${options.idempotencyKey}`, handle);
     options.signal?.addEventListener('abort', () => void handle.cancel(), { once: true });
     queueMicrotask(async () => {
       const b: AgentScript = await (this.behaviour[agentId] ?? ((): AgentScript => ({ result: 'ok' })))(options, call);
@@ -142,6 +153,12 @@ export class FakeAgents implements Pick<AgentsService, 'runAgent' | 'getAgent' |
     });
     return handle;
   }
+
+  /** finish a hanging agent run (simulates a run that survived a server restart) */
+  finish(runId: Id, result: string): void {
+    this.#finishers.get(runId)?.({ runId, status: 'succeeded', result, error: null });
+  }
+  readonly #finishers = new Map<Id, (r: AgentRunResult) => void>();
 
   async getAgent(agentId: Id) {
     return this.agents.find((a) => a.id === agentId) ?? null;
@@ -231,6 +248,20 @@ export class FakeTasks implements Pick<TasksService, 'createTask' | 'updateTask'
     await this.bus.emit('task.updated', { task: next, changes: Object.keys(patch) as (keyof Task)[] });
     return next;
   }
+  dedupe = new Map<string, Id>();
+  async createTaskDeduped(input: CreateTaskInput & { dedupeKey: string }, actor: Actor): Promise<{ task: Task; reused: boolean }> {
+    const id = this.dedupe.get(`${input.orgId}:${input.dedupeKey}`);
+    const existing = id ? this.tasks.get(id) : undefined;
+    if (existing && existing.status !== 'done') return { task: existing, reused: true };
+    const { dedupeKey, ...rest } = input;
+    const task = await this.createTask(rest, actor);
+    this.dedupe.set(`${input.orgId}:${dedupeKey}`, task.id);
+    return { task, reused: false };
+  }
+  async findTaskByDedupeKey(orgId: Id, key: string): Promise<Task | null> {
+    const id = this.dedupe.get(`${orgId}:${key}`);
+    return (id && this.tasks.get(id)) || null;
+  }
   async getTask(taskId: Id) {
     return this.tasks.get(taskId) ?? null;
   }
@@ -276,17 +307,44 @@ export class FakeKnowledge implements Pick<KnowledgeService, 'write' | 'search' 
   }
 }
 
+export type FakeCheck = (input: Record<string, unknown>, key: string) => { status: 'found'; output: JsonObject } | { status: 'not_found' } | { status: 'unknown'; reason: string };
+
 export class FakeMarketplace implements Pick<MarketplaceService, 'list' | 'install' | 'uninstall' | 'getInstalled' | 'getInstalledItem'> {
   actions: { app: string; action: string; input: JsonObject }[] = [];
   failNext = 0;
+  /** next N calls never return (simulates a crash while the integration call is in flight) */
+  hangNext = 0;
+  /** `actionChecks` of the fake app plugins, keyed by action name ("github.comment") */
+  checks: Record<string, FakeCheck> = {};
+  checkCalls: { action: string; key: string }[] = [];
   async runAppAction(input: { orgId: Id; action: string; input: unknown }): Promise<JsonObject> {
     const params = input.input as JsonObject;
     this.actions.push({ app: input.action.split('.')[0]!, action: input.action, input: params });
+    if (this.hangNext > 0) {
+      this.hangNext--;
+      return new Promise<JsonObject>(() => {});
+    }
     if (this.failNext > 0) {
       this.failNext--;
       throw new Error('GitHub: 502 Bad Gateway');
     }
     return { ok: true, url: `https://github.com/${String(params['repo'])}/pull/${String(params['number'])}#comment` };
+  }
+  async getAppContext(input: { orgId: Id; slug: string }) {
+    const actionChecks = Object.fromEntries(
+      Object.entries(this.checks)
+        .filter(([action]) => action.startsWith(`${input.slug}.`))
+        .map(([action, fn]) => [
+          action,
+          {
+            check: async (_ctx: unknown, params: Record<string, unknown>, key: string) => {
+              this.checkCalls.push({ action, key });
+              return fn(params, key);
+            },
+          },
+        ]),
+    );
+    return { plugin: { slug: input.slug, actionChecks }, context: { orgId: input.orgId, settings: {} } };
   }
   async list() {
     return [];

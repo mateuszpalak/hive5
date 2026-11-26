@@ -1,9 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Actor, EmitTriggerInput, HiveEventType, Id, Json, JsonObject, Task, TaskSourceKind } from '@hive/contracts';
+import type { Actor, CreateTaskInput, EmitTriggerInput, HiveEventType, Id, Json, JsonObject, Task, TaskSourceKind } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { INTERNAL_EVENTS } from './catalog.ts';
 import { matchesEventName, matchesFilter } from './filter.ts';
+import { catchUpPolicy, missedTicks, ticksToRun } from './catchup.ts';
+import type { SeenEvents } from './polling.ts';
 import type { AutomationsRepo, RunsRepo } from './repo.ts';
+import { slotOf } from './schedule.ts';
 import { getPath, renderDeep, renderTemplate } from './template.ts';
 import type { AutomationActionDef, AutomationDef, AutomationRunRecord, AutomationRunStatus, RunStep, RunTriggerKind } from './types.ts';
 
@@ -103,6 +106,20 @@ export interface StartOptions {
   /** manual runs ignore de-duplication */
   skipDedupe?: boolean;
   actingUserId?: Id;
+  /** explicit run de-duplication key (poll item key) */
+  dedupeKey?: string | null;
+}
+
+/** Comment added to a reused task when its event happens again. */
+function recurrenceComment(automation: AutomationDef, vars: JsonObject): string {
+  const event = getPath(vars, 'trigger.event');
+  const url = getPath(vars, 'payload.external.url');
+  return [
+    `Zdarzenie wystąpiło ponownie (automatyzacja „${automation.name}”${typeof event === 'string' && event ? `, ${event}` : ''}) — dołączono do tego zadania zamiast tworzyć nowe.`,
+    typeof url === 'string' && url ? `Źródło: ${url}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /**
@@ -116,24 +133,44 @@ export class AutomationEngine {
   readonly #chain = new AsyncLocalStorage<Chain>();
   readonly #inflight = new Set<Promise<unknown>>();
   readonly #runningScheduled = new Set<Id>();
+  /** run id → its execution (catch-up `all` waits for each run before the next) */
+  readonly #runPromises = new Map<Id, Promise<unknown>>();
+  readonly #catchingUp = new Set<Id>();
   readonly #abort = new AbortController();
+  #seen: SeenEvents | null = null;
   #eventPatterns: string[] | null = null;
   #closed = false;
 
-  constructor(ctx: ModuleContext, repo: AutomationsRepo, runs: RunsRepo) {
+  constructor(ctx: ModuleContext, repo: AutomationsRepo, runs: RunsRepo, seen?: SeenEvents) {
     this.#ctx = ctx;
     this.#repo = repo;
     this.#runs = runs;
+    this.#seen = seen ?? null;
   }
 
   // ---------------------------------------------------------------------------------------------
   // Trigger entry points
   // ---------------------------------------------------------------------------------------------
 
-  /** Webhook (from app plugins) or explicit internal event. Returns started run ids. */
-  async emitTrigger(input: EmitTriggerInput): Promise<{ runIds: Id[] }> {
+  /**
+   * Webhook (from app plugins), polled integration event (`via: 'poll'`, already de-duplicated by
+   * the poller) or explicit internal event. Returns started run ids.
+   */
+  async emitTrigger(input: EmitTriggerInput, opts: { via?: 'webhook' | 'poll' } = {}): Promise<{ runIds: Id[] }> {
     if (this.#closed) return { runIds: [] };
     const source = input.kind === 'webhook' ? (input.source ?? '') : null;
+    if (input.kind === 'webhook' && source && opts.via !== 'poll' && this.#seen) {
+      await this.#seen.recordWebhook(input.orgId, source, input.event).catch((err) => this.#ctx.log.warn({ err }, 'webhook activity not recorded'));
+      const key = input.idempotencyKey ?? (typeof input.payload['dedupeKey'] === 'string' ? input.payload['dedupeKey'] : '');
+      if (key) {
+        // the poller delivered this event already → do not run the automations a second time
+        const first = await this.#seen.claim(input.orgId, source, key, 'webhook').catch(() => null);
+        if (first === 'poll') {
+          this.#ctx.log.info({ source, event: input.event, key }, 'webhook event already delivered by polling');
+          return { runIds: [] };
+        }
+      }
+    }
     const candidates = await this.#repo.listCandidates(input.orgId, input.kind, source);
     const runIds: Id[] = [];
     for (const automation of candidates) {
@@ -187,7 +224,9 @@ export class AutomationEngine {
   /** Scheduler tick. */
   async fireSchedule(automationId: Id, slot: Date): Promise<Id | null> {
     if (this.#closed) return null;
-    if (this.#runningScheduled.has(automationId)) {
+    if (this.#runningScheduled.has(automationId) || this.#catchingUp.has(automationId)) {
+      // claimed anyway: a tick skipped on purpose is not "missed" for the catch-up
+      await this.#repo.claimSlot(automationId, slot);
       this.#ctx.log.info({ automationId }, 'previous scheduled run still running; tick skipped');
       return null;
     }
@@ -195,6 +234,82 @@ export class AutomationEngine {
     const automation = await this.#repo.get(automationId);
     if (!automation || !automation.enabled || automation.trigger.kind !== 'schedule') return null;
     return this.start(automation, { triggerKind: 'schedule', triggerEvent: null, payload: { scheduledAt: slot.toISOString() } });
+  }
+
+  /**
+   * Run ticks of a schedule missed while the server was down / asleep, per its catch-up policy
+   * (`skip` / `once` (default) / `all`). Idempotent: every handled tick is claimed in the DB.
+   */
+  async catchUp(automationId: Id, now: Date = new Date()): Promise<{ missed: number; runIds: Id[] }> {
+    if (this.#closed || this.#catchingUp.has(automationId) || this.#runningScheduled.has(automationId)) return { missed: 0, runIds: [] };
+    const automation = await this.#repo.get(automationId);
+    if (!automation || !automation.enabled || automation.trigger.kind !== 'schedule') return { missed: 0, runIds: [] };
+    const anchor = await this.#repo.scheduleAnchor(automationId);
+    if (!anchor) return { missed: 0, runIds: [] };
+    const trigger = automation.trigger;
+    const missed = missedTicks(trigger, anchor, now);
+    if (missed.total === 0) return { missed: 0, runIds: [] };
+    const policy = catchUpPolicy(trigger);
+    const toRun = ticksToRun(policy, missed);
+    const latest = slotOf(missed.slots.at(-1)!);
+    this.#catchingUp.add(automationId);
+    const runIds: Id[] = [];
+    try {
+      if (toRun.length === 0) {
+        await this.#repo.claimSlot(automationId, latest);
+        this.#ctx.log.info({ automationId, missed: missed.total }, 'missed schedule ticks skipped (catch-up: skip)');
+        return { missed: missed.total, runIds };
+      }
+      for (const [i, tick] of toRun.entries()) {
+        if (this.#closed) break;
+        const slot = slotOf(tick);
+        if (!(await this.#repo.claimSlot(automationId, slot))) continue; // another instance / tick handled it
+        const runId = await this.start(automation, {
+          triggerKind: 'schedule',
+          triggerEvent: null,
+          payload: {
+            scheduledAt: tick.toISOString(),
+            catchUp: { policy, missed: missed.total, index: i + 1, of: toRun.length, firstMissedAt: missed.slots[0]!.toISOString() },
+          },
+        });
+        if (!runId) continue;
+        runIds.push(runId);
+        // one after another: each run sees the results of the previous one
+        await this.waitForRun(runId);
+      }
+      // everything up to the latest missed tick is handled (including ticks beyond the `all` cap)
+      await this.#repo.claimSlot(automationId, latest);
+      this.#ctx.log.info({ automationId, missed: missed.total, policy, runs: runIds.length }, 'missed schedule ticks caught up');
+      return { missed: missed.total, runIds };
+    } finally {
+      this.#catchingUp.delete(automationId);
+    }
+  }
+
+  /** Catch up every enabled schedule (boot + watchdog). */
+  async catchUpAll(now: Date = new Date()): Promise<number> {
+    let runs = 0;
+    for (const automation of await this.#repo.listEnabledSchedules()) {
+      try {
+        runs += (await this.catchUp(automation.id, now)).runIds.length;
+      } catch (err) {
+        this.#ctx.log.warn({ err, automationId: automation.id }, 'schedule catch-up failed');
+      }
+    }
+    return runs;
+  }
+
+  /** Poll trigger: one new item of the app's poller (already de-duplicated by the poller). */
+  async firePoll(automation: AutomationDef, event: string, source: string, payload: JsonObject, key: string | null): Promise<Id | null> {
+    if (this.#closed || automation.trigger.kind !== 'poll') return null;
+    if (!this.#projectMatches(automation, payload)) return null;
+    if (!matchesFilter(automation.trigger.filter, payload)) return null;
+    return this.start(automation, { triggerKind: 'poll', triggerEvent: event, source, payload, ...(key ? { dedupeKey: key } : {}) });
+  }
+
+  /** Resolves when the run has finished executing (immediately for unknown / finished runs). */
+  async waitForRun(runId: Id): Promise<void> {
+    await this.#runPromises.get(runId)?.catch(() => {});
   }
 
   invalidateEventCache(): void {
@@ -210,11 +325,11 @@ export class AutomationEngine {
     const vars = this.#vars(automation, opts);
     let dedupeKey: string | null = null;
     if (!opts.skipDedupe) {
+      // run-level: the same delivery never runs twice. A create_task `dedupeKey` is task-level
+      // instead (an open task with the key is reused, a closed one gets a successor).
       const fromTemplate = automation.dedupeKey ? renderTemplate(automation.dedupeKey, vars).trim() : '';
-      const taskKey = automation.actions.flatMap((a) => (a.kind === 'create_task' && a.dedupeKey ? [a.dedupeKey] : []))[0];
-      const fromAction = taskKey ? renderTemplate(taskKey, vars).trim() : '';
       const fromPayload = typeof opts.payload['dedupeKey'] === 'string' ? opts.payload['dedupeKey'] : '';
-      dedupeKey = (fromTemplate || fromAction || fromPayload).slice(0, 500) || null;
+      dedupeKey = (fromTemplate || opts.dedupeKey || fromPayload).slice(0, 500) || null;
     }
     const base = {
       automationId: automation.id,
@@ -244,9 +359,11 @@ export class AutomationEngine {
       .catch((err) => this.#ctx.log.error({ err, automationId: automation.id, runId: run.id }, 'automation run crashed'))
       .finally(() => {
         this.#inflight.delete(p);
+        this.#runPromises.delete(run.id);
         if (opts.triggerKind === 'schedule') this.#runningScheduled.delete(automation.id);
       });
     this.#inflight.add(p);
+    this.#runPromises.set(run.id, p);
     return run.id;
   }
 
@@ -417,6 +534,8 @@ export class AutomationEngine {
           taskId: isUuid(taskId) ? taskId : null,
           context,
           startedBy: owner,
+          // one workflow run per automation run & action, even if the action is retried
+          idempotencyKey: `automation:${run.id}:${action.id ?? 'action'}:${workflowId}`,
         });
         return { workflowRunId: wfRun.id, workflowId, status: wfRun.status };
       }
@@ -431,8 +550,8 @@ export class AutomationEngine {
         const assignee = action.assignee ? await this.#resolveAssignee(automation.orgId, action.assignee, vars) : null;
         const external = (vars['payload'] as JsonObject | undefined)?.['external'] as { kind?: string; id?: string; url?: string } | undefined;
         const sourceKind = (['sentry', 'github', 'linear'].includes(external?.kind ?? '') ? external!.kind : 'hive') as TaskSourceKind;
-        const task: Task = await services.tasks.createTask(
-          {
+        const taskKey = action.dedupeKey ? renderTemplate(action.dedupeKey, vars).trim().slice(0, 500) : '';
+        const input: CreateTaskInput = {
             orgId: automation.orgId,
             projectId,
             title,
@@ -444,10 +563,23 @@ export class AutomationEngine {
             context: { automation: { id: automation.id, name: automation.name, runId: run.id }, trigger: (vars['payload'] ?? {}) as Json },
             ...(external?.url ? { links: [{ kind: 'url', url: external.url, title: external.kind === 'sentry' ? 'Sentry' : external.kind === 'github' ? 'GitHub' : 'Źródło' }] } : {}),
             ...(action.startWorkflowId ? { startWorkflowId: action.startWorkflowId } : {}),
-          },
-          owner,
-        );
-        return { task: { id: task.id, number: task.number, title: task.title, projectId: task.projectId } };
+          };
+        let task: Task;
+        let reused = false;
+        if (taskKey && typeof services.tasks.createTaskDeduped === 'function') {
+          ({ task, reused } = await services.tasks.createTaskDeduped({ ...input, dedupeKey: taskKey }, owner));
+        } else {
+          task = await services.tasks.createTask(input, owner);
+        }
+        const summary: JsonObject = { id: task.id, number: task.number, title: task.title, projectId: task.projectId, reused };
+        if (reused) {
+          // the event belongs to work already in progress: note it on the task, start nothing new
+          await services.tasks
+            .addComment(task.id, recurrenceComment(automation, vars), { kind: 'system' }, { automationId: automation.id, automationRunId: run.id })
+            .catch((err: unknown) => this.#ctx.log.warn({ err, taskId: task.id }, 'recurrence comment failed'));
+          throw new StepNoChanges({ task: summary, reused: true, reason: 'open_task_reused', dedupeKey: taskKey });
+        }
+        return { task: summary };
       }
 
       case 'post_message': {

@@ -1,5 +1,19 @@
-# Hive server image: Fastify API + built web UI + claude CLI + git.
+# Hive server image: Fastify API + built web UI + claude CLI + git + the hive-core daemon.
 # Build from the repo root: docker compose build hive-server
+#
+# Processes at runtime (docker/hive-entrypoint.sh, PID 1 = tini):
+#   hive-core daemon  root, empty environment, drops every agent session to its own uid
+#   hive-server       node user; restarted on exit while the daemon (and agent sessions) keep running
+
+# ---- hive-core (Rust) ------------------------------------------------------------------------
+FROM rust:1-bookworm AS core
+WORKDIR /src
+COPY crates/hive-core crates/hive-core
+# (no BuildKit cache mounts: the classic builder of `docker compose build` must work too)
+RUN cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml \
+  && install -m 0755 crates/hive-core/target/release/hive-core /usr/local/bin/hive-core \
+  && /usr/local/bin/hive-core --version \
+  && rm -rf crates/hive-core/target /usr/local/cargo/registry
 
 # ---- build: install all deps, build the web UI ---------------------------------------------
 FROM node:26-bookworm-slim AS build
@@ -31,8 +45,9 @@ RUN npm ci --omit=dev --no-audit --no-fund -w @hive/server -w @hive/contracts -w
 
 # ---- runtime -------------------------------------------------------------------------------
 FROM node:26-bookworm-slim
+# bubblewrap: optional per-session sandbox (used when user namespaces work in the container)
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git ca-certificates openssh-client tini \
+  && apt-get install -y --no-install-recommends git ca-certificates openssh-client tini bubblewrap \
   && rm -rf /var/lib/apt/lists/*
 # Claude Code CLI (agents run through the Agent SDK + per-user CLAUDE_CONFIG_DIR)
 RUN npm install -g @anthropic-ai/claude-code --no-audit --no-fund && npm cache clean --force
@@ -45,10 +60,13 @@ COPY apps/server apps/server
 COPY plugins plugins
 COPY catalog catalog
 COPY --from=build /app/apps/web/dist apps/web/dist
-RUN mkdir -p /data && chown -R node:node /data
-USER node
+COPY --from=core /usr/local/bin/hive-core /usr/local/bin/hive-core
+COPY docker/hive-entrypoint.sh /usr/local/bin/hive-entrypoint
+RUN chmod 0755 /usr/local/bin/hive-entrypoint && mkdir -p /data && chown -R node:node /data
+# starts as root only to run the daemon; hive-server itself runs as `node` (setpriv)
+ENV HIVE_CORE_STATE_DIR=/data/core HIVE_CORE_SOCKET=/run/hive-core/hive-core.sock HIVE_AGENT_RUNTIME=auto
 VOLUME ["/data"]
 EXPOSE 3560
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:3560/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-ENTRYPOINT ["/usr/bin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/hive-entrypoint"]
 CMD ["node", "apps/server/src/main.ts"]

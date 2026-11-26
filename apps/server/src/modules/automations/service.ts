@@ -3,6 +3,7 @@ import { roleAtLeast } from '@hive/contracts';
 import { badRequest, forbidden, notFound, type ModuleContext } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
 import type { Integrations } from './integrations.ts';
+import type { PollManager } from './polling.ts';
 import type { AutomationsRepo } from './repo.ts';
 import { scheduleFromPreset, nextRuns, type Scheduler } from './schedule.ts';
 import type { AutomationPatch } from './schemas.ts';
@@ -26,15 +27,17 @@ export function createAutomationsService(deps: {
   engine: AutomationEngine;
   scheduler: Scheduler;
   integrations: Integrations;
+  polls?: PollManager;
 }): AutomationsCore {
-  const { ctx, repo, engine, scheduler, integrations } = deps;
+  const { ctx, repo, engine, scheduler, integrations, polls } = deps;
 
   function normalizeTrigger(trigger: AutomationTriggerDef): AutomationTriggerDef {
     if (trigger.kind !== 'schedule') return trigger;
+    const catchUp = trigger.catchUp ? { catchUp: trigger.catchUp } : {};
     if (trigger.preset && trigger.preset.type !== 'cron') {
-      return scheduleFromPreset(trigger.preset, trigger.timezone ? { timezone: trigger.timezone } : {});
+      return { ...scheduleFromPreset(trigger.preset, trigger.timezone ? { timezone: trigger.timezone } : {}), ...catchUp };
     }
-    return { kind: 'schedule', cron: trigger.cron.trim(), timezone: trigger.timezone || 'Europe/Warsaw', preset: { type: 'cron' } };
+    return { kind: 'schedule', cron: trigger.cron.trim(), timezone: trigger.timezone || 'Europe/Warsaw', preset: { type: 'cron' }, ...catchUp };
   }
 
   async function validateRefs(
@@ -48,9 +51,9 @@ export function createAutomationsService(deps: {
     }
     if (input.ownerId && !(await ctx.identity.getOrgRole(input.ownerId, orgId))) throw badRequest('Właściciel musi być członkiem organizacji');
     const trigger = input.trigger;
-    if (trigger?.kind === 'webhook') {
+    if (trigger?.kind === 'webhook' || trigger?.kind === 'poll') {
       const available = integrations.availableApps().some((a) => a.slug === trigger.source);
-      if (!available && !KNOWN_SOURCES.has(trigger.source)) throw badRequest(`Nieznane źródło webhooka: ${trigger.source}`);
+      if (!available && !KNOWN_SOURCES.has(trigger.source)) throw badRequest(`Nieznane źródło ${trigger.kind === 'poll' ? 'odpytywania' : 'webhooka'}: ${trigger.source}`);
     }
     for (const action of input.actions ?? []) {
       if (action.kind === 'create_task' && /^[0-9a-f-]{36}$/i.test(action.projectId)) {
@@ -77,9 +80,10 @@ export function createAutomationsService(deps: {
     }
   }
 
-  function sync(automation: AutomationDef): void {
+  async function sync(automation: AutomationDef): Promise<void> {
     scheduler.sync(automation.id, automation.trigger.kind === 'schedule' ? automation.trigger : null, automation.enabled);
     engine.invalidateEventCache();
+    await polls?.syncAutomation(automation);
   }
 
   async function role(userId: Id, orgId: Id): Promise<OrgRole | null> {
@@ -109,7 +113,7 @@ export function createAutomationsService(deps: {
         createdBy: actingUserId,
         catalogSlug: input.catalogSlug ?? null,
       });
-      sync(automation);
+      await sync(automation);
       await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'automations.created', target: automation.id, data: { name: automation.name } });
       await ctx.bus.emit('automation.updated', { automation }, { audience: { org: orgId } });
       return service.withNextRun(automation);
@@ -141,7 +145,7 @@ export function createAutomationsService(deps: {
         ...(trigger ? { trigger } : {}),
       });
       if (!updated) throw notFound('Nie znaleziono automatyzacji');
-      sync(updated);
+      await sync(updated);
       await ctx.audit({ orgId: updated.orgId, actor: { kind: 'user', id: actingUserId }, action: 'automations.updated', target: id, data: { fields: Object.keys(patch) } });
       await ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: updated.orgId } });
       return service.withNextRun(updated);
@@ -201,6 +205,7 @@ export function createAutomationsService(deps: {
     appTools: (orgId, slugs) => integrations.tools(orgId, slugs),
     runAppAction: (orgId, action, input) => integrations.runAction(orgId, action, input),
     listAppActions: (orgId) => integrations.listActions(orgId),
+    checkAppAction: (orgId, action, input, key) => integrations.checkAction(orgId, action, input, key),
 
     withNextRun(automation) {
       if (automation.trigger.kind !== 'schedule' || !automation.enabled) return { ...automation, nextRunAt: null };

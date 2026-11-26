@@ -1,4 +1,4 @@
-import type { Id, KnowledgeDoc, Task, TaskPriority, Actor, Reaction, Transcript, Mention } from '@hive/contracts';
+import type { Id, KnowledgeDoc, Task, TaskPriority, Actor, Reaction, Transcript, Mention, RemoteAgentMentionable } from '@hive/contracts';
 import { api } from '@/shell';
 import type { ChannelDetails, ChannelMemberInfo, ChannelSummary, ChatMessage, Directory, MessagesPage, SearchHit, TaskOptions, ThreadData } from './types';
 
@@ -8,6 +8,7 @@ const B = '/api/chat';
 export const chatKeys = {
   all: ['chat'] as const,
   directory: (orgId: Id) => ['chat', 'directory', orgId] as const,
+  remoteAgents: (orgId: Id) => ['chat', 'remote-agents', orgId] as const,
   channels: (orgId: Id) => ['chat', 'channels', orgId] as const,
   browse: (orgId: Id, q: string) => ['chat', 'browse', orgId, q] as const,
   channel: (channelId: Id) => ['chat', 'channel', channelId] as const,
@@ -17,10 +18,17 @@ export const chatKeys = {
   transcript: (messageId: Id, thread: boolean) => ['chat', 'transcript', messageId, thread] as const,
   search: (orgId: Id, q: string) => ['chat', 'search', orgId, q] as const,
   taskOptions: (orgId: Id) => ['chat', 'task-options', orgId] as const,
+  attachmentConfig: () => ['chat', 'attachments', 'config'] as const,
 };
 
 export const chatApi = {
   directory: () => api.get<Directory>(`${B}/directory`),
+  /** remote A2A agents offered in @-mentions (a2a module; [] when it is missing) */
+  remoteAgents: () =>
+    api
+      .get<{ remoteAgents: RemoteAgentMentionable[] }>('/api/a2a/mentionables')
+      .then((r) => r.remoteAgents)
+      .catch(() => [] as RemoteAgentMentionable[]),
   channels: () => api.get<{ channels: ChannelSummary[] }>(`${B}/channels`).then((r) => r.channels),
   browse: (q: string) => api.get<{ channels: ChannelSummary[] }>(`${B}/channels/browse`, { query: { q } }).then((r) => r.channels),
   channel: (id: Id) => api.get<ChannelDetails>(`${B}/channels/${id}`),
@@ -36,7 +44,7 @@ export const chatApi = {
   markRead: (id: Id, at?: string) => api.post<{ unread: number; mentions: number; lastReadAt: string | null }>(`${B}/channels/${id}/read`, at ? { at } : {}),
   openDm: (members: Mention[]) => api.post<{ channel: ChannelSummary }>(`${B}/dms`, { members }).then((r) => r.channel),
   messages: (id: Id, before?: string) => api.get<MessagesPage>(`${B}/channels/${id}/messages`, { query: { before, limit: 50 } }),
-  post: (channelId: Id, body: { body: string; threadId?: Id | null; clientId?: string }) =>
+  post: (channelId: Id, body: { body: string; threadId?: Id | null; clientId?: string; attachmentIds?: Id[] }) =>
     api.post<{ message: ChatMessage }>(`${B}/channels/${channelId}/messages`, body).then((r) => r.message),
   message: (id: Id) => api.get<{ message: ChatMessage }>(`${B}/messages/${id}`).then((r) => r.message),
   thread: (rootId: Id) => api.get<ThreadData>(`${B}/messages/${rootId}/thread`),
@@ -48,6 +56,9 @@ export const chatApi = {
   cancelAgent: (id: Id) => api.post<{ cancelled: boolean }>(`${B}/messages/${id}/cancel`),
   search: (q: string, channelId?: Id) => api.get<{ results: SearchHit[] }>(`${B}/search`, { query: { q, channelId } }).then((r) => r.results),
   taskOptions: () => api.get<TaskOptions>(`${B}/task-options`),
+  attachmentConfig: () => api.get<{ maxBytes: number; perMessage: number }>(`${B}/attachments/config`),
+  discardAttachment: (id: Id) => api.delete<void>(`${B}/attachments/${id}`),
+  attachmentLink: (id: Id, opts: { download?: boolean; thumb?: boolean }) => api.post<{ url: string; expiresAt: string }>(`${B}/attachments/${id}/link`, opts),
   createTask: (
     messageId: Id,
     body: { projectId: Id; title?: string; description?: string; includeThread: boolean; priority?: TaskPriority; assignee?: Actor | null; startWorkflowId?: Id },

@@ -13,6 +13,30 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 | Unread badge | `window.setBadgeCount` (JS) + tray tooltip/title (`set_unread`) |
 | Tray | show / quit; closing the window hides it to the tray |
 | Updates | `tauri-plugin-updater` (+ `tauri-plugin-process` for relaunch) — needs a signing key, see below |
+| Hive Core (local agents, device runner) | bundled sidecar `hive-core` (`src-tauri/src/core.rs`), see below |
+
+## Hive Core sidecar (PLAN §4b, docs/HIVE-CORE.md §12)
+
+- The daemon `crates/hive-core` is bundled as `bundle.externalBin` from a **separate merge config**
+  `src-tauri/tauri.sidecar.conf.json`; binaries are named by target triple:
+  `src-tauri/binaries/hive-core-<triple>[.exe]` (git-ignored). `npm run desktop:dev|desktop:build`
+  go through `scripts/tauri.ts`, which builds the sidecar with cargo when it is missing/stale and adds
+  `--config src-tauri/tauri.sidecar.conf.json` (`HIVE_DESKTOP_SIDECAR=0` skips it). Plain
+  `cargo check` / `cargo test` of `src-tauri` never needs the binary. CI builds it per target before
+  `tauri-action` (`.github/workflows/release.yml`) and also attaches `hive-core-<triple>.tar.gz|zip`.
+- On start the app reuses a running daemon (same or newer version) or spawns `hive-core daemon
+  --runner` (it detaches and keeps running after the app quits unless „Działaj w tle po zamknięciu
+  aplikacji” is off → `server.stop {drain}` on quit). PATH for the daemon includes `~/.local/bin`,
+  `~/.claude/local`, `/opt/homebrew/bin` … so GUI launches find `claude`.
+- Tauri commands (`lib.rs`): `core_info`, `core_start`, `core_stop`, `core_call` (allow-listed
+  methods only), `core_runner_configure` / `core_runner_disable` / `core_runner_paired` (device token
+  in the OS keychain, key `runner.deviceToken`), `core_set_keep_running`, `claude_status`
+  (`claude auth status --json`), `pick_folder`, `check_repo_path`, `device_info`. Events:
+  `core://event`, `core://terminal-output`, `core://state`. The web UI uses them only via
+  `platform.core` (`apps/web/src/platform/core.ts`).
+- Ustawienia → Urządzenia → **To urządzenie**: „Sparuj to urządzenie” (the app requests a pairing,
+  you confirm the code in the app, the token goes to the keychain and the daemon), „Udostępniaj to
+  urządzenie”, local Claude Code login, project → local repository mapping, background mode.
 
 ## Requirements
 
@@ -32,7 +56,7 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 ```bash
 npm run dev:server        # API on :3560 (or point the app at the minipc server)
 npm run desktop:dev       # starts Vite (:5173) and the Tauri window
-npm run desktop:build     # .deb/.AppImage/.rpm on Linux, .dmg/.app on macOS, .msi/.exe on Windows
+npm run desktop:build     # .deb/.AppImage/.rpm on Linux, .dmg/.app on macOS, .msi/.exe on Windows (with the hive-core sidecar)
 ```
 
 In `desktop:dev` the first-run screen asks for the server: use `http://127.0.0.1:3560` for a local

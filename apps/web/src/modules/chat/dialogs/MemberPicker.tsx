@@ -5,7 +5,10 @@ import { usePresence } from '@/shell';
 import { Avatar, cn, Input } from '@/ui';
 import { filterCandidates, type MentionCandidate } from '../mentions';
 
-function Row({ c, selected, onToggle, disabled }: { c: MentionCandidate; selected: boolean; onToggle: () => void; disabled?: boolean }) {
+/** channel members are people and Hive agents (remote A2A agents are only mentioned) */
+type MemberCandidate = MentionCandidate & { kind: 'user' | 'agent' };
+
+function Row({ c, selected, onToggle, disabled }: { c: MemberCandidate; selected: boolean; onToggle: () => void; disabled?: boolean }) {
   const presence = usePresence(c.kind === 'user' ? c.id : null);
   return (
     <button
@@ -46,7 +49,10 @@ export function MemberPicker({
 }) {
   const [q, setQ] = useState('');
   const excluded = useMemo(() => new Set(exclude.map((m) => `${m.kind}:${m.id}`)), [exclude]);
-  const list = useMemo(() => filterCandidates(candidates.filter((c) => !excluded.has(`${c.kind}:${c.id}`)), q, 200), [candidates, excluded, q]);
+  const list = useMemo(
+    () => filterCandidates(candidates.filter((c): c is MemberCandidate => c.kind !== 'remote' && !excluded.has(`${c.kind}:${c.id}`)), q, 200) as MemberCandidate[],
+    [candidates, excluded, q],
+  );
   const selected = new Set(value.map((m) => `${m.kind}:${m.id}`));
   const full = max !== undefined && value.length >= max;
   return (

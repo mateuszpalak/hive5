@@ -1,10 +1,13 @@
+import { RUNNER_RESUME_GRACE_MS } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { ApprovalCenter } from './approvals.ts';
+import { CoreBridge, coreSocketPath, runtimeMode } from './core-bridge.ts';
 import { createProvidersService } from './providers.ts';
 import * as repo from './repo.ts';
 import { registerRoutes } from './routes.ts';
 import { RunManager } from './runner.ts';
+import { registerRunMcp, RunTokens } from './run-mcp.ts';
 import { createAgentsService } from './service.ts';
 import { WorkspaceManager } from './workspace.ts';
 import './types.ts';
@@ -18,7 +21,12 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const providers = createProvidersService(ctx);
   const approvals = new ApprovalCenter(ctx.db, ctx.bus);
   const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
-  const runs = new RunManager({ ctx, providers, approvals, workspaces });
+  // PLAN §4b: server runs execute in the hive-core daemon (HIVE_AGENT_RUNTIME=core|sdk|auto)
+  const runtime = runtimeMode();
+  const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir), db: ctx.db, log: ctx.log.child({ component: 'hive-core' }) });
+  const tokens = new RunTokens(ctx);
+  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens });
+  registerRunMcp(ctx, { tokens, toolsFor: (runId) => runs.toolsForRun(runId) });
   const service = createAgentsService(ctx, { runs, providers });
 
   ctx.services.provide('agents', service);
@@ -57,12 +65,26 @@ export async function register(ctx: ModuleContext): Promise<void> {
   registerRoutes(ctx, { service, runs, approvals, providers });
 
   ctx.onReady(async () => {
-    const recovered = await repo.recoverInterruptedRuns(ctx.db);
+    // hive-core sessions survived the restart: re-attach them before failing the rest
+    const kept = await runs.reattachCoreRuns().catch((err: unknown) => {
+      ctx.log.error({ err }, 're-attaching hive-core runs failed');
+      return [] as string[];
+    });
+    // device runs keep going on the device; it resumes them when it reconnects (protocol v2)
+    const runners = ctx.services.optional('runners');
+    let keptDevice: string[] = [];
+    if (runners?.setOrphanHandler) {
+      runners.setOrphanHandler((input) => runs.adoptDeviceRun(input));
+      keptDevice = await runs.keepDeviceRuns(RUNNER_RESUME_GRACE_MS);
+    }
+    const recovered = await repo.recoverInterruptedRuns(ctx.db, [...kept, ...keptDevice]);
     if (recovered) ctx.log.warn({ recovered }, 'marked runs interrupted by a restart as failed');
+    await tokens.cleanup().catch(() => 0);
   });
 
   ctx.onClose(async () => {
     await runs.close();
     await approvals.close();
+    await core?.close();
   });
 }

@@ -1,10 +1,110 @@
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Device, DevicesResponse, OrgMembersResponse, RegisterDeviceResponse } from '@hive/contracts';
-import { api, useSession, useWsEvent } from '@/shell';
+import type { Device, DevicesResponse, Id, OrgMembersResponse, PairingPollResponse, PairingStartResponse, ProjectsResponse, RegisterDeviceResponse } from '@hive/contracts';
+import { api, platform, useSession, useWsEvent } from '@/shell';
+import type { PairingApi } from './pairing';
 
 export const runnerKeys = {
   devices: (orgId: string) => ['runners', 'devices', orgId] as const,
+  local: ['runners', 'local'] as const,
+  localClaude: ['runners', 'local', 'claude'] as const,
+  localRunner: ['runners', 'local', 'runner'] as const,
+  pairing: (code: string) => ['runners', 'pairing', code] as const,
+  projects: (orgId: string) => ['runners', 'projects', orgId] as const,
 };
+
+/** pairing endpoints (POST /api/runners/pairings …) */
+export const pairingApi: PairingApi = {
+  start: (input) => api.post<PairingStartResponse>('/api/runners/pairings', input),
+  approve: (input) => api.post<{ device: Device }>('/api/runners/pairings/approve', input),
+  poll: (pairingId, pollToken) => api.post<PairingPollResponse>(`/api/runners/pairings/${pairingId}/poll`, { pollToken }),
+};
+
+export interface PairingInfo {
+  id: Id;
+  userCode: string;
+  name: string;
+  os: string;
+  runnerVersion: string | null;
+  status: 'pending' | 'approved' | 'denied' | 'expired' | 'delivered';
+  expiresAt: string;
+  deviceId: Id | null;
+}
+
+/** what a user code would pair (confirmation of a headless runner) */
+export function usePairing(code: string | null) {
+  return useQuery({
+    queryKey: runnerKeys.pairing(code ?? ''),
+    enabled: Boolean(code),
+    retry: false,
+    queryFn: async () => (await api.get<{ pairing: PairingInfo }>(`/api/runners/pairings/${code}`)).pairing,
+  });
+}
+
+export function useDecidePairing() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: { userCode: string; approve: boolean; name?: string }) =>
+      input.approve ? api.post<{ device: Device }>('/api/runners/pairings/approve', { userCode: input.userCode, ...(input.name ? { name: input.name } : {}) }) : api.post('/api/runners/pairings/deny', { userCode: input.userCode }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useProjects() {
+  const { org } = useSession();
+  return useQuery({ queryKey: runnerKeys.projects(org.id), queryFn: async () => (await api.get<ProjectsResponse>('/api/projects')).projects, staleTime: 60_000 });
+}
+
+// ---- this desktop (platform.core) ----------------------------------------------------------------
+
+/** daemon info (installed / connected / version / settings); refreshed on connection changes */
+export function useLocalCore() {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: runnerKeys.local,
+    enabled: platform.core.available,
+    queryFn: async () => {
+      const info = await platform.core.info();
+      const [paired, device] = await Promise.all([platform.core.isPaired(), platform.localDevice()]);
+      return { info, paired, device };
+    },
+    staleTime: 10_000,
+  });
+  useEffect(() => {
+    if (!platform.core.available) return;
+    let off: (() => void) | null = null;
+    let cancelled = false;
+    void platform.core.onState(() => void qc.invalidateQueries({ queryKey: ['runners', 'local'] })).then((u) => (cancelled ? u() : (off = u)));
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, [qc]);
+  return q;
+}
+
+export function useLocalRunner(enabled: boolean) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: runnerKeys.localRunner, enabled: platform.core.available && enabled, queryFn: () => platform.core.runnerStatus(), refetchInterval: 15_000 });
+  useEffect(() => {
+    if (!platform.core.available || !enabled) return;
+    let off: (() => void) | null = null;
+    let cancelled = false;
+    // runner state changes are not journal events; session changes are a good moment to refresh
+    void platform.core.onEvent((e) => {
+      if (e.type === 'session.created' || e.type === 'session.exited' || e.type === 'server.stopping') void qc.invalidateQueries({ queryKey: runnerKeys.localRunner });
+    }).then((u) => (cancelled ? u() : (off = u)));
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, [qc, enabled]);
+  return q;
+}
+
+export function useLocalClaude() {
+  return useQuery({ queryKey: runnerKeys.localClaude, enabled: platform.core.available, queryFn: () => platform.core.claudeStatus(), staleTime: 60_000 });
+}
 
 export function useDevices() {
   const { org } = useSession();

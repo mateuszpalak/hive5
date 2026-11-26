@@ -20,12 +20,20 @@ export type SchedulePreset =
   | { type: 'interval'; minutes: number }
   | { type: 'cron' };
 
+/**
+ * What to do with ticks missed while the server was down (or asleep): `skip` them, run `once`
+ * (default — e.g. one digest instead of none) or run `all` of them in order (capped).
+ */
+export type CatchUpPolicy = 'skip' | 'once' | 'all';
+
 export interface ScheduleTrigger {
   kind: 'schedule';
   /** croner pattern (5 or 6 fields); for interval presets it is "* * * * *" + preset.minutes */
   cron: string;
   timezone?: string;
   preset?: SchedulePreset;
+  /** default 'once' */
+  catchUp?: CatchUpPolicy;
 }
 
 export interface WebhookTrigger {
@@ -44,7 +52,25 @@ export interface EventTrigger {
   filter?: JsonObject;
 }
 
-export type AutomationTriggerDef = ScheduleTrigger | WebhookTrigger | EventTrigger;
+/**
+ * Periodic pull from an integration (contracts `AutomationPollTrigger`): every new item of the
+ * app's poller that emits `event` fires this automation — no public webhook URL needed.
+ */
+export interface PollTrigger {
+  kind: 'poll';
+  /** app slug (github, sentry, linear) */
+  source: string;
+  /** event emitted by one of the app's pollers, e.g. pull_request.opened (wildcards allowed) */
+  event: string;
+  intervalSeconds: number;
+  /** poller parameters (repos, query …); string values may use {{settings.*}} */
+  params?: JsonObject;
+  /** template over the item ("{{item.issue.id}}"); default: the item's dedupeKey */
+  dedupeKey?: string;
+  filter?: JsonObject;
+}
+
+export type AutomationTriggerDef = ScheduleTrigger | WebhookTrigger | EventTrigger | PollTrigger;
 
 // ---------------------------------------------------------------------------------------------
 // Actions (every string field may use {{template}} variables from the trigger payload)
@@ -127,7 +153,7 @@ export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
 }
 
 export type AutomationRunStatus = AutomationRun['status'];
-export type RunTriggerKind = 'schedule' | 'webhook' | 'event' | 'manual';
+export type RunTriggerKind = 'schedule' | 'webhook' | 'event' | 'manual' | 'poll';
 
 export interface RunStep {
   index: number;
@@ -184,6 +210,37 @@ export interface IntegrationSummary {
   tools: string[];
   actions: string[];
   updatedAt: IsoDate | null;
+  /** how events reach Hive: webhooks, polling (no public URL needed) or both */
+  delivery: IntegrationDelivery;
+}
+
+export type DeliveryMode = 'webhook' | 'polling' | 'webhook+polling' | 'none';
+
+export interface PollerStatus {
+  id: string;
+  description: string;
+  events: string[];
+  enabled: boolean;
+  intervalSeconds: number;
+  lastPolledAt: IsoDate | null;
+  nextPollAt: IsoDate | null;
+  lastError: string | null;
+  failures: number;
+  lastEventCount: number;
+  lastEventAt: IsoDate | null;
+}
+
+export interface IntegrationDelivery {
+  mode: DeliveryMode;
+  webhook: { configured: boolean; lastAt: IsoDate | null; lastEvent: string | null; count: number };
+  polling: {
+    /** the installed plugin version has pollers */
+    supported: boolean;
+    enabled: boolean;
+    intervalSeconds: number;
+    defaultIntervalSeconds: number;
+    pollers: PollerStatus[];
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -203,5 +260,12 @@ declare module '@hive/contracts' {
     runAppAction(orgId: Id, action: string, input: JsonObject): Promise<JsonObject>;
     /** names of available workflow actions ("github.comment", "sentry.resolve" …) */
     listAppActions(orgId: Id): Promise<{ action: string; app: string; description: string }[]>;
+    /**
+     * Crash recovery of workflow actions: did the attempt with this idempotency key already
+     * happen? (plugin `actionChecks`; `unknown` when the app cannot tell)
+     */
+    checkAppAction?(orgId: Id, action: string, input: JsonObject, idempotencyKey: string): Promise<ActionCheckResult>;
   }
 }
+
+export type ActionCheckResult = { status: 'found'; output: JsonObject } | { status: 'not_found' } | { status: 'unknown'; reason: string };

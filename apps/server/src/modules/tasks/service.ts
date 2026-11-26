@@ -81,6 +81,10 @@ export interface TasksServiceImpl extends TasksService {
   onWorkflowRunUpdated(run: WorkflowRun): Promise<void>;
   onAfterUpdate(hook: AfterUpdateHook): () => void;
   findBySource(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<Task | null>;
+  /** create a task, or return the open task with the same `dedupeKey` (race-free per org+key) */
+  createTaskDeduped(input: CreateTaskInput & { dedupeKey: string }, actor: Actor, options?: CreateOptions): Promise<{ task: Task; reused: boolean }>;
+  /** latest task created with the key (`openOnly`: only when it is not in a done column) */
+  findTaskByDedupeKey(orgId: Id, key: string, opts?: { openOnly?: boolean }): Promise<Task | null>;
   isTombstoned(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<boolean>;
   /** resolves when background work (hooks, agent bookkeeping) has settled — tests */
   idle(): Promise<void>;
@@ -191,7 +195,32 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
   // create
   // -------------------------------------------------------------------------------------------
 
+  /** open = its column is not a done column */
+  async function findByDedupeKey(q: Queryable, orgId: Id, key: string, openOnly: boolean): Promise<Task | null> {
+    const rows = await q.unsafe<TaskRow[]>(
+      `SELECT ${TASK_COLS} FROM tasks
+       WHERE org_id = $1 AND dedupe_key = $2
+         ${openOnly ? 'AND NOT EXISTS (SELECT 1 FROM task_columns c WHERE c.project_id = tasks.project_id AND c.key = tasks.status AND c.is_done)' : ''}
+       ORDER BY created_at DESC LIMIT 1`,
+      [orgId, key],
+    );
+    return rows[0] ? rowToTask(rows[0]) : null;
+  }
+
+  async function findTaskByDedupeKey(orgId: Id, key: string, opts: { openOnly?: boolean } = {}): Promise<Task | null> {
+    return findByDedupeKey(db, orgId, key.trim().slice(0, 500), opts.openOnly ?? false);
+  }
+
   async function createTask(input: CreateTaskInput, actor: Actor, options: CreateOptions = {}): Promise<Task> {
+    return (await createTaskImpl(input, actor, options, false)).task;
+  }
+
+  async function createTaskDeduped(input: CreateTaskInput & { dedupeKey: string }, actor: Actor, options: CreateOptions = {}): Promise<{ task: Task; reused: boolean }> {
+    if (!input.dedupeKey?.trim()) throw badRequest('Brak klucza deduplikacji');
+    return createTaskImpl(input, actor, options, true);
+  }
+
+  async function createTaskImpl(input: CreateTaskInput, actor: Actor, options: CreateOptions, dedupe: boolean): Promise<{ task: Task; reused: boolean }> {
     const title = input.title?.trim();
     if (!title) throw badRequest('Tytuł zadania jest wymagany');
     const project = await requireProject(input.projectId, input.orgId);
@@ -200,8 +229,16 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     if (!PRIORITIES.has(priority)) throw badRequest('Niepoprawny priorytet');
     await validateAssignee(project.orgId, input.assignee);
 
+    const dedupeKey = input.dedupeKey?.trim().slice(0, 500) || null;
+    let reused: Task | null = null;
     const task = await db.begin(async (tx) => {
       const columns = await ensureColumns(tx, project);
+      if (dedupe && dedupeKey) {
+        // serialize creators of the same key (concurrent webhook + poll, crash re-runs)
+        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`task-dedupe:${project.orgId}:${dedupeKey}`}, 0))`;
+        reused = await findByDedupeKey(tx, project.orgId, dedupeKey, true);
+        if (reused) return reused;
+      }
       let status = columns[0]!.key;
       if (input.status) {
         if (!columns.some((c) => c.key === input.status)) throw badRequest(`Nieznana kolumna: ${input.status}`);
@@ -242,10 +279,12 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
           input.dueAt ?? null,
         ] as never[],
       );
+      if (dedupeKey) await tx`UPDATE tasks SET dedupe_key = ${dedupeKey} WHERE id = ${rows[0]!.id}`;
       const created = rowToTask(rows[0]!);
       await recordActivity(created, actor, 'created', { source: source.kind, ...(options.origin === 'linear' ? { origin: 'linear' } : {}) }, tx);
       return created;
     });
+    if (reused) return { task: reused, reused: true };
 
     await bus.emit('task.created', { task }, audience(task.projectId));
     await ctx.audit({ orgId: task.orgId, actor, action: 'task.created', target: `task:${task.id}`, data: { projectId: task.projectId, number: task.number } }).catch(() => {});
@@ -255,13 +294,13 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
 
     if (input.startWorkflowId) {
       try {
-        return (await runWorkflow(task.id, input.startWorkflowId, actor)).task;
+        return { task: (await runWorkflow(task.id, input.startWorkflowId, actor)).task, reused: false };
       } catch (err) {
         log.warn({ err, taskId: task.id }, 'tasks: could not start workflow for a new task');
         await recordActivity(task, actor, 'workflow_started', { workflowId: input.startWorkflowId, error: (err as Error).message });
       }
     }
-    return task;
+    return { task, reused: false };
   }
 
   // -------------------------------------------------------------------------------------------
@@ -805,6 +844,8 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
     recordActivity,
     taskKey,
     findBySource,
+    createTaskDeduped,
+    findTaskByDedupeKey,
     isTombstoned,
     onAfterUpdate(hook) {
       hooks.add(hook);

@@ -9,6 +9,7 @@ import type {
   KnowledgeSearchInput,
   KnowledgeWriteInput,
   MemoryItem,
+  SearchMode,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
@@ -16,6 +17,8 @@ import { canAccessMemories, canDelete, canEdit, canRead, canWriteScope, visibili
 import { syncMarketplaceGuidelines } from './guidelines.ts';
 import { HEADLINE_OPTIONS, cleanSnippet, excerpt, mergeLinks, normalizeTags, prefixTsQuery, renderGuidelines } from './text.ts';
 import { toActor, toDoc, toScope, type Row } from './mapping.ts';
+import type { SemanticIndex, SemanticUnavailable } from './semantic/index.ts';
+import { fuseRrf } from './semantic/rrf.ts';
 import { ALL_DOC_TYPES, type DocRow, type DocSummary, type DocVersion, type KnowledgeServiceImpl, type ScopeKind } from './types.ts';
 
 export const MAX_TITLE = 300;
@@ -93,7 +96,33 @@ function clampLimit(limit: number | undefined, def: number, max: number): number
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createKnowledgeService(ctx: ModuleContext) {
+export interface SearchResult {
+  hits: KnowledgeSearchHit[];
+  /** mode actually used */
+  mode: SearchMode;
+  /** set when semantic/hybrid was asked for but full-text was used */
+  fallback: SemanticUnavailable | null;
+}
+
+export interface RecallResult {
+  memories: MemoryItem[];
+  mode: SearchMode;
+  fallback: SemanticUnavailable | null;
+}
+
+interface RetrievalPlan {
+  mode: SearchMode;
+  vector: string | null;
+  minSimilarity: number;
+  fallback: SemanticUnavailable | null;
+}
+
+const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+
+/**
+ * @param semantic embedding index (semantic + hybrid search); without it search is full-text only
+ */
+export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticIndex | null = null) {
   const { db } = ctx;
 
   // ---- helpers ----------------------------------------------------------------------------------
@@ -220,6 +249,23 @@ export function createKnowledgeService(ctx: ModuleContext) {
     }
   }
 
+  // ---- retrieval mode ----------------------------------------------------------------------------
+
+  /** Mode asked for, or the org default: hybrid when semantic search is on, else full-text. */
+  async function requestedMode(orgId: Id, mode: SearchMode | undefined): Promise<SearchMode> {
+    if (mode) return mode;
+    return semantic && (await semantic.isEnabled(orgId)) ? 'hybrid' : 'fulltext';
+  }
+
+  /** Query vector for semantic/hybrid, or the full-text fallback (with the reason). */
+  async function retrievalPlan(orgId: Id, query: string, mode: SearchMode): Promise<RetrievalPlan> {
+    if (mode === 'fulltext') return { mode, vector: null, minSimilarity: 1, fallback: null };
+    if (!semantic) return { mode: 'fulltext', vector: null, minSimilarity: 1, fallback: 'server-disabled' };
+    const q = await semantic.queryVector(orgId, query);
+    if (!q.ok) return { mode: 'fulltext', vector: null, minSimilarity: 1, fallback: q.reason };
+    return { mode, vector: q.vector, minSimilarity: q.minSimilarity, fallback: null };
+  }
+
   // ---- service -----------------------------------------------------------------------------------
 
   const service = {
@@ -227,6 +273,15 @@ export function createKnowledgeService(ctx: ModuleContext) {
     syncGuidelines,
 
     async search(input: KnowledgeSearchInput): Promise<KnowledgeSearchHit[]> {
+      return (await service.searchDetailed(input)).hits;
+    },
+
+    /**
+     * Search with retrieval details. Mode: `input.mode`, else hybrid when semantic search is on
+     * for the org (otherwise full-text). Semantic/hybrid fall back to full-text when the model is
+     * not available — `fallback` tells why.
+     */
+    async searchDetailed(input: KnowledgeSearchInput): Promise<SearchResult> {
       const viewer = await resolveViewer(input.viewer, input.orgId, input.actingUserId);
       const vis = visibility(viewer);
       if (!vis) throw forbidden('Nie należysz do tej organizacji');
@@ -234,34 +289,109 @@ export function createKnowledgeService(ctx: ModuleContext) {
       const query = input.query.trim().slice(0, 500);
       const scopes = input.scopes?.length ? input.scopes : null;
       const types = input.types?.length ? input.types : null;
-      const filters = db`
+      const filters = (sql: Queryable) => sql`
         d.org_id = ${input.orgId}
-        AND ${visibleSql(db, vis)}
-        ${scopes ? db`AND d.scope_kind = ANY(${scopes}::text[])` : db``}
-        ${input.projectId ? db`AND (d.scope_kind <> 'project' OR d.project_id = ${input.projectId})` : db``}
-        ${types ? db`AND d.type = ANY(${types}::text[])` : db``}`;
+        AND ${visibleSql(sql, vis)}
+        ${scopes ? sql`AND d.scope_kind = ANY(${scopes}::text[])` : sql``}
+        ${input.projectId ? sql`AND (d.scope_kind <> 'project' OR d.project_id = ${input.projectId})` : sql``}
+        ${types ? sql`AND d.type = ANY(${types}::text[])` : sql``}`;
 
+      const requested = await requestedMode(input.orgId, input.mode);
       if (!query) {
-        const rows = await db<Row[]>`SELECT ${db.unsafe(DOC_COLS)} FROM knowledge_docs d WHERE ${filters} ORDER BY d.updated_at DESC LIMIT ${limit}`;
-        return rows.map((r) => ({ doc: toDoc(r), snippet: excerpt(r.body, 240), rank: 0 }));
+        const rows = await db<Row[]>`SELECT ${db.unsafe(DOC_COLS)} FROM knowledge_docs d WHERE ${filters(db)} ORDER BY d.updated_at DESC LIMIT ${limit}`;
+        return { hits: rows.map((r) => ({ doc: toDoc(r), snippet: excerpt(r.body, 240), rank: 0 })), mode: requested, fallback: null };
       }
 
-      const prefix = prefixTsQuery(query) ?? '';
-      const rows = await db<(Row & { rank: number; snippet: string })[]>`
-        WITH q AS (
-          SELECT websearch_to_tsquery('hive', ${query}) AS web,
-                 to_tsquery('hive', ${prefix}) AS pre,
-                 hive_unaccent(${query}) AS raw
-        )
-        SELECT ${db.unsafe(DOC_COLS)},
-          (ts_rank_cd(d.search, q.web) * 2 + ts_rank(d.search, q.pre) + word_similarity(q.raw, hive_unaccent(d.title)))::float8 AS rank,
-          ts_headline('hive', d.body, CASE WHEN numnode(q.pre) > 0 THEN q.pre ELSE q.web END, ${HEADLINE_OPTIONS}) AS snippet
-        FROM knowledge_docs d, q
-        WHERE ${filters}
-          AND (d.search @@ q.web OR (numnode(q.pre) > 0 AND d.search @@ q.pre) OR q.raw <% hive_unaccent(d.title))
-        ORDER BY rank DESC, d.updated_at DESC
-        LIMIT ${limit}`;
-      return rows.map(({ rank, snippet, ...r }) => ({ doc: toDoc(r), snippet: cleanSnippet(snippet), rank: Number(rank) }));
+      const plan = await retrievalPlan(input.orgId, query, requested);
+      const pool = plan.vector ? Math.min(100, Math.max(limit * 2, 30)) : limit;
+
+      const fulltext = async (): Promise<(Row & { rank: number; snippet: string })[]> => {
+        const prefix = prefixTsQuery(query) ?? '';
+        return db<(Row & { rank: number; snippet: string })[]>`
+          WITH q AS (
+            SELECT websearch_to_tsquery('hive', ${query}) AS web,
+                   to_tsquery('hive', ${prefix}) AS pre,
+                   hive_unaccent(${query}) AS raw
+          )
+          SELECT ${db.unsafe(DOC_COLS)},
+            (ts_rank_cd(d.search, q.web) * 2 + ts_rank(d.search, q.pre) + word_similarity(q.raw, hive_unaccent(d.title)))::float8 AS rank,
+            ts_headline('hive', d.body, CASE WHEN numnode(q.pre) > 0 THEN q.pre ELSE q.web END, ${HEADLINE_OPTIONS}) AS snippet
+          FROM knowledge_docs d, q
+          WHERE ${filters(db)}
+            AND (d.search @@ q.web OR (numnode(q.pre) > 0 AND d.search @@ q.pre) OR q.raw <% hive_unaccent(d.title))
+          ORDER BY rank DESC, d.updated_at DESC
+          LIMIT ${pool}`;
+      };
+
+      const semanticRows = async (vector: string, floor: number): Promise<(Row & { similarity: number; chunk: string })[]> =>
+        db.begin(async (tx) => {
+          await tx`SELECT set_config('hnsw.ef_search', '200', true), set_config('hnsw.iterative_scan', 'relaxed_order', true)`;
+          return tx<(Row & { similarity: number; chunk: string })[]>`
+            WITH c AS MATERIALIZED (
+              SELECT ch.doc_id, ch.content, ch.embedding <=> ${vector}::vector AS dist
+              FROM knowledge_chunks ch JOIN knowledge_docs d ON d.id = ch.doc_id
+              WHERE ch.org_id = ${input.orgId} AND ch.doc_id IS NOT NULL AND ${filters(tx)}
+              ORDER BY ch.embedding <=> ${vector}::vector
+              LIMIT ${pool * 4}
+            ), best AS (
+              SELECT DISTINCT ON (c.doc_id) c.doc_id, c.content, c.dist FROM c ORDER BY c.doc_id, c.dist
+            )
+            SELECT ${tx.unsafe(DOC_COLS)}, (1 - best.dist)::float8 AS similarity, best.content AS chunk
+            FROM best JOIN knowledge_docs d ON d.id = best.doc_id
+            WHERE 1 - best.dist >= ${floor}
+            ORDER BY best.dist, d.updated_at DESC
+            LIMIT ${pool}`;
+        });
+
+      if (!plan.vector) {
+        const rows = await fulltext();
+        return {
+          hits: rows.map(({ rank, snippet, ...r }) => ({ doc: toDoc(r), snippet: cleanSnippet(snippet), rank: Number(rank), matchedBy: ['fulltext'] })),
+          mode: plan.mode,
+          fallback: plan.fallback,
+        };
+      }
+      const floor = input.minScore ?? plan.minSimilarity;
+      if (plan.mode === 'semantic') {
+        const rows = await semanticRows(plan.vector, floor);
+        return {
+          hits: rows.slice(0, limit).map(({ similarity, chunk, ...r }) => ({
+            doc: toDoc(r),
+            snippet: excerpt(chunk, 240),
+            rank: Number(similarity),
+            score: clamp01(Number(similarity)),
+            matchedBy: ['semantic'],
+          })),
+          mode: 'semantic',
+          fallback: null,
+        };
+      }
+      const [ft, sem] = await Promise.all([fulltext(), semanticRows(plan.vector, floor)]);
+      const byId = new Map<Id, { row: Row; snippet: string | null; chunk: string | null }>();
+      for (const { rank: _r, snippet, ...r } of ft) byId.set(r.id, { row: r, snippet: cleanSnippet(snippet), chunk: null });
+      for (const { similarity: _s, chunk, ...r } of sem) {
+        const e = byId.get(r.id);
+        if (e) e.chunk = chunk;
+        else byId.set(r.id, { row: r, snippet: null, chunk });
+      }
+      const fused = fuseRrf([
+        { retriever: 'fulltext', ids: ft.map((r) => r.id) },
+        { retriever: 'semantic', ids: sem.map((r) => r.id) },
+      ]);
+      return {
+        hits: fused.slice(0, limit).map((f) => {
+          const e = byId.get(f.id)!;
+          return {
+            doc: toDoc(e.row),
+            snippet: e.snippet || excerpt(e.chunk ?? e.row.body, 240),
+            rank: f.rrf,
+            score: f.score,
+            matchedBy: f.matchedBy,
+          };
+        }),
+        mode: 'hybrid',
+        fallback: null,
+      };
     },
 
     async write(input: KnowledgeWriteInput): Promise<KnowledgeDoc> {
@@ -379,8 +509,21 @@ export function createKnowledgeService(ctx: ModuleContext) {
       return memory;
     },
 
-    async recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number }): Promise<MemoryItem[]> {
-      if (!UUID_RE.test(input.owner.id)) return [];
+    async recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number; mode?: SearchMode }): Promise<MemoryItem[]> {
+      return (await service.recallDetailed(input)).memories;
+    },
+
+    /** recall with retrieval details (hybrid by default when semantic search is on for the org) */
+    async recallDetailed(input: {
+      orgId: Id;
+      owner: { kind: 'user' | 'agent'; id: Id };
+      query?: string;
+      limit?: number;
+      mode?: SearchMode;
+      minScore?: number;
+    }): Promise<RecallResult> {
+      const requested = await requestedMode(input.orgId, input.mode);
+      if (!UUID_RE.test(input.owner.id)) return { memories: [], mode: requested, fallback: null };
       const limit = clampLimit(input.limit, 20, 200);
       const query = input.query?.trim().slice(0, 500) ?? '';
       if (!query) {
@@ -388,17 +531,52 @@ export function createKnowledgeService(ctx: ModuleContext) {
           SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories
           WHERE org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}
           ORDER BY created_at DESC LIMIT ${limit}`;
-        return rows.map(toMemory);
+        return { memories: rows.map(toMemory), mode: requested, fallback: null };
       }
-      const prefix = prefixTsQuery(query) ?? '';
-      const rows = await db<MemoryRow[]>`
-        WITH q AS (SELECT websearch_to_tsquery('hive', ${query}) AS web, to_tsquery('hive', ${prefix}) AS pre)
-        SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories m, q
-        WHERE m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id}
-          AND (m.search @@ q.web OR (numnode(q.pre) > 0 AND m.search @@ q.pre))
-        ORDER BY ts_rank_cd(m.search, q.web) * 2 + ts_rank(m.search, q.pre) DESC, m.created_at DESC
-        LIMIT ${limit}`;
-      return rows.map(toMemory);
+      const plan = await retrievalPlan(input.orgId, query, requested);
+      const pool = plan.vector ? Math.min(200, Math.max(limit * 2, 30)) : limit;
+      const fulltext = () => {
+        const prefix = prefixTsQuery(query) ?? '';
+        return db<MemoryRow[]>`
+          WITH q AS (SELECT websearch_to_tsquery('hive', ${query}) AS web, to_tsquery('hive', ${prefix}) AS pre)
+          SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories m, q
+          WHERE m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id}
+            AND (m.search @@ q.web OR (numnode(q.pre) > 0 AND m.search @@ q.pre))
+          ORDER BY ts_rank_cd(m.search, q.web) * 2 + ts_rank(m.search, q.pre) DESC, m.created_at DESC
+          LIMIT ${pool}`;
+      };
+      if (!plan.vector) return { memories: (await fulltext()).map(toMemory), mode: plan.mode, fallback: plan.fallback };
+      const vector = plan.vector;
+      const floor = input.minScore ?? plan.minSimilarity;
+      const semanticRows = () =>
+        db.begin(async (tx) => {
+          await tx`SELECT set_config('hnsw.ef_search', '200', true), set_config('hnsw.iterative_scan', 'relaxed_order', true)`;
+          return tx<MemoryRow[]>`
+            WITH c AS MATERIALIZED (
+              SELECT ch.memory_id, ch.embedding <=> ${vector}::vector AS dist
+              FROM knowledge_chunks ch JOIN knowledge_memories m ON m.id = ch.memory_id
+              WHERE ch.org_id = ${input.orgId} AND ch.memory_id IS NOT NULL
+                AND m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id}
+              ORDER BY ch.embedding <=> ${vector}::vector
+              LIMIT ${pool * 2}
+            ), best AS (
+              SELECT c.memory_id, min(c.dist) AS dist FROM c GROUP BY c.memory_id
+            )
+            SELECT ${tx.unsafe(MEMORY_COLS.split(', ').map((c) => `m.${c}`).join(', '))}
+            FROM best JOIN knowledge_memories m ON m.id = best.memory_id
+            WHERE 1 - best.dist >= ${floor}
+            ORDER BY best.dist, m.created_at DESC
+            LIMIT ${pool}`;
+        });
+      if (plan.mode === 'semantic') return { memories: (await semanticRows()).slice(0, limit).map(toMemory), mode: 'semantic', fallback: null };
+      const [ft, sem] = await Promise.all([fulltext(), semanticRows()]);
+      const byId = new Map<Id, MemoryRow>();
+      for (const r of [...ft, ...sem]) if (!byId.has(r.id)) byId.set(r.id, r);
+      const fused = fuseRrf([
+        { retriever: 'fulltext', ids: ft.map((r) => r.id) },
+        { retriever: 'semantic', ids: sem.map((r) => r.id) },
+      ]);
+      return { memories: fused.slice(0, limit).map((f) => toMemory(byId.get(f.id)!)), mode: 'hybrid', fallback: null };
     },
 
     async forget(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id }): Promise<boolean> {

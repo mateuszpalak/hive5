@@ -1,0 +1,57 @@
+# hive-core
+
+Hive's own runtime daemon for Claude Code agent sessions and terminals — the implementation of
+[`docs/HIVE-CORE.md`](../../docs/HIVE-CORE.md) (normative). JSON-RPC 2.0 over NDJSON on a per-user
+unix socket; the TypeScript client is `packages/hive-core-client`, the machine-readable protocol
+is [`schema/hive-core.openrpc.json`](schema/hive-core.openrpc.json) (also served by `rpc.discover`).
+
+Standalone Cargo workspace (own `Cargo.lock`, `target/` git-ignored), Rust ≥ 1.82, no OpenSSL
+(rustls + ring).
+
+```sh
+cargo build --release --manifest-path crates/hive-core/Cargo.toml   # → target/release/hive-core
+cargo test  --manifest-path crates/hive-core/Cargo.toml
+HIVE_CORE_REAL_CLAUDE=1 cargo test --manifest-path crates/hive-core/Cargo.toml --test agent real_claude   # opt-in, real CLI + local login
+```
+
+## CLI
+
+```
+hive-core daemon [--state-dir D] [--socket S] [--config F] [--foreground] [--runner] [--allow-uid UID]... [--workspace-root DIR]...
+hive-core server start|stop [--drain]|status
+hive-core connect                       # stdio ⇄ socket NDJSON bridge
+hive-core run [--cwd D] [--permission-mode read_only|ask_first|full] [--model M] [--sandbox bwrap|auto] [--interactive] [--detach] PROMPT…
+hive-core term [--cwd D] [CMD…]         # terminal session
+hive-core ls [-a] [--json] | read ID [--format transcript|events|screen] | attach ID [--control] [--force]
+hive-core send ID [--mode steer|queue|interrupt] TEXT… | interrupt ID | kill ID [--remove] | ack ID
+hive-core approve ID REQUEST_ID allow|deny [--message M]
+hive-core runner --server URL (--device-token T | --token-file F) [--project ID=/path]…   # headless device runner
+hive-core pair --server URL [--name N]  # device-code pairing, stores runner.token
+hive-core mcp-permission --socket P     # (alias mcp-approve) stdio MCP server used by Claude Code
+hive-core schema                        # OpenRPC document
+hive-core --version                     # "hive-core 0.2.0 (protocol 1)"
+```
+
+Exit codes: 0 ok, 1 runtime error, 2 usage, 3 daemon not reachable, 4 unauthorized.
+
+## Modules
+
+| module | what |
+|---|---|
+| `rpc` | NDJSON framing (8 MiB lines), socket listener (0600/0700, peer-uid check), hello gate, concurrent dispatch, ordered writer with a 16 MiB outbound cap |
+| `bus`, `journal` | global seq, NDJSON segments with retention, replay/`replay_gap`, per-session `events.ndjson`, subscriptions with overflow |
+| `daemon`, `session` | registry, status machine (working/blocked/done/idle/error), lifecycle, approvals, recovery after restarts, retention |
+| `agent` | one `claude -p --input-format stream-json` process per session (actor): turns, steer (`--replay-user-messages` acks), queue, interrupt (control request → SIGINT → KILL), idle suspend + `--resume`, attachments, stream-json mapper |
+| `permission` | per-session permission socket (can only ask) + the stdio MCP server for `--permission-prompt-tool mcp__hive_core__approve` |
+| `terminal` | portable-pty + vt100 screen, coalesced `terminal.output`, controller/observer attachments, snapshots |
+| `isolation` | env allowlist/denylist, cwd confinement, run-as uid (root daemon), bwrap sandbox, rlimits, process groups |
+| `runner` | `/ws/runner` protocol v2 client (v1 fallback): jobs → sessions, per-run seq + outbox, ack/resume, approvals relay, reconnect with backoff, attachment download, pairing |
+
+## Tests
+
+`tests/fake_claude.py` is a fake Claude Code CLI speaking stream-json (steer, interrupt,
+`--resume`, permission tool through the real `hive-core mcp-permission`); `tests/fixtures/*.ndjson`
+are sanitized recordings of the real CLI. Integration tests run the daemon binary
+(`tests/agent.rs`, `terminal.rs`, `protocol.rs`) and a tiny WebSocket server for runner mode
+(`tests/runner.rs`). Regenerate the committed schema with
+`HIVE_CORE_UPDATE_SCHEMA=1 cargo test committed_schema_is_current`.

@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import { Activity, CalendarClock, CheckCircle2, CircleDashed, Clock, Loader2, MinusCircle, Webhook, XCircle } from 'lucide-react';
+import { Activity, CalendarClock, CheckCircle2, CircleDashed, Clock, Loader2, MinusCircle, RefreshCw, Webhook, XCircle } from 'lucide-react';
 import { Badge, Input, Select, cn, toast } from '@/ui';
 import { RUN_STATUS } from './logic';
 import type { RunStatus, TriggerKind } from './types';
 
 export function TriggerIcon({ kind, className }: { kind: TriggerKind; className?: string }) {
-  const Icon = kind === 'schedule' ? CalendarClock : kind === 'webhook' ? Webhook : Activity;
+  const Icon = kind === 'schedule' ? CalendarClock : kind === 'webhook' ? Webhook : kind === 'poll' ? RefreshCw : Activity;
   return <Icon className={cn('size-4 shrink-0', className)} aria-hidden />;
 }
 

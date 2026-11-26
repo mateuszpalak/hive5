@@ -31,9 +31,9 @@ import type {
   SearchMode,
   Attachment,
 } from './domain.ts';
-import type { Runner } from './runners.ts';
-import type { RemoteAgent, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
-import type { StoredAttachment } from './attachments.ts';
+import type { Runner, RunnerOrphanHandler } from './runners.ts';
+import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
+import type { FilesService, StoredAttachment } from './attachments.ts';
 import type { MessageSearchHit } from './search.ts';
 import type {
   AssignAgentInput,
@@ -105,9 +105,9 @@ export interface ChatService {
   /** public and private (non-DM) channels of the org, for pickers */
   listChannels(orgId: Id): Promise<ChannelSummary[]>;
   /** v2: stored attachment (metadata) — null when unknown */
-  getAttachment?(attachmentId: Id): Promise<StoredAttachment | null>;
+  getAttachment(attachmentId: Id): Promise<StoredAttachment | null>;
   /** v2: read an attachment's bytes (agents: inline images / workspace files; device downloads) */
-  readAttachment?(attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null>;
+  readAttachment(attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null>;
   /** v2: semantic / hybrid message search in channels the user can read */
   searchMessages?(input: { orgId: Id; userId: Id; query: string; mode?: SearchMode; channelId?: Id; limit?: number }): Promise<MessageSearchHit[]>;
 }
@@ -220,6 +220,10 @@ export interface TasksService {
   assignToAgent(taskId: Id, input: AssignAgentInput, actor: Actor): Promise<{ task: Task; runId: Id | null }>;
   /** start a workflow run for the task */
   runWorkflow(taskId: Id, workflowId: Id, actor: Actor): Promise<{ task: Task; runId: Id }>;
+  /** v2: create a task, or return the open task with the same `dedupeKey` (`reused: true`) — race free */
+  createTaskDeduped(input: CreateTaskInput & { dedupeKey: string }, actor: Actor): Promise<{ task: Task; reused: boolean }>;
+  /** v2: latest task created with the key; `openOnly` skips tasks in a done column */
+  findTaskByDedupeKey(orgId: Id, key: string, opts?: { openOnly?: boolean }): Promise<Task | null>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -247,7 +251,7 @@ export interface WorkflowsService {
     actingUserId: Id;
   }): Promise<WorkflowRun>;
   /** v2: decide a `needs_review` step (accept → continue, retry → run the step again, reject → fail) */
-  reviewStep?(input: { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; comment?: string; actingUserId: Id }): Promise<WorkflowRun>;
+  reviewStep(input: { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; comment?: string; actingUserId: Id }): Promise<WorkflowRun>;
   getRun(runId: Id): Promise<WorkflowRun | null>;
   /** Stop a run: running agent steps are cancelled, gates closed. */
   cancelRun(input: { runId: Id; actingUserId: Id | null; reason?: string }): Promise<WorkflowRun>;
@@ -299,7 +303,10 @@ export interface KnowledgeSearchInput {
   limit?: number;
   /** agent searching on behalf of a user: that user's private documents are visible too */
   actingUserId?: Id;
-  /** v2: retrieval mode (default 'fulltext' — v1 behaviour) */
+  /**
+   * v2: retrieval mode. Default: 'hybrid' (full-text + vectors, reciprocal rank fusion) when the
+   * org has semantic search on and the model is ready, otherwise 'fulltext'.
+   */
   mode?: SearchMode;
   /** v2: semantic/hybrid — minimum similarity 0..1 */
   minScore?: number;
@@ -328,7 +335,7 @@ export interface KnowledgeService {
   write(input: KnowledgeWriteInput): Promise<KnowledgeDoc>;
   get(docId: Id): Promise<KnowledgeDoc | null>;
   remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[] }): Promise<MemoryItem>;
-  recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number }): Promise<MemoryItem[]>;
+  recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number; mode?: SearchMode }): Promise<MemoryItem[]>;
   /** org + project guidelines merged into one markdown block for agent instructions */
   guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }>;
 }
@@ -349,6 +356,13 @@ export interface RunnersService {
   deviceRunner(deviceId: Id): Runner | null;
   /** first online device of the user in the org, if any */
   onlineDeviceOf(userId: Id, orgId: Id): Promise<Id | null>;
+  /**
+   * Runs a device still reports after a server restart (unknown to this process) are offered to
+   * this handler (the agents module): it adopts them (returns a sink) or returns null (abandon).
+   */
+  setOrphanHandler(handler: RunnerOrphanHandler | null): void;
+  /** negotiated /ws/runner protocol of a connected device (null = offline) */
+  protocolOf(deviceId: Id): number | null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -362,6 +376,8 @@ export interface A2AService {
   /** send a message and wait for the task to reach a terminal or input-required state */
   send(input: SendToRemoteAgentInput): Promise<RemoteAgentTask>;
   cancel(taskId: Id, actingUserId: Id): Promise<RemoteAgentTask>;
+  /** enabled remote agents of the org, for chat mentions and workflow pickers */
+  mentionables(orgId: Id): Promise<RemoteAgentMentionable[]>;
 }
 
 export interface HiveServices {
@@ -376,6 +392,8 @@ export interface HiveServices {
   runners: RunnersService;
   /** v2 — optional: use ctx.services.optional('a2a') */
   a2a: A2AService;
+  /** v2 — files module (uploads, signed links, agent run input); optional: ctx.services.optional('files') */
+  files: FilesService;
 }
 
 export type HiveServiceName = keyof HiveServices & string;

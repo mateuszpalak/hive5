@@ -46,10 +46,16 @@ export function renderTranscript(messages: Message[], opts: TranscriptOptions): 
     lastDate = date;
     const who = opts.nameOf(m.author);
     const tag = m.author.kind === 'agent' ? ' [agent]' : '';
-    const body = stripMentionMarkup(m.body).trim() || '(pusta wiadomość)';
+    const files = (m.attachments ?? []).map((a) => a.name);
+    const body = stripMentionMarkup(m.body).trim() || (files.length ? '' : '(pusta wiadomość)');
     const [first, ...rest] = body.split('\n');
     lines.push(`**${who}**${tag} (${stamp}): ${first}`);
     for (const line of rest) lines.push(line ? `    ${line}` : '');
+    if (files.length) {
+      const note = `📎 ${files.join(', ')}`;
+      if (body) lines.push(`    ${note}`);
+      else lines[lines.length - 1] = `**${who}**${tag} (${stamp}): ${note}`;
+    }
   }
   return lines.join('\n');
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { messageAttachmentsBodySchema } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import type { ChatActions } from './actions.ts';
@@ -24,8 +25,8 @@ const updateChannelBody = z.object({
   projectId: uuid.nullable().optional(),
 });
 
-const postMessageBody = z.object({
-  body: z.string().max(MAX_BODY),
+const postMessageBody = messageAttachmentsBodySchema.extend({
+  body: z.string().max(MAX_BODY).default(''),
   threadId: uuid.nullable().optional(),
   /** client-generated id for optimistic UI de-duplication */
   clientId: z.string().max(64).optional(),
@@ -216,6 +217,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
         author: { kind: 'user', id: user.id },
         body: body.body,
         threadId: body.threadId ?? null,
+        attachmentIds: body.attachmentIds,
         ...(body.clientId ? { metadata: { clientId: body.clientId } } : {}),
       },
     );

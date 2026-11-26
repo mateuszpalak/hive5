@@ -7,7 +7,8 @@ clients over **JSON-RPC 2.0 on a per-user unix socket**. The same binary is
 
 - the **desktop sidecar** (local runner of the Tauri app, user's own Claude login and limits),
 - the **headless device runner** (`hive-core runner` on any machine),
-- the **server runtime** (its own container next to `hive-server`, so runs survive server deploys).
+- the **server runtime** (a second process inside the `hive-server` container, started by
+  `docker/hive-entrypoint.sh`, so runs survive hive-server restarts — §11.1).
 
 It borrows ideas — not code — from `~/refs/herdr-core` (Apache-2.0): persistent terminals, an
 NDJSON JSON-RPC socket, an OpenRPC schema, seq-numbered events, status model. **We do not
@@ -273,6 +274,8 @@ claude -p --verbose
        [--append-system-prompt <text> | --system-prompt <text>]      # systemPromptMode, default append
        [--resume <claudeSessionId>]                                  # spec.resume or after suspend
        [--max-turns <n>]
+       --setting-sources <spec.settingSources joined by ",", default "user">
+       [--plugin-dir <dir>]…                                         # spec.pluginDirs (inside workspace roots)
        --mcp-config <state>/sessions/<id>/mcp.json --strict-mcp-config
        --permission-prompt-tool mcp__hive_core__approve
        --allowedTools <read-only built-ins + spec.allowedTools>
@@ -283,6 +286,10 @@ claude -p --verbose
   `-32005 claude_not_found` (message: „Nie znaleziono Claude Code CLI (claude) — zainstaluj go").
 - Long system prompts (> 64 KiB) are passed through a file (`--append-system-prompt-file` /
   `--system-prompt-file`, mode 0600 in the session dir).
+- Settings sources: a repository's `.claude/settings*.json` (hooks, permission rules, env) is only
+  loaded when the client asks for `project`/`local`. Default `["user"]` (devices: the user's own
+  `~/.claude/settings.json`); Hive server sessions pass `[]` and hand the agent's skills over as a
+  local plugin (`<workspace>/.hive/claude-plugin`, `pluginDirs`).
 - `CLAUDE_CONFIG_DIR = spec.claudeConfigDir` when given (server: per Hive user), otherwise
   inherited from the allowlisted environment (desktop: the user's own login).
 - `mcp.json` (0600, owned by the session uid):
@@ -498,17 +505,26 @@ got (names only) for audit.
 With `isolation.runAs.enabled` (server container) and a `runAsKey` in the request (Hive uses
 `user:<userId>`): the daemon allocates a stable uid from `uidRange` for the key (`uids.json`),
 then for the child: `setgroups([])`, `setgid(uid)`, `setuid(uid)`, `umask(0007)`,
-`PR_SET_NO_NEW_PRIVS`, `HOME=<state>/homes/<uid>` (0700). Before spawning it makes sure `cwd`,
-`claudeConfigDir` and the session dir belong to that uid with group `sharedGid` (the `hive-server`
-user's gid) and mode `2770` (setgid dirs, so files the agent creates stay readable by the server
-through the group, but not by other sessions' uids). Without root, or `runAs` disabled, sessions
+`PR_SET_NO_NEW_PRIVS`, `HOME=<state>/homes/<uid>` (0700). Before spawning it hands `cwd`,
+`claudeConfigDir`, the home and the session dir to that uid: the top dirs get owner uid, group
+`sharedGid` (the `hive-server` user's gid) and mode `2770` (setgid, so files the agent creates stay
+readable by the server through the group, but not by other sessions' uids); **recursively**, every
+entry owned by an `allowUids` user (files hive-server wrote: the user's Claude login
+`.credentials.json`, a fresh checkout) or already by the uid gets owner uid, group `sharedGid`,
+group bits = owner bits and no access for others. Entries owned by anybody else (root, other
+sessions) are left alone; the walk uses directory fds with `O_NOFOLLOW` (`openat`/`fstat`/`fchown`/
+`fchmod`), never follows symlinks (they are `lchown`ed) and skips fifos/sockets/devices, so a
+session cannot point the root daemon at files outside its tree. hive-server runs git in such
+workspaces with `safe.directory=*` (command scope). Without root, or `runAs` disabled, sessions
 run as the daemon user (`isolation.uid: null`); `required: true` turns that into
 `-32005 isolation_unavailable`.
 
 ### 9.4 Sandbox (optional)
 
-`sandbox: 'bwrap'` (or `'auto'` when `bwrap` is on PATH and user namespaces work — probed once at
-startup): `bwrap --die-with-parent --unshare-all --share-net --new-session --proc /proc --dev /dev
+`sandbox: 'bwrap'` (or `'auto'` when `bwrap` is on PATH and user namespaces work — probed at
+startup as the daemon user and, for run-as sessions, once per uid with the same uid switch and
+no-new-privs as the session, because inside docker root may create namespaces while session uids
+cannot): `bwrap --die-with-parent --unshare-all --share-net --new-session --proc /proc --dev /dev
 --tmpfs /tmp --ro-bind /usr /usr --ro-bind /etc /etc (+ /bin /lib* symlinks) --bind <cwd> <cwd>
 --bind <claudeConfigDir> <same> --bind <session dir> <same> [--bind writablePaths] --chdir <cwd>
 -- claude …`. `network:false` drops `--share-net` (not useful for Claude itself). Unavailable +
@@ -606,23 +622,21 @@ GitHub access for coding on devices is the user's local git credentials.
 
 ### 11.1 Deployment
 
-A separate compose service so sessions survive `hive-server` deploys:
+As built: the daemon runs **inside the `hive-server` container** as a second process
+(`docker/hive-entrypoint.sh`, PID 1 = tini): `hive-core daemon --foreground` as root with an empty
+environment (`env -i`, no `DATABASE_URL`/`SESSION_SECRET`/`GOOGLE_*`) and a managed
+`/data/core/config.json` (`workspaceRoots: [/data/workspaces]`, `allowUids: [node]`,
+`isolation.runAs {enabled, uidRange [20000, 29999], sharedGid: node}`, `sandbox` from
+`HIVE_CORE_SANDBOX`); hive-server runs as `node` and is restarted by the entrypoint when it exits,
+while the daemon (and every session) keeps running. Socket `/run/hive-core/hive-core.sock`
+(dir `root:node 0750`, peer uid checked). Container stop: hive-server first, then the daemon with
+SIGTERM (drain: running turns end `interrupted` and resume with the recovery prompt on the next
+start). `HIVE_CORE_RUN_AS=0` runs the daemon as `node` without uid switching;
+`HIVE_CORE_ENABLED=0` or a missing binary = in-process Agent SDK only. (The original design below
+had a separate `hive-core` service; a single container was chosen so the daemon and the server
+share `/data` permissions and need no second image.)
 
-```yaml
-  hive-core:
-    image: hive-server:latest          # same image (contains hive-core + claude + git)
-    container_name: hive-core
-    restart: unless-stopped
-    user: "0:0"                        # only to drop to per-session uids (§9.3)
-    command: ["hive-core", "daemon", "--foreground", "--allow-uid", "1000"]
-    environment:                       # NO env_file, NO secrets, NO DATABASE_URL
-      HIVE_CORE_STATE_DIR: /data/core
-      HIVE_CORE_CONFIG: /data/core/config.json
-    volumes:
-      - hive-data:/data                # shares /data/workspaces, /data/agents/users/*/claude, /data/core
-```
-
-`hive-server` gets `HIVE_CORE_SOCKET=/data/core/run/hive-core.sock` and
+`hive-server` gets `HIVE_CORE_SOCKET` (docker: `/run/hive-core/hive-core.sock`; default `<data>/core/run/hive-core.sock`) and
 `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when the socket answers, else the
 in-process Agent SDK runner as today). The Dockerfile builds the daemon in a `rust` stage
 (`cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml`) and copies it to
@@ -684,7 +698,8 @@ URL (`http://hive-server:3560/mcp/run`).
   — `hive-core-aarch64-apple-darwin`, `hive-core-x86_64-apple-darwin`,
   `hive-core-x86_64-unknown-linux-gnu`, `hive-core-x86_64-pc-windows-msvc.exe` (universal macOS:
   `hive-core-universal-apple-darwin` built with `lipo`). The directory is git-ignored.
-- `scripts/build-core-sidecar.ts [--target <triple>] [--release]`: `cargo build --manifest-path
+- `scripts/build-core-sidecar.ts [--target <triple>] [--debug]` (`npm run core:sidecar`, release by
+  default; the desktop wrapper `apps/desktop/scripts/tauri.ts` does the same for `desktop:dev|build`): `cargo build --manifest-path
   crates/hive-core/Cargo.toml --target <triple>` and copy into `binaries/` (host triple from
   `rustc -vV`). Root script `core:sidecar`.
 - CI (`.github/workflows/release.yml`): before `tauri-action`, run
@@ -749,7 +764,9 @@ URL (`http://hive-server:3560/mcp/run`).
 | A2A | new module `apps/server/src/modules/a2a/**` (migrations 850–869) + web module | `a2a.ts` (`@a2a-js/sdk`) |
 | workflows + automations | `apps/server/src/modules/{workflows,automations}/**`, web modules | `needs_review`, idempotency keys, `AutomationPollTrigger` |
 
-`packages/contracts` is frozen during the parallel phase: a missing type is written down in the
+**Status:** the parallel phase is finished and integrated (the shared contract changes listed by the
+workstreams are in `packages/contracts` / `@hive/plugin-sdk` now; `scripts/build-core-sidecar.ts`
+exists). Historical note: `packages/contracts` was frozen during the parallel phase: a missing type is written down in the
 module README and added afterwards. Optional service methods added for v2 (`ChatService.
 getAttachment/readAttachment/searchMessages`, `WorkflowsService.reviewStep`) become required once
 implemented.
@@ -759,7 +776,15 @@ implemented.
 ## 16. Limits and later
 
 - Terminals do not survive daemon restarts (no PTY fd hand-over yet; herdr does it — later).
-- Windows: no run-as/sandbox; named pipe + ConPTY only.
+- Windows: **not implemented yet** — the transport is unix-socket only (no named pipe), so the
+  Windows desktop build ships without the sidecar (client-only; release matrix `sidecar: false`).
+  Planned: named pipe + ConPTY, no run-as/sandbox.
+- Device jobs always use the default recovery prompt unless the server sends
+  `RunnerJob.recoveryPrompt` (it does since v2 integration).
+- Outbound TLS of the runner (WebSocket, attachment downloads, pairing) trusts the bundled webpki
+  roots only (not the OS store / `SSL_CERT_FILE`): private CAs are rejected.
+- Terminal sessions get bwrap and the env allowlist but not the run-as uid (portable-pty has no
+  pre-exec hook).
 - Codex / other providers: `session.start` gets `agent.provider` later; v1 of the daemon speaks
   Claude Code only (`job.provider !== 'claude'` → `run.rejected {unsupported}`).
 - Multi-machine sessions (herdr "machines") are out of scope — devices talk to the server only.

@@ -7,6 +7,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-hive}
+      # generated secret in .env: docker/rotate-postgres-password.sh sets it and ALTERs the existing
+      # user (data kept). Without it the legacy default `hive` is used (the port is bound to 127.0.0.1 only).
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hive}
       POSTGRES_DB: ${POSTGRES_DB:-hive}
     ports:
@@ -28,6 +30,11 @@ services:
     image: hive-server:latest
     container_name: hive-server
     restart: unless-stopped
+    # the entrypoint runs the hive-core daemon as root (it drops every agent session to its own
+    # uid, docker/hive-entrypoint.sh) and hive-server as `node`
+    user: "0:0"
+    # time for hive-server to stop and hive-core to drain running agent turns
+    stop_grace_period: 60s
     depends_on:
       hive-postgres:
         condition: service_healthy
@@ -57,6 +64,16 @@ services:
       HIVE_PLUGINS_DIR: /app/plugins
       HIVE_CATALOG_DIR: /app/catalog
       DATABASE_URL: postgres://${POSTGRES_USER:-hive}:${POSTGRES_PASSWORD:-hive}@hive-postgres:5432/${POSTGRES_DB:-hive}
+      TEST_DATABASE_URL: ""
+      # agents: hive-core daemon in this container (sessions survive hive-server restarts);
+      # auto = in-process Agent SDK when the daemon is unavailable, core = require it, sdk = never use it
+      HIVE_AGENT_RUNTIME: ${HIVE_AGENT_RUNTIME:-auto}
+      HIVE_CORE_STATE_DIR: /data/core
+      HIVE_CORE_SOCKET: /run/hive-core/hive-core.sock
+      # each Hive user's agent sessions run as their own unprivileged uid (1 = on)
+      HIVE_CORE_RUN_AS: ${HIVE_CORE_RUN_AS:-1}
+      # bubblewrap needs unprivileged user namespaces (usually unavailable in docker) — opt in with auto|bwrap
+      HIVE_CORE_SANDBOX: ${HIVE_CORE_SANDBOX:-none}
       HIVE_DATA_DIR: /data
       HIVE_WEB_DIST: /app/apps/web/dist
     ports:

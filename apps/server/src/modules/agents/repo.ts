@@ -171,6 +171,8 @@ interface RunRow {
   provider: string;
   model: string | null;
   runner: string;
+  /** who executes it: sdk (in-process), core (hive-core daemon) or device */
+  runtime: 'sdk' | 'core' | 'device';
   cwd: string | null;
   providerSessionId: string | null;
   result: string | null;
@@ -188,13 +190,24 @@ function toRun(row: RunRow): AgentRunDetails {
 
 export async function insertRun(
   db: Queryable,
-  input: { agentId: Id; orgId: Id; actingUserId: Id; prompt: string; context: AgentRunContext; provider: string; model: string | null; runner: string },
-): Promise<AgentRunDetails> {
+  input: { agentId: Id; orgId: Id; actingUserId: Id; prompt: string; context: AgentRunContext; provider: string; model: string | null; runner: string; idempotencyKey?: string | null },
+): Promise<AgentRunDetails & { created: boolean }> {
+  const key = input.idempotencyKey ?? null;
   const [row] = await db<RunRow[]>`
-    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, context, provider, model, runner)
-    VALUES (${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.prompt}, ${db.json(input.context as never)}, ${input.provider}, ${input.model}, ${input.runner})
+    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, context, provider, model, runner, idempotency_key)
+    VALUES (${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.prompt}, ${db.json(input.context as never)}, ${input.provider}, ${input.model}, ${input.runner}, ${key})
+    ON CONFLICT (agent_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
     RETURNING ${db.unsafe(RUN_COLS)}`;
-  return toRun(row!);
+  if (row) return { ...toRun(row), created: true };
+  const existing = key ? await findRunByIdempotencyKey(db, input.agentId, key) : null;
+  if (!existing) throw new Error('agent run insert failed');
+  return { ...existing, created: false };
+}
+
+/** run of the agent started with this idempotency key (RunAgentOptions.idempotencyKey) */
+export async function findRunByIdempotencyKey(db: Queryable, agentId: Id, key: string): Promise<AgentRunDetails | null> {
+  const [row] = await db<RunRow[]>`SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE agent_id = ${agentId} AND idempotency_key = ${key}`;
+  return row ? toRun(row) : null;
 }
 
 export async function updateRun(
@@ -211,9 +224,13 @@ export async function updateRun(
     eventCount: number;
     runner: string;
     runnerJob: RunnerJob | null;
+    runtime: 'sdk' | 'core' | 'device';
+    coreSessionId: string | null;
   }>,
 ): Promise<void> {
   const values: Record<string, unknown> = {};
+  if (patch.runtime !== undefined) values['runtime'] = patch.runtime;
+  if (patch.coreSessionId !== undefined) values['coreSessionId'] = patch.coreSessionId;
   if (patch.runner !== undefined) values['runner'] = patch.runner;
   if (patch.runnerJob !== undefined) values['runnerJob'] = patch.runnerJob === null ? null : db.json(patch.runnerJob as never);
   if (patch.status) values['status'] = patch.status;
@@ -229,7 +246,7 @@ export async function updateRun(
   else await db`UPDATE agent_runs SET ${db(values)} ${patch.finished ? db`, finished_at = now()` : db``} WHERE id = ${runId}`;
 }
 
-const RUN_COLS = `id, agent_id, org_id, acting_user_id, status, prompt, context, provider, model, runner, cwd, provider_session_id,
+const RUN_COLS = `id, agent_id, org_id, acting_user_id, status, prompt, context, provider, model, runner, runtime, cwd, provider_session_id,
   result, error, usage, event_count, started_at, finished_at`;
 
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
@@ -292,14 +309,21 @@ export async function listRunEvents(db: Queryable, runId: Id, afterSeq = -1): Pr
   return db<PersistedRunEvent[]>`SELECT seq, type, data, created_at FROM agent_run_events WHERE run_id = ${runId} AND seq > ${afterSeq} ORDER BY seq`;
 }
 
-/** Runs left active by a previous server process: mark failed, cancel approvals, reset agents. */
-export async function recoverInterruptedRuns(db: Db): Promise<number> {
+/**
+ * Runs left active by a previous server process: mark failed, cancel approvals, reset agents.
+ * `keep` = runs that survive the restart (executed by hive-core / a device that may resume) —
+ * their approvals stay pending and their agents keep their status.
+ */
+export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<number> {
   return db.begin(async (tx) => {
     const runs = await tx<{ id: Id; agentId: Id }[]>`
       UPDATE agent_runs SET status = 'failed', error = 'Przebieg przerwany przez restart serwera', finished_at = now()
-      WHERE status IN ('queued', 'running', 'blocked') RETURNING id, agent_id`;
-    await tx`UPDATE agent_approvals SET status = 'cancelled', decided_at = now() WHERE status = 'pending'`;
-    await tx`UPDATE agents SET status = 'done', status_reason = 'interrupted', turn = turn + 1 WHERE status IN ('working', 'blocked')`;
+      WHERE status IN ('queued', 'running', 'blocked') AND NOT (id = ANY(${keep}::uuid[])) RETURNING id, agent_id`;
+    await tx`UPDATE agent_approvals SET status = 'cancelled', decided_at = now() WHERE status = 'pending' AND NOT (run_id = ANY(${keep}::uuid[]))`;
+    await tx`
+      UPDATE agents a SET status = 'done', status_reason = 'interrupted', turn = turn + 1
+      WHERE a.status IN ('working', 'blocked')
+        AND NOT EXISTS (SELECT 1 FROM agent_runs r WHERE r.agent_id = a.id AND r.id = ANY(${keep}::uuid[]))`;
     return runs.length;
   });
 }
@@ -308,12 +332,12 @@ export async function recoverInterruptedRuns(db: Db): Promise<number> {
 
 export async function insertApproval(
   db: Queryable,
-  input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'>,
+  input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'> & { externalId?: string | null },
 ): Promise<AgentApproval> {
   const [row] = await db<AgentApproval[]>`
-    INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, detail, tool, input)
+    INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, detail, tool, input, external_id)
     VALUES (${input.runId}, ${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.kind}, ${input.title}, ${input.detail},
-            ${input.tool}, ${input.input === undefined ? null : db.json(input.input as never)})
+            ${input.tool}, ${input.input === undefined ? null : db.json(input.input as never)}, ${input.externalId ?? null})
     RETURNING *`;
   return row!;
 }

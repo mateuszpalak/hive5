@@ -1,0 +1,321 @@
+//! Event bus: assigns the global seq (journal), appends session events to the session's
+//! `events.ndjson`, fans events out to subscriptions (client connections and in-process
+//! consumers such as the runner) with replay, filters and backpressure.
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+
+use crate::error::{RpcError, RpcResult};
+use crate::journal::{Journal, JournalOptions};
+use crate::rpc::conn::{ConnHandle, OUTBOUND_CAP};
+use crate::store;
+use crate::types::{CoreEvent, EventFilter, Labels};
+use crate::util::short_id;
+
+enum Target {
+    Conn(Arc<ConnHandle>),
+    Internal(mpsc::UnboundedSender<Arc<CoreEvent>>),
+}
+
+struct Sub {
+    filter: EventFilter,
+    target: Target,
+    last_sent: u64,
+}
+
+struct Inner {
+    journal: Journal,
+    subs: HashMap<String, Sub>,
+    labels: HashMap<String, Labels>,
+    files: HashMap<String, File>,
+}
+
+pub struct Bus {
+    inner: Mutex<Inner>,
+    sessions_dir: PathBuf,
+    cap: usize,
+}
+
+pub struct SubscribeOutcome {
+    pub subscription_id: String,
+    pub head_seq: u64,
+    pub replayed: usize,
+}
+
+impl Bus {
+    pub fn open(journal_dir: &std::path::Path, sessions_dir: PathBuf, opts: JournalOptions) -> std::io::Result<Self> {
+        let journal = Journal::open(journal_dir, opts)?;
+        Ok(Self { inner: Mutex::new(Inner { journal, subs: HashMap::new(), labels: HashMap::new(), files: HashMap::new() }), sessions_dir, cap: OUTBOUND_CAP })
+    }
+
+    #[cfg(test)]
+    pub fn with_cap(mut self, cap: usize) -> Self {
+        self.cap = cap;
+        self
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn head_seq(&self) -> u64 {
+        self.lock().journal.head_seq()
+    }
+
+    pub fn set_labels(&self, session_id: &str, labels: &Labels) {
+        self.lock().labels.insert(session_id.to_string(), labels.clone());
+    }
+
+    /// Forget a removed session (labels, open events file).
+    pub fn forget_session(&self, session_id: &str) {
+        let mut g = self.lock();
+        g.labels.remove(session_id);
+        g.files.remove(session_id);
+    }
+
+    /// Close the session's events file handle (exited sessions write rarely).
+    pub fn close_session_file(&self, session_id: &str) {
+        self.lock().files.remove(session_id);
+    }
+
+    /// Persist an event and deliver it to matching subscriptions.
+    pub fn publish(&self, session: Option<(&str, &Labels)>, kind: &str, data: Value) -> Arc<CoreEvent> {
+        let mut g = self.lock();
+        if let Some((id, labels)) = session {
+            if g.labels.get(id) != Some(labels) {
+                g.labels.insert(id.to_string(), labels.clone());
+            }
+        }
+        let event = match g.journal.append(session.map(|s| s.0), kind, data.clone()) {
+            Ok(e) => e,
+            Err(e) => {
+                tracing::error!(error = %e, "journal append failed");
+                Arc::new(CoreEvent {
+                    seq: g.journal.head_seq(),
+                    ts: crate::util::now_iso(),
+                    session_id: session.map(|s| s.0.to_string()),
+                    kind: kind.into(),
+                    data,
+                })
+            }
+        };
+        if let Some((id, _)) = session {
+            let inner = &mut *g;
+            if !inner.files.contains_key(id) {
+                let dir = self.sessions_dir.join(id);
+                if dir.exists() {
+                    if let Ok(f) = store::open_append(&dir.join("events.ndjson"), 0o600) {
+                        inner.files.insert(id.to_string(), f);
+                    }
+                }
+            }
+            if let Some(f) = inner.files.get_mut(id) {
+                let mut line = serde_json::to_vec(&*event).unwrap_or_default();
+                line.push(b'\n');
+                if let Err(e) = f.write_all(&line) {
+                    tracing::warn!(error = %e, session = id, "session events write failed");
+                }
+            }
+        }
+        let inner = &mut *g;
+        let labels = event.session_id.as_ref().and_then(|id| inner.labels.get(id));
+        let mut dropped = Vec::new();
+        for (sub_id, sub) in inner.subs.iter_mut() {
+            if !sub.filter.matches(&event, labels) {
+                continue;
+            }
+            match &sub.target {
+                Target::Internal(tx) => {
+                    if tx.send(event.clone()).is_err() {
+                        dropped.push((sub_id.clone(), None));
+                    }
+                }
+                Target::Conn(conn) => {
+                    if conn.is_closed() {
+                        dropped.push((sub_id.clone(), None));
+                        continue;
+                    }
+                    let line = ConnHandle::notification_line("event", json!({"subscriptionId": sub_id, "event": &*event}));
+                    if conn.send_capped(line, self.cap) {
+                        sub.last_sent = event.seq;
+                    } else {
+                        dropped.push((sub_id.clone(), Some((conn.clone(), sub.last_sent))));
+                    }
+                }
+            }
+        }
+        for (id, overflow) in dropped {
+            inner.subs.remove(&id);
+            if let Some((conn, last)) = overflow {
+                tracing::warn!(conn = %conn.id, subscription = %id, "subscription overflow");
+                conn.notify("events.overflow", json!({"subscriptionId": id, "lastSeq": last}));
+            }
+        }
+        event
+    }
+
+    /// Subscribe a connection. Writes the JSON-RPC response for `request_id` first, then the
+    /// replayed events, then registers the live subscription — atomically w.r.t. publishing, so
+    /// there is neither a gap nor a duplicate between replay and live events.
+    pub fn subscribe_conn(&self, conn: &Arc<ConnHandle>, request_id: &Value, filter: EventFilter) -> RpcResult<SubscribeOutcome> {
+        let mut g = self.lock();
+        let head = g.journal.head_seq();
+        let replay = match filter.from_seq {
+            Some(from) => {
+                let labels = &g.labels;
+                g.journal.replay(from, |e| filter.matches(e, e.session_id.as_ref().and_then(|id| labels.get(id)))).map_err(RpcError::replay_gap)?
+            }
+            None => Vec::new(),
+        };
+        let subscription_id = short_id("sub_");
+        conn.respond(request_id, json!({"subscriptionId": subscription_id, "headSeq": head, "replayed": replay.len()}));
+        let mut last = filter.from_seq.unwrap_or(head);
+        for e in &replay {
+            conn.send_line(ConnHandle::notification_line("event", json!({"subscriptionId": subscription_id, "event": &**e})));
+            last = e.seq;
+        }
+        let mut live = filter;
+        live.from_seq = None;
+        g.subs.insert(subscription_id.clone(), Sub { filter: live, target: Target::Conn(conn.clone()), last_sent: last.max(head) });
+        Ok(SubscribeOutcome { subscription_id, head_seq: head, replayed: replay.len() })
+    }
+
+    /// In-process subscription (runner). Replays from `filter.from_seq` when given.
+    pub fn subscribe_internal(&self, filter: EventFilter) -> RpcResult<(String, mpsc::UnboundedReceiver<Arc<CoreEvent>>)> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let mut g = self.lock();
+        if let Some(from) = filter.from_seq {
+            let labels = &g.labels;
+            let replay = g.journal.replay(from, |e| filter.matches(e, e.session_id.as_ref().and_then(|id| labels.get(id)))).map_err(RpcError::replay_gap)?;
+            for e in replay {
+                let _ = tx.send(e);
+            }
+        }
+        let id = short_id("sub_");
+        let mut live = filter;
+        live.from_seq = None;
+        let head = g.journal.head_seq();
+        g.subs.insert(id.clone(), Sub { filter: live, target: Target::Internal(tx), last_sent: head });
+        Ok((id, rx))
+    }
+
+    /// Remove a subscription; with `conn_id` only if it belongs to that connection.
+    pub fn unsubscribe(&self, id: &str, conn_id: Option<&str>) -> bool {
+        let mut g = self.lock();
+        let owned = match (g.subs.get(id), conn_id) {
+            (None, _) => false,
+            (Some(_), None) => true,
+            (Some(sub), Some(c)) => matches!(&sub.target, Target::Conn(conn) if conn.id == c),
+        };
+        if owned {
+            g.subs.remove(id);
+        }
+        owned
+    }
+
+    pub fn drop_conn(&self, conn_id: &str) {
+        self.lock().subs.retain(|_, s| !matches!(&s.target, Target::Conn(c) if c.id == conn_id));
+    }
+
+    pub fn sync(&self) {
+        if let Err(e) = self.lock().journal.sync() {
+            tracing::warn!(error = %e, "journal sync failed");
+        }
+    }
+
+    pub fn maintain(&self) {
+        self.lock().journal.maintain();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rpc::conn::Outbound;
+
+    fn bus(dir: &std::path::Path) -> Bus {
+        Bus::open(&dir.join("journal"), dir.join("sessions"), JournalOptions::default()).unwrap()
+    }
+
+    fn drain(rx: &mut mpsc::UnboundedReceiver<Outbound>) -> Vec<Value> {
+        let mut out = Vec::new();
+        while let Ok(Outbound::Line(l)) = rx.try_recv() {
+            out.push(serde_json::from_str(&l).unwrap());
+        }
+        out
+    }
+
+    #[test]
+    fn subscribe_replays_then_streams_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = bus(dir.path());
+        let mut labels = Labels::new();
+        labels.insert("hive.source".into(), "server".into());
+        b.publish(Some(("s1", &labels)), "session.created", json!({}));
+        b.publish(Some(("s2", &Labels::new())), "session.created", json!({}));
+        b.publish(Some(("s1", &labels)), "session.status", json!({}));
+        let (conn, mut rx) = ConnHandle::new("c1".into(), None);
+        let f = EventFilter { from_seq: Some(0), labels: Some(labels.clone()), ..Default::default() };
+        let out = b.subscribe_conn(&conn, &json!(7), f).unwrap();
+        assert_eq!(out.replayed, 2);
+        b.publish(Some(("s1", &labels)), "agent.event", json!({}));
+        b.publish(Some(("s2", &Labels::new())), "agent.event", json!({}));
+        let lines = drain(&mut rx);
+        assert_eq!(lines[0]["id"], 7);
+        assert_eq!(lines[0]["result"]["headSeq"], 3);
+        let seqs: Vec<u64> = lines[1..].iter().map(|l| l["params"]["event"]["seq"].as_u64().unwrap()).collect();
+        assert_eq!(seqs, vec![1, 3, 4]);
+    }
+
+    #[test]
+    fn overflow_drops_subscription() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = bus(dir.path()).with_cap(600);
+        let (conn, mut rx) = ConnHandle::new("c1".into(), None);
+        let out = b.subscribe_conn(&conn, &json!(1), EventFilter::default()).unwrap();
+        for _ in 0..20 {
+            b.publish(None, "x", json!({"pad": "y".repeat(50)}));
+        }
+        let lines = drain(&mut rx);
+        let overflow = lines.iter().find(|l| l["method"] == "events.overflow").expect("overflow notification");
+        assert_eq!(overflow["params"]["subscriptionId"], out.subscription_id);
+        let last = overflow["params"]["lastSeq"].as_u64().unwrap();
+        let delivered = lines.iter().filter(|l| l["method"] == "event").count() as u64;
+        assert_eq!(last, delivered);
+        assert!(!b.unsubscribe(&out.subscription_id, None));
+    }
+
+    #[test]
+    fn replay_gap_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = Bus::open(&dir.path().join("journal"), dir.path().join("sessions"), JournalOptions { segment_size: 2, max_events: 2, ..Default::default() })
+            .unwrap();
+        for _ in 0..10 {
+            b.publish(None, "x", json!({}));
+        }
+        let (conn, _rx) = ConnHandle::new("c1".into(), None);
+        let err = b.subscribe_conn(&conn, &json!(1), EventFilter { from_seq: Some(0), ..Default::default() }).err().unwrap();
+        assert_eq!(err.reason, "replay_gap");
+        assert!(err.extra["oldestSeq"].as_u64().unwrap() > 1);
+    }
+
+    #[test]
+    fn internal_subscription_and_session_file() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("sessions/s1")).unwrap();
+        let b = bus(dir.path());
+        let (_id, mut rx) = b.subscribe_internal(EventFilter { session_ids: Some(vec!["s1".into()]), ..Default::default() }).unwrap();
+        b.publish(Some(("s1", &Labels::new())), "a", json!({}));
+        b.publish(None, "b", json!({}));
+        assert_eq!(rx.try_recv().unwrap().kind, "a");
+        assert!(rx.try_recv().is_err());
+        let text = std::fs::read_to_string(dir.path().join("sessions/s1/events.ndjson")).unwrap();
+        assert_eq!(text.lines().count(), 1);
+    }
+}

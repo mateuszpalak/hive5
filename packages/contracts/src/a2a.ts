@@ -148,3 +148,41 @@ export interface AgentA2AExposure {
   /** skills advertised in the card (default: from the agent's skills) */
   skills?: { id: string; name: string; description: string; tags: string[] }[];
 }
+
+/** Skill advertised in a published Agent Card. */
+export interface AdvertisedSkill {
+  id: string;
+  name: string;
+  description: string;
+  tags: string[];
+  examples?: string[];
+}
+
+/**
+ * A Hive agent as shown in Ustawienia → Agenci A2A. `published` = an enabled exposure; URLs are
+ * always computed so the UI can show them up front.
+ */
+export interface ExposedAgentView {
+  agentId: Id;
+  slug: string;
+  name: string;
+  avatar: string | null;
+  role: string;
+  published: boolean;
+  cardPublic: boolean;
+  /** skills override (null = derived from the agent) */
+  customSkills: AdvertisedSkill[] | null;
+  /** skills the card advertises */
+  skills: AdvertisedSkill[];
+  cardUrl: string;
+  endpointUrl: string;
+  updatedAt: IsoDate | null;
+}
+
+/** Remote agent offered in chat @-mention autocomplete and workflow pickers (`GET /api/a2a/mentionables`). */
+export interface RemoteAgentMentionable {
+  id: Id;
+  slug: string;
+  name: string;
+  description: string;
+}

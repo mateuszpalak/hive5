@@ -1,4 +1,4 @@
-import type { Actor, Id, IsoDate, KnowledgeDoc, KnowledgeDocType, KnowledgeSearchHit, MemoryItem } from '@hive/contracts';
+import type { Actor, EmbeddingIndexStatus, Id, IsoDate, KnowledgeDoc, KnowledgeDocType, KnowledgeSearchHit, MemoryItem, SearchMode } from '@hive/contracts';
 
 export type ScopeKind = 'org' | 'project' | 'user' | 'agent';
 export type DocSource = 'hive' | 'marketplace';
@@ -61,7 +61,27 @@ export interface McpInfo {
   tools: { name: string; description: string }[];
 }
 
-export type { KnowledgeDoc, KnowledgeSearchHit, MemoryItem };
+export type { KnowledgeDoc, KnowledgeSearchHit, MemoryItem, SearchMode };
+
+/** Why the server answered with full-text although semantic/hybrid was asked for. */
+export type SemanticFallback = 'server-disabled' | 'org-disabled' | 'not-ready';
+
+/** GET /api/knowledge/search */
+export interface SearchResponse {
+  hits: KnowledgeSearchHit[];
+  /** mode actually used */
+  mode: SearchMode;
+  fallback: SemanticFallback | null;
+}
+
+/** GET /api/knowledge/memories */
+export interface MemoriesResponse {
+  memories: MemoryItem[];
+  mode: SearchMode;
+  fallback: SemanticFallback | null;
+}
+
+export type { EmbedderPhase, SemanticStatus } from '@hive/contracts';
 
 /** Filters of the documents page (URL search params). */
 export interface DocFilters {
@@ -70,4 +90,6 @@ export interface DocFilters {
   type?: KnowledgeDocType | undefined;
   tag?: string | undefined;
   q?: string | undefined;
+  /** search mode (URL `mode`); undefined = organization default */
+  mode?: SearchMode | undefined;
 }
