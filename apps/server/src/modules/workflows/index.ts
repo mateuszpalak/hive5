@@ -1,5 +1,6 @@
 import type { ModuleContext } from '../../sdk.ts';
 import './types.ts';
+import { workflowsDashboard } from './dashboard.ts';
 import { registerRoutes } from './routes.ts';
 import { createWorkflowsModule } from './service.ts';
 import * as store from './store.ts';
@@ -61,6 +62,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
 
   ctx.onReady(async () => {
+    ctx.services.optional('dashboard')?.register(workflowsDashboard(ctx));
     // durable engine: continue runs interrupted by a restart
     const resumed = await mod.engine.recover();
     if (resumed) ctx.log.info({ runs: resumed }, 'workflow runs resumed');

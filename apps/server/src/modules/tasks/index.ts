@@ -1,6 +1,7 @@
 import { Readable } from 'node:stream';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
+import { tasksDashboard } from './dashboard.ts';
 import { createLinearBridge } from './linear-bridge.ts';
 import { registerRoutes } from './routes.ts';
 import { createTasksService } from './service.ts';
@@ -55,6 +56,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
 
   ctx.onReady(() => {
+    ctx.services.optional('dashboard')?.register(tasksDashboard(ctx.db));
     if (process.env['HIVE_TASKS_LINEAR_SCHEDULER'] !== '0') linear.start();
   });
   ctx.onClose(async () => {

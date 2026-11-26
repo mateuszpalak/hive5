@@ -1,4 +1,5 @@
 import type { ModuleContext } from '../../sdk.ts';
+import { chatDashboard } from './dashboard.ts';
 import { ChatActions } from './actions.ts';
 import { AgentRunner } from './agent-runner.ts';
 import { registerAttachmentRoutes } from './attachment-routes.ts';
@@ -44,6 +45,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   let gcTimer: NodeJS.Timeout | null = null;
   let firstGc: NodeJS.Timeout | null = null;
   ctx.onReady(async () => {
+    ctx.services.optional('dashboard')?.register(chatDashboard(ctx.db));
     const gc = () =>
       void chat.attachments
         .gc()

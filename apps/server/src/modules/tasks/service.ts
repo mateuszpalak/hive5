@@ -689,6 +689,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       handle = await agents.runAgent(agent.id, {
         prompt,
         actingUserId: input.actingUserId,
+        ...(input.runnerTarget ? { runnerTarget: input.runnerTarget } : {}),
         context: {
           projectId: task.projectId,
           taskId: task.id,

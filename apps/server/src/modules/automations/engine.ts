@@ -480,6 +480,7 @@ export class AutomationEngine {
         const handle = await agents.runAgent(agentId, {
           prompt,
           actingUserId: automation.ownerId,
+          ...(action.runner ? { runnerTarget: action.runner } : {}),
           context: {
             automationId: automation.id,
             automationRunId: run.id,

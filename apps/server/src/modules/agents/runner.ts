@@ -316,6 +316,7 @@ export class RunManager {
     const target = parseRunnerTarget(requested);
     if (!target) throw badRequest('Niepoprawny runner — dozwolone: server, my-device, device:<id>');
     if (options.runnerTarget) context['runnerTarget'] = requested;
+    if (options.maxTurns) context['maxTurns'] = options.maxTurns;
     let runner = RUNNER_SERVER;
     if (target.kind !== 'server') {
       const runners = ctx.services.optional('runners');
@@ -689,6 +690,7 @@ export class RunManager {
         tools,
         toolContext: toolContextBase,
         permissionMode: agent.permissions,
+        ...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),
         sandbox: agentSandbox(ctx.config, workspace),
         ...(workspace.env ? { env: workspace.env } : {}),
         requestApproval: async (r) => (await requestApproval({ kind: 'tool', title: r.title, detail: '', tool: r.tool, toolInput: r.input })).approved,
@@ -890,7 +892,7 @@ export class RunManager {
           allowedTools: readOnlyToolNames(set.tools),
           mcpServers: { [HIVE_MCP_SERVER]: { type: 'http', url: runMcpUrls(ctx).local, headers: { Authorization: `Bearer ${token.token}` } } },
           ...(resumeSessionId ? { resume: resumeSessionId } : {}),
-          maxTurns: 60,
+          maxTurns: options.maxTurns ?? 60,
           claudeConfigDir: configDir,
           idleTimeoutSec: 0,
           recoveryPrompt: CORE_RECOVERY_PROMPT,
@@ -1121,7 +1123,7 @@ export class RunManager {
         workspace: options.context.workspace === 'none' || !project ? 'none' : 'task_worktree',
         mcp: token ? { url: runMcpUrls(ctx).public, token: token.token, expiresAt: token.expiresAt } : null,
         attachments: this.#runAttachments(pendingAttachments(options)),
-        maxTurns: 60,
+        maxTurns: options.maxTurns ?? 60,
         systemPromptMode: 'append',
         idempotencyKey: live.runId,
         recoveryPrompt: CORE_RECOVERY_PROMPT,

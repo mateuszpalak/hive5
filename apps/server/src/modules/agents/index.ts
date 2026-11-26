@@ -3,6 +3,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { ApprovalCenter } from './approvals.ts';
 import { CoreBridge, coreSocketPath, runtimeMode } from './core-bridge.ts';
+import { agentsDashboard } from './dashboard.ts';
 import { createProvidersService } from './providers.ts';
 import * as repo from './repo.ts';
 import { registerRoutes } from './routes.ts';
@@ -65,6 +66,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   registerRoutes(ctx, { service, runs, approvals, providers });
 
   ctx.onReady(async () => {
+    ctx.services.optional('dashboard')?.register(agentsDashboard(ctx.db));
     // hive-core sessions survived the restart: re-attach them before failing the rest
     const kept = await runs.reattachCoreRuns().catch((err: unknown) => {
       ctx.log.error({ err }, 're-attaching hive-core runs failed');

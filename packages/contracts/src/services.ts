@@ -35,6 +35,8 @@ import type { Runner, RunnerOrphanHandler } from './runners.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
 import type { MessageSearchHit } from './search.ts';
+import type { TeamService } from './team.ts';
+import type { DashboardService } from './dashboard.ts';
 import type {
   AssignAgentInput,
   ChannelSummary,
@@ -135,6 +137,8 @@ export interface RunAgentOptions {
    * agent's default runner (workflow step, conversation, task, manual run). Device access is checked.
    */
   runnerTarget?: string;
+  /** v2: cap of agent turns for this run (default: the runtime's default, 60) */
+  maxTurns?: number;
   /**
    * v2 (PLAN §5a): member whose Claude account (and device / uid) executes the run after an
    * accepted handoff; `actingUserId` stays the requester (permissions, knowledge, results).
@@ -173,6 +177,8 @@ export interface AgentsService {
   canReadRun(userId: Id, runId: Id): Promise<boolean>;
   listAgents(orgId: Id): Promise<Agent[]>;
   getRun(runId: Id): Promise<AgentRun | null>;
+  /** v2: stop a run (handoff deadlines, executor stopping work on their account) */
+  cancelRun?(runId: Id, reason?: string): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -275,6 +281,11 @@ export interface WorkflowsService {
   /** non-archived definitions of the org (global ones + the given project's when projectId is set) */
   listDefinitions(orgId: Id, projectId?: Id | null): Promise<WorkflowSummary[]>;
   listRuns(input: { orgId: Id; workflowId?: Id; taskId?: Id; status?: WorkflowRun['status']; limit?: number }): Promise<WorkflowRun[]>;
+  /**
+   * v2 (PLAN §5a): an agent step executes on another member's account from now on (accepted
+   * handoff); a failed/cancelled run is retried right away so the step runs again.
+   */
+  handoffStep?(input: { runId: Id; nodeId: string; executorUserId: Id; runnerTarget?: string | null; maxTurns?: number | null; actingUserId: Id }): Promise<WorkflowRun>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -378,6 +389,10 @@ export interface RunnersService {
   setOrphanHandler(handler: RunnerOrphanHandler | null): void;
   /** negotiated /ws/runner protocol of a connected device (null = offline) */
   protocolOf(deviceId: Id): number | null;
+  /** v2: a user's own devices in the org (team limits: who is online) */
+  devicesOf?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; myDevice: boolean }[]>;
+  /** v2: devices visible to the user (own + shared; admins: all) — dashboard counters */
+  visibleDevices?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; ownerId: Id }[]>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -409,6 +424,10 @@ export interface HiveServices {
   a2a: A2AService;
   /** v2 — files module (uploads, signed links, agent run input); optional: ctx.services.optional('files') */
   files: FilesService;
+  /** v2 — PLAN §5a team limits & handoffs; optional */
+  team: TeamService;
+  /** v2 — PLAN §14 dashboard: modules register what they contribute; optional */
+  dashboard: DashboardService;
 }
 
 export type HiveServiceName = keyof HiveServices & string;

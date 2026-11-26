@@ -23,7 +23,7 @@ import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, PairingsRepo
 import { DevicesRepo, type DeviceRecord } from './repo.ts';
 
 /** Runners service (contracts `RunnersService`, incl. the v2 orphan handler / protocol lookup). */
-export type RunnersServiceImpl = RunnersService;
+export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 'devicesOf' | 'visibleDevices'>>;
 
 /**
  * Runners module (PLAN §4a): device registry (name, OS, owner, device token, online status,
@@ -93,8 +93,27 @@ export async function register(ctx: ModuleContext): Promise<void> {
       const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId && d.myDevice !== false);
       return own.find((d) => hub.isOnline(d.id))?.id ?? null;
     },
+    async devicesOf(userId, orgId) {
+      const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId);
+      return own.map((d) => ({ id: d.id, name: d.name, online: hub.isOnline(d.id), myDevice: d.myDevice !== false }));
+    },
+    async visibleDevices(userId, orgId) {
+      const role = await ctx.auth.getOrgRole(userId, orgId);
+      if (!role) return [];
+      const list = await repo.listVisible(orgId, userId, roleAtLeast(role, 'admin'));
+      return list.map((d) => ({ id: d.id, name: d.name, online: hub.isOnline(d.id), ownerId: d.ownerId }));
+    },
   };
   ctx.services.provide('runners', service);
+  ctx.onReady(async () => {
+    ctx.services.optional('dashboard')?.register({
+      id: 'runners',
+      async collect(q) {
+        const devices = await service.visibleDevices(q.userId, q.orgId);
+        return { counters: { devices: { online: devices.filter((d) => d.online).length, total: devices.length } } };
+      },
+    });
+  });
 
   // ---- REST --------------------------------------------------------------------------------------
 
