@@ -374,14 +374,31 @@ describe('engine', () => {
       nodes: [n('start', 'start'), n('check', 'human_task', { title: 'Sprawdź' }), n('end', 'end')],
       edges: [e('start', 'check'), e('check', 'end')],
     });
-    const r = await start(id); // no project
+    const r = await start(id, {}, member.token); // no project
     await waitFor(r.id, settled);
     expect(current(await getRun(r.id))['check']!.log).toContain('oznacz krok jako wykonany ręcznie');
+    // someone who neither started the run nor is assigned may not tick it off
+    const other = await t.login('obcy@example.com', 'Obcy');
+    const denied = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/check/complete`, headers: t.bearer(other.token), payload: { comment: 'x' } });
+    expect(denied.statusCode).toBe(403);
     const res = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/check/complete`, headers: t.bearer(member.token), payload: { comment: 'Sprawdzone' } });
     expect(res.statusCode).toBe(200);
     const run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');
     expect(current(run)['check']!.output).toMatchObject({ completedBy: member.id, comment: 'Sprawdzone' });
+  });
+
+  it('only the author or an admin may change a definition or retry/override runs', async () => {
+    const id = await createWorkflow({ nodes: [n('start', 'start'), n('end', 'end')], edges: [e('start', 'end')] });
+    const put = (token: string) => t.app.inject({ method: 'PUT', url: `/api/workflows/${id}`, headers: t.bearer(token), payload: { name: 'Przejęty' } });
+    expect((await put(member.token)).statusCode).toBe(403);
+    expect((await put(owner.token)).statusCode).toBe(200);
+    const r = await start(id);
+    await waitFor(r.id, settled);
+    const retry = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/retry`, headers: t.bearer(member.token) });
+    expect(retry.statusCode).toBe(403);
+    const manual = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/start/complete`, headers: t.bearer(member.token), payload: { output: 'x' } });
+    expect(manual.statusCode).toBe(403);
   });
 
   it('runs app actions through the marketplace with templated params and retries', async () => {

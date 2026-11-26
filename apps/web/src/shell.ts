@@ -12,3 +12,5 @@ export { ws } from './lib/ws';
 export { useWsEvent, useWsTopic, useWsStatus, usePresence, useOnlineUsers, useTyping } from './lib/hooks';
 export { queryClient, coreKeys } from './lib/query';
 export { platform } from './platform';
+export { PublishButton } from './app/PublishDialog';
+export type { PublishPayload } from './lib/publish';

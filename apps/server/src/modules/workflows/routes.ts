@@ -73,6 +73,11 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { run, role };
   }
 
+  const isAdmin = (role: string) => role === 'admin' || role === 'owner';
+  /** the person the run works for: whoever started it / whose account the agent steps use */
+  const isRunPrincipal = (run: { startedByKind: string; startedById: Id | null; actingUserId: Id | null }, userId: Id) =>
+    (run.startedByKind === 'user' && run.startedById === userId) || run.actingUserId === userId;
+
   async function runDetail(runId: Id) {
     const view = await mod.engine.view(runId);
     if (!view) throw notFound('Nie znaleziono przebiegu');
@@ -230,10 +235,20 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   app.post('/runs/:runId/steps/:nodeId/complete', member, async (req) => {
     const { runId, nodeId } = nodeParams.parse(req.params);
     const user = auth.user(req);
-    await loadRun(req, runId);
+    const { run, role } = await loadRun(req, runId);
     const body = z
       .object({ comment: z.string().max(4000).optional(), failed: z.boolean().optional(), output: z.string().max(200_000).optional() })
       .parse(req.body ?? {});
+    if (body.output !== undefined) {
+      // a hand-written agent/action result feeds conditions and artifacts → run principal or admin only
+      if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden('Wynik kroku może uzupełnić osoba uruchamiająca przebieg albo administrator');
+    } else if (!isRunPrincipal(run, user.id) && !isAdmin(role)) {
+      const step = (await store.latestSteps(ctx.db, runId)).find((st) => st.nodeId === nodeId);
+      const taskId = typeof step?.meta['taskId'] === 'string' ? step.meta['taskId'] : null;
+      const task = taskId ? await ctx.services.optional('tasks')?.getTask(taskId).catch(() => null) : null;
+      const assignee = task?.assignee;
+      if (!(assignee?.kind === 'user' && assignee.id === user.id)) throw forbidden('Zadanie może oznaczyć osoba przypisana, uruchamiająca przebieg albo administrator');
+    }
     if (body.output !== undefined) {
       // agent / action step completed by hand (e.g. no Claude account connected)
       await mod.engine.completeStepManually({ runId, nodeId, actingUserId: user.id, output: body.output, ...(body.comment ? { comment: body.comment } : {}) });
@@ -257,7 +272,8 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   app.post('/runs/:runId/retry', member, async (req) => {
     const { runId } = runParams.parse(req.params);
     const user = auth.user(req);
-    await loadRun(req, runId);
+    const { run, role } = await loadRun(req, runId);
+    if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden('Ponowić może osoba uruchamiająca przebieg albo administrator');
     await mod.engine.retryRun({ runId, actingUserId: user.id });
     return runDetail(runId);
   });
@@ -327,7 +343,11 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { id } = idParams.parse(req.params);
     const user = auth.user(req);
     const org = auth.org(req);
-    await loadDefinition(req, id);
+    const def = await loadDefinition(req, id);
+    // agent nodes run on other people's accounts and action nodes use the org's tokens:
+    // only the author or an admin may change a definition; marketplace ones are read-only
+    if (def.source === 'marketplace') throw forbidden('Workflow z Marketplace jest tylko do odczytu — zduplikuj go, aby wprowadzić zmiany');
+    if (def.createdBy !== user.id && !isAdmin(org.role)) throw forbidden('Workflow może edytować jego autor albo administrator');
     const body = updateBody.parse(req.body);
     if (body.projectId) {
       const project = await ctx.identity.getProject(body.projectId);
@@ -368,7 +388,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const user = auth.user(req);
     const org = auth.org(req);
     const def = await loadDefinition(req, id);
-    if (def.createdBy !== user.id && org.role === 'member') throw forbidden('Usunąć workflow może autor lub administrator');
+    if (def.createdBy !== user.id && !isAdmin(org.role)) throw forbidden('Usunąć workflow może autor lub administrator');
     await mod.archiveDefinition(id, user.id);
     reply.code(204);
   });

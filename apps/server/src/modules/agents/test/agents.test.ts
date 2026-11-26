@@ -248,11 +248,11 @@ describe('runs', () => {
     expect(await t.bus.authorizeTopic(owner.user.id, 'agent.run:nope')).toBe(false);
   });
 
-  it('rejects device runners for now', async () => {
+  it('rejects device runners when the runners module is not loaded', async () => {
     const agent = await createAgent(member.token, { name: 'Lokalny', runnerTarget: 'my-device' });
     const res = await api<{ error: { message: string } }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'x' });
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toMatch(/wkrótce/);
+    expect(res.body.error.message).toMatch(/niedostępne/);
   });
 });
 

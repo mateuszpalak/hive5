@@ -1,13 +1,37 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Bot, ChevronRight, Pencil, Play, Plug, ShieldCheck, Sparkles } from 'lucide-react';
-import { useSession } from '@/shell';
+import { PublishButton, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spinner, Textarea, toast } from '@/ui';
 import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useStartRun } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, AgentStatusBadge, RunStatusBadge } from './components';
 import { duration, PERMISSIONS, preview, relativeTime } from './format';
 import type { AgentDetails, AgentRunDetails } from './types';
+import type { PublishPayload } from '@/shell';
+
+/** Agent definition → org marketplace item (AGENT.md = instructions). */
+export function agentPublishPayload(agent: AgentDetails): PublishPayload {
+  return {
+    kind: 'agent',
+    slug: agent.slug,
+    name: agent.name,
+    description: agent.description || agent.role || '',
+    icon: agent.avatar,
+    category: 'agents',
+    content: agent.instructions || `# ${agent.name}\n`,
+    agent: {
+      role: agent.role || agent.name,
+      persona: [agent.persona, agent.traits?.length ? `Cechy: ${agent.traits.join(', ')}` : ''].filter(Boolean).join('\n\n'),
+      model: agent.model ?? 'sonnet',
+      provider: agent.provider,
+      permissions: agent.permissions,
+      skills: agent.skills,
+      apps: agent.apps,
+      avatar: agent.avatar,
+    },
+  };
+}
 
 function RunRow({ run }: { run: AgentRunDetails }) {
   const navigate = useNavigate();
@@ -192,6 +216,13 @@ export function AgentPage() {
           <p className="truncate text-sm text-muted">{agent.role || 'Agent'}</p>
         </div>
         <AgentStatusBadge status={agent.status} />
+        <PublishButton
+          kind="agent"
+          slug={agent.slug}
+          name={agent.name}
+          disabledReason={agent.source === 'marketplace' ? 'Agent pochodzi z marketplace — opublikuj jego kopię' : undefined}
+          build={() => agentPublishPayload(agent)}
+        />
         <Button variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/agents/$agentId/edit', params: { agentId: agent.id } })}>
           <span className="hidden sm:inline">Edytuj</span>
         </Button>

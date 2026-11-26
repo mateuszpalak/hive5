@@ -16,6 +16,8 @@ export interface NavItem {
   /** path the item links to; also used for the active state (prefix match) */
   to: string;
   label: string;
+  /** shorter label for the phone bottom bar (default: label) */
+  shortLabel?: string;
   icon: LucideIcon;
   /** ordering in the top nav (Czat 10, Zadania 20, Workflow 30, Automatyzacje 40, Wiedza 50, Marketplace 60) */
   order: number;

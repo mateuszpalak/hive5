@@ -15,7 +15,7 @@ export interface AutomationsCore extends AutomationsService {
   update(id: Id, patch: AutomationPatch, actingUserId: Id): Promise<AutomationDef>;
   /** actingUserId null = system (catalog uninstall), no permission check */
   remove(id: Id, actingUserId: Id | null): Promise<void>;
-  /** throws 403 unless the user may modify the automation (owner, creator or org admin) */
+  /** throws 403 unless the user may modify the automation (current owner or org admin) */
   assertCanEdit(automation: AutomationDef, userId: Id): Promise<void>;
   withNextRun(automation: AutomationDef): AutomationDef;
 }
@@ -37,7 +37,11 @@ export function createAutomationsService(deps: {
     return { kind: 'schedule', cron: trigger.cron.trim(), timezone: trigger.timezone || 'Europe/Warsaw', preset: { type: 'cron' } };
   }
 
-  async function validateRefs(orgId: Id, input: { projectId?: Id | null | undefined; trigger?: AutomationTriggerDef | undefined; actions?: AutomationActionDef[] | undefined; ownerId?: Id | undefined }): Promise<void> {
+  async function validateRefs(
+    orgId: Id,
+    input: { projectId?: Id | null | undefined; trigger?: AutomationTriggerDef | undefined; actions?: AutomationActionDef[] | undefined; ownerId?: Id | undefined },
+    effectiveOwnerId: Id,
+  ): Promise<void> {
     if (input.projectId) {
       const project = await ctx.identity.getProject(input.projectId);
       if (!project || project.orgId !== orgId) throw badRequest('Projekt nie należy do tej organizacji');
@@ -52,6 +56,15 @@ export function createAutomationsService(deps: {
       if (action.kind === 'create_task' && /^[0-9a-f-]{36}$/i.test(action.projectId)) {
         const project = await ctx.identity.getProject(action.projectId);
         if (!project || project.orgId !== orgId) throw badRequest('Projekt zadania nie należy do tej organizacji');
+      }
+      const channelRef = action.kind === 'post_message' ? action.channelId : action.kind === 'run_agent' ? (action.postToChannelId ?? '') : '';
+      if (/^[0-9a-f-]{36}$/i.test(channelRef)) {
+        // the owner must be able to post there (templated ids are re-checked when the action runs)
+        const chat = ctx.services.optional('chat');
+        const channel = chat ? await chat.getChannel(channelRef).catch(() => null) : null;
+        if (!chat || !channel || channel.orgId !== orgId || !(await chat.canWrite(effectiveOwnerId, channelRef))) {
+          throw badRequest('Właściciel automatyzacji nie może pisać na wybranym kanale');
+        }
       }
       if (action.kind === 'run_agent' && action.agentId) {
         const agents = ctx.services.optional('agents');
@@ -82,7 +95,7 @@ export function createAutomationsService(deps: {
       const ownerId = input.ownerId ?? actingUserId;
       if (ownerId !== actingUserId && !roleAtLeast(actingRole, 'admin')) throw forbidden('Tylko administrator może ustawić innego właściciela');
       const trigger = normalizeTrigger(input.trigger);
-      await validateRefs(orgId, { projectId: input.projectId, trigger, actions: input.actions, ownerId });
+      await validateRefs(orgId, { projectId: input.projectId, trigger, actions: input.actions, ownerId }, ownerId);
       const automation = await repo.insert({
         orgId,
         projectId: input.projectId ?? null,
@@ -116,7 +129,7 @@ export function createAutomationsService(deps: {
         trigger: trigger ?? current.trigger,
         actions: patch.actions ?? current.actions,
       };
-      await validateRefs(current.orgId, { ...merged, ownerId: patch.ownerId });
+      await validateRefs(current.orgId, { ...merged, ownerId: patch.ownerId }, patch.ownerId ?? current.ownerId);
       const updated = await repo.update(id, {
         ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
         ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -148,7 +161,9 @@ export function createAutomationsService(deps: {
     async assertCanEdit(automation, userId) {
       const r = await role(userId, automation.orgId);
       if (!r) throw forbidden('Nie należysz do tej organizacji');
-      if (automation.ownerId === userId || automation.createdBy === userId || roleAtLeast(r, 'admin')) return;
+      // not the creator: after an admin hands the automation to someone else, it runs on *their*
+      // account (agents, memories) — only the current owner or an admin may change or run it
+      if (automation.ownerId === userId || roleAtLeast(r, 'admin')) return;
       throw forbidden('Tylko właściciel automatyzacji lub administrator może ją zmieniać');
     },
 
@@ -169,6 +184,18 @@ export function createAutomationsService(deps: {
       const runId = await engine.start(automation, { triggerKind: 'manual', triggerEvent: null, payload, skipDedupe: true, actingUserId: input.actingUserId });
       if (!runId) throw badRequest('Nie udało się uruchomić automatyzacji');
       return { runId };
+    },
+
+    async githubAccess(orgId, projectId) {
+      const raw = await integrations.rawSettings(orgId, 'github').catch(() => null);
+      if (!raw || !raw.enabled) return { repo: null, token: null };
+      const settings = raw.settings;
+      const repos = Array.isArray(settings['repos']) ? (settings['repos'] as { projectId?: unknown; repo?: unknown }[]) : [];
+      const mapped = repos.find((r) => r.projectId === projectId && typeof r.repo === 'string');
+      const project = await ctx.identity.getProject(projectId);
+      const repo = (mapped?.repo as string | undefined) ?? (typeof project?.settings.githubRepo === 'string' ? project.settings.githubRepo : null);
+      const token = typeof settings['token'] === 'string' && settings['token'] ? settings['token'] : null;
+      return { repo: repo || null, token };
     },
 
     appTools: (orgId, slugs) => integrations.tools(orgId, slugs),

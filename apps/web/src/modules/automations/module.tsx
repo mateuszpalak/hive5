@@ -13,7 +13,7 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/automations/$automationId', component: lazyRouteComponent(() => import('./AutomationDetail'), 'AutomationDetailPage') }),
     createRoute({ getParentRoute: () => parent, path: '/automations/$automationId/edit', component: lazyRouteComponent(() => import('./AutomationEditor'), 'AutomationEditorPage') }),
   ],
-  navItems: [{ to: '/automations', label: 'Automatyzacje', icon: Zap, order: 40 }],
+  navItems: [{ to: '/automations', label: 'Automatyzacje', shortLabel: 'Rutyny', icon: Zap, order: 40 }],
   settingsPanels: [{ id: 'automations-integrations', label: 'Integracje', icon: Plug, order: 30, minRole: 'admin', component: IntegrationsPanel }],
   Background: AutomationsRealtime,
 });

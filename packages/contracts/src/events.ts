@@ -26,6 +26,7 @@ import type {
   MemoryItem,
   ProviderAccountStatus,
 } from './domain.ts';
+import type { Device } from './runners.ts';
 import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
 
 /**
@@ -77,6 +78,8 @@ export interface HiveEventMap {
   'agent.run.started': { runId: Id; agentId: Id; orgId: Id; actingUserId: Id };
   'agent.run.event': { runId: Id; agentId: Id; event: AgentRunEvent };
   'agent.run.finished': { runId: Id; agentId: Id; status: RunStatus; result: string | null; error: string | null };
+  /** a device runner connected / disconnected / was registered, renamed, shared or revoked */
+  'runner.device.changed': { device: Device };
 
   // marketplace
   'marketplace.installed': { installation: Installation };

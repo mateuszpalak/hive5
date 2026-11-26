@@ -153,7 +153,13 @@ export class Chat implements ChatService {
   // ------------------------------------------------------------------------------------------
 
   /** Members (resolver) + non-member viewers of public channels (topic `channel:<id>`). */
-  audience(channel: Pick<Channel, 'id'>): Audience {
+  /**
+   * Who receives a channel's events: its members, plus `channel:<id>` topic subscribers for public
+   * channels (people viewing without joining). Private channels and DMs go to members only, so a
+   * removed member stops receiving them immediately (topics are authorized at subscribe time).
+   */
+  audience(channel: Pick<Channel, 'id'> & { kind?: Channel['kind'] }): Audience {
+    if (channel.kind && channel.kind !== 'public') return [{ channel: channel.id }];
     return [{ channel: channel.id }, { topic: `channel:${channel.id}` }];
   }
 
@@ -222,6 +228,14 @@ export class Chat implements ChatService {
   async canRead(userId: Id, channelId: Id): Promise<boolean> {
     try {
       return (await this.access(userId, channelId)).canRead;
+    } catch {
+      return false;
+    }
+  }
+
+  async canWrite(userId: Id, channelId: Id): Promise<boolean> {
+    try {
+      return (await this.access(userId, channelId)).canWrite;
     } catch {
       return false;
     }
@@ -523,6 +537,8 @@ export class Chat implements ChatService {
       { channelId, memberKind: target.kind, memberId: target.id },
       { audience: [...asArray(this.audience(a.channel)), ...(target.kind === 'user' ? [{ users: [target.id] }] : [])] },
     );
+    // live subscriptions opened while they were a member must not outlive the membership
+    if (target.kind === 'user') await this.#ctx.presence.revalidateTopics(target.id, `channel:${channelId}`);
   }
 
   async join(userId: Id, channelId: Id): Promise<ChannelSummary> {
@@ -676,6 +692,11 @@ export class Chat implements ChatService {
     if (rawBody.length > MAX_BODY) throw badRequest(`Wiadomość jest za długa (max ${MAX_BODY} znaków)`);
 
     const author = input.author;
+    // callers acting for an org/user never reach channels outside their reach
+    if (input.orgId && channel.orgId !== input.orgId) throw notFound('Nie znaleziono kanału');
+    if (input.onBehalfOf && author.kind !== 'user' && !(await this.canWrite(input.onBehalfOf, channel.id))) {
+      throw forbidden('Osoba, w imieniu której działa nadawca, nie może pisać w tym kanale');
+    }
     if (author.kind === 'user') {
       const member = await this.getMember(channel.id, 'user', author.id);
       if (!member) {
@@ -685,7 +706,17 @@ export class Chat implements ChatService {
       }
     } else if (author.kind === 'agent') {
       const member = await this.getMember(channel.id, 'agent', author.id);
-      if (!member) await this.addMembers(channel.id, [{ kind: 'agent', id: author.id }], { kind: 'system' }, { validated: true });
+      if (!member) {
+        const agent = await this.#ctx.services
+          .optional('agents')
+          ?.getAgent(author.id)
+          .catch(() => null);
+        if (!agent || agent.orgId !== channel.orgId) throw forbidden('Agent nie należy do organizacji tego kanału');
+        // DMs: only agents that are part of the conversation; private channels: only for someone who may write there
+        if (channel.kind === 'dm' || channel.kind === 'group_dm') throw forbidden('Agent nie jest uczestnikiem tej rozmowy');
+        if (channel.kind === 'private' && !input.onBehalfOf) throw forbidden('Agent nie jest członkiem tego kanału prywatnego');
+        await this.addMembers(channel.id, [{ kind: 'agent', id: author.id }], { kind: 'system' }, { validated: true });
+      }
     }
 
     let threadId: Id | null = null;

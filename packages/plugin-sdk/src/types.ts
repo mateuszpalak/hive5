@@ -101,6 +101,11 @@ export interface ProviderSessionOptions {
   resumeSessionId?: string;
   env?: Record<string, string>;
   maxTurns?: number;
+  /**
+   * Filesystem policy enforced on every tool call (regardless of permission mode). Defaults to
+   * `{ allowedRoots: [cwd], deniedPaths: [] }`; the host adds its data dir, repo root etc.
+   */
+  sandbox?: { allowedRoots: string[]; deniedPaths: string[] };
 }
 
 export interface ProviderSession {
@@ -210,4 +215,44 @@ export function defineProviderPlugin(create: (host: PluginHost) => ProviderPlugi
 
 export function defineAppPlugin<S>(create: (host: PluginHost) => AppPlugin<S> | Promise<AppPlugin<S>>): PluginModule {
   return { kind: 'app', create: create as (host: PluginHost) => AppPlugin<any> | Promise<AppPlugin<any>> };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Agent runtimes (PLAN §11)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * How an agent turn is executed: `sdk` = Claude Agent SDK session (default, ProviderSession);
+ * `terminal` = an interactive CLI in a durable terminal (herdr-core `hc`) — experimental, off
+ * by default, for tasks that need a real TTY.
+ */
+export type AgentRuntimeKind = 'sdk' | 'terminal';
+
+/** Status words of terminal programs, mapped to Hive agent statuses. */
+export type TerminalRuntimeStatus = 'working' | 'blocked' | 'done' | 'idle' | 'error' | 'exited';
+
+export interface AgentRuntime {
+  readonly kind: AgentRuntimeKind;
+  /** experimental runtimes are never selected unless explicitly enabled */
+  readonly experimental: boolean;
+}
+
+export interface TerminalHandle {
+  /** runtime-specific address of the terminal (herdr: `t7`) */
+  id: string;
+}
+
+export interface TerminalRuntime extends AgentRuntime {
+  readonly kind: 'terminal';
+  available(): Promise<boolean>;
+  start(input: { argv: string[]; cwd: string; env?: Record<string, string>; labels?: Record<string, string>; name?: string }): Promise<TerminalHandle>;
+  /** paste text and press Enter */
+  send(terminal: TerminalHandle, text: string): Promise<void>;
+  /** wait until the program stops working (or exits / times out) */
+  wait(terminal: TerminalHandle, opts?: { timeoutMs?: number }): Promise<{ status: TerminalRuntimeStatus; ended: boolean; exitCode: number | null }>;
+  /** screen + history as text */
+  read(terminal: TerminalHandle, lines?: number): Promise<string>;
+  interrupt(terminal: TerminalHandle): Promise<void>;
+  kill(terminal: TerminalHandle): Promise<void>;
+  close(): Promise<void>;
 }

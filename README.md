@@ -20,8 +20,10 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 7. [Logowanie w aplikacji desktop](#logowanie-w-aplikacji-desktop)
 8. [Połączenie konta Claude](#połączenie-konta-claude)
 9. [Integracje: GitHub, Sentry, Linear](#integracje-github-sentry-linear)
-10. [Agenci zewnętrzni przez MCP](#agenci-zewnętrzni-przez-mcp)
-11. [Test e2e (smoke)](#test-e2e-smoke)
+10. [Bezpieczeństwo agentów](#bezpieczeństwo-agentów)
+11. [Urządzenia (runnery)](#urządzenia-runnery)
+12. [Agenci zewnętrzni przez MCP](#agenci-zewnętrzni-przez-mcp)
+13. [Test e2e (smoke)](#test-e2e-smoke)
 
 ## Wymagania
 
@@ -85,6 +87,17 @@ Kontener zawsze ustawia (niezależnie od `.env`): `HIVE_BASE_URL` =
 `HIVE_DOCKER_DEV_LOGIN=1 sg docker -c 'docker compose -p hive up -d'` (każdy w tailnecie może
 wtedy zalogować się jako dowolny e-mail — wyłącz po teście).
 
+**Sekrety poza środowiskiem procesu.** Kontener czyta `SESSION_SECRET` i `GOOGLE_CLIENT_SECRET` z
+zamontowanego `.env` (`/run/secrets/hive-env`, `HIVE_SECRETS_FILE`), a w zmiennych środowiskowych
+procesu są puste — agent nie odczyta ich przez `/proc/<pid>/environ`. `X-Forwarded-For` jest
+zaufany tylko od loopbacku i sieci dockera (`HIVE_TRUST_PROXY`), więc limity logowania i webhooków
+liczą się per prawdziwy adres klienta.
+
+**Pierwsze logowanie w produkcji** (do zrobienia ręcznie): bez `GOOGLE_CLIENT_ID/SECRET` i
+`HIVE_ALLOWED_EMAILS`/`HIVE_ALLOWED_DOMAINS` w `.env` nikt nie może się zalogować (logowanie testowe
+jest w kontenerze wyłączone). Utwórz klienta OAuth (sekcja niżej), uzupełnij `.env` i uruchom
+`sg docker -c 'docker compose -p hive up -d'`.
+
 Aktualizacja: `git pull && sg docker -c 'docker compose -p hive up -d --build'`. Logi:
 `sg docker -c 'docker logs -f hive-server'`. Kopia danych: wolumeny `hive_hive-pg` i `hive_hive-data`.
 
@@ -130,6 +143,10 @@ npm ci
 npm run desktop:dev      # okno z hot-reload (Vite :5173)
 npm run desktop:build    # → apps/desktop/src-tauri/target/release/bundle/{deb,appimage,rpm}/
 ```
+
+`desktop:dev` ładuje UI z `http://127.0.0.1:5173`. Serwer produkcyjny (Docker) wpuszcza ten adres
+tylko jawnie: dopisz `HIVE_CORS_ORIGINS=http://127.0.0.1:5173` do `.env` i zrestartuj kontener —
+albo w oknie dev wskaż lokalny serwer `npm run dev` (`http://127.0.0.1:3560`).
 
 ### Budowa na macOS
 
@@ -199,8 +216,11 @@ i Linux po wypchnięciu taga `v*` i dołącza paczki do **szkicu** GitHub Releas
 git tag v0.1.0 && git push origin v0.1.0      # potem opublikuj szkic w zakładce Releases
 ```
 
-Opcjonalne sekrety repo: `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` (podpisy auto-aktualizacji),
-`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
+Wymagany sekret repo: `TAURI_SIGNING_PRIVATE_KEY` (zawartość `~/.tauri/hive-updater.key`, klucz
+wygenerowany przy konfiguracji; publiczny jest w `tauri.conf.json`) i pusty
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — wydania zawierają podpisane paczki aktualizacji i
+`latest.json`, które serwer udostępnia aplikacjom pod `/api/desktop/updates/…`
+(`HIVE_DESKTOP_UPDATE_MANIFEST_URL`). Opcjonalne: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
 `APPLE_PASSWORD`, `APPLE_TEAM_ID` (podpis + notaryzacja macOS).
 
 ## Logowanie w aplikacji desktop
@@ -255,7 +275,43 @@ Adres webhooka (ten sam schemat dla wszystkich aplikacji):
 | **Linear** | `apiKey` (Settings → API → Personal API keys); `team` (klucz zespołu, np. `ENG`); mapowanie projektów i statusów; `webhookSecret`; `pushStatus`; `syncIntervalMinutes` | Settings → API → Webhooks → URL = adres wyżej, zdarzenia *Issues* i *Comments*; zadania pojawiają się na tablicy (sync dwukierunkowy statusu + okresowy pull) |
 
 Gotowe automatyzacje w Marketplace: „Nowy błąd w Sentry → zadanie + workflow bugfix", „Nowy PR →
-Code Reviewer", „Codzienny digest o 9:00" — po instalacji uzupełnij ich ustawienia (projekt, kanał).
+Code Reviewer", „Codzienny digest o 9:00" — po instalacji uzupełnij ich ustawienia (Marketplace →
+element → **Ustawienia**: projekt, kanał). Do tego czasu automatyzacja jest wyłączona i oznaczona
+„Wymaga konfiguracji"; po zapisaniu ustawień włącza się sama.
+
+Repozytorium projektu (git worktree zadań agentów): **Ustawienia → Projekty → projekt** (repozytorium
+GitHub, gałąź domyślna, mapowania Linear/Sentry, archiwizacja) albo **Integracje → GitHub →
+Repozytoria projektów**. Prywatne repozytoria są klonowane tokenem GitHub organizacji (przekazywanym
+gitowi tylko przez środowisko, nigdy w URL ani `.git/config`); agent w worktree może też wypchnąć
+gałąź (`git push`, helper poświadczeń czyta `$HIVE_GIT_TOKEN`).
+
+## Bezpieczeństwo agentów
+
+- **Sandbox systemu plików** (plugin `claude` 1.1.0): narzędzia Read/Glob/Grep/LS/Edit/Write działają
+  wyłącznie w katalogu roboczym przebiegu; dane innych użytkowników (`HIVE_DATA_DIR/users`), kod
+  serwera, `.env`, plik sekretów i `/proc` są zablokowane w każdym trybie uprawnień (hook
+  PreToolUse — działa też wbrew regułom `allow` z `.claude/settings.json` repozytorium). Polecenia
+  Bash są skanowane pod kątem tych ścieżek (heurystyka). `WebFetch` wymaga akceptacji (w trybie
+  tylko do odczytu jest niedostępny).
+- Pełna izolacja (osobny uid / kontener na przebieg) to kolejny krok — do tego czasu przyznawaj
+  tryb „Pełne uprawnienia" tylko zaufanym agentom.
+- Przebiegi agentów z rozmów prywatnych widzi tylko osoba uruchamiająca, administratorzy i osoby z
+  dostępem do danego kanału; automatyzacje dostają tylko zdarzenia, które widzi ich właściciel.
+
+## Urządzenia (runnery)
+
+Agent może działać na serwerze albo na urządzeniu użytkownika (**Ustawienia → Urządzenia**: lista
+z statusem online, udostępnianie osobom, usuwanie). Runner agenta: „Serwer", „Moje urządzenie"
+(dowolne online) albo konkretne urządzenie. Gdy urządzenie jest offline, przebieg czeka
+(`waiting_for_runner`) — startuje sam po powrocie urządzenia albo przenosisz go przyciskiem
+**„Przenieś na serwer"**. Urządzenie łączy się z `wss://…/ws/runner` tokenem urządzenia (protokół
+`run.start / run.steer / run.interrupt` + strumień zdarzeń w tym samym formacie co runner serwerowy,
+`packages/contracts/src/runners.ts`); runner wbudowany w aplikację desktop powstanie w kolejnej
+iteracji.
+
+Eksperymentalny runtime terminalowy **herdr-core** (`hc`, JSON-RPC po unix sockecie) jest
+zaimplementowany jako adapter (`apps/server/src/modules/agents/runtimes/herdr.ts`), domyślnie
+wyłączony (`HIVE_EXPERIMENTAL_HERDR=1`).
 
 ## Agenci zewnętrzni przez MCP
 

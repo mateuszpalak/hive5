@@ -5,6 +5,7 @@ import type { McpServerSpec, ProviderSession, ProviderSessionOptions, ProviderUs
 import { claudeEnv } from './cli.ts';
 import type { RateLimitInfo, UsageGate } from './limits.ts';
 import { decidePermission, describeToolCall, INTERACTIVE_BUILTINS, mcpToolName, WRITE_BUILTINS } from './permissions.ts';
+import { SandboxGuard } from './sandbox.ts';
 import { SdkEventMapper } from './sdk-events.ts';
 
 export const HIVE_MCP_SERVER = 'hive';
@@ -62,7 +63,10 @@ export function buildQueryOptions(
   extra: { abortController: AbortController; resume: string | null; toolContext: () => ToolCallContext },
 ): Options {
   const readOnlyTools = new Set(options.tools.filter((t) => t.readOnly).map((t) => mcpToolName(HIVE_MCP_SERVER, t.name)));
+  const guard = new SandboxGuard(options.sandbox ?? { allowedRoots: [options.cwd], deniedPaths: [] });
   const canUseTool: CanUseTool = async (toolName, input, { signal }) => {
+    const fs = guard.checkTool(toolName, input);
+    if (!fs.ok) return { behavior: 'deny', message: fs.reason ?? 'Operacja zablokowana przez sandbox Hive.' };
     const decision = decidePermission(options.permissionMode, toolName, readOnlyTools);
     if (decision === 'allow') return { behavior: 'allow', updatedInput: input };
     if (decision === 'deny') {
@@ -98,6 +102,21 @@ export function buildQueryOptions(
     mcpServers,
     permissionMode: 'default',
     canUseTool,
+    // runs before permission rules (incl. allow rules from a repository's .claude/settings.json)
+    hooks: {
+      PreToolUse: [
+        {
+          hooks: [
+            async (hookInput) => {
+              if (hookInput.hook_event_name !== 'PreToolUse') return {};
+              const res = guard.checkTool(hookInput.tool_name, hookInput.tool_input);
+              if (res.ok) return {};
+              return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: res.reason ?? 'Operacja zablokowana przez sandbox Hive.' } };
+            },
+          ],
+        },
+      ],
+    },
     disallowedTools: options.permissionMode === 'read_only' ? [...INTERACTIVE_BUILTINS, ...WRITE_BUILTINS] : [...INTERACTIVE_BUILTINS],
     ...(extra.resume ? { resume: extra.resume } : {}),
     env: claudeEnv(ctx.configDir, options.env ?? {}),

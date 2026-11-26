@@ -32,12 +32,14 @@ import {
   restyleEdge,
   type HiveFlowEdge,
   type HiveFlowNode,
+  graphToWorkflowFile,
 } from './graph-utils';
 import { formatDateTime, NODE_KIND_META, PALETTE } from './meta';
 import { RunsList } from './RunsList';
 import { StartRunDialog } from './StartRunDialog';
 import type { Catalog, GraphIssue, WorkflowDetail } from './types';
 import { useQueryClient } from '@tanstack/react-query';
+import { PublishButton } from '@/shell';
 
 export function WorkflowEditorPage() {
   const { workflowId } = useParams({ strict: false }) as { workflowId: string };
@@ -288,6 +290,20 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
           <Button variant="ghost" size="sm" onClick={() => setShowRuns(true)}>
             Przebiegi
           </Button>
+          <PublishButton
+            kind="workflow"
+            slug={detail.workflow.slug}
+            name={detail.workflow.name}
+            disabledReason={detail.workflow.source === 'marketplace' ? 'Workflow pochodzi z marketplace — zduplikuj go, aby opublikować własną wersję' : dirty ? 'Zapisz zmiany przed publikacją' : errors.length ? 'Popraw błędy przed publikacją' : undefined}
+            build={() => ({
+              kind: 'workflow',
+              slug: detail.workflow.slug,
+              name: detail.workflow.name,
+              description: detail.workflow.description,
+              category: 'workflow',
+              content: JSON.stringify(graphToWorkflowFile(detail.workflow.graph, new Map((catalog?.agents ?? []).map((a) => [a.id, a.slug]))), null, 2),
+            })}
+          />
           <Button
             variant="outline"
             size="sm"

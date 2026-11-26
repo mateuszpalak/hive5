@@ -21,3 +21,4 @@ export { HttpError, badRequest, unauthorized, forbidden, notFound, conflict, Ser
 export { createPluginKv } from './core/plugin-kv.ts';
 export { slugify } from './core/identity.ts';
 export { randomToken, hmac } from './core/auth/tokens.ts';
+export { REPO_ROOT } from './core/config.ts';

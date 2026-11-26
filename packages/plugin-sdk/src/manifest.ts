@@ -38,11 +38,14 @@ export const changelogEntrySchema = z.object({
   notes: z.string(),
 });
 
-/** Declarative settings field rendered as a form in the UI (apps/providers). */
+/**
+ * Declarative settings field rendered as a form in the UI (apps/providers/automations).
+ * `project` / `channel` are pickers of the org's projects / chat channels (value = id).
+ */
 export const settingsFieldSchema = z.object({
   key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/),
   label: z.string(),
-  type: z.enum(['string', 'secret', 'number', 'boolean', 'select', 'url']),
+  type: z.enum(['string', 'secret', 'number', 'boolean', 'select', 'url', 'project', 'channel']),
   required: z.boolean().default(false),
   help: z.string().optional(),
   placeholder: z.string().optional(),

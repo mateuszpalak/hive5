@@ -277,6 +277,9 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           channelId,
           author: agentActor,
           body: input.body,
+          // the agent may only post where the person it works for may post
+          orgId: c.orgId,
+          onBehalfOf: c.actingUserId,
           ...(threadId ? { threadId } : {}),
           metadata: { agentRunId: c.runId },
         });

@@ -142,3 +142,24 @@ describe('start inputs', () => {
     expect(startInputs(undefined)).toEqual([]);
   });
 });
+
+describe('graphToWorkflowFile', () => {
+  it('converts a definition into the catalog format with agent slugs', async () => {
+    const { graphToWorkflowFile } = await import('./graph-utils');
+    const file = graphToWorkflowFile(
+      {
+        nodes: [
+          { id: 's', kind: 'start', label: 'Start', position: { x: 0, y: 0 }, config: {} },
+          { id: 'a', kind: 'agent', label: 'Plan', position: { x: 0, y: 100 }, config: { agentId: 'id-1', instruction: 'Zaplanuj' } },
+          { id: 'e', kind: 'end', label: 'Koniec', position: { x: 0, y: 200 }, config: {} },
+        ],
+        edges: [
+          { id: 'e1', source: 's', target: 'a' },
+          { id: 'e2', source: 'a', target: 'e' },
+        ],
+      },
+      new Map([['id-1', 'tech-planner']]),
+    );
+    expect(file.nodes[1]).toEqual({ id: 'a', type: 'agent', position: { x: 0, y: 100 }, data: { label: 'Plan', agentSlug: 'tech-planner', instruction: 'Zaplanuj' } });
+  });
+});

@@ -39,6 +39,8 @@ export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
   dedupeKey: string;
   createdBy: Id | null;
   catalogSlug: string | null;
+  /** marketplace automations: required settings that are still empty */
+  configMissing?: string[];
   lastStatus: RunStatus | null;
   nextRunAt?: IsoDate | null;
 }

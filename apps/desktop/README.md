@@ -36,17 +36,32 @@ npm run desktop:build     # .deb/.AppImage/.rpm on Linux, .dmg/.app on macOS, .m
 ```
 
 In `desktop:dev` the first-run screen asks for the server: use `http://127.0.0.1:3560` for a local
-server (CORS allows the Vite dev origin in non-production servers) or the minipc URL.
+server (CORS allows the Vite dev origin in non-production servers) or the minipc URL (needs
+`HIVE_CORS_ORIGINS`, see below).
 macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
 
-## Auto-update (configured, disabled until a key exists)
+## Auto-update
 
-1. `npx tauri signer generate -w ~/.tauri/hive.key` (keep the private key secret).
-2. Put the public key into `src-tauri/tauri.conf.json` → `plugins.updater.pubkey`, set
-   `bundle.createUpdaterArtifacts: true`.
-3. Build with `TAURI_SIGNING_PRIVATE_KEY` (+ `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) in the env.
-4. Serve the update JSON at the endpoint in `tauri.conf.json`
-   (`/api/desktop/updates/{{target}}/{{arch}}/{{current_version}}` — to be implemented on the server).
+- The updater public key is in `src-tauri/tauri.conf.json` → `plugins.updater.pubkey`. The private
+  key was generated with `npx tauri signer generate -w ~/.tauri/hive-updater.key` (no password) on
+  the machine that set this up — store it as the GitHub secret `TAURI_SIGNING_PRIVATE_KEY` (and an
+  empty `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Losing it means existing installs can no longer verify
+  updates (generate a new pair and reinstall).
+- Release builds (`.github/workflows/release.yml`) pass `--config src-tauri/tauri.release.conf.json`
+  (`bundle.createUpdaterArtifacts: true`), so tauri-action uploads signed artifacts + `latest.json`.
+  Local `npm run desktop:build` does not need the key.
+- The app asks `GET /api/desktop/updates/{{target}}/{{arch}}/{{current_version}}` on its server; the
+  server answers 204 (no update) or the Tauri manifest built from `HIVE_DESKTOP_UPDATE_MANIFEST_URL`
+  (default in docker compose: the GitHub Releases `latest.json`) or `<HIVE_DATA_DIR>/desktop/latest.json`.
+- Settings → Aplikacja → „Sprawdź aktualizacje” shows an error when the check fails (it never claims
+  „najnowsza wersja” without an answer).
+
+## Desktop dev against the production server
+
+`npm run desktop:dev` loads the UI from `http://127.0.0.1:5173`. A production server only allows
+that origin when it is listed explicitly: add `HIVE_CORS_ORIGINS=http://127.0.0.1:5173` to `.env`
+and restart the container — or point the dev window at a local dev server (`npm run dev`,
+`http://127.0.0.1:3560`), which allows the Vite origin automatically.
 
 ## Mobile (future)
 

@@ -30,6 +30,11 @@ function detectKind(): PlatformKind {
 
 const STORE_FILE = 'hive.json';
 const TOKEN_KEY = 'session.token';
+/** PKCE verifier of a native login in progress — survives a relaunch (cold-start deep link) */
+const PENDING_LOGIN_KEY = 'auth.pending';
+const PENDING_LOGIN_TTL_MS = 15 * 60_000;
+/** a click on a native notification focuses the app: open its link when that happens soon after */
+const NOTIFICATION_CLICK_WINDOW_MS = 2 * 60_000;
 
 type StoreLike = { get<T>(key: string): Promise<T | undefined>; set(key: string, value: unknown): Promise<void>; delete(key: string): Promise<boolean>; save(): Promise<void> };
 let storePromise: Promise<StoreLike> | null = null;
@@ -61,11 +66,32 @@ export interface NotifyOptions {
 
 export type AuthCallback = { code: string } | { error: string };
 
+/** `hive://auth?code=…` / `?error=…` → callback (null for unrelated URLs). */
+export function parseAuthUrl(raw: string): AuthCallback | null {
+  try {
+    const url = new URL(raw);
+    const code = url.searchParams.get('code');
+    const error = url.searchParams.get('error');
+    if (code) return { code };
+    if (error) return { error };
+  } catch {
+    /* not a URL */
+  }
+  return null;
+}
+
 class Platform {
   readonly kind: PlatformKind = detectKind();
   #serverUrl: string | null = null;
   #token: string | null = null;
   #ready: Promise<void> | null = null;
+  #notifyGranted: boolean | null = null;
+  #lastNative: { link: string; at: number } | null = null;
+  #focusHookInstalled = false;
+  /** active prepareAuthCallback() handler (deep links outside it are "late") */
+  #authHandler: ((url: string) => void) | null = null;
+  readonly #lateAuth = new Set<(cb: AuthCallback) => void>();
+  #lateAuthQueue: AuthCallback[] = [];
 
   get isNative(): boolean {
     return this.kind !== 'web';
@@ -78,8 +104,57 @@ class Platform {
       const store = await nativeStore();
       this.#serverUrl = (await store.get<string>('serverUrl')) ?? null;
       this.#token = await this.#secureGet();
+      await this.#watchDeepLinks();
     })();
     return this.#ready;
+  }
+
+  /**
+   * hive://auth links that arrive while no login is waiting for them (cold start, relaunch,
+   * second instance) are queued for `onLateAuthCallback`, and the launch URL is read once.
+   */
+  async #watchDeepLinks(): Promise<void> {
+    try {
+      const dl = await import('@tauri-apps/plugin-deep-link');
+      const route = (raw: string) => {
+        if (this.#authHandler) return this.#authHandler(raw);
+        const cb = parseAuthUrl(raw);
+        if (!cb || !raw.startsWith('hive://auth')) return;
+        if (this.#lateAuth.size) for (const l of this.#lateAuth) l(cb);
+        else this.#lateAuthQueue.push(cb);
+      };
+      await dl.onOpenUrl((urls) => urls.forEach(route));
+      const initial = await dl.getCurrent().catch(() => null);
+      for (const raw of initial ?? []) route(raw);
+    } catch {
+      /* deep links unavailable (browser / unsupported platform) */
+    }
+  }
+
+  /** Subscribe to auth callbacks that arrived outside an active login (queued ones are replayed). */
+  onLateAuthCallback(listener: (cb: AuthCallback) => void): () => void {
+    this.#lateAuth.add(listener);
+    const queued = this.#lateAuthQueue;
+    this.#lateAuthQueue = [];
+    for (const cb of queued) listener(cb);
+    return () => this.#lateAuth.delete(listener);
+  }
+
+  /** Remember the PKCE verifier of a native login so a late/cold-start code can still be exchanged. */
+  async savePendingLogin(verifier: string | null): Promise<void> {
+    if (!this.isNative) return;
+    const store = await nativeStore();
+    if (verifier) await store.set(PENDING_LOGIN_KEY, { verifier, at: Date.now() });
+    else await store.delete(PENDING_LOGIN_KEY);
+    await store.save();
+  }
+
+  async pendingLoginVerifier(): Promise<string | null> {
+    if (!this.isNative) return null;
+    const store = await nativeStore();
+    const v = await store.get<{ verifier: string; at: number }>(PENDING_LOGIN_KEY);
+    if (!v || Date.now() - v.at > PENDING_LOGIN_TTL_MS) return null;
+    return v.verifier;
   }
 
   // ---- server -----------------------------------------------------------------------------------
@@ -176,9 +251,17 @@ class Platform {
   async notify(opts: NotifyOptions): Promise<void> {
     if (this.isNative) {
       const n = await import('@tauri-apps/plugin-notification');
-      let granted = await n.isPermissionGranted();
-      if (!granted) granted = (await n.requestPermission()) === 'granted';
-      if (granted) n.sendNotification({ title: opts.title, ...(opts.body ? { body: opts.body } : {}) });
+      if (this.#notifyGranted !== true) {
+        let granted = await n.isPermissionGranted();
+        if (!granted) granted = (await n.requestPermission()) === 'granted';
+        this.#notifyGranted = granted;
+      }
+      if (!this.#notifyGranted) return;
+      n.sendNotification({ title: opts.title, ...(opts.body ? { body: opts.body } : {}), ...(opts.link ? { extra: { link: opts.link } } : {}) });
+      if (opts.link) {
+        this.#lastNative = { link: opts.link, at: Date.now() };
+        await this.#installNotificationClick(n);
+      }
       return;
     }
     if (typeof Notification === 'undefined') return;
@@ -189,9 +272,55 @@ class Platform {
       const link = opts.link;
       notification.onclick = () => {
         window.focus();
-        window.history.pushState({}, '', link);
-        window.dispatchEvent(new PopStateEvent('popstate'));
+        navigateInApp(link);
       };
+    }
+  }
+
+  /**
+   * Desktop notifications have no click callback in Tauri: clicking one focuses the app window, so
+   * the first focus shortly after a notification opens its link. Mobile gets the real action event.
+   */
+  async #installNotificationClick(n: typeof import('@tauri-apps/plugin-notification')): Promise<void> {
+    if (this.#focusHookInstalled) return;
+    this.#focusHookInstalled = true;
+    const open = (link: string) => {
+      this.#lastNative = null;
+      void this.#showWindow();
+      navigateInApp(link);
+    };
+    try {
+      await n.onAction((action) => {
+        const link = (action.notification?.extra as { link?: unknown } | undefined)?.link;
+        if (typeof link === 'string') open(link);
+        else if (this.#lastNative) open(this.#lastNative.link);
+      });
+    } catch {
+      /* not supported on desktop */
+    }
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+        const last = this.#lastNative;
+        if (focused && last && Date.now() - last.at < NOTIFICATION_CLICK_WINDOW_MS) open(last.link);
+      });
+    } catch {
+      window.addEventListener('focus', () => {
+        const last = this.#lastNative;
+        if (last && Date.now() - last.at < NOTIFICATION_CLICK_WINDOW_MS) open(last.link);
+      });
+    }
+  }
+
+  async #showWindow(): Promise<void> {
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      const w = getCurrentWindow();
+      await w.unminimize();
+      await w.show();
+      await w.setFocus();
+    } catch {
+      /* ignore */
     }
   }
 
@@ -233,20 +362,16 @@ class Platform {
       for (const u of unlisteners) u();
     };
     const handleUrl = (raw: string) => {
-      try {
-        const url = new URL(raw);
-        const code = url.searchParams.get('code');
-        const error = url.searchParams.get('error');
-        if (code) settle({ code });
-        else if (error) settle({ error });
-      } catch {
-        /* ignore unrelated urls */
-      }
+      const cb = parseAuthUrl(raw);
+      if (cb) settle(cb);
     };
-    void result.then(cleanup);
+    void result.then(() => {
+      cleanup();
+      if (this.#authHandler === handleUrl) this.#authHandler = null;
+    });
 
-    const { onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
-    unlisteners.push(await onOpenUrl((urls) => urls.forEach(handleUrl)));
+    // deep links are routed by the global listener installed in init()
+    this.#authHandler = handleUrl;
 
     let redirectUri = 'hive://auth';
     if (this.kind === 'desktop') {
@@ -264,26 +389,33 @@ class Platform {
 
   // ---- updates (desktop) ----------------------------------------------------------------------
 
-  /** Check for an app update; returns a function that installs it and restarts, or null. */
+  /**
+   * Check for an app update; returns a function that installs it and restarts, or null when the
+   * app is up to date. Throws when the check itself fails (network, signature, server) so the UI
+   * never claims "latest version" without knowing.
+   */
   async checkForUpdate(): Promise<{ version: string; notes: string; install: () => Promise<void> } | null> {
     if (this.kind !== 'desktop') return null;
-    try {
-      const { check } = await import('@tauri-apps/plugin-updater');
-      const update = await check();
-      if (!update) return null;
-      return {
-        version: update.version,
-        notes: update.body ?? '',
-        install: async () => {
-          await update.downloadAndInstall();
-          const { relaunch } = await import('@tauri-apps/plugin-process');
-          await relaunch();
-        },
-      };
-    } catch {
-      return null;
-    }
+    const { check } = await import('@tauri-apps/plugin-updater');
+    const update = await check();
+    if (!update) return null;
+    return {
+      version: update.version,
+      notes: update.body ?? '',
+      install: async () => {
+        await update.downloadAndInstall();
+        const { relaunch } = await import('@tauri-apps/plugin-process');
+        await relaunch();
+      },
+    };
   }
+}
+
+/** Client-side navigation to an in-app path (TanStack Router listens to popstate). */
+function navigateInApp(link: string): void {
+  if (!link.startsWith('/')) return;
+  window.history.pushState({}, '', link);
+  window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
 export const platform = new Platform();

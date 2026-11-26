@@ -5,11 +5,12 @@ import { SidebarAddButton, SidebarHeading, SidebarItem } from '@/shell';
 import { CountBadge, StatusDot } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { AgentAvatar } from './components';
+import { AgentPeek } from './Peek';
 import type { AgentDetails } from './types';
 
 const ORDER: Record<AgentDetails['status'], number> = { blocked: 0, working: 1, done: 2, idle: 3 };
 
-/** Agents in the left sidebar with live status dots (herdr pattern: blocked first). */
+/** Agents in the left sidebar with live status dots (herdr pattern: blocked first; hover / long-press = peek). */
 export function AgentsSection() {
   const { data: agents, isLoading } = useAgents();
   const { data: approvals } = useApprovals();
@@ -36,8 +37,8 @@ export function AgentsSection() {
         {sorted.map((agent) => {
           const pending = pendingByAgent.get(agent.id) ?? 0;
           return (
+            <AgentPeek key={agent.id} agent={agent}>
             <SidebarItem
-              key={agent.id}
               active={agent.id === activeId}
               icon={<AgentAvatar agent={agent} size="xs" />}
               label={<span className={agent.status === 'done' || agent.status === 'blocked' ? 'font-semibold text-white' : undefined}>{agent.name}</span>}
@@ -45,6 +46,7 @@ export function AgentsSection() {
               trailing={pending > 0 ? <CountBadge count={pending} /> : agent.status !== 'idle' ? <StatusDot status={agent.status} /> : undefined}
               onClick={() => void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } })}
             />
+            </AgentPeek>
           );
         })}
       </div>

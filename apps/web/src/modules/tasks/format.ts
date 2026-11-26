@@ -31,6 +31,7 @@ export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
   queued: 'W kolejce',
   running: 'W toku',
   blocked: 'Czeka na człowieka',
+  waiting_for_runner: 'Czeka na urządzenie',
   succeeded: 'Zakończony',
   failed: 'Błąd',
   cancelled: 'Anulowany',

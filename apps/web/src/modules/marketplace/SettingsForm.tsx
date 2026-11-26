@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, PlugZap, Save } from 'lucide-react';
-import type { MarketplaceKind } from '@hive/contracts';
+import type { ChannelSummary, MarketplaceKind } from '@hive/contracts';
+import { api, useSession } from '@/shell';
 import { Button, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
 import { useInstallationSettings, usePatchInstallation, useTestConnection } from './api';
 import type { SettingsFieldView } from './types';
@@ -23,8 +25,20 @@ export function settingsPatch(fields: SettingsFieldView[], initial: Record<strin
   return out;
 }
 
+/** Chat channels (not DMs) for `channel` settings. */
+function useChannelOptions(enabled: boolean) {
+  return useQuery({
+    queryKey: ['marketplace', 'channel-options'],
+    queryFn: async () => (await api.get<{ channels: ChannelSummary[] }>('/api/chat/channels')).channels.filter((c) => c.kind === 'public' || c.kind === 'private'),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
 export function SettingsForm({ kind, slug, canTest }: { kind: MarketplaceKind; slug: string; canTest: boolean }) {
+  const { projects } = useSession();
   const q = useInstallationSettings(kind, slug, true);
+  const channels = useChannelOptions(Boolean(q.data?.fields.some((f) => f.type === 'channel')));
   const patch = usePatchInstallation();
   const test = useTestConnection();
   const [draft, setDraft] = useState<Record<string, Value | undefined>>({});
@@ -52,13 +66,43 @@ export function SettingsForm({ kind, slug, canTest }: { kind: MarketplaceKind; s
       },
     );
 
+  const missing = fields.filter((f) => f.required && (value(f) === '' || value(f) === null));
+
   return (
     <div className="space-y-4">
       {fields.length === 0 && <p className="text-sm text-muted">Ten element nie ma ustawień.</p>}
+      {kind === 'automation' && missing.length > 0 && (
+        <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+          Automatyzacja jest wyłączona, dopóki nie uzupełnisz: <strong>{missing.map((f) => f.label).join(', ')}</strong>. Po zapisaniu włączy się sama.
+        </p>
+      )}
       {fields.map((f) => (
         <Field key={f.key} label={<>{f.label}{f.required && <span className="text-danger"> *</span>}</>} help={f.help}>
           {(p) => {
             if (f.type === 'boolean') return <Switch checked={Boolean(value(f))} onChange={(v) => set(f.key, v)} label={f.label} />;
+            if (f.type === 'project')
+              return (
+                <Select {...p} value={String(value(f) ?? '')} onChange={(e) => set(f.key, e.target.value)}>
+                  <option value="">{f.required ? 'Wybierz projekt…' : '— brak —'}</option>
+                  {projects.map((pr) => (
+                    <option key={pr.id} value={pr.id}>
+                      {pr.name}
+                    </option>
+                  ))}
+                </Select>
+              );
+            if (f.type === 'channel')
+              return (
+                <Select {...p} value={String(value(f) ?? '')} onChange={(e) => set(f.key, e.target.value)} disabled={channels.isLoading}>
+                  <option value="">{f.required ? 'Wybierz kanał…' : '— brak —'}</option>
+                  {(channels.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.kind === 'private' ? '🔒 ' : '#'}
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              );
             if (f.type === 'select')
               return (
                 <Select {...p} value={String(value(f) ?? '')} onChange={(e) => set(f.key, e.target.value)}>

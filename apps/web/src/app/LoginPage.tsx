@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, Server } from 'lucide-react';
 import type { AuthConfigResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
-import { devLogin, loginWithGoogle } from '@/lib/auth';
+import { devLogin, loginWithGoogle, watchLateNativeLogin } from '@/lib/auth';
 import { coreKeys } from '@/lib/query';
 import { platform } from '@/platform';
 import { Button, Field, Input, Spinner, toast } from '@/ui';
@@ -32,6 +32,16 @@ export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   const afterLogin = async () => {
     await qc.invalidateQueries({ queryKey: coreKeys.me });
   };
+
+  // desktop: a hive://auth code delivered after a relaunch / outside the waiting login
+  useEffect(
+    () =>
+      watchLateNativeLogin((error) => {
+        if (error) toast.error('Logowanie nie powiodło się', { description: error });
+        else void qc.invalidateQueries({ queryKey: coreKeys.me });
+      }),
+    [qc],
+  );
 
   async function google() {
     setBusy('google');

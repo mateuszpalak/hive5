@@ -41,13 +41,14 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
   const { hasRole } = useSession();
   const navigate = useNavigate();
   const isAdmin = hasRole('admin');
-  const [tab, setTab] = useState<Tab>('overview');
+  // ?tab=settings (link from the "wymaga konfiguracji" banner of an automation)
+  const [tab, setTab] = useState<Tab>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'settings' ? 'settings' : 'overview'));
   const [dialog, setDialog] = useState<null | 'install' | 'update' | 'uninstall'>(null);
   const uninstall = useUninstall();
   const patch = usePatchInstallation();
   const installed = item.installed;
   const viewingOther = item.version !== item.latestVersion;
-  const hasSettings = installed && (item.kind === 'app' || item.kind === 'provider');
+  const hasSettings = installed && (item.kind === 'app' || item.kind === 'provider' || item.kind === 'automation');
 
   const tabs: TabItem<Tab>[] = [
     { id: 'overview', label: 'Opis', icon: <FileText /> },
@@ -187,6 +188,9 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
           slug={item.slug}
           name={item.name}
           mode={dialog}
+          onDone={() => {
+            if (item.kind === 'automation' && dialog === 'install' && isAdmin) setTab('settings');
+          }}
           {...(dialog === 'update' && viewingOther ? { version: item.version } : dialog === 'install' && viewingOther ? { version: item.version } : {})}
         />
       )}

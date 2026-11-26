@@ -32,12 +32,19 @@ export interface PresenceApi {
   isOnline(userId: Id): boolean;
   /** online/away users (optionally only members of an org) */
   list(orgId?: Id): { userId: Id; status: PresenceStatus }[];
+  /**
+   * Re-run topic authorization for a user's open connections and drop topics they may no longer
+   * see (call after access was revoked, e.g. removal from a private channel).
+   */
+  revalidateTopics(userId: Id, topicPrefix?: string): Promise<void>;
 }
 
 const HEARTBEAT_MS = 30_000;
 const OFFLINE_GRACE_MS = 5_000;
 const TYPING_THROTTLE_MS = 2_000;
 const MAX_TOPICS = 200;
+/** sessions of open connections are re-verified this often (revoked / expired → closed) */
+const SESSION_RECHECK_MS = 2 * 60_000;
 
 /**
  * Single WebSocket endpoint (/ws). Authenticates with Bearer header, session cookie or ?token=,
@@ -52,6 +59,8 @@ export class WsHub implements PresenceApi {
   readonly #identity: Identity;
   readonly #log: Logger;
   #heartbeat: NodeJS.Timeout | null = null;
+  #sessionCheck: NodeJS.Timeout | null = null;
+  #isSessionActive: ((sessionId: Id) => Promise<boolean>) | null = null;
 
   constructor(bus: EventBus, identity: Identity, log: Logger) {
     this.#bus = bus;
@@ -63,7 +72,8 @@ export class WsHub implements PresenceApi {
     });
   }
 
-  register(app: FastifyInstance, verifyToken: (token: string) => Promise<AuthUser | null>): void {
+  register(app: FastifyInstance, verifyToken: (token: string) => Promise<AuthUser | null>, opts: { isSessionActive?: (sessionId: Id) => Promise<boolean> } = {}): void {
+    this.#isSessionActive = opts.isSessionActive ?? null;
     app.get('/ws', { websocket: true }, async (socket, req) => {
       // Buffer messages that arrive while we authenticate (listeners must be attached synchronously).
       const early: string[] = [];
@@ -95,6 +105,43 @@ export class WsHub implements PresenceApi {
       }
     }, HEARTBEAT_MS);
     this.#heartbeat.unref();
+
+    if (this.#isSessionActive) {
+      this.#sessionCheck = setInterval(() => void this.recheckSessions().catch((err) => this.#log.warn({ err }, 'ws session recheck failed')), SESSION_RECHECK_MS);
+      this.#sessionCheck.unref();
+    }
+  }
+
+  /** Close every connection opened with this session (logout / token revoked). */
+  closeSession(sessionId: Id): void {
+    for (const conn of this.#connections.values()) {
+      if (conn.user.sessionId === sessionId) conn.socket.close(WS_CLOSE.unauthorized, 'session revoked');
+    }
+  }
+
+  /** Close connections whose session is no longer valid (revoked elsewhere, expired, user disabled). */
+  async recheckSessions(): Promise<void> {
+    const check = this.#isSessionActive;
+    if (!check) return;
+    const sessions = new Set([...this.#connections.values()].map((c) => c.user.sessionId));
+    for (const sessionId of sessions) {
+      if (!(await check(sessionId).catch(() => true))) this.closeSession(sessionId);
+    }
+  }
+
+  async revalidateTopics(userId: Id, topicPrefix?: string): Promise<void> {
+    for (const conn of this.#byUser.get(userId) ?? []) {
+      const dropped: string[] = [];
+      for (const topic of [...conn.topics]) {
+        if (topicPrefix && !topic.startsWith(topicPrefix)) continue;
+        const ok = await this.#bus.authorizeTopic(userId, topic).catch(() => false);
+        if (!ok) {
+          conn.topics.delete(topic);
+          dropped.push(topic);
+        }
+      }
+      if (dropped.length) this.#send(conn, { t: 'subscribed', topics: [], denied: dropped });
+    }
   }
 
   async #accept(socket: WebSocket, user: AuthUser): Promise<Connection> {
@@ -273,6 +320,7 @@ export class WsHub implements PresenceApi {
 
   close(): void {
     if (this.#heartbeat) clearInterval(this.#heartbeat);
+    if (this.#sessionCheck) clearInterval(this.#sessionCheck);
     for (const t of this.#offlineTimers.values()) clearTimeout(t);
     this.#offlineTimers.clear();
     for (const conn of this.#connections.values()) conn.socket.close(WS_CLOSE.serverShutdown, 'server shutdown');

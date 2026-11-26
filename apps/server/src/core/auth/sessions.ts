@@ -90,13 +90,40 @@ export class SessionStore {
     };
   }
 
+  async isActive(sessionId: Id): Promise<boolean> {
+    const rows = await this.#db`
+      SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.id = ${sessionId} AND s.revoked_at IS NULL AND s.expires_at > now() AND u.disabled_at IS NULL`;
+    return rows.length > 0;
+  }
+
+  readonly #revokedListeners = new Set<(sessionId: Id) => void>();
+
+  /** Called after a session is revoked (the WS hub closes its connections). */
+  onRevoked(listener: (sessionId: Id) => void): () => void {
+    this.#revokedListeners.add(listener);
+    return () => this.#revokedListeners.delete(listener);
+  }
+
+  #notifyRevoked(sessionId: Id): void {
+    for (const l of this.#revokedListeners) {
+      try {
+        l(sessionId);
+      } catch {
+        /* listeners never break a logout */
+      }
+    }
+  }
+
   async revoke(sessionId: Id): Promise<void> {
     await this.#db`UPDATE sessions SET revoked_at = now() WHERE id = ${sessionId} AND revoked_at IS NULL`;
+    this.#notifyRevoked(sessionId);
   }
 
   async revokeForUser(userId: Id, sessionId: Id): Promise<boolean> {
     const rows = await this.#db`
       UPDATE sessions SET revoked_at = now() WHERE id = ${sessionId} AND user_id = ${userId} AND revoked_at IS NULL RETURNING id`;
+    if (rows.length > 0) this.#notifyRevoked(sessionId);
     return rows.length > 0;
   }
 
@@ -124,9 +151,8 @@ export class SessionStore {
       RETURNING user_id, client, client_challenge`;
     const row = rows[0];
     if (!row) return null;
-    if (row.clientChallenge) {
-      if (!verifier || !safeEqual(pkceChallenge(verifier), row.clientChallenge)) return null;
-    }
+    // every native code is bound to a PKCE challenge; a code without one is never redeemable
+    if (!row.clientChallenge || !verifier || !safeEqual(pkceChallenge(verifier), row.clientChallenge)) return null;
     return { userId: row.userId, client: row.client };
   }
 

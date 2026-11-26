@@ -143,7 +143,7 @@ export class CatalogBridge {
   async onEvent(type: string, payload: unknown): Promise<void> {
     if (type === 'marketplace.installed' || type === 'marketplace.updated' || type === 'marketplace.settings.updated') {
       const installation = (payload as { installation?: Installation }).installation;
-      if (installation?.kind === 'automation') await this.sync(installation);
+      if (installation?.kind === 'automation') await this.sync(installation, { settingsChanged: type === 'marketplace.settings.updated' });
     } else if (type === 'marketplace.uninstalled') {
       const p = payload as { orgId: Id; kind: string; slug: string };
       if (p.kind === 'automation') await this.removeFor(p.orgId, p.slug);
@@ -163,7 +163,7 @@ export class CatalogBridge {
     }
   }
 
-  async sync(installation: Installation): Promise<void> {
+  async sync(installation: Installation, opts: { settingsChanged?: boolean } = {}): Promise<void> {
     const marketplace = this.#ctx.services.optional('marketplace') as unknown as MarketplaceItemReader | undefined;
     if (!marketplace) return;
     const item = await marketplace.getInstalledItem({ orgId: installation.orgId, kind: 'automation', slug: installation.slug });
@@ -190,6 +190,8 @@ export class CatalogBridge {
     const existing = (await this.#repo.list(installation.orgId)).find((a) => a.catalogSlug === installation.slug);
     try {
       if (existing) {
+        // it was off only because settings were missing → completing them switches it on
+        const enable = enabledAllowed && !existing.enabled && (existing.configMissing?.length ?? 0) > 0 && opts.settingsChanged === true;
         await this.#service.update(
           existing.id,
           {
@@ -198,12 +200,18 @@ export class CatalogBridge {
             projectId: parsed.data.projectId ?? null,
             trigger: parsed.data.trigger,
             actions: parsed.data.actions,
-            ...(enabledAllowed ? {} : { enabled: false }),
+            ...(enabledAllowed ? (enable ? { enabled: true } : {}) : { enabled: false }),
           },
           existing.ownerId,
         );
+        await this.#repo.setConfigMissing(existing.id, missing);
       } else {
-        await this.#service.createAutomation(installation.orgId, { ...parsed.data, enabled: enabledAllowed }, installation.installedBy);
+        const created = await this.#service.createAutomation(installation.orgId, { ...parsed.data, enabled: enabledAllowed }, installation.installedBy);
+        if (missing.length) await this.#repo.setConfigMissing(created.id, missing);
+      }
+      if (missing.length || opts.settingsChanged) {
+        const updated = (await this.#repo.list(installation.orgId)).find((a) => a.catalogSlug === installation.slug);
+        if (updated) await this.#ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: installation.orgId } });
       }
     } catch (err) {
       this.#ctx.log.warn({ err, slug: installation.slug }, 'catalog automation sync failed');

@@ -7,7 +7,11 @@ import type { AgentPermissionMode } from '@hive/contracts';
  * - full: everything runs
  */
 
-/** Claude Code built-in tools that do not modify anything. */
+/**
+ * Claude Code built-in tools that do not modify anything. WebFetch is deliberately absent: it can
+ * send data to any URL (exfiltration after a prompt injection), so it needs approval in ask_first
+ * and is unavailable in read_only.
+ */
 export const READ_ONLY_BUILTINS = new Set([
   'Read',
   'Glob',
@@ -15,7 +19,6 @@ export const READ_ONLY_BUILTINS = new Set([
   'LS',
   'NotebookRead',
   'WebSearch',
-  'WebFetch',
   'TodoWrite',
   'TodoRead',
   'Skill',

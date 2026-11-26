@@ -127,16 +127,28 @@ export function graphToFlow(graph: WorkflowGraph, opts: FlowOptions = {}): { nod
       },
     };
   });
+  // labelled siblings (Zatwierdzone / Do poprawy …) get separate step paths so labels never overlap
+  const labelledIndex = new Map<string, number>();
   const edges: HiveFlowEdge[] = graph.edges.map((e) => {
     const sourceKind = kinds.get(e.source);
     const kind = edgeKind(e, sourceKind);
     const label = edgeLabel(e, sourceKind);
     const visual = opts.steps ? runEdgeVisual(e, kind, opts.edgeStates?.[e.id], opts.steps[e.target]?.status, opts.steps[e.source]?.status) : editorEdgeVisual(kind);
+    const sibling = label ? (labelledIndex.get(e.source) ?? 0) : 0;
+    if (label) labelledIndex.set(e.source, sibling + 1);
     return {
       id: e.id,
       source: e.source,
       target: e.target,
-      ...(label ? { label } : {}),
+      ...(label
+        ? {
+            label,
+            labelBgPadding: [6, 3] as [number, number],
+            labelBgBorderRadius: 4,
+            labelBgStyle: { fill: 'var(--color-surface)', fillOpacity: 0.95 },
+            ...(sibling > 0 ? { type: 'smoothstep', pathOptions: { offset: 24 + sibling * 28, borderRadius: 10 } } : {}),
+          }
+        : {}),
       data: { ...(e.condition ? { condition: e.condition } : {}), ...(e.label ? { customLabel: e.label } : {}) },
       ...visual,
     };
@@ -258,4 +270,24 @@ export function nextPosition(nodes: { position: { x: number; y: number } }[], an
 /** Stable JSON for dirty checks. */
 export function graphSignature(graph: WorkflowGraph): string {
   return JSON.stringify(graph);
+}
+
+/**
+ * WorkflowGraph (definition) → catalog `workflow.json` (React Flow style: type/data), for
+ * publishing to the org marketplace. Agent nodes reference agents by slug there.
+ */
+export function graphToWorkflowFile(graph: WorkflowGraph, agentSlugById: ReadonlyMap<string, string>): { schemaVersion: 1; nodes: unknown[]; edges: unknown[] } {
+  return {
+    schemaVersion: 1,
+    nodes: graph.nodes.map((n) => {
+      const config: Record<string, unknown> = { ...(n.config ?? {}) };
+      if (n.kind === 'agent') {
+        const id = typeof config['agentId'] === 'string' ? config['agentId'] : '';
+        if (!config['agentSlug'] && id) config['agentSlug'] = agentSlugById.get(id) ?? '';
+        delete config['agentId'];
+      }
+      return { id: n.id, type: n.kind, position: n.position ?? { x: 0, y: 0 }, data: { label: n.label || n.kind, ...config } };
+    }),
+    edges: graph.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, ...(e.condition !== undefined ? { condition: e.condition } : {}), ...(e.label !== undefined ? { label: e.label } : {}) })),
+  };
 }

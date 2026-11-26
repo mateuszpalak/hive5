@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readVerifiedManifest } from '@hive/plugin-sdk/node';
-import { readAccountStatus } from '../1.0.0/credentials.ts';
-import { applyRateLimitInfo, LimitsUnavailableError, normalizeUsage, UsageGate, USAGE_READ_INTERVAL_MS, USAGE_RETRY_MS } from '../1.0.0/limits.ts';
-import { claudeEnv, stripTerminalCodes } from '../1.0.0/cli.ts';
-import { decidePermission, describeToolCall } from '../1.0.0/permissions.ts';
+import { readAccountStatus } from '../1.1.0/credentials.ts';
+import { applyRateLimitInfo, LimitsUnavailableError, normalizeUsage, UsageGate, USAGE_READ_INTERVAL_MS, USAGE_RETRY_MS } from '../1.1.0/limits.ts';
+import { claudeEnv, stripTerminalCodes } from '../1.1.0/cli.ts';
+import { decidePermission, describeToolCall } from '../1.1.0/permissions.ts';
 
 describe('usage normalisation', () => {
   it('keeps the known windows with percentages and ISO resets', () => {
@@ -134,7 +134,7 @@ describe('cli helpers & permissions', () => {
 
 describe('manifest', () => {
   it('is valid and its sha256 matches the content', async () => {
-    const { manifest } = await readVerifiedManifest(join(import.meta.dirname, '../1.0.0'));
-    expect(manifest).toMatchObject({ kind: 'provider', slug: 'claude', version: '1.0.0' });
+    const { manifest } = await readVerifiedManifest(join(import.meta.dirname, '../1.1.0'));
+    expect(manifest).toMatchObject({ kind: 'provider', slug: 'claude', version: '1.1.0' });
   });
 });

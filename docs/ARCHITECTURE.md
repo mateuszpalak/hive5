@@ -14,8 +14,25 @@ typed, catalog formats pinned by tests):
 | workflows | `…/modules/workflows` | `…/modules/workflows` | 500–599 | `workflows` |
 | automations | `…/modules/automations` | `…/modules/automations` | 600–699 | `automations` |
 | knowledge | `…/modules/knowledge` | `…/modules/knowledge` | 700–799 | `knowledge` |
+| runners | `…/modules/runners` | `…/modules/runners` | 800–849 | `runners` (device registry, `/ws/runner`) |
+| desktop | `…/modules/desktop` | — | — | Tauri updater endpoint `/api/desktop/updates/…` |
 
-Core owns 000–099; 800–999 are for future modules.
+Core owns 000–099; 850–999 are for future modules.
+
+### Runners (PLAN §4a)
+
+`packages/contracts/src/runners.ts` defines `Runner` (`start(job, sink) → { steer, interrupt }`), the
+`RunnerJob` a runner receives and the `/ws/runner` protocol. The agents module prepares every run
+(instructions, guidelines, memories, tools) and executes it through a runner: `ServerRunner`
+(provider session in this process) or a device runner from the `runners` service. Runs whose device
+is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
+started when the device connects (`runner.device.changed`), or moved to the server on request.
+
+### Agent sandbox
+
+Agent tool calls pass `SandboxGuard` (plugin `claude`): only the run's workspace is reachable;
+`HIVE_DATA_DIR`, the server checkout, plugins/catalog, the secrets file and `/proc` are denied
+(`agentSandbox()` in `agents/runner.ts`). Hosts must pass `ProviderSessionOptions.sandbox`.
 
 ## Golden rules
 
