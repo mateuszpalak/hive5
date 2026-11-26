@@ -18,6 +18,8 @@ export interface LoadedIntegration {
   slug: string;
   plugin: AppPlugin;
   ctx: AppContext;
+  /** keys of settings fields of type `secret` (tokens, API keys) — never exposed to templates or errors */
+  secretKeys: string[];
 }
 
 export type IntegrationEmit = (orgId: Id, source: string, event: string, payload: JsonObject) => Promise<void>;
@@ -350,7 +352,10 @@ export class Integrations {
       this.#ctx.log.debug({ slug, orgId, issues: zodIssues(parsed.error) }, 'integration settings invalid');
       return null;
     }
-    return { slug, plugin, ctx: this.#appContext(orgId, slug, parsed.data as JsonObject) };
+    const secretKeys = this.#fields(plugin, this.availableApps().find((a) => a.slug === slug)?.manifest)
+      .filter((f) => f.type === 'secret')
+      .map((f) => f.key);
+    return { slug, plugin, ctx: this.#appContext(orgId, slug, parsed.data as JsonObject), secretKeys };
   }
 
   #appContext(orgId: Id, slug: string, settings: JsonObject): AppContext {

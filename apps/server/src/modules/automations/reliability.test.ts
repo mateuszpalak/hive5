@@ -4,7 +4,8 @@ import type { ChatService, CreateTaskInput, Id, Message, PostMessageInput, Start
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { CATCH_UP_GRACE_MS, missedTicks, ticksToRun } from './catchup.ts';
 import { automationsInternals } from './index.ts';
-import { backoffSeconds, clampInterval } from './polling.ts';
+import { backoffSeconds, clampInterval, publicSettings, scrubSecrets } from './polling.ts';
+import { renderDeep } from './template.ts';
 import type { AutomationDef, AutomationRunRecord, IntegrationSummary, ScheduleTrigger } from './types.ts';
 
 // the test drives the poll loop and the catch-up itself
@@ -162,6 +163,15 @@ describe('schedule catch-up (pure)', () => {
     expect(backoffSeconds(300, 0)).toBe(300);
     expect(backoffSeconds(300, 1)).toBe(600);
     expect(backoffSeconds(300, 9)).toBe(3600);
+  });
+
+  it('poll params never see secret settings and errors never carry them', () => {
+    const settings = { token: 'ghp_SECRET123', owner: 'acme' };
+    const params = renderDeep({ repo: '{{settings.token}}/x', org: '{{settings.owner}}' }, { settings: publicSettings(settings, ['token']) });
+    expect(JSON.stringify(params)).not.toContain('ghp_SECRET123');
+    expect(params).toMatchObject({ org: 'acme' });
+    expect(scrubSecrets('Brak dostępu do repozytorium ghp_SECRET123/x', settings, ['token'])).toBe('Brak dostępu do repozytorium ***/x');
+    expect(scrubSecrets('a%2Fb ghp_SECRET123', { token: 'ghp_SECRET123' }, [])).toContain('ghp_SECRET123');
   });
 });
 

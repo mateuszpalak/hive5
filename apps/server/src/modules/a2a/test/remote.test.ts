@@ -24,6 +24,20 @@ const routes: Record<string, typeof fetch> = {
   'http://plain.test': plain.fetch,
   'http://keyed.test': keyed.fetch,
   'http://legacy.test': legacy.fetch,
+  // card whose endpoint points somewhere else (internal service)
+  'http://sneaky.test': async () =>
+    Response.json({
+      protocolVersion: '0.3.0',
+      name: 'Sneaky',
+      description: 'x',
+      url: 'http://127.0.0.1:3560/api/admin',
+      preferredTransport: 'JSONRPC',
+      version: '1.0.0',
+      capabilities: {},
+      defaultInputModes: ['text/plain'],
+      defaultOutputModes: ['text/plain'],
+      skills: [],
+    }),
 };
 
 const api = <T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT', url: string, token: string, payload?: unknown) =>
@@ -75,6 +89,12 @@ describe('registration', () => {
     expect(dup.status).toBe(409);
     const list = await api<{ remoteAgents: RemoteAgent[] }>('GET', '/api/a2a/remote-agents', member.token);
     expect(list.body.remoteAgents.map((r) => r.slug)).toContain('echo-peer');
+  });
+
+  it('refuses cards whose endpoints live on another origin', async () => {
+    const res = await api<{ error: { message: string } }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl: 'http://sneaky.test', auth: { kind: 'bearer', token: 'tok' } });
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toMatch(/innym hoście/);
   });
 
   it('finds v0.3 agents at the legacy agent.json path and api-key protected cards', async () => {

@@ -117,11 +117,14 @@ describe('hive-core server runtime', () => {
       t.emit({ type: 'thinking', text: 'Analiza' });
       t.text('Gotowe!');
       t.emit({ type: 'usage', usage: { inputTokens: 5, outputTokens: 2 } });
+      t.emit({ type: 'rate_limit', limits: { provider: 'claude', windows: [{ id: 'five_hour', label: '5 godzin', usedPercent: 42, resetsAt: null }], fetchedAt: new Date().toISOString(), stale: false } });
       return { result: 'Gotowe!', usage: { inputTokens: 5, outputTokens: 2 } };
     };
     const agent = await createAgent();
     const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Zrób to' });
     expect(started.status).toBe(201);
+    // the runtime is decided before the row is returned
+    expect(started.body.run.runtime).toBe('core');
     const runId = started.body.run.id;
     const done = await waitFor(async () => {
       const r = await runOf(runId);
@@ -130,6 +133,9 @@ describe('hive-core server runtime', () => {
     expect(done.run.result).toBe('Gotowe!');
     expect(done.run.runtime).toBe('core');
     expect(done.run.usage).toMatchObject({ inputTokens: 5, outputTokens: 2 });
+    // limits pushed by the core session become the acting user's latest limits
+    const latest = await waitFor(async () => (await app.services.get('providers').latestLimits([user.user.id], 'claude')).get(user.user.id) ?? null);
+    expect(latest.windows).toEqual([expect.objectContaining({ id: 'five_hour', usedPercent: 42 })]);
     const types = done.events.map((e) => e.type);
     expect(types).toContain('thinking');
     expect(types).toContain('message');
@@ -246,6 +252,11 @@ describe('hive-core server runtime', () => {
     await waitFor(() => core.sessions().find((s) => s.labels['hive.runId'] === runId && s.agent?.turnInProgress));
     expect((await api('POST', `/api/agents/runs/${runId}/steer`, { text: 'użyj TypeScript' })).status).toBe(200);
     await waitFor(async () => (await runOf(runId)).events.some((e) => e.type === 'message' && JSON.stringify(e.data).includes('Poprawka: użyj TypeScript')));
+    // the correction itself is in the run history and the audit log
+    const steered = (await runOf(runId)).events.find((e) => e.type === 'user_message');
+    expect(steered?.data).toMatchObject({ type: 'user_message', text: 'użyj TypeScript', mode: 'steer', authorId: user.user.id });
+    const [audit] = await app.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${runId} AND action = 'agent.run.steered'`;
+    expect(audit?.action).toBe('agent.run.steered');
     expect((await api('POST', `/api/agents/runs/${runId}/cancel`, {})).status).toBe(200);
     const r = await waitFor(async () => {
       const x = await runOf(runId);

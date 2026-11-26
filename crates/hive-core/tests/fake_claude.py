@@ -42,9 +42,15 @@ SESSION = RESUME or str(uuid.uuid4())
 STATE_DIR = os.environ.get("FAKE_CLAUDE_STATE")
 LOG = os.environ.get("FAKE_CLAUDE_LOG")
 
+# like the real CLI: the system prompt file must be readable by the session's uid
+_prompt_file = arg("--append-system-prompt-file") or arg("--system-prompt-file")
+if _prompt_file:
+    with open(_prompt_file) as f:
+        f.read()
+
 if LOG:
     with open(LOG, "a") as f:
-        f.write(json.dumps({"argv": ARGS, "pid": os.getpid(), "cwd": os.getcwd(), "env": sorted(os.environ.keys())}) + "\n")
+        f.write(json.dumps({"argv": ARGS, "pid": os.getpid(), "uid": os.getuid(), "cwd": os.getcwd(), "env": sorted(os.environ.keys())}) + "\n")
 
 
 def load_turns():

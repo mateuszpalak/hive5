@@ -153,10 +153,31 @@ export function normalizeCardUrl(input: string): string {
 
 export class CardFetchError extends Error {
   readonly kind: 'unreachable' | 'auth_failed' | 'invalid_card';
-  constructor(kind: 'unreachable' | 'auth_failed' | 'invalid_card', message: string) {
+  /** no fallback (e.g. the legacy card path) is tried */
+  readonly final: boolean;
+  constructor(kind: 'unreachable' | 'auth_failed' | 'invalid_card', message: string, final = false) {
     super(message);
     this.kind = kind;
+    this.final = final;
   }
+}
+
+/**
+ * Every interface of a remote card must live on the card URL's origin: the card is controlled by
+ * the remote party, and Hive's requests (with the stored credentials) go to those URLs.
+ */
+export function assertSameOrigin(card: AgentCard, cardUrl: string): AgentCard {
+  const origin = new URL(cardUrl).origin;
+  for (const i of card.supportedInterfaces) {
+    let o: string;
+    try {
+      o = new URL(i.url, cardUrl).origin;
+    } catch {
+      throw new CardFetchError('invalid_card', `Karta agenta podaje niepoprawny adres endpointu (${i.url})`, true);
+    }
+    if (o !== origin) throw new CardFetchError('invalid_card', `Karta agenta wskazuje endpoint na innym hoście (${o}) niż adres karty (${origin}) — ze względów bezpieczeństwa nie jest obsługiwana`, true);
+  }
+  return card;
 }
 
 /**
@@ -182,12 +203,12 @@ export async function fetchRemoteCard(cardUrl: string, fetchImpl: typeof fetch, 
     return parseRemoteCard(raw);
   };
   try {
-    return { card: await attempt(cardUrl), url: cardUrl };
+    return { card: assertSameOrigin(await attempt(cardUrl), cardUrl), url: cardUrl };
   } catch (err) {
-    if (err instanceof CardFetchError && err.kind === 'invalid_card' && cardUrl.endsWith(`/${CARD_PATH}`)) {
+    if (err instanceof CardFetchError && err.kind === 'invalid_card' && !err.final && cardUrl.endsWith(`/${CARD_PATH}`)) {
       const legacyUrl = cardUrl.slice(0, -CARD_PATH.length) + LEGACY_CARD_PATH;
       try {
-        return { card: await attempt(legacyUrl), url: legacyUrl };
+        return { card: assertSameOrigin(await attempt(legacyUrl), legacyUrl), url: legacyUrl };
       } catch {
         throw err;
       }

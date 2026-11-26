@@ -4,7 +4,7 @@ import { Copy, KeyRound, Laptop, Plus, Share2, Trash2 } from 'lucide-react';
 import type { Device } from '@hive/contracts';
 import { platform, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusDot, toast } from '@/ui';
-import { detectOs, useDecidePairing, useDevices, useMembers, usePairing, useRegisterDevice, useRevokeDevice, useShareDevice } from './api';
+import { detectOs, useDecidePairing, useDevices, useMembers, usePairing, useRegisterDevice, useRevokeDevice, useSetMyDevice, useShareDevice } from './api';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { ThisDeviceCard } from './ThisDevice';
 
@@ -20,7 +20,10 @@ export function DevicesPanel() {
   const [revoking, setRevoking] = useState<Device | null>(null);
   // headless runners: `hive-core pair` prints a link with ?pair=CODE
   const [pairCode, setPairCode] = useState<string | null>(() => pairCodeFromUrl(window.location.search));
+  /** the code came from a link (not typed): the user must retype what the device shows */
+  const [codeFromLink, setCodeFromLink] = useState(() => pairCodeFromUrl(window.location.search) !== null);
   const [enteringCode, setEnteringCode] = useState(false);
+  const setMyDevice = useSetMyDevice();
   const revoke = useRevokeDevice();
   const localDevice = useQuery({ queryKey: ['runners', 'local', 'binding'], queryFn: () => platform.localDevice(), enabled: platform.kind === 'desktop', staleTime: 30_000 });
   const memberName = (id: string) => members.data?.members.find((m) => m.userId === id)?.user.name ?? 'ktoś';
@@ -77,12 +80,28 @@ export function DevicesPanel() {
                       <Badge tone={d.online ? 'success' : 'neutral'}>{d.online ? 'Online' : 'Offline'}</Badge>
                       {here && <Badge tone="accent">To urządzenie</Badge>}
                       {!mine && <Badge tone="info">{d.ownerName ? `Udostępnione przez ${d.ownerName}` : 'Udostępnione'}</Badge>}
+                      {mine && d.myDevice === false && <Badge tone="warning">Nie jest „Moim urządzeniem”</Badge>}
                     </p>
                     <p className="truncate text-xs text-muted">
                       {[d.os || null, d.runnerVersion ? `runner ${d.runnerVersion}` : null, `ostatnio online: ${ago(d.lastSeenAt)}`].filter(Boolean).join(' · ')}
                     </p>
                     {mine && d.sharedWith.length > 0 && <p className="truncate text-xs text-muted">Udostępnione: {d.sharedWith.map(memberName).join(', ')}</p>}
                   </div>
+                  {mine && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      loading={setMyDevice.isPending && setMyDevice.variables?.id === d.id}
+                      onClick={() =>
+                        setMyDevice.mutate(
+                          { id: d.id, myDevice: d.myDevice === false },
+                          { onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }) },
+                        )
+                      }
+                    >
+                      {d.myDevice === false ? 'Używaj jako „Moje urządzenie”' : 'Nie używaj jako „Moje urządzenie”'}
+                    </Button>
+                  )}
                   {mine && (
                     <Button size="icon-sm" variant="ghost" aria-label="Udostępnij" onClick={() => setSharing(d)}>
                       <Share2 className="size-4" />
@@ -104,11 +123,12 @@ export function DevicesPanel() {
           onClose={() => setEnteringCode(false)}
           onCode={(code) => {
             setEnteringCode(false);
+            setCodeFromLink(false);
             setPairCode(code);
           }}
         />
       )}
-      {pairCode && <ApprovePairingDialog code={pairCode} onClose={closePairing} />}
+      {pairCode && <ApprovePairingDialog code={pairCode} requireRetype={codeFromLink} onClose={closePairing} />}
       <ConfirmDialog
         open={revoking !== null}
         onClose={() => setRevoking(null)}
@@ -158,19 +178,23 @@ function EnterCodeDialog({ onClose, onCode }: { onClose: () => void; onCode: (co
 }
 
 /** Confirm a pairing requested by a headless runner (or another app instance). */
-function ApprovePairingDialog({ code, onClose }: { code: string; onClose: () => void }) {
+function ApprovePairingDialog({ code, requireRetype, onClose }: { code: string; requireRetype: boolean; onClose: () => void }) {
   const { user } = useSession();
   const pairing = usePairing(code);
   const decide = useDecidePairing();
   const [name, setName] = useState('');
+  const [typed, setTyped] = useState('');
+  const [myDevice, setMyDevice] = useState(false);
   useEffect(() => {
     if (pairing.data) setName(pairing.data.name);
   }, [pairing.data]);
   const p = pairing.data;
   const pending = p?.status === 'pending';
+  // a link can come from anyone: the code must be the one shown on the device in front of you
+  const codeOk = !requireRetype || formatUserCode(typed) === p?.userCode;
   const act = (approve: boolean) =>
     decide.mutate(
-      { userCode: code, approve, ...(approve && name.trim() && name.trim() !== p?.name ? { name: name.trim() } : {}) },
+      { userCode: code, approve, useAsMyDevice: approve && myDevice, ...(approve && name.trim() && name.trim() !== p?.name ? { name: name.trim() } : {}) },
       {
         onSuccess: () => {
           toast.success(approve ? 'Sparowano urządzenie' : 'Odrzucono parowanie');
@@ -190,7 +214,7 @@ function ApprovePairingDialog({ code, onClose }: { code: string; onClose: () => 
             <Button variant="ghost" loading={decide.isPending && decide.variables?.approve === false} onClick={() => act(false)}>
               Odrzuć
             </Button>
-            <Button variant="primary" disabled={!name.trim()} loading={decide.isPending && decide.variables?.approve === true} onClick={() => act(true)}>
+            <Button variant="primary" disabled={!name.trim() || !codeOk} loading={decide.isPending && decide.variables?.approve === true} onClick={() => act(true)}>
               Sparuj z moim kontem
             </Button>
           </>
@@ -213,9 +237,30 @@ function ApprovePairingDialog({ code, onClose }: { code: string; onClose: () => 
             Urządzenie <span className="font-medium">{p.name}</span>
             {p.os ? ` (${p.os}${p.runnerVersion ? `, hive-core ${p.runnerVersion}` : ''})` : ''} chce wykonywać przebiegi agentów jako <span className="font-medium">{user.email}</span>.
           </p>
-          <p className="text-center font-mono text-xl font-semibold tracking-widest">{p.userCode}</p>
+          <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
+            <p className="font-medium text-fg">Nowe urządzenie dostanie Twoje polecenia, kontekst repozytoriów i dostęp do narzędzi Hive w Twoim imieniu.</p>
+            <p className="mt-1 text-muted">
+              Prośba z adresu <span className="font-mono">{p.requesterIp ?? 'nieznany'}</span>
+              {p.createdAt ? `, ${new Date(p.createdAt).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'medium' })}` : ''}
+              {p.requesterAgent ? ` (${p.requesterAgent})` : ''}. Jeśli nie uruchamiasz teraz parowania na swoim komputerze — odrzuć.
+            </p>
+          </div>
+          {requireRetype ? (
+            <Field label="Przepisz kod widoczny na urządzeniu" help="Kod z linku nie wystarczy — wpisz ten, który pokazuje urządzenie przed Tobą.">
+              {(fp) => <Input {...fp} value={typed} onChange={(e) => setTyped(formatUserCode(e.target.value))} placeholder="KQ7M-4XPD" className="font-mono tracking-widest" data-autofocus />}
+            </Field>
+          ) : (
+            <p className="text-center font-mono text-xl font-semibold tracking-widest">{p.userCode}</p>
+          )}
           <p className="text-xs text-muted">Sprawdź, czy kod jest taki sam jak na urządzeniu. Zatwierdzaj tylko swoje urządzenia.</p>
           <Field label="Nazwa urządzenia">{(fp) => <Input {...fp} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5" checked={myDevice} onChange={(e) => setMyDevice(e.target.checked)} />
+            <span>
+              To mój komputer — wysyłaj tu przebiegi z runnerem „Moje urządzenie”
+              <span className="block text-xs text-muted">Bez tego urządzenie dostanie tylko przebiegi przypisane do niego wprost; zmienisz to później na liście urządzeń.</span>
+            </span>
+          </label>
         </div>
       )}
     </Dialog>

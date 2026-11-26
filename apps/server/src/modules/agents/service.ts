@@ -18,6 +18,19 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
   const { runs, providers } = deps;
   const access = createRunAccess(ctx);
 
+  /**
+   * A fixed device runner must be usable by the person saving the agent (own device or shared with
+   * them) — otherwise every run would fail later. Sharing a device with a person covers the agents
+   * they run: runs always execute as some person, never as the agent itself.
+   */
+  async function validateRunner(orgId: Id, runnerTarget: string | undefined, actingUserId: Id | null): Promise<void> {
+    if (!runnerTarget || !runnerTarget.startsWith('device:') || !actingUserId) return;
+    const runners = ctx.services.optional('runners');
+    if (!runners) throw badRequest('Uruchamianie na urządzeniach jest niedostępne na tym serwerze — ustaw runner „Serwer”.');
+    const resolved = await runners.resolveDevice(actingUserId, orgId, runnerTarget);
+    if (!resolved) throw badRequest('Nie masz dostępu do wybranego urządzenia (albo zostało usunięte) — wybierz własne urządzenie, „Moje urządzenie” albo serwer.');
+  }
+
   async function validate(orgId: Id, input: Partial<AgentInputParsed>): Promise<void> {
     if (input.provider) {
       const info = (await providers.info()).find((p) => p.id === input.provider);
@@ -58,6 +71,7 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
     async createAgent(orgId: Id, rawInput: AgentInput, actingUserId: Id | null, source?: { source: AgentDetails['source']; sourceSlug?: string | null; version?: string }) {
       const input = agentInputSchema.parse(rawInput);
       await validate(orgId, input);
+      await validateRunner(orgId, input.runnerTarget, actingUserId);
       if (input.slug && (await repo.getAgentBySlug(ctx.db, orgId, input.slug))) input.slug = await repo.uniqueSlug(ctx.db, orgId, input.slug);
       const agent = await repo.insertAgent(ctx.db, orgId, input, {
         authorId: actingUserId,
@@ -70,11 +84,12 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
       return agent;
     },
 
-    async updateAgent(agentId: Id, rawPatch: AgentPatch) {
+    async updateAgent(agentId: Id, rawPatch: AgentPatch, actingUserId: Id | null = null) {
       const patch = agentPatchSchema.parse(rawPatch);
       const existing = await repo.getAgent(ctx.db, agentId);
       if (!existing || existing.archivedAt) throw notFound('Nie znaleziono agenta');
       await validate(existing.orgId, { ...patch, provider: patch.provider ?? existing.provider, model: patch.model ?? (patch.provider ? undefined : existing.model) });
+      if (patch.runnerTarget !== undefined && patch.runnerTarget !== existing.runnerTarget) await validateRunner(existing.orgId, patch.runnerTarget, actingUserId);
       const updated = await repo.updateAgentRow(ctx.db, agentId, patch);
       if (!updated) throw notFound('Nie znaleziono agenta');
       await emitAgent('agent.updated', updated);

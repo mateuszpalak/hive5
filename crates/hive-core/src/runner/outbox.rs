@@ -83,6 +83,10 @@ pub struct RunState {
     /// seq of the run.done message (when finished)
     pub done_seq: Option<u64>,
     pub recovery: bool,
+    /// mapped local project directory the run works in (None = scratch dir)
+    pub project_path: Option<String>,
+    /// git worktree created for this run (a concurrent run already used the project's checkout)
+    pub worktree: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

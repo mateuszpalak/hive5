@@ -79,8 +79,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
         const d = usable.find((x) => x.id === parsed.deviceId);
         return d ? { deviceId: d.id, online: hub.isOnline(d.id) } : null;
       }
-      // my-device: an online device of the user (own first), else their most recently seen one
-      const own = usable.filter((d) => d.ownerId === userId);
+      // my-device: an online device of the user (own first), else their most recently seen one —
+      // only devices the owner confirmed as theirs (not ones freshly paired through a link)
+      const own = usable.filter((d) => d.ownerId === userId && d.myDevice !== false);
       const online = own.find((d) => hub.isOnline(d.id));
       const pick = online ?? own[0];
       return pick ? { deviceId: pick.id, online: hub.isOnline(pick.id) } : null;
@@ -89,7 +90,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
       return hub.runnerFor(deviceId);
     },
     async onlineDeviceOf(userId, orgId) {
-      const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId);
+      const own = (await repo.usableBy(orgId, userId)).filter((d) => d.ownerId === userId && d.myDevice !== false);
       return own.find((d) => hub.isOnline(d.id))?.id ?? null;
     },
   };
@@ -130,9 +131,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const user = ctx.auth.user(req);
     const { id } = idParams.parse(req.params);
     const d = await loadDevice(org.id, id);
-    if (d.ownerId !== user.id) throw forbidden('Nazwę zmienia właściciel urządzenia');
-    const { name } = z.object({ name: z.string().trim().min(1).max(80) }).parse(req.body);
-    await repo.rename(id, name);
+    if (d.ownerId !== user.id) throw forbidden('Ustawienia urządzenia zmienia jego właściciel');
+    const body = z.object({ name: z.string().trim().min(1).max(80).optional(), myDevice: z.boolean().optional() }).parse(req.body);
+    if (body.name) await repo.rename(id, body.name);
+    if (body.myDevice !== undefined) {
+      await repo.setMyDevice(id, body.myDevice);
+      await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.my_device', target: id, data: { myDevice: body.myDevice } });
+    }
     await announce(id);
     return { device: view((await repo.get(id))!) };
   });
@@ -183,7 +188,20 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const box = new TokenBox(ctx.config.sessionSecret);
   const pollHash = (token: string) => hmac(ctx.config.sessionSecret, `pairing:${token}`);
   const codeParams = z.object({ userCode: z.string().trim().toUpperCase().regex(PAIRING_USER_CODE_RE, 'Niepoprawny kod parowania') });
-  const pairingView = (p: PairingRow) => ({ id: p.id, userCode: p.userCode, name: p.name, os: p.os, runnerVersion: p.runnerVersion, status: p.status, expiresAt: p.expiresAt, deviceId: p.deviceId });
+  // where the request came from: the confirmation screen shows it next to a new-device warning
+  const pairingView = (p: PairingRow) => ({
+    id: p.id,
+    userCode: p.userCode,
+    name: p.name,
+    os: p.os,
+    runnerVersion: p.runnerVersion,
+    status: p.status,
+    expiresAt: p.expiresAt,
+    createdAt: p.createdAt,
+    requesterIp: p.requesterIp,
+    requesterAgent: p.requesterAgent,
+    deviceId: p.deviceId,
+  });
 
   ctx.app.post('/pairings', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply): Promise<PairingStartResponse> => {
     const body = pairingStartBodySchema.parse(req.body);
@@ -191,7 +209,16 @@ export async function register(ctx: ModuleContext): Promise<void> {
     let row: PairingRow | null = null;
     for (let i = 0; i < 5 && !row; i++) {
       try {
-        row = await pairings.create({ userCode: generateUserCode(), pollTokenHash: pollHash(pollToken), name: body.name, os: body.os, runnerVersion: body.runnerVersion ?? null, expiresAt: new Date(Date.now() + PAIRING_TTL_MS) });
+        row = await pairings.create({
+          userCode: generateUserCode(),
+          pollTokenHash: pollHash(pollToken),
+          name: body.name,
+          os: body.os,
+          runnerVersion: body.runnerVersion ?? null,
+          expiresAt: new Date(Date.now() + PAIRING_TTL_MS),
+          requesterIp: req.ip ?? null,
+          requesterAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
+        });
       } catch (err) {
         if ((err as { code?: string }).code !== '23505') throw err; // user code collision → retry
       }
@@ -226,25 +253,29 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const token = randomToken(32, DEVICE_TOKEN_PREFIX);
     const created = await ctx.db.begin(async (tx) => {
       const txRepo = new DevicesRepo(tx);
-      const d = await txRepo.insert({ orgId: org.id, ownerId: user.id, name: body.name ?? p.name, os: p.os, tokenHash: hashToken(token) });
+      // `my-device` only when the owner explicitly confirms the machine is theirs
+      const d = await txRepo.insert({ orgId: org.id, ownerId: user.id, name: body.name ?? p.name, os: p.os, tokenHash: hashToken(token), myDevice: body.useAsMyDevice === true });
       if (p.runnerVersion) await txRepo.touchVersion(d.id, p.runnerVersion);
       const ok = await new PairingsRepo(tx).approve(p.id, { userId: user.id, orgId: org.id, deviceId: d.id, tokenEnc: box.seal(token) });
       if (!ok) throw badRequest('Ta prośba o sparowanie została już rozstrzygnięta');
       return d;
     });
     const device = (await repo.get(created.id)) ?? created;
-    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.paired', target: device.id, data: { name: device.name } });
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.paired', target: device.id, data: { name: device.name, requesterIp: p.requesterIp, myDevice: body.useAsMyDevice === true } });
     await announce(device.id);
     await ctx.bus.emit('runner.pairing.decided', { pairingId: p.id, status: 'approved', device: view(device) }, { audience: { users: [user.id] } });
     return { device: view(device) };
   });
 
-  ctx.app.post('/pairings/deny', member, async (req) => {
+  // rate limited: codes are short, and denying someone else's pairing only disrupts it
+  ctx.app.post('/pairings/deny', { ...member, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const user = ctx.auth.user(req);
+    const org = ctx.auth.org(req);
     const { userCode } = codeParams.parse(req.body);
     const p = await pairings.byCode(userCode);
     if (!p) throw notFound('Nie znaleziono prośby o sparowanie — sprawdź kod');
     if (!(await pairings.deny(p.id, user.id))) throw badRequest('Ta prośba o sparowanie została już rozstrzygnięta');
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.pairing.denied', target: p.id, data: { name: p.name, requesterIp: p.requesterIp } });
     await ctx.bus.emit('runner.pairing.decided', { pairingId: p.id, status: 'denied', device: null }, { audience: { users: [user.id] } });
     return { ok: true };
   });

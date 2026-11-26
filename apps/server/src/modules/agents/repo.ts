@@ -165,6 +165,7 @@ interface RunRow {
   agentId: Id;
   orgId: Id;
   actingUserId: Id;
+  executorUserId: Id | null;
   status: RunStatus;
   prompt: string;
   context: AgentRunContext;
@@ -190,12 +191,24 @@ function toRun(row: RunRow): AgentRunDetails {
 
 export async function insertRun(
   db: Queryable,
-  input: { agentId: Id; orgId: Id; actingUserId: Id; prompt: string; context: AgentRunContext; provider: string; model: string | null; runner: string; idempotencyKey?: string | null },
+  input: {
+    agentId: Id;
+    orgId: Id;
+    actingUserId: Id;
+    executorUserId?: Id | null;
+    prompt: string;
+    context: AgentRunContext;
+    provider: string;
+    model: string | null;
+    runner: string;
+    runtime?: 'sdk' | 'core' | 'device';
+    idempotencyKey?: string | null;
+  },
 ): Promise<AgentRunDetails & { created: boolean }> {
   const key = input.idempotencyKey ?? null;
   const [row] = await db<RunRow[]>`
-    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, context, provider, model, runner, idempotency_key)
-    VALUES (${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.prompt}, ${db.json(input.context as never)}, ${input.provider}, ${input.model}, ${input.runner}, ${key})
+    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, executor_user_id, prompt, context, provider, model, runner, runtime, idempotency_key)
+    VALUES (${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.executorUserId ?? null}, ${input.prompt}, ${db.json(input.context as never)}, ${input.provider}, ${input.model}, ${input.runner}, ${input.runtime ?? 'sdk'}, ${key})
     ON CONFLICT (agent_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
     RETURNING ${db.unsafe(RUN_COLS)}`;
   if (row) return { ...toRun(row), created: true };
@@ -246,7 +259,7 @@ export async function updateRun(
   else await db`UPDATE agent_runs SET ${db(values)} ${patch.finished ? db`, finished_at = now()` : db``} WHERE id = ${runId}`;
 }
 
-const RUN_COLS = `id, agent_id, org_id, acting_user_id, status, prompt, context, provider, model, runner, runtime, cwd, provider_session_id,
+const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, cwd, provider_session_id,
   result, error, usage, event_count, started_at, finished_at`;
 
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
@@ -270,7 +283,7 @@ export async function waitingRunsFor(db: Queryable, input: { deviceId: Id; owner
   const rows = await db<{ id: Id }[]>`
     SELECT id FROM agent_runs
     WHERE status = 'waiting_for_runner' AND org_id = ${input.orgId}
-      AND (runner = ${`device:${input.deviceId}`} OR (context ->> 'requestedRunner' = 'my-device' AND acting_user_id = ${input.ownerId}))
+      AND (runner = ${`device:${input.deviceId}`} OR (context ->> 'requestedRunner' = 'my-device' AND coalesce(executor_user_id, acting_user_id) = ${input.ownerId}))
     ORDER BY started_at`;
   return rows.map((r) => r.id);
 }

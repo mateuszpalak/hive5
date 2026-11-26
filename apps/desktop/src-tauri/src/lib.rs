@@ -27,8 +27,21 @@ pub fn show_main_window(app: &AppHandle) {
 
 // ---- commands available on every platform (mobile gets graceful fallbacks) ---------------------
 
+/// Keychain keys the web UI may use. Everything else (e.g. `runner.deviceToken`, which only the
+/// Rust side hands to hive-core) is out of reach of scripts in the webview.
+const WEBVIEW_SECURE_KEYS: &[&str] = &["session.token"];
+
+fn webview_key(key: &str) -> Result<(), String> {
+    if WEBVIEW_SECURE_KEYS.contains(&key) {
+        Ok(())
+    } else {
+        Err(format!("klucz „{key}” nie jest dostępny dla interfejsu"))
+    }
+}
+
 #[tauri::command]
 fn secure_get(key: String) -> Result<Option<String>, String> {
+    webview_key(&key)?;
     #[cfg(desktop)]
     return secure::get(&key);
     #[cfg(mobile)]
@@ -40,6 +53,7 @@ fn secure_get(key: String) -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn secure_set(key: String, value: String) -> Result<(), String> {
+    webview_key(&key)?;
     #[cfg(desktop)]
     return secure::set(&key, &value);
     #[cfg(mobile)]
@@ -51,6 +65,7 @@ fn secure_set(key: String, value: String) -> Result<(), String> {
 
 #[tauri::command]
 fn secure_delete(key: String) -> Result<(), String> {
+    webview_key(&key)?;
     #[cfg(desktop)]
     return secure::delete(&key);
     #[cfg(mobile)]
@@ -372,4 +387,14 @@ pub fn run() {
             #[cfg(not(any(target_os = "macos", desktop)))]
             let _ = (app, event);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn webview_cannot_reach_the_device_token() {
+        assert!(super::webview_key("session.token").is_ok());
+        assert!(super::webview_key("runner.deviceToken").is_err());
+        assert!(super::webview_key("anything").is_err());
+    }
 }

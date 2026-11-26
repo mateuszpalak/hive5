@@ -27,7 +27,13 @@ const envSchema = z.object({
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3560),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  DATABASE_URL: z.string().default('postgres://hive:hive@127.0.0.1:5442/hive'),
+  /** full connection URL; empty = assembled from HIVE_DATABASE_HOST + POSTGRES_* (docker) or the dev default */
+  DATABASE_URL: z.string().default(''),
+  /** `host:port` of Postgres; with it the URL is assembled from POSTGRES_USER/PASSWORD/DB (the password from HIVE_SECRETS_FILE) */
+  HIVE_DATABASE_HOST: z.string().default(''),
+  POSTGRES_USER: z.string().default('hive'),
+  POSTGRES_PASSWORD: z.string().default(''),
+  POSTGRES_DB: z.string().default('hive'),
   /** public URL of the server (OAuth redirect, links in notifications) */
   HIVE_BASE_URL: z.string().url().default('http://localhost:3560'),
   GOOGLE_CLIENT_ID: z.string().default(''),
@@ -64,7 +70,10 @@ const envSchema = z.object({
 });
 
 /** Variables that may come from HIVE_SECRETS_FILE (and are removed from process.env after loading). */
-export const SECRET_ENV_KEYS = ['SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'DATABASE_URL', 'GOOGLE_CLIENT_ID', 'HIVE_ALLOWED_EMAILS', 'HIVE_ALLOWED_DOMAINS', 'HIVE_ORG_NAME'] as const;
+export const SECRET_ENV_KEYS = ['SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'DATABASE_URL', 'POSTGRES_PASSWORD', 'GOOGLE_CLIENT_ID', 'HIVE_ALLOWED_EMAILS', 'HIVE_ALLOWED_DOMAINS', 'HIVE_ORG_NAME'] as const;
+
+/** development fallback only — production refuses it (docker/rotate-postgres-password.sh) */
+const DEV_DATABASE_URL = 'postgres://hive:hive@127.0.0.1:5442/hive';
 
 export interface HiveConfig {
   env: 'development' | 'production' | 'test';
@@ -115,6 +124,8 @@ export function withSecretsFile(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   }
   const out: NodeJS.ProcessEnv = { ...env };
   for (const key of SECRET_ENV_KEYS) {
+    // with HIVE_DATABASE_HOST the URL is assembled (the file's DATABASE_URL points at the host port)
+    if (key === 'DATABASE_URL' && out['HIVE_DATABASE_HOST']) continue;
     if (!out[key] && parsed[key]) out[key] = parsed[key];
   }
   return out;
@@ -122,7 +133,33 @@ export function withSecretsFile(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 /** Remove secrets from process.env once the config holds them, so child processes never inherit them. */
 export function scrubSecretsFromEnv(env: NodeJS.ProcessEnv = process.env): void {
-  for (const key of ['SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'DATABASE_URL', 'TEST_DATABASE_URL']) delete env[key];
+  for (const key of ['SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'DATABASE_URL', 'TEST_DATABASE_URL', 'POSTGRES_PASSWORD']) delete env[key];
+}
+
+/** The connection URL: DATABASE_URL, or one assembled from HIVE_DATABASE_HOST + POSTGRES_*; production never accepts the default password. */
+export function resolveDatabaseUrl(e: { NODE_ENV: string; DATABASE_URL: string; HIVE_DATABASE_HOST: string; POSTGRES_USER: string; POSTGRES_PASSWORD: string; POSTGRES_DB: string }): string {
+  const prod = e.NODE_ENV === 'production';
+  let url = e.DATABASE_URL.trim();
+  if (!url && e.HIVE_DATABASE_HOST.trim()) {
+    if (!e.POSTGRES_PASSWORD) throw new Error('POSTGRES_PASSWORD jest wymagany (HIVE_DATABASE_HOST bez hasła) — uruchom docker/rotate-postgres-password.sh');
+    url = `postgres://${encodeURIComponent(e.POSTGRES_USER)}:${encodeURIComponent(e.POSTGRES_PASSWORD)}@${e.HIVE_DATABASE_HOST.trim()}/${encodeURIComponent(e.POSTGRES_DB)}`;
+  }
+  if (!url) {
+    if (prod) throw new Error('DATABASE_URL (albo HIVE_DATABASE_HOST + POSTGRES_PASSWORD) jest wymagany w produkcji');
+    return DEV_DATABASE_URL;
+  }
+  if (prod) {
+    let password = '';
+    try {
+      password = decodeURIComponent(new URL(url).password);
+    } catch {
+      throw new Error('DATABASE_URL jest niepoprawny');
+    }
+    if (!password || password === 'hive' || password.length < 16) {
+      throw new Error('Hasło bazy danych jest domyślne albo za krótkie — w produkcji uruchom docker/rotate-postgres-password.sh');
+    }
+  }
+  return url;
 }
 
 function parseTrustProxy(v: string): boolean | string | number {
@@ -156,7 +193,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     host: e.HOST,
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
-    databaseUrl: e.DATABASE_URL,
+    databaseUrl: resolveDatabaseUrl(e),
     baseUrl,
     google: {
       clientId: e.GOOGLE_CLIENT_ID,

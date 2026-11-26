@@ -25,6 +25,7 @@ import type {
   IsoDate,
   MemoryItem,
   ProviderAccountStatus,
+  ProviderLimits,
 } from './domain.ts';
 import type { Device } from './runners.ts';
 import type { RemoteAgent, RemoteAgentTask } from './a2a.ts';
@@ -79,7 +80,9 @@ export interface HiveEventMap {
   'agent.created': { agent: Agent };
   'agent.updated': { agent: Agent };
   'agent.status.changed': { agentId: Id; orgId: Id; status: AgentStatus; runId?: Id; reason?: string };
-  'agent.run.started': { runId: Id; agentId: Id; orgId: Id; actingUserId: Id };
+  'agent.run.started': { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id };
+  /** v2: new Claude limits of a user (pulled or pushed by a run) — sent to that user */
+  'agent.provider.limits': { userId: Id; provider: string; limits: ProviderLimits };
   'agent.run.event': { runId: Id; agentId: Id; event: AgentRunEvent };
   'agent.run.finished': { runId: Id; agentId: Id; status: RunStatus; result: string | null; error: string | null };
   /** a device runner connected / disconnected / was registered, renamed, shared or revoked */

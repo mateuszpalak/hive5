@@ -17,14 +17,18 @@ use crate::types::MAX_LINE_BYTES;
 use crate::util::short_id;
 
 #[cfg(unix)]
-pub fn bind(socket: &Path, allow_uids: &[u32]) -> anyhow::Result<tokio::net::UnixListener> {
+pub fn bind(socket: &Path, allow_uids: &[u32], state_dir: &Path) -> anyhow::Result<tokio::net::UnixListener> {
     use std::os::unix::fs::PermissionsExt;
     check_socket_path(socket).map_err(|e| anyhow::anyhow!(e))?;
     let dir = socket.parent().ok_or_else(|| anyhow::anyhow!("socket path has no parent"))?;
+    let existed = dir.exists();
     std::fs::create_dir_all(dir)?;
     let shared_gid =
         allow_uids.iter().find(|u| **u != 0).and_then(|u| nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(*u)).ok().flatten()).map(|u| u.gid);
-    if let Some(gid) = shared_gid {
+    if !owns_socket_dir(dir, existed, state_dir) {
+        // e.g. `--socket /tmp/x.sock`: never chmod/chown a shared directory — only the socket
+        tracing::warn!(dir = %dir.display(), "socket directory is not dedicated to hive-core — its permissions are left alone");
+    } else if let Some(gid) = shared_gid {
         // the allowed uid's group may traverse the dir and connect
         let _ = nix::unistd::chown(dir, None, Some(gid));
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o710))?;
@@ -43,6 +47,21 @@ pub fn bind(socket: &Path, allow_uids: &[u32]) -> anyhow::Result<tokio::net::Uni
         std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))?;
     }
     Ok(listener)
+}
+
+/// May the daemon set the permissions of the socket's directory? Only when it created it just now,
+/// when it lies inside the state dir, or when it is a dedicated `hive-core` directory.
+#[cfg(unix)]
+pub fn owns_socket_dir(dir: &Path, existed: bool, state_dir: &Path) -> bool {
+    if !existed {
+        return true;
+    }
+    let canon = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let state = std::fs::canonicalize(state_dir).unwrap_or_else(|_| state_dir.to_path_buf());
+    if canon.starts_with(&state) {
+        return true;
+    }
+    canon.file_name().and_then(|n| n.to_str()).is_some_and(|n| n == "hive-core" || n.starts_with("hive-core-") || n.starts_with("hive-core."))
 }
 
 /// Accept connections until the daemon shuts down.
@@ -174,4 +193,22 @@ where
     d.connection_closed(&conn);
     conn.close();
     let _ = writer.await;
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::owns_socket_dir;
+
+    #[test]
+    fn socket_dir_ownership() {
+        let base = tempfile::tempdir().unwrap();
+        let state = base.path().join("state");
+        std::fs::create_dir_all(state.join("run")).unwrap();
+        std::fs::create_dir_all(base.path().join("hive-core")).unwrap();
+        assert!(owns_socket_dir(&base.path().join("new"), false, &state));
+        assert!(owns_socket_dir(&state.join("run"), true, &state));
+        assert!(owns_socket_dir(&base.path().join("hive-core"), true, &state));
+        assert!(!owns_socket_dir(std::path::Path::new("/tmp"), true, &state));
+        assert!(!owns_socket_dir(base.path(), true, &state));
+    }
 }

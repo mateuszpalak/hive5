@@ -49,6 +49,12 @@ pub fn is_denied_env(name: &str) -> bool {
     ENV_DENY.contains(&name) || name.starts_with("HIVE_CORE_") || name.starts_with("DYLD_")
 }
 
+/// Request env names a client may not set: the denied ones plus PATH (the daemon resolves and
+/// runs programs with its own PATH — a client must never choose the binary a session executes).
+pub fn is_denied_request_env(name: &str) -> bool {
+    is_denied_env(name) || name == "PATH"
+}
+
 fn valid_env_name(name: &str) -> bool {
     let mut chars = name.chars();
     matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -60,7 +66,7 @@ pub fn validate_request_env(env: &BTreeMap<String, String>) -> RpcResult<()> {
         return Err(RpcError::invalid_params_reason("invalid_env", "Za dużo zmiennych środowiska (maks. 100)"));
     }
     for (k, v) in env {
-        if !valid_env_name(k) || is_denied_env(k) {
+        if !valid_env_name(k) || is_denied_request_env(k) {
             return Err(RpcError::invalid_params_reason("invalid_env", format!("Zmienna środowiska niedozwolona: {k}")));
         }
         if v.len() > 32 * 1024 {
@@ -113,6 +119,42 @@ pub fn confine(roots: &[PathBuf], path: &str) -> RpcResult<PathBuf> {
     } else {
         Err(RpcError::cwd_forbidden(format!("Katalog {path} jest poza dozwolonymi katalogami roboczymi")))
     }
+}
+
+/// `claudeConfigDir` of a run-as session (the root daemon hands it over to the session uid): it
+/// must exist, resolve inside `isolation.runAs.configRoots` or a workspace root, and never be a
+/// root itself or contain the daemon's state dir.
+pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Path, dir: &str) -> RpcResult<PathBuf> {
+    let p = Path::new(dir);
+    if !p.is_absolute() {
+        return Err(RpcError::invalid_params_reason("invalid_config_dir", "claudeConfigDir musi być ścieżką bezwzględną"));
+    }
+    let canon = std::fs::canonicalize(p).map_err(|_| RpcError::invalid_params_reason("invalid_config_dir", format!("Katalog konfiguracji Claude nie istnieje: {dir}")))?;
+    let mut roots: Vec<PathBuf> = cfg.isolation.run_as.config_roots.clone();
+    roots.extend(workspace_roots.iter().cloned());
+    let canon_roots: Vec<PathBuf> = roots.iter().map(|r| std::fs::canonicalize(r).unwrap_or_else(|_| r.clone())).collect();
+    let state = std::fs::canonicalize(state).unwrap_or_else(|_| state.to_path_buf());
+    let ok = canon_roots.iter().any(|r| canon.starts_with(r) && canon != *r) && !state.starts_with(&canon) && !canon.starts_with(&state);
+    if ok {
+        Ok(canon)
+    } else {
+        Err(RpcError::invalid_params_reason("config_dir_forbidden", format!("Katalog konfiguracji Claude {dir} jest poza dozwolonymi katalogami (isolation.runAs.configRoots)")))
+    }
+}
+
+/// A daemon running as root never starts a process as root: every session must run as its own
+/// uid (agents need a `runAsKey`; terminals are unavailable because the PTY cannot switch uids).
+pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::SessionKind) -> RpcResult<()> {
+    if !caps.root || plan.uid.is_some() {
+        return Ok(());
+    }
+    Err(RpcError::spawn_failed(
+        "isolation_required",
+        match kind {
+            crate::types::SessionKind::Terminal => "Terminale są niedostępne, gdy Hive Core działa jako root (sesje muszą działać jako osobny użytkownik)",
+            crate::types::SessionKind::Agent => "Hive Core działa jako root — sesja agenta wymaga osobnego użytkownika (isolation.runAsKey i isolation.runAs.enabled)",
+        },
+    ))
 }
 
 pub fn inside_roots(roots: &[PathBuf], canon: &Path) -> bool {
@@ -568,7 +610,7 @@ mod tests {
         let keys: Vec<&str> = env.keys().map(String::as_str).collect();
         assert_eq!(keys, vec!["GH_HOST", "GH_TOKEN", "GIT_TERMINAL_PROMPT", "HIVE_CORE_SESSION_ID", "HOME", "LC_ALL", "PATH"]);
 
-        for bad in ["DATABASE_URL", "HIVE_CORE_X", "DYLD_INSERT_LIBRARIES", "1BAD", "A-B", "NODE_OPTIONS"] {
+        for bad in ["DATABASE_URL", "HIVE_CORE_X", "DYLD_INSERT_LIBRARIES", "1BAD", "A-B", "NODE_OPTIONS", "PATH"] {
             let mut r = BTreeMap::new();
             r.insert(bad.to_string(), "v".to_string());
             let e = build_env(&cfg, &daemon, Some(&r), &[]).unwrap_err();
@@ -665,6 +707,42 @@ mod tests {
         prepare_dirs_for_uid(&[&ws], uid.wrapping_add(1), Some(gid), &[]).ok();
         assert_eq!(mode(&ws.join("run.sh")), 0o700);
         let _ = std::fs::metadata(&ws).unwrap().uid();
+    }
+
+    #[test]
+    fn root_daemon_requires_a_dropped_uid() {
+        use crate::types::SessionKind;
+        let root = Caps { root: true, ..Default::default() };
+        let user = Caps { root: false, ..Default::default() };
+        let none = Plan::default();
+        let dropped = Plan { uid: Some(20000), gid: Some(20000), ..Default::default() };
+        assert_eq!(require_dropped_uid(&root, &none, SessionKind::Terminal).unwrap_err().reason, "isolation_required");
+        assert_eq!(require_dropped_uid(&root, &none, SessionKind::Agent).unwrap_err().reason, "isolation_required");
+        assert!(require_dropped_uid(&root, &dropped, SessionKind::Agent).is_ok());
+        assert!(require_dropped_uid(&user, &none, SessionKind::Terminal).is_ok());
+    }
+
+    #[test]
+    fn config_dir_is_confined() {
+        let base = tempfile::tempdir().unwrap();
+        let users = base.path().join("users");
+        let state = base.path().join("core");
+        std::fs::create_dir_all(users.join("u1/claude")).unwrap();
+        std::fs::create_dir_all(&state).unwrap();
+        let mut cfg = Config::default();
+        cfg.isolation.run_as.config_roots = vec![users.clone()];
+        let ok = confine_config_dir(&cfg, &[], &state, users.join("u1/claude").to_str().unwrap()).unwrap();
+        assert!(ok.ends_with("u1/claude"));
+        assert_eq!(confine_config_dir(&cfg, &[], &state, "/etc").unwrap_err().reason, "config_dir_forbidden");
+        assert_eq!(confine_config_dir(&cfg, &[], &state, users.to_str().unwrap()).unwrap_err().reason, "config_dir_forbidden");
+        assert_eq!(confine_config_dir(&cfg, &[], &state, state.to_str().unwrap()).unwrap_err().reason, "config_dir_forbidden");
+        assert_eq!(confine_config_dir(&cfg, &[], &state, "rel/x").unwrap_err().reason, "invalid_config_dir");
+        assert_eq!(confine_config_dir(&cfg, &[], &state, users.join("nope").to_str().unwrap()).unwrap_err().reason, "invalid_config_dir");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/etc", users.join("u1/evil")).unwrap();
+            assert_eq!(confine_config_dir(&cfg, &[], &state, users.join("u1/evil").to_str().unwrap()).unwrap_err().reason, "config_dir_forbidden");
+        }
     }
 
     #[test]

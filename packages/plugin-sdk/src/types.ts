@@ -129,6 +129,8 @@ export interface ProviderPlugin {
   logout(ctx: ProviderUserContext): Promise<void>;
   /** usage limits (5h / 7d windows…). Implementations should cache (~4 min) and back off. */
   limits(ctx: ProviderUserContext, options?: { force?: boolean }): Promise<ProviderLimits>;
+  /** v2: limits pushed by a run executed outside the plugin (hive-core, device) — refresh caches */
+  pushLimits?(ctx: ProviderUserContext, limits: ProviderLimits): void;
   createSession(ctx: ProviderUserContext, options: ProviderSessionOptions): Promise<ProviderSession>;
   dispose?(): Promise<void>;
 }
@@ -214,6 +216,8 @@ export interface AppPoller<S = JsonObject> {
   /** event names this poller emits (same as the webhook events) */
   events: string[];
   defaultIntervalSeconds: number;
+  /** optional schema of `PollInput.params` (checked after templating, before `poll`) */
+  paramsSchema?: { safeParse(value: unknown): { success: true } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } };
   poll(ctx: AppContext<S>, input: PollInput): Promise<PollResult>;
 }
 

@@ -237,6 +237,28 @@ export function toPollerStatus(row: PollerRow | undefined, id: string, def: AppP
   };
 }
 
+/** Settings without secret fields (what templates in poll params may reference). */
+export function publicSettings(settings: JsonObject, secretKeys: readonly string[]): JsonObject {
+  const secret = new Set(secretKeys);
+  const out: JsonObject = {};
+  for (const [k, v] of Object.entries(settings)) if (!secret.has(k)) out[k] = v;
+  return out;
+}
+
+/**
+ * Replace every secret setting value (and its URL-encoded form) in a message with „***” — poll
+ * errors are stored and broadcast to the whole org.
+ */
+export function scrubSecrets(message: string, settings: JsonObject, secretKeys: readonly string[]): string {
+  let out = message;
+  for (const key of secretKeys) {
+    const value = settings[key];
+    if (typeof value !== 'string' || value.length < 4) continue;
+    for (const form of new Set([value, encodeURIComponent(value)])) out = out.split(form).join('***');
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Poll loop
 // ---------------------------------------------------------------------------------------------
@@ -354,13 +376,19 @@ export class PollManager {
     if (!loaded) return fail(`Integracja „${row.source}” nie jest skonfigurowana lub jest wyłączona`);
     const found = row.scope === 'integration' ? (pollersOf(loaded.plugin)[row.poller] ? { id: row.poller, def: pollersOf(loaded.plugin)[row.poller]! } : null) : pollerFor(loaded.plugin, row.poller);
     if (!found) return fail(`Zainstalowana wersja aplikacji „${row.source}” nie obsługuje odpytywania (${row.poller}) — zaktualizuj ją w Marketplace`);
-    const params = (renderDeep(row.params ?? {}, { settings: loaded.ctx.settings as JsonObject }) ?? {}) as Record<string, unknown>;
+    // templates see only non-secret settings (a member must never read the org token through params)
+    const params = (renderDeep(row.params ?? {}, { settings: publicSettings(loaded.ctx.settings as JsonObject, loaded.secretKeys) }) ?? {}) as Record<string, unknown>;
+    const scrub = (message: string) => scrubSecrets(message, loaded.ctx.settings as JsonObject, loaded.secretKeys);
+    if (found.def.paramsSchema) {
+      const checked = found.def.paramsSchema.safeParse(params);
+      if (!checked.success) return fail(scrub(`Niepoprawne parametry odpytywania: ${checked.error.issues.map((i) => `${i.path.join('.') || 'params'}: ${i.message}`).join('; ')}`));
+    }
 
     let result: { events: WebhookEvent[]; cursor: string | null };
     try {
       result = await found.def.poll(loaded.ctx, { cursor: row.cursor, params, signal: this.#abort.signal });
     } catch (err) {
-      return fail((err as Error)?.message || String(err));
+      return fail(scrub((err as Error)?.message || String(err)));
     }
 
     let fired = 0;

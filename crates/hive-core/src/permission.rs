@@ -22,7 +22,7 @@ pub const MCP_PROTOCOL: &str = "2025-06-18";
 /// into `sun_path` — a short name in the first candidate directory that fits: next to the
 /// daemon socket, `$XDG_RUNTIME_DIR/hive-core`, `/tmp/hive-core-<uid>` (all created 0700).
 pub fn socket_path(d: &Daemon, s: &Session) -> PathBuf {
-    let p = s.dir.join("permission.sock");
+    let p = d.exchange_dir(s).join("permission.sock");
     if p.as_os_str().len() <= MAX_SOCKET_PATH {
         return p;
     }
@@ -36,7 +36,13 @@ pub fn socket_path(d: &Daemon, s: &Session) -> PathBuf {
     }
     #[cfg(unix)]
     dirs.push(PathBuf::from(format!("/tmp/hive-core-{}", nix::unistd::geteuid().as_raw())));
-    dirs.into_iter().map(|dir| dir.join(&short)).find(|c| c.as_os_str().len() <= MAX_SOCKET_PATH).unwrap_or(p)
+    // a candidate is only used when it is (or can be made) a private dir owned by us: shared
+    // locations like /tmp could have been created by another local user
+    dirs.into_iter()
+        .filter(|dir| dir.join(&short).as_os_str().len() <= MAX_SOCKET_PATH)
+        .find(|dir| crate::store::ensure_owned_private_dir(dir).is_ok())
+        .map(|dir| dir.join(&short))
+        .unwrap_or(p)
 }
 
 /// Bind the session's permission socket and serve it until the task is aborted.
@@ -45,14 +51,23 @@ pub fn serve_session(d: Arc<Daemon>, s: &Arc<Session>, uid: Option<u32>) -> std:
     use std::os::unix::fs::PermissionsExt;
     let path = socket_path(&d, s);
     check_socket_path(&path).map_err(std::io::Error::other)?;
+    let exchange = d.exchange_dir(s);
     if let Some(parent) = path.parent() {
-        crate::store::ensure_private_dir(parent)?;
+        if parent == exchange.as_path() && uid.is_some() {
+            // srun/<id>: prepared by the daemon (root:<uid group> 0750)
+            std::fs::create_dir_all(parent)?;
+        } else {
+            crate::store::ensure_owned_private_dir(parent)?;
+        }
     }
     let _ = std::fs::remove_file(&path);
     let listener = tokio::net::UnixListener::bind(&path)?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
     if let Some(uid) = uid {
-        let _ = nix::unistd::chown(&path, Some(nix::unistd::Uid::from_raw(uid)), None);
+        // owner stays the daemon (the uid cannot chmod/replace it); the uid's group may connect
+        nix::unistd::chown(&path, None, Some(nix::unistd::Gid::from_raw(uid))).map_err(std::io::Error::from)?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660))?;
+    } else {
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
     }
     let session_id = s.id.clone();
     let my_uid = nix::unistd::geteuid().as_raw();

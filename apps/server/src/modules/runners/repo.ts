@@ -13,10 +13,11 @@ interface DeviceRow {
   lastSeenAt: string | null;
   revokedAt: string | null;
   sharedWith: Id[] | null;
+  myDevice: boolean;
 }
 
 const SELECT = `
-  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at,
+  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at, d.my_device,
          coalesce((SELECT array_agg(s.user_id ORDER BY s.created_at) FROM runner_device_shares s WHERE s.device_id = d.id), '{}') AS shared_with
   FROM runner_devices d JOIN users u ON u.id = d.owner_id`;
 
@@ -34,6 +35,7 @@ export function toDevice(row: DeviceRow, online: boolean): Device {
     lastSeenAt: row.lastSeenAt,
     revokedAt: row.revokedAt,
     runnerVersion: row.runnerVersion,
+    myDevice: row.myDevice !== false,
   };
 }
 
@@ -45,10 +47,10 @@ export class DevicesRepo {
     this.#db = db;
   }
 
-  async insert(input: { orgId: Id; ownerId: Id; name: string; os: string; tokenHash: string }): Promise<DeviceRecord> {
+  async insert(input: { orgId: Id; ownerId: Id; name: string; os: string; tokenHash: string; myDevice?: boolean }): Promise<DeviceRecord> {
     const [row] = await this.#db<{ id: Id }[]>`
-      INSERT INTO runner_devices (org_id, owner_id, name, os, token_hash)
-      VALUES (${input.orgId}, ${input.ownerId}, ${input.name}, ${input.os}, ${input.tokenHash}) RETURNING id`;
+      INSERT INTO runner_devices (org_id, owner_id, name, os, token_hash, my_device)
+      VALUES (${input.orgId}, ${input.ownerId}, ${input.name}, ${input.os}, ${input.tokenHash}, ${input.myDevice ?? true}) RETURNING id`;
     return (await this.get(row!.id))!;
   }
 
@@ -87,6 +89,10 @@ export class DevicesRepo {
 
   async rename(id: Id, name: string): Promise<void> {
     await this.#db`UPDATE runner_devices SET name = ${name} WHERE id = ${id}`;
+  }
+
+  async setMyDevice(id: Id, myDevice: boolean): Promise<void> {
+    await this.#db`UPDATE runner_devices SET my_device = ${myDevice} WHERE id = ${id}`;
   }
 
   async touch(id: Id, info: { runnerVersion?: string | undefined; os?: string | undefined }): Promise<void> {

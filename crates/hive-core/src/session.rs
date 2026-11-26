@@ -11,7 +11,7 @@ use tokio::sync::oneshot;
 use crate::isolation::Plan;
 use crate::rpc::conn::{AttachMode, ConnHandle};
 use crate::store;
-use crate::types::{AgentSessionSpec, AttachmentInput, CoreApproval, CoreSession, SendMode, TerminalSessionSpec};
+use crate::types::{AgentSessionSpec, AttachmentInput, CoreApproval, CoreSession, IsolationOptions, SendMode, TerminalSessionSpec};
 
 /// Max messages held with `mode: queue`.
 pub const MAX_QUEUE: usize = 32;
@@ -35,7 +35,12 @@ pub struct PrivateState {
     pub queue: VecDeque<QueuedSend>,
     /// full child environment (0600 file; needed to respawn `claude --resume` after a restart)
     pub env: BTreeMap<String, String>,
+    /// isolation applied to the last spawn (informational: recomputed from `isolation` on load,
+    /// never trusted from disk)
     pub plan: Plan,
+    /// isolation options of `session.start` (run-as key …) — the plan is derived from these and
+    /// the current config every time the daemon loads the session
+    pub isolation: Option<IsolationOptions>,
     /// input of the turn in progress (recovery)
     pub current_input: Option<String>,
     /// approvals that were decided (answer `already_decided` for repeats)
@@ -154,6 +159,13 @@ impl Session {
 /// Load `session.json`; a corrupt file is moved aside (`session.json.corrupt`).
 pub fn load_session_file(dir: &std::path::Path) -> Option<SessionFile> {
     let path = dir.join("session.json");
+    if path.exists() && !store::is_trusted_private_file(&path) {
+        // session.json holds the child env and isolation options: only a file the daemon wrote
+        // itself (owner = euid, 0600, no symlink) is loaded
+        tracing::warn!(path = %path.display(), "session.json is not owned by the daemon (or not private) — ignored");
+        let _ = std::fs::rename(&path, dir.join("session.json.untrusted"));
+        return None;
+    }
     match store::read_json::<SessionFile>(&path) {
         Ok(f) => f,
         Err(e) => {

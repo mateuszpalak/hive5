@@ -266,7 +266,7 @@ async fn serve_daemon(args: DaemonArgs, cfg: Config, ready: Option<std::os::fd::
         }
     };
     d.load_sessions().await;
-    let listener = match crate::rpc::server::bind(&args.paths.socket, &d.cfg.allow_uids) {
+    let listener = match crate::rpc::server::bind(&args.paths.socket, &d.cfg.allow_uids, &args.paths.state) {
         Ok(l) => l,
         Err(e) => {
             tracing::error!(error = %e, socket = %args.paths.socket.display(), "cannot bind socket");

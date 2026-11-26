@@ -43,7 +43,26 @@ export function providerError(err: unknown, status = 400): HttpError {
   return new HttpError(status, e?.code ? `provider_${e.code}` : 'provider_error', e?.message || 'Błąd providera');
 }
 
+/** a stored snapshot older than this is shown as stale */
+const SNAPSHOT_FRESH_MS = 30 * 60_000;
+
 export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl {
+  async function saveSnapshot(userId: Id, provider: string, limits: ProviderLimits, source: 'pull' | 'push'): Promise<void> {
+    await ctx.db`
+      INSERT INTO provider_limit_snapshots (user_id, provider, limits, source, updated_at)
+      VALUES (${userId}, ${provider}, ${ctx.db.json(limits as never)}, ${source}, now())
+      ON CONFLICT (user_id, provider) DO UPDATE SET limits = EXCLUDED.limits, source = EXCLUDED.source, updated_at = now()`.catch((err: unknown) =>
+      ctx.log.warn({ err, userId, provider }, 'saving limits snapshot failed'),
+    );
+  }
+
+  async function snapshotOf(userId: Id, provider: string): Promise<ProviderLimits | null> {
+    const [row] = await ctx.db<{ limits: ProviderLimits; updatedAt: string }[]>`
+      SELECT limits, updated_at FROM provider_limit_snapshots WHERE user_id = ${userId} AND provider = ${provider}`;
+    if (!row) return null;
+    return { ...row.limits, stale: Date.now() - new Date(row.updatedAt).getTime() > SNAPSHOT_FRESH_MS };
+  }
+
   const isKnownSoon = (id: string) => COMING_SOON_PROVIDERS.some((p) => p.id === id) && ctx.plugins.available(id).length === 0;
 
   async function plugin(provider: string): Promise<ProviderPlugin> {
@@ -153,10 +172,39 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     async limits(userId, provider, options): Promise<ProviderLimits> {
       const p = await plugin(provider);
       try {
-        return await p.limits(userContext(userId, provider), options);
+        const limits = await p.limits(userContext(userId, provider), options);
+        if (limits.windows.length && !limits.stale) await saveSnapshot(userId, provider, limits, 'pull');
+        // a pull that came back empty (e.g. credentials not readable) → the pushed limits
+        if (!limits.windows.length) return (await snapshotOf(userId, provider)) ?? limits;
+        return limits;
       } catch (err) {
+        // the CLI read failed (backoff, unreadable login): the last pushed/pulled limits, marked stale
+        const snap = await snapshotOf(userId, provider);
+        if (snap) return { ...snap, stale: true };
         throw providerError(err, 503);
       }
+    },
+    async recordLimits(userId, provider, pushed) {
+      const prev = await snapshotOf(userId, provider);
+      const byId = new Map((prev?.windows ?? []).map((w) => [w.id, w]));
+      for (const w of pushed.windows) byId.set(w.id, w);
+      const merged: ProviderLimits = { provider, windows: [...byId.values()], fetchedAt: pushed.fetchedAt || new Date().toISOString(), stale: false };
+      await saveSnapshot(userId, provider, merged, 'push');
+      const p = await plugin(provider).catch(() => null);
+      try {
+        p?.pushLimits?.(userContext(userId, provider), merged);
+      } catch (err) {
+        ctx.log.warn({ err, provider }, 'feeding pushed limits to the provider failed');
+      }
+      await ctx.bus.emit('agent.provider.limits', { userId, provider, limits: merged }, { audience: { users: [userId] } });
+    },
+    async latestLimits(userIds, provider) {
+      const out = new Map<Id, ProviderLimits>();
+      if (!userIds.length) return out;
+      const rows = await ctx.db<{ userId: Id; limits: ProviderLimits; updatedAt: string }[]>`
+        SELECT user_id, limits, updated_at FROM provider_limit_snapshots WHERE provider = ${provider} AND user_id = ANY(${userIds}::uuid[])`;
+      for (const r of rows) out.set(r.userId, { ...r.limits, stale: Date.now() - new Date(r.updatedAt).getTime() > SNAPSHOT_FRESH_MS });
+      return out;
     },
     async update(provider, actingUserId, orgId) {
       await ctx.plugins.scan();

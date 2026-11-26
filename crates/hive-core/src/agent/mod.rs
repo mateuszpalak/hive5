@@ -7,7 +7,7 @@ pub mod mapper;
 pub mod policy;
 
 use std::collections::{HashSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -476,6 +476,7 @@ impl Actor {
             return;
         }
         t.interrupt_at = Some(Instant::now());
+        self.mapper.interrupting = true;
         {
             let mut st = self.s.lock();
             self.d.cancel_approvals(&self.s, &mut st, "Tura przerwana");
@@ -643,6 +644,7 @@ impl Actor {
     /// End the running turn, then start the next queued message (or settle the status).
     fn finish_turn(&mut self, status: &str, result: Option<String>, error: Option<String>) {
         let Some(t) = self.turn.take() else { return };
+        self.d.refresh_config_dir(&self.s);
         let usage = t.usage.clone();
         let next = {
             let mut st = self.s.lock();
@@ -705,10 +707,22 @@ impl Actor {
                 a.permission_mode,
             )
         };
+        isolation::require_dropped_uid(&self.d.caps, &plan, crate::types::SessionKind::Agent)?;
         let program = self.d.cfg.claude_program();
-        let resolved = isolation::resolve_program(&program, env.get("PATH").map(String::as_str))
+        // the daemon's own PATH chooses the binary (never the client's request env)
+        let resolved = isolation::resolve_program(&program, self.d.daemon_env.get("PATH").map(String::as_str))
             .ok_or_else(|| RpcError::spawn_failed("claude_not_found", "Nie znaleziono Claude Code CLI (claude) — zainstaluj go"))?;
-        let dir = self.s.dir.clone();
+        // files the session process reads: its exchange dir (run-as) or the session dir
+        let dir = self.d.exchange_dir(&self.s);
+        let write_shared = |path: &Path, bytes: &[u8]| -> RpcResult<()> {
+            let mode = if plan.uid.is_some() { 0o640 } else { 0o600 };
+            store::write_atomic(path, bytes, mode).map_err(|e| RpcError::spawn_failed("spawn_error", e.to_string()))?;
+            #[cfg(unix)]
+            if let Some(gid) = plan.gid {
+                nix::unistd::chown(path, None, Some(nix::unistd::Gid::from_raw(gid))).map_err(|e| RpcError::spawn_failed("spawn_error", e.to_string()))?;
+            }
+            Ok(())
+        };
         // mcp.json
         let mut servers = serde_json::Map::new();
         for (k, v) in spec.mcp_servers.clone().unwrap_or_default() {
@@ -719,7 +733,9 @@ impl Actor {
             json!({"type": "stdio", "command": self.d.self_exe, "args": ["mcp-permission", "--socket", self.permission_socket]}),
         );
         let mcp_path = dir.join("mcp.json");
-        store::write_json_atomic(&mcp_path, &json!({"mcpServers": servers}), 0o600).map_err(|e| RpcError::spawn_failed("spawn_error", e.to_string()))?;
+        let mut mcp_bytes = serde_json::to_vec_pretty(&json!({"mcpServers": servers})).map_err(|e| RpcError::internal(e.to_string()))?;
+        mcp_bytes.push(b'\n');
+        write_shared(&mcp_path, &mcp_bytes)?;
 
         let mut args: Vec<String> = vec![
             "-p".into(),
@@ -738,7 +754,7 @@ impl Actor {
             let replace = spec.system_prompt_mode == Some(SystemPromptMode::Replace);
             if sp.len() > LONG_PROMPT {
                 let f = dir.join("prompt.txt");
-                store::write_private(&f, sp.as_bytes()).map_err(|e| RpcError::spawn_failed("spawn_error", e.to_string()))?;
+                write_shared(&f, sp.as_bytes())?;
                 args.extend([if replace { "--system-prompt-file" } else { "--append-system-prompt-file" }.into(), f.to_string_lossy().into_owned()]);
             } else {
                 args.extend([if replace { "--system-prompt" } else { "--append-system-prompt" }.into(), sp.clone()]);

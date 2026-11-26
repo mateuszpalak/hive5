@@ -2,6 +2,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { registerChatBridge } from './chat-bridge.ts';
 import { createRemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
+import { guardedFetch } from './net-guard.ts';
 import { registerRoutes } from './routes.ts';
 import { createSecretBox } from './secrets.ts';
 import { mountA2AServer } from './server.ts';
@@ -21,7 +22,12 @@ export interface A2ATestHooks {
  *  - registers external A2A agents ("zdalni agenci"): service `a2a`, `@slug` in chat, agent tools.
  */
 export async function register(ctx: ModuleContext): Promise<void> {
-  let fetchImpl: typeof fetch = (input, init) => globalThis.fetch(input, init);
+  // remote cards / endpoints are chosen by the remote party: public addresses only (SSRF guard)
+  const allowedPrivateHosts = (process.env['HIVE_A2A_ALLOWED_PRIVATE_HOSTS'] ?? '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  let fetchImpl: typeof fetch = guardedFetch((input, init) => globalThis.fetch(input, init), { allowedPrivateHosts });
   const remote = createRemoteAgents(ctx, {
     fetch: () => fetchImpl,
     box: createSecretBox(ctx.config.sessionSecret),

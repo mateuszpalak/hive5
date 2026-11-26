@@ -476,12 +476,7 @@ impl Runner {
         }
         self.dirty = true;
         self.update_active();
-        if let Some(sid) = kill_session {
-            let d = self.d.clone();
-            tokio::spawn(async move {
-                let _ = d.kill(&sid, None, false).await;
-            });
-        }
+        self.cleanup_run(run_id, kill_session);
     }
 
     fn flush_text(&mut self, run_id: &str) {
@@ -638,8 +633,10 @@ impl Runner {
             return;
         }
         let project_id = job.project.as_ref().map(|p| p.id.clone()).or(job.project_id.clone());
+        let mut project_path: Option<String> = None;
         let cwd = match project_id.as_ref().and_then(|id| self.cfg.projects.get(id)) {
             Some(path) => {
+                project_path = Some(path.clone());
                 let p = PathBuf::from(path);
                 if !p.is_dir() {
                     self.reject(
@@ -669,9 +666,29 @@ impl Runner {
                 return;
             }
         };
-        self.runs
-            .runs
-            .insert(run_id.clone(), RunState { run_id: run_id.clone(), idempotency_key: job.idempotency_key.clone(), recovery: true, ..Default::default() });
+        // two runs must never edit the same working copy at once: a run that shares its project
+        // with an active run works in its own git worktree (or waits when the dir is no repo)
+        let shared = project_path.as_ref().is_some_and(|pp| self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(pp.as_str())));
+        let worktree = if shared {
+            if !cwd.join(".git").exists() {
+                self.reject(&run_id, "busy", "Na tym projekcie trwa już inny przebieg, a katalog nie jest repozytorium git — spróbuj ponownie po jego zakończeniu".into());
+                return;
+            }
+            Some(self.d.paths.worktrees().join(sanitize_name(&run_id)))
+        } else {
+            None
+        };
+        self.runs.runs.insert(
+            run_id.clone(),
+            RunState {
+                run_id: run_id.clone(),
+                idempotency_key: job.idempotency_key.clone(),
+                recovery: true,
+                project_path: project_path.clone(),
+                worktree: worktree.as_ref().map(|w| w.to_string_lossy().into_owned()),
+                ..Default::default()
+            },
+        );
         self.dirty = true;
         self.update_active();
         let d = self.d.clone();
@@ -679,8 +696,34 @@ impl Runner {
         let server = self.conn.server.clone();
         let token = self.conn.token.clone();
         tokio::spawn(async move {
+            let cwd = match &worktree {
+                Some(wt) => match add_worktree(&cwd, wt).await {
+                    Ok(()) => wt.clone(),
+                    Err(e) => {
+                        let _ = tx.send(StartDone { run_id: job.run_id.clone(), result: Err(("internal", format!("Nie można utworzyć git worktree dla równoległego przebiegu: {e}"))) });
+                        return;
+                    }
+                },
+                None => cwd,
+            };
             let result = start_session_for_job(&d, &job, cwd, &server, &token).await;
             let _ = tx.send(StartDone { run_id: job.run_id.clone(), result });
+        });
+    }
+
+    /// Remove what a finished run left on disk: downloaded attachments and its git worktree.
+    fn cleanup_run(&self, run_id: &str, kill_session: Option<String>) {
+        let d = self.d.clone();
+        let downloads = d.paths.downloads().join(sanitize_name(run_id));
+        let worktree = self.runs.runs.get(run_id).and_then(|r| r.worktree.clone().zip(r.project_path.clone()));
+        tokio::spawn(async move {
+            if let Some(sid) = kill_session {
+                let _ = d.kill(&sid, None, false).await;
+            }
+            let _ = tokio::fs::remove_dir_all(&downloads).await;
+            if let Some((wt, repo)) = worktree {
+                remove_worktree(std::path::Path::new(&repo), std::path::Path::new(&wt)).await;
+            }
         });
     }
 
@@ -694,6 +737,7 @@ impl Runner {
                 self.send(json!({"t": "run.accepted", "runId": done.run_id}));
             }
             Err((code, message)) => {
+                self.cleanup_run(&done.run_id, None);
                 self.runs.runs.remove(&done.run_id);
                 self.outbox.remove(&done.run_id);
                 self.dirty = true;
@@ -723,10 +767,10 @@ async fn sleep_opt(at: Option<Instant>) {
 
 async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server: &str, token: &str) -> Result<String, (&'static str, String)> {
     let mut attachments = Vec::new();
-    if let Some(list) = &job.attachments {
+    if let Some(list) = job.attachments.as_ref().filter(|l| !l.is_empty()) {
         let dir = d.paths.downloads().join(sanitize_name(&job.run_id));
         crate::store::ensure_private_dir(&dir).map_err(|e| ("internal", e.to_string()))?;
-        let client = crate::runner::pairing::http_client().map_err(|e| ("internal", e.to_string()))?;
+        let client = download_client().map_err(|e| ("internal", e.to_string()))?;
         for a in list {
             let path = download(&client, server, token, a, &dir).await.map_err(|e| ("invalid_job", format!("Nie można pobrać załącznika {}: {e}", a.name)))?;
             attachments.push(AttachmentInput {
@@ -781,16 +825,45 @@ fn rpc_message(e: &RpcError) -> String {
     e.message.clone()
 }
 
-async fn download(client: &reqwest::Client, server: &str, token: &str, a: &JobAttachment, dir: &std::path::Path) -> anyhow::Result<PathBuf> {
-    let base = server.trim_end_matches('/');
-    let url = if a.url.starts_with('/') {
-        format!("{base}{}", a.url)
-    } else if a.url.starts_with(base) {
-        a.url.clone()
+/// HTTP client for attachment downloads: no redirects (a signed link never needs one, and a
+/// redirect must not carry the request elsewhere).
+fn download_client() -> anyhow::Result<reqwest::Client> {
+    Ok(reqwest::Client::builder()
+        .user_agent(format!("hive-core/{}", crate::types::VERSION))
+        .timeout(std::time::Duration::from_secs(120))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?)
+}
+
+/// Resolve an attachment URL against the configured server: relative paths, or absolute URLs
+/// with exactly the server's scheme, host and port. Returns (url, needs the device token).
+pub(crate) fn attachment_url(server: &str, raw: &str) -> anyhow::Result<(reqwest::Url, bool)> {
+    let base = reqwest::Url::parse(server).map_err(|e| anyhow::anyhow!("niepoprawny adres serwera: {e}"))?;
+    let url = if raw.starts_with('/') && !raw.starts_with("//") {
+        base.join(raw)?
     } else {
-        anyhow::bail!("adres spoza serwera Hive");
+        let u = reqwest::Url::parse(raw).map_err(|_| anyhow::anyhow!("niepoprawny adres załącznika"))?;
+        if u.scheme() != base.scheme() || u.host_str() != base.host_str() || u.port_or_known_default() != base.port_or_known_default() {
+            anyhow::bail!("adres spoza serwera Hive");
+        }
+        u
     };
-    let mut resp = client.get(url).bearer_auth(token).send().await?.error_for_status()?;
+    if url.scheme() != base.scheme() || url.host_str() != base.host_str() || url.port_or_known_default() != base.port_or_known_default() {
+        anyhow::bail!("adres spoza serwera Hive");
+    }
+    // signed attachment links authorize themselves — the long-lived device token is not sent
+    let signed = url.path().starts_with("/api/chat/attachments/") && url.query_pairs().any(|(k, _)| k == "sig");
+    Ok((url, !signed))
+}
+
+async fn download(client: &reqwest::Client, server: &str, token: &str, a: &JobAttachment, dir: &std::path::Path) -> anyhow::Result<PathBuf> {
+    let (url, with_token) = attachment_url(server, &a.url)?;
+    let req = client.get(url);
+    let req = if with_token { req.bearer_auth(token) } else { req };
+    let mut resp = req.send().await?.error_for_status()?;
+    if resp.status().is_redirection() {
+        anyhow::bail!("serwer przekierował pobieranie załącznika");
+    }
     let mut bytes = Vec::new();
     while let Some(chunk) = resp.chunk().await? {
         bytes.extend_from_slice(&chunk);
@@ -814,6 +887,69 @@ async fn download(client: &reqwest::Client, server: &str, token: &str, a: &JobAt
     Ok(path)
 }
 
+/// `git worktree add --detach <wt> HEAD` in the mapped repository.
+async fn add_worktree(repo: &std::path::Path, wt: &std::path::Path) -> anyhow::Result<()> {
+    if let Some(parent) = wt.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let _ = std::fs::remove_dir_all(wt);
+    let out = tokio::process::Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["worktree", "add", "--detach"])
+        .arg(wt)
+        .arg("HEAD")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .await?;
+    if !out.status.success() {
+        anyhow::bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(())
+}
+
+async fn remove_worktree(repo: &std::path::Path, wt: &std::path::Path) {
+    let ok = tokio::process::Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["worktree", "remove", "--force"])
+        .arg(wt)
+        .output()
+        .await
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    if !ok {
+        let _ = tokio::fs::remove_dir_all(wt).await;
+        let _ = tokio::process::Command::new("git").arg("-C").arg(repo).args(["worktree", "prune"]).output().await;
+    }
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::attachment_url;
+
+    #[test]
+    fn attachment_urls_stay_on_the_server() {
+        let server = "https://minipc.example.ts.net:10000";
+        let (u, token) = attachment_url(server, "/api/chat/attachments/a1/x.pdf?exp=1&sig=abc").unwrap();
+        assert_eq!(u.as_str(), "https://minipc.example.ts.net:10000/api/chat/attachments/a1/x.pdf?exp=1&sig=abc");
+        assert!(!token, "signed links never carry the device token");
+        let (_, token) = attachment_url(server, "/api/files/x").unwrap();
+        assert!(token);
+        assert!(attachment_url(server, "https://minipc.example.ts.net:10000/api/chat/attachments/a/b?sig=1").is_ok());
+        for bad in [
+            "https://minipc.example.ts.net:10000.evil.example/x",
+            "https://evil.example/api/chat/attachments/a?sig=1",
+            "http://minipc.example.ts.net:10000/x",
+            "https://minipc.example.ts.net:10001/x",
+            "//evil.example/x",
+            "file:///etc/passwd",
+        ] {
+            assert!(attachment_url(server, bad).is_err(), "{bad}");
+        }
+    }
 }
