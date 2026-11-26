@@ -7,6 +7,7 @@
     <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Hive5</title>
+    <link rel="stylesheet" href="/splash/splash.css" />
     <script>
       // apply theme before first paint (no flash)
       try {
@@ -17,6 +18,14 @@
     </script>
   </head>
   <body>
+    <div
+      id="hive-splash"
+      hidden
+      data-hive="/splash/hive.svg"
+      data-bee="/splash/bee.svg"
+      data-wings="/splash/wings.svg"
+    ></div>
+    <script src="/splash/splash.js"></script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
