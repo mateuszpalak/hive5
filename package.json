@@ -33,7 +33,9 @@
     "desktop:build": "npm run tauri -w @hive/desktop -- build",
     "desktop:build:mac-universal": "npm run tauri -w @hive/desktop -- build --target universal-apple-darwin",
     "core:build": "cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml",
-    "core:test": "cargo test --locked --manifest-path crates/hive-core/Cargo.toml"
+    "core:test": "cargo test --locked --manifest-path crates/hive-core/Cargo.toml",
+    "landing:build": "node apps/landing/build.ts",
+    "landing:deploy": "node apps/landing/build.ts && cd apps/landing && npx wrangler pages deploy"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",
