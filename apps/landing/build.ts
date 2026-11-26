@@ -1,0 +1,81 @@
+/**
+ * Builds the Hive5 landing page.
+ *   node apps/landing/build.ts            -> apps/landing/dist (Cloudflare Pages output, with functions/ next to it)
+ *   node apps/landing/build.ts --preview <file>  -> one self-contained fragment (no <html>/<head> wrapper) for previews
+ * src/page.html holds the content; placeholders: {{icon:<simple-icons slug>}}, {{glyph:<name>}}, {{asset:bee}}.
+ */
+import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { siClaude, siGithub, siLinear, siSentry } from 'simple-icons';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const icons: Record<string, { path: string; title: string }> = { claude: siClaude, github: siGithub, linear: siLinear, sentry: siSentry };
+
+const cell = (inner: string) =>
+  `<svg viewBox="0 0 40 44" aria-hidden="true"><path d="M20 2l18 13-6.9 21H8.9L2 15z" fill="var(--comb)" stroke="var(--honey-ink)" stroke-width="1.5" stroke-linejoin="round"/><g transform="translate(11 11)" fill="none" stroke="var(--fg)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+const glyphs: Record<string, string> = {
+  chat: cell('<path d="M17 11a1.5 1.5 0 0 1-1.5 1.5H6L3 15.5V3.5A1.5 1.5 0 0 1 4.5 2h11A1.5 1.5 0 0 1 17 3.5z"/>'),
+  market: cell('<path d="M2 6l1.5-4h11L16 6"/><path d="M2 6h14v2.5a2.3 2.3 0 0 1-4.6 0 2.3 2.3 0 0 1-4.6 0A2.3 2.3 0 0 1 2 8.5z"/><path d="M3.5 11v5h11v-5"/>'),
+  flow: cell('<circle cx="4" cy="4" r="2.2"/><circle cx="14" cy="14" r="2.2"/><path d="M4 6.2V9a3 3 0 0 0 3 3h4.8"/><path d="M11 2.5l2.5 1.5L11 5.5"/>'),
+  board: cell('<rect x="1.5" y="2" width="4" height="13" rx="1"/><rect x="7" y="2" width="4" height="8" rx="1"/><rect x="12.5" y="2" width="4" height="10.5" rx="1"/>'),
+  brain: cell('<path d="M9 2.5a3 3 0 0 0-5.6 1.3A3 3 0 0 0 2 9.2a3 3 0 0 0 2.4 4.6A3 3 0 0 0 9 15z"/><path d="M9 2.5a3 3 0 0 1 5.6 1.3A3 3 0 0 1 16 9.2a3 3 0 0 1-2.4 4.6A3 3 0 0 1 9 15z"/><path d="M9 2.5V15"/>'),
+  dash: cell('<rect x="1.5" y="1.5" width="6" height="7" rx="1"/><rect x="10.5" y="1.5" width="6" height="4" rx="1"/><rect x="10.5" y="8.5" width="6" height="8" rx="1"/><rect x="1.5" y="11.5" width="6" height="5" rx="1"/>'),
+};
+
+function render(): string {
+  const bee = `data:image/svg+xml;base64,${readFileSync(join(root, 'src/bee.svg')).toString('base64')}`;
+  return readFileSync(join(root, 'src/page.html'), 'utf8')
+    .replace(/\{\{icon:([a-z]+)\}\}/g, (_, k: string) => {
+      const i = icons[k];
+      if (!i) throw new Error(`unknown icon ${k}`);
+      return `<svg viewBox="0 0 24 24" role="img" aria-label="${i.title}"><path d="${i.path}"/></svg>`;
+    })
+    .replace(/\{\{glyph:([a-z]+)\}\}/g, (_, k: string) => {
+      const g = glyphs[k];
+      if (!g) throw new Error(`unknown glyph ${k}`);
+      return g;
+    })
+    .replace(/\{\{asset:bee\}\}/g, bee);
+}
+
+const DESCRIPTION =
+  'Hive5: czat zespołu, agenci AI z rolami i skillami, workflow z bramkami akceptacji, kanban z Linearem i wspólna wiedza firmy. Aplikacja na macOS.';
+
+function page(body: string): string {
+  return [
+    '<!doctype html>',
+    '<html lang="pl">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
+    `<meta name="description" content="${DESCRIPTION}">`,
+    '<meta property="og:title" content="Hive5">',
+    `<meta property="og:description" content="${DESCRIPTION}">`,
+    '<meta property="og:type" content="website">',
+    '<meta name="theme-color" content="#0c0e13">',
+    '<link rel="icon" type="image/svg+xml" href="/favicon.svg">',
+    '<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>',
+    body.slice(0, body.indexOf('<header')).trim(), // <title>, fonts and <style> from src/page.html
+    '</head>',
+    '<body>',
+    body.slice(body.indexOf('<header')).trim(),
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n');
+}
+
+const args = process.argv.slice(2);
+const html = render();
+if (args[0] === '--preview') {
+  writeFileSync(args[1]!, html);
+  console.log(`preview -> ${args[1]}`);
+} else {
+  const dist = join(root, 'dist');
+  mkdirSync(dist, { recursive: true });
+  const full = page(html);
+  writeFileSync(join(dist, 'index.html'), full);
+  for (const f of ['favicon.svg', '_headers']) copyFileSync(join(root, 'public', f), join(dist, f));
+  console.log(`built -> ${join(dist, 'index.html')}`);
+}

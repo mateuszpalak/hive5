@@ -1,0 +1,632 @@
+<title>Hive5</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: dark hive at night — asymmetric hero (claim + waitlist | live app window), then a lifecycle loop, feature comb, the "high five" handoff, where-it-runs split, FAQ, closing CTA. */
+:root {
+  --bg: #0c0e13;
+  --surface: #14171f;
+  --surface-2: #1b1f2a;
+  --line: #272c39;
+  --fg: #eef0f5;
+  --muted: #9aa1b2;
+  --honey: #fbbf24;
+  --honey-strong: #f59e0b;
+  --honey-ink: #fbbf24;
+  --on-honey: #1a1204;
+  --ok: #34d399;
+  --warn: #fb923c;
+  --glow: rgba(251, 191, 36, .16);
+  --comb: rgba(251, 191, 36, .05);
+  --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --body: "Instrument Sans", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --s-1: .8125rem; --s0: 1rem; --s1: 1.1875rem; --s2: 1.5rem; --s3: 2rem; --s4: clamp(2.4rem, 5.6vw, 4.4rem);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f5f6f9; --surface: #ffffff; --surface-2: #eef0f5; --line: #dde1ea; --fg: #141821; --muted: #5b6375;
+    --honey: #fbbf24; --honey-strong: #f59e0b; --honey-ink: #a85a04; --on-honey: #1a1204; --ok: #059669; --warn: #c2410c;
+    --glow: rgba(245, 158, 11, .18); --comb: rgba(180, 83, 9, .06); color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f5f6f9; --surface: #ffffff; --surface-2: #eef0f5; --line: #dde1ea; --fg: #141821; --muted: #5b6375;
+  --honey: #fbbf24; --honey-strong: #f59e0b; --honey-ink: #a85a04; --on-honey: #1a1204; --ok: #059669; --warn: #c2410c;
+  --glow: rgba(245, 158, 11, .18); --comb: rgba(180, 83, 9, .06); color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+body { background: var(--bg); color: var(--fg); font: 400 var(--s0)/1.6 var(--body); -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--honey); outline-offset: 3px; border-radius: 6px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; margin: 0; }
+p { margin: 0; }
+.wrap { width: 100%; max-width: 72rem; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.eyebrow { font: 500 var(--s-1)/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--honey-ink); }
+.lead { color: var(--muted); font-size: var(--s1); max-width: 34rem; }
+section { padding-block: clamp(3.5rem, 8vw, 6.5rem); }
+.section-head { display: grid; gap: .9rem; max-width: 44rem; margin-bottom: 2.5rem; }
+.section-head h2 { font-size: var(--s3); font-weight: 700; }
+@media (min-width: 720px) { .section-head h2 { font-size: 2.6rem; } }
+
+/* header */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.top .wrap { display: flex; align-items: center; gap: 1rem; height: 4rem; }
+.brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; font: 700 1.25rem/1 var(--display); letter-spacing: -.02em; }
+.brand svg { width: 30px; height: 30px; }
+.brand b { color: var(--honey-ink); font-weight: 800; }
+.nav { display: none; gap: 1.6rem; margin-left: 1.5rem; font-size: .95rem; color: var(--muted); }
+.nav a { text-decoration: none; }
+.nav a:hover { color: var(--fg); }
+@media (min-width: 900px) { .nav { display: flex; } }
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: .5rem; }
+.lang { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+.lang button { font: 500 .75rem/1 var(--mono); color: var(--muted); background: none; border: 0; padding: .45rem .6rem; border-radius: 999px; cursor: pointer; }
+.lang button[aria-pressed="true"] { background: var(--surface-2); color: var(--fg); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; font: 600 .95rem/1 var(--body); padding: .8rem 1.15rem; border-radius: 12px; border: 1px solid transparent; text-decoration: none; cursor: pointer; white-space: nowrap; transition: transform .15s ease, background .15s ease; }
+.btn-honey { background: var(--honey); color: var(--on-honey); }
+.btn-honey:hover { background: var(--honey-strong); transform: translateY(-1px); }
+.btn-ghost { border-color: var(--line); color: var(--fg); background: transparent; }
+.btn-ghost:hover { background: var(--surface-2); }
+.top .btn { padding: .6rem .9rem; font-size: .875rem; }
+@media (max-width: 479px) { .top .btn-honey { display: none; } }
+
+/* hero */
+.hero { position: relative; overflow: hidden; padding-block: clamp(3rem, 7vw, 5.5rem) clamp(3rem, 7vw, 5rem); }
+.hero::before { content: ""; position: absolute; inset: 0; background:
+  radial-gradient(60rem 30rem at 85% 10%, var(--glow), transparent 60%),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='64' viewBox='0 0 56 64'%3E%3Cpath d='M28 4l22 16-8.4 26H14.4L6 20z' fill='none' stroke='%23fbbf24' stroke-opacity='.07' stroke-width='1.2'/%3E%3C/svg%3E");
+  -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent); mask-image: linear-gradient(to bottom, #000 40%, transparent); pointer-events: none; }
+.hero .wrap { position: relative; display: grid; gap: 3rem; align-items: center; }
+@media (min-width: 1000px) { .hero .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); } }
+.hero-copy { display: grid; gap: 1.4rem; min-width: 0; }
+.hero h1 { font-size: var(--s4); font-weight: 800; letter-spacing: -.035em; }
+.hero h1 em { font-style: normal; color: var(--honey-ink); position: relative; white-space: nowrap; }
+.hero h1 em svg { position: absolute; left: -2%; bottom: -.12em; width: 104%; height: .32em; }
+.pun { display: inline-flex; align-items: center; gap: .55rem; font: 500 var(--s-1)/1.3 var(--mono); color: var(--muted); }
+.pun span { display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); font-size: .95rem; }
+
+.waitlist { display: grid; gap: .6rem; max-width: 30rem; }
+.waitlist .row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.waitlist input[type="email"] { flex: 1 1 14rem; min-width: 0; font: 400 1rem/1 var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .85rem 1rem; }
+.waitlist input[type="email"]::placeholder { color: var(--muted); }
+.waitlist input[type="email"]:focus { outline: none; border-color: var(--honey); box-shadow: 0 0 0 4px var(--glow); }
+.waitlist .btn { flex: 0 0 auto; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.form-note { font-size: var(--s-1); color: var(--muted); }
+.form-msg { font-size: .9rem; min-height: 1.4em; }
+.form-msg[data-state="ok"] { color: var(--ok); }
+.form-msg[data-state="err"] { color: var(--warn); }
+.trust { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-size: var(--s-1); color: var(--muted); }
+.trust span::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 2px; background: var(--honey); margin-right: .5rem; transform: translateY(-2px) rotate(45deg); }
+
+/* app window mock */
+.window { min-width: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 40px 80px -40px rgba(0,0,0,.6), 0 0 0 1px color-mix(in srgb, var(--honey) 8%, transparent); overflow: hidden; }
+.win-bar { display: flex; align-items: center; gap: .45rem; padding: .7rem .9rem; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.win-bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); }
+.win-bar span { margin-left: .6rem; font: 500 .75rem/1 var(--mono); color: var(--muted); }
+.win { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); min-height: 25rem; }
+@media (max-width: 620px) { .win { grid-template-columns: minmax(0, 1fr); } .side { display: none !important; } }
+.side { display: flex; flex-direction: column; gap: .2rem; padding: .8rem .55rem; background: #12141b; color: #c9cdd8; font-size: .8rem; border-right: 1px solid var(--line); }
+:root[data-theme="light"] .side { background: #1b1e27; }
+.side h4 { margin: .6rem .4rem .25rem; font: 600 .66rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #7d8496; }
+.side .it { display: flex; align-items: center; gap: .45rem; padding: .28rem .45rem; border-radius: 6px; }
+.side .it.on { background: #2b3040; color: #fff; }
+.side .it .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.side .it .ag { width: 14px; height: 14px; border-radius: 4px; background: var(--honey); color: #1a1204; font-size: 9px; display: grid; place-items: center; font-weight: 700; }
+.side .grow { flex: 1; }
+.side .nav-m { border-top: 1px solid #262a36; padding-top: .45rem; display: grid; gap: .1rem; }
+.side .nav-m .it svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; opacity: .8; }
+.side .badge { margin-left: auto; background: var(--honey); color: #1a1204; font: 600 .62rem/1 var(--mono); padding: .15rem .35rem; border-radius: 999px; }
+.side .me { display: flex; align-items: center; gap: .45rem; border-top: 1px solid #262a36; padding: .55rem .45rem .1rem; }
+.side .av { width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, #60a5fa, #a78bfa); }
+.chat { display: flex; flex-direction: column; min-width: 0; }
+.chat-head { padding: .75rem 1rem; border-bottom: 1px solid var(--line); font-weight: 600; font-size: .9rem; display: flex; gap: .5rem; align-items: baseline; }
+.chat-head small { color: var(--muted); font-weight: 400; font-size: .78rem; }
+.msgs { display: grid; gap: .9rem; padding: 1rem; font-size: .86rem; align-content: start; }
+.msg { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: .65rem; }
+.msg .pic { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #60a5fa, #a78bfa); }
+.msg .pic.bot { background: var(--honey); display: grid; place-items: center; color: #1a1204; font: 700 .7rem/1 var(--display); }
+.msg .who { font-weight: 600; font-size: .82rem; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.msg .who small { color: var(--muted); font-weight: 400; }
+.tag { font: 500 .66rem/1 var(--mono); padding: .2rem .4rem; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); }
+.mention { color: var(--honey-ink); font-weight: 600; }
+.review { margin-top: .45rem; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.review div { display: flex; gap: .5rem; padding: .45rem .65rem; font-size: .8rem; border-top: 1px solid var(--line); }
+.review div:first-child { border-top: 0; }
+.review b { font: 500 .7rem/1.6 var(--mono); min-width: 4.4rem; }
+.sev-hi { color: var(--warn); } .sev-ok { color: var(--ok); }
+.gate { margin-top: .5rem; border: 1px solid color-mix(in srgb, var(--honey) 45%, var(--line)); background: color-mix(in srgb, var(--honey) 7%, var(--surface)); border-radius: 12px; padding: .7rem .8rem; display: grid; gap: .55rem; }
+.gate p { font-size: .82rem; }
+.gate .acts { display: flex; gap: .4rem; flex-wrap: wrap; }
+.gate .acts span { font: 600 .76rem/1 var(--body); padding: .45rem .7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.gate .acts span.go { background: var(--honey); border-color: var(--honey); color: #1a1204; }
+.typing { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: .3rem; }
+.typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite ease-in-out; }
+.typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+/* integrations */
+.logos { padding-block: 2rem; border-block: 1px solid var(--line); }
+.logos .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2.4rem; justify-content: center; }
+.logos p { width: 100%; text-align: center; color: var(--muted); font-size: var(--s-1); }
+.logo-item { display: flex; align-items: center; gap: .6rem; font: 600 1.05rem/1 var(--display); color: var(--fg); }
+.logo-item span { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; }
+.logo-item svg { width: 19px; height: 19px; fill: #fff; }
+
+/* lifecycle */
+.loop { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); counter-reset: step; }
+.loop li { counter-increment: step; position: relative; padding: 1rem .95rem 1.05rem; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); display: grid; gap: .35rem; align-content: start; }
+.loop li::before { content: counter(step, decimal-leading-zero); font: 500 .72rem/1 var(--mono); color: var(--honey-ink); }
+.loop li strong { font: 650 1rem/1.2 var(--display); }
+.loop li span { font-size: .82rem; color: var(--muted); line-height: 1.45; }
+.loop li.alert { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.loop li.alert::before { color: var(--warn); }
+.loop-back { margin-top: 1rem; display: flex; align-items: center; gap: .7rem; color: var(--muted); font-size: .92rem; }
+.loop-back svg { flex: 0 0 auto; width: 22px; height: 22px; stroke: var(--warn); fill: none; stroke-width: 2; }
+
+/* features */
+.comb { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.cell { background: var(--surface); padding: 1.6rem 1.5rem 1.7rem; display: grid; gap: .65rem; align-content: start; min-width: 0; }
+.cell h3 { font-size: 1.3rem; font-weight: 700; }
+.cell p { color: var(--muted); font-size: .95rem; }
+.cell .glyph { width: 40px; height: 44px; display: grid; place-items: center; }
+.cell .glyph svg { width: 40px; height: 44px; }
+.chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .25rem; }
+.chips span { font: 500 .72rem/1 var(--mono); padding: .35rem .5rem; border-radius: 6px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+
+/* high five */
+.five { background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--honey) 6%, transparent) 40%, transparent); }
+.five .wrap { display: grid; gap: 2.5rem; align-items: center; }
+@media (min-width: 940px) { .five .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.five-copy { display: grid; gap: 1.1rem; }
+.five-copy h2 { font-size: var(--s3); font-weight: 750; }
+@media (min-width: 720px) { .five-copy h2 { font-size: 2.6rem; } }
+.five-copy ul { margin: .3rem 0 0; padding: 0; list-style: none; display: grid; gap: .6rem; color: var(--muted); }
+.five-copy li { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); gap: .5rem; }
+.five-copy li::before { content: ""; width: 9px; height: 9px; margin-top: .5rem; background: var(--honey); clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); }
+.limits { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 1.2rem; display: grid; gap: .8rem; min-width: 0; }
+.limits h4 { margin: 0; font: 600 .78rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.person { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: .75rem; align-items: center; padding: .7rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); }
+.person .av { width: 34px; height: 34px; border-radius: 50%; }
+.person .name { font-weight: 600; font-size: .92rem; }
+.bars { display: grid; gap: .3rem; margin-top: .35rem; }
+.bar { display: grid; grid-template-columns: 2.1rem minmax(0, 1fr) 2.6rem; gap: .5rem; align-items: center; font: 500 .7rem/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar i { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; display: block; }
+.bar i b { display: block; height: 100%; border-radius: inherit; background: var(--honey); }
+.bar i b.hot { background: var(--warn); }
+.bar i b.cool { background: var(--ok); }
+.person .state { font: 600 .7rem/1 var(--mono); padding: .35rem .5rem; border-radius: 6px; }
+.state.out { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.state.free { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.handoff { display: flex; align-items: center; gap: .7rem; padding: .8rem .9rem; border-radius: 12px; background: color-mix(in srgb, var(--honey) 10%, var(--surface)); border: 1px dashed color-mix(in srgb, var(--honey) 55%, var(--line)); font-size: .88rem; }
+.handoff .hf { font-size: 1.4rem; line-height: 1; }
+.handoff .grow { flex: 1; min-width: 0; }
+.handoff .btn { padding: .55rem .8rem; font-size: .8rem; }
+
+/* where it runs */
+.runs { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+.run { border: 1px solid var(--line); border-radius: 18px; padding: 1.6rem; background: var(--surface); display: grid; gap: .8rem; align-content: start; }
+.run h3 { font-size: 1.35rem; }
+.run p { color: var(--muted); }
+.run code { font: 500 .8rem/1.5 var(--mono); background: var(--surface-2); border: 1px solid var(--line); padding: .55rem .7rem; border-radius: 8px; display: block; overflow-x: auto; white-space: nowrap; color: var(--fg); }
+.run .k { color: var(--honey-ink); }
+.core { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; color: var(--muted); font-size: .9rem; }
+.core strong { color: var(--fg); }
+
+/* faq */
+.faq { display: grid; gap: .6rem; max-width: 50rem; }
+.faq details { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 1.1rem; }
+.faq summary { cursor: pointer; list-style: none; padding: 1rem 0; font: 600 1.02rem/1.35 var(--display); display: flex; gap: 1rem; justify-content: space-between; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font: 500 1.2rem/1 var(--mono); color: var(--honey-ink); transition: transform .2s; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq details p { padding-bottom: 1.1rem; color: var(--muted); max-width: 42rem; }
+
+/* closing */
+.closing .box { position: relative; overflow: hidden; border-radius: 26px; padding: clamp(2rem, 6vw, 4rem); background: var(--surface); border: 1px solid var(--line); display: grid; gap: 1.3rem; justify-items: start; }
+.closing .box::after { content: ""; position: absolute; right: -4rem; top: -4rem; width: 22rem; height: 22rem; background: var(--honey); opacity: .1; clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); pointer-events: none; }
+.closing h2 { font-size: var(--s3); font-weight: 800; max-width: 34rem; position: relative; }
+@media (min-width: 720px) { .closing h2 { font-size: 3rem; } }
+.closing .waitlist { width: 100%; position: relative; }
+.bee { position: absolute; right: 9%; bottom: 14%; width: 74px; animation: hover 3.4s ease-in-out infinite; pointer-events: none; }
+@media (max-width: 720px) { .bee { display: none; } }
+@keyframes hover { 0%, 100% { transform: translate(0, 0) rotate(-4deg); } 50% { transform: translate(-10px, -12px) rotate(3deg); } }
+
+footer { padding-block: 2.5rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Hive5">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><polygon points="32,7.6 57.7,26.3 47.9,56.4 16.1,56.4 6.3,26.3" fill="url(#lg)"/><polygon points="32,21.9 44.1,30.7 39.5,44.9 24.5,44.9 19.9,30.7" fill="#16181d"/></svg>
+      <span>Hive<b>5</b></span>
+    </a>
+    <nav class="nav" aria-label="Sekcje">
+      <a href="#flow" data-i18n="nav.flow">Jak to działa</a>
+      <a href="#features" data-i18n="nav.features">Funkcje</a>
+      <a href="#five" data-i18n="nav.five">Limity zespołu</a>
+      <a href="#faq" data-i18n="nav.faq">FAQ</a>
+    </nav>
+    <div class="top-actions">
+      <div class="lang" role="group" aria-label="Język / Language">
+        <button type="button" data-lang="pl" aria-pressed="true">PL</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <a class="btn btn-honey" href="#join" data-i18n="cta.short">Wczesny dostęp</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-copy">
+        <p class="pun"><span aria-hidden="true">🖐️</span><span data-i18n="hero.pun" style="all:unset">Hive5, czytaj „high five”</span></p>
+        <h1 data-i18n="hero.title">Ludzie i agenci AI w&nbsp;jednym <em>ulu<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.</h1>
+        <p class="lead" data-i18n="hero.lead">Czat zespołu, agenci z rolami i skillami, workflow z bramkami akceptacji, kanban zsynchronizowany z Linearem i wspólna wiedza firmy. Od pomysłu do wdrożenia i naprawy błędów, w jednej aplikacji na macOS.</p>
+        <form class="waitlist" id="join" data-form novalidate>
+          <div class="row">
+            <label class="hp" for="w-company">Firma</label>
+            <input class="hp" id="w-company" name="company" tabindex="-1" autocomplete="off">
+            <label class="hp" for="w-email" data-i18n="form.label">Adres e-mail</label>
+            <input id="w-email" name="email" type="email" required autocomplete="email" placeholder="ty@firma.example" data-i18n-ph="form.ph">
+            <button class="btn btn-honey" type="submit" data-i18n="cta.join">Dołącz do listy</button>
+          </div>
+          <p class="form-msg" role="status" aria-live="polite"></p>
+          <p class="form-note" data-i18n="form.note">Odezwiemy się, gdy otworzymy kolejne miejsca. Bez spamu, wypiszesz się jednym kliknięciem.</p>
+        </form>
+        <div class="trust">
+          <span data-i18n="trust.1">Twój serwer albo Twój laptop</span>
+          <span data-i18n="trust.2">Twoja subskrypcja Claude</span>
+          <span data-i18n="trust.3">Logowanie przez Google</span>
+        </div>
+      </div>
+
+      <div class="window" aria-label="Podgląd aplikacji Hive5" role="img">
+        <div class="win-bar"><i></i><i></i><i></i><span>Hive5 · #sklep-web</span></div>
+        <div class="win">
+          <aside class="side" aria-hidden="true">
+            <h4 data-i18n="m.channels">Kanały</h4>
+            <div class="it on"># sklep-web</div>
+            <div class="it"># releases</div>
+            <div class="it"># incydenty</div>
+            <h4 data-i18n="m.agents">Agenci</h4>
+            <div class="it"><span class="ag">CR</span> Code Reviewer</div>
+            <div class="it"><span class="ag">BT</span> Bug Triager</div>
+            <div class="it"><span class="dot"></span> Ola</div>
+            <div class="grow"></div>
+            <div class="nav-m">
+              <div class="it"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg><span data-i18n="m.dash">Pulpit</span><span class="badge">3</span></div>
+              <div class="it on"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="m.chat">Czat</span></div>
+              <div class="it"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16"/><rect x="10" y="4" width="5" height="10"/><rect x="17" y="4" width="4" height="13"/></svg><span data-i18n="m.tasks">Zadania</span></div>
+              <div class="it"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/></svg>Workflow</div>
+            </div>
+            <div class="me"><span class="av"></span> Mateusz</div>
+          </aside>
+          <div class="chat">
+            <div class="chat-head"># sklep-web <small data-i18n="m.topic">checkout i płatności</small></div>
+            <div class="msgs">
+              <div class="msg">
+                <span class="pic"></span>
+                <div>
+                  <div class="who">Mateusz <small>10:42</small></div>
+                  <p><span class="mention">@code-reviewer</span> <span data-i18n="m.ask">rzuć okiem na PR #128 (nowy checkout) zanim pójdzie na produkcję</span></p>
+                </div>
+              </div>
+              <div class="msg">
+                <span class="pic bot">CR</span>
+                <div>
+                  <div class="who">Code Reviewer <span class="tag">agent · Claude</span> <small>10:44</small></div>
+                  <p data-i18n="m.answer">Przejrzałem 14 plików według zasad projektu (TypeScript, git-pr).</p>
+                  <div class="review">
+                    <div><b class="sev-hi" data-i18n="m.high">wysoki</b><span data-i18n="m.f1">Brak idempotency key przy POST /payments, możliwe podwójne obciążenie.</span></div>
+                    <div><b class="sev-ok">ok</b><span data-i18n="m.f2">Testy e2e checkoutu przechodzą, pokrycie 87%.</span></div>
+                  </div>
+                  <div class="gate">
+                    <p><strong data-i18n="m.gate">Bramka: deploy na produkcję</strong> · <span data-i18n="m.gatewho">workflow „Feature delivery” czeka na Twoją decyzję</span></p>
+                    <div class="acts"><span class="go" data-i18n="m.approve">Zatwierdź</span><span data-i18n="m.fix">Najpierw poprawki</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="msg">
+                <span class="pic bot">BT</span>
+                <div>
+                  <div class="who">Bug Triager <span class="tag">agent</span></div>
+                  <p class="muted" style="color:var(--muted)"><span data-i18n="m.typing">analizuje nowy błąd z Sentry</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="logos">
+    <div class="wrap">
+      <p data-i18n="logos.title">Działa z narzędziami, których już używasz</p>
+      <div class="logo-item"><span style="background:#D97757">{{icon:claude}}</span>Claude</div>
+      <div class="logo-item"><span style="background:#181717">{{icon:github}}</span>GitHub</div>
+      <div class="logo-item"><span style="background:#5E6AD2">{{icon:linear}}</span>Linear</div>
+      <div class="logo-item"><span style="background:#362D59">{{icon:sentry}}</span>Sentry</div>
+    </div>
+  </div>
+
+  <section id="flow">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow" data-i18n="flow.eyebrow">Cały cykl produktu</p>
+        <h2 data-i18n="flow.title">Od pierwszej rozmowy do naprawionego błędu</h2>
+        <p class="lead" data-i18n="flow.lead">Każdy etap to krok workflow. Agenci robią pracę, ludzie podejmują decyzje na bramkach, a schemat pokazuje na żywo, gdzie jesteście.</p>
+      </div>
+      <ol class="loop">
+        <li><strong data-i18n="s1.t">Discovery</strong><span data-i18n="s1.d">Rozmowa w czacie zamienia się w zadanie z kontekstem.</span></li>
+        <li><strong data-i18n="s2.t">Wymagania</strong><span data-i18n="s2.d">PRD i kryteria akceptacji w bazie wiedzy projektu.</span></li>
+        <li><strong data-i18n="s3.t">Plan</strong><span data-i18n="s3.d">Tech Planner rozpisuje podejście i ryzyka.</span></li>
+        <li><strong data-i18n="s4.t">Kod</strong><span data-i18n="s4.d">Implementer pisze zmiany według zasad projektu.</span></li>
+        <li><strong data-i18n="s5.t">Review</strong><span data-i18n="s5.d">Code Reviewer i QA, potem Twoja akceptacja.</span></li>
+        <li><strong data-i18n="s6.t">Deploy</strong><span data-i18n="s6.d">Bramka przed produkcją, decyzja jednym kliknięciem.</span></li>
+        <li class="alert"><strong data-i18n="s7.t">Monitoring</strong><span data-i18n="s7.d">Nowy błąd w Sentry trafia do Bug Triagera.</span></li>
+      </ol>
+      <p class="loop-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg><span data-i18n="flow.back">Błąd automatycznie wraca na kanban jako zadanie bugfix, z logami i kontekstem.</span></p>
+    </div>
+  </section>
+
+  <section id="features" style="padding-top:0">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow" data-i18n="feat.eyebrow">W jednej aplikacji</p>
+        <h2 data-i18n="feat.title">Wszystko, czego zespół potrzebuje do pracy z agentami</h2>
+      </div>
+      <div class="comb">
+        <article class="cell">
+          <div class="glyph">{{glyph:chat}}</div>
+          <h3 data-i18n="f1.t">Czat jak w komunikatorze</h3>
+          <p data-i18n="f1.d">Kanały publiczne i prywatne, wiadomości prywatne. Agentów wołasz przez @wzmiankę, jak kolegę z zespołu.</p>
+        </article>
+        <article class="cell">
+          <div class="glyph">{{glyph:market}}</div>
+          <h3 data-i18n="f2.t">Marketplace</h3>
+          <p data-i18n="f2.d">Agenci, skille, aplikacje, workflow, automatyzacje i zasady kodowania. Każdy element instalujesz i aktualizujesz osobno albo tworzysz własny.</p>
+          <div class="chips"><span>code-reviewer</span><span>bug-triage</span><span>typescript</span><span>pr-code-review</span></div>
+        </article>
+        <article class="cell">
+          <div class="glyph">{{glyph:flow}}</div>
+          <h3 data-i18n="f3.t">Workflow z bramkami</h3>
+          <p data-i18n="f3.d">Złożone procesy z krokami agentów i akceptacjami ludzi. Schemat aktualizuje się na żywo, gdy praca idzie dalej.</p>
+        </article>
+        <article class="cell">
+          <div class="glyph">{{glyph:board}}</div>
+          <h3 data-i18n="f4.t">Kanban z Linearem</h3>
+          <p data-i18n="f4.d">Zadania z Lineara synchronizują się w obie strony. Zadanie z rozmowy tworzysz jednym kliknięciem, rozmowa staje się kontekstem.</p>
+        </article>
+        <article class="cell">
+          <div class="glyph">{{glyph:brain}}</div>
+          <h3 data-i18n="f5.t">Drugi mózg firmy</h3>
+          <p data-i18n="f5.d">Wymagania, decyzje, artefakty i zasady w jednym miejscu, dostępne dla ludzi i agentów przez MCP i A2A. Do tego prywatna pamięć każdej osoby.</p>
+        </article>
+        <article class="cell">
+          <div class="glyph">{{glyph:dash}}</div>
+          <h3 data-i18n="f6.t">Pulpit: co teraz ważne</h3>
+          <p data-i18n="f6.d">Decyzje, które na Ciebie czekają, otwarte błędy, praca agentów i limity, na jednym ekranie zaraz po otwarciu aplikacji.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="five" class="five">
+    <div class="wrap">
+      <div class="five-copy">
+        <p class="eyebrow" data-i18n="five.eyebrow">Stąd nazwa</p>
+        <h2 data-i18n="five.title">Skończył Ci się limit? Przybij piątkę koledze.</h2>
+        <p class="lead" data-i18n="five.lead">Za zgodą zespołu widzicie nawzajem swoje limity sesji Claude. Gdy Ty jesteś na zerze, a ktoś ma zapas, przekazujesz mu zadanie.</p>
+        <ul>
+          <li data-i18n="five.1">Udostępnianie limitów jest dobrowolne i włączasz je w ustawieniach.</li>
+          <li data-i18n="five.2">Kolega akceptuje albo odrzuca. Nic nie dzieje się bez jego zgody.</li>
+          <li data-i18n="five.3">Praca idzie na jego koncie i jego urządzeniu, a wynik wraca do Twojego zadania.</li>
+        </ul>
+      </div>
+      <div class="limits" aria-label="Przykładowe limity zespołu">
+        <h4 data-i18n="lim.title">Limity zespołu · Claude</h4>
+        <div class="person">
+          <span class="av" style="background:linear-gradient(135deg,#60a5fa,#a78bfa)"></span>
+          <div><div class="name" data-i18n="lim.you">Ty</div>
+            <div class="bars"><div class="bar">5h<i><b class="hot" style="width:100%"></b></i>100%</div><div class="bar">7d<i><b style="width:82%"></b></i>82%</div></div></div>
+          <span class="state out" data-i18n="lim.out">brak limitu</span>
+        </div>
+        <div class="person">
+          <span class="av" style="background:linear-gradient(135deg,#34d399,#22d3ee)"></span>
+          <div><div class="name">Ola</div>
+            <div class="bars"><div class="bar">5h<i><b class="cool" style="width:12%"></b></i>12%</div><div class="bar">7d<i><b class="cool" style="width:31%"></b></i>31%</div></div></div>
+          <span class="state free" data-i18n="lim.free">wolne</span>
+        </div>
+        <div class="handoff">
+          <span class="hf" aria-hidden="true">🖐️</span>
+          <span class="grow" data-i18n="lim.handoff">Przekaż Oli zadanie HIV-214 „Idempotency key w płatnościach”</span>
+          <span class="btn btn-honey" data-i18n="lim.send">Poproś</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="runs">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow" data-i18n="runs.eyebrow">Gdzie pracują agenci</p>
+        <h2 data-i18n="runs.title">Na serwerze, gdy zamkniesz laptopa. Na laptopie, gdy chcesz mieć kod u siebie.</h2>
+      </div>
+      <div class="runs">
+        <article class="run">
+          <h3 data-i18n="r1.t">Serwer zespołu</h3>
+          <p data-i18n="r1.d">Workflow i automatyzacje działają dalej po zamknięciu komputera. Każdy użytkownik ma osobne konto systemowe i własne logowanie do Claude.</p>
+          <code><span class="k">docker compose</span> up -d</code>
+        </article>
+        <article class="run">
+          <h3 data-i18n="r2.t">Twoje urządzenie</h3>
+          <p data-i18n="r2.d">Rozmowa z agentem i kodowanie na Twoim Macu, w Twoim repozytorium, z Twoim Claude Code. Sparuj urządzenie w ustawieniach i wybierz je przy zadaniu.</p>
+          <code><span class="k">hive-core</span> pair --server https://…</code>
+        </article>
+      </div>
+      <p class="core"><span><strong>Hive5 Core</strong> · <span data-i18n="core.1">lekki demon w Ruście, który uruchamia agentów i terminale</span></span><span data-i18n="core.2">Akceptacje uprawnień wracają do aplikacji</span></p>
+    </div>
+  </section>
+
+  <section id="faq" style="padding-top:0">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">FAQ</p>
+        <h2 data-i18n="faq.title">Najczęstsze pytania</h2>
+      </div>
+      <div class="faq">
+        <details><summary data-i18n="q1">Czy potrzebuję własnego klucza API?</summary><p data-i18n="a1">Nie musisz. Logujesz się do Claude jak w Claude Code i korzystasz ze swojej subskrypcji. Hive5 pokazuje Twoje limity w ustawieniach. Integracja z dostawcą to osobna wtyczka, aktualizowana niezależnie od aplikacji.</p></details>
+        <details><summary data-i18n="q2">Gdzie są moje dane?</summary><p data-i18n="a2">Na Twoim serwerze. Hive5 instalujesz u siebie (Docker i Postgres), a aplikacja desktopowa łączy się tylko z nim. Kod, który agent pisze lokalnie, zostaje na Twoim urządzeniu.</p></details>
+        <details><summary data-i18n="q3">Na jakich systemach działa?</summary><p data-i18n="a3">Aplikacja desktopowa jest na macOS (Apple Silicon i Intel). Wersja na Windows jest w przygotowaniu, a aplikacja mobilna pojawi się później. Serwer działa wszędzie, gdzie jest Docker.</p></details>
+        <details><summary data-i18n="q4">Czy mogę stworzyć własnych agentów?</summary><p data-i18n="a4">Tak. Agentom nadajesz rolę i cechy, przypinasz skille, aplikacje i zasady kodowania. Własne skille, workflow i automatyzacje publikujesz w marketplace swojej organizacji.</p></details>
+        <details><summary data-i18n="q5">Kiedy mogę zacząć?</summary><p data-i18n="a5">Wpuszczamy zespoły partiami. Zapisz się na listę, a wyślemy zaproszenie i instrukcję instalacji.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing" style="padding-top:0">
+    <div class="wrap">
+      <div class="box">
+        <img class="bee" src="{{asset:bee}}" alt="">
+        <p class="eyebrow" data-i18n="end.eyebrow">Wczesny dostęp</p>
+        <h2 data-i18n="end.title">Wpuść agentów do zespołu.</h2>
+        <form class="waitlist" data-form novalidate>
+          <div class="row">
+            <label class="hp" for="w-company2">Firma</label>
+            <input class="hp" id="w-company2" name="company" tabindex="-1" autocomplete="off">
+            <label class="hp" for="w-email2" data-i18n="form.label">Adres e-mail</label>
+            <input id="w-email2" name="email" type="email" required autocomplete="email" placeholder="ty@firma.example" data-i18n-ph="form.ph">
+            <button class="btn btn-honey" type="submit" data-i18n="cta.join">Dołącz do listy</button>
+          </div>
+          <p class="form-msg" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Hive5" style="font-size:1rem">
+      <svg viewBox="0 0 64 64" aria-hidden="true" style="width:22px;height:22px"><polygon points="32,7.6 57.7,26.3 47.9,56.4 16.1,56.4 6.3,26.3" fill="#fbbf24"/><polygon points="32,21.9 44.1,30.7 39.5,44.9 24.5,44.9 19.9,30.7" fill="#16181d"/></svg>
+      <span>Hive<b>5</b></span>
+    </a>
+    <span data-i18n="foot">© 2026 Hive5. Zbudowane przez zespół ludzi i agentów.</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var EN = {
+    'nav.flow': 'How it works', 'nav.features': 'Features', 'nav.five': 'Team limits', 'nav.faq': 'FAQ',
+    'cta.short': 'Early access', 'cta.join': 'Join the waitlist',
+    'hero.pun': 'Hive5, read it as “high five”',
+    'hero.title': 'People and AI agents in one <em>hive<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.',
+    'hero.lead': 'Team chat, agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. From idea to deploy and bug fix, in one macOS app.',
+    'form.label': 'Email address', 'form.ph': 'you@company.example',
+    'form.note': 'We will write when we open more seats. No spam, unsubscribe in one click.',
+    'trust.1': 'Your server or your laptop', 'trust.2': 'Your Claude subscription', 'trust.3': 'Sign in with Google',
+    'm.channels': 'Channels', 'm.agents': 'Agents', 'm.dash': 'Dashboard', 'm.chat': 'Chat', 'm.tasks': 'Tasks', 'm.topic': 'checkout and payments',
+    'm.ask': 'take a look at PR #128 (new checkout) before it goes to production',
+    'm.answer': 'I reviewed 14 files against the project guidelines (TypeScript, git-pr).',
+    'm.high': 'high', 'm.f1': 'No idempotency key on POST /payments, a customer can be charged twice.',
+    'm.f2': 'Checkout e2e tests pass, 87% coverage.',
+    'm.gate': 'Gate: deploy to production', 'm.gatewho': 'the “Feature delivery” workflow is waiting for your decision',
+    'm.approve': 'Approve', 'm.fix': 'Fix first', 'm.typing': 'is analysing a new Sentry error',
+    'logos.title': 'Works with the tools you already use',
+    'flow.eyebrow': 'The whole product cycle', 'flow.title': 'From the first conversation to the fixed bug',
+    'flow.lead': 'Every stage is a workflow step. Agents do the work, people decide at the gates, and the diagram shows live where you are.',
+    's1.t': 'Discovery', 's1.d': 'A chat conversation becomes a task with its context.',
+    's2.t': 'Requirements', 's2.d': 'PRD and acceptance criteria in the project knowledge base.',
+    's3.t': 'Plan', 's3.d': 'Tech Planner lays out the approach and the risks.',
+    's4.t': 'Code', 's4.d': 'Implementer writes the change following the project guidelines.',
+    's5.t': 'Review', 's5.d': 'Code Reviewer and QA, then your approval.',
+    's6.t': 'Deploy', 's6.d': 'A gate before production, decided in one click.',
+    's7.t': 'Monitoring', 's7.d': 'A new Sentry error goes to the Bug Triager.',
+    'flow.back': 'The error comes back to the kanban as a bugfix task, with logs and context.',
+    'feat.eyebrow': 'One app', 'feat.title': 'Everything a team needs to work with agents',
+    'f1.t': 'Chat like a chat app', 'f1.d': 'Public and private channels and direct messages. Call agents with an @mention, like a teammate.',
+    'f2.t': 'Marketplace', 'f2.d': 'Agents, skills, apps, workflows, automations and coding guidelines. Install and update each one separately, or build your own.',
+    'f3.t': 'Workflows with gates', 'f3.d': 'Complex processes with agent steps and human approvals. The diagram updates live as work moves on.',
+    'f4.t': 'Kanban with Linear', 'f4.d': 'Linear issues sync both ways. Turn a conversation into a task in one click, and the conversation becomes its context.',
+    'f5.t': 'The company’s second brain', 'f5.d': 'Requirements, decisions, artifacts and guidelines in one place, available to people and agents over MCP and A2A. Plus a private memory for every person.',
+    'f6.t': 'Dashboard: what matters now', 'f6.d': 'Decisions waiting for you, open errors, agent work and limits, on one screen as soon as you open the app.',
+    'five.eyebrow': 'Where the name comes from', 'five.title': 'Out of limits? High five a teammate.',
+    'five.lead': 'With your team’s consent you can see each other’s Claude session limits. When you are at zero and someone has room to spare, you hand them the task.',
+    'five.1': 'Sharing limits is opt-in, you turn it on in settings.',
+    'five.2': 'Your teammate accepts or declines. Nothing runs without their consent.',
+    'five.3': 'The work runs on their account and their device, and the result comes back to your task.',
+    'lim.title': 'Team limits · Claude', 'lim.you': 'You', 'lim.out': 'no limit left', 'lim.free': 'available',
+    'lim.handoff': 'Hand task HIV-214 “Idempotency key in payments” to Ola', 'lim.send': 'Ask',
+    'runs.eyebrow': 'Where agents work', 'runs.title': 'On the server when you close your laptop. On your laptop when you want the code with you.',
+    'r1.t': 'Team server', 'r1.d': 'Workflows and automations keep running after you close your computer. Every user gets a separate system account and their own Claude login.',
+    'r2.t': 'Your device', 'r2.d': 'Chat with an agent and code on your Mac, in your repository, with your Claude Code. Pair the device in settings and pick it for a task.',
+    'core.1': 'a lightweight Rust daemon that runs agents and terminals', 'core.2': 'Permission prompts come back to the app',
+    'faq.title': 'Frequently asked questions',
+    'q1': 'Do I need my own API key?', 'a1': 'No. You sign in to Claude the way you do in Claude Code and use your subscription. Hive5 shows your limits in settings. The provider integration is a separate plugin that updates independently of the app.',
+    'q2': 'Where is my data?', 'a2': 'On your server. You install Hive5 yourself (Docker and Postgres) and the desktop app connects only to it. Code an agent writes locally stays on your device.',
+    'q3': 'Which systems does it run on?', 'a3': 'The desktop app runs on macOS (Apple Silicon and Intel). Windows is in progress and a mobile app comes later. The server runs anywhere Docker does.',
+    'q4': 'Can I build my own agents?', 'a4': 'Yes. Give agents a role and traits, attach skills, apps and coding guidelines. Publish your own skills, workflows and automations in your organization’s marketplace.',
+    'q5': 'When can I start?', 'a5': 'We let teams in in batches. Join the waitlist and we will send an invite with installation steps.',
+    'end.eyebrow': 'Early access', 'end.title': 'Let the agents join your team.',
+    'foot': '© 2026 Hive5. Built by a team of people and agents.'
+  };
+  var MSG = {
+    pl: { bad: 'Podaj poprawny adres e-mail.', ok: 'Dzięki! Jesteś na liście. Odezwiemy się z zaproszeniem.', err: 'Nie udało się zapisać. Spróbuj ponownie za chwilę.', preview: 'To podgląd strony. Zapis na listę zadziała po wdrożeniu.', sending: 'Zapisuję…' },
+    en: { bad: 'Enter a valid email address.', ok: 'Thanks! You are on the list. We will be in touch with an invite.', err: 'Could not sign you up. Please try again in a moment.', preview: 'This is a preview. The waitlist works once the page is deployed.', sending: 'Saving…' }
+  };
+  var PL = {};
+  var nodes = document.querySelectorAll('[data-i18n]');
+  nodes.forEach(function (n) { PL[n.getAttribute('data-i18n')] = n.innerHTML; });
+  var phNodes = document.querySelectorAll('[data-i18n-ph]');
+  var lang = 'pl';
+
+  function setLang(l) {
+    lang = l === 'en' ? 'en' : 'pl';
+    var dict = lang === 'en' ? EN : PL;
+    nodes.forEach(function (n) { var k = n.getAttribute('data-i18n'); if (dict[k] != null) n.innerHTML = dict[k]; });
+    phNodes.forEach(function (n) { n.placeholder = lang === 'en' ? EN['form.ph'] : 'ty@firma.example'; });
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang)); });
+    try { localStorage.setItem('hive5.lang', lang); } catch (e) {}
+  }
+  document.querySelectorAll('[data-lang]').forEach(function (b) { b.addEventListener('click', function () { setLang(b.getAttribute('data-lang')); }); });
+
+  var initial = null;
+  var m = /[?&]lang=(pl|en)\b/.exec(location.search) || /^#(pl|en)$/.exec(location.hash);
+  if (m) initial = m[1];
+  if (!initial) { try { initial = localStorage.getItem('hive5.lang'); } catch (e) {} }
+  if (!initial) initial = /^pl\b/i.test(navigator.language || '') ? 'pl' : 'en';
+  if (initial !== 'pl') setLang(initial);
+
+  var isPreview = /claude\.ai$|claudeusercontent\.com$|^$/.test(location.hostname) || location.protocol === 'file:';
+  document.querySelectorAll('[data-form]').forEach(function (form) {
+    var out = form.querySelector('.form-msg');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var t = MSG[lang];
+      var email = form.email.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { out.dataset.state = 'err'; out.textContent = t.bad; form.email.focus(); return; }
+      if (isPreview) { out.dataset.state = 'ok'; out.textContent = t.preview; return; }
+      var btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true; out.dataset.state = ''; out.textContent = t.sending;
+      fetch('/api/waitlist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: email, lang: lang, company: form.company.value }) })
+        .then(function (r) { if (!r.ok) throw new Error(String(r.status)); out.dataset.state = 'ok'; out.textContent = t.ok; form.reset(); })
+        .catch(function () { out.dataset.state = 'err'; out.textContent = t.err; })
+        .finally(function () { btn.disabled = false; });
+    });
+  });
+})();
+</script>
