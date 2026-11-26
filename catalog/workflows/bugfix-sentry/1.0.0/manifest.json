@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "kind": "workflow",
+  "slug": "bugfix-sentry",
+  "name": "Bugfix z Sentry",
+  "version": "1.0.0",
+  "description": "Obsługa błędu z Sentry: triaż i analiza przyczyny → (szum kończy przebieg) → poprawka z testem regresyjnym → review → QA → bramka → deploy i obserwacja.",
+  "author": "Hive",
+  "icon": "🩹",
+  "category": "delivery",
+  "tags": [
+    "bugfix",
+    "sentry",
+    "bramki"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [
+      "sentry"
+    ],
+    "agents": [
+      "bug-triager@^1.0.0",
+      "implementer@^1.0.0",
+      "code-reviewer@^1.0.0",
+      "qa-tester@^1.0.0"
+    ],
+    "guidelines": []
+  },
+  "workflow": {
+    "entry": "workflow.json"
+  }
+}

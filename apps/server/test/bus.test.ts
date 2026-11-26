@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import type { AddressInfo } from 'node:net';
-import type { Me, WsServerMessage } from '@hive/contracts';
+import type { Me, TasksService, WsServerMessage } from '@hive/contracts';
 import { EventBus } from '../src/core/bus.ts';
 import { createServiceRegistry } from '../src/core/services.ts';
 import { ServiceUnavailableError } from '../src/core/errors.ts';
@@ -81,7 +81,7 @@ describe('ServiceRegistry', () => {
     const services = createServiceRegistry();
     expect(() => services.tasks).toThrow(ServiceUnavailableError);
     expect(services.optional('tasks')).toBeUndefined();
-    const impl = { createTask: vi.fn(), updateTask: vi.fn(), getTask: vi.fn() };
+    const impl = { createTask: vi.fn(), updateTask: vi.fn(), getTask: vi.fn() } as unknown as TasksService;
     services.provide('tasks', impl);
     expect(services.tasks).toBe(impl);
     expect(services.has('tasks')).toBe(true);

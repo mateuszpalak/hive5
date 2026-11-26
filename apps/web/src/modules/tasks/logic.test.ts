@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import type { Task } from '@hive/contracts';
+import { activityText, dateFromInput, dateInputValue, isOverdue, linkView, relativeTime } from './format';
+import { collectLabels, EMPTY_FILTERS, groupByColumn, hasActiveFilters, matchesFilters, moveTaskLocally, positionAt, serverIndex, taskKeyPrefix } from './logic';
+import type { TaskActivity, TaskColumn } from './types';
+
+const ME = 'u-me';
+const col = (key: string, i: number): TaskColumn => ({ id: key, projectId: 'p', key, name: key, color: null, position: i, isDone: key === 'done' });
+const COLUMNS = ['backlog', 'todo', 'done'].map(col);
+
+let n = 0;
+function task(over: Partial<Task> = {}): Task {
+  n++;
+  return {
+    id: `t${n}`,
+    orgId: 'o',
+    projectId: 'p',
+    number: n,
+    title: `Zadanie ${n}`,
+    description: '',
+    status: 'backlog',
+    priority: 'none',
+    assignee: null,
+    labels: [],
+    source: { kind: 'hive' },
+    context: {},
+    links: [],
+    position: n * 1024,
+    createdBy: { kind: 'system' },
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-11-01T00:00:00.000Z',
+    dueAt: null,
+    ...over,
+  };
+}
+
+describe('filters', () => {
+  const mine = task({ assignee: { kind: 'user', id: ME }, labels: ['Bug'], title: 'Napraw łącze' });
+  const agent = task({ assignee: { kind: 'agent', id: 'a1' }, source: { kind: 'linear', externalId: 'x' } });
+  const free = task({ description: 'Szczegóły wdrożenia' });
+
+  it('matches assignee, label, source and text (accent-insensitive)', () => {
+    const f = (p: Partial<typeof EMPTY_FILTERS>) => [mine, agent, free].filter((t) => matchesFilters(t, { ...EMPTY_FILTERS, ...p }, ME, 'WEB')).map((t) => t.id);
+    expect(f({})).toEqual([mine.id, agent.id, free.id]);
+    expect(f({ assignee: 'me' })).toEqual([mine.id]);
+    expect(f({ assignee: 'agent:a1' })).toEqual([agent.id]);
+    expect(f({ assignee: 'none' })).toEqual([free.id]);
+    expect(f({ label: 'bug' })).toEqual([mine.id]);
+    expect(f({ source: 'linear' })).toEqual([agent.id]);
+    expect(f({ q: 'lacze' })).toEqual([mine.id]);
+    expect(f({ q: 'wdrozenia' })).toEqual([free.id]);
+    expect(f({ q: `#${agent.number}` })).toEqual([agent.id]);
+    expect(f({ q: `web-${free.number}` })).toEqual([free.id]);
+    expect(hasActiveFilters(EMPTY_FILTERS)).toBe(false);
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, q: ' x ' })).toBe(true);
+  });
+
+  it('collects labels by frequency', () => {
+    expect(collectLabels([task({ labels: ['ui', 'bug'] }), task({ labels: ['Bug'] }), task({ labels: ['api'] })])).toEqual(['bug', 'api', 'ui']);
+  });
+});
+
+describe('board ordering', () => {
+  it('groups by column and sorts by position; unknown statuses go to the first column', () => {
+    const a = task({ status: 'todo', position: 2000 });
+    const b = task({ status: 'todo', position: 1000 });
+    const c = task({ status: 'ghost' });
+    const g = groupByColumn([a, b, c], COLUMNS);
+    expect(g['todo']!.map((t) => t.id)).toEqual([b.id, a.id]);
+    expect(g['backlog']!.map((t) => t.id)).toEqual([c.id]);
+    expect(g['done']).toEqual([]);
+  });
+
+  it('translates filtered neighbours to a server index', () => {
+    const full = ['a', 'b', 'c', 'd'];
+    expect(serverIndex(full, 'x', 'b', 'c')).toBe(2);
+    expect(serverIndex(full, 'x', null, 'a')).toBe(0);
+    expect(serverIndex(full, 'x', 'd', null)).toBe(4);
+    expect(serverIndex(full, 'b', 'c', 'd')).toBe(2); // moving item excluded
+    expect(serverIndex(full, 'x', null, null)).toBe(4);
+  });
+
+  it('moves a task optimistically between neighbours', () => {
+    const a = task({ status: 'done', position: 1024 });
+    const b = task({ status: 'done', position: 2048 });
+    const m = task({ status: 'todo' });
+    const moved = moveTaskLocally([a, b, m], m.id, 'done', 1).find((t) => t.id === m.id)!;
+    expect(moved).toMatchObject({ status: 'done', position: 1536 });
+    expect(positionAt([], 0)).toBe(1024);
+    expect(positionAt([1024], 0)).toBe(0);
+  });
+
+  it('builds key prefixes like the server', () => {
+    expect(taskKeyPrefix('web-app')).toBe('WEBA');
+    expect(taskKeyPrefix('')).toBe('TASK');
+  });
+});
+
+describe('format', () => {
+  it('formats dates and relative times', () => {
+    const now = Date.parse('2026-11-26T12:00:00.000Z');
+    expect(relativeTime('2026-11-26T11:59:50.000Z', now)).toBe('przed chwilą');
+    expect(relativeTime('2026-11-26T11:00:00.000Z', now)).toMatch(/godzin/);
+    expect(dateInputValue('2026-12-24T00:00:00.000Z')).toBe('2026-12-24');
+    expect(dateFromInput('2026-12-24')).toBe('2026-12-24T00:00:00.000Z');
+    expect(dateFromInput('')).toBeNull();
+    expect(isOverdue('2026-11-20T00:00:00.000Z', now)).toBe(true);
+    expect(isOverdue('2026-11-26T00:00:00.000Z', now)).toBe(false);
+  });
+
+  it('maps links to in-app routes or external urls', () => {
+    expect(linkView({ kind: 'message', channelId: 'c', messageId: 'm' })).toEqual({ label: 'Wiadomość w czacie', to: '/chat/c?message=m' });
+    expect(linkView({ kind: 'url', url: 'https://linear.app/x', title: 'Linear ENG-1' })).toEqual({ label: 'Linear ENG-1', href: 'https://linear.app/x' });
+  });
+
+  it('describes activity in Polish', () => {
+    const a = (kind: TaskActivity['kind'], data: TaskActivity['data']): TaskActivity => ({ id: 'x', taskId: 't', actor: { kind: 'system' }, kind, data, createdAt: '' });
+    const name = (_k: 'user' | 'agent', id: string) => (id === 'u1' ? 'Ala' : '?');
+    expect(activityText(a('status_changed', { from: 'todo', to: 'done', fromName: 'Do zrobienia', toName: 'Gotowe' }), name)).toBe('przeniósł(a) z „Do zrobienia” do „Gotowe”');
+    expect(activityText(a('assigned', { to: { kind: 'user', id: 'u1' } }), name)).toBe('przypisał(a) do: Ala');
+    expect(activityText(a('assigned', { to: null }), name)).toBe('usunął(-ęła) przypisanie');
+    expect(activityText(a('labels_changed', { added: ['bug'], removed: [], origin: 'linear' }), name)).toBe('dodał(a) etykiety: bug (z Linear)');
+    expect(activityText(a('updated', { fields: ['title', 'description'] }), name)).toBe('zmienił(a) tytuł, opis');
+    expect(activityText(a('linear_pushed', { stateName: 'Done' }), name)).toBe('zaktualizowano status w Linear: Done');
+  });
+});

@@ -1,0 +1,150 @@
+import type { Actor, Id } from '@hive/contracts';
+import type { ChannelSummary, ChatMessage, Directory } from './types';
+
+export interface NameLookup {
+  userName(id: Id): string;
+  agentName(id: Id): string;
+  actorName(a: Actor): string;
+}
+
+export function makeLookup(dir: Directory | undefined): NameLookup {
+  const users = new Map((dir?.users ?? []).map((u) => [u.id, u]));
+  const agents = new Map((dir?.agents ?? []).map((a) => [a.id, a]));
+  const userName = (id: Id) => users.get(id)?.name ?? 'Nieznany użytkownik';
+  const agentName = (id: Id) => agents.get(id)?.name ?? 'Agent';
+  return {
+    userName,
+    agentName,
+    actorName: (a) => (a.kind === 'system' ? 'Hive' : a.kind === 'user' ? userName(a.id) : agentName(a.id)),
+  };
+}
+
+export function isDirect(c: Pick<ChannelSummary, 'kind'>): boolean {
+  return c.kind === 'dm' || c.kind === 'group_dm';
+}
+
+/** "#nazwa" for channels; other participants' names for DMs ("Ty" when talking to yourself). */
+export function channelTitle(c: ChannelSummary, me: Id, lookup: NameLookup): string {
+  if (!isDirect(c)) return c.name;
+  const others = (c.members ?? []).filter((m) => !(m.kind === 'user' && m.id === me));
+  if (!others.length) return 'Ty';
+  return others.map((m) => (m.kind === 'user' ? lookup.userName(m.id) : lookup.agentName(m.id))).join(', ');
+}
+
+/** The other participant of a 1:1 DM (for avatar/presence). */
+export function dmPeer(c: ChannelSummary, me: Id): { kind: 'user' | 'agent'; id: Id } | null {
+  if (c.kind !== 'dm') return null;
+  return (c.members ?? []).find((m) => !(m.kind === 'user' && m.id === me)) ?? null;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+export function timeLabel(iso: string): string {
+  const d = new Date(iso);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function dayKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function dayLabel(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  const key = dayKey(iso);
+  if (key === dayKey(now.toISOString())) return 'Dzisiaj';
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  if (key === dayKey(y.toISOString())) return 'Wczoraj';
+  return d.toLocaleDateString('pl-PL', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
+}
+
+export function fullDateLabel(iso: string): string {
+  return new Date(iso).toLocaleString('pl-PL', { dateStyle: 'full', timeStyle: 'short' });
+}
+
+export function plural(n: number, one: string, few: string, many: string): string {
+  if (n === 1) return one;
+  const d = n % 10;
+  const t = n % 100;
+  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
+}
+
+export function replyLabel(n: number): string {
+  return `${n} ${plural(n, 'odpowiedź', 'odpowiedzi', 'odpowiedzi')}`;
+}
+
+const GROUP_MS = 5 * 60 * 1000;
+
+export type ListRow =
+  | { type: 'day'; key: string; label: string }
+  | { type: 'unread'; key: string }
+  | { type: 'message'; key: string; message: ChatMessage; compact: boolean };
+
+/** First message from someone else after `lastReadAt` — where the "Nowe" divider goes. */
+export function firstUnreadId(messages: ChatMessage[], me: Id, lastReadAt: string | null | undefined): Id | null {
+  if (!lastReadAt) return null;
+  const lastRead = Date.parse(lastReadAt);
+  const m = messages.find((x) => !x.pending && Date.parse(x.createdAt) > lastRead && !(x.author.kind === 'user' && x.author.id === me));
+  return m?.id ?? null;
+}
+
+/**
+ * Flatten messages into rows: day dividers, a "Nowe" divider before `unreadFromId` and compact
+ * rows for consecutive messages of the same author within 5 minutes.
+ */
+export function buildRows(messages: ChatMessage[], opts: { unreadFromId?: Id | null; now?: Date } = {}): ListRow[] {
+  const rows: ListRow[] = [];
+  let prev: ChatMessage | null = null;
+  for (const m of messages) {
+    const day = dayKey(m.createdAt);
+    const newDay = !prev || dayKey(prev.createdAt) !== day;
+    if (newDay) rows.push({ type: 'day', key: `day-${day}`, label: dayLabel(m.createdAt, opts.now) });
+    const unreadHere = !!opts.unreadFromId && m.id === opts.unreadFromId;
+    if (unreadHere) rows.push({ type: 'unread', key: 'unread' });
+    const compact =
+      !!prev &&
+      !newDay &&
+      !unreadHere &&
+      m.author.kind !== 'system' &&
+      prev.author.kind === m.author.kind &&
+      prev.author.id === m.author.id &&
+      !prev.deletedAt &&
+      Date.parse(m.createdAt) - Date.parse(prev.createdAt) < GROUP_MS;
+    rows.push({ type: 'message', key: m.id, message: m, compact });
+    prev = m;
+  }
+  return rows;
+}
+
+export function sortChannels(list: ChannelSummary[]): ChannelSummary[] {
+  return [...list].sort((a, b) => (a.isDefault === b.isDefault ? a.name.localeCompare(b.name, 'pl') : a.isDefault ? -1 : 1));
+}
+
+export function sortDirect(list: ChannelSummary[]): ChannelSummary[] {
+  return [...list].sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
+}
+
+/** Badge total: mentions everywhere + every unread message in direct conversations. */
+export function badgeTotal(list: ChannelSummary[]): number {
+  return list.reduce((sum, c) => sum + (isDirect(c) ? Math.max(c.unread, c.mentions) : c.mentions), 0);
+}
+
+/** Split a ts_headline snippet on <mark>…</mark> into safe text parts. */
+export function snippetParts(snippet: string): { text: string; mark: boolean }[] {
+  const out: { text: string; mark: boolean }[] = [];
+  const re = /<mark>([\s\S]*?)<\/mark>/g;
+  let last = 0;
+  for (const m of snippet.matchAll(re)) {
+    if (m.index! > last) out.push({ text: snippet.slice(last, m.index), mark: false });
+    out.push({ text: m[1]!, mark: true });
+    last = m.index! + m[0].length;
+  }
+  if (last < snippet.length) out.push({ text: snippet.slice(last), mark: false });
+  return out;
+}

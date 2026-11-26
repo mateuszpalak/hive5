@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "kind": "workflow",
+  "slug": "feature-delivery",
+  "name": "Feature delivery",
+  "version": "1.0.0",
+  "description": "Pełna ścieżka funkcji: wymagania (PRD) → bramka → plan techniczny → bramka → implementacja → code review → testy QA → bramka wydania → deploy. Odrzucenie na bramce wraca do poprawy.",
+  "author": "Hive",
+  "icon": "🚀",
+  "category": "delivery",
+  "tags": [
+    "delivery",
+    "bramki",
+    "prd"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [
+      "product-discovery@^1.0.0",
+      "tech-planner@^1.0.0",
+      "implementer@^1.0.0",
+      "code-reviewer@^1.0.0",
+      "qa-tester@^1.0.0"
+    ],
+    "guidelines": []
+  },
+  "workflow": {
+    "entry": "workflow.json"
+  }
+}

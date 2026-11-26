@@ -1,0 +1,79 @@
+import type { Channel, Id, IsoDate, Mention, Message, Reaction, Transcript } from '@hive/contracts';
+
+/** Mirrors apps/server/src/modules/chat/types.ts (wire format of /api/chat). */
+export type ChannelMemberRole = 'owner' | 'member';
+
+export interface ChannelSummary extends Channel {
+  isDefault: boolean;
+  isMember: boolean;
+  myRole: ChannelMemberRole | null;
+  lastReadAt: IsoDate | null;
+  unread: number;
+  mentions: number;
+  lastMessageAt: IsoDate | null;
+  memberCount: number;
+  members?: Mention[];
+}
+
+export interface ChannelMemberInfo {
+  kind: 'user' | 'agent';
+  id: Id;
+  name: string;
+  avatarUrl: string | null;
+  role: ChannelMemberRole;
+  joinedAt: IsoDate;
+}
+
+export interface DirectoryUser {
+  id: Id;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+}
+
+export interface DirectoryAgent {
+  id: Id;
+  slug: string;
+  name: string;
+  avatar: string | null;
+  role: string;
+  status: string;
+}
+
+export interface Directory {
+  users: DirectoryUser[];
+  agents: DirectoryAgent[];
+}
+
+export type ChatMessage = Message & { lastReplyAt?: IsoDate | null; pending?: boolean; failed?: boolean };
+
+export interface MessagesPage {
+  messages: ChatMessage[];
+  hasMore: boolean;
+}
+
+export interface ThreadData {
+  root: ChatMessage;
+  replies: ChatMessage[];
+}
+
+export interface SearchHit {
+  message: ChatMessage;
+  channel: { id: Id; name: string; kind: Channel['kind'] };
+  snippet: string;
+  rank: number;
+}
+
+export interface ChannelDetails {
+  channel: ChannelSummary;
+  canManage: boolean;
+  canWrite: boolean;
+}
+
+export interface TaskOptions {
+  agents: { id: Id; name: string; slug: string }[];
+  workflows: { id: Id; name: string }[];
+}
+
+export type { Mention, Reaction, Transcript };
+

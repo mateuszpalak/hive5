@@ -1,0 +1,224 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from '@tanstack/react-router';
+import { Bot, ChevronRight, Pencil, Play, Plug, ShieldCheck, Sparkles } from 'lucide-react';
+import { useSession } from '@/shell';
+import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spinner, Textarea, toast } from '@/ui';
+import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useStartRun } from './api';
+import { ApprovalCard } from './ApprovalCard';
+import { AgentAvatar, AgentStatusBadge, RunStatusBadge } from './components';
+import { duration, PERMISSIONS, preview, relativeTime } from './format';
+import type { AgentDetails, AgentRunDetails } from './types';
+
+function RunRow({ run }: { run: AgentRunDetails }) {
+  const navigate = useNavigate();
+  return (
+    <li>
+      <button type="button" onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: run.id } })} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{preview(run.prompt, 140)}</p>
+          <p className="truncate text-xs text-muted">
+            {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
+            {run.context.channelId ? ' · z czatu' : run.context.workflowRunId ? ' · z workflow' : run.context.automationId ? ' · z automatyzacji' : ''}
+          </p>
+        </div>
+        <RunStatusBadge status={run.status} />
+        <ChevronRight className="size-4 shrink-0 text-subtle" />
+      </button>
+    </li>
+  );
+}
+
+function StartRun({ agent }: { agent: AgentDetails }) {
+  const { project, projects } = useSession();
+  const navigate = useNavigate();
+  const start = useStartRun(agent.id);
+  const [prompt, setPrompt] = useState('');
+  const [projectId, setProjectId] = useState<string>(project?.id ?? '');
+  const submit = () => {
+    if (!prompt.trim()) return;
+    start.mutate(
+      { prompt: prompt.trim(), ...(projectId ? { projectId } : {}) },
+      {
+        onSuccess: (run) => {
+          setPrompt('');
+          void navigate({ to: '/agents/runs/$runId', params: { runId: run.id } });
+        },
+        onError: (err) => toast.error('Nie udało się uruchomić agenta', { description: (err as Error).message }),
+      },
+    );
+  };
+  return (
+    <Card>
+      <CardHeader title="Zleć zadanie" description="Agent działa w Twoim imieniu, na Twoim koncie Claude." />
+      <form
+        className="space-y-3 p-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <Textarea
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          placeholder={`Co ma zrobić ${agent.name}?`}
+          className="min-h-28"
+          aria-label="Polecenie dla agenta"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-auto max-w-full min-w-40 flex-1 sm:flex-none" aria-label="Projekt">
+            <option value="">Bez projektu</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+          <span className="hidden text-xs text-subtle sm:inline">
+            <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd>
+          </span>
+          <Button type="submit" variant="primary" className="ml-auto" icon={<Play className="size-4" />} loading={start.isPending} disabled={!prompt.trim()}>
+            Uruchom
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+function Details({ agent }: { agent: AgentDetails }) {
+  const [showInstructions, setShowInstructions] = useState(false);
+  return (
+    <Card>
+      <CardHeader title="Profil agenta" />
+      <dl className="space-y-3 p-4 text-sm">
+        {agent.description && <p className="text-muted">{agent.description}</p>}
+        {agent.traits.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {agent.traits.map((t) => (
+              <Badge key={t}>{t}</Badge>
+            ))}
+          </div>
+        )}
+        {agent.persona && <p className="italic">{agent.persona}</p>}
+        <div className="flex items-center gap-2">
+          <Sparkles className="size-4 text-muted" />
+          <dt className="sr-only">Model</dt>
+          <dd>
+            {agent.provider} · {agent.model}
+          </dd>
+        </div>
+        <div className="flex items-start gap-2">
+          <ShieldCheck className="mt-0.5 size-4 text-muted" />
+          <dd>
+            <span className="font-medium">{PERMISSIONS[agent.permissions].label}</span>
+            <span className="block text-xs text-muted">{PERMISSIONS[agent.permissions].description}</span>
+          </dd>
+        </div>
+        {agent.skills.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1">
+            <Sparkles className="mr-1 size-4 text-muted" />
+            {agent.skills.map((s) => (
+              <Badge key={s} tone="accent">
+                {s}
+              </Badge>
+            ))}
+          </div>
+        )}
+        {agent.apps.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1">
+            <Plug className="mr-1 size-4 text-muted" />
+            {agent.apps.map((s) => (
+              <Badge key={s} tone="info">
+                {s}
+              </Badge>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-subtle">
+          {agent.source === 'marketplace' ? `Z Marketplace (${agent.sourceSlug}) · wersja ${agent.version}` : `Własny agent · wersja ${agent.version}`}
+        </p>
+        {agent.instructions && (
+          <div>
+            <button type="button" className="text-sm font-medium text-info hover:underline" onClick={() => setShowInstructions((s) => !s)}>
+              {showInstructions ? 'Ukryj instrukcje' : 'Pokaż instrukcje'}
+            </button>
+            {showInstructions && (
+              <div className="mt-2 max-h-96 overflow-y-auto rounded-lg border border-border bg-surface-2 p-3 scrollbar-thin">
+                <Markdown>{agent.instructions}</Markdown>
+              </div>
+            )}
+          </div>
+        )}
+      </dl>
+    </Card>
+  );
+}
+
+export function AgentPage() {
+  const { agentId } = useParams({ strict: false }) as { agentId: string };
+  const navigate = useNavigate();
+  const { data, isLoading, error } = useAgent(agentId);
+  const runs = useAgentRuns(agentId);
+  const { data: approvals } = useApprovals();
+  const seen = useMarkSeen();
+  const agent = data?.agent;
+
+  // looking at the agent marks its latest turn as seen (done → idle)
+  const status = agent?.status;
+  const turn = agent?.turn;
+  useEffect(() => {
+    if (agentId && status === 'done') seen.mutate(agentId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentId, status, turn]);
+
+  if (isLoading) return <div className="grid h-full place-items-center"><Spinner className="size-6" /></div>;
+  if (error || !agent) return <EmptyState className="h-full" icon={<Bot />} title="Nie znaleziono agenta" description={(error as Error | null)?.message ?? 'Agent mógł zostać usunięty.'} />;
+
+  const pending = (approvals ?? []).filter((a) => a.agentId === agent.id);
+  const list = runs.data ?? data.runs;
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
+        <AgentAvatar agent={agent} size="lg" withStatus />
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-lg font-semibold">{agent.name}</h1>
+          <p className="truncate text-sm text-muted">{agent.role || 'Agent'}</p>
+        </div>
+        <AgentStatusBadge status={agent.status} />
+        <Button variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/agents/$agentId/edit', params: { agentId: agent.id } })}>
+          <span className="hidden sm:inline">Edytuj</span>
+        </Button>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        <div className="mx-auto grid w-full max-w-6xl gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0 space-y-4">
+            {pending.map((a) => (
+              <ApprovalCard key={a.id} approval={a} />
+            ))}
+            <StartRun agent={agent} />
+            <Card>
+              <CardHeader title="Historia pracy" description={list.length ? undefined : 'Agent jeszcze nic nie zrobił.'} />
+              {list.length > 0 && (
+                <ul className="divide-y divide-border">
+                  {list.map((r) => (
+                    <RunRow key={r.id} run={r} />
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+          <div className="min-w-0">
+            <Details agent={agent} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

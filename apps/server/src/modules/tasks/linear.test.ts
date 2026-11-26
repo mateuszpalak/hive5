@@ -1,0 +1,296 @@
+import { createHmac, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { InstalledItem, MarketplaceService, Task } from '@hive/contracts';
+import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import type { ModuleContext } from '../../sdk.ts';
+import { createLinearBridge, resolveStatus } from './linear-bridge.ts';
+import type { TasksServiceImpl } from './service.ts';
+import type { TaskActivity, TaskColumn, TaskComment } from './types.ts';
+
+const TEAM_ID = '9d2f0a54-2222-4c1c-9a7e-1234567890ab';
+const SECRET = 'whsec_linear_test';
+const STATES = [
+  { id: 's-backlog', name: 'Backlog', type: 'backlog', position: 0 },
+  { id: 's-todo', name: 'Todo', type: 'unstarted', position: 1 },
+  { id: 's-progress', name: 'In Progress', type: 'started', position: 2 },
+  { id: 's-review', name: 'In Review', type: 'started', position: 3 },
+  { id: 's-done', name: 'Done', type: 'completed', position: 4 },
+];
+
+interface RawIssue {
+  id: string;
+  identifier: string;
+  title: string;
+  description: string;
+  priority: number;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt: string | null;
+  dueDate: string | null;
+  state: (typeof STATES)[number];
+  team: { id: string; key: string; name: string };
+  project: { id: string; name: string } | null;
+  labels: { nodes: { id: string; name: string }[] };
+  assignee: { id: string; name: string; email: string } | null;
+}
+
+const issues = new Map<string, RawIssue>();
+const updates: { id: string; input: Record<string, unknown> }[] = [];
+
+function makeIssue(n: number, over: Partial<RawIssue> = {}): RawIssue {
+  return {
+    id: randomUUID(),
+    identifier: `ENG-${n}`,
+    title: `Zgłoszenie ${n}`,
+    description: `Opis ${n}`,
+    priority: 3,
+    url: `https://linear.app/acme/issue/ENG-${n}`,
+    createdAt: '2026-11-20T10:00:00.000Z',
+    updatedAt: `2026-11-2${n}T10:00:00.000Z`,
+    archivedAt: null,
+    dueDate: null,
+    state: STATES[1]!,
+    team: { id: TEAM_ID, key: 'ENG', name: 'Engineering' },
+    project: null,
+    labels: { nodes: [] },
+    assignee: null,
+    ...over,
+  };
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const fakeFetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+  if (!String(url).startsWith('https://api.linear.app/')) throw new Error(`unexpected fetch ${String(url)}`);
+  const { query, variables } = JSON.parse(String(init?.body)) as { query: string; variables: Record<string, unknown> };
+  if (query.includes('HiveIssues')) {
+    const since = (variables['filter'] as { updatedAt?: { gt: string } }).updatedAt?.gt ?? '';
+    const nodes = [...issues.values()].filter((i) => i.updatedAt > since).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return json({ data: { issues: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } });
+  }
+  if (query.includes('HiveIssue(')) {
+    const id = variables['id'] as string;
+    const hit = issues.get(id) ?? [...issues.values()].find((i) => i.identifier === id) ?? null;
+    return json({ data: { issue: hit } });
+  }
+  if (query.includes('HiveTeamStates')) return json({ data: { team: { states: { nodes: STATES } } } });
+  if (query.includes('HiveIssueUpdate')) {
+    const id = variables['id'] as string;
+    const input = variables['input'] as Record<string, unknown>;
+    updates.push({ id, input });
+    const issue = issues.get(id)!;
+    const state = STATES.find((s) => s.id === input['stateId']) ?? issue.state;
+    const next = { ...issue, state, updatedAt: new Date().toISOString() };
+    issues.set(id, next);
+    return json({ data: { issueUpdate: { success: true, issue: next } } });
+  }
+  return json({ errors: [{ message: `unexpected query ${query.slice(0, 40)}` }] });
+});
+
+let t: TestApp;
+let token: string;
+let orgId: string;
+let webId: string;
+let apiId: string;
+let ownerEmail: string;
+let installed = true;
+let settings: Record<string, unknown> = {};
+
+const api = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown) =>
+  t.app.inject({ method, url: `/api/tasks${url}`, headers: t.bearer(token), ...(payload !== undefined ? { payload: payload as object } : {}) });
+
+async function tasksOf(projectId: string): Promise<Task[]> {
+  return ((await api('GET', `/projects/${projectId}/board`)).json() as { tasks: Task[] }).tasks;
+}
+
+function webhook(body: unknown, opts: { secret?: string; org?: string | null } = {}) {
+  const raw = JSON.stringify(body);
+  const sig = createHmac('sha256', opts.secret ?? SECRET).update(raw).digest('hex');
+  const org = opts.org === undefined ? orgId : opts.org;
+  return t.app.inject({
+    method: 'POST',
+    url: `/api/plugins/linear/webhook${org ? `?org=${org}` : ''}`,
+    headers: { 'content-type': 'application/json', 'linear-signature': sig },
+    payload: raw,
+  });
+}
+
+beforeAll(async () => {
+  vi.stubGlobal('fetch', fakeFetch);
+  t = await createTestApp({ modules: ['tasks'] });
+  const login = await t.login('ala@example.com', 'Ala');
+  token = login.token;
+  ownerEmail = login.user.email;
+  const me = (await t.app.inject({ method: 'GET', url: '/api/me', headers: t.bearer(token) })).json() as { orgs: { id: string }[] };
+  orgId = me.orgs[0]!.id;
+  const mk = async (name: string, s: Record<string, unknown> = {}) =>
+    ((await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(token), payload: { name, settings: s } })).json() as { project: { id: string } }).project.id;
+  webId = await mk('Web');
+  apiId = await mk('Api', { linearTeamId: 'OPS' });
+  settings = { apiKey: 'lin_api_test', team: 'ENG', projectMapping: 'Website => web', defaultProject: 'api', webhookSecret: SECRET, pushStatus: true, syncIntervalMinutes: 5 };
+
+  const fakeMarketplace = {
+    list: async () => [],
+    install: async () => {
+      throw new Error('n/a');
+    },
+    uninstall: async () => {},
+    getInstalled: async () => [],
+    getInstalledItem: async ({ slug, orgId: o }: { slug: string; orgId: string }): Promise<InstalledItem | null> =>
+      slug === 'linear' && installed && o === orgId
+        ? {
+            installation: { id: randomUUID(), orgId, kind: 'app', slug: 'linear', version: '1.0.0', enabled: true, settings: {}, installedBy: login.user.id, installedAt: '', updatedAt: '' },
+            manifest: {},
+            dir: '',
+          }
+        : null,
+    getAppSettings: async () => settings,
+  };
+  t.services.provide('marketplace', fakeMarketplace as unknown as MarketplaceService);
+});
+
+afterAll(async () => {
+  await t.close();
+  vi.unstubAllGlobals();
+});
+
+describe('resolveStatus', () => {
+  const cols = (keys: [string, string, boolean?][]): TaskColumn[] =>
+    keys.map(([key, name, isDone], i) => ({ id: key, projectId: 'p', key, name, color: null, position: i, isDone: isDone ?? false }));
+  it('prefers the suggested key, then the column name, then done/first column', () => {
+    const c = cols([['inbox', 'Inbox'], ['qa', 'QA'], ['shipped', 'Shipped', true]]);
+    expect(resolveStatus(c, { status: 'qa', stateName: 'x' })).toBe('qa');
+    expect(resolveStatus(c, { status: 'in_review', stateName: 'QA' })).toBe('qa');
+    expect(resolveStatus(c, { status: 'done', stateName: 'Done' })).toBe('shipped');
+    expect(resolveStatus(c, { status: 'todo', stateName: 'Todo' })).toBe('inbox');
+  });
+});
+
+describe('linear sync', () => {
+  it('reports status', async () => {
+    installed = false;
+    let s = ((await api('GET', '/linear/status')).json() as { status: { installed: boolean; webhookUrl: string } }).status;
+    expect(s.installed).toBe(false);
+    expect(s.webhookUrl).toBe(`http://localhost:3560/api/plugins/linear/webhook?org=${orgId}`);
+    installed = true;
+    s = ((await api('GET', '/linear/status')).json() as { status: { installed: boolean; configured: boolean; webhookConfigured: boolean } }).status as never;
+    expect(s).toMatchObject({ installed: true, configured: true, webhookConfigured: true });
+  });
+
+  it('pulls issues into mapped projects', async () => {
+    const a = makeIssue(1, { project: { id: 'lp-1', name: 'Website' }, state: STATES[2]!, priority: 1, labels: { nodes: [{ id: 'l', name: 'bug' }] }, assignee: { id: 'u', name: 'Ala', email: ownerEmail } });
+    const b = makeIssue(2);
+    const c = makeIssue(3, { archivedAt: '2026-11-23T00:00:00.000Z' });
+    for (const i of [a, b, c]) issues.set(i.id, i);
+
+    const res = await api('POST', '/linear/sync');
+    expect(res.statusCode, res.body).toBe(200);
+    expect((res.json() as { result: { created: number; skipped: number } }).result).toMatchObject({ created: 2, skipped: 1, error: null });
+
+    const [web] = await tasksOf(webId);
+    expect(web).toMatchObject({
+      title: 'Zgłoszenie 1',
+      status: 'in_progress',
+      priority: 'urgent',
+      labels: ['bug'],
+      source: { kind: 'linear', externalId: a.id, url: a.url },
+      assignee: { kind: 'user' },
+    });
+    expect(web!.context['linear']).toMatchObject({ identifier: 'ENG-1', stateId: 's-progress', teamId: TEAM_ID });
+    const apiTasks = await tasksOf(apiId);
+    expect(apiTasks.map((x) => [x.title, x.status])).toEqual([['Zgłoszenie 2', 'todo']]);
+
+    // nothing changed → second pull is a no-op
+    const again = (await api('POST', '/linear/sync')).json() as { result: { created: number; updated: number } };
+    expect(again.result).toMatchObject({ created: 0, updated: 0 });
+  });
+
+  it('pushes Hive status changes to Linear and does not echo them back', async () => {
+    const [task] = await tasksOf(webId);
+    const res = await api('POST', `/${task!.id}/move`, { status: 'in_review', index: 0 });
+    expect(res.statusCode).toBe(200);
+    await (t.services.tasks as TasksServiceImpl).idle();
+    expect(updates).toEqual([{ id: task!.source.externalId, input: { stateId: 's-review' } }]);
+    const fresh = (await api('GET', `/${task!.id}`)).json() as { task: Task; activity: TaskActivity[] };
+    expect(fresh.task.context['linear']).toMatchObject({ stateId: 's-review', stateName: 'In Review' });
+    expect(fresh.activity.map((x) => x.kind)).toContain('linear_pushed');
+
+    // the next pull sees the updated issue but keeps the Hive status and does not push again
+    await api('POST', '/linear/sync');
+    await (t.services.tasks as TasksServiceImpl).idle();
+    expect(updates).toHaveLength(1);
+    expect(((await api('GET', `/${task!.id}`)).json() as { task: Task }).task.status).toBe('in_review');
+  });
+
+  it('applies verified webhooks (issue update, comment, removal)', async () => {
+    const [task] = await tasksOf(apiId);
+    const issue = issues.get(task!.source.externalId!)!;
+    issues.set(issue.id, { ...issue, title: 'Zmieniony tytuł', state: STATES[4]!, updatedAt: '2026-11-29T00:00:00.000Z' });
+    const body = { action: 'update', type: 'Issue', data: { id: issue.id, identifier: issue.identifier }, url: issue.url, webhookTimestamp: Date.now() };
+
+    expect((await webhook(body, { secret: 'wrong' })).statusCode).toBe(401);
+    expect((await webhook(body, { org: randomUUID() })).statusCode).toBe(404);
+    const ok = await webhook(body);
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json()).toMatchObject({ ok: true, event: 'issue.updated', result: 'updated' });
+    const updated = ((await api('GET', `/${task!.id}`)).json() as { task: Task }).task;
+    expect(updated).toMatchObject({ title: 'Zmieniony tytuł', status: 'done' });
+
+    const commentId = randomUUID();
+    const comment = { action: 'create', type: 'Comment', data: { id: commentId, issueId: issue.id, body: 'Komentarz z Linear', user: { name: 'Ola' } }, webhookTimestamp: Date.now() };
+    expect((await webhook(comment)).json()).toMatchObject({ result: 'commented' });
+    expect((await webhook(comment)).json()).toMatchObject({ result: 'skipped' });
+    const { comments } = (await api('GET', `/${task!.id}/comments`)).json() as { comments: TaskComment[] };
+    expect(comments).toHaveLength(1);
+    expect(comments[0]).toMatchObject({ body: 'Komentarz z Linear', author: { kind: 'system' }, metadata: { source: 'linear', author: 'Ola' } });
+
+    const removed = await webhook({ action: 'remove', type: 'Issue', data: { id: issue.id }, webhookTimestamp: Date.now() });
+    expect(removed.json()).toMatchObject({ result: 'removed' });
+    const after = (await api('GET', `/${task!.id}`)).json() as { task: Task; activity: TaskActivity[] };
+    expect(after.task.context['linear']).toMatchObject({ removed: true });
+    expect(after.activity.map((a) => a.kind)).toContain('linear_removed');
+  });
+
+  it('rejects stale webhooks and requires a secret', async () => {
+    const body = { action: 'update', type: 'Issue', data: { id: randomUUID() }, webhookTimestamp: Date.now() - 60 * 60_000 };
+    expect((await webhook(body)).statusCode).toBe(401);
+    const prev = settings;
+    settings = { ...settings, webhookSecret: '' };
+    expect((await webhook({ ...body, webhookTimestamp: Date.now() })).statusCode).toBe(401);
+    settings = prev;
+  });
+
+  it('applies events delivered through the marketplace endpoint', async () => {
+    const n = makeIssue(4, { project: { id: 'lp-1', name: 'Website' } });
+    issues.set(n.id, n);
+    await t.bus.emit('integration.event' as never, { orgId, app: 'linear', event: 'issue.created', payload: { action: 'create', type: 'Issue', url: n.url, data: { id: n.id } } } as never);
+    await t.bus.idle();
+    expect((await tasksOf(webId)).map((x) => x.title)).toContain('Zgłoszenie 4');
+  });
+
+  it('does not re-create tasks deleted in Hive', async () => {
+    const victim = (await tasksOf(webId)).find((x) => x.title === 'Zgłoszenie 4')!;
+    expect((await api('DELETE', `/${victim.id}`)).statusCode).toBe(204);
+    const issue = issues.get(victim.source.externalId!)!;
+    issues.set(issue.id, { ...issue, updatedAt: '2026-12-30T00:00:00.000Z' });
+    await api('POST', '/linear/sync');
+    expect((await tasksOf(webId)).map((x) => x.title)).not.toContain('Zgłoszenie 4');
+  });
+
+  it('runs scheduled pulls only when an org is due', async () => {
+    const ctx = { db: t.db, bus: t.bus, services: t.services, plugins: t.plugins, log: t.log, config: t.config } as unknown as ModuleContext;
+    const bridge = createLinearBridge(ctx, t.services.tasks as TasksServiceImpl);
+    const pulls = () => fakeFetch.mock.calls.filter(([, init]) => String(init?.body).includes('HiveIssues')).length;
+    const before = pulls();
+    await bridge.tick(); // synced moments ago → not due
+    expect(pulls()).toBe(before);
+    await t.db`UPDATE plugin_kv SET value = jsonb_set(value, '{lastSyncAt}', '"2020-01-01T00:00:00.000Z"') WHERE plugin = 'linear' AND key = 'tasks.syncStatus'`;
+    await bridge.tick();
+    expect(pulls()).toBe(before + 1);
+    settings = { ...settings, syncIntervalMinutes: 0 };
+    await t.db`UPDATE plugin_kv SET value = jsonb_set(value, '{lastSyncAt}', '"2020-01-01T00:00:00.000Z"') WHERE plugin = 'linear' AND key = 'tasks.syncStatus'`;
+    await bridge.tick();
+    expect(pulls()).toBe(before + 1);
+  });
+});

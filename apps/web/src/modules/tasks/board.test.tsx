@@ -1,0 +1,66 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { Task } from '@hive/contracts';
+import { Board } from './Board';
+import type { TaskColumn } from './types';
+
+vi.mock('./api', () => ({
+  useAssignees: () => ({ data: { users: [{ kind: 'user', id: 'u1', name: 'Ala Nowak', avatar: null }], agents: [], agentsAvailable: true } }),
+}));
+
+afterEach(cleanup);
+
+const columns: TaskColumn[] = [
+  { id: '1', projectId: 'p', key: 'todo', name: 'Do zrobienia', color: '#2563eb', position: 0, isDone: false },
+  { id: '2', projectId: 'p', key: 'done', name: 'Gotowe', color: '#16a34a', position: 1, isDone: true },
+];
+
+const mk = (n: number, over: Partial<Task> = {}): Task => ({
+  id: `t${n}`,
+  orgId: 'o',
+  projectId: 'p',
+  number: n,
+  title: `Zadanie ${n}`,
+  description: '',
+  status: 'todo',
+  priority: 'high',
+  assignee: null,
+  labels: [],
+  source: { kind: 'hive' },
+  context: {},
+  links: [],
+  position: n * 1024,
+  createdBy: { kind: 'system' },
+  createdAt: '',
+  updatedAt: '',
+  dueAt: null,
+  ...over,
+});
+
+describe('Board', () => {
+  it('renders columns with counts and cards; opens, adds and moves via the menu', () => {
+    const tasks = [mk(1, { labels: ['bug'], assignee: { kind: 'user', id: 'u1' } }), mk(2), mk(3, { status: 'done', source: { kind: 'linear', externalId: 'x' } })];
+    const onOpen = vi.fn();
+    const onMove = vi.fn();
+    const onAdd = vi.fn();
+    render(<Board columns={columns} tasks={tasks.slice(0, 1).concat(tasks[2]!)} allTasks={tasks} keyPrefix="WEB" onOpen={onOpen} onMove={onMove} onAdd={onAdd} />);
+
+    const todo = screen.getByRole('region', { name: 'Do zrobienia' });
+    expect(within(todo).getByText('1/2')).toBeTruthy(); // filtered: 1 of 2 visible
+    expect(within(todo).getByText('bug')).toBeTruthy();
+    expect(within(todo).getByText('WEB-1')).toBeTruthy();
+    const done = screen.getByRole('region', { name: 'Gotowe' });
+    expect(within(done).getByText('Linear')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'WEB-1: Zadanie 1' }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }));
+
+    fireEvent.click(within(done).getByRole('button', { name: 'Dodaj zadanie do „Gotowe”' }));
+    expect(onAdd).toHaveBeenCalledWith('done');
+
+    fireEvent.click(within(todo).getByRole('button', { name: 'Akcje zadania' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Gotowe' }));
+    expect(onMove).toHaveBeenCalledWith({ taskId: 't1', status: 'done', index: 1 });
+    expect(onOpen).toHaveBeenCalledTimes(1); // menu clicks do not open the card
+  });
+});

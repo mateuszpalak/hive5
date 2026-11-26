@@ -1,20 +1,66 @@
 # Server module: `tasks`
 
-**Owner:** the `tasks` module agent. Work only inside `apps/server/src/modules/tasks/` (and
-`apps/web/src/modules/tasks/` for the UI). Shared files (core, contracts, plugin-sdk, shell) are
-read-only for module agents — see `docs/ARCHITECTURE.md`.
+Zadania i kanban (PLAN §7): tablica per projekt z konfigurowalnymi kolumnami, drag&drop, przypisanie do
+osoby/agenta, etykiety, priorytet, terminy, komentarze, aktywność, kontekst (transkrypt rozmowy, linki do
+wiadomości / przebiegów workflow / wiedzy / URL), źródło zewnętrzne (Linear) i synchronizacja z Linear.
 
-## Scope
-Zadania i kanban (PLAN §7): tablica per projekt z konfigurowalnymi kolumnami, drag&drop (@dnd-kit), przypisanie do osoby/agenta, etykiety, priorytet, linki; zadanie z rozmowy z transkryptem; synchronizacja Linear (przez app plugin `linear`).
+## Files
 
-## Contract
-- Entry: `index.ts` exporting `register(ctx: ModuleContext)` (types from `../../sdk.ts`).
-  The module is skipped until `index.ts` exists.
-- Routes: `ctx.app` is mounted at **`/api/tasks`**.
-- Migrations: `migrations/NNN_tasks_<opis>.sql`, numbers **400-499**.
-- Services: provides `tasks` (TasksService) — interfaces in `packages/contracts/src/services.ts`.
-- Events: `task.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
-  `declare module '@hive/contracts'` inside this module.
-- Web: /tasks; nav Zadania (20).
-- Tests: `*.test.ts` next to the code, using `createTestApp({ modules: ['tasks'] })` from
-  `apps/server/test/helpers.ts`.
+| file | what |
+|---|---|
+| `index.ts` | `register(ctx)`: service, routes, Linear webhook, bus listeners, scheduler |
+| `service.ts` | `TasksService` implementation (create/update/move/delete, columns, comments, activity, agents, workflows) |
+| `routes.ts` | REST under `/api/tasks` |
+| `linear-bridge.ts` | Linear ⇄ tasks sync (pull, webhook, push status) through the `linear` app plugin's `taskSync` extension |
+| `board.ts`, `prompt.ts`, `repo.ts` | pure helpers (columns, positions, agent prompt, row mapping) |
+| `types.ts` | local types + `declare module '@hive/contracts'` (service methods, events) |
+| `migrations/400_tasks_init.sql` | `task_columns`, `task_counters`, `tasks`, `task_comments`, `task_activity`, `task_source_tombstones` |
+
+## REST (`/api/tasks`, guard: org member unless noted)
+
+- `GET /projects/:projectId/board` → `{ project, columns, tasks }` (default columns created on first access)
+- `GET /projects/:projectId/tasks?status=&assignee=me|none|user:<id>|agent:<id>&label=a,b&source=linear&priority=&q=` → `{ tasks }`
+- `GET|PUT /projects/:projectId/columns` (`PUT { columns: [{ key?, name, color?, isDone? }], moveTo? }` — tasks of removed columns move to `moveTo`/first column)
+- `GET /projects/:projectId/labels` → `{ labels: [{ label, count }] }`
+- `POST /` `{ projectId, title, description?, status?, priority?, assignee?, labels?, links?, dueAt?, startWorkflowId? }` → 201 `{ task }`
+- `POST /from-conversation` `{ projectId, messageId, includeThread?, title?, … }` → 201 `{ task }` (transcript from `chat.getThreadTranscript`; requires read access to the channel)
+- `GET /:taskId` → `{ task, comments, activity, columns, key }` · `PATCH /:taskId` · `DELETE /:taskId`
+- `POST /:taskId/move` `{ status, index? }` (index among the other tasks of the target column)
+- `GET|POST /:taskId/comments`, `PATCH|DELETE /:taskId/comments/:commentId` (author; admins may delete)
+- `GET /:taskId/activity`
+- `POST /:taskId/assign-agent` `{ agentId, instruction?, run = true }` → `{ task, runId }` — runs `agents.runAgent` with a prompt built from the task (description, conversation transcript, links, last comments) on behalf of the caller
+- `POST /:taskId/run-workflow` `{ workflowId }` → `{ task, runId }` — `workflows.startRun` with the task as context
+- `GET /assignees` → `{ users, agents, agentsAvailable }` · `GET /workflows?projectId=` → `{ available, listable, workflows }`
+- `GET /linear/status` · `POST /linear/sync` (admin) — manual pull
+- `POST /api/plugins/linear/webhook?org=<orgId>` (no session; Linear signature verified)
+
+## Service (`ctx.services.tasks`)
+
+Base contract (`createTask`, `updateTask`, `getTask`) plus: `listTasks`, `deleteTask`, `moveTask`, `listColumns`,
+`addComment`, `listComments`, `listActivity`, `createFromConversation`, `assignToAgent`, `runWorkflow`
+(declared in `types.ts`). Actors: `{ kind: 'user' | 'agent' | 'system' }` — the agents module's `create_task`/
+`update_task` tools should pass `{ kind: 'agent', id }`.
+
+## Events (audience `{ project }`)
+
+`task.created`, `task.updated` (`changes`), `task.deleted`, `task.comment.created|updated|deleted`,
+`task.activity.created`, `task.columns.updated`, `task.linear.synced` (audience `{ org }`), and
+`notification` to the assignee (assigned, new comment) and to whoever started an agent run (finished).
+
+Listens to `agent.run.finished` (records the run, posts the agent's result as a comment, moves the task to
+`in_review`), `workflow.run.updated` (records the outcome once), `integration.event` (Linear webhooks
+delivered to the marketplace endpoint `/webhooks/linear/<orgId>`).
+
+## Linear
+
+The `linear` app plugin (`plugins/linear/<ver>`) exposes a `taskSync` extension (`version: 1`). Installation and
+decrypted settings come from the marketplace service (`getInstalledItem` + duck-typed `getAppSettings`).
+- Pull: every minute the scheduler checks orgs whose `syncIntervalMinutes` elapsed (watermark in `plugin_kv`).
+- Projects: plugin `projectMapping` / `defaultProject`, then Hive project settings `linearProjectId` / `linearTeamId`,
+  then the only project of the org.
+- Status: Linear state → column (`backlog/todo/in_progress/in_review/done`, custom columns matched by name).
+  Hive status changes are pushed back (`pushStatus`); a pull only changes the Hive status when the Linear state
+  changed, so Hive-only columns are not reverted.
+- Linear comments are mirrored as system comments; deleted Linear issues are marked (`context.linear.removed`);
+  tasks deleted in Hive are tombstoned and never re-imported.
+- `HIVE_TASKS_LINEAR_SCHEDULER=0` disables the periodic pull.

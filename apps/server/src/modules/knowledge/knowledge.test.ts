@@ -1,0 +1,295 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Installation, KnowledgeDoc, KnowledgeService, MarketplaceService, MemoryItem, Project } from '@hive/contracts';
+import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+
+let t: TestApp;
+let owner: { token: string; id: string };
+let bob: { token: string; id: string };
+let orgId: string;
+let project: Project;
+let guidelineDir: string;
+const installs: Installation[] = [];
+
+function installation(slug: string, version: string): Installation {
+  return {
+    id: crypto.randomUUID(),
+    orgId,
+    kind: 'guideline',
+    slug,
+    version,
+    enabled: true,
+    settings: {},
+    installedBy: owner.id,
+    installedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+const fakeMarketplace: Partial<MarketplaceService> = {
+  getInstalled: async ({ kind }) => installs.filter((i) => !kind || i.kind === kind),
+  getInstalledItem: async ({ slug }) => {
+    const inst = installs.find((i) => i.slug === slug);
+    if (!inst) return null;
+    return {
+      installation: inst,
+      manifest: { kind: 'guideline', slug, name: `Zasady ${slug}`, version: inst.version, tags: ['lang'], guideline: { entry: 'GUIDELINE.md', appliesTo: [slug] } },
+      dir: join(guidelineDir, slug, inst.version),
+    };
+  },
+};
+
+async function call<T = Record<string, unknown>>(token: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: unknown) {
+  const res = await t.app.inject({ method, url: `/api/knowledge${url}`, headers: t.bearer(token), ...(payload !== undefined ? { payload: payload as object } : {}) });
+  return { status: res.statusCode, body: res.json() as T };
+}
+
+beforeAll(async () => {
+  t = await createTestApp({ modules: ['knowledge'] });
+  t.services.provide('marketplace', fakeMarketplace as MarketplaceService);
+  const a = await t.login('ala@example.com', 'Ala');
+  const b = await t.login('bob@example.com', 'Bob');
+  owner = { token: a.token, id: a.user.id };
+  bob = { token: b.token, id: b.user.id };
+  const me = await t.app.inject({ method: 'GET', url: '/api/me', headers: t.bearer(owner.token) });
+  orgId = me.json().orgs[0].id;
+  const p = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Sklep' } });
+  project = p.json().project;
+  guidelineDir = await mkdtemp(join(tmpdir(), 'hive-guidelines-'));
+});
+
+afterAll(async () => {
+  await t?.close();
+  if (guidelineDir) await rm(guidelineDir, { recursive: true, force: true });
+});
+
+describe('documents', () => {
+  let adr: KnowledgeDoc;
+
+  it('creates an org doc with version 1 and emits a realtime event', async () => {
+    const event = t.bus.waitFor('knowledge.doc.changed', (p) => p.change === 'created');
+    const res = await call<{ doc: KnowledgeDoc }>(bob.token, 'POST', '/docs', {
+      scope: { kind: 'org' },
+      type: 'adr',
+      title: 'Architektura kolejki zadań',
+      body: '# Decyzja\n\nUżywamy **Postgres** jako kolejki (SKIP LOCKED).',
+      tags: ['#Backend', 'kolejka'],
+    });
+    expect(res.status).toBe(201);
+    adr = res.body.doc;
+    expect(adr).toMatchObject({ type: 'adr', version: 1, tags: ['backend', 'kolejka'], author: { kind: 'user', id: bob.id }, scope: { kind: 'org', orgId } });
+    expect((await event).doc.id).toBe(adr.id);
+  });
+
+  it('searches full-text with accent folding, prefixes and fuzzy titles', async () => {
+    const s1 = await call<{ hits: { doc: KnowledgeDoc; snippet: string }[] }>(owner.token, 'GET', '/search?q=kolejka');
+    expect(s1.body.hits.map((h) => h.doc.id)).toContain(adr.id);
+    // unaccent: "uzywamy" matches "Używamy"
+    const s2 = await call<{ hits: { doc: KnowledgeDoc; snippet: string }[] }>(owner.token, 'GET', '/search?q=uzywamy');
+    expect(s2.body.hits[0]?.doc.id).toBe(adr.id);
+    expect(s2.body.hits[0]?.snippet).toContain('**Używamy**');
+    // prefix
+    const s3 = await call<{ hits: { doc: KnowledgeDoc }[] }>(owner.token, 'GET', '/search?q=postg');
+    expect(s3.body.hits[0]?.doc.id).toBe(adr.id);
+    // typo in title (trigram)
+    const s4 = await call<{ hits: { doc: KnowledgeDoc }[] }>(owner.token, 'GET', '/search?q=architektra');
+    expect(s4.body.hits[0]?.doc.id).toBe(adr.id);
+    // type filter
+    const s5 = await call<{ hits: unknown[] }>(owner.token, 'GET', '/search?q=kolejka&types=prd,note');
+    expect(s5.body.hits).toHaveLength(0);
+  });
+
+  it('updates with optimistic concurrency and keeps version history', async () => {
+    const ok = await call<{ doc: KnowledgeDoc }>(owner.token, 'PATCH', `/docs/${adr.id}`, { body: `${adr.body}\n\nAktualizacja.`, expectedVersion: 1, message: 'dopisek' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.doc.version).toBe(2);
+    const stale = await call<{ error: { code: string } }>(bob.token, 'PATCH', `/docs/${adr.id}`, { title: 'X', expectedVersion: 1 });
+    expect(stale.status).toBe(409);
+    // no-op save does not create a version
+    const noop = await call<{ doc: KnowledgeDoc }>(owner.token, 'PATCH', `/docs/${adr.id}`, { title: adr.title });
+    expect(noop.body.doc.version).toBe(2);
+
+    const versions = await call<{ versions: { version: number; body: string; message: string; authorName: string }[] }>(owner.token, 'GET', `/docs/${adr.id}/versions`);
+    expect(versions.body.versions.map((v) => v.version)).toEqual([2, 1]);
+    expect(versions.body.versions[0]).toMatchObject({ message: 'dopisek', authorName: 'Ala' });
+
+    const restored = await call<{ doc: KnowledgeDoc }>(owner.token, 'POST', `/docs/${adr.id}/versions/1/restore`);
+    expect(restored.body.doc).toMatchObject({ version: 3, body: adr.body });
+  });
+
+  it('tracks links and backlinks (explicit and from markdown)', async () => {
+    const prd = await call<{ doc: KnowledgeDoc }>(owner.token, 'POST', '/docs', {
+      scope: { kind: 'project', projectId: project.id },
+      type: 'prd',
+      title: 'PRD koszyka',
+      body: `Zobacz decyzję [ADR](/knowledge/doc/${adr.id}) oraz [[00000000-0000-4000-8000-000000000000]].`,
+    });
+    expect(prd.status).toBe(201);
+    expect(prd.body.doc.links).toEqual([adr.id]); // unknown id dropped
+    const detail = await call<{ backlinks: { id: string; title: string }[]; canEdit: boolean; canDelete: boolean; authorName: string }>(owner.token, 'GET', `/docs/${adr.id}`);
+    expect(detail.body.backlinks.map((b) => b.id)).toEqual([prd.body.doc.id]);
+    expect(detail.body).toMatchObject({ canEdit: true, canDelete: true });
+    const prdDetail = await call<{ links: { id: string }[] }>(bob.token, 'GET', `/docs/${prd.body.doc.id}`);
+    expect(prdDetail.body.links.map((l) => l.id)).toEqual([adr.id]);
+  });
+
+  it('keeps private docs private (list, search, read, backlinks)', async () => {
+    const priv = await call<{ doc: KnowledgeDoc }>(owner.token, 'POST', '/docs', {
+      scope: { kind: 'user' },
+      title: 'Moje notatki o kolejce',
+      body: `Sekretny pomysł, powiązany z [[${adr.id}]]`,
+    });
+    expect(priv.body.doc.scope).toEqual({ kind: 'user', orgId, userId: owner.id });
+    expect((await call(bob.token, 'GET', `/docs/${priv.body.doc.id}`)).status).toBe(404);
+    const bobSearch = await call<{ hits: { doc: KnowledgeDoc }[] }>(bob.token, 'GET', '/search?q=sekretny');
+    expect(bobSearch.body.hits).toHaveLength(0);
+    const aliceSearch = await call<{ hits: { doc: KnowledgeDoc }[] }>(owner.token, 'GET', '/search?q=sekretny');
+    expect(aliceSearch.body.hits).toHaveLength(1);
+    const bobList = await call<{ docs: { id: string }[] }>(bob.token, 'GET', '/docs');
+    expect(bobList.body.docs.map((d) => d.id)).not.toContain(priv.body.doc.id);
+    const bobDetail = await call<{ backlinks: { id: string }[] }>(bob.token, 'GET', `/docs/${adr.id}`);
+    expect(bobDetail.body.backlinks.map((d) => d.id)).not.toContain(priv.body.doc.id);
+    expect((await call(bob.token, 'PATCH', `/docs/${priv.body.doc.id}`, { title: 'hack' })).status).toBe(404);
+    expect((await call(bob.token, 'DELETE', `/docs/${priv.body.doc.id}`)).status).toBe(404);
+  });
+
+  it('lists with filters, tree counts and tags', async () => {
+    const list = await call<{ docs: { id: string; excerpt: string; authorName: string }[] }>(owner.token, 'GET', `/docs?scope=project&projectId=${project.id}`);
+    expect(list.body.docs).toHaveLength(1);
+    expect(list.body.docs[0]!.excerpt).toContain('Zobacz decyzję ADR');
+    const tree = await call<{ counts: { scope: string; type: string; count: number }[] }>(owner.token, 'GET', '/tree');
+    expect(tree.body.counts).toEqual(expect.arrayContaining([expect.objectContaining({ scope: 'org', type: 'adr', count: 1 })]));
+    const tags = await call<{ tags: { tag: string; count: number }[] }>(owner.token, 'GET', '/tags');
+    expect(tags.body.tags).toEqual(expect.arrayContaining([{ tag: 'backend', count: 1 }]));
+  });
+
+  it('only admins write guidelines; members cannot delete others docs', async () => {
+    const denied = await call(bob.token, 'POST', '/docs', { scope: { kind: 'org' }, type: 'guideline', title: 'Zasada', body: 'x' });
+    expect(denied.status).toBe(403);
+    const other = await call<{ doc: KnowledgeDoc }>(owner.token, 'POST', '/docs', { scope: { kind: 'org' }, title: 'Notatka Ali', body: 'x' });
+    expect((await call(bob.token, 'DELETE', `/docs/${other.body.doc.id}`)).status).toBe(403);
+    const event = t.bus.waitFor('knowledge.doc.changed', (p) => p.change === 'deleted');
+    expect((await call(owner.token, 'DELETE', `/docs/${other.body.doc.id}`)).status).toBe(200);
+    expect((await event).doc.id).toBe(other.body.doc.id);
+  });
+
+  it('validates input', async () => {
+    expect((await call(owner.token, 'POST', '/docs', { scope: { kind: 'org' }, title: '' })).status).toBe(400);
+    expect((await call(owner.token, 'POST', '/docs', { scope: { kind: 'project', projectId: crypto.randomUUID() }, title: 'x' })).status).toBe(400);
+    expect((await call(owner.token, 'GET', '/docs/not-a-uuid')).status).toBe(400);
+  });
+});
+
+describe('agents through the service', () => {
+  const agentId = crypto.randomUUID();
+  const svc = () => t.services.knowledge as KnowledgeService & { readDoc: (i: object) => Promise<KnowledgeDoc | null> };
+
+  it('agent writes its own memory doc and sees acting user private docs', async () => {
+    const doc = await svc().write({ scope: { kind: 'agent', orgId, agentId }, type: 'note', title: 'Obserwacje agenta', body: 'Repo używa vitest', author: { kind: 'agent', id: agentId } });
+    expect(doc.author).toEqual({ kind: 'agent', id: agentId });
+    const own = await svc().search({ orgId, query: 'vitest', viewer: { kind: 'agent', id: agentId } });
+    expect(own.map((h) => h.doc.id)).toContain(doc.id);
+    const otherAgent = await svc().search({ orgId, query: 'vitest', viewer: { kind: 'agent', id: crypto.randomUUID() } });
+    expect(otherAgent).toHaveLength(0);
+
+    const privateHits = await svc().search({ orgId, query: 'sekretny', viewer: { kind: 'agent', id: agentId } });
+    expect(privateHits).toHaveLength(0);
+    const acting = await svc().search({ orgId, query: 'sekretny', viewer: { kind: 'agent', id: agentId }, actingUserId: owner.id });
+    expect(acting).toHaveLength(1);
+  });
+
+  it('agents cannot write guidelines', async () => {
+    await expect(
+      svc().write({ scope: { kind: 'org', orgId }, type: 'guideline', title: 'Zawsze rób X', body: '', author: { kind: 'agent', id: agentId } }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe('memories', () => {
+  it('remember / recall / forget for users via REST and agents via service', async () => {
+    const created = await call<{ memory: MemoryItem }>(owner.token, 'POST', '/memories', { content: 'Wolę odpowiedzi po polsku, krótko.', tags: ['styl'] });
+    expect(created.status).toBe(201);
+    await call(owner.token, 'POST', '/memories', { content: 'Na produkcji używamy Hetznera' });
+    const all = await call<{ memories: MemoryItem[] }>(owner.token, 'GET', '/memories');
+    expect(all.body.memories).toHaveLength(2);
+    const found = await call<{ memories: MemoryItem[] }>(owner.token, 'GET', '/memories?q=polsku');
+    expect(found.body.memories.map((m) => m.id)).toEqual([created.body.memory.id]);
+    const updated = await call<{ memory: MemoryItem }>(owner.token, 'PATCH', `/memories/${created.body.memory.id}`, { content: 'Wolę odpowiedzi po polsku.' });
+    expect(updated.body.memory.content).toBe('Wolę odpowiedzi po polsku.');
+    // bob sees none and cannot delete
+    expect((await call<{ memories: MemoryItem[] }>(bob.token, 'GET', '/memories')).body.memories).toHaveLength(0);
+    expect((await call(bob.token, 'DELETE', `/memories/${created.body.memory.id}`)).status).toBe(404);
+    expect((await call(owner.token, 'DELETE', `/memories/${created.body.memory.id}`)).status).toBe(200);
+
+    const agentId = crypto.randomUUID();
+    await t.services.knowledge.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'Testy uruchamiam przez npm test' });
+    const recalled = await t.services.knowledge.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'uruchamiam' });
+    expect(recalled).toHaveLength(1);
+    // members may inspect agent memory but not edit it; admins may
+    expect((await call<{ memories: MemoryItem[] }>(bob.token, 'GET', `/memories?agentId=${agentId}`)).body.memories).toHaveLength(1);
+    expect((await call(bob.token, 'POST', `/memories?agentId=${agentId}`, { content: 'x' })).status).toBe(403);
+    expect((await call(owner.token, 'POST', `/memories?agentId=${agentId}`, { content: 'Notatka admina' })).status).toBe(201);
+  });
+});
+
+describe('guidelines', () => {
+  it('merges installed marketplace guidelines with project rules', async () => {
+    await mkdir(join(guidelineDir, 'typescript', '1.0.0'), { recursive: true });
+    await writeFile(join(guidelineDir, 'typescript', '1.0.0', 'GUIDELINE.md'), '# TypeScript\n\n- strict mode\n');
+    installs.push(installation('typescript', '1.0.0'));
+
+    const rule = await call<{ doc: KnowledgeDoc }>(owner.token, 'POST', '/docs', {
+      scope: { kind: 'project', projectId: project.id },
+      type: 'guideline',
+      title: 'Zasady repo sklepu',
+      body: 'Commity po polsku.',
+    });
+    expect(rule.status).toBe(201);
+
+    const g = await t.services.knowledge.guidelinesFor(project.id, orgId);
+    expect(g.docs.map((d) => d.title)).toEqual(['Zasady typescript', 'Zasady repo sklepu']);
+    expect(g.text).toContain('# Zasady organizacji\n\n## Zasady typescript\n\n### TypeScript');
+    expect(g.text).toContain('# Zasady projektu „Sklep”');
+    expect(g.text).toContain('Commity po polsku.');
+
+    // marketplace doc is read-only and searchable
+    const mp = g.docs[0]!;
+    const detail = await call<{ source: string; canEdit: boolean; canDelete: boolean }>(owner.token, 'GET', `/docs/${mp.id}`);
+    expect(detail.body).toMatchObject({ source: 'marketplace', canEdit: false, canDelete: false });
+    expect((await call(owner.token, 'PATCH', `/docs/${mp.id}`, { body: 'zmiana' })).status).toBe(403);
+    expect((await call<{ hits: unknown[] }>(owner.token, 'GET', '/search?q=strict')).body.hits).toHaveLength(1);
+
+    // project can switch off an org guideline (admin only)
+    expect((await call(bob.token, 'PUT', `/projects/${project.id}/rules/disabled`, { ids: [mp.id] })).status).toBe(403);
+    const off = await call<{ disabled: string[] }>(owner.token, 'PUT', `/projects/${project.id}/rules/disabled`, { ids: [mp.id] });
+    expect(off.body.disabled).toEqual([mp.id]);
+    const rules = await call<{ orgGuidelines: { id: string; enabled: boolean }[]; projectRules: unknown[]; text: string; canManage: boolean }>(owner.token, 'GET', `/projects/${project.id}/rules`);
+    expect(rules.body.orgGuidelines).toEqual([expect.objectContaining({ id: mp.id, enabled: false })]);
+    expect(rules.body.projectRules).toHaveLength(1);
+    expect(rules.body.text).not.toContain('strict mode');
+    expect(rules.body.canManage).toBe(true);
+    expect((await call<{ canManage: boolean }>(bob.token, 'GET', `/projects/${project.id}/rules`)).body.canManage).toBe(false);
+
+    // org-level text (no project) still includes it
+    expect((await t.services.knowledge.guidelinesFor(null, orgId)).text).toContain('strict mode');
+  });
+
+  it('updates on new version and removes on uninstall', async () => {
+    await mkdir(join(guidelineDir, 'typescript', '1.1.0'), { recursive: true });
+    await writeFile(join(guidelineDir, 'typescript', '1.1.0', 'GUIDELINE.md'), '# TypeScript\n\n- no any\n');
+    installs.splice(0, installs.length, installation('typescript', '1.1.0'));
+    const updated = t.bus.waitFor('knowledge.doc.changed', (p) => p.change === 'updated' && p.doc.type === 'guideline');
+    await t.bus.emit('marketplace.updated', { installation: installs[0]!, fromVersion: '1.0.0' });
+    expect((await updated).doc.body).toContain('no any');
+    const g = await t.services.knowledge.guidelinesFor(null, orgId);
+    expect(g.docs[0]!.version).toBe(2);
+
+    installs.splice(0, installs.length);
+    const removed = t.bus.waitFor('knowledge.doc.changed', (p) => p.change === 'deleted' && p.doc.type === 'guideline');
+    await t.bus.emit('marketplace.uninstalled', { orgId, kind: 'guideline', slug: 'typescript' });
+    await removed;
+    expect((await t.services.knowledge.guidelinesFor(null, orgId)).docs).toHaveLength(0);
+  });
+});

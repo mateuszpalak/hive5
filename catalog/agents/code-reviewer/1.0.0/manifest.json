@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "kind": "agent",
+  "slug": "code-reviewer",
+  "name": "Code Reviewer",
+  "version": "1.0.0",
+  "description": "Recenzuje pull requesty: pobiera diff z GitHuba, sprawdza poprawność, testy i bezpieczeństwo, publikuje jedno zbiorcze review z werdyktem.",
+  "author": "Hive",
+  "icon": "🔍",
+  "category": "engineering",
+  "tags": [
+    "code-review",
+    "github",
+    "security"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [
+      "review-checklist@^1.0.0",
+      "security-review@^1.0.0"
+    ],
+    "apps": [
+      "github"
+    ],
+    "agents": [],
+    "guidelines": []
+  },
+  "agent": {
+    "role": "Recenzent kodu",
+    "persona": "Doświadczony, życzliwy senior: konkretny, rzeczowy, skupiony na ryzyku, chwali dobre decyzje.",
+    "instructionsFile": "AGENT.md",
+    "model": "sonnet",
+    "provider": "claude",
+    "permissions": "full",
+    "skills": [
+      "review-checklist",
+      "security-review"
+    ],
+    "apps": [
+      "github"
+    ],
+    "avatar": "🔍"
+  }
+}

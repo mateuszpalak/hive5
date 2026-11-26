@@ -1,0 +1,95 @@
+import { useMemo } from 'react';
+import { X } from 'lucide-react';
+import type { Id } from '@hive/contracts';
+import { useTyping } from '@/shell';
+import { Button, Spinner } from '@/ui';
+import { replyLabel, type NameLookup } from '../format';
+import { useThread } from '../hooks';
+import { useSendMessage } from '../useChatActions';
+import type { Directory } from '../types';
+import { Composer } from './Composer';
+import { MessageItem, type MessageActions } from './MessageItem';
+import { MessageList } from './MessageList';
+import { TypingLine } from './TypingLine';
+
+export interface ThreadPanelProps {
+  channelId: Id;
+  rootId: Id;
+  title: string;
+  lookup: NameLookup;
+  directory: Directory | undefined;
+  actions: MessageActions;
+  canWrite: boolean;
+  canModerate: boolean;
+  highlightId?: Id | null;
+  onClose: () => void;
+}
+
+/** Thread side panel (full-screen sheet on phones). */
+export function ThreadPanel({ channelId, rootId, title, lookup, directory, actions, canWrite, canModerate, highlightId, onClose }: ThreadPanelProps) {
+  const thread = useThread(rootId);
+  const send = useSendMessage(channelId, rootId);
+  const typing = useTyping(channelId, rootId);
+  const replies = useMemo(() => thread.data?.replies ?? [], [thread.data]);
+  const threadActions = useMemo<MessageActions>(() => {
+    const { onReply: _drop, ...rest } = actions;
+    return rest;
+  }, [actions]);
+
+  return (
+    <aside
+      aria-label="Wątek"
+      className="fixed inset-0 z-30 flex flex-col bg-bg safe-area-pad md:static md:inset-auto md:z-auto md:w-[min(420px,40vw)] md:shrink-0 md:border-l md:border-border md:bg-surface md:pt-0 md:pb-0"
+    >
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-semibold">Wątek</h2>
+          <p className="truncate text-xs text-muted">{title}</p>
+        </div>
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Zamknij wątek">
+          <X className="size-4" />
+        </Button>
+      </header>
+      {thread.isLoading ? (
+        <div className="grid flex-1 place-items-center">
+          <Spinner />
+        </div>
+      ) : thread.isError || !thread.data ? (
+        <div className="grid flex-1 place-items-center p-6 text-center text-sm text-muted">Nie udało się wczytać wątku.</div>
+      ) : (
+        <>
+          <MessageList
+            resetKey={rootId}
+            messages={replies}
+            lookup={lookup}
+            directory={directory}
+            actions={threadActions}
+            canWrite={canWrite}
+            canModerate={canModerate}
+            highlightId={highlightId ?? null}
+            inThread
+            header={
+              <div className="border-b border-border pb-2">
+                <MessageItem
+                  message={thread.data.root}
+                  compact={false}
+                  lookup={lookup}
+                  directory={directory}
+                  actions={threadActions}
+                  canWrite={canWrite}
+                  canModerate={canModerate}
+                  inThread
+                />
+                <div className="px-5 pt-2 text-xs font-medium text-subtle">{replies.length ? replyLabel(replies.length) : 'Brak odpowiedzi — zacznij wątek'}</div>
+              </div>
+            }
+          />
+          <div className="shrink-0 px-3 pb-3 md:px-4">
+            <TypingLine entries={typing} lookup={lookup} />
+            <Composer channelId={channelId} threadId={rootId} placeholder="Odpowiedz w wątku…" disabled={!canWrite} onSubmit={send} autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches} compact />
+          </div>
+        </>
+      )}
+    </aside>
+  );
+}

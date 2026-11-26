@@ -21,7 +21,12 @@ import type {
   UserSettings,
   WorkflowRun,
   WorkflowStep,
+  WorkflowDefinition,
+  IsoDate,
+  MemoryItem,
+  ProviderAccountStatus,
 } from './domain.ts';
+import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
 
 /**
  * Every event that flows through the server bus (and, when it has an audience, over WebSocket to
@@ -57,8 +62,15 @@ export interface HiveEventMap {
   'chat.unread.changed': { channelId: Id; unread: number; mentions: number };
   /** streaming agent reply (partial text) attached to a placeholder message */
   'chat.message.streaming': { channelId: Id; messageId: Id; text: string; done: boolean };
+  /** what a streaming agent is doing right now (tool use) — null clears the indicator */
+  'chat.agent.activity': { channelId: Id; messageId: Id; agentId: Id; activity: string | null };
 
   // agents
+  'agent.deleted': { agentId: Id; orgId: Id };
+  'agent.approval.requested': { approval: AgentApproval };
+  'agent.approval.decided': { approval: AgentApproval };
+  /** a user's provider account changed (login / logout) — sent to that user only */
+  'agent.provider.changed': { userId: Id; provider: string; status: ProviderAccountStatus };
   'agent.created': { agent: Agent };
   'agent.updated': { agent: Agent };
   'agent.status.changed': { agentId: Id; orgId: Id; status: AgentStatus; runId?: Id; reason?: string };
@@ -70,24 +82,40 @@ export interface HiveEventMap {
   'marketplace.installed': { installation: Installation };
   'marketplace.updated': { installation: Installation; fromVersion: string };
   'marketplace.uninstalled': { orgId: Id; kind: Installation['kind']; slug: string };
+  'marketplace.settings.updated': { installation: Installation };
+  'marketplace.item.published': { orgId: Id; kind: Installation['kind']; slug: string; version: string; publishedBy: Id };
+  /** event produced by an app integration (webhook or AppContext.emit) */
+  'integration.event': IntegrationEventPayload;
 
   // tasks
   'task.created': { task: Task };
   'task.updated': { task: Task; changes: (keyof Task)[] };
   'task.deleted': { taskId: Id; projectId: Id; orgId: Id };
+  'task.comment.created': { taskId: Id; projectId: Id; comment: TaskComment };
+  'task.comment.updated': { taskId: Id; projectId: Id; comment: TaskComment };
+  'task.comment.deleted': { taskId: Id; projectId: Id; commentId: Id };
+  'task.activity.created': { taskId: Id; projectId: Id; activity: TaskActivity };
+  'task.columns.updated': { projectId: Id; columns: TaskColumn[] };
+  'task.linear.synced': { orgId: Id; created: number; updated: number; at: IsoDate; error: string | null };
 
   // workflows
   'workflow.run.updated': { run: WorkflowRun };
   'workflow.step.updated': { runId: Id; step: WorkflowStep };
   'workflow.approval.requested': { runId: Id; nodeId: string; approverIds: Id[]; title: string; criteria: string };
+  'workflow.definition.changed': { workflow: WorkflowDefinition; change: 'created' | 'updated' | 'deleted' };
+  'workflow.artifact.created': { runId: Id; artifact: WorkflowArtifact };
   'workflow.approval.decided': { runId: Id; nodeId: string; decision: 'approve' | 'reject'; userId: Id; comment?: string };
 
   // automations
   'automation.updated': { automation: Automation };
+  'automation.deleted': { automationId: Id; orgId: Id };
+  'automation.run.started': { run: AutomationRun };
   'automation.run.finished': { run: AutomationRun };
 
   // knowledge
   'knowledge.doc.changed': { doc: KnowledgeDoc; change: 'created' | 'updated' | 'deleted' };
+  'knowledge.memory.changed': { memory: MemoryItem; change: 'created' | 'updated' | 'deleted' };
+  'knowledge.rules.changed': { orgId: Id; projectId: Id | null };
 }
 
 export type HiveEventType = keyof HiveEventMap & string;

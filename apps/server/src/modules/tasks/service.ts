@@ -1,0 +1,817 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  Actor,
+  AgentRunResult,
+  CreateTaskInput,
+  HiveNotification,
+  Id,
+  JsonObject,
+  Project,
+  RunStatus,
+  Task,
+  TaskContext,
+  TaskLink,
+  TasksService,
+  UpdateTaskInput,
+  WorkflowRun,
+} from '@hive/contracts';
+import type { ModuleContext, Queryable } from '../../sdk.ts';
+import { badRequest, forbidden, HttpError, notFound } from '../../sdk.ts';
+import { DEFAULT_COLUMNS, normalizeColumns, positionAt, POSITION_STEP, renumbered, taskKeyPrefix } from './board.ts';
+import { buildAgentPrompt } from './prompt.ts';
+import {
+  actorCols,
+  cleanLabels,
+  rowToActivity,
+  rowToColumn,
+  rowToComment,
+  rowToTask,
+  sameActor,
+  sameLabels,
+  TASK_COLS,
+  type ActivityRow,
+  type ColumnRow,
+  type CommentRow,
+  type TaskRow,
+} from './repo.ts';
+import type {
+  AssignAgentInput,
+  CreateFromConversationInput,
+  MoveTaskInput,
+  TaskActivity,
+  TaskActivityKind,
+  TaskAgentRun,
+  TaskColumn,
+  TaskComment,
+  TaskFilter,
+} from './types.ts';
+
+export type UpdateOrigin = 'hive' | 'linear' | 'internal';
+
+export interface UpdateOptions {
+  /** who triggered the change: 'linear' = applied from a Linear sync (never pushed back) */
+  origin?: UpdateOrigin;
+  /** skip activity entries (internal bookkeeping such as context.agentRuns) */
+  silent?: boolean;
+}
+
+export interface CreateOptions {
+  origin?: UpdateOrigin;
+  /** explicit position (otherwise appended at the end of the column) */
+  position?: number;
+}
+
+export type AfterUpdateHook = (event: { task: Task; previous: Task; changes: (keyof Task)[]; actor: Actor; origin: UpdateOrigin }) => Promise<void>;
+
+export interface TasksServiceImpl extends TasksService {
+  updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor, options?: UpdateOptions): Promise<Task>;
+  createTask(input: CreateTaskInput, actor: Actor, options?: CreateOptions): Promise<Task>;
+  setColumns(
+    projectId: Id,
+    columns: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[],
+    actor: Actor,
+    options?: { moveTo?: string },
+  ): Promise<TaskColumn[]>;
+  updateComment(commentId: Id, body: string, actor: Actor): Promise<TaskComment>;
+  deleteComment(commentId: Id, actor: Actor): Promise<void>;
+  getComment(commentId: Id): Promise<TaskComment | null>;
+  recordActivity(task: Pick<Task, 'id' | 'orgId' | 'projectId'>, actor: Actor, kind: TaskActivityKind, data?: JsonObject, db?: Queryable): Promise<TaskActivity>;
+  taskKey(task: Pick<Task, 'projectId' | 'number'>): Promise<string>;
+  finishAgentRun(runId: Id, result: { status: RunStatus; result: string | null; error: string | null }): Promise<void>;
+  onWorkflowRunUpdated(run: WorkflowRun): Promise<void>;
+  onAfterUpdate(hook: AfterUpdateHook): () => void;
+  findBySource(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<Task | null>;
+  isTombstoned(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<boolean>;
+  /** resolves when background work (hooks, agent bookkeeping) has settled — tests */
+  idle(): Promise<void>;
+}
+
+const TERMINAL_RUN: RunStatus[] = ['succeeded', 'failed', 'cancelled'];
+const TERMINAL_WORKFLOW: WorkflowRun['status'][] = ['succeeded', 'failed', 'cancelled'];
+
+const PRIORITIES = new Set(['none', 'low', 'medium', 'high', 'urgent']);
+
+export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
+  const { db, bus, log } = ctx;
+  const hooks = new Set<AfterUpdateHook>();
+  const pending = new Set<Promise<unknown>>();
+
+  const background = (label: string, fn: () => Promise<unknown>) => {
+    const p: Promise<void> = fn()
+      .then(() => undefined)
+      .catch((err: unknown) => log.error({ err }, `tasks: ${label} failed`))
+      .finally(() => pending.delete(p));
+    pending.add(p);
+  };
+
+  const audience = (projectId: Id) => ({ audience: { project: projectId } });
+
+  async function notify(userIds: Id[], n: Omit<HiveNotification, 'id' | 'createdAt' | 'kind'>): Promise<void> {
+    const users = [...new Set(userIds)];
+    if (users.length === 0) return;
+    await bus.emit(
+      'notification',
+      { notification: { id: randomUUID(), kind: 'task', createdAt: new Date().toISOString(), ...n } },
+      { audience: { users } },
+    );
+  }
+
+  async function loadRow(q: Queryable, taskId: Id, lock = false): Promise<TaskRow | null> {
+    const rows = lock
+      ? await q.unsafe<TaskRow[]>(`SELECT ${TASK_COLS} FROM tasks WHERE id = $1 FOR UPDATE`, [taskId])
+      : await q.unsafe<TaskRow[]>(`SELECT ${TASK_COLS} FROM tasks WHERE id = $1`, [taskId]);
+    return rows[0] ?? null;
+  }
+
+  async function requireProject(projectId: Id, orgId?: Id): Promise<Project> {
+    const project = await ctx.identity.getProject(projectId);
+    if (!project || (orgId && project.orgId !== orgId)) throw notFound('Nie znaleziono projektu');
+    return project;
+  }
+
+  async function ensureColumns(q: Queryable, project: Pick<Project, 'id' | 'orgId'>): Promise<TaskColumn[]> {
+    let rows = await q<ColumnRow[]>`
+      SELECT id, project_id, key, name, color, position, is_done FROM task_columns WHERE project_id = ${project.id} ORDER BY position, created_at`;
+    if (rows.length === 0) {
+      for (const [i, c] of DEFAULT_COLUMNS.entries()) {
+        await q`
+          INSERT INTO task_columns (org_id, project_id, key, name, color, position, is_done)
+          VALUES (${project.orgId}, ${project.id}, ${c.key}, ${c.name}, ${c.color}, ${i}, ${c.isDone})
+          ON CONFLICT (project_id, key) DO NOTHING`;
+      }
+      rows = await q<ColumnRow[]>`
+        SELECT id, project_id, key, name, color, position, is_done FROM task_columns WHERE project_id = ${project.id} ORDER BY position, created_at`;
+    }
+    return rows.map(rowToColumn);
+  }
+
+  async function columnsOf(projectId: Id): Promise<TaskColumn[]> {
+    const project = await requireProject(projectId);
+    return ensureColumns(db, project);
+  }
+
+  /** Validate an assignee belongs to the org (users: member; agents: same org when the agents service is up). */
+  async function validateAssignee(orgId: Id, assignee: Actor | null | undefined): Promise<void> {
+    if (!assignee) return;
+    if (assignee.kind === 'system') throw badRequest('Zadanie można przypisać tylko osobie lub agentowi');
+    if (assignee.kind === 'user') {
+      const role = await ctx.identity.getOrgRole(assignee.id, orgId);
+      if (!role) throw badRequest('Ta osoba nie należy do organizacji');
+      return;
+    }
+    const agents = ctx.services.optional('agents');
+    if (!agents) return; // agents module not loaded — accept, cannot verify
+    const agent = await agents.getAgent(assignee.id);
+    if (!agent || agent.orgId !== orgId) throw badRequest('Nie znaleziono agenta w tej organizacji');
+  }
+
+  async function appendPosition(q: Queryable, projectId: Id, status: string): Promise<number> {
+    const [row] = await q<{ max: number | null }[]>`SELECT max(position) AS max FROM tasks WHERE project_id = ${projectId} AND status = ${status}`;
+    return (row?.max ?? 0) + POSITION_STEP;
+  }
+
+  async function recordActivity(task: Pick<Task, 'id' | 'orgId' | 'projectId'>, actor: Actor, kind: TaskActivityKind, data: JsonObject = {}, q: Queryable = db): Promise<TaskActivity> {
+    const a = actorCols(actor);
+    const [row] = await q<ActivityRow[]>`
+      INSERT INTO task_activity (org_id, task_id, actor_kind, actor_id, kind, data)
+      VALUES (${task.orgId}, ${task.id}, ${a.kind}, ${a.id}, ${kind}, ${q.json(data as never)})
+      RETURNING id, task_id, actor_kind, actor_id, kind, data, created_at`;
+    const activity = rowToActivity(row!);
+    // emitted after the caller's transaction would be ideal; activity is append-only so emitting now is safe enough
+    await bus.emit('task.activity.created', { taskId: task.id, projectId: task.projectId, activity }, audience(task.projectId));
+    return activity;
+  }
+
+  async function taskKey(task: Pick<Task, 'projectId' | 'number'>): Promise<string> {
+    const project = await ctx.identity.getProject(task.projectId);
+    return `${taskKeyPrefix(project?.slug ?? 'task')}-${task.number}`;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // create
+  // -------------------------------------------------------------------------------------------
+
+  async function createTask(input: CreateTaskInput, actor: Actor, options: CreateOptions = {}): Promise<Task> {
+    const title = input.title?.trim();
+    if (!title) throw badRequest('Tytuł zadania jest wymagany');
+    const project = await requireProject(input.projectId, input.orgId);
+    if (project.archivedAt) throw badRequest('Projekt jest zarchiwizowany');
+    const priority = input.priority ?? 'none';
+    if (!PRIORITIES.has(priority)) throw badRequest('Niepoprawny priorytet');
+    await validateAssignee(project.orgId, input.assignee);
+
+    const task = await db.begin(async (tx) => {
+      const columns = await ensureColumns(tx, project);
+      let status = columns[0]!.key;
+      if (input.status) {
+        if (!columns.some((c) => c.key === input.status)) throw badRequest(`Nieznana kolumna: ${input.status}`);
+        status = input.status;
+      }
+      const [counter] = await tx<{ lastNumber: number }[]>`
+        INSERT INTO task_counters (project_id, last_number) VALUES (${project.id}, 1)
+        ON CONFLICT (project_id) DO UPDATE SET last_number = task_counters.last_number + 1
+        RETURNING last_number`;
+      const position = options.position ?? (await appendPosition(tx, project.id, status));
+      const createdBy = actorCols(actor);
+      const assignee = input.assignee ?? null;
+      const source = input.source ?? { kind: 'hive' as const };
+      const rows = await tx.unsafe<TaskRow[]>(
+        `INSERT INTO tasks (org_id, project_id, number, title, description, status, priority, assignee_kind, assignee_id, labels,
+           source_kind, source_external_id, source_url, context, links, position, created_by_kind, created_by_id, due_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[], $11, $12, $13, $14::jsonb, $15::jsonb, $16, $17, $18, $19)
+         RETURNING ${TASK_COLS}`,
+        [
+          project.orgId,
+          project.id,
+          counter!.lastNumber,
+          title.slice(0, 500),
+          input.description ?? '',
+          status,
+          priority,
+          assignee && assignee.kind !== 'system' ? assignee.kind : null,
+          assignee && assignee.kind !== 'system' ? assignee.id : null,
+          cleanLabels(input.labels ?? []),
+          source.kind,
+          source.externalId ?? null,
+          source.url ?? null,
+          input.context ?? {},
+          input.links ?? [],
+          position,
+          createdBy.kind,
+          createdBy.id,
+          input.dueAt ?? null,
+        ] as never[],
+      );
+      const created = rowToTask(rows[0]!);
+      await recordActivity(created, actor, 'created', { source: source.kind, ...(options.origin === 'linear' ? { origin: 'linear' } : {}) }, tx);
+      return created;
+    });
+
+    await bus.emit('task.created', { task }, audience(task.projectId));
+    await ctx.audit({ orgId: task.orgId, actor, action: 'task.created', target: `task:${task.id}`, data: { projectId: task.projectId, number: task.number } }).catch(() => {});
+    if (task.assignee?.kind === 'user' && !sameActor(task.assignee, actor)) {
+      await notify([task.assignee.id], { title: 'Przypisano Ci zadanie', body: `${await taskKey(task)}: ${task.title}`, link: `/tasks/${task.id}` });
+    }
+
+    if (input.startWorkflowId) {
+      try {
+        return (await runWorkflow(task.id, input.startWorkflowId, actor)).task;
+      } catch (err) {
+        log.warn({ err, taskId: task.id }, 'tasks: could not start workflow for a new task');
+        await recordActivity(task, actor, 'workflow_started', { workflowId: input.startWorkflowId, error: (err as Error).message });
+      }
+    }
+    return task;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // update
+  // -------------------------------------------------------------------------------------------
+
+  async function updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor, options: UpdateOptions = {}): Promise<Task> {
+    const origin = options.origin ?? 'hive';
+    const result = await db.begin(async (tx) => {
+      const row = await loadRow(tx, taskId, true);
+      if (!row) throw notFound('Nie znaleziono zadania');
+      const previous = rowToTask(row);
+      const sets: Record<string, unknown> = {};
+      const changes: (keyof Task)[] = [];
+      const activities: { kind: TaskActivityKind; data: JsonObject }[] = [];
+      const edited: string[] = [];
+
+      if (patch.title !== undefined) {
+        const title = patch.title.trim();
+        if (!title) throw badRequest('Tytuł zadania jest wymagany');
+        if (title !== previous.title) {
+          sets['title'] = title.slice(0, 500);
+          changes.push('title');
+          edited.push('title');
+        }
+      }
+      if (patch.description !== undefined && patch.description !== previous.description) {
+        sets['description'] = patch.description;
+        changes.push('description');
+        edited.push('description');
+      }
+      if (patch.status !== undefined && patch.status !== previous.status) {
+        const columns = await ensureColumns(tx, { id: previous.projectId, orgId: previous.orgId });
+        const to = columns.find((c) => c.key === patch.status);
+        if (!to) throw badRequest(`Nieznana kolumna: ${patch.status}`);
+        sets['status'] = patch.status;
+        changes.push('status');
+        const from = columns.find((c) => c.key === previous.status);
+        activities.push({ kind: 'status_changed', data: { from: previous.status, to: patch.status, fromName: from?.name ?? previous.status, toName: to.name } });
+        if (patch.position === undefined) sets['position'] = await appendPosition(tx, previous.projectId, patch.status);
+      }
+      if (patch.priority !== undefined && patch.priority !== previous.priority) {
+        if (!PRIORITIES.has(patch.priority)) throw badRequest('Niepoprawny priorytet');
+        sets['priority'] = patch.priority;
+        changes.push('priority');
+        activities.push({ kind: 'priority_changed', data: { from: previous.priority, to: patch.priority } });
+      }
+      if (patch.assignee !== undefined && !sameActor(patch.assignee, previous.assignee)) {
+        await validateAssignee(previous.orgId, patch.assignee);
+        const a = patch.assignee;
+        sets['assignee_kind'] = a && a.kind !== 'system' ? a.kind : null;
+        sets['assignee_id'] = a && a.kind !== 'system' ? a.id : null;
+        changes.push('assignee');
+        activities.push({ kind: 'assigned', data: { from: (previous.assignee as JsonObject | null) ?? null, to: (a as JsonObject | null) ?? null } });
+      }
+      if (patch.labels !== undefined) {
+        const labels = cleanLabels(patch.labels);
+        if (!sameLabels(labels, previous.labels)) {
+          sets['labels'] = labels;
+          changes.push('labels');
+          const lower = (xs: string[]) => new Set(xs.map((x) => x.toLowerCase()));
+          const before = lower(previous.labels);
+          const after = lower(labels);
+          activities.push({
+            kind: 'labels_changed',
+            data: { added: labels.filter((l) => !before.has(l.toLowerCase())), removed: previous.labels.filter((l) => !after.has(l.toLowerCase())) },
+          });
+        }
+      }
+      if (patch.links !== undefined && JSON.stringify(patch.links) !== JSON.stringify(previous.links)) {
+        sets['links'] = patch.links;
+        changes.push('links');
+        edited.push('links');
+      }
+      if (patch.context !== undefined && JSON.stringify(patch.context) !== JSON.stringify(previous.context)) {
+        sets['context'] = patch.context;
+        changes.push('context');
+      }
+      if (patch.dueAt !== undefined && (patch.dueAt ? new Date(patch.dueAt).toISOString() : null) !== previous.dueAt) {
+        sets['due_at'] = patch.dueAt;
+        changes.push('dueAt');
+        edited.push('dueAt');
+      }
+      if (patch.position !== undefined && patch.position !== previous.position) {
+        if (!Number.isFinite(patch.position)) throw badRequest('Niepoprawna pozycja');
+        sets['position'] = patch.position;
+        changes.push('position');
+      }
+
+      if (Object.keys(sets).length === 0) return { task: previous, previous, changes };
+
+      const keys = Object.keys(sets);
+      const casts: Record<string, string> = { links: '::jsonb', context: '::jsonb', labels: '::text[]', due_at: '::timestamptz', assignee_id: '::uuid' };
+      const assignments = keys.map((k, i) => `${k} = $${i + 2}${casts[k] ?? ''}`).join(', ');
+      const rows = await tx.unsafe<TaskRow[]>(`UPDATE tasks SET ${assignments} WHERE id = $1 RETURNING ${TASK_COLS}`, [taskId, ...keys.map((k) => sets[k])] as never[]);
+      const task = rowToTask(rows[0]!);
+      if (!options.silent) {
+        if (edited.length) activities.unshift({ kind: 'updated', data: { fields: edited } });
+        for (const a of activities) await recordActivity(task, actor, a.kind, origin === 'linear' ? { ...a.data, origin: 'linear' } : a.data, tx);
+      }
+      return { task, previous, changes };
+    });
+
+    const { task, previous, changes } = result;
+    if (changes.length === 0) return task;
+    await bus.emit('task.updated', { task, changes }, audience(task.projectId));
+
+    if (changes.includes('assignee') && task.assignee?.kind === 'user' && !sameActor(task.assignee, actor)) {
+      await notify([task.assignee.id], { title: 'Przypisano Ci zadanie', body: `${await taskKey(task)}: ${task.title}`, link: `/tasks/${task.id}` });
+    }
+    for (const hook of hooks) background('afterUpdate hook', () => hook({ task, previous, changes, actor, origin }));
+    return task;
+  }
+
+  async function moveTask(taskId: Id, input: MoveTaskInput, actor: Actor): Promise<Task> {
+    const position = await db.begin(async (tx) => {
+      const row = await loadRow(tx, taskId, true);
+      if (!row) throw notFound('Nie znaleziono zadania');
+      const columns = await ensureColumns(tx, { id: row.projectId, orgId: row.orgId });
+      if (!columns.some((c) => c.key === input.status)) throw badRequest(`Nieznana kolumna: ${input.status}`);
+      const others = await tx<{ id: Id; position: number }[]>`
+        SELECT id, position FROM tasks WHERE project_id = ${row.projectId} AND status = ${input.status} AND id <> ${taskId}
+        ORDER BY position, number FOR UPDATE`;
+      const index = input.index ?? others.length;
+      let pos = positionAt(
+        others.map((o) => Number(o.position)),
+        index,
+      );
+      if (pos === null) {
+        const fresh = renumbered(others.length);
+        for (const [i, o] of others.entries()) await tx`UPDATE tasks SET position = ${fresh[i]!} WHERE id = ${o.id}`;
+        pos = positionAt(fresh, index)!;
+      }
+      return pos;
+    });
+    return updateTask(taskId, { status: input.status, position }, actor);
+  }
+
+  async function deleteTask(taskId: Id, actor: Actor): Promise<void> {
+    const row = await loadRow(db, taskId);
+    if (!row) throw notFound('Nie znaleziono zadania');
+    await db.begin(async (tx) => {
+      if (row.sourceExternalId && row.sourceKind !== 'hive') {
+        await tx`
+          INSERT INTO task_source_tombstones (org_id, source_kind, external_id) VALUES (${row.orgId}, ${row.sourceKind}, ${row.sourceExternalId})
+          ON CONFLICT DO NOTHING`;
+      }
+      await tx`DELETE FROM tasks WHERE id = ${taskId}`;
+    });
+    await bus.emit('task.deleted', { taskId, projectId: row.projectId, orgId: row.orgId }, audience(row.projectId));
+    await ctx.audit({ orgId: row.orgId, actor, action: 'task.deleted', target: `task:${taskId}`, data: { title: row.title, number: row.number } }).catch(() => {});
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // queries
+  // -------------------------------------------------------------------------------------------
+
+  async function getTask(taskId: Id): Promise<Task | null> {
+    const row = await loadRow(db, taskId);
+    return row ? rowToTask(row) : null;
+  }
+
+  async function listTasks(filter: TaskFilter): Promise<Task[]> {
+    if (!filter.projectId && !filter.orgId) throw new Error('listTasks: projectId lub orgId jest wymagane');
+    const where: string[] = [];
+    const params: unknown[] = [];
+    const p = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    if (filter.projectId) where.push(`project_id = ${p(filter.projectId)}`);
+    if (filter.orgId) where.push(`org_id = ${p(filter.orgId)}`);
+    if (filter.status?.length) where.push(`status = ANY(${p(filter.status)}::text[])`);
+    if (filter.priority?.length) where.push(`priority = ANY(${p(filter.priority)}::text[])`);
+    if (filter.source?.length) where.push(`source_kind = ANY(${p(filter.source)}::text[])`);
+    if (filter.labels?.length) where.push(`labels && ${p(filter.labels)}::text[]`);
+    if (filter.assignee?.length) {
+      const ors: string[] = [];
+      for (const a of filter.assignee) {
+        if (a === 'none') ors.push('assignee_id IS NULL');
+        else {
+          const [kind, id] = a.split(':');
+          if ((kind === 'user' || kind === 'agent') && id && /^[0-9a-f-]{36}$/i.test(id)) ors.push(`(assignee_kind = ${p(kind)} AND assignee_id = ${p(id)}::uuid)`);
+        }
+      }
+      if (ors.length) where.push(`(${ors.join(' OR ')})`);
+    }
+    let order = 'status, position, number';
+    if (filter.q?.trim()) {
+      const q = filter.q.trim();
+      const asNumber = /^(?:[a-z0-9]+-)?(\d{1,9})$/i.exec(q);
+      const qp = p(q);
+      where.push(`(search @@ websearch_to_tsquery('hive', ${qp}) OR hive_unaccent(title) ILIKE '%' || hive_unaccent(${qp}) || '%'${asNumber ? ` OR number = ${p(Number(asNumber[1]))}` : ''})`);
+      order = `ts_rank(search, websearch_to_tsquery('hive', ${qp})) DESC, updated_at DESC`;
+    }
+    const limit = Math.min(Math.max(filter.limit ?? 1000, 1), 5000);
+    const rows = await db.unsafe<TaskRow[]>(`SELECT ${TASK_COLS} FROM tasks WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit}`, params as never[]);
+    return rows.map(rowToTask);
+  }
+
+  async function findBySource(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<Task | null> {
+    const rows = await db.unsafe<TaskRow[]>(`SELECT ${TASK_COLS} FROM tasks WHERE org_id = $1 AND source_kind = $2 AND source_external_id = $3`, [orgId, kind, externalId]);
+    return rows[0] ? rowToTask(rows[0]) : null;
+  }
+
+  async function isTombstoned(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<boolean> {
+    const [row] = await db`SELECT 1 AS x FROM task_source_tombstones WHERE org_id = ${orgId} AND source_kind = ${kind} AND external_id = ${externalId}`;
+    return !!row;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // columns
+  // -------------------------------------------------------------------------------------------
+
+  async function setColumns(
+    projectId: Id,
+    input: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[],
+    actor: Actor,
+    options: { moveTo?: string } = {},
+  ): Promise<TaskColumn[]> {
+    const project = await requireProject(projectId);
+    let specs;
+    try {
+      specs = normalizeColumns(input);
+    } catch (err) {
+      throw badRequest((err as Error).message);
+    }
+    const columns = await db.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_columns:${projectId}`}))`;
+      const existing = await ensureColumns(tx, project);
+      const keys = new Set(specs.map((s) => s.key));
+      const removed = existing.filter((c) => !keys.has(c.key));
+      if (removed.length) {
+        const target = options.moveTo ?? specs[0]!.key;
+        if (!keys.has(target)) throw badRequest(`Nieznana kolumna docelowa: ${target}`);
+        let next = await appendPosition(tx, projectId, target);
+        const moving = await tx<{ id: Id }[]>`
+          SELECT id FROM tasks WHERE project_id = ${projectId} AND status = ANY(${removed.map((r) => r.key)}::text[]) ORDER BY status, position`;
+        for (const m of moving) {
+          await tx`UPDATE tasks SET status = ${target}, position = ${next} WHERE id = ${m.id}`;
+          next += POSITION_STEP;
+        }
+        await tx`DELETE FROM task_columns WHERE project_id = ${projectId} AND key = ANY(${removed.map((r) => r.key)}::text[])`;
+      }
+      for (const [i, s] of specs.entries()) {
+        await tx`
+          INSERT INTO task_columns (org_id, project_id, key, name, color, position, is_done)
+          VALUES (${project.orgId}, ${projectId}, ${s.key}, ${s.name}, ${s.color}, ${i}, ${s.isDone})
+          ON CONFLICT (project_id, key) DO UPDATE SET name = EXCLUDED.name, color = EXCLUDED.color, position = EXCLUDED.position, is_done = EXCLUDED.is_done`;
+      }
+      return ensureColumns(tx, project);
+    });
+    await bus.emit('task.columns.updated', { projectId, columns }, audience(projectId));
+    await ctx.audit({ orgId: project.orgId, actor, action: 'task.columns.updated', target: `project:${projectId}`, data: { columns: columns.map((c) => c.key) } }).catch(() => {});
+    return columns;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // comments & activity
+  // -------------------------------------------------------------------------------------------
+
+  async function addComment(taskId: Id, body: string, author: Actor, metadata: JsonObject = {}): Promise<TaskComment> {
+    const text = body.trim();
+    if (!text) throw badRequest('Komentarz nie może być pusty');
+    const task = await getTask(taskId);
+    if (!task) throw notFound('Nie znaleziono zadania');
+    const a = actorCols(author);
+    const [row] = await db<CommentRow[]>`
+      INSERT INTO task_comments (org_id, task_id, author_kind, author_id, body, metadata)
+      VALUES (${task.orgId}, ${taskId}, ${a.kind}, ${a.id}, ${text.slice(0, 50_000)}, ${db.json(metadata as never)})
+      RETURNING id, task_id, author_kind, author_id, body, metadata, edited_at, created_at`;
+    const comment = rowToComment(row!);
+    await bus.emit('task.comment.created', { taskId, projectId: task.projectId, comment }, audience(task.projectId));
+    if (task.assignee?.kind === 'user' && !sameActor(task.assignee, author)) {
+      await notify([task.assignee.id], { title: `Nowy komentarz: ${await taskKey(task)}`, body: text.slice(0, 200), link: `/tasks/${task.id}` });
+    }
+    return comment;
+  }
+
+  async function getComment(commentId: Id): Promise<TaskComment | null> {
+    const [row] = await db<CommentRow[]>`SELECT id, task_id, author_kind, author_id, body, metadata, edited_at, created_at FROM task_comments WHERE id = ${commentId}`;
+    return row ? rowToComment(row) : null;
+  }
+
+  async function updateComment(commentId: Id, body: string, actor: Actor): Promise<TaskComment> {
+    const existing = await getComment(commentId);
+    if (!existing) throw notFound('Nie znaleziono komentarza');
+    if (!sameActor(existing.author, actor)) throw forbidden('Możesz edytować tylko własne komentarze');
+    const text = body.trim();
+    if (!text) throw badRequest('Komentarz nie może być pusty');
+    const [row] = await db<CommentRow[]>`
+      UPDATE task_comments SET body = ${text.slice(0, 50_000)}, edited_at = now() WHERE id = ${commentId}
+      RETURNING id, task_id, author_kind, author_id, body, metadata, edited_at, created_at`;
+    const comment = rowToComment(row!);
+    const task = await getTask(comment.taskId);
+    if (task) await bus.emit('task.comment.updated', { taskId: task.id, projectId: task.projectId, comment }, audience(task.projectId));
+    return comment;
+  }
+
+  async function deleteComment(commentId: Id, actor: Actor): Promise<void> {
+    const existing = await getComment(commentId);
+    if (!existing) throw notFound('Nie znaleziono komentarza');
+    const task = await getTask(existing.taskId);
+    let allowed = sameActor(existing.author, actor);
+    if (!allowed && actor.kind === 'user' && task) {
+      const role = await ctx.identity.getOrgRole(actor.id, task.orgId);
+      allowed = role === 'admin' || role === 'owner';
+    }
+    if (!allowed) throw forbidden('Możesz usuwać tylko własne komentarze');
+    await db`DELETE FROM task_comments WHERE id = ${commentId}`;
+    if (task) await bus.emit('task.comment.deleted', { taskId: task.id, projectId: task.projectId, commentId }, audience(task.projectId));
+  }
+
+  async function listComments(taskId: Id): Promise<TaskComment[]> {
+    const rows = await db<CommentRow[]>`
+      SELECT id, task_id, author_kind, author_id, body, metadata, edited_at, created_at FROM task_comments WHERE task_id = ${taskId} ORDER BY seq`;
+    return rows.map(rowToComment);
+  }
+
+  async function listActivity(taskId: Id): Promise<TaskActivity[]> {
+    const rows = await db<ActivityRow[]>`
+      SELECT id, task_id, actor_kind, actor_id, kind, data, created_at FROM task_activity WHERE task_id = ${taskId} ORDER BY seq LIMIT 500`;
+    return rows.map(rowToActivity);
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // conversation → task
+  // -------------------------------------------------------------------------------------------
+
+  async function createFromConversation(input: CreateFromConversationInput, actor: Actor): Promise<Task> {
+    const chat = ctx.services.chat;
+    const transcript = await chat.getThreadTranscript({ messageId: input.messageId, includeThread: input.includeThread ?? true });
+    if (actor.kind === 'user') {
+      // public channels are readable without joining
+      const allowed = await chat.canRead(actor.id, transcript.channelId);
+      if (!allowed) throw forbidden('Nie masz dostępu do tej rozmowy');
+    }
+    const root = transcript.messages.find((m) => m.id === (transcript.threadId ?? input.messageId)) ?? transcript.messages[0];
+    const firstLine = (root?.body ?? '').split('\n').map((l) => l.trim()).find(Boolean) ?? 'Zadanie z rozmowy';
+    const title = input.title?.trim() || (firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine);
+    const context: TaskContext = {
+      conversation: { channelId: transcript.channelId, messageId: input.messageId, threadId: transcript.threadId, transcript: transcript.markdown },
+    };
+    const links: TaskLink[] = [{ kind: 'message', channelId: transcript.channelId, messageId: input.messageId }];
+    return createTask(
+      {
+        orgId: input.orgId,
+        projectId: input.projectId,
+        title,
+        description: input.description ?? '',
+        priority: input.priority ?? 'none',
+        assignee: input.assignee ?? null,
+        labels: input.labels ?? [],
+        context,
+        links,
+        ...(input.startWorkflowId ? { startWorkflowId: input.startWorkflowId } : {}),
+      },
+      actor,
+    );
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // agents
+  // -------------------------------------------------------------------------------------------
+
+  async function assignToAgent(taskId: Id, input: AssignAgentInput, actor: Actor): Promise<{ task: Task; runId: Id | null }> {
+    const agents = ctx.services.agents;
+    const current = await getTask(taskId);
+    if (!current) throw notFound('Nie znaleziono zadania');
+    const agent = await agents.getAgent(input.agentId);
+    if (!agent || agent.orgId !== current.orgId) throw badRequest('Nie znaleziono agenta w tej organizacji');
+
+    let task = await updateTask(taskId, { assignee: { kind: 'agent', id: agent.id } }, actor);
+    if (input.run === false) return { task, runId: null };
+
+    const columns = await columnsOf(task.projectId);
+    const prompt = buildAgentPrompt({
+      task,
+      key: await taskKey(task),
+      columns,
+      comments: await listComments(taskId),
+      ...(input.instruction ? { instruction: input.instruction } : {}),
+    });
+    let handle;
+    try {
+      handle = await agents.runAgent(agent.id, {
+        prompt,
+        actingUserId: input.actingUserId,
+        context: {
+          projectId: task.projectId,
+          taskId: task.id,
+          ...(task.context.conversation ? { transcript: task.context.conversation.transcript, channelId: task.context.conversation.channelId } : {}),
+        },
+      });
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw badRequest(`Nie udało się uruchomić agenta: ${(err as Error).message}`);
+    }
+
+    const entry: TaskAgentRun = { runId: handle.runId, agentId: agent.id, agentName: agent.name, status: 'running', startedAt: new Date().toISOString(), finishedAt: null, startedBy: actor };
+    const runs = [...((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []), entry].slice(-20);
+    const patch: UpdateTaskInput = { context: { ...task.context, agentRuns: runs } };
+    const inProgress = columns.find((c) => c.key === 'in_progress');
+    const startIdx = columns.findIndex((c) => c.key === task.status);
+    const progressIdx = columns.findIndex((c) => c.key === 'in_progress');
+    if (inProgress && startIdx >= 0 && startIdx < progressIdx) patch.status = 'in_progress';
+    task = await updateTask(taskId, patch, actor);
+    await recordActivity(task, actor, 'agent_run_started', { runId: handle.runId, agentId: agent.id, agentName: agent.name });
+
+    background('agent run completion', async () => {
+      const done: AgentRunResult = await handle.done;
+      await finishAgentRun(done.runId, done);
+    });
+    return { task, runId: handle.runId };
+  }
+
+  async function finishAgentRun(runId: Id, result: { status: RunStatus; result: string | null; error: string | null }): Promise<void> {
+    if (!TERMINAL_RUN.includes(result.status)) return;
+    const outcome = await db.begin(async (tx) => {
+      const [hit] = await tx<{ id: Id }[]>`
+        SELECT id FROM tasks WHERE context @> ${tx.json({ agentRuns: [{ runId }] } as never)} LIMIT 1`;
+      if (!hit) return null;
+      const row = await loadRow(tx, hit.id, true);
+      if (!row) return null;
+      const task = rowToTask(row);
+      const runs = ((task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? []).map((r) => ({ ...r }));
+      const run = runs.find((r) => r.runId === runId);
+      if (!run || TERMINAL_RUN.includes(run.status)) return null; // already recorded
+      run.status = result.status;
+      run.finishedAt = new Date().toISOString();
+      await tx`UPDATE tasks SET context = ${tx.json({ ...task.context, agentRuns: runs } as never)} WHERE id = ${task.id}`;
+      return { task, run };
+    });
+    if (!outcome) return;
+    const { task, run } = outcome;
+    const agentActor: Actor = { kind: 'agent', id: run.agentId };
+    await recordActivity(task, agentActor, 'agent_run_finished', {
+      runId,
+      agentId: run.agentId,
+      agentName: run.agentName,
+      status: result.status,
+      ...(result.error ? { error: result.error.slice(0, 2000) } : {}),
+    });
+    if (result.status === 'succeeded' && result.result?.trim()) {
+      await addComment(task.id, result.result, agentActor, { runId });
+    }
+    const fresh = await getTask(task.id);
+    if (fresh) await bus.emit('task.updated', { task: fresh, changes: ['context'] }, audience(fresh.projectId));
+    if (fresh && result.status === 'succeeded' && fresh.status === 'in_progress') {
+      const columns = await columnsOf(fresh.projectId);
+      if (columns.some((c) => c.key === 'in_review')) await moveTask(fresh.id, { status: 'in_review', index: 0 }, agentActor);
+    }
+    if (run.startedBy.kind === 'user') {
+      const key = await taskKey(task);
+      await notify([run.startedBy.id], {
+        title: result.status === 'succeeded' ? `${run.agentName} zakończył zadanie ${key}` : `${run.agentName}: zadanie ${key} nie powiodło się`,
+        body: result.status === 'succeeded' ? task.title : (result.error ?? 'Przebieg agenta zakończył się błędem'),
+        link: `/tasks/${task.id}`,
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // workflows
+  // -------------------------------------------------------------------------------------------
+
+  async function runWorkflow(taskId: Id, workflowId: Id, actor: Actor): Promise<{ task: Task; runId: Id }> {
+    const workflows = ctx.services.workflows;
+    const task = await getTask(taskId);
+    if (!task) throw notFound('Nie znaleziono zadania');
+    const key = await taskKey(task);
+    const run = await workflows.startRun({
+      workflowId,
+      orgId: task.orgId,
+      projectId: task.projectId,
+      taskId: task.id,
+      startedBy: actor,
+      context: {
+        taskKey: key,
+        task: {
+          id: task.id,
+          key,
+          number: task.number,
+          title: task.title,
+          description: task.description,
+          status: task.status,
+          priority: task.priority,
+          labels: task.labels,
+          sourceKind: task.source.kind,
+          sourceUrl: task.source.url ?? null,
+          externalId: task.source.externalId ?? null,
+        },
+        ...(task.context.conversation ? { transcript: task.context.conversation.transcript } : {}),
+      },
+    });
+    const links: TaskLink[] = [...task.links.filter((l) => !(l.kind === 'workflow_run' && l.runId === run.id)), { kind: 'workflow_run', runId: run.id }];
+    const updated = await updateTask(taskId, { links }, actor, { silent: true });
+    await recordActivity(updated, actor, 'workflow_started', { runId: run.id, workflowId });
+    return { task: updated, runId: run.id };
+  }
+
+  async function onWorkflowRunUpdated(run: WorkflowRun): Promise<void> {
+    if (!run.taskId || !TERMINAL_WORKFLOW.includes(run.status)) return;
+    const task = await getTask(run.taskId);
+    if (!task) return;
+    const recorded = await db.begin(async (tx) => {
+      // serialize concurrent updates of the same run so the outcome is recorded once
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`task_workflow:${run.id}`}))`;
+      const [seen] = await tx`
+        SELECT 1 AS x FROM task_activity WHERE task_id = ${task.id} AND kind = 'workflow_finished' AND data @> ${tx.json({ runId: run.id } as never)} LIMIT 1`;
+      if (seen) return false;
+      await recordActivity(task, { kind: 'system' }, 'workflow_finished', { runId: run.id, workflowId: run.workflowId, status: run.status }, tx);
+      return true;
+    });
+    if (!recorded) return;
+    if (!task.links.some((l) => l.kind === 'workflow_run' && l.runId === run.id)) {
+      await updateTask(task.id, { links: [...task.links, { kind: 'workflow_run', runId: run.id }] }, { kind: 'system' }, { silent: true, origin: 'internal' });
+    }
+  }
+
+  return {
+    createTask,
+    updateTask,
+    getTask,
+    listTasks,
+    deleteTask,
+    moveTask,
+    listColumns: columnsOf,
+    setColumns,
+    addComment,
+    getComment,
+    updateComment,
+    deleteComment,
+    listComments,
+    listActivity,
+    createFromConversation,
+    assignToAgent,
+    runWorkflow,
+    finishAgentRun,
+    onWorkflowRunUpdated,
+    recordActivity,
+    taskKey,
+    findBySource,
+    isTombstoned,
+    onAfterUpdate(hook) {
+      hooks.add(hook);
+      return () => hooks.delete(hook);
+    },
+    async idle() {
+      while (pending.size > 0) await Promise.allSettled([...pending]);
+    },
+  };
+}

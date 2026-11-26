@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "kind": "app",
+  "slug": "github",
+  "name": "GitHub",
+  "version": "1.0.0",
+  "description": "Pull requesty dla agentów (szczegóły, diff, pliki, komentarze, review), akcje workflow i webhooki PR wyzwalające automatyzacje.",
+  "author": "Hive",
+  "icon": "github",
+  "category": "development",
+  "tags": ["git", "code-review", "pull-request"],
+  "license": "Apache-2.0",
+  "changelog": [{ "version": "1.0.0", "date": "2026-11-26", "notes": "Pierwsza wersja: narzędzia PR, akcje github.comment / github.create_pr, webhook pull_request z weryfikacją HMAC." }],
+  "app": {
+    "entry": "index.ts",
+    "settings": [
+      { "key": "token", "label": "Token dostępu", "type": "secret", "required": true },
+      { "key": "webhookSecret", "label": "Sekret webhooka", "type": "secret", "required": false },
+      { "key": "defaultRepo", "label": "Domyślne repozytorium", "type": "string", "required": false, "placeholder": "owner/repo" },
+      { "key": "apiUrl", "label": "Adres API", "type": "url", "required": false, "placeholder": "https://api.github.com" }
+    ],
+    "webhooks": ["pull_request.opened", "pull_request.reopened", "pull_request.synchronize", "pull_request.ready_for_review", "pull_request.closed"],
+    "tools": ["github_get_pr", "github_get_pr_diff", "github_list_files", "github_comment_pr", "github_create_review"],
+    "actions": ["github.comment", "github.create_pr"]
+  }
+}

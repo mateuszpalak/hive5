@@ -1,8 +1,23 @@
 # catalog/agents
 
-Agent definitions (`kind: agent`): Code Reviewer, Product Discovery, Tech Planner, Implementer, QA/Tester, Bug Triager.
+Agenci (`kind: agent`). Definicja jest w sekcji `agent` manifestu (schemat `agentManifestSchema`
+z `@hive/plugin-sdk`), instrukcje systemowe w pliku `AGENT.md` (`agent.instructionsFile`):
 
-Layout: `catalog/agents/<slug>/<semver>/manifest.json` (+ content files). Versions are immutable;
-publish a new version directory instead of editing one. Validated with `manifestSchema` from
-`@hive/plugin-sdk`; `sha256` via `hashPluginDir()`. Owner: marketplace module agent (content may be
-contributed by the agent owning the feature, e.g. workflows by the workflows agent).
+```jsonc
+"agent": {
+  "role": "Recenzent kodu",
+  "persona": "…",
+  "instructionsFile": "AGENT.md",
+  "model": "sonnet",            // sonnet | opus | haiku (modele providera)
+  "provider": "claude",
+  "permissions": "full",        // read_only | ask_first | full
+  "skills": ["review-checklist", "security-review"],
+  "apps": ["github"],
+  "avatar": "🔍"
+}
+```
+
+`skills` i `apps` są zależnościami (instalowane razem z agentem). `services.marketplace.getInstalledItem`
+zwraca manifest z wypełnionym `agent.instructions` (treść `AGENT.md`), więc moduł agentów nie musi
+czytać plików. Agenci startowi: Code Reviewer, Product Discovery, Tech Planner, Implementer,
+QA Tester, Bug Triager, Kronikarz (digest).

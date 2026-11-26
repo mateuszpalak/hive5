@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "kind": "guideline",
+  "slug": "python",
+  "name": "Python",
+  "version": "1.0.0",
+  "description": "Python 3.12+: uv, ruff, mypy/pyright strict, dataclasses i Pydantic, pathlib, daty ze strefą, bezpieczny subprocess i SQL, pytest.",
+  "author": "Hive",
+  "icon": "🐍",
+  "category": "guidelines",
+  "tags": [
+    "python"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "guideline": {
+    "entry": "GUIDELINE.md",
+    "appliesTo": [
+      "python"
+    ]
+  }
+}

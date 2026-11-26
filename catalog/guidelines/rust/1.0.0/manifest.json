@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "kind": "guideline",
+  "slug": "rust",
+  "name": "Rust",
+  "version": "1.0.0",
+  "description": "clippy -D warnings, thiserror/anyhow bez unwrap, newtype dla identyfikatorów, ostrożne unsafe z SAFETY, tokio bez blokowania, komendy Tauri.",
+  "author": "Hive",
+  "icon": "🦀",
+  "category": "guidelines",
+  "tags": [
+    "rust",
+    "tauri"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "guideline": {
+    "entry": "GUIDELINE.md",
+    "appliesTo": [
+      "rust"
+    ]
+  }
+}

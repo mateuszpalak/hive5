@@ -1,0 +1,227 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from '@tanstack/react-router';
+import { Columns3, FolderKanban, KanbanSquare, Plus, RefreshCw, Search, X } from 'lucide-react';
+import type { Id, Task } from '@hive/contracts';
+import { useSession } from '@/shell';
+import { Button, EmptyState, Input, Select, Spinner, cn } from '@/ui';
+import { useBoard, useLinearStatus, useLinearSync, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
+import { Board } from './Board';
+import { ColumnsDialog, CreateTaskDialog } from './dialogs';
+import { relativeTime, SOURCE_LABEL } from './format';
+import { collectLabels, EMPTY_FILTERS, hasActiveFilters, matchesFilters, taskKeyPrefix, type TaskFilters } from './logic';
+import { LinearGlyph, useActorLookup } from './parts';
+import { TaskDrawer } from './TaskDrawer';
+
+export function TasksPage() {
+  const { taskId } = useParams({ strict: false }) as { taskId?: string };
+  const navigate = useNavigate();
+  const { project, projects, setProject, user } = useSession();
+  const detail = useTaskDetail(taskId ?? null);
+  // A deep link to a task shows (and selects) its project; otherwise the session project.
+  const linkedProjectId = taskId ? detail.data?.task.projectId : undefined;
+  const projectId: Id | null = linkedProjectId ?? project?.id ?? projects[0]?.id ?? null;
+  useEffect(() => {
+    if (linkedProjectId && linkedProjectId !== project?.id) setProject(linkedProjectId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedProjectId]);
+
+  const board = useBoard(projectId);
+  const move = useMoveTask(projectId ?? 'none');
+  useTasksRealtime(projectId, taskId ?? null);
+
+  const [filters, setFilters] = useState<TaskFilters>(EMPTY_FILTERS);
+  const [createFor, setCreateFor] = useState<string | null | undefined>(undefined); // undefined = closed, null = default column
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  useEffect(() => setFilters(EMPTY_FILTERS), [projectId]);
+
+  const keyPrefix = taskKeyPrefix(board.data?.project.slug ?? projects.find((p) => p.id === projectId)?.slug ?? '');
+  const allTasks = useMemo(() => board.data?.tasks ?? [], [board.data?.tasks]);
+  const visible = useMemo(() => allTasks.filter((t) => matchesFilters(t, filters, user.id, keyPrefix)), [allTasks, filters, user.id, keyPrefix]);
+  const labels = useMemo(() => collectLabels(allTasks), [allTasks]);
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const t of allTasks) c[t.status] = (c[t.status] ?? 0) + 1;
+    return c;
+  }, [allTasks]);
+
+  const open = useCallback((task: Task) => void navigate({ to: `/tasks/${task.id}` }), [navigate]);
+  const close = useCallback(() => void navigate({ to: '/tasks' }), [navigate]);
+
+  if (projects.length === 0) {
+    return (
+      <EmptyState
+        className="h-full"
+        icon={<FolderKanban />}
+        title="Brak projektów"
+        description="Tablica zadań należy do projektu. Utwórz projekt w panelu bocznym lub w Ustawieniach, aby zacząć."
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex flex-col gap-2 border-b border-border bg-surface px-4 py-3 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <KanbanSquare className="size-5 text-muted" aria-hidden />
+          <Select
+            value={projectId ?? ''}
+            onChange={(e) => {
+              setProject(e.target.value);
+              if (taskId) close();
+            }}
+            className="h-9 w-auto max-w-[60vw] border-transparent bg-transparent pl-1 text-lg font-semibold hover:border-border"
+            aria-label="Projekt"
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+          <span className="flex-1" />
+          <LinearIndicator />
+          <Button variant="ghost" size="sm" icon={<Columns3 className="size-4" />} onClick={() => setColumnsOpen(true)} disabled={!board.data} className="hidden sm:inline-flex">
+            Kolumny
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Kolumny" onClick={() => setColumnsOpen(true)} disabled={!board.data} className="sm:hidden">
+            <Columns3 className="size-4" />
+          </Button>
+          <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => setCreateFor(null)} disabled={!board.data}>
+            <span className="hidden sm:inline">Nowe zadanie</span>
+            <span className="sm:hidden">Nowe</span>
+          </Button>
+        </div>
+        <FilterBar filters={filters} onChange={setFilters} labels={labels} shown={visible.length} total={allTasks.length} />
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1">
+          {board.isLoading ? (
+            <div className="flex h-full items-center justify-center">
+              <Spinner />
+            </div>
+          ) : board.error ? (
+            <EmptyState className="h-full" title="Nie udało się wczytać tablicy" description={board.error.message} action={<Button onClick={() => void board.refetch()}>Spróbuj ponownie</Button>} />
+          ) : board.data ? (
+            <Board
+              columns={board.data.columns}
+              tasks={visible}
+              allTasks={allTasks}
+              keyPrefix={keyPrefix}
+              onOpen={open}
+              onMove={(input) => move.mutate(input)}
+              onAdd={(status) => setCreateFor(status)}
+            />
+          ) : null}
+        </div>
+        {taskId && <TaskDrawer taskId={taskId} onClose={close} labelSuggestions={labels} />}
+      </div>
+
+      {board.data && projectId && (
+        <>
+          <CreateTaskDialog
+            open={createFor !== undefined}
+            onClose={() => setCreateFor(undefined)}
+            projectId={projectId}
+            columns={board.data.columns}
+            initialStatus={createFor ?? undefined}
+            labelSuggestions={labels}
+          />
+          <ColumnsDialog open={columnsOpen} onClose={() => setColumnsOpen(false)} projectId={projectId} columns={board.data.columns} counts={counts} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskFilters; onChange: (f: TaskFilters) => void; labels: string[]; shown: number; total: number }) {
+  const { options } = useActorLookup();
+  const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
+  const active = hasActiveFilters(filters);
+  return (
+    <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 scrollbar-thin sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+      <div className="relative w-44 shrink-0 sm:w-64">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-subtle" aria-hidden />
+        <Input value={filters.q} onChange={(e) => set({ q: e.target.value })} placeholder="Szukaj zadań…" className="h-8 pl-8" aria-label="Szukaj zadań" />
+      </div>
+      <Select value={filters.assignee} onChange={(e) => set({ assignee: e.target.value })} className={cn('h-8 w-auto shrink-0', filters.assignee !== 'all' && 'border-accent')} aria-label="Filtr: przypisanie">
+        <option value="all">Wszyscy</option>
+        <option value="me">Przypisane do mnie</option>
+        <option value="none">Nieprzypisane</option>
+        {(options?.users.length ?? 0) > 0 && (
+          <optgroup label="Osoby">
+            {options!.users.map((u) => (
+              <option key={u.id} value={`user:${u.id}`}>
+                {u.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {(options?.agents.length ?? 0) > 0 && (
+          <optgroup label="Agenci">
+            {options!.agents.map((a) => (
+              <option key={a.id} value={`agent:${a.id}`}>
+                {a.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </Select>
+      <Select value={filters.label} onChange={(e) => set({ label: e.target.value })} className={cn('h-8 w-auto shrink-0', filters.label !== 'all' && 'border-accent')} aria-label="Filtr: etykieta">
+        <option value="all">Wszystkie etykiety</option>
+        {labels.map((l) => (
+          <option key={l} value={l}>
+            {l}
+          </option>
+        ))}
+      </Select>
+      <Select value={filters.source} onChange={(e) => set({ source: e.target.value as TaskFilters['source'] })} className={cn('h-8 w-auto shrink-0', filters.source !== 'all' && 'border-accent')} aria-label="Filtr: źródło">
+        <option value="all">Każde źródło</option>
+        {(Object.keys(SOURCE_LABEL) as (keyof typeof SOURCE_LABEL)[]).map((k) => (
+          <option key={k} value={k}>
+            {SOURCE_LABEL[k]}
+          </option>
+        ))}
+      </Select>
+      {active && (
+        <>
+          <span className="shrink-0 text-xs text-muted tabular-nums">
+            {shown} z {total}
+          </span>
+          <Button variant="ghost" size="sm" icon={<X className="size-3.5" />} onClick={() => onChange(EMPTY_FILTERS)}>
+            Wyczyść
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function LinearIndicator() {
+  const { hasRole } = useSession();
+  const { data } = useLinearStatus();
+  const sync = useLinearSync();
+  if (!data?.installed) return null;
+  const problem = data.error ?? data.lastError;
+  const title = problem
+    ? `Linear: ${problem}`
+    : data.lastSyncAt
+      ? `Linear — ostatnia synchronizacja ${relativeTime(data.lastSyncAt)}${data.syncIntervalMinutes ? `, co ${data.syncIntervalMinutes} min` : ''}`
+      : 'Linear — jeszcze nie synchronizowano';
+  const canSync = hasRole('admin') && data.configured;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      title={title}
+      aria-label={canSync ? 'Synchronizuj z Linear' : title}
+      onClick={() => canSync && sync.mutate()}
+      disabled={!canSync || sync.isPending}
+      className={cn('gap-1.5', problem && 'text-danger')}
+    >
+      <LinearGlyph className="size-4" />
+      <span className="hidden lg:inline">{data.lastSyncAt ? relativeTime(data.lastSyncAt) : 'Linear'}</span>
+      {canSync && <RefreshCw className={cn('size-3.5', sync.isPending && 'animate-spin')} />}
+    </Button>
+  );
+}

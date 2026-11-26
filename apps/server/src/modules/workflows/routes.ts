@@ -1,0 +1,385 @@
+import { z } from 'zod';
+import type { Id, Task, TasksService } from '@hive/contracts';
+import type { FastifyRequest } from 'fastify';
+import type { ModuleContext } from '../../sdk.ts';
+import { forbidden, notFound } from '../../sdk.ts';
+import { BUILTIN_ACTIONS } from './executors.ts';
+import { normalizeGraph, validateGraph } from './graph.ts';
+import type { WorkflowsModule } from './service.ts';
+import * as store from './store.ts';
+import { TEMPLATES } from './templates.ts';
+
+const uuid = z.string().uuid();
+const idParams = z.object({ id: uuid });
+const runParams = z.object({ runId: uuid });
+const nodeParams = z.object({ runId: uuid, nodeId: z.string().min(1).max(80) });
+const contextSchema = z.record(z.string(), z.unknown()).default({});
+
+const createBody = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(4000).optional(),
+  projectId: uuid.nullable().optional(),
+  graph: z.unknown().optional(),
+  templateId: z.string().max(60).optional(),
+});
+
+const updateBody = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  description: z.string().max(4000).optional(),
+  projectId: uuid.nullable().optional(),
+  graph: z.unknown().optional(),
+  note: z.string().max(500).optional(),
+});
+
+const startBody = z.object({
+  projectId: uuid.nullable().optional(),
+  taskId: uuid.nullable().optional(),
+  context: contextSchema,
+});
+
+const decisionBody = z.object({
+  decision: z.enum(['approve', 'reject']),
+  comment: z.string().max(4000).optional(),
+});
+
+export interface ActionInfo {
+  name: string;
+  app: string;
+  description: string;
+  installed: boolean;
+  /** JSON schema of the input (when the plugin could be loaded) */
+  params: unknown;
+}
+
+type TasksWithList = TasksService & { listTasks?: (filter: { projectId: Id; limit?: number }) => Promise<Task[]> };
+
+export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
+  const { app, auth } = ctx;
+  const member = { preHandler: auth.requireOrgRole('member') };
+
+  async function loadDefinition(req: FastifyRequest, id: Id) {
+    const org = auth.org(req);
+    const def = await store.getDefinition(ctx.db, id);
+    if (!def || def.orgId !== org.id) throw notFound('Nie znaleziono workflow');
+    return def;
+  }
+
+  async function loadRun(req: FastifyRequest, runId: Id) {
+    const user = auth.user(req);
+    const run = await store.getRunRow(ctx.db, runId);
+    if (!run) throw notFound('Nie znaleziono przebiegu');
+    const role = await auth.getOrgRole(user.id, run.orgId);
+    if (!role) throw notFound('Nie znaleziono przebiegu');
+    return { run, role };
+  }
+
+  async function runDetail(runId: Id) {
+    const view = await mod.engine.view(runId);
+    if (!view) throw notFound('Nie znaleziono przebiegu');
+    const [graph, approvals, artifacts, versions] = await Promise.all([
+      mod.engine.graphFor(view.workflowId, view.workflowVersion),
+      store.listApprovals(ctx.db, runId),
+      store.listArtifacts(ctx.db, runId),
+      store.getDefinition(ctx.db, view.workflowId),
+    ]);
+    return { run: view, graph, approvals, artifacts, workflow: versions ? { id: versions.id, name: versions.name, version: versions.version, slug: versions.slug } : null };
+  }
+
+  // ---- definitions -------------------------------------------------------------------------
+
+  app.get('/', member, async (req) => {
+    const org = auth.org(req);
+    const q = z.object({ projectId: uuid.optional(), includeArchived: z.coerce.boolean().optional() }).parse(req.query);
+    const workflows = await store.listDefinitions(ctx.db, org.id, { projectId: q.projectId ?? null, includeArchived: q.includeArchived ?? false });
+    const stats = await ctx.db<{ workflowId: Id; total: number; active: number; lastRunAt: string | null }[]>`
+      SELECT workflow_id, count(*)::int AS total,
+             count(*) FILTER (WHERE status IN ('pending','running','blocked'))::int AS active,
+             max(started_at) AS last_run_at
+      FROM workflow_runs WHERE org_id = ${org.id} GROUP BY workflow_id`;
+    const byId = new Map(stats.map((s) => [s.workflowId, s]));
+    return {
+      workflows: workflows.map((w) => ({
+        ...w,
+        stats: { total: byId.get(w.id)?.total ?? 0, active: byId.get(w.id)?.active ?? 0, lastRunAt: byId.get(w.id)?.lastRunAt ?? null },
+      })),
+    };
+  });
+
+  app.get('/templates', member, async () => ({ templates: TEMPLATES }));
+
+  app.post('/validate', member, async (req) => {
+    const { graph } = z.object({ graph: z.unknown() }).parse(req.body);
+    return { issues: validateGraph(normalizeGraph(graph)) };
+  });
+
+  app.post('/', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const body = createBody.parse(req.body);
+    if (body.projectId) {
+      const project = await ctx.identity.getProject(body.projectId);
+      if (!project || project.orgId !== org.id) throw notFound('Nie znaleziono projektu');
+    }
+    const workflow = await mod.createDefinition({
+      orgId: org.id,
+      projectId: body.projectId ?? null,
+      name: body.name,
+      ...(body.description !== undefined ? { description: body.description } : {}),
+      ...(body.graph !== undefined ? { graph: body.graph } : {}),
+      ...(body.templateId ? { templateId: body.templateId } : {}),
+      createdBy: user.id,
+    });
+    reply.code(201);
+    return { workflow };
+  });
+
+  app.get('/catalog', member, async (req) => {
+    const org = auth.org(req);
+    const agentsSvc = ctx.services.optional('agents');
+    const agents = agentsSvc
+      ? (await agentsSvc.listAgents(org.id).catch(() => [])).map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status }))
+      : [];
+    const members = (await ctx.identity.listMembers(org.id)).map((m) => ({ id: m.userId, name: m.user.name, email: m.user.email, avatarUrl: m.user.avatarUrl, role: m.role }));
+    const installedApps = new Set(
+      (await ctx.services.optional('marketplace')?.getInstalled({ orgId: org.id, kind: 'app' }).catch(() => []) ?? []).filter((i) => i.enabled).map((i) => i.slug),
+    );
+    const actions: ActionInfo[] = Object.entries(BUILTIN_ACTIONS).map(([name, a]) => ({
+      name,
+      app: 'hive',
+      description: a.description,
+      installed: true,
+      params: { type: 'object', properties: Object.fromEntries(a.params.map((p) => [p, {}])) },
+    }));
+    if (ctx.plugins.available().length === 0) await ctx.plugins.scan().catch(() => []);
+    const seen = new Set<string>();
+    for (const info of ctx.plugins.available()) {
+      if (info.manifest.kind !== 'app' || seen.has(info.slug)) continue;
+      seen.add(info.slug);
+      const names = info.manifest.app.actions;
+      let defs: Record<string, { description: string; inputSchema: z.ZodType }> = {};
+      try {
+        defs = ((await ctx.plugins.getApp(info.slug)).actions ?? {}) as typeof defs;
+      } catch (err) {
+        ctx.log.debug({ err, plugin: info.slug }, 'cannot load app plugin for action catalog');
+      }
+      for (const name of new Set([...names, ...Object.keys(defs)])) {
+        const def = defs[name];
+        let params: unknown = null;
+        if (def) {
+          try {
+            params = z.toJSONSchema(def.inputSchema, { unrepresentable: 'any', io: 'input' });
+          } catch {
+            params = null;
+          }
+        }
+        actions.push({ name, app: info.slug, description: def?.description ?? name, installed: installedApps.has(info.slug), params });
+      }
+    }
+    return { agents, members, actions };
+  });
+
+  app.get('/approvals/pending', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const q = z.object({ all: z.coerce.boolean().optional() }).parse(req.query);
+    const all = q.all === true && (org.role === 'admin' || org.role === 'owner');
+    return { approvals: await store.listPendingApprovals(ctx.db, org.id, { userId: user.id, all }) };
+  });
+
+  // ---- runs --------------------------------------------------------------------------------
+
+  app.get('/runs', member, async (req) => {
+    const org = auth.org(req);
+    const q = z
+      .object({
+        workflowId: uuid.optional(),
+        taskId: uuid.optional(),
+        projectId: uuid.optional(),
+        status: z.enum(['pending', 'running', 'blocked', 'succeeded', 'failed', 'cancelled', 'active']).optional(),
+        limit: z.coerce.number().int().min(1).max(200).optional(),
+        before: z.string().datetime({ offset: true }).optional(),
+      })
+      .parse(req.query);
+    const rows = await store.listRunRows(ctx.db, {
+      orgId: org.id,
+      ...(q.workflowId ? { workflowId: q.workflowId } : {}),
+      ...(q.taskId ? { taskId: q.taskId } : {}),
+      ...(q.projectId ? { projectId: q.projectId } : {}),
+      ...(q.status === 'active' ? { statuses: ['pending', 'running', 'blocked'] } : q.status ? { status: q.status } : {}),
+      ...(q.limit ? { limit: q.limit } : {}),
+      ...(q.before ? { before: q.before } : {}),
+    });
+    return { runs: rows.map((r) => store.toRunView(r, [], r.workflowName)) };
+  });
+
+  app.get('/runs/:runId', member, async (req) => {
+    const { runId } = runParams.parse(req.params);
+    await loadRun(req, runId);
+    return runDetail(runId);
+  });
+
+  app.post('/runs/:runId/approvals/:nodeId', member, async (req) => {
+    const { runId, nodeId } = nodeParams.parse(req.params);
+    const user = auth.user(req);
+    await loadRun(req, runId);
+    const body = decisionBody.parse(req.body);
+    await mod.engine.approveGate({ runId, nodeId, decision: body.decision, ...(body.comment ? { comment: body.comment } : {}), actingUserId: user.id });
+    return runDetail(runId);
+  });
+
+  app.post('/runs/:runId/steps/:nodeId/complete', member, async (req) => {
+    const { runId, nodeId } = nodeParams.parse(req.params);
+    const user = auth.user(req);
+    await loadRun(req, runId);
+    const body = z.object({ comment: z.string().max(4000).optional(), failed: z.boolean().optional() }).parse(req.body ?? {});
+    await mod.engine.completeHumanTask({ runId, nodeId, actingUserId: user.id, ...(body.comment ? { comment: body.comment } : {}), ...(body.failed ? { failed: true } : {}) });
+    return runDetail(runId);
+  });
+
+  app.post('/runs/:runId/cancel', member, async (req) => {
+    const { runId } = runParams.parse(req.params);
+    const user = auth.user(req);
+    const { run, role } = await loadRun(req, runId);
+    const isStarter = run.startedByKind === 'user' && run.startedById === user.id;
+    if (!isStarter && role === 'member') throw forbidden('Anulować może osoba uruchamiająca lub administrator');
+    const body = z.object({ reason: z.string().max(500).optional() }).parse(req.body ?? {});
+    await mod.engine.cancelRun({ runId, actingUserId: user.id, ...(body.reason ? { reason: body.reason } : {}) });
+    return runDetail(runId);
+  });
+
+  app.post('/runs/:runId/retry', member, async (req) => {
+    const { runId } = runParams.parse(req.params);
+    const user = auth.user(req);
+    await loadRun(req, runId);
+    await mod.engine.retryRun({ runId, actingUserId: user.id });
+    return runDetail(runId);
+  });
+
+  app.post('/runs/:runId/artifacts', member, async (req, reply) => {
+    const { runId } = runParams.parse(req.params);
+    const user = auth.user(req);
+    await loadRun(req, runId);
+    const body = z
+      .object({ name: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(200).optional(), body: z.string().min(1).max(200_000) })
+      .parse(req.body);
+    const artifact = await mod.engine.saveArtifact({
+      runId,
+      stepId: null,
+      nodeId: null,
+      name: body.name,
+      title: body.title ?? body.name,
+      body: body.body,
+      author: { kind: 'user', id: user.id },
+    });
+    reply.code(201);
+    return { artifact };
+  });
+
+  // ---- helpers for the run launcher ---------------------------------------------------------
+
+  app.get('/tasks', member, async (req) => {
+    const org = auth.org(req);
+    const q = z.object({ projectId: uuid }).parse(req.query);
+    const project = await ctx.identity.getProject(q.projectId);
+    if (!project || project.orgId !== org.id) throw notFound('Nie znaleziono projektu');
+    const tasks = ctx.services.optional('tasks') as TasksWithList | undefined;
+    if (!tasks || typeof tasks.listTasks !== 'function') return { tasks: [], available: false };
+    const list = await tasks.listTasks({ projectId: q.projectId, limit: 300 }).catch(() => []);
+    return {
+      tasks: list.slice(0, 300).map((t) => ({ id: t.id, number: t.number, title: t.title, status: t.status, priority: t.priority })),
+      available: true,
+    };
+  });
+
+  app.get('/tasks/:taskId', member, async (req) => {
+    const org = auth.org(req);
+    const { taskId } = z.object({ taskId: uuid }).parse(req.params);
+    const task = await ctx.services.optional('tasks')?.getTask(taskId).catch(() => null);
+    if (!task || task.orgId !== org.id) throw notFound('Nie znaleziono zadania');
+    return { task: { id: task.id, number: task.number, title: task.title, status: task.status, priority: task.priority, projectId: task.projectId, description: task.description } };
+  });
+
+  // ---- single definition -------------------------------------------------------------------
+
+  app.get('/:id', member, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const workflow = await loadDefinition(req, id);
+    const versions = await store.listVersions(ctx.db, id);
+    return { workflow, versions, issues: validateGraph(workflow.graph) };
+  });
+
+  app.get('/:id/versions/:version', member, async (req) => {
+    const { id, version } = z.object({ id: uuid, version: z.coerce.number().int().min(1) }).parse(req.params);
+    await loadDefinition(req, id);
+    const snap = await store.getVersion(ctx.db, id, version);
+    if (!snap) throw notFound('Nie znaleziono wersji');
+    return { version: snap };
+  });
+
+  app.put('/:id', member, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const user = auth.user(req);
+    const org = auth.org(req);
+    await loadDefinition(req, id);
+    const body = updateBody.parse(req.body);
+    if (body.projectId) {
+      const project = await ctx.identity.getProject(body.projectId);
+      if (!project || project.orgId !== org.id) throw notFound('Nie znaleziono projektu');
+    }
+    const workflow = await mod.updateDefinition(
+      id,
+      {
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+        ...(body.projectId !== undefined ? { projectId: body.projectId } : {}),
+        ...(body.graph !== undefined ? { graph: body.graph } : {}),
+        ...(body.note !== undefined ? { note: body.note } : {}),
+      },
+      user.id,
+    );
+    return { workflow, issues: validateGraph(workflow.graph) };
+  });
+
+  app.post('/:id/duplicate', member, async (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    const user = auth.user(req);
+    const def = await loadDefinition(req, id);
+    const workflow = await mod.createDefinition({
+      orgId: def.orgId,
+      projectId: def.projectId,
+      name: `${def.name} (kopia)`,
+      description: def.description,
+      graph: def.graph,
+      createdBy: user.id,
+    });
+    reply.code(201);
+    return { workflow };
+  });
+
+  app.delete('/:id', member, async (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    const user = auth.user(req);
+    const org = auth.org(req);
+    const def = await loadDefinition(req, id);
+    if (def.createdBy !== user.id && org.role === 'member') throw forbidden('Usunąć workflow może autor lub administrator');
+    await mod.archiveDefinition(id, user.id);
+    reply.code(204);
+  });
+
+  app.post('/:id/runs', member, async (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    const user = auth.user(req);
+    const def = await loadDefinition(req, id);
+    const body = startBody.parse(req.body ?? {});
+    const run = await mod.engine.startRun({
+      workflowId: def.id,
+      orgId: def.orgId,
+      projectId: body.projectId ?? null,
+      taskId: body.taskId ?? null,
+      context: body.context as never,
+      startedBy: { kind: 'user', id: user.id },
+    });
+    reply.code(201);
+    return { run };
+  });
+}

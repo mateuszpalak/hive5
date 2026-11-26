@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "kind": "agent",
+  "slug": "bug-triager",
+  "name": "Bug Triager",
+  "version": "1.0.0",
+  "description": "Obsługuje nowe błędy z Sentry: ważność, duplikaty, reprodukcja i wstępna analiza przyczyny — przygotowuje zadanie do poprawki.",
+  "author": "Hive",
+  "icon": "🐞",
+  "category": "quality",
+  "tags": [
+    "bug",
+    "sentry",
+    "triaż"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [
+      "bug-triage@^1.0.0",
+      "root-cause-analysis@^1.0.0"
+    ],
+    "apps": [
+      "sentry"
+    ],
+    "agents": [],
+    "guidelines": []
+  },
+  "agent": {
+    "role": "Triaż błędów",
+    "persona": "Spokojny dyżurny: szybko oddziela szum od pożaru i zbiera fakty.",
+    "instructionsFile": "AGENT.md",
+    "model": "sonnet",
+    "provider": "claude",
+    "permissions": "read_only",
+    "skills": [
+      "bug-triage",
+      "root-cause-analysis"
+    ],
+    "apps": [
+      "sentry"
+    ],
+    "avatar": "🐞"
+  }
+}

@@ -1,0 +1,616 @@
+import type {
+  Actor,
+  Audience,
+  Id,
+  KnowledgeDoc,
+  KnowledgeDocType,
+  KnowledgeScope,
+  KnowledgeSearchHit,
+  KnowledgeSearchInput,
+  KnowledgeWriteInput,
+  MemoryItem,
+} from '@hive/contracts';
+import type { ModuleContext, Queryable } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
+import { canAccessMemories, canDelete, canEdit, canRead, canWriteScope, visibility, type Viewer, type Visibility } from './access.ts';
+import { syncMarketplaceGuidelines } from './guidelines.ts';
+import { HEADLINE_OPTIONS, cleanSnippet, excerpt, mergeLinks, normalizeTags, prefixTsQuery, renderGuidelines } from './text.ts';
+import { toActor, toDoc, toScope, type Row } from './mapping.ts';
+import { ALL_DOC_TYPES, type DocRow, type DocSummary, type DocVersion, type KnowledgeServiceImpl, type ScopeKind } from './types.ts';
+
+export const MAX_TITLE = 300;
+export const MAX_BODY = 500_000;
+export const MAX_MEMORY = 20_000;
+
+const DOC_COLS = `d.id, d.org_id, d.scope_kind, d.project_id, d.user_id, d.agent_id, d.type, d.title, d.body, d.tags,
+  d.author_kind, d.author_id, d.version, d.source, d.source_slug, d.source_version, d.created_at, d.updated_at,
+  coalesce(ARRAY(SELECT l.to_doc_id FROM knowledge_links l WHERE l.from_doc_id = d.id ORDER BY l.created_at, l.to_doc_id), '{}') AS links`;
+const SUMMARY_COLS = DOC_COLS.replace('d.body,', 'left(d.body, 800) AS body,');
+const MEMORY_COLS = 'id, org_id, owner_kind, owner_id, content, tags, created_at';
+
+type MemoryRow = { id: Id; orgId: Id; ownerKind: 'user' | 'agent'; ownerId: Id; content: string; tags: string[]; createdAt: string };
+
+export interface ListDocsInput {
+  orgId: Id;
+  viewer: Actor;
+  actingUserId?: Id;
+  scope?: ScopeKind;
+  projectId?: Id;
+  /** user-scope docs of this user / agent-scope docs of this agent */
+  ownerId?: Id;
+  type?: KnowledgeDocType;
+  tag?: string;
+  limit?: number;
+}
+
+export interface DocDetail {
+  doc: KnowledgeDoc;
+  source: DocRow['source'];
+  sourceSlug: string | null;
+  sourceVersion: string | null;
+  authorName: string;
+  canEdit: boolean;
+  canDelete: boolean;
+  links: DocSummary[];
+  backlinks: DocSummary[];
+}
+
+export interface RulesOverview {
+  projectId: Id;
+  orgGuidelines: (DocSummary & { enabled: boolean })[];
+  projectRules: DocSummary[];
+  text: string;
+  canManage: boolean;
+}
+
+export type Knowledge = ReturnType<typeof createKnowledgeService>;
+
+function toMemory(r: MemoryRow): MemoryItem {
+  return { id: r.id, orgId: r.orgId, owner: { kind: r.ownerKind, id: r.ownerId }, content: r.content, tags: r.tags, createdAt: r.createdAt };
+}
+
+function scopeColumns(scope: KnowledgeScope): { scopeKind: ScopeKind; projectId: Id | null; userId: Id | null; agentId: Id | null } {
+  return {
+    scopeKind: scope.kind,
+    projectId: scope.kind === 'project' ? scope.projectId : null,
+    userId: scope.kind === 'user' ? scope.userId : null,
+    agentId: scope.kind === 'agent' ? scope.agentId : null,
+  };
+}
+
+export function docAudience(doc: { scope: KnowledgeScope }): Audience {
+  return doc.scope.kind === 'user' ? { users: [doc.scope.userId] } : { org: doc.scope.orgId };
+}
+
+function memoryAudience(m: MemoryItem): Audience {
+  return m.owner.kind === 'user' ? { users: [m.owner.id] } : { org: m.orgId };
+}
+
+function clampLimit(limit: number | undefined, def: number, max: number): number {
+  if (!limit || !Number.isFinite(limit)) return def;
+  return Math.max(1, Math.min(max, Math.floor(limit)));
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function createKnowledgeService(ctx: ModuleContext) {
+  const { db } = ctx;
+
+  // ---- helpers ----------------------------------------------------------------------------------
+
+  async function resolveViewer(actor: Actor, orgId: Id, actingUserId?: Id): Promise<Viewer> {
+    const role = actor.kind === 'user' ? await ctx.auth.getOrgRole(actor.id, orgId) : null;
+    let acting: Id | undefined;
+    if (actor.kind === 'agent' && actingUserId && (await ctx.auth.getOrgRole(actingUserId, orgId))) acting = actingUserId;
+    return { actor, orgId, role, actingUserId: acting };
+  }
+
+  function visibleSql(sql: Queryable, vis: Visibility) {
+    if (vis.all) return sql`TRUE`;
+    const agents = vis.agentIds === 'all' ? sql`TRUE` : sql`d.agent_id = ANY(${vis.agentIds}::uuid[])`;
+    return sql`(d.scope_kind IN ('org', 'project')
+      OR (d.scope_kind = 'user' AND d.user_id = ANY(${vis.userIds}::uuid[]))
+      OR (d.scope_kind = 'agent' AND ${agents}))`;
+  }
+
+  async function loadRow(sql: Queryable, docId: Id, lock = false): Promise<Row | null> {
+    if (!UUID_RE.test(docId)) return null;
+    const rows = await sql.unsafe<Row[]>(`SELECT ${DOC_COLS} FROM knowledge_docs d WHERE d.id = $1 ${lock ? 'FOR UPDATE OF d' : ''}`, [docId]);
+    return rows[0] ?? null;
+  }
+
+  /** Display names for authors (users from core, agents via the agents service when present). */
+  async function authorNames(actors: Actor[]): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    const userIds = [...new Set(actors.filter((a) => a.kind === 'user').map((a) => a.id!))];
+    const agentIds = [...new Set(actors.filter((a) => a.kind === 'agent').map((a) => a.id!))];
+    if (userIds.length) {
+      const rows = await db<{ id: Id; name: string }[]>`SELECT id, name FROM users WHERE id = ANY(${userIds}::uuid[])`;
+      for (const r of rows) names.set(`user:${r.id}`, r.name);
+    }
+    const agents = ctx.services.optional('agents');
+    for (const id of agentIds) {
+      let name = 'Agent';
+      try {
+        name = (await agents?.getAgent(id))?.name ?? 'Agent';
+      } catch (err) {
+        ctx.log.debug({ err, agentId: id }, 'agent name lookup failed');
+      }
+      names.set(`agent:${id}`, name);
+    }
+    return names;
+  }
+
+  function nameOf(names: Map<string, string>, a: Actor): string {
+    if (a.kind === 'system') return 'Hive';
+    return names.get(`${a.kind}:${a.id}`) ?? (a.kind === 'agent' ? 'Agent' : 'Nieznany użytkownik');
+  }
+
+  async function summarize(rows: Row[]): Promise<DocSummary[]> {
+    const docs = rows.map(toDoc);
+    const names = await authorNames(docs.map((d) => d.author));
+    return docs.map((d, i) => {
+      const { body, ...rest } = d;
+      return { ...rest, excerpt: excerpt(body), source: rows[i]!.source, authorName: nameOf(names, d.author) };
+    });
+  }
+
+  async function validateScope(scope: KnowledgeScope): Promise<void> {
+    if (!UUID_RE.test(scope.orgId)) throw badRequest('Niepoprawna organizacja');
+    if (scope.kind === 'project') {
+      const project = UUID_RE.test(scope.projectId) ? await ctx.identity.getProject(scope.projectId) : null;
+      if (!project || project.orgId !== scope.orgId) throw badRequest('Projekt nie istnieje w tej organizacji');
+    } else if (scope.kind === 'user') {
+      if (!UUID_RE.test(scope.userId) || !(await ctx.auth.getOrgRole(scope.userId, scope.orgId))) throw badRequest('Użytkownik nie należy do organizacji');
+    } else if (scope.kind === 'agent') {
+      if (!UUID_RE.test(scope.agentId)) throw badRequest('Niepoprawny agent');
+    }
+  }
+
+  /** keep only ids of existing docs in the same org */
+  async function validLinks(sql: Queryable, orgId: Id, ids: Id[]): Promise<Id[]> {
+    const candidates = ids.filter((id) => UUID_RE.test(id));
+    if (candidates.length === 0) return [];
+    const rows = await sql<{ id: Id }[]>`SELECT id FROM knowledge_docs WHERE org_id = ${orgId} AND id = ANY(${candidates}::uuid[])`;
+    const ok = new Set(rows.map((r) => r.id));
+    return candidates.filter((id) => ok.has(id));
+  }
+
+  async function replaceLinks(sql: Queryable, docId: Id, links: Id[]): Promise<void> {
+    await sql`DELETE FROM knowledge_links WHERE from_doc_id = ${docId}`;
+    // keep order through created_at offsets
+    for (const [i, to] of links.entries()) {
+      await sql`INSERT INTO knowledge_links (from_doc_id, to_doc_id, created_at)
+        VALUES (${docId}, ${to}, now() + make_interval(secs => ${i / 1000})) ON CONFLICT DO NOTHING`;
+    }
+  }
+
+  async function insertVersion(sql: Queryable, r: { id: Id; version: number; type: string; title: string; body: string; tags: string[] }, author: Actor, message: string) {
+    await sql`INSERT INTO knowledge_doc_versions (doc_id, version, type, title, body, tags, author_kind, author_id, message)
+      VALUES (${r.id}, ${r.version}, ${r.type}, ${r.title}, ${r.body}, ${r.tags}::text[], ${author.kind}, ${author.id ?? null}, ${message.slice(0, 500)})`;
+  }
+
+  function validateContent(input: { title: string; body: string; type: KnowledgeDocType }) {
+    const title = input.title.trim();
+    if (!title) throw badRequest('Tytuł jest wymagany');
+    if (title.length > MAX_TITLE) throw badRequest(`Tytuł może mieć najwyżej ${MAX_TITLE} znaków`);
+    if (input.body.length > MAX_BODY) throw badRequest('Dokument jest zbyt duży');
+    if (!(ALL_DOC_TYPES as readonly string[]).includes(input.type)) throw badRequest('Nieznany typ dokumentu');
+    return title;
+  }
+
+  async function emitDoc(doc: KnowledgeDoc, change: 'created' | 'updated' | 'deleted') {
+    await ctx.bus.emit('knowledge.doc.changed', { doc, change }, { audience: docAudience(doc) });
+    if (doc.type === 'guideline') {
+      await ctx.bus.emit('knowledge.rules.changed', { orgId: doc.scope.orgId, projectId: doc.scope.kind === 'project' ? doc.scope.projectId : null }, { audience: { org: doc.scope.orgId } });
+    }
+  }
+
+  async function disabledGuidelines(projectId: Id): Promise<Id[]> {
+    const [row] = await db<{ disabledGuidelineIds: Id[] }[]>`SELECT disabled_guideline_ids FROM knowledge_project_settings WHERE project_id = ${projectId}`;
+    return row?.disabledGuidelineIds ?? [];
+  }
+
+  async function syncGuidelines(orgId: Id): Promise<void> {
+    try {
+      const changed = await syncMarketplaceGuidelines(ctx, orgId);
+      for (const c of changed) await emitDoc(c.doc, c.change);
+    } catch (err) {
+      ctx.log.warn({ err, orgId }, 'syncing marketplace guidelines failed');
+    }
+  }
+
+  // ---- service -----------------------------------------------------------------------------------
+
+  const service = {
+    resolveViewer,
+    syncGuidelines,
+
+    async search(input: KnowledgeSearchInput): Promise<KnowledgeSearchHit[]> {
+      const viewer = await resolveViewer(input.viewer, input.orgId, input.actingUserId);
+      const vis = visibility(viewer);
+      if (!vis) throw forbidden('Nie należysz do tej organizacji');
+      const limit = clampLimit(input.limit, 20, 100);
+      const query = input.query.trim().slice(0, 500);
+      const scopes = input.scopes?.length ? input.scopes : null;
+      const types = input.types?.length ? input.types : null;
+      const filters = db`
+        d.org_id = ${input.orgId}
+        AND ${visibleSql(db, vis)}
+        ${scopes ? db`AND d.scope_kind = ANY(${scopes}::text[])` : db``}
+        ${input.projectId ? db`AND (d.scope_kind <> 'project' OR d.project_id = ${input.projectId})` : db``}
+        ${types ? db`AND d.type = ANY(${types}::text[])` : db``}`;
+
+      if (!query) {
+        const rows = await db<Row[]>`SELECT ${db.unsafe(DOC_COLS)} FROM knowledge_docs d WHERE ${filters} ORDER BY d.updated_at DESC LIMIT ${limit}`;
+        return rows.map((r) => ({ doc: toDoc(r), snippet: excerpt(r.body, 240), rank: 0 }));
+      }
+
+      const prefix = prefixTsQuery(query) ?? '';
+      const rows = await db<(Row & { rank: number; snippet: string })[]>`
+        WITH q AS (
+          SELECT websearch_to_tsquery('hive', ${query}) AS web,
+                 to_tsquery('hive', ${prefix}) AS pre,
+                 hive_unaccent(${query}) AS raw
+        )
+        SELECT ${db.unsafe(DOC_COLS)},
+          (ts_rank_cd(d.search, q.web) * 2 + ts_rank(d.search, q.pre) + word_similarity(q.raw, hive_unaccent(d.title)))::float8 AS rank,
+          ts_headline('hive', d.body, CASE WHEN numnode(q.pre) > 0 THEN q.pre ELSE q.web END, ${HEADLINE_OPTIONS}) AS snippet
+        FROM knowledge_docs d, q
+        WHERE ${filters}
+          AND (d.search @@ q.web OR (numnode(q.pre) > 0 AND d.search @@ q.pre) OR q.raw <% hive_unaccent(d.title))
+        ORDER BY rank DESC, d.updated_at DESC
+        LIMIT ${limit}`;
+      return rows.map(({ rank, snippet, ...r }) => ({ doc: toDoc(r), snippet: cleanSnippet(snippet), rank: Number(rank) }));
+    },
+
+    async write(input: KnowledgeWriteInput): Promise<KnowledgeDoc> {
+      const title = validateContent(input);
+      const tags = normalizeTags(input.tags);
+      const scope = input.scope;
+      const viewer = await resolveViewer(input.author, scope.orgId, input.actingUserId);
+      if (input.author.kind === 'user' && !viewer.role) throw forbidden('Nie należysz do tej organizacji');
+      await validateScope(scope);
+      const cols = scopeColumns(scope);
+      const author = input.author;
+      const message = input.message?.trim() ?? '';
+
+      const result = await db.begin(async (tx) => {
+        if (input.id) {
+          const existing = await loadRow(tx, input.id, true);
+          if (!existing || !canRead(existing, viewer)) throw notFound('Dokument nie istnieje');
+          if (!canEdit(existing, viewer)) {
+            throw forbidden(existing.source === 'marketplace' ? 'Zasady z marketplace są tylko do odczytu' : 'Brak uprawnień do edycji dokumentu');
+          }
+          const target = { orgId: scope.orgId, ...cols };
+          if (scope.orgId !== existing.orgId) throw badRequest('Nie można przenieść dokumentu do innej organizacji');
+          if (!canWriteScope(target, input.type, viewer)) throw forbidden('Brak uprawnień do zapisu w tym zakresie');
+          if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
+            throw conflict(`Dokument został w międzyczasie zmieniony (aktualna wersja: ${existing.version}). Odśwież i spróbuj ponownie.`);
+          }
+          const links = await validLinks(tx, scope.orgId, mergeLinks(input.links ?? existing.links, input.body, existing.id));
+          const same =
+            existing.title === title &&
+            existing.body === input.body &&
+            existing.type === input.type &&
+            existing.scopeKind === cols.scopeKind &&
+            existing.projectId === cols.projectId &&
+            existing.userId === cols.userId &&
+            existing.agentId === cols.agentId &&
+            existing.tags.join('\u0000') === tags.join('\u0000') &&
+            existing.links.join(',') === links.join(',');
+          if (same) return { doc: toDoc(existing), change: null };
+          const version = existing.version + 1;
+          await tx`
+            UPDATE knowledge_docs SET
+              scope_kind = ${cols.scopeKind}, project_id = ${cols.projectId}, user_id = ${cols.userId}, agent_id = ${cols.agentId},
+              type = ${input.type}, title = ${title}, body = ${input.body}, tags = ${tags}::text[],
+              author_kind = ${author.kind}, author_id = ${author.id ?? null}, version = ${version}
+            WHERE id = ${existing.id}`;
+          await insertVersion(tx, { id: existing.id, version, type: input.type, title, body: input.body, tags }, author, message);
+          await replaceLinks(tx, existing.id, links);
+          const row = (await loadRow(tx, existing.id))!;
+          return { doc: toDoc(row), change: 'updated' as const };
+        }
+
+        if (!canWriteScope({ orgId: scope.orgId, ...cols }, input.type, viewer)) {
+          throw forbidden(input.type === 'guideline' ? 'Zasady może tworzyć tylko administrator' : 'Brak uprawnień do zapisu w tym zakresie');
+        }
+        const [created] = await tx<{ id: Id }[]>`
+          INSERT INTO knowledge_docs (org_id, scope_kind, project_id, user_id, agent_id, type, title, body, tags, author_kind, author_id)
+          VALUES (${scope.orgId}, ${cols.scopeKind}, ${cols.projectId}, ${cols.userId}, ${cols.agentId}, ${input.type}, ${title},
+                  ${input.body}, ${tags}::text[], ${author.kind}, ${author.id ?? null})
+          RETURNING id`;
+        const id = created!.id;
+        await insertVersion(tx, { id, version: 1, type: input.type, title, body: input.body, tags }, author, message || 'Utworzono dokument');
+        await replaceLinks(tx, id, await validLinks(tx, scope.orgId, mergeLinks(input.links, input.body, id)));
+        const row = (await loadRow(tx, id))!;
+        return { doc: toDoc(row), change: 'created' as const };
+      });
+
+      if (result.change) {
+        await emitDoc(result.doc, result.change);
+        if (result.change === 'created') {
+          await ctx.audit({ orgId: scope.orgId, actor: author, action: 'knowledge.doc.created', target: result.doc.id, data: { type: result.doc.type, scope: scope.kind } });
+        }
+      }
+      return result.doc;
+    },
+
+    async get(docId: Id): Promise<KnowledgeDoc | null> {
+      const row = await loadRow(db, docId);
+      return row ? toDoc(row) : null;
+    },
+
+    async readDoc(input: { docId: Id; viewer: Actor; actingUserId?: Id }): Promise<KnowledgeDoc | null> {
+      const row = await loadRow(db, input.docId);
+      if (!row) return null;
+      const viewer = await resolveViewer(input.viewer, row.orgId, input.actingUserId);
+      return canRead(row, viewer) ? toDoc(row) : null;
+    },
+
+    async deleteDoc(input: { docId: Id; actor: Actor; actingUserId?: Id }): Promise<KnowledgeDoc> {
+      const row = await loadRow(db, input.docId);
+      if (!row) throw notFound('Dokument nie istnieje');
+      const viewer = await resolveViewer(input.actor, row.orgId, input.actingUserId);
+      if (!canRead(row, viewer)) throw notFound('Dokument nie istnieje');
+      if (!canDelete(row, viewer)) throw forbidden(row.source === 'marketplace' ? 'Odinstaluj zasady w marketplace, aby je usunąć' : 'Brak uprawnień do usunięcia dokumentu');
+      await db`DELETE FROM knowledge_docs WHERE id = ${row.id}`;
+      const doc = toDoc(row);
+      await emitDoc(doc, 'deleted');
+      await ctx.audit({ orgId: row.orgId, actor: input.actor, action: 'knowledge.doc.deleted', target: row.id, data: { title: row.title } });
+      return doc;
+    },
+
+    // ---- memories --------------------------------------------------------------------------------
+
+    async remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[] }): Promise<MemoryItem> {
+      const content = input.content.trim();
+      if (!content) throw badRequest('Treść jest wymagana');
+      if (content.length > MAX_MEMORY) throw badRequest(`Wpis może mieć najwyżej ${MAX_MEMORY} znaków`);
+      if (!UUID_RE.test(input.owner.id)) throw badRequest('Niepoprawny właściciel pamięci');
+      const tags = normalizeTags(input.tags);
+      const [row] = await db<MemoryRow[]>`
+        INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content, tags)
+        VALUES (${input.orgId}, ${input.owner.kind}, ${input.owner.id}, ${content}, ${tags}::text[])
+        RETURNING ${db.unsafe(MEMORY_COLS)}`;
+      const memory = toMemory(row!);
+      await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'created' }, { audience: memoryAudience(memory) });
+      return memory;
+    },
+
+    async recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number }): Promise<MemoryItem[]> {
+      if (!UUID_RE.test(input.owner.id)) return [];
+      const limit = clampLimit(input.limit, 20, 200);
+      const query = input.query?.trim().slice(0, 500) ?? '';
+      if (!query) {
+        const rows = await db<MemoryRow[]>`
+          SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories
+          WHERE org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}
+          ORDER BY created_at DESC LIMIT ${limit}`;
+        return rows.map(toMemory);
+      }
+      const prefix = prefixTsQuery(query) ?? '';
+      const rows = await db<MemoryRow[]>`
+        WITH q AS (SELECT websearch_to_tsquery('hive', ${query}) AS web, to_tsquery('hive', ${prefix}) AS pre)
+        SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories m, q
+        WHERE m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id}
+          AND (m.search @@ q.web OR (numnode(q.pre) > 0 AND m.search @@ q.pre))
+        ORDER BY ts_rank_cd(m.search, q.web) * 2 + ts_rank(m.search, q.pre) DESC, m.created_at DESC
+        LIMIT ${limit}`;
+      return rows.map(toMemory);
+    },
+
+    async forget(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id }): Promise<boolean> {
+      if (!UUID_RE.test(input.memoryId)) return false;
+      const [row] = await db<MemoryRow[]>`
+        DELETE FROM knowledge_memories
+        WHERE id = ${input.memoryId} AND org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}
+        RETURNING ${db.unsafe(MEMORY_COLS)}`;
+      if (!row) return false;
+      const memory = toMemory(row);
+      await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'deleted' }, { audience: memoryAudience(memory) });
+      return true;
+    },
+
+    async updateMemory(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id; content?: string; tags?: string[] }): Promise<MemoryItem | null> {
+      if (!UUID_RE.test(input.memoryId)) return null;
+      const content = input.content?.trim();
+      if (content !== undefined && !content) throw badRequest('Treść jest wymagana');
+      if (content && content.length > MAX_MEMORY) throw badRequest(`Wpis może mieć najwyżej ${MAX_MEMORY} znaków`);
+      const tags = input.tags ? normalizeTags(input.tags) : null;
+      const [row] = await db<MemoryRow[]>`
+        UPDATE knowledge_memories SET
+          content = coalesce(${content ?? null}, content),
+          tags = coalesce(${tags ? tags : null}::text[], tags)
+        WHERE id = ${input.memoryId} AND org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}
+        RETURNING ${db.unsafe(MEMORY_COLS)}`;
+      if (!row) return null;
+      const memory = toMemory(row);
+      await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'updated' }, { audience: memoryAudience(memory) });
+      return memory;
+    },
+
+    canAccessMemories,
+
+    // ---- guidelines ------------------------------------------------------------------------------
+
+    async guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }> {
+      await syncGuidelines(orgId);
+      const project = projectId ? await ctx.identity.getProject(projectId) : null;
+      if (projectId && (!project || project.orgId !== orgId)) throw badRequest('Projekt nie istnieje w tej organizacji');
+      const disabled = projectId ? await disabledGuidelines(projectId) : [];
+      const orgRows = await db<Row[]>`
+        SELECT ${db.unsafe(DOC_COLS)} FROM knowledge_docs d
+        WHERE d.org_id = ${orgId} AND d.scope_kind = 'org' AND d.type = 'guideline'
+          AND NOT (d.id = ANY(${disabled}::uuid[]))
+        ORDER BY (d.source = 'marketplace') DESC, lower(d.title)`;
+      const projectRows = projectId
+        ? await db<Row[]>`
+            SELECT ${db.unsafe(DOC_COLS)} FROM knowledge_docs d
+            WHERE d.org_id = ${orgId} AND d.scope_kind = 'project' AND d.project_id = ${projectId} AND d.type = 'guideline'
+            ORDER BY lower(d.title)`
+        : [];
+      const docs = [...orgRows, ...projectRows].map(toDoc);
+      const text = renderGuidelines({
+        org: orgRows.map((r) => ({ title: r.title, body: r.body })),
+        project: projectRows.map((r) => ({ title: r.title, body: r.body })),
+        projectName: project?.name ?? null,
+      });
+      return { docs, text };
+    },
+
+    async rulesOverview(projectId: Id, viewer: Viewer): Promise<RulesOverview> {
+      const project = await ctx.identity.getProject(projectId);
+      if (!project || project.orgId !== viewer.orgId) throw notFound('Projekt nie istnieje');
+      await syncGuidelines(viewer.orgId);
+      const disabled = new Set(await disabledGuidelines(projectId));
+      const orgRows = await db<Row[]>`
+        SELECT ${db.unsafe(SUMMARY_COLS)} FROM knowledge_docs d
+        WHERE d.org_id = ${viewer.orgId} AND d.scope_kind = 'org' AND d.type = 'guideline'
+        ORDER BY (d.source = 'marketplace') DESC, lower(d.title)`;
+      const projectRows = await db<Row[]>`
+        SELECT ${db.unsafe(SUMMARY_COLS)} FROM knowledge_docs d
+        WHERE d.org_id = ${viewer.orgId} AND d.scope_kind = 'project' AND d.project_id = ${projectId} AND d.type = 'guideline'
+        ORDER BY lower(d.title)`;
+      const [orgSummaries, projectSummaries, merged] = await Promise.all([summarize(orgRows), summarize(projectRows), service.guidelinesFor(projectId, viewer.orgId)]);
+      return {
+        projectId,
+        orgGuidelines: orgSummaries.map((s) => ({ ...s, enabled: !disabled.has(s.id) })),
+        projectRules: projectSummaries,
+        text: merged.text,
+        canManage: canWriteScope({ orgId: viewer.orgId, scopeKind: 'project', userId: null, agentId: null }, 'guideline', viewer),
+      };
+    },
+
+    async setDisabledGuidelines(projectId: Id, ids: Id[], viewer: Viewer): Promise<Id[]> {
+      const project = await ctx.identity.getProject(projectId);
+      if (!project || project.orgId !== viewer.orgId) throw notFound('Projekt nie istnieje');
+      if (!canWriteScope({ orgId: viewer.orgId, scopeKind: 'project', userId: null, agentId: null }, 'guideline', viewer)) {
+        throw forbidden('Zasady projektu może zmieniać tylko administrator');
+      }
+      const valid = ids.length
+        ? (
+            await db<{ id: Id }[]>`
+              SELECT id FROM knowledge_docs WHERE org_id = ${viewer.orgId} AND scope_kind = 'org' AND type = 'guideline'
+                AND id = ANY(${ids.filter((i) => UUID_RE.test(i))}::uuid[])`
+          ).map((r) => r.id)
+        : [];
+      await db`
+        INSERT INTO knowledge_project_settings (project_id, org_id, disabled_guideline_ids)
+        VALUES (${projectId}, ${viewer.orgId}, ${valid}::uuid[])
+        ON CONFLICT (project_id) DO UPDATE SET disabled_guideline_ids = EXCLUDED.disabled_guideline_ids, updated_at = now()`;
+      await ctx.bus.emit('knowledge.rules.changed', { orgId: viewer.orgId, projectId }, { audience: { org: viewer.orgId } });
+      return valid;
+    },
+
+    // ---- listing / detail / history -----------------------------------------------------------
+
+    async listDocs(input: ListDocsInput): Promise<DocSummary[]> {
+      const viewer = await resolveViewer(input.viewer, input.orgId, input.actingUserId);
+      const vis = visibility(viewer);
+      if (!vis) throw forbidden('Nie należysz do tej organizacji');
+      const limit = clampLimit(input.limit, 500, 1000);
+      const owner = input.ownerId && UUID_RE.test(input.ownerId) ? input.ownerId : null;
+      const rows = await db<Row[]>`
+        SELECT ${db.unsafe(SUMMARY_COLS)} FROM knowledge_docs d
+        WHERE d.org_id = ${input.orgId} AND ${visibleSql(db, vis)}
+          ${input.scope ? db`AND d.scope_kind = ${input.scope}` : db``}
+          ${input.projectId ? db`AND d.project_id = ${input.projectId}` : db``}
+          ${owner ? db`AND (d.user_id = ${owner} OR d.agent_id = ${owner})` : db``}
+          ${input.type ? db`AND d.type = ${input.type}` : db``}
+          ${input.tag ? db`AND ${input.tag} = ANY(d.tags)` : db``}
+        ORDER BY d.updated_at DESC
+        LIMIT ${limit}`;
+      return summarize(rows);
+    },
+
+    async docDetail(docId: Id, actor: Actor): Promise<DocDetail> {
+      const row = await loadRow(db, docId);
+      if (!row) throw notFound('Dokument nie istnieje');
+      const viewer = await resolveViewer(actor, row.orgId);
+      if (!canRead(row, viewer)) throw notFound('Dokument nie istnieje');
+      const vis = visibility(viewer)!;
+      const linkRows = row.links.length
+        ? await db<Row[]>`SELECT ${db.unsafe(SUMMARY_COLS)} FROM knowledge_docs d
+            WHERE d.id = ANY(${row.links}::uuid[]) AND ${visibleSql(db, vis)}`
+        : [];
+      const order = new Map(row.links.map((id, i) => [id, i]));
+      linkRows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+      const backRows = await db<Row[]>`
+        SELECT ${db.unsafe(SUMMARY_COLS)} FROM knowledge_docs d JOIN knowledge_links l ON l.from_doc_id = d.id
+        WHERE l.to_doc_id = ${row.id} AND ${visibleSql(db, vis)} ORDER BY d.updated_at DESC LIMIT 200`;
+      const doc = toDoc(row);
+      const [links, backlinks, names] = await Promise.all([summarize(linkRows), summarize(backRows), authorNames([doc.author])]);
+      return {
+        doc,
+        source: row.source,
+        sourceSlug: row.sourceSlug,
+        sourceVersion: row.sourceVersion,
+        authorName: nameOf(names, doc.author),
+        canEdit: canEdit(row, viewer),
+        canDelete: canDelete(row, viewer),
+        links,
+        backlinks,
+      };
+    },
+
+    async versions(docId: Id, actor: Actor): Promise<DocVersion[]> {
+      const row = await loadRow(db, docId);
+      if (!row) throw notFound('Dokument nie istnieje');
+      const viewer = await resolveViewer(actor, row.orgId);
+      if (!canRead(row, viewer)) throw notFound('Dokument nie istnieje');
+      const rows = await db<(Omit<DocVersion, 'author' | 'authorName'> & { authorKind: Actor['kind']; authorId: Id | null })[]>`
+        SELECT doc_id, version, type, title, body, tags, author_kind, author_id, message, created_at
+        FROM knowledge_doc_versions WHERE doc_id = ${row.id} ORDER BY version DESC`;
+      const actors = rows.map((r) => toActor(r.authorKind, r.authorId));
+      const names = await authorNames(actors);
+      return rows.map(({ authorKind: _k, authorId: _i, ...r }, i) => ({ ...r, author: actors[i]!, authorName: nameOf(names, actors[i]!) }));
+    },
+
+    async restoreVersion(docId: Id, version: number, actor: Actor): Promise<KnowledgeDoc> {
+      const row = await loadRow(db, docId);
+      if (!row) throw notFound('Dokument nie istnieje');
+      const viewer = await resolveViewer(actor, row.orgId);
+      if (!canRead(row, viewer)) throw notFound('Dokument nie istnieje');
+      const [v] = await db<{ type: KnowledgeDocType; title: string; body: string; tags: string[] }[]>`
+        SELECT type, title, body, tags FROM knowledge_doc_versions WHERE doc_id = ${row.id} AND version = ${version}`;
+      if (!v) throw notFound('Wersja nie istnieje');
+      return service.write({
+        id: row.id,
+        scope: toScope(row),
+        type: v.type,
+        title: v.title,
+        body: v.body,
+        tags: v.tags,
+        links: row.links,
+        author: actor,
+        expectedVersion: row.version,
+        message: `Przywrócono wersję ${version}`,
+      });
+    },
+
+    async tags(orgId: Id, actor: Actor): Promise<{ tag: string; count: number }[]> {
+      const vis = visibility(await resolveViewer(actor, orgId));
+      if (!vis) throw forbidden('Nie należysz do tej organizacji');
+      return db<{ tag: string; count: number }[]>`
+        SELECT t.tag, count(*)::int AS count
+        FROM knowledge_docs d CROSS JOIN LATERAL unnest(d.tags) AS t(tag)
+        WHERE d.org_id = ${orgId} AND ${visibleSql(db, vis)}
+        GROUP BY t.tag ORDER BY count DESC, t.tag LIMIT 200`;
+    },
+
+    /** counts per scope / project / type for the tree */
+    async treeCounts(orgId: Id, actor: Actor): Promise<{ scope: ScopeKind; projectId: Id | null; ownerId: Id | null; type: KnowledgeDocType; count: number }[]> {
+      const vis = visibility(await resolveViewer(actor, orgId));
+      if (!vis) throw forbidden('Nie należysz do tej organizacji');
+      return db`
+        SELECT d.scope_kind AS scope, d.project_id, coalesce(d.user_id, d.agent_id) AS owner_id, d.type, count(*)::int AS count
+        FROM knowledge_docs d
+        WHERE d.org_id = ${orgId} AND ${visibleSql(db, vis)}
+        GROUP BY 1, 2, 3, 4`;
+    },
+  };
+
+  return service satisfies KnowledgeServiceImpl;
+}

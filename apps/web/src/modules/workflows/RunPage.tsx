@@ -1,0 +1,565 @@
+import '@xyflow/react/dist/style.css';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from '@tanstack/react-router';
+import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useNodesState } from '@xyflow/react';
+import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
+import type { Id } from '@hive/contracts';
+import { useSession } from '@/shell';
+import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
+import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useDecideGate, useRetryRun, useRunDetail } from './api';
+import { nodeTypes } from './FlowNode';
+import { graphToFlow, latestSteps, type HiveFlowNode } from './graph-utils';
+import { formatDateTime, formatDuration, NODE_KIND_META, STEP_STATUS_META } from './meta';
+import { RunStatusBadge } from './RunsList';
+import type { Approval, Artifact, Catalog, RunDetail, RunStep } from './types';
+
+export function RunPage() {
+  const { runId } = useParams({ strict: false }) as { runId: string };
+  const q = useRunDetail(runId);
+  const catalog = useCatalog();
+  if (q.isLoading) return <FullPageSpinner />;
+  if (q.error || !q.data) {
+    return <EmptyState title="Nie znaleziono przebiegu" description={(q.error as Error | null)?.message} action={<Link to="/workflows" search={{ tab: 'runs' } as never} className="text-sm underline">Wróć do przebiegów</Link>} />;
+  }
+  return (
+    <ReactFlowProvider>
+      <RunView detail={q.data} catalog={catalog.data} />
+    </ReactFlowProvider>
+  );
+}
+
+function pickFocus(detail: RunDetail): string | null {
+  const latest = latestSteps(detail.run.steps);
+  const order: RunStep['status'][] = ['blocked', 'failed', 'running'];
+  for (const st of order) {
+    const s = Object.values(latest).find((x) => x.status === st);
+    if (s) return s.nodeId;
+  }
+  return null;
+}
+
+function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | undefined }) {
+  const { run, graph } = detail;
+  const latest = useMemo(() => latestSteps(run.steps), [run.steps]);
+  const names = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of catalog?.agents ?? []) {
+      m.set(a.id, a.name);
+      m.set(a.slug, a.name);
+    }
+    return m;
+  }, [catalog]);
+  const computed = useMemo(() => graphToFlow(graph, { steps: latest, edgeStates: run.edgeStates, agentNames: names }), [graph, latest, run.edgeStates, names]);
+  const [selected, setSelected] = useState<string | null>(() => pickFocus(detail));
+  const [nodes, setNodes, onNodesChange] = useNodesState<HiveFlowNode>(computed.nodes);
+  useEffect(() => {
+    setNodes((prev) => computed.nodes.map((n) => ({ ...n, selected: n.id === selected, ...(prev.find((p) => p.id === n.id)?.measured ? { measured: prev.find((p) => p.id === n.id)!.measured! } : {}) })));
+  }, [computed, selected, setNodes]);
+  // follow the run: focus the node that needs attention when nothing is selected
+  const lastFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const f = pickFocus(detail);
+    if (f && f !== lastFocus.current && (!selected || latest[selected]?.status === 'succeeded')) setSelected(f);
+    lastFocus.current = f;
+  }, [detail]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cancel = useCancelRun(run.id);
+  const retry = useRetryRun(run.id);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const active = run.status === 'running' || run.status === 'blocked' || run.status === 'pending';
+  const task = run.context['task'] as { title?: string; number?: number } | undefined;
+  const pending = detail.approvals.filter((a) => a.status === 'pending');
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface px-3 py-2.5 sm:px-4">
+        <Link to="/workflows" search={{ tab: 'runs' } as never} className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label="Wróć do przebiegów">
+          <ArrowLeft className="size-4" />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="truncate text-base font-semibold">{run.workflowName}</h1>
+            <RunStatusBadge status={run.status} />
+            <Badge>v{run.workflowVersion}</Badge>
+          </div>
+          <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
+            <span>start: {formatDateTime(run.startedAt)}</span>
+            <span>czas: {formatDuration(run.startedAt, run.finishedAt)}</span>
+            {task?.title && (
+              <span className="truncate">
+                zadanie: {task.number ? `#${task.number} ` : ''}
+                {task.title}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {detail.workflow && (
+            <Link to="/workflows/$workflowId" params={{ workflowId: detail.workflow.id }} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg">
+              <Pencil className="size-3.5" />
+              <span className="hidden sm:inline">Edytuj workflow</span>
+            </Link>
+          )}
+          {active && (
+            <Button size="sm" variant="outline" icon={<Ban className="size-4" />} onClick={() => setConfirmCancel(true)}>
+              Anuluj
+            </Button>
+          )}
+          {(run.status === 'failed' || run.status === 'cancelled') && (
+            <Button
+              size="sm"
+              variant="primary"
+              icon={<RotateCcw className="size-4" />}
+              loading={retry.isPending}
+              onClick={() => void retry.mutateAsync({}).catch((err: Error) => toast.error('Nie udało się ponowić', { description: err.message }))}
+            >
+              Ponów
+            </Button>
+          )}
+        </div>
+      </div>
+      {run.error && (
+        <div className="flex items-start gap-2 border-b border-border bg-danger-soft px-4 py-2 text-sm text-danger">
+          <XCircle className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 break-words">{run.error}</span>
+        </div>
+      )}
+      {pending.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm">
+          <ShieldCheck className="size-4 text-warning" />
+          <span className="font-medium">Czeka na decyzję:</span>
+          {pending.map((a) => (
+            <button key={a.id} type="button" onClick={() => setSelected(a.nodeId)} className="rounded-md bg-surface px-2 py-0.5 text-sm font-medium ring-1 ring-border hover:ring-accent">
+              {a.title}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="relative min-h-[340px] flex-1">
+          <ReactFlow<HiveFlowNode>
+            nodes={nodes}
+            edges={computed.edges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            elementsSelectable
+            onNodeClick={(_, n) => setSelected(n.id)}
+            onPaneClick={() => setSelected(null)}
+            fitView
+            fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }}
+            minZoom={0.2}
+            deleteKeyCode={null}
+            proOptions={{ hideAttribution: true }}
+            className="bg-bg"
+          >
+            <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
+            <Controls showInteractive={false} position="bottom-left" />
+          </ReactFlow>
+          <Legend />
+        </div>
+        <aside className="flex max-h-[55%] min-h-0 flex-col border-t border-border bg-surface lg:max-h-none lg:w-[26rem] lg:border-t-0 lg:border-l">
+          <SidePanel detail={detail} nodeId={selected} catalog={catalog} />
+        </aside>
+      </div>
+      <ConfirmDialog
+        open={confirmCancel}
+        onClose={() => setConfirmCancel(false)}
+        title="Anulować przebieg?"
+        description="Działający agenci zostaną zatrzymani, a otwarte bramki zamknięte."
+        confirmLabel="Anuluj przebieg"
+        danger
+        loading={cancel.isPending}
+        onConfirm={() =>
+          void cancel.mutateAsync({}).then(
+            () => setConfirmCancel(false),
+            (err: Error) => toast.error('Nie udało się anulować', { description: err.message }),
+          )
+        }
+      />
+    </div>
+  );
+}
+
+function Legend() {
+  const items: RunStep['status'][] = ['pending', 'running', 'blocked', 'succeeded', 'failed', 'skipped'];
+  return (
+    <div className="pointer-events-none absolute top-2 right-2 hidden flex-wrap gap-2 rounded-lg border border-border bg-surface/90 px-2.5 py-1.5 text-[11px] text-muted backdrop-blur sm:flex">
+      {items.map((s) => (
+        <span key={s} className="inline-flex items-center gap-1">
+          <span className={cn('size-2 rounded-full', STEP_STATUS_META[s].dot.replace('animate-pulse', ''))} />
+          {STEP_STATUS_META[s].label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+type PanelTab = 'step' | 'artifacts' | 'context';
+
+function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: string | null; catalog: Catalog | undefined }) {
+  const [tab, setTab] = useState<PanelTab>('step');
+  useEffect(() => {
+    if (nodeId) setTab('step');
+  }, [nodeId]);
+  return (
+    <>
+      <Tabs<PanelTab>
+        className="px-2"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: 'step', label: 'Krok' },
+          { id: 'artifacts', label: `Artefakty (${detail.artifacts.length})` },
+          { id: 'context', label: 'Kontekst' },
+        ]}
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 scrollbar-thin">
+        {tab === 'step' && (nodeId ? <StepDetails key={nodeId} detail={detail} nodeId={nodeId} catalog={catalog} /> : <p className="text-sm text-muted">Kliknij węzeł na diagramie, aby zobaczyć jego stan, wynik i log.</p>)}
+        {tab === 'artifacts' && <ArtifactsTab detail={detail} />}
+        {tab === 'context' && <JsonBlock value={detail.run.context} />}
+      </div>
+    </>
+  );
+}
+
+function JsonBlock({ value }: { value: unknown }) {
+  return <pre className="overflow-x-auto rounded-lg bg-surface-2 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words">{JSON.stringify(value, null, 2)}</pre>;
+}
+
+function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: string; catalog: Catalog | undefined }) {
+  const node = detail.graph.nodes.find((n) => n.id === nodeId);
+  const attempts = detail.run.steps.filter((s) => s.nodeId === nodeId).sort((a, b) => b.attempt - a.attempt);
+  const [attemptNo, setAttemptNo] = useState<number | null>(null);
+  const step = attempts.find((s) => s.attempt === attemptNo) ?? attempts[0];
+  const logRef = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [step?.log]);
+  if (!node) return <p className="text-sm text-muted">Węzeł nie istnieje w tej wersji workflow.</p>;
+  const meta = NODE_KIND_META[node.kind];
+  const Icon = meta.icon;
+  const status = step ? STEP_STATUS_META[step.status] : STEP_STATUS_META.pending;
+  const approval = step ? detail.approvals.filter((a) => a.stepId === step.id).at(-1) : undefined;
+  const output = step?.output ?? null;
+  const result = output && typeof output['result'] === 'string' ? output['result'] : null;
+  const isCurrent = step?.id === attempts[0]?.id;
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start gap-3">
+        <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg [&>svg]:size-4', meta.chip)}>
+          <Icon />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold">{node.label || meta.label}</div>
+          <div className="text-xs text-muted">{meta.label}</div>
+        </div>
+        <Badge tone={status.tone}>{status.label}</Badge>
+      </div>
+      {attempts.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-muted">Próby:</span>
+          {attempts.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setAttemptNo(a.attempt)}
+              className={cn('rounded-md px-2 py-0.5 font-medium ring-1', a.id === step?.id ? 'bg-accent-soft ring-accent' : 'ring-border hover:bg-surface-2')}
+            >
+              #{a.attempt} <span className={cn('ml-0.5 inline-block size-1.5 rounded-full align-middle', STEP_STATUS_META[a.status].dot)} />
+            </button>
+          ))}
+        </div>
+      )}
+      {step && (
+        <dl className="grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <dt className="text-subtle">Start</dt>
+            <dd>{formatDateTime(step.startedAt)}</dd>
+          </div>
+          <div>
+            <dt className="text-subtle">Czas</dt>
+            <dd>{step.startedAt ? formatDuration(step.startedAt, step.finishedAt) : '—'}</dd>
+          </div>
+        </dl>
+      )}
+      {step?.error && <div className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{step.error}</div>}
+
+      {node.kind === 'approval' && approval && <ApprovalBox detail={detail} approval={approval} catalog={catalog} canDecide={isCurrent && approval.status === 'pending'} />}
+      {node.kind === 'human_task' && step && <HumanTaskBox runId={detail.run.id} nodeId={nodeId} step={step} canComplete={isCurrent && (step.status === 'blocked' || step.status === 'running')} />}
+
+      {result !== null && (
+        <section className="space-y-1.5">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">Wynik</h4>
+          <div className="rounded-lg border border-border p-3 text-sm">
+            <Markdown>{result || '_(pusty)_'}</Markdown>
+          </div>
+        </section>
+      )}
+      {output && node.kind !== 'approval' && (result === null || Object.keys(output).length > 1) && (
+        <details className="group" open={result === null}>
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">Dane wyjściowe</summary>
+          <div className="mt-1.5">
+            <JsonBlock value={result !== null ? Object.fromEntries(Object.entries(output).filter(([k]) => k !== 'result')) : output} />
+          </div>
+        </details>
+      )}
+      {step && Object.keys(step.input).length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">Wejście (po podstawieniu zmiennych)</summary>
+          <div className="mt-1.5">
+            <JsonBlock value={step.input} />
+          </div>
+        </details>
+      )}
+      <section className="space-y-1.5">
+        <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">Log</h4>
+        {step?.log ? (
+          <pre ref={logRef} className="max-h-72 overflow-y-auto rounded-lg bg-sidebar p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words text-sidebar-fg scrollbar-thin">
+            {step.log}
+          </pre>
+        ) : (
+          <p className="text-sm text-muted">{step?.status === 'pending' ? 'Krok jeszcze się nie rozpoczął.' : 'Brak wpisów.'}</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function ApprovalBox({ detail, approval, catalog, canDecide }: { detail: RunDetail; approval: Approval; catalog: Catalog | undefined; canDecide: boolean }) {
+  const { user, hasRole } = useSession();
+  const decide = useDecideGate(detail.run.id);
+  const [comment, setComment] = useState('');
+  const [rejecting, setRejecting] = useState(false);
+  const memberName = (id: Id) => catalog?.members.find((m) => m.id === id)?.name ?? 'Użytkownik';
+  const have = new Set(detail.artifacts.map((a) => a.name));
+  const missing = approval.requiredArtifacts.filter((a) => !have.has(a));
+  const isApprover = approval.approverIds.includes(user.id);
+  const mayDecide = canDecide && (isApprover || hasRole('admin')) && !approval.decisions.some((d) => d.userId === user.id);
+  const submit = async (decision: 'approve' | 'reject') => {
+    try {
+      await decide.mutateAsync({ nodeId: approval.nodeId, decision, ...(comment.trim() ? { comment: comment.trim() } : {}) });
+      toast.success(decision === 'approve' ? 'Zatwierdzono' : 'Odrzucono', { description: approval.title });
+      setComment('');
+      setRejecting(false);
+    } catch (err) {
+      toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message });
+    }
+  };
+  return (
+    <Card className="space-y-3 p-3">
+      <div className="flex items-center gap-2">
+        <ShieldCheck className="size-4 text-warning" />
+        <span className="font-medium">{approval.title}</span>
+        <Badge tone={approval.status === 'approved' ? 'success' : approval.status === 'rejected' ? 'danger' : approval.status === 'pending' ? 'warning' : 'neutral'} className="ml-auto">
+          {approval.status === 'approved' ? 'Zatwierdzona' : approval.status === 'rejected' ? 'Odrzucona' : approval.status === 'pending' ? 'Oczekuje' : 'Zamknięta'}
+        </Badge>
+      </div>
+      {approval.criteria && (
+        <div>
+          <div className="text-xs font-semibold text-subtle">Kryteria akceptacji</div>
+          <p className="mt-1 whitespace-pre-wrap text-sm">{approval.criteria}</p>
+        </div>
+      )}
+      {approval.requiredArtifacts.length > 0 && (
+        <div>
+          <div className="text-xs font-semibold text-subtle">Wymagane artefakty</div>
+          <ul className="mt-1 space-y-1">
+            {approval.requiredArtifacts.map((a) => (
+              <li key={a} className="flex items-center gap-1.5 text-sm">
+                {have.has(a) ? <CheckCircle2 className="size-4 text-success" /> : <XCircle className="size-4 text-danger" />}
+                <span className="font-mono text-[13px]">{a}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="text-xs text-muted">
+        Zatwierdzają: {approval.approverIds.map(memberName).join(', ') || '—'}
+        {approval.mode === 'all' ? ' (wszyscy)' : approval.minApprovals && approval.minApprovals > 1 ? ` (wymagane ${approval.minApprovals})` : ''}
+      </div>
+      {approval.decisions.length > 0 && (
+        <ul className="space-y-1.5 border-t border-border pt-2">
+          {approval.decisions.map((d, i) => (
+            <li key={i} className="text-sm">
+              <span className={cn('font-medium', d.decision === 'approve' ? 'text-success' : 'text-danger')}>{d.decision === 'approve' ? 'Zatwierdził(a)' : 'Odrzucił(a)'}</span> {memberName(d.userId)}{' '}
+              <span className="text-xs text-subtle">{formatDateTime(d.at)}</span>
+              {d.comment && <p className="mt-0.5 whitespace-pre-wrap text-muted">„{d.comment}”</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {mayDecide && (
+        <div className="space-y-2 border-t border-border pt-3">
+          <Textarea
+            aria-label="Komentarz"
+            rows={rejecting ? 3 : 2}
+            placeholder={rejecting ? 'Co trzeba poprawić? (wymagane)' : 'Komentarz (opcjonalnie)'}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+          {missing.length > 0 && <p className="text-xs text-danger">Brakuje artefaktów: {missing.join(', ')} — zatwierdzenie będzie możliwe po ich dodaniu.</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            {rejecting ? (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>
+                  Wróć
+                </Button>
+                <Button size="sm" variant="danger" disabled={!comment.trim()} loading={decide.isPending} onClick={() => void submit('reject')}>
+                  Odrzuć
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button size="sm" variant="outline" icon={<XCircle className="size-4" />} onClick={() => setRejecting(true)}>
+                  Odrzuć…
+                </Button>
+                <Button size="sm" variant="primary" icon={<CheckCircle2 className="size-4" />} disabled={missing.length > 0} loading={decide.isPending} onClick={() => void submit('approve')}>
+                  Zatwierdź
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {canDecide && !mayDecide && approval.status === 'pending' && <p className="text-xs text-muted">Nie jesteś osobą zatwierdzającą tę bramkę.</p>}
+    </Card>
+  );
+}
+
+function HumanTaskBox({ runId, nodeId, step, canComplete }: { runId: Id; nodeId: string; step: RunStep; canComplete: boolean }) {
+  const complete = useCompleteHumanTask(runId);
+  const [comment, setComment] = useState('');
+  const output = step.output ?? {};
+  const taskNumber = typeof output['taskNumber'] === 'number' ? output['taskNumber'] : null;
+  return (
+    <Card className="space-y-3 p-3">
+      <div className="flex items-center gap-2">
+        <ClipboardCheck className="size-4 text-success" />
+        <span className="font-medium">{typeof output['title'] === 'string' ? output['title'] : 'Zadanie dla człowieka'}</span>
+      </div>
+      {taskNumber !== null ? (
+        <Link to="/tasks" className="inline-flex items-center gap-1 text-sm text-info hover:underline">
+          Zadanie #{taskNumber} na tablicy <ExternalLink className="size-3.5" />
+        </Link>
+      ) : (
+        <p className="text-sm text-muted">Krok nie utworzył zadania na tablicy — oznacz go ręcznie po wykonaniu.</p>
+      )}
+      {canComplete && (
+        <div className="space-y-2 border-t border-border pt-3">
+          <Input aria-label="Komentarz" placeholder="Komentarz (opcjonalnie)" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              loading={complete.isPending}
+              onClick={() => void complete.mutateAsync({ nodeId, failed: true, ...(comment.trim() ? { comment: comment.trim() } : {}) }).catch((err: Error) => toast.error('Błąd', { description: err.message }))}
+            >
+              Nie da się wykonać
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              icon={<CheckCircle2 className="size-4" />}
+              loading={complete.isPending}
+              onClick={() => void complete.mutateAsync({ nodeId, ...(comment.trim() ? { comment: comment.trim() } : {}) }).catch((err: Error) => toast.error('Błąd', { description: err.message }))}
+            >
+              Oznacz jako wykonane
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ArtifactsTab({ detail }: { detail: RunDetail }) {
+  const [adding, setAdding] = useState(false);
+  const [preview, setPreview] = useState<Artifact | null>(null);
+  return (
+    <div className="space-y-3">
+      {detail.artifacts.length === 0 && <p className="text-sm text-muted">Kroki nie zapisały jeszcze żadnych artefaktów.</p>}
+      <ul className="space-y-2">
+        {detail.artifacts.map((a) => (
+          <li key={a.id} className="flex items-center gap-2 rounded-lg border border-border p-2.5">
+            <FileText className="size-4 shrink-0 text-muted" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{a.title}</div>
+              <div className="font-mono text-[11px] text-subtle">
+                {a.name}
+                {a.nodeId ? ` · ${detail.graph.nodes.find((n) => n.id === a.nodeId)?.label ?? a.nodeId}` : ''}
+              </div>
+            </div>
+            {a.docId ? (
+              <Link to="/knowledge/doc/$docId" params={{ docId: a.docId }} className="text-sm text-info hover:underline">
+                Otwórz
+              </Link>
+            ) : (
+              <Button size="sm" variant="ghost" onClick={() => setPreview(a)}>
+                Podgląd
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+        Dodaj artefakt
+      </Button>
+      <AddArtifactDialog runId={detail.run.id} open={adding} onClose={() => setAdding(false)} />
+      <Dialog open={!!preview} onClose={() => setPreview(null)} title={preview?.title ?? ''} size="lg">
+        {preview?.body && <Markdown>{preview.body}</Markdown>}
+      </Dialog>
+    </div>
+  );
+}
+
+function AddArtifactDialog({ runId, open, onClose }: { runId: Id; open: boolean; onClose: () => void }) {
+  const add = useAddArtifact(runId);
+  const [name, setName] = useState('');
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const submit = async () => {
+    try {
+      await add.mutateAsync({ name: name.trim(), ...(title.trim() ? { title: title.trim() } : {}), body });
+      toast.success('Dodano artefakt');
+      setName('');
+      setTitle('');
+      setBody('');
+      onClose();
+    } catch (err) {
+      toast.error('Nie udało się dodać artefaktu', { description: (err as Error).message });
+    }
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Dodaj artefakt"
+      description="Dokument zostanie zapisany w wiedzy i powiązany z przebiegiem (np. wymagany przez bramkę)."
+      size="lg"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Anuluj
+          </Button>
+          <Button variant="primary" disabled={!name.trim() || !body.trim()} loading={add.isPending} onClick={() => void submit()}>
+            Dodaj
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Nazwa" help="np. spec — tak jak w wymaganiach bramki">
+            {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} data-autofocus />}
+          </Field>
+          <Field label="Tytuł">{(p) => <Input {...p} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>
+        </div>
+        <Field label="Treść (markdown)">{(p) => <Textarea {...p} rows={10} value={body} onChange={(e) => setBody(e.target.value)} className="font-mono text-[13px]" />}</Field>
+      </div>
+    </Dialog>
+  );
+}

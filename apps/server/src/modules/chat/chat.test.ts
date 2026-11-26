@@ -1,0 +1,467 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type {
+  Agent,
+  AgentRunEvent,
+  AgentRunHandle,
+  AgentRunResult,
+  AgentsService,
+  KnowledgeService,
+  Message,
+  RunAgentOptions,
+  Task,
+  TasksService,
+} from '@hive/contracts';
+import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { mentionMarkup } from './mentions.ts';
+import type { ChannelSummary } from './types.ts';
+
+let t: TestApp;
+let ala: { token: string; id: string };
+let bob: { token: string; id: string };
+let orgId: string;
+
+const AGENT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+let agent: Agent;
+const runs: { agentId: string; options: RunAgentOptions }[] = [];
+let agentScript: (opts: RunAgentOptions) => { events: AgentRunEvent[]; result: AgentRunResult };
+
+function fakeHandle(agentId: string, script: { events: AgentRunEvent[]; result: AgentRunResult }): AgentRunHandle {
+  const listeners = new Set<(e: AgentRunEvent) => void>();
+  let resolve!: (r: AgentRunResult) => void;
+  const done = new Promise<AgentRunResult>((r) => (resolve = r));
+  setTimeout(() => {
+    for (const e of script.events) for (const l of listeners) l(e);
+    resolve(script.result);
+  }, 5);
+  return {
+    runId: script.result.runId,
+    agentId,
+    events: (async function* () {})(),
+    onEvent(l) {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    done,
+    cancel: async () => {},
+  };
+}
+
+const tasksCreated: Parameters<TasksService['createTask']>[] = [];
+const knowledgeWrites: Parameters<KnowledgeService['write']>[0][] = [];
+
+const h = (token: string) => t.bearer(token);
+async function api<T = any>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
+  const res = await t.app.inject({ method: method as 'GET', url: `/api/chat${url}`, headers: h(token), ...(payload !== undefined ? { payload: payload as object } : {}) });
+  return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
+}
+
+beforeAll(async () => {
+  t = await createTestApp({ modules: ['chat'] });
+  const a = await t.login('ala@example.com', 'Ala Kowalska');
+  const b = await t.login('bob@example.com', 'Bob Nowak');
+  ala = { token: a.token, id: a.user.id };
+  bob = { token: b.token, id: b.user.id };
+  orgId = (await t.identity.listOrgs(ala.id))[0]!.id;
+
+  agent = {
+    id: AGENT_ID,
+    orgId,
+    slug: 'reviewer',
+    name: 'Code Reviewer',
+    avatar: '🤖',
+    role: 'Review',
+    description: '',
+    persona: '',
+    instructions: '',
+    model: 'sonnet',
+    provider: 'claude',
+    skills: [],
+    apps: [],
+    permissions: 'read_only',
+    knowledgeScope: { kind: 'org' },
+    authorId: null,
+    version: '1.0.0',
+    source: 'custom',
+    status: 'idle',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  agentScript = () => ({
+    events: [
+      { type: 'text_delta', text: 'Cześć, ' },
+      { type: 'text_delta', text: 'tu Reviewer.' },
+      { type: 'message', text: 'Cześć, tu Reviewer.' },
+    ],
+    result: { runId: crypto.randomUUID(), status: 'succeeded', result: 'Cześć, tu Reviewer.', error: null },
+  });
+  const agents: Partial<AgentsService> = {
+    getAgent: async (id) => (id === AGENT_ID ? agent : null),
+    listAgents: async () => [agent],
+    getAgentBySlug: async (_o, slug) => (slug === agent.slug ? agent : null),
+    runAgent: async (agentId, options) => {
+      runs.push({ agentId, options });
+      return fakeHandle(agentId, agentScript(options));
+    },
+  };
+  t.services.provide('agents', agents as AgentsService);
+  const tasks: Partial<TasksService> = {
+    createTask: async (input, actor) => {
+      tasksCreated.push([input, actor]);
+      return { id: crypto.randomUUID(), number: 7, title: input.title, projectId: input.projectId } as Task;
+    },
+  };
+  t.services.provide('tasks', tasks as TasksService);
+  const knowledge: Partial<KnowledgeService> = {
+    write: async (input) => {
+      knowledgeWrites.push(input);
+      return { id: crypto.randomUUID(), title: input.title, scope: input.scope } as never;
+    },
+  };
+  t.services.provide('knowledge', knowledge as KnowledgeService);
+});
+
+afterAll(() => t.close());
+
+describe('channels', () => {
+  it('creates the default channel and lists it for every member', async () => {
+    const a = await api<{ channels: ChannelSummary[] }>('GET', '/channels', ala.token);
+    expect(a.status).toBe(200);
+    expect(a.body.channels.map((c) => c.name)).toEqual(['ogólny']);
+    expect(a.body.channels[0]!.isDefault).toBe(true);
+    const b = await api<{ channels: ChannelSummary[] }>('GET', '/channels', bob.token);
+    expect(b.body.channels.map((c) => c.id)).toEqual(a.body.channels.map((c) => c.id));
+  });
+
+  it('creates public channels, normalizes names and rejects duplicates', async () => {
+    const res = await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: '  #Zespół Backend ', topic: 'API' });
+    expect(res.status).toBe(201);
+    expect(res.body.channel).toMatchObject({ name: 'zespół-backend', kind: 'public', isMember: true, myRole: 'owner', memberCount: 1 });
+    const dup = await api('POST', '/channels', bob.token, { name: 'zespół-backend' });
+    expect(dup.status).toBe(400);
+    const bad = await api('POST', '/channels', bob.token, { name: '!!!' });
+    expect(bad.status).toBe(400);
+  });
+
+  it('keeps private channels hidden from non-members', async () => {
+    const { body } = await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'tajny', kind: 'private' });
+    const id = body.channel.id;
+    expect((await api('GET', `/channels/${id}`, bob.token)).status).toBe(404);
+    expect((await api('GET', `/channels/${id}/messages`, bob.token)).status).toBe(404);
+    expect((await api('POST', `/channels/${id}/join`, bob.token)).status).toBe(404);
+    const browse = await api<{ channels: ChannelSummary[] }>('GET', '/channels/browse', bob.token);
+    expect(browse.body.channels.some((c) => c.id === id)).toBe(false);
+
+    // invite Bob → he can read and post
+    expect((await api('POST', `/channels/${id}/members`, ala.token, { members: [{ kind: 'user', id: bob.id }] })).status).toBe(200);
+    expect((await api('GET', `/channels/${id}/messages`, bob.token)).status).toBe(200);
+    expect((await api('POST', `/channels/${id}/messages`, bob.token, { body: 'hej' })).status).toBe(201);
+    // Bob is a plain member: may not remove Ala, may leave
+    expect((await api('DELETE', `/channels/${id}/members/user/${ala.id}`, bob.token)).status).toBe(403);
+    expect((await api('POST', `/channels/${id}/leave`, bob.token)).status).toBe(204);
+    expect((await api('GET', `/channels/${id}`, bob.token)).status).toBe(404);
+  });
+
+  it('lets anyone join public channels and auto-joins on post', async () => {
+    const { body } = await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'random' });
+    const view = await api<{ channel: ChannelSummary; canWrite: boolean }>('GET', `/channels/${body.channel.id}`, bob.token);
+    expect(view.body.channel.isMember).toBe(false);
+    expect(view.body.canWrite).toBe(true);
+    expect((await api('POST', `/channels/${body.channel.id}/messages`, bob.token, { body: 'pierwszy!' })).status).toBe(201);
+    const after = await api<{ channel: ChannelSummary }>('GET', `/channels/${body.channel.id}`, bob.token);
+    expect(after.body.channel.isMember).toBe(true);
+  });
+
+  it('manages channel settings (owner only) and archiving', async () => {
+    const { body } = await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'do-archiwum' });
+    const id = body.channel.id;
+    expect((await api('PATCH', `/channels/${id}`, bob.token, { topic: 'x' })).status).toBe(403);
+    const upd = await api<{ channel: ChannelSummary }>('PATCH', `/channels/${id}`, ala.token, { name: 'Archiwum 2026', topic: 'Stare' });
+    expect(upd.body.channel).toMatchObject({ name: 'archiwum-2026', topic: 'Stare' });
+    await api('PATCH', `/channels/${id}`, ala.token, { archived: true });
+    expect((await api('POST', `/channels/${id}/messages`, ala.token, { body: 'x' })).status).toBe(403);
+    const def = (await api<{ channels: ChannelSummary[] }>('GET', '/channels', ala.token)).body.channels.find((c) => c.isDefault)!;
+    expect((await api('PATCH', `/channels/${def.id}`, ala.token, { archived: true })).status).toBe(400);
+  });
+});
+
+describe('messages', () => {
+  let channelId: string;
+  beforeAll(async () => {
+    channelId = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'wiadomosci', members: [{ kind: 'user', id: bob.id }] })).body.channel.id;
+  });
+
+  it('posts, paginates, edits and deletes messages', async () => {
+    for (let i = 0; i < 5; i++) await api('POST', `/channels/${channelId}/messages`, ala.token, { body: `wiadomość ${i}` });
+    const page = await api<{ messages: Message[]; hasMore: boolean }>('GET', `/channels/${channelId}/messages?limit=3`, ala.token);
+    expect(page.body.messages.map((m) => m.body)).toEqual(['wiadomość 2', 'wiadomość 3', 'wiadomość 4']);
+    expect(page.body.hasMore).toBe(true);
+    const older = await api<{ messages: Message[]; hasMore: boolean }>(
+      'GET',
+      `/channels/${channelId}/messages?limit=3&before=${encodeURIComponent(page.body.messages[0]!.createdAt)}`,
+      ala.token,
+    );
+    expect(older.body.messages.map((m) => m.body)).toEqual(['wiadomość 0', 'wiadomość 1']);
+    expect(older.body.hasMore).toBe(false);
+
+    const target = page.body.messages[2]!;
+    expect((await api('PATCH', `/messages/${target.id}`, bob.token, { body: 'hack' })).status).toBe(403);
+    const edited = await api<{ message: Message }>('PATCH', `/messages/${target.id}`, ala.token, { body: 'poprawiona' });
+    expect(edited.body.message.body).toBe('poprawiona');
+    expect(edited.body.message.editedAt).not.toBeNull();
+
+    expect((await api('DELETE', `/messages/${target.id}`, bob.token)).status).toBe(403);
+    const deleted = t.bus.waitFor('chat.message.deleted', (p) => p.messageId === target.id);
+    expect((await api('DELETE', `/messages/${target.id}`, ala.token)).status).toBe(204);
+    await deleted;
+    const again = await api<{ messages: Message[] }>('GET', `/channels/${channelId}/messages`, ala.token);
+    expect(again.body.messages.some((m) => m.id === target.id)).toBe(false);
+    expect((await api('POST', `/channels/${channelId}/messages`, ala.token, { body: '   ' })).status).toBe(400);
+  });
+
+  it('supports threads with reply counts', async () => {
+    const root = (await api<{ message: Message }>('POST', `/channels/${channelId}/messages`, ala.token, { body: 'Temat wątku' })).body.message;
+    const r1 = (await api<{ message: Message }>('POST', `/channels/${channelId}/messages`, bob.token, { body: 'odp 1', threadId: root.id })).body.message;
+    // replying to a reply lands in the same thread
+    const r2 = (await api<{ message: Message }>('POST', `/channels/${channelId}/messages`, ala.token, { body: 'odp 2', threadId: r1.id })).body.message;
+    expect(r2.threadId).toBe(root.id);
+    const thread = await api<{ root: Message; replies: Message[] }>('GET', `/messages/${root.id}/thread`, ala.token);
+    expect(thread.body.root.replyCount).toBe(2);
+    expect(thread.body.replies.map((m) => m.body)).toEqual(['odp 1', 'odp 2']);
+    // replies don't show at the top level
+    const list = await api<{ messages: Message[] }>('GET', `/channels/${channelId}/messages`, ala.token);
+    expect(list.body.messages.some((m) => m.id === r1.id)).toBe(false);
+    await api('DELETE', `/messages/${r1.id}`, bob.token);
+    const after = await api<{ root: Message; replies: Message[] }>('GET', `/messages/${root.id}/thread`, ala.token);
+    expect(after.body.root.replyCount).toBe(1);
+
+    const tr = await api<{ transcript: { markdown: string; messages: Message[] } }>('GET', `/messages/${root.id}/transcript`, ala.token);
+    expect(tr.body.transcript.messages).toHaveLength(2);
+    expect(tr.body.transcript.markdown).toMatch(/\*\*Ala Kowalska\*\* \(\d{4}-\d{2}-\d{2} \d{2}:\d{2}\): Temat wątku/);
+    expect(tr.body.transcript.markdown).toContain('odp 2');
+  });
+
+  it('toggles reactions', async () => {
+    const m = (await api<{ message: Message }>('POST', `/channels/${channelId}/messages`, ala.token, { body: 'reaguj' })).body.message;
+    await api('POST', `/messages/${m.id}/reactions`, ala.token, { emoji: '👍' });
+    const r = await api<{ reactions: { emoji: string; userIds: string[] }[] }>('POST', `/messages/${m.id}/reactions`, bob.token, { emoji: '👍' });
+    expect(r.body.reactions).toEqual([{ emoji: '👍', userIds: [ala.id, bob.id] }]);
+    const off = await api<{ reactions: unknown[] }>('POST', `/messages/${m.id}/reactions`, ala.token, { emoji: '👍' });
+    expect(off.body.reactions).toEqual([{ emoji: '👍', userIds: [bob.id] }]);
+    expect((await api('POST', `/messages/${m.id}/reactions`, ala.token, { emoji: 'a b' })).status).toBe(400);
+  });
+
+  it('tracks unread counts and mentions', async () => {
+    const { body } = await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'nieprzeczytane', members: [{ kind: 'user', id: bob.id }] });
+    const id = body.channel.id;
+    await api('POST', `/channels/${id}/messages`, ala.token, { body: 'jeden' });
+    const notif = t.bus.waitFor('notification', (p) => p.notification.kind === 'mention');
+    await api('POST', `/channels/${id}/messages`, ala.token, { body: `dwa ${mentionMarkup('user', bob.id, 'Bob')}` });
+    const n = await notif;
+    expect(n.notification.title).toContain('Ala Kowalska');
+    expect(n.notification.link).toContain(`/chat/${id}`);
+
+    const bobView = (await api<{ channels: ChannelSummary[] }>('GET', '/channels', bob.token)).body.channels.find((c) => c.id === id)!;
+    expect(bobView).toMatchObject({ unread: 2, mentions: 1 });
+    const alaView = (await api<{ channels: ChannelSummary[] }>('GET', '/channels', ala.token)).body.channels.find((c) => c.id === id)!;
+    expect(alaView).toMatchObject({ unread: 0, mentions: 0 });
+
+    const changed = t.bus.waitFor('chat.unread.changed', (p) => p.channelId === id);
+    const read = await api<{ unread: number; mentions: number }>('POST', `/channels/${id}/read`, bob.token, {});
+    expect(read.body).toMatchObject({ unread: 0, mentions: 0 });
+    expect(await changed).toMatchObject({ unread: 0, mentions: 0 });
+  });
+
+  it('resolves plain @handles of users', async () => {
+    const m = (await api<{ message: Message }>('POST', `/channels/${channelId}/messages`, ala.token, { body: 'pytanie do @bob' })).body.message;
+    expect(m.mentions).toEqual([{ kind: 'user', id: bob.id }]);
+    expect(m.body).toBe(`pytanie do ${mentionMarkup('user', bob.id, 'Bob Nowak')}`);
+  });
+
+  it('searches with full-text, respecting access', async () => {
+    const priv = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'szukaj-prywatny', kind: 'private' })).body.channel.id;
+    await api('POST', `/channels/${priv}/messages`, ala.token, { body: 'Tajny wdrożeniowy plan' });
+    await api('POST', `/channels/${channelId}/messages`, ala.token, { body: 'Plan wdrożenia na produkcję w piątek' });
+    const ra = await api<{ results: { snippet: string; channel: { id: string } }[] }>('GET', `/search?q=${encodeURIComponent('plan')}`, ala.token);
+    expect(ra.body.results.length).toBe(2);
+    const rb = await api<{ results: { snippet: string; channel: { id: string } }[] }>('GET', `/search?q=${encodeURIComponent('Plan')}`, bob.token);
+    expect(rb.body.results.map((r) => r.channel.id)).toEqual([channelId]);
+    // unaccent: "wdrozenia" matches "wdrożenia"
+    const ru = await api<{ results: { snippet: string }[] }>('GET', `/search?q=wdrozenia`, bob.token);
+    expect(ru.body.results[0]!.snippet).toContain('<mark>');
+    // prefix matching for plain queries, websearch syntax still works
+    expect((await api<{ results: unknown[] }>('GET', `/search?q=wdroz`, bob.token)).body.results).toHaveLength(1);
+    expect((await api<{ results: unknown[] }>('GET', `/search?q=${encodeURIComponent('plan -piątek')}`, ala.token)).body.results).toHaveLength(1);
+  });
+});
+
+describe('direct messages', () => {
+  it('creates a unique 1:1 DM and notifies the other user', async () => {
+    const notif = t.bus.waitFor('notification', (p) => p.notification.kind === 'dm');
+    const a = await api<{ channel: ChannelSummary }>('POST', '/dms', ala.token, { members: [{ kind: 'user', id: bob.id }] });
+    expect(a.status).toBe(201);
+    expect(a.body.channel.kind).toBe('dm');
+    expect(a.body.channel.members).toHaveLength(2);
+    const b = await api<{ channel: ChannelSummary }>('POST', '/dms', bob.token, { members: [{ kind: 'user', id: ala.id }] });
+    expect(b.body.channel.id).toBe(a.body.channel.id);
+    await api('POST', `/channels/${a.body.channel.id}/messages`, ala.token, { body: 'Prywatnie' });
+    expect((await notif).notification.title).toBe('Ala Kowalska pisze do Ciebie');
+    const carol = await t.login('carol@example.com', 'Carol');
+    expect((await api('GET', `/channels/${a.body.channel.id}/messages`, carol.token)).status).toBe(404);
+    const group = await api<{ channel: ChannelSummary }>('POST', '/dms', carol.token, {
+      members: [
+        { kind: 'user', id: ala.id },
+        { kind: 'user', id: bob.id },
+      ],
+    });
+    expect(group.body.channel.kind).toBe('group_dm');
+    expect((await api('POST', '/dms', ala.token, { members: [{ kind: 'user', id: ala.id }] })).status).toBe(400);
+  });
+});
+
+describe('agents in chat', () => {
+  it('runs the agent on a DM and streams the reply into the conversation', async () => {
+    runs.length = 0;
+    const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', ala.token, { members: [{ kind: 'agent', id: AGENT_ID }] })).body.channel;
+    const streamed: string[] = [];
+    const off = t.bus.on('chat.message.streaming', (p) => void streamed.push(p.text));
+    const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === dm.id && p.done);
+    await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'Zrób review' });
+    const final = await finished;
+    off();
+    expect(final.text).toBe('Cześć, tu Reviewer.');
+    expect(streamed.length).toBeGreaterThan(0);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.options.actingUserId).toBe(ala.id);
+    expect(runs[0]!.options.context?.channelId).toBe(dm.id);
+    expect(runs[0]!.options.prompt).toContain('Zrób review');
+
+    await t.bus.idle();
+    const list = await api<{ messages: Message[] }>('GET', `/channels/${dm.id}/messages`, ala.token);
+    const reply = list.body.messages.at(-1)!;
+    expect(reply.author).toEqual({ kind: 'agent', id: AGENT_ID });
+    expect(reply.body).toBe('Cześć, tu Reviewer.');
+    expect(reply.metadata).toMatchObject({ streaming: false, status: 'succeeded' });
+  });
+
+  it('runs on @mention in a channel, adds the agent and replies in the thread', async () => {
+    runs.length = 0;
+    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'z-agentem' })).body.channel;
+    const root = (await api<{ message: Message }>('POST', `/channels/${ch.id}/messages`, ala.token, { body: 'Kod do przejrzenia' })).body.message;
+    const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === ch.id && p.done);
+    // plain @slug is resolved to the agent
+    await api('POST', `/channels/${ch.id}/messages`, bob.token, { body: '@reviewer rzuć okiem', threadId: root.id });
+    await finished;
+    await t.bus.idle();
+    expect(runs[0]!.options.actingUserId).toBe(bob.id);
+    expect(runs[0]!.options.context?.threadId).toBe(root.id);
+    const thread = await api<{ replies: Message[] }>('GET', `/messages/${root.id}/thread`, ala.token);
+    expect(thread.body.replies.at(-1)!.author).toEqual({ kind: 'agent', id: AGENT_ID });
+    const members = await api<{ members: { kind: string; id: string; name: string }[] }>('GET', `/channels/${ch.id}/members`, ala.token);
+    expect(members.body.members.find((m) => m.kind === 'agent')).toMatchObject({ id: AGENT_ID, name: 'Code Reviewer' });
+  });
+
+  it('reports a failed run in the message', async () => {
+    agentScript = () => ({
+      events: [{ type: 'text_delta', text: 'Zaczynam' }],
+      result: { runId: crypto.randomUUID(), status: 'failed', result: null, error: 'Brak konta Claude' },
+    });
+    const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', bob.token, { members: [{ kind: 'agent', id: AGENT_ID }] })).body.channel;
+    const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === dm.id && p.done);
+    await api('POST', `/channels/${dm.id}/messages`, bob.token, { body: 'hej' });
+    const final = await finished;
+    expect(final.text).toContain('Zaczynam');
+    expect(final.text).toContain('Brak konta Claude');
+    await t.bus.idle();
+  });
+
+  it('does not loop when the agent mentions itself', async () => {
+    runs.length = 0;
+    agentScript = () => ({
+      events: [],
+      result: { runId: crypto.randomUUID(), status: 'succeeded', result: `Jestem ${mentionMarkup('agent', AGENT_ID, 'Code Reviewer')}`, error: null },
+    });
+    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'petla' })).body.channel;
+    const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === ch.id && p.done);
+    await api('POST', `/channels/${ch.id}/messages`, ala.token, { body: `${mentionMarkup('agent', AGENT_ID, 'Code Reviewer')} przedstaw się` });
+    await finished;
+    await t.bus.idle();
+    expect(runs).toHaveLength(1);
+  });
+});
+
+describe('message actions', () => {
+  it('creates a task with the thread transcript as context', async () => {
+    const [project] = await t.db<{ id: string }[]>`INSERT INTO projects (org_id, name, slug) VALUES (${orgId}, 'Sklep', 'sklep') RETURNING id`;
+    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'zadania' })).body.channel;
+    const root = (await api<{ message: Message }>('POST', `/channels/${ch.id}/messages`, ala.token, { body: 'Błąd przy płatności' })).body.message;
+    await api('POST', `/channels/${ch.id}/messages`, bob.token, { body: 'Potwierdzam, 500 z API', threadId: root.id });
+    const res = await api<{ task: Task }>('POST', `/messages/${root.id}/task`, bob.token, {
+      projectId: project!.id,
+      assignee: { kind: 'agent', id: AGENT_ID },
+    });
+    expect(res.status).toBe(201);
+    const [input, actor] = tasksCreated.at(-1)!;
+    expect(actor).toEqual({ kind: 'user', id: bob.id });
+    expect(input).toMatchObject({ orgId, projectId: project!.id, title: 'Błąd przy płatności', assignee: { kind: 'agent', id: AGENT_ID } });
+    expect(input.context?.conversation?.transcript).toContain('Potwierdzam, 500 z API');
+    expect(input.context?.conversation?.threadId).toBe(root.id);
+    expect(input.links).toEqual([{ kind: 'message', channelId: ch.id, messageId: root.id }]);
+    // confirmation in the thread
+    await t.bus.idle();
+    const thread = await api<{ replies: Message[] }>('GET', `/messages/${root.id}/thread`, ala.token);
+    expect(thread.body.replies.at(-1)!.author.kind).toBe('system');
+    expect(thread.body.replies.at(-1)!.body).toContain('#7');
+
+    const single = await api('POST', `/messages/${root.id}/task`, bob.token, { projectId: project!.id, includeThread: false, title: 'Tylko root' });
+    expect(single.status).toBe(201);
+    expect(tasksCreated.at(-1)![0].context?.conversation?.transcript).not.toContain('Potwierdzam');
+    expect((await api('POST', `/messages/${root.id}/task`, bob.token, { projectId: crypto.randomUUID() })).status).toBe(400);
+  });
+
+  it('saves a conversation to knowledge', async () => {
+    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'decyzje' })).body.channel;
+    const m = (await api<{ message: Message }>('POST', `/channels/${ch.id}/messages`, ala.token, { body: 'Wybieramy Postgres zamiast Mongo' })).body.message;
+    const res = await api<{ doc: { id: string } }>('POST', `/messages/${m.id}/knowledge`, ala.token, { scope: 'org', tags: ['ADR'], note: 'Ustalenie zespołu' });
+    expect(res.status).toBe(201);
+    const w = knowledgeWrites.at(-1)!;
+    expect(w.scope).toEqual({ kind: 'org', orgId });
+    expect(w.title).toBe('Wybieramy Postgres zamiast Mongo');
+    expect(w.tags).toEqual(['czat', 'adr']);
+    expect(w.body).toContain('Ustalenie zespołu');
+    expect(w.body).toContain('Wybieramy Postgres zamiast Mongo');
+    expect(w.body).toContain(`/chat/${ch.id}`);
+    expect((await api('POST', `/messages/${m.id}/knowledge`, ala.token, { scope: 'project' })).status).toBe(400);
+  });
+
+  it('lists task options (agents; workflows when available)', async () => {
+    const res = await api<{ agents: { id: string }[]; workflows: unknown[] }>('GET', '/task-options', ala.token);
+    expect(res.body.agents.map((a) => a.id)).toEqual([AGENT_ID]);
+    expect(res.body.workflows).toEqual([]);
+  });
+});
+
+describe('service & realtime plumbing', () => {
+  it('resolves channel audiences and authorizes channel topics', async () => {
+    const priv = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'audience', kind: 'private' })).body.channel.id;
+    expect(await t.services.chat.getChannelUserIds(priv)).toEqual([ala.id]);
+    const { userIds } = await t.bus.resolveAudience({ channel: priv });
+    expect([...userIds]).toEqual([ala.id]);
+    expect(await t.bus.authorizeTopic(ala.id, `channel:${priv}`)).toBe(true);
+    expect(await t.bus.authorizeTopic(bob.id, `channel:${priv}`)).toBe(false);
+    expect(await t.bus.authorizeTopic(bob.id, 'channel:not-a-uuid')).toBe(false);
+  });
+
+  it('postMessage as an agent from another module', async () => {
+    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'z-serwisu' })).body.channel;
+    const spy = vi.fn();
+    const off = t.bus.on('chat.message.created', spy);
+    const msg = await t.services.chat.postMessage({ channelId: ch.id, author: { kind: 'agent', id: AGENT_ID }, body: 'Raport gotowy' });
+    off();
+    expect(msg.author).toEqual({ kind: 'agent', id: AGENT_ID });
+    expect(spy).toHaveBeenCalled();
+    const { channelId } = await t.services.chat.ensureDirectChannel({ orgId, members: [{ kind: 'user', id: bob.id }, { kind: 'agent', id: AGENT_ID }] });
+    const tr = await t.services.chat.getThreadTranscript({ messageId: msg.id });
+    expect(tr.markdown).toContain('**Code Reviewer** [agent]');
+    expect(channelId).toBeTruthy();
+  });
+});

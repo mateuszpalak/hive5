@@ -1,0 +1,185 @@
+import type { AutomationsService, Id, JsonObject, OrgRole } from '@hive/contracts';
+import { roleAtLeast } from '@hive/contracts';
+import { badRequest, forbidden, notFound, type ModuleContext } from '../../sdk.ts';
+import type { AutomationEngine } from './engine.ts';
+import type { Integrations } from './integrations.ts';
+import type { AutomationsRepo } from './repo.ts';
+import { scheduleFromPreset, nextRuns, type Scheduler } from './schedule.ts';
+import type { AutomationPatch } from './schemas.ts';
+import type { AutomationActionDef, AutomationDef, AutomationInput, AutomationTriggerDef } from './types.ts';
+
+/** Integration sources that may be referenced even before the plugin is present. */
+const KNOWN_SOURCES = new Set(['github', 'sentry', 'linear']);
+
+export interface AutomationsCore extends AutomationsService {
+  update(id: Id, patch: AutomationPatch, actingUserId: Id): Promise<AutomationDef>;
+  /** actingUserId null = system (catalog uninstall), no permission check */
+  remove(id: Id, actingUserId: Id | null): Promise<void>;
+  /** throws 403 unless the user may modify the automation (owner, creator or org admin) */
+  assertCanEdit(automation: AutomationDef, userId: Id): Promise<void>;
+  withNextRun(automation: AutomationDef): AutomationDef;
+}
+
+export function createAutomationsService(deps: {
+  ctx: ModuleContext;
+  repo: AutomationsRepo;
+  engine: AutomationEngine;
+  scheduler: Scheduler;
+  integrations: Integrations;
+}): AutomationsCore {
+  const { ctx, repo, engine, scheduler, integrations } = deps;
+
+  function normalizeTrigger(trigger: AutomationTriggerDef): AutomationTriggerDef {
+    if (trigger.kind !== 'schedule') return trigger;
+    if (trigger.preset && trigger.preset.type !== 'cron') {
+      return scheduleFromPreset(trigger.preset, trigger.timezone ? { timezone: trigger.timezone } : {});
+    }
+    return { kind: 'schedule', cron: trigger.cron.trim(), timezone: trigger.timezone || 'Europe/Warsaw', preset: { type: 'cron' } };
+  }
+
+  async function validateRefs(orgId: Id, input: { projectId?: Id | null | undefined; trigger?: AutomationTriggerDef | undefined; actions?: AutomationActionDef[] | undefined; ownerId?: Id | undefined }): Promise<void> {
+    if (input.projectId) {
+      const project = await ctx.identity.getProject(input.projectId);
+      if (!project || project.orgId !== orgId) throw badRequest('Projekt nie należy do tej organizacji');
+    }
+    if (input.ownerId && !(await ctx.identity.getOrgRole(input.ownerId, orgId))) throw badRequest('Właściciel musi być członkiem organizacji');
+    const trigger = input.trigger;
+    if (trigger?.kind === 'webhook') {
+      const available = integrations.availableApps().some((a) => a.slug === trigger.source);
+      if (!available && !KNOWN_SOURCES.has(trigger.source)) throw badRequest(`Nieznane źródło webhooka: ${trigger.source}`);
+    }
+    for (const action of input.actions ?? []) {
+      if (action.kind === 'create_task' && /^[0-9a-f-]{36}$/i.test(action.projectId)) {
+        const project = await ctx.identity.getProject(action.projectId);
+        if (!project || project.orgId !== orgId) throw badRequest('Projekt zadania nie należy do tej organizacji');
+      }
+      if (action.kind === 'run_agent' && action.agentId) {
+        const agents = ctx.services.optional('agents');
+        const agent = agents ? await agents.getAgent(action.agentId).catch(() => null) : undefined;
+        if (agent === null || (agent && agent.orgId !== orgId)) throw badRequest('Wybrany agent nie istnieje w tej organizacji');
+      }
+    }
+    if (!input.projectId && input.trigger?.kind === 'schedule' && input.actions?.some((a) => a.kind === 'create_task' && !a.projectId)) {
+      throw badRequest('Zadanie z harmonogramu wymaga projektu — wybierz projekt automatyzacji albo akcji');
+    }
+  }
+
+  function sync(automation: AutomationDef): void {
+    scheduler.sync(automation.id, automation.trigger.kind === 'schedule' ? automation.trigger : null, automation.enabled);
+    engine.invalidateEventCache();
+  }
+
+  async function role(userId: Id, orgId: Id): Promise<OrgRole | null> {
+    return ctx.identity.getOrgRole(userId, orgId);
+  }
+
+  const service: AutomationsCore = {
+    emitTrigger: (input) => engine.emitTrigger(input),
+
+    async createAutomation(orgId: Id, input: AutomationInput, actingUserId: Id): Promise<AutomationDef> {
+      const actingRole = await role(actingUserId, orgId);
+      if (!actingRole) throw forbidden('Nie należysz do tej organizacji');
+      const ownerId = input.ownerId ?? actingUserId;
+      if (ownerId !== actingUserId && !roleAtLeast(actingRole, 'admin')) throw forbidden('Tylko administrator może ustawić innego właściciela');
+      const trigger = normalizeTrigger(input.trigger);
+      await validateRefs(orgId, { projectId: input.projectId, trigger, actions: input.actions, ownerId });
+      const automation = await repo.insert({
+        orgId,
+        projectId: input.projectId ?? null,
+        name: input.name.trim(),
+        description: input.description ?? '',
+        enabled: input.enabled ?? true,
+        trigger,
+        actions: input.actions,
+        dedupeKey: input.dedupeKey ?? '',
+        ownerId,
+        createdBy: actingUserId,
+        catalogSlug: input.catalogSlug ?? null,
+      });
+      sync(automation);
+      await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'automations.created', target: automation.id, data: { name: automation.name } });
+      await ctx.bus.emit('automation.updated', { automation }, { audience: { org: orgId } });
+      return service.withNextRun(automation);
+    },
+
+    async update(id, patch, actingUserId) {
+      const current = await repo.get(id);
+      if (!current) throw notFound('Nie znaleziono automatyzacji');
+      await service.assertCanEdit(current, actingUserId);
+      if (patch.ownerId && patch.ownerId !== current.ownerId && patch.ownerId !== actingUserId) {
+        const r = await role(actingUserId, current.orgId);
+        if (!r || !roleAtLeast(r, 'admin')) throw forbidden('Tylko administrator może ustawić innego właściciela');
+      }
+      const trigger = patch.trigger ? normalizeTrigger(patch.trigger) : undefined;
+      const merged = {
+        projectId: patch.projectId !== undefined ? patch.projectId : current.projectId,
+        trigger: trigger ?? current.trigger,
+        actions: patch.actions ?? current.actions,
+      };
+      await validateRefs(current.orgId, { ...merged, ownerId: patch.ownerId });
+      const updated = await repo.update(id, {
+        ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+        ...(patch.description !== undefined ? { description: patch.description } : {}),
+        ...(patch.projectId !== undefined ? { projectId: patch.projectId } : {}),
+        ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+        ...(patch.dedupeKey !== undefined ? { dedupeKey: patch.dedupeKey } : {}),
+        ...(patch.ownerId !== undefined ? { ownerId: patch.ownerId } : {}),
+        ...(patch.actions !== undefined ? { actions: patch.actions } : {}),
+        ...(trigger ? { trigger } : {}),
+      });
+      if (!updated) throw notFound('Nie znaleziono automatyzacji');
+      sync(updated);
+      await ctx.audit({ orgId: updated.orgId, actor: { kind: 'user', id: actingUserId }, action: 'automations.updated', target: id, data: { fields: Object.keys(patch) } });
+      await ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: updated.orgId } });
+      return service.withNextRun(updated);
+    },
+
+    async remove(id, actingUserId) {
+      const current = await repo.get(id);
+      if (!current) throw notFound('Nie znaleziono automatyzacji');
+      if (actingUserId) await service.assertCanEdit(current, actingUserId);
+      await repo.delete(id);
+      scheduler.remove(id);
+      engine.invalidateEventCache();
+      await ctx.audit({ orgId: current.orgId, actor: actingUserId ? { kind: 'user', id: actingUserId } : { kind: 'system' }, action: 'automations.deleted', target: id, data: { name: current.name } });
+      await ctx.bus.emit('automation.deleted', { automationId: id, orgId: current.orgId }, { audience: { org: current.orgId } });
+    },
+
+    async assertCanEdit(automation, userId) {
+      const r = await role(userId, automation.orgId);
+      if (!r) throw forbidden('Nie należysz do tej organizacji');
+      if (automation.ownerId === userId || automation.createdBy === userId || roleAtLeast(r, 'admin')) return;
+      throw forbidden('Tylko właściciel automatyzacji lub administrator może ją zmieniać');
+    },
+
+    async getAutomation(id) {
+      const a = await repo.get(id);
+      return a ? service.withNextRun(a) : null;
+    },
+
+    async listAutomations(orgId) {
+      return (await repo.list(orgId)).map((a) => service.withNextRun(a));
+    },
+
+    async runNow(id, input) {
+      const automation = await repo.get(id);
+      if (!automation) throw notFound('Nie znaleziono automatyzacji');
+      await service.assertCanEdit(automation, input.actingUserId);
+      const payload: JsonObject = { ...(input.payload ?? {}), manual: true, startedBy: input.actingUserId };
+      const runId = await engine.start(automation, { triggerKind: 'manual', triggerEvent: null, payload, skipDedupe: true, actingUserId: input.actingUserId });
+      if (!runId) throw badRequest('Nie udało się uruchomić automatyzacji');
+      return { runId };
+    },
+
+    appTools: (orgId, slugs) => integrations.tools(orgId, slugs),
+    runAppAction: (orgId, action, input) => integrations.runAction(orgId, action, input),
+    listAppActions: (orgId) => integrations.listActions(orgId),
+
+    withNextRun(automation) {
+      if (automation.trigger.kind !== 'schedule' || !automation.enabled) return { ...automation, nextRunAt: null };
+      const next = scheduler.nextRun(automation.id) ?? nextRuns(automation.trigger, 1)[0] ?? null;
+      return { ...automation, nextRunAt: next ? next.toISOString() : null };
+    },
+  };
+  return service;
+}

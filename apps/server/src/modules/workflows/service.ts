@@ -1,0 +1,163 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowsService } from '@hive/contracts';
+import type { ModuleContext } from '../../sdk.ts';
+import { notFound } from '../../sdk.ts';
+import { WorkflowEngine } from './engine.ts';
+import { emptyGraph, normalizeGraph } from './graph.ts';
+import * as store from './store.ts';
+import type { DefinitionView } from './store.ts';
+import { getTemplate } from './templates.ts';
+import type { WorkflowRunView } from './types.ts';
+
+export interface WorkflowsModule {
+  service: WorkflowsService;
+  engine: WorkflowEngine;
+  createDefinition(input: {
+    orgId: Id;
+    projectId?: Id | null;
+    name: string;
+    description?: string;
+    graph?: unknown;
+    templateId?: string;
+    createdBy: Id | null;
+  }): Promise<DefinitionView>;
+  updateDefinition(id: Id, patch: { name?: string; description?: string; projectId?: Id | null; graph?: unknown; note?: string }, userId: Id): Promise<DefinitionView>;
+  archiveDefinition(id: Id, userId: Id): Promise<DefinitionView>;
+  syncMarketplaceWorkflow(orgId: Id, slug: string): Promise<DefinitionView | null>;
+}
+
+export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
+  const engine = new WorkflowEngine(ctx);
+
+  async function emitDefinition(workflow: WorkflowDefinition, change: 'created' | 'updated' | 'deleted') {
+    await ctx.bus.emit('workflow.definition.changed', { workflow, change }, { audience: { org: workflow.orgId } });
+  }
+
+  const service: WorkflowsService = {
+    startRun: (input) => engine.startRun(input),
+    approveGate: (input) => engine.approveGate(input),
+    getRun: async (runId) => engine.view(runId),
+    cancelRun: (input) => engine.cancelRun(input),
+    getDefinition: (id) => store.getDefinition(ctx.db, id),
+    getDefinitionBySlug: (orgId, slug) => store.getDefinitionBySlug(ctx.db, orgId, slug),
+    async listDefinitions(orgId, projectId) {
+      const defs = await store.listDefinitions(ctx.db, orgId, { projectId: projectId ?? null });
+      return defs.map((d) => ({ id: d.id, slug: d.slug, name: d.name, description: d.description, projectId: d.projectId }));
+    },
+    async listRuns(input): Promise<WorkflowRun[]> {
+      const rows = await store.listRunRows(ctx.db, {
+        orgId: input.orgId,
+        ...(input.workflowId ? { workflowId: input.workflowId } : {}),
+        ...(input.taskId ? { taskId: input.taskId } : {}),
+        ...(input.status ? { status: input.status } : {}),
+        ...(input.limit ? { limit: input.limit } : {}),
+      });
+      return rows.map((r): WorkflowRunView => store.toRunView(r, [], r.workflowName));
+    },
+  };
+
+  return {
+    service,
+    engine,
+
+    async createDefinition(input) {
+      let graph: WorkflowGraph;
+      if (input.graph !== undefined) graph = normalizeGraph(input.graph);
+      else if (input.templateId) {
+        const t = getTemplate(input.templateId);
+        if (!t) throw notFound('Nie znaleziono szablonu');
+        graph = structuredClone(t.graph);
+      } else graph = emptyGraph();
+      const def = await ctx.db.begin((tx) =>
+        store.createDefinition(tx, {
+          orgId: input.orgId,
+          projectId: input.projectId ?? null,
+          name: input.name,
+          description: input.description ?? '',
+          graph,
+          source: 'custom',
+          createdBy: input.createdBy,
+        }),
+      );
+      await ctx.audit({ orgId: input.orgId, actor: input.createdBy ? { kind: 'user', id: input.createdBy } : { kind: 'system' }, action: 'workflow.created', target: def.id });
+      await emitDefinition(def, 'created');
+      return def;
+    },
+
+    async updateDefinition(id, patch, userId) {
+      const graph = patch.graph !== undefined ? normalizeGraph(patch.graph) : undefined;
+      const def = await ctx.db.begin((tx) =>
+        store.updateDefinition(
+          tx,
+          id,
+          {
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.description !== undefined ? { description: patch.description } : {}),
+            ...(patch.projectId !== undefined ? { projectId: patch.projectId } : {}),
+            ...(graph ? { graph } : {}),
+            ...(patch.note !== undefined ? { note: patch.note } : {}),
+          },
+          userId,
+        ),
+      );
+      await emitDefinition(def, 'updated');
+      return def;
+    },
+
+    async archiveDefinition(id, userId) {
+      const def = await store.setArchived(ctx.db, id, true);
+      if (!def) throw notFound('Nie znaleziono workflow');
+      await ctx.audit({ orgId: def.orgId, actor: { kind: 'user', id: userId }, action: 'workflow.archived', target: id });
+      await emitDefinition(def, 'deleted');
+      return def;
+    },
+
+    /** Import / update a workflow installed from the marketplace (catalog/workflows/<slug>/<ver>/workflow.json). */
+    async syncMarketplaceWorkflow(orgId, slug) {
+      const marketplace = ctx.services.optional('marketplace');
+      if (!marketplace) return null;
+      const item = await marketplace.getInstalledItem({ orgId, kind: 'workflow', slug });
+      if (!item) return null;
+      const manifest = item.manifest as JsonObject & { name?: string; description?: string; version?: string; workflow?: { entry?: string } };
+      const entry = (manifest.workflow && typeof manifest.workflow === 'object' && typeof manifest.workflow.entry === 'string' && manifest.workflow.entry) || 'workflow.json';
+      let raw: Record<string, unknown> = {};
+      try {
+        raw = JSON.parse(await readFile(join(item.dir, entry), 'utf8')) as Record<string, unknown>;
+      } catch {
+        raw = {};
+      }
+      // the marketplace module converts catalog workflow.json to the contracts graph when it can
+      const converted = await marketplace.getWorkflowGraph({ orgId, slug, version: item.installation.version }).catch(() => null);
+      const graph = normalizeGraph(converted ?? raw);
+      const ref = `${slug}@${item.installation.version}`;
+      const name = (typeof manifest.name === 'string' && manifest.name) || (typeof raw['name'] === 'string' && raw['name']) || slug;
+      const description = (typeof manifest.description === 'string' && manifest.description) || (typeof raw['description'] === 'string' ? raw['description'] : '');
+      const existing = await store.getDefinitionBySourceRef(ctx.db, orgId, slug);
+      if (existing) {
+        if (existing.sourceRef === ref && !existing.archivedAt) return existing;
+        const def = await ctx.db.begin(async (tx) => {
+          if (existing.archivedAt) await store.setArchived(tx, existing.id, false);
+          return store.updateDefinition(tx, existing.id, { graph, name, description, sourceRef: ref, note: `Aktualizacja z marketplace: ${ref}` }, item.installation.installedBy);
+        });
+        await emitDefinition(def, 'updated');
+        return def;
+      }
+      const def = await ctx.db.begin((tx) =>
+        store.createDefinition(tx, {
+          orgId,
+          projectId: null,
+          name,
+          description,
+          graph,
+          source: 'marketplace',
+          sourceRef: ref,
+          slug,
+          createdBy: item.installation.installedBy,
+        }),
+      );
+      await emitDefinition(def, 'created');
+      return def;
+    },
+  };
+}

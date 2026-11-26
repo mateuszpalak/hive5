@@ -1,0 +1,204 @@
+import type { FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { roleAtLeast, type Id } from '@hive/contracts';
+import type { ModuleContext } from '../../sdk.ts';
+import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import type { ApprovalCenter } from './approvals.ts';
+import { pickerOptions } from './catalog.ts';
+import type { ProvidersServiceImpl } from './providers.ts';
+import * as repo from './repo.ts';
+import type { RunManager } from './runner.ts';
+import type { createAgentsService } from './service.ts';
+import { decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails } from './types.ts';
+
+type Service = ReturnType<typeof createAgentsService>;
+
+const idParam = (key: string) => z.object({ [key]: z.string().uuid('Niepoprawny identyfikator') });
+const providerParam = z.object({ provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
+
+export function registerRoutes(ctx: ModuleContext, deps: { service: Service; runs: RunManager; approvals: ApprovalCenter; providers: ProvidersServiceImpl }): void {
+  const { app, auth, db } = ctx;
+  const { service, runs, approvals, providers } = deps;
+  const member = { preHandler: auth.requireOrgRole('member') };
+  const signedIn = { preHandler: auth.requireUser };
+
+  /** Load an agent and check the caller belongs to its org. */
+  async function agentFor(req: FastifyRequest, viewer = true): Promise<{ agent: AgentDetails; role: Awaited<ReturnType<typeof auth.assertOrgRole>> }> {
+    const { agentId } = idParam('agentId').parse(req.params) as { agentId: Id };
+    const user = auth.user(req);
+    const agent = await repo.getAgent(db, agentId, viewer ? user.id : undefined);
+    if (!agent || agent.archivedAt) throw notFound('Nie znaleziono agenta');
+    const role = await auth.getOrgRole(user.id, agent.orgId);
+    if (!role) throw notFound('Nie znaleziono agenta');
+    return { agent, role };
+  }
+
+  async function runFor(req: FastifyRequest) {
+    const { runId } = idParam('runId').parse(req.params) as { runId: Id };
+    const user = auth.user(req);
+    const run = await repo.getRun(db, runId);
+    if (!run) throw notFound('Nie znaleziono przebiegu');
+    const role = await auth.getOrgRole(user.id, run.orgId);
+    if (!role) throw notFound('Nie znaleziono przebiegu');
+    return { run, role, user };
+  }
+
+  const canEdit = (agent: AgentDetails, userId: Id, role: string) => agent.authorId === userId || roleAtLeast(role as 'member', 'admin');
+
+  // ---- agents ----------------------------------------------------------------------------------
+
+  app.get('/', member, async (req) => {
+    const org = auth.org(req);
+    return { agents: await repo.listAgents(db, org.id, auth.user(req).id) };
+  });
+
+  app.post('/', member, async (req, reply) => {
+    const org = auth.org(req);
+    const agent = await service.createAgent(org.id, req.body as never, auth.user(req).id);
+    return reply.status(201).send({ agent });
+  });
+
+  app.get('/options', member, async (req) => {
+    const org = auth.org(req);
+    const [skills, apps, providerList] = await Promise.all([pickerOptions(ctx, org.id, 'skill'), pickerOptions(ctx, org.id, 'app'), providers.info()]);
+    return { skills, apps, providers: providerList };
+  });
+
+  app.get('/:agentId', signedIn, async (req) => {
+    const { agent } = await agentFor(req);
+    const recentRuns = await repo.listRuns(db, { agentId: agent.id, limit: 10 });
+    return { agent, runs: recentRuns };
+  });
+
+  app.patch('/:agentId', signedIn, async (req) => {
+    const { agent, role } = await agentFor(req, false);
+    if (!canEdit(agent, auth.user(req).id, role)) throw forbidden('Agenta może edytować jego autor albo administrator');
+    return { agent: await service.updateAgent(agent.id, req.body as never) };
+  });
+
+  app.delete('/:agentId', signedIn, async (req, reply) => {
+    const { agent, role } = await agentFor(req, false);
+    if (!canEdit(agent, auth.user(req).id, role)) throw forbidden('Agenta może usunąć jego autor albo administrator');
+    await service.archiveAgent(agent.id);
+    return reply.status(204).send();
+  });
+
+  app.post('/:agentId/seen', signedIn, async (req) => {
+    const { agent } = await agentFor(req, false);
+    await repo.markSeen(db, agent.id, auth.user(req).id);
+    return { agent: await repo.getAgent(db, agent.id, auth.user(req).id) };
+  });
+
+  // ---- runs ------------------------------------------------------------------------------------
+
+  app.post('/:agentId/runs', signedIn, async (req, reply) => {
+    const { agent } = await agentFor(req, false);
+    const body = startRunBodySchema.parse(req.body);
+    const user = auth.user(req);
+    const handle = await service.runAgent(agent.id, {
+      prompt: body.prompt,
+      actingUserId: user.id,
+      context: {
+        ...(body.projectId ? { projectId: body.projectId } : {}),
+        ...(body.taskId ? { taskId: body.taskId } : {}),
+        ...(body.conversationKey ? { conversationKey: body.conversationKey } : {}),
+        trigger: 'manual',
+      },
+      ...(body.model ? { model: body.model } : {}),
+    });
+    const run = await repo.getRun(db, handle.runId);
+    return reply.status(201).send({ run });
+  });
+
+  app.get('/:agentId/runs', signedIn, async (req) => {
+    const { agent } = await agentFor(req, false);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), before: z.string().datetime({ offset: true }).optional() }).parse(req.query);
+    return { runs: await repo.listRuns(db, { agentId: agent.id, limit: q.limit, ...(q.before ? { before: q.before } : {}) }) };
+  });
+
+  app.get('/runs', member, async (req) => {
+    const org = auth.org(req);
+    const q = z.object({ mine: z.enum(['0', '1']).optional(), limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
+    return { runs: await repo.listRuns(db, { orgId: org.id, limit: q.limit, ...(q.mine === '1' ? { actingUserId: auth.user(req).id } : {}) }) };
+  });
+
+  app.get('/runs/:runId', signedIn, async (req) => {
+    const { run } = await runFor(req);
+    const q = z.object({ after: z.coerce.number().int().min(-1).default(-1) }).parse(req.query);
+    const [events, agent, pending] = await Promise.all([
+      repo.listRunEvents(db, run.id, q.after),
+      repo.getAgent(db, run.agentId, auth.user(req).id),
+      repo.listApprovals(db, { orgId: run.orgId, runId: run.id, status: 'pending' }),
+    ]);
+    return { run, agent, events, approvals: pending, live: runs.get(run.id)?.finished === false };
+  });
+
+  app.post('/runs/:runId/cancel', signedIn, async (req) => {
+    const { run, role, user } = await runFor(req);
+    if (run.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden('Przebieg może anulować osoba, która go uruchomiła, albo administrator');
+    const cancelled = await runs.cancel(run.id, `Anulowane przez ${user.name || user.email}`);
+    if (!cancelled) throw badRequest('Ten przebieg już się zakończył');
+    return { ok: true };
+  });
+
+  // ---- approvals -------------------------------------------------------------------------------
+
+  app.get('/approvals', member, async (req) => {
+    const org = auth.org(req);
+    const q = z.object({ all: z.enum(['0', '1']).optional() }).parse(req.query);
+    const user = auth.user(req);
+    const showAll = q.all === '1' && roleAtLeast(org.role, 'admin');
+    return { approvals: await repo.listApprovals(db, { orgId: org.id, status: 'pending', ...(showAll ? {} : { actingUserId: user.id }) }) };
+  });
+
+  app.post('/approvals/:approvalId', signedIn, async (req) => {
+    const { approvalId } = idParam('approvalId').parse(req.params) as { approvalId: Id };
+    const body = decideApprovalBodySchema.parse(req.body);
+    const user = auth.user(req);
+    const approval = await repo.getApproval(db, approvalId);
+    if (!approval) throw notFound('Nie znaleziono prośby o akceptację');
+    const role = await auth.getOrgRole(user.id, approval.orgId);
+    if (!role) throw notFound('Nie znaleziono prośby o akceptację');
+    if (approval.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
+    const decided = await approvals.decide(approval.id, { userId: user.id, decision: body.decision, comment: body.comment ?? null });
+    if (!decided) throw badRequest('Ta prośba została już rozstrzygnięta');
+    return { approval: decided };
+  });
+
+  // ---- providers (Settings → Konta AI) ---------------------------------------------------------
+
+  app.get('/providers', signedIn, async () => ({ providers: await providers.info() }));
+
+  app.get('/providers/:provider/status', signedIn, async (req) => {
+    const { provider } = providerParam.parse(req.params);
+    return { status: await providers.status(auth.user(req).id, provider) };
+  });
+
+  app.post('/providers/:provider/login', { ...signedIn, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const { provider } = providerParam.parse(req.params);
+    return { login: await providers.startLogin(auth.user(req).id, provider) };
+  });
+
+  app.post('/providers/:provider/login/complete', { ...signedIn, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const { provider } = providerParam.parse(req.params);
+    const body = loginCompleteBodySchema.parse(req.body);
+    return { status: await providers.completeLogin(auth.user(req).id, provider, body) };
+  });
+
+  app.post('/providers/:provider/logout', signedIn, async (req) => {
+    const { provider } = providerParam.parse(req.params);
+    await providers.logout(auth.user(req).id, provider);
+    return { status: await providers.status(auth.user(req).id, provider) };
+  });
+
+  app.get('/providers/:provider/limits', signedIn, async (req) => {
+    const { provider } = providerParam.parse(req.params);
+    const q = z.object({ force: z.enum(['0', '1']).optional() }).parse(req.query);
+    return { limits: await providers.limits(auth.user(req).id, provider, { force: q.force === '1' }) };
+  });
+
+  app.post('/providers/:provider/update', { preHandler: auth.requireOrgRole('admin') }, async (req) => {
+    const { provider } = providerParam.parse(req.params);
+    return { provider: await providers.update(provider, auth.user(req).id, auth.org(req).id) };
+  });
+}

@@ -1,0 +1,663 @@
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import semver from 'semver';
+import type { Id, Installation, Json, JsonObject, MarketplaceKind, MarketplaceService, WorkflowGraph } from '@hive/contracts';
+import { parseManifest, type AppContext, type Manifest, type SettingsField, type ToolDefinition } from '@hive/plugin-sdk';
+import { MANIFEST_FILE } from '@hive/plugin-sdk/node';
+import type { ModuleContext, Queryable } from '../../sdk.ts';
+import { badRequest, conflict, createPluginKv, HttpError, notFound } from '../../sdk.ts';
+import { CatalogIndex, dependenciesOf, loadCatalog, readTextFiles, type CatalogLoadError, type CatalogVersion } from './catalog.ts';
+import { toWorkflowGraph, workflowFileSchema } from './formats.ts';
+import { entryFile, isCodeKind, itemKey, KIND_DIRS, KIND_LABEL } from './kinds.ts';
+import { changelogSince, dependentsOf, isInstallable, orphans, planInstall, resolveRefKind, ResolveError, type InstalledRef, type PlanStep } from './resolver.ts';
+import { createSecretBox, publicSettings, revealSettings } from './secrets.ts';
+import type {
+  AppHandle,
+  CatalogItemDetail,
+  CatalogItemView,
+  DependencyView,
+  InstallationView,
+  InstallResult,
+  PlanStepView,
+  UninstallResult,
+} from './types.ts';
+
+/** Row of the `installations` table (camelCase). */
+export interface InstallationRow {
+  id: Id;
+  orgId: Id;
+  kind: MarketplaceKind;
+  slug: string;
+  version: string;
+  source: 'builtin' | 'org';
+  sha256: string;
+  enabled: boolean;
+  settings: JsonObject;
+  explicit: boolean;
+  installedBy: Id | null;
+  installedAt: string;
+  updatedAt: string;
+}
+
+interface OrgVersionRow {
+  id: Id;
+  kind: MarketplaceKind;
+  slug: string;
+  version: string;
+  manifest: JsonObject;
+  files: Record<string, string>;
+  sha256: string;
+}
+
+export type MarketplaceServiceImpl = MarketplaceService & {
+  /** builtin catalog (reloaded from disk on demand) */
+  catalog(): Promise<{ index: CatalogIndex; errors: CatalogLoadError[]; loadedAt: string }>;
+  reloadCatalog(): Promise<{ items: number; errors: CatalogLoadError[] }>;
+  /** builtin + the org's published items */
+  orgIndex(orgId: Id): Promise<CatalogIndex>;
+  installWithPlan(input: { orgId: Id; kind: MarketplaceKind; slug: string; version?: string; actingUserId: Id }): Promise<InstallResult>;
+  uninstallDetailed(input: { orgId: Id; kind: MarketplaceKind; slug: string; actingUserId: Id; force?: boolean }): Promise<UninstallResult>;
+  listInstalled(input: { orgId: Id; kind?: MarketplaceKind }): Promise<InstallationView[]>;
+  setEnabled(input: { orgId: Id; kind: MarketplaceKind; slug: string; enabled: boolean; actingUserId: Id }): Promise<InstallationView>;
+  updateSettings(input: { orgId: Id; kind: MarketplaceKind; slug: string; patch: Record<string, Json | undefined>; actingUserId: Id }): Promise<InstallationView>;
+  testConnection(input: { orgId: Id; slug: string }): Promise<{ ok: boolean; message: string }>;
+  settingsFields(input: { orgId: Id; kind: MarketplaceKind; slug: string }): Promise<SettingsField[]>;
+  /** directory where a published org item version is materialized */
+  orgItemDir(orgId: Id, kind: MarketplaceKind, slug: string, version: string): string;
+  materializeOrgVersion(orgId: Id, row: OrgVersionRow): Promise<string>;
+};
+
+const norm = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/Ł/g, 'L')
+    .toLowerCase();
+
+export function matchesQuery(v: CatalogVersion, query: string): boolean {
+  const terms = norm(query).split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return true;
+  const m = v.manifest;
+  const hay = norm([m.name, m.slug, m.description, m.category, ...m.tags, KIND_LABEL[m.kind]].join(' '));
+  return terms.every((t) => hay.includes(t));
+}
+
+function mapResolveError(err: unknown): never {
+  if (err instanceof ResolveError) {
+    if (err.code === 'missing') throw new HttpError(409, 'dependency_missing', err.message);
+    if (err.code === 'unavailable') throw new HttpError(409, 'unavailable', err.message);
+    throw new HttpError(409, 'dependency_conflict', err.message);
+  }
+  throw err;
+}
+
+export function createMarketplaceService(ctx: ModuleContext): MarketplaceServiceImpl {
+  const { db, bus, log } = ctx;
+  const box = createSecretBox(ctx.config.sessionSecret);
+  let builtin: { index: CatalogIndex; errors: CatalogLoadError[]; loadedAt: string } | null = null;
+  let loading: Promise<{ index: CatalogIndex; errors: CatalogLoadError[]; loadedAt: string }> | null = null;
+
+  async function catalog() {
+    if (builtin) return builtin;
+    loading ??= (async () => {
+      const { index, errors } = await loadCatalog({ catalogDir: ctx.config.catalogDir, pluginsDir: ctx.config.pluginsDir });
+      for (const e of errors) log.warn({ dir: e.dir, error: e.error }, 'invalid marketplace item skipped');
+      builtin = { index, errors, loadedAt: new Date().toISOString() };
+      return builtin;
+    })().finally(() => {
+      loading = null;
+    });
+    return loading;
+  }
+
+  function orgItemDir(orgId: Id, kind: MarketplaceKind, slug: string, version: string): string {
+    return join(ctx.dataDir, 'orgs', orgId, KIND_DIRS[kind], slug, version);
+  }
+
+  async function materializeOrgVersion(orgId: Id, row: OrgVersionRow): Promise<string> {
+    const dir = orgItemDir(orgId, row.kind, row.slug, row.version);
+    if (existsSync(join(dir, MANIFEST_FILE))) return dir;
+    const tmp = `${dir}.tmp-${process.pid}-${Date.now()}`;
+    await rm(tmp, { recursive: true, force: true });
+    for (const [path, content] of Object.entries(row.files)) {
+      if (path.includes('..') || path.startsWith('/')) continue;
+      const full = join(tmp, path);
+      await mkdir(dirname(full), { recursive: true });
+      await writeFile(full, content);
+    }
+    await mkdir(tmp, { recursive: true });
+    await writeFile(join(tmp, MANIFEST_FILE), `${JSON.stringify({ ...row.manifest, sha256: row.sha256 }, null, 2)}\n`);
+    await mkdir(dirname(dir), { recursive: true });
+    try {
+      await rename(tmp, dir);
+    } catch (err) {
+      await rm(tmp, { recursive: true, force: true });
+      if (!existsSync(join(dir, MANIFEST_FILE))) throw err;
+    }
+    return dir;
+  }
+
+  async function orgVersions(orgId: Id, q: Queryable = db): Promise<CatalogVersion[]> {
+    const rows = await q<OrgVersionRow[]>`
+      SELECT id, kind, slug, version, manifest, files, sha256 FROM marketplace_org_items
+      WHERE org_id = ${orgId} AND status = 'published'`;
+    const out: CatalogVersion[] = [];
+    for (const r of rows) {
+      try {
+        const manifest = parseManifest(r.manifest);
+        out.push({
+          kind: r.kind,
+          slug: r.slug,
+          version: r.version,
+          manifest,
+          raw: r.manifest,
+          dir: orgItemDir(orgId, r.kind, r.slug, r.version),
+          sha256: r.sha256,
+          source: 'org',
+          codeDir: null,
+          orgItemId: r.id,
+        });
+      } catch (err) {
+        log.warn({ err, id: r.id }, 'invalid org item manifest skipped');
+      }
+    }
+    return out;
+  }
+
+  async function orgIndex(orgId: Id, q: Queryable = db): Promise<CatalogIndex> {
+    const { index } = await catalog();
+    const own = await orgVersions(orgId, q);
+    // builtin wins for a (kind, slug) that exists in both (org slugs are checked on create)
+    return index.with(own.filter((v) => !index.has(v.kind, v.slug)));
+  }
+
+  async function installedRows(orgId: Id, q: Queryable = db): Promise<InstallationRow[]> {
+    return q<InstallationRow[]>`SELECT * FROM installations WHERE org_id = ${orgId} ORDER BY kind, slug`;
+  }
+
+  function view(row: InstallationRow, index: CatalogIndex): InstallationView {
+    const latest = index.latest(row.kind, row.slug);
+    const current = index.get(row.kind, row.slug, row.version) ?? latest;
+    const { settings, secretsSet } = publicSettings(row.settings);
+    return {
+      id: row.id,
+      orgId: row.orgId,
+      kind: row.kind,
+      slug: row.slug,
+      version: row.version,
+      enabled: row.enabled,
+      settings,
+      installedBy: row.installedBy ?? '',
+      installedAt: row.installedAt,
+      updatedAt: row.updatedAt,
+      source: row.source,
+      sha256: row.sha256,
+      explicit: row.explicit,
+      secretsSet,
+      name: current?.manifest.name ?? row.slug,
+      icon: current?.manifest.icon ?? null,
+      latestVersion: latest?.version ?? null,
+      updateAvailable: Boolean(latest && semver.gt(latest.version, row.version)),
+    };
+  }
+
+  function itemView(latest: CatalogVersion, index: CatalogIndex, row: InstallationRow | undefined): CatalogItemView {
+    const m = latest.manifest;
+    const installed = row ? view(row, index) : null;
+    return {
+      kind: m.kind,
+      slug: m.slug,
+      name: m.name,
+      description: m.description,
+      author: m.author,
+      icon: m.icon,
+      category: m.category,
+      tags: m.tags,
+      latestVersion: latest.version,
+      versions: index.versions(m.kind, m.slug).map((v) => v.version),
+      source: latest.source,
+      installed,
+      updateAvailable: installed?.updateAvailable ?? false,
+      installable: isInstallable(latest),
+      codeAvailable: isCodeKind(m.kind) ? latest.codeDir !== null : null,
+    };
+  }
+
+  function stepView(s: PlanStep): PlanStepView {
+    return { kind: s.kind, slug: s.slug, name: s.entry.manifest.name, version: s.version, action: s.action, fromVersion: s.fromVersion, requiredBy: s.requiredBy };
+  }
+
+  async function lockOrg(tx: Queryable, orgId: Id) {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${`marketplace:${orgId}`}))`;
+  }
+
+  function installedMap(rows: InstallationRow[]): Map<string, InstalledRef> {
+    return new Map(rows.map((r) => [itemKey(r.kind, r.slug), { version: r.version, explicit: r.explicit }]));
+  }
+
+  type Change = { type: 'installed'; row: InstallationRow } | { type: 'updated'; row: InstallationRow; fromVersion: string };
+
+  async function applyPlan(tx: Queryable, orgId: Id, steps: PlanStep[], actingUserId: Id): Promise<{ changes: Change[]; root: InstallationRow }> {
+    const changes: Change[] = [];
+    let root: InstallationRow | null = null;
+    for (const s of steps) {
+      const isRoot = s.requiredBy === null;
+      let row: InstallationRow | undefined;
+      if (s.action === 'install') {
+        [row] = await tx<InstallationRow[]>`
+          INSERT INTO installations (org_id, kind, slug, version, source, sha256, explicit, installed_by)
+          VALUES (${orgId}, ${s.kind}, ${s.slug}, ${s.version}, ${s.entry.source}, ${s.entry.sha256}, ${isRoot}, ${actingUserId})
+          RETURNING *`;
+        changes.push({ type: 'installed', row: row! });
+      } else if (s.action === 'update') {
+        [row] = await tx<InstallationRow[]>`
+          UPDATE installations SET version = ${s.version}, source = ${s.entry.source}, sha256 = ${s.entry.sha256},
+                 explicit = explicit OR ${isRoot}
+          WHERE org_id = ${orgId} AND kind = ${s.kind} AND slug = ${s.slug} RETURNING *`;
+        changes.push({ type: 'updated', row: row!, fromVersion: s.fromVersion ?? s.version });
+      } else if (isRoot) {
+        [row] = await tx<InstallationRow[]>`
+          UPDATE installations SET explicit = true WHERE org_id = ${orgId} AND kind = ${s.kind} AND slug = ${s.slug} RETURNING *`;
+      }
+      if (isRoot) root = row ?? null;
+    }
+    if (!root) throw new Error('install plan without root');
+    return { changes, root };
+  }
+
+  async function activateCode(kind: MarketplaceKind, slug: string, version: string) {
+    if (!isCodeKind(kind)) return;
+    const { index } = await catalog();
+    if (!index.get(kind, slug, version)?.codeDir) return;
+    try {
+      await ctx.plugins.activate(slug, version);
+    } catch (err) {
+      log.warn({ err, slug, version }, 'plugin activation failed');
+    }
+  }
+
+  async function afterChanges(orgId: Id, changes: Change[], index: CatalogIndex, actingUserId: Id) {
+    for (const c of changes) {
+      await activateCode(c.row.kind, c.row.slug, c.row.version);
+      const installation = view(c.row, index);
+      if (c.type === 'installed') {
+        await bus.emit('marketplace.installed', { installation }, { audience: { org: orgId } });
+        await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'marketplace.install', target: itemKey(c.row.kind, c.row.slug), data: { version: c.row.version } });
+      } else {
+        await bus.emit('marketplace.updated', { installation, fromVersion: c.fromVersion }, { audience: { org: orgId } });
+        await ctx.audit({
+          orgId,
+          actor: { kind: 'user', id: actingUserId },
+          action: 'marketplace.update',
+          target: itemKey(c.row.kind, c.row.slug),
+          data: { from: c.fromVersion, to: c.row.version },
+        });
+      }
+    }
+  }
+
+  async function getRow(orgId: Id, kind: MarketplaceKind, slug: string, q: Queryable = db): Promise<InstallationRow | null> {
+    const [row] = await q<InstallationRow[]>`SELECT * FROM installations WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug}`;
+    return row ?? null;
+  }
+
+  async function settingsFieldsFor(orgId: Id, kind: MarketplaceKind, slug: string, version?: string): Promise<SettingsField[]> {
+    const index = await orgIndex(orgId);
+    const entry = version ? index.get(kind, slug, version) : index.latest(kind, slug);
+    if (entry?.manifest.kind === 'app' && entry.manifest.app.settings.length) return entry.manifest.app.settings;
+    if (entry?.codeDir && entry.manifest.kind === 'app') {
+      try {
+        return (await ctx.plugins.getApp(slug, entry.version)).settingsFields;
+      } catch {
+        /* fall through */
+      }
+    }
+    return [];
+  }
+
+  async function resolvedManifest(entry: CatalogVersion, dir: string): Promise<Manifest> {
+    const m = entry.manifest;
+    if (m.kind === 'agent' && !m.agent.instructions && m.agent.instructionsFile) {
+      const file = join(dir, m.agent.instructionsFile);
+      if (existsSync(file)) return { ...m, agent: { ...m.agent, instructions: await readFile(file, 'utf8') } };
+    }
+    return m;
+  }
+
+  async function dirFor(orgId: Id, entry: CatalogVersion): Promise<string> {
+    if (entry.source !== 'org') return entry.codeDir ?? entry.dir;
+    const [row] = await db<OrgVersionRow[]>`
+      SELECT id, kind, slug, version, manifest, files, sha256 FROM marketplace_org_items
+      WHERE org_id = ${orgId} AND kind = ${entry.kind} AND slug = ${entry.slug} AND version = ${entry.version}`;
+    return row ? materializeOrgVersion(orgId, row) : entry.dir;
+  }
+
+  async function appHandle(orgId: Id, slug: string): Promise<AppHandle> {
+    const row = await getRow(orgId, 'app', slug);
+    if (!row) throw notFound(`Aplikacja „${slug}” nie jest zainstalowana`);
+    if (!row.enabled) throw new HttpError(409, 'disabled', `Aplikacja „${slug}” jest wyłączona`);
+    const index = await orgIndex(orgId);
+    if (!index.get('app', slug, row.version)?.codeDir) throw new HttpError(503, 'plugin_unavailable', `Kod aplikacji „${slug}” ${row.version} nie jest dostępny na serwerze`);
+    const plugin = await ctx.plugins.getApp(slug, row.version);
+    const raw = revealSettings(box, row.settings, (key, err) => log.warn({ err, slug, key }, 'cannot decrypt setting'));
+    const parsed = plugin.settingsSchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new HttpError(409, 'settings_invalid', `Uzupełnij ustawienia aplikacji „${plugin.name}”: ${parsed.error.issues.map((i) => i.path.join('.') || i.message).join(', ')}`);
+    }
+    const pluginLog = log.child({ app: slug, orgId });
+    const context: AppContext = {
+      orgId,
+      settings: parsed.data as JsonObject,
+      log: pluginLog,
+      kv: createPluginKv(db, slug, orgId),
+      fetch: globalThis.fetch.bind(globalThis),
+      emit: async (event, payload) => {
+        await bus.emit('integration.event', { orgId, app: slug, event, payload });
+        const automations = ctx.services.optional('automations');
+        if (automations) await automations.emitTrigger({ orgId, kind: 'webhook', source: slug, event, payload });
+      },
+    };
+    return { plugin, context, installation: view(row, index) };
+  }
+
+  const service: MarketplaceServiceImpl = {
+    catalog,
+    orgIndex: (orgId) => orgIndex(orgId),
+    orgItemDir,
+    materializeOrgVersion,
+
+    async reloadCatalog() {
+      builtin = null;
+      const c = await catalog();
+      await ctx.plugins.scan().catch((err: unknown) => log.warn({ err }, 'plugin rescan failed'));
+      return { items: c.index.latestAll().length, errors: c.errors };
+    },
+
+    async list({ orgId, kind, query }) {
+      const [index, rows] = await Promise.all([orgIndex(orgId), installedRows(orgId)]);
+      const byKey = new Map(rows.map((r) => [itemKey(r.kind, r.slug), r]));
+      return index
+        .latestAll(kind)
+        .filter((v) => !query || matchesQuery(v, query))
+        .map((v) => itemView(v, index, byKey.get(itemKey(v.kind, v.slug))))
+        .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, 'pl'));
+    },
+
+    async getItem({ orgId, kind, slug, version }) {
+      const [index, rows] = await Promise.all([orgIndex(orgId), installedRows(orgId)]);
+      const latest = index.latest(kind, slug);
+      if (!latest) return null;
+      const entry = version ? index.get(kind, slug, version) : latest;
+      if (!entry) return null;
+      const row = rows.find((r) => r.kind === kind && r.slug === slug);
+      const dir = await dirFor(orgId, entry);
+      const files = await readTextFiles(dir);
+      const entryName = entryFile(entry.manifest);
+      const content = files.find((f) => f.path === entryName)?.content ?? null;
+      const installedByKey = new Map(rows.map((r) => [itemKey(r.kind, r.slug), r]));
+      const dependencies: DependencyView[] = dependenciesOf(entry).map((d) => {
+        const depKind = resolveRefKind(index, d.kind, d.slug);
+        const depLatest = index.latest(depKind, d.slug);
+        return {
+          kind: depKind,
+          slug: d.slug,
+          range: d.range,
+          name: depLatest?.manifest.name ?? null,
+          installedVersion: installedByKey.get(itemKey(depKind, d.slug))?.version ?? null,
+          available: depLatest !== null,
+        };
+      });
+      const dependents = dependentsOf(index, rows, { kind, slug }).map((d) => ({ kind: d.kind, slug: d.slug, version: d.version }));
+      return {
+        ...itemView(latest, index, row),
+        version: entry.version,
+        manifest: await resolvedManifest(entry, dir),
+        sha256: entry.sha256,
+        entry: entryName,
+        content,
+        files,
+        dependencies,
+        dependents,
+        changelog: changelogSince(latest, null),
+        changelogSinceInstalled: row ? changelogSince(latest, row.version) : [],
+        orgItemId: entry.orgItemId ?? null,
+      } satisfies CatalogItemDetail;
+    },
+
+    async planInstall({ orgId, kind, slug, version }) {
+      const [index, rows] = await Promise.all([orgIndex(orgId), installedRows(orgId)]);
+      if (!index.has(kind, slug)) throw notFound(`Nie znaleziono elementu ${KIND_LABEL[kind]} „${slug}”`);
+      try {
+        return planInstall(index, installedMap(rows), { kind, slug, ...(version ? { version } : {}) }).map(stepView);
+      } catch (err) {
+        return mapResolveError(err);
+      }
+    },
+
+    async installWithPlan({ orgId, kind, slug, version, actingUserId }) {
+      const result = await db.begin(async (tx) => {
+        await lockOrg(tx, orgId);
+        const index = await orgIndex(orgId, tx);
+        if (!index.has(kind, slug)) throw notFound(`Nie znaleziono elementu ${KIND_LABEL[kind]} „${slug}”`);
+        const rows = await installedRows(orgId, tx);
+        let steps: PlanStep[];
+        try {
+          steps = planInstall(index, installedMap(rows), { kind, slug, ...(version ? { version } : {}) });
+        } catch (err) {
+          return mapResolveError(err);
+        }
+        const applied = await applyPlan(tx, orgId, steps, actingUserId);
+        return { ...applied, steps, index };
+      });
+      await afterChanges(orgId, result.changes, result.index, actingUserId);
+      return { installation: view(result.root, result.index), steps: result.steps.map(stepView) };
+    },
+
+    async install(input) {
+      return (await service.installWithPlan(input)).installation;
+    },
+
+    async update({ orgId, kind, slug, version, actingUserId }) {
+      const result = await db.begin(async (tx) => {
+        await lockOrg(tx, orgId);
+        const index = await orgIndex(orgId, tx);
+        const rows = await installedRows(orgId, tx);
+        const row = rows.find((r) => r.kind === kind && r.slug === slug);
+        if (!row) throw notFound(`Element ${KIND_LABEL[kind]} „${slug}” nie jest zainstalowany`);
+        const target = version ?? index.latest(kind, slug)?.version;
+        if (!target || !index.get(kind, slug, target)) throw notFound(`Brak wersji ${version ?? ''} dla „${slug}”`);
+        let steps: PlanStep[];
+        try {
+          steps = planInstall(index, installedMap(rows), { kind, slug, version: target });
+        } catch (err) {
+          return mapResolveError(err);
+        }
+        const applied = await applyPlan(tx, orgId, steps, actingUserId);
+        return { ...applied, steps, index };
+      });
+      await afterChanges(orgId, result.changes, result.index, actingUserId);
+      return { installation: view(result.root, result.index), steps: result.steps.map(stepView) };
+    },
+
+    async uninstallDetailed({ orgId, kind, slug, actingUserId, force }) {
+      const result = await db.begin(async (tx) => {
+        await lockOrg(tx, orgId);
+        const index = await orgIndex(orgId, tx);
+        const rows = await installedRows(orgId, tx);
+        const target = rows.find((r) => r.kind === kind && r.slug === slug);
+        if (!target) throw notFound(`Element ${KIND_LABEL[kind]} „${slug}” nie jest zainstalowany`);
+        const dependents = dependentsOf(index, rows, target);
+        if (dependents.length && !force) {
+          throw conflict(
+            `Nie można odinstalować — używa go: ${dependents.map((d) => `${KIND_LABEL[d.kind]} „${index.latest(d.kind, d.slug)?.manifest.name ?? d.slug}”`).join(', ')}`,
+            { dependents: dependents.map((d) => ({ kind: d.kind, slug: d.slug, version: d.version })) },
+          );
+        }
+        const remaining = rows.filter((r) => r !== target);
+        const orphaned = orphans(index, remaining) as InstallationRow[];
+        const removed = [target, ...orphaned];
+        for (const r of removed) await tx`DELETE FROM installations WHERE id = ${r.id}`;
+        return removed;
+      });
+      for (const r of result) {
+        if (isCodeKind(r.kind)) {
+          const [{ count } = { count: 0 }] = await db<{ count: number }[]>`SELECT count(*)::int AS count FROM installations WHERE kind = ${r.kind} AND slug = ${r.slug}`;
+          if (count === 0) await ctx.plugins.deactivate(r.slug).catch((err: unknown) => log.warn({ err, slug: r.slug }, 'plugin deactivate failed'));
+        }
+        await bus.emit('marketplace.uninstalled', { orgId, kind: r.kind, slug: r.slug }, { audience: { org: orgId } });
+        await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'marketplace.uninstall', target: itemKey(r.kind, r.slug), data: { version: r.version } });
+      }
+      return { removed: result.map((r) => ({ kind: r.kind, slug: r.slug, version: r.version })) };
+    },
+
+    async uninstall(input) {
+      await service.uninstallDetailed(input);
+    },
+
+    async getInstalled({ orgId, kind }) {
+      return (await service.listInstalled({ orgId, ...(kind ? { kind } : {}) })) as Installation[];
+    },
+
+    async listInstalled({ orgId, kind }) {
+      const [index, rows] = await Promise.all([orgIndex(orgId), installedRows(orgId)]);
+      return rows.filter((r) => !kind || r.kind === kind).map((r) => view(r, index));
+    },
+
+    async listUpdates({ orgId }) {
+      return (await service.listInstalled({ orgId })).filter((i) => i.updateAvailable);
+    },
+
+    async getInstalledItem({ orgId, kind, slug }) {
+      const row = await getRow(orgId, kind, slug);
+      if (!row) return null;
+      const index = await orgIndex(orgId);
+      const entry = index.get(kind, slug, row.version);
+      if (!entry) return null;
+      const dir = await dirFor(orgId, entry);
+      const manifest = await resolvedManifest(entry, dir);
+      return { installation: view(row, index), manifest: manifest as unknown as JsonObject, dir };
+    },
+
+    async setEnabled({ orgId, kind, slug, enabled, actingUserId }) {
+      const [row] = await db<InstallationRow[]>`
+        UPDATE installations SET enabled = ${enabled} WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug} RETURNING *`;
+      if (!row) throw notFound(`Element „${slug}” nie jest zainstalowany`);
+      const index = await orgIndex(orgId);
+      const installation = view(row, index);
+      await bus.emit('marketplace.settings.updated', { installation }, { audience: { org: orgId } });
+      await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: enabled ? 'marketplace.enable' : 'marketplace.disable', target: itemKey(kind, slug) });
+      return installation;
+    },
+
+    async settingsFields({ orgId, kind, slug }) {
+      const row = await getRow(orgId, kind, slug);
+      return settingsFieldsFor(orgId, kind, slug, row?.version);
+    },
+
+    async updateSettings({ orgId, kind, slug, patch, actingUserId }) {
+      const row = await getRow(orgId, kind, slug);
+      if (!row) throw notFound(`Element „${slug}” nie jest zainstalowany`);
+      const fields = await settingsFieldsFor(orgId, kind, slug, row.version);
+      const byKey = new Map(fields.map((f) => [f.key, f]));
+      const next: JsonObject = { ...row.settings };
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === undefined) continue;
+        const field = byKey.get(key);
+        if (!field) throw badRequest(`Nieznane ustawienie „${key}”`);
+        if (value === null || value === '') {
+          delete next[key];
+          continue;
+        }
+        switch (field.type) {
+          case 'secret':
+            if (typeof value !== 'string') throw badRequest(`${field.label}: oczekiwano tekstu`);
+            next[key] = box.encrypt(value);
+            break;
+          case 'number': {
+            const n = typeof value === 'number' ? value : Number(value);
+            if (!Number.isFinite(n)) throw badRequest(`${field.label}: oczekiwano liczby`);
+            next[key] = n;
+            break;
+          }
+          case 'boolean':
+            if (typeof value !== 'boolean') throw badRequest(`${field.label}: oczekiwano wartości tak/nie`);
+            next[key] = value;
+            break;
+          case 'select':
+            if (typeof value !== 'string' || (field.options && !field.options.some((o) => o.value === value))) throw badRequest(`${field.label}: niedozwolona wartość`);
+            next[key] = value;
+            break;
+          case 'url':
+            if (typeof value !== 'string' || !URL.canParse(value)) throw badRequest(`${field.label}: niepoprawny adres URL`);
+            next[key] = value;
+            break;
+          case 'string':
+            if (typeof value !== 'string') throw badRequest(`${field.label}: oczekiwano tekstu`);
+            next[key] = value;
+            break;
+        }
+      }
+      const [updated] = await db<InstallationRow[]>`UPDATE installations SET settings = ${db.json(next)} WHERE id = ${row.id} RETURNING *`;
+      const installation = view(updated!, await orgIndex(orgId));
+      await bus.emit('marketplace.settings.updated', { installation }, { audience: { org: orgId } });
+      await ctx.audit({
+        orgId,
+        actor: { kind: 'user', id: actingUserId },
+        action: 'marketplace.settings',
+        target: itemKey(kind, slug),
+        data: { keys: Object.keys(patch) },
+      });
+      return installation;
+    },
+
+    async getAppSettings({ orgId, slug }) {
+      const row = (await getRow(orgId, 'app', slug)) ?? (await getRow(orgId, 'provider', slug));
+      if (!row) return null;
+      return revealSettings(box, row.settings, (key, err) => log.warn({ err, slug, key }, 'cannot decrypt setting'));
+    },
+
+    getAppContext: ({ orgId, slug }) => appHandle(orgId, slug),
+
+    async getAppTools({ orgId, slug }) {
+      try {
+        const { plugin, context } = await appHandle(orgId, slug);
+        return (plugin.tools?.(context) ?? []) as ToolDefinition[];
+      } catch (err) {
+        log.debug({ err, slug }, 'app tools unavailable');
+        return [];
+      }
+    },
+
+    async runAppAction({ orgId, action, input }) {
+      const slug = action.split('.')[0] ?? '';
+      const { plugin, context } = await appHandle(orgId, slug);
+      const def = plugin.actions?.[action];
+      if (!def) throw notFound(`Aplikacja „${slug}” nie udostępnia akcji „${action}”`);
+      return def.run(context, def.inputSchema.parse(input));
+    },
+
+    async testConnection({ orgId, slug }) {
+      try {
+        const { plugin, context } = await appHandle(orgId, slug);
+        if (!plugin.testConnection) return { ok: true, message: 'Aplikacja nie udostępnia testu połączenia' };
+        return await plugin.testConnection(context);
+      } catch (err) {
+        return { ok: false, message: (err as Error).message };
+      }
+    },
+
+    async getWorkflowGraph({ orgId, slug, version }): Promise<WorkflowGraph | null> {
+      const index = await orgIndex(orgId);
+      const row = await getRow(orgId, 'workflow', slug);
+      const entry = index.get('workflow', slug, version ?? row?.version ?? index.latest('workflow', slug)?.version ?? '');
+      if (!entry || entry.manifest.kind !== 'workflow') return null;
+      const dir = await dirFor(orgId, entry);
+      const file = join(dir, entry.manifest.workflow.entry);
+      if (!existsSync(file)) return null;
+      return toWorkflowGraph(workflowFileSchema.parse(JSON.parse(await readFile(file, 'utf8'))));
+    },
+  };
+  return service;
+}

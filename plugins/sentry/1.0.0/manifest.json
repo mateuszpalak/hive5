@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "kind": "app",
+  "slug": "sentry",
+  "name": "Sentry",
+  "version": "1.0.0",
+  "description": "Monitoring błędów: webhook nowego błędu wyzwala automatyzację (zadanie + workflow bugfix), agenci pobierają szczegóły i stacktrace.",
+  "author": "Hive",
+  "icon": "bug",
+  "category": "monitoring",
+  "tags": ["errors", "monitoring", "bugfix"],
+  "license": "Apache-2.0",
+  "changelog": [{ "version": "1.0.0", "date": "2026-11-26", "notes": "Pierwsza wersja: webhook issue/event_alert z weryfikacją podpisu, narzędzia sentry_get_issue i sentry_get_latest_event, akcje sentry.resolve / sentry.comment." }],
+  "app": {
+    "entry": "index.ts",
+    "settings": [
+      { "key": "authToken", "label": "Token autoryzacyjny", "type": "secret", "required": true },
+      { "key": "org", "label": "Organizacja (slug)", "type": "string", "required": true },
+      { "key": "webhookSecret", "label": "Client Secret integracji", "type": "secret", "required": false },
+      { "key": "baseUrl", "label": "Adres Sentry", "type": "url", "required": false, "placeholder": "https://sentry.io" }
+    ],
+    "webhooks": ["issue.created", "issue.unresolved", "issue.resolved", "issue.assigned", "event_alert.triggered"],
+    "tools": ["sentry_get_issue", "sentry_get_latest_event"],
+    "actions": ["sentry.resolve", "sentry.comment"]
+  }
+}

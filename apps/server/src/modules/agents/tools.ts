@@ -1,0 +1,304 @@
+import { z } from 'zod';
+import type { Actor, AgentRunContext, Id, KnowledgeDoc, KnowledgeScope, KnowledgeSearchInput, KnowledgeService, KnowledgeWriteInput, TaskPriority, UpdateTaskInput } from '@hive/contracts';
+import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-sdk';
+import type { ServiceRegistry } from '../../sdk.ts';
+import type { ApprovalOutcome } from './approvals.ts';
+import type { AgentDetails } from './types.ts';
+
+/**
+ * Hive tools given to every agent run (served in-process as the "hive" MCP server by the provider).
+ * Other modules are reached lazily through ctx.services; a missing module yields a tool error
+ * instead of failing the run.
+ */
+
+export interface HiveToolsContext {
+  services: ServiceRegistry;
+  agent: Pick<AgentDetails, 'id' | 'name' | 'orgId' | 'knowledgeScope'>;
+  orgId: Id;
+  actingUserId: Id;
+  runId: Id;
+  context: AgentRunContext;
+  requestApproval(input: { title: string; detail: string }): Promise<ApprovalOutcome>;
+}
+
+/** knowledge implementations may expose an access-checked read (duck-typed) */
+type KnowledgeWithRead = KnowledgeService & { readDoc?: (i: { docId: Id; viewer: Actor; actingUserId?: Id }) => Promise<KnowledgeDoc | null> };
+
+const KNOWLEDGE_TYPES = ['note', 'prd', 'adr', 'acceptance_criteria', 'guideline', 'artifact'] as const;
+const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent'] as const satisfies readonly TaskPriority[];
+
+const ok = (value: unknown): ToolResult => ({ content: JSON.parse(JSON.stringify(value ?? null)) as never });
+const fail = (message: string): ToolResult => ({ content: message, isError: true });
+
+function unavailable(name: string): ToolResult {
+  return fail(`Moduł „${name}” nie jest dostępny na tym serwerze Hive.`);
+}
+
+function docSummary(doc: KnowledgeDoc) {
+  return { id: doc.id, title: doc.title, type: doc.type, scope: doc.scope.kind, tags: doc.tags, version: doc.version, updatedAt: doc.updatedAt };
+}
+
+/** Can this agent (acting for the user) read the document? Used when knowledge has no access-checked read. */
+export function canAgentRead(doc: KnowledgeDoc, orgId: Id, agentId: Id, actingUserId: Id): boolean {
+  if (doc.scope.orgId !== orgId) return false;
+  if (doc.scope.kind === 'user') return doc.scope.userId === actingUserId;
+  if (doc.scope.kind === 'agent') return doc.scope.agentId === agentId;
+  return true;
+}
+
+export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
+  const agentActor: Actor = { kind: 'agent', id: c.agent.id };
+  const defaultProjectId = c.context.projectId ?? (c.agent.knowledgeScope.kind === 'project' ? c.agent.knowledgeScope.projectId : undefined);
+
+  const scopeFor = (kind: 'org' | 'project' | 'user' | 'agent', projectId?: Id): KnowledgeScope | string => {
+    switch (kind) {
+      case 'org':
+        return { kind: 'org', orgId: c.orgId };
+      case 'project': {
+        const pid = projectId ?? defaultProjectId;
+        return pid ? { kind: 'project', orgId: c.orgId, projectId: pid } : 'Brak projektu — podaj projectId albo wybierz zakres org.';
+      }
+      case 'user':
+        return { kind: 'user', orgId: c.orgId, userId: c.actingUserId };
+      case 'agent':
+        return { kind: 'agent', orgId: c.orgId, agentId: c.agent.id };
+    }
+  };
+
+  const tools: ToolDefinition[] = [
+    defineTool({
+      name: 'search_knowledge',
+      description: 'Szukaj w bazie wiedzy organizacji (notatki, PRD, ADR, kryteria akceptacji, zasady). Zwraca tytuły, fragmenty i id dokumentów.',
+      readOnly: true,
+      inputSchema: z.object({
+        query: z.string().min(1).describe('zapytanie pełnotekstowe'),
+        scopes: z.array(z.enum(['org', 'project', 'user', 'agent'])).optional().describe('zakresy wiedzy (domyślnie wszystkie dostępne)'),
+        projectId: z.string().uuid().optional(),
+        types: z.array(z.enum(KNOWLEDGE_TYPES)).optional(),
+        limit: z.number().int().min(1).max(20).default(8),
+      }),
+      handler: async (input) => {
+        const knowledge = c.services.optional('knowledge');
+        if (!knowledge) return unavailable('knowledge');
+        const projectId = input.projectId ?? defaultProjectId;
+        const search: KnowledgeSearchInput & { actingUserId?: Id } = {
+          orgId: c.orgId,
+          query: input.query,
+          viewer: agentActor,
+          actingUserId: c.actingUserId,
+          limit: input.limit,
+          ...(input.scopes ? { scopes: input.scopes } : {}),
+          ...(projectId ? { projectId } : {}),
+          ...(input.types ? { types: [...input.types] } : {}),
+        };
+        const hits = await knowledge.search(search);
+        return ok({ results: hits.map((h) => ({ ...docSummary(h.doc), snippet: h.snippet })) });
+      },
+    }),
+    defineTool({
+      name: 'read_knowledge',
+      description: 'Przeczytaj pełną treść dokumentu wiedzy po id (z search_knowledge).',
+      readOnly: true,
+      inputSchema: z.object({ id: z.string().uuid() }),
+      handler: async ({ id }) => {
+        const k = c.services.optional('knowledge') as KnowledgeWithRead | undefined;
+        if (!k) return unavailable('knowledge');
+        const doc = k.readDoc ? await k.readDoc({ docId: id, viewer: agentActor, actingUserId: c.actingUserId }) : await k.get(id);
+        if (!doc || !canAgentRead(doc, c.orgId, c.agent.id, c.actingUserId)) return fail('Nie znaleziono dokumentu albo brak dostępu.');
+        return ok({ ...docSummary(doc), body: doc.body, links: doc.links });
+      },
+    }),
+    defineTool({
+      name: 'write_knowledge',
+      description: 'Zapisz lub zaktualizuj dokument w bazie wiedzy (podaj id, aby zaktualizować). Używaj do decyzji, wymagań, ustaleń i artefaktów pracy.',
+      inputSchema: z.object({
+        id: z.string().uuid().optional(),
+        title: z.string().min(1).max(300),
+        body: z.string().min(1).max(200_000).describe('treść w markdown'),
+        type: z.enum(KNOWLEDGE_TYPES).default('note'),
+        scope: z.enum(['org', 'project', 'user', 'agent']).default('project'),
+        projectId: z.string().uuid().optional(),
+        tags: z.array(z.string().max(40)).max(20).default([]),
+      }),
+      handler: async (input) => {
+        const knowledge = c.services.optional('knowledge');
+        if (!knowledge) return unavailable('knowledge');
+        let scope = scopeFor(input.scope, input.projectId);
+        if (typeof scope === 'string') {
+          if (input.scope !== 'project') return fail(scope);
+          scope = { kind: 'org', orgId: c.orgId };
+        }
+        const write: KnowledgeWriteInput & { actingUserId?: Id } = {
+          scope,
+          type: input.type,
+          title: input.title,
+          body: input.body,
+          tags: input.tags,
+          author: agentActor,
+          actingUserId: c.actingUserId,
+          ...(input.id ? { id: input.id } : {}),
+        };
+        const doc = await knowledge.write(write);
+        return ok({ saved: docSummary(doc) });
+      },
+    }),
+    defineTool({
+      name: 'remember',
+      description: 'Zapamiętaj trwały fakt: o użytkowniku, w imieniu którego działasz (about=user, np. preferencje), albo własny wniosek na przyszłość (about=agent).',
+      // internal memory only — no external side effects, so it never needs an approval
+      readOnly: true,
+      inputSchema: z.object({
+        content: z.string().min(1).max(4000),
+        about: z.enum(['user', 'agent']).default('user'),
+        tags: z.array(z.string().max(40)).max(10).default([]),
+      }),
+      handler: async (input) => {
+        const knowledge = c.services.optional('knowledge');
+        if (!knowledge) return unavailable('knowledge');
+        const owner = input.about === 'user' ? { kind: 'user' as const, id: c.actingUserId } : { kind: 'agent' as const, id: c.agent.id };
+        const item = await knowledge.remember({ orgId: c.orgId, owner, content: input.content, tags: input.tags });
+        return ok({ remembered: { id: item.id, about: input.about } });
+      },
+    }),
+    defineTool({
+      name: 'recall',
+      description: 'Przypomnij sobie zapamiętane fakty o użytkowniku i/lub własne wnioski (opcjonalnie filtrowane zapytaniem).',
+      readOnly: true,
+      inputSchema: z.object({
+        query: z.string().max(500).optional(),
+        about: z.enum(['user', 'agent', 'both']).default('both'),
+        limit: z.number().int().min(1).max(50).default(15),
+      }),
+      handler: async (input) => {
+        const knowledge = c.services.optional('knowledge');
+        if (!knowledge) return unavailable('knowledge');
+        const owners: { kind: 'user' | 'agent'; id: Id }[] = [];
+        if (input.about !== 'agent') owners.push({ kind: 'user', id: c.actingUserId });
+        if (input.about !== 'user') owners.push({ kind: 'agent', id: c.agent.id });
+        const items = (
+          await Promise.all(owners.map((owner) => knowledge.recall({ orgId: c.orgId, owner, limit: input.limit, ...(input.query ? { query: input.query } : {}) })))
+        ).flat();
+        return ok({ memories: items.map((m) => ({ id: m.id, about: m.owner.kind, content: m.content, tags: m.tags, createdAt: m.createdAt })) });
+      },
+    }),
+    defineTool({
+      name: 'get_task',
+      description: 'Pobierz zadanie z tablicy (tytuł, opis, status, przypisanie, kontekst).',
+      readOnly: true,
+      inputSchema: z.object({ taskId: z.string().uuid() }),
+      handler: async ({ taskId }) => {
+        const tasks = c.services.optional('tasks');
+        if (!tasks) return unavailable('tasks');
+        const task = await tasks.getTask(taskId);
+        if (!task || task.orgId !== c.orgId) return fail('Nie znaleziono zadania.');
+        return ok({ task });
+      },
+    }),
+    defineTool({
+      name: 'create_task',
+      description: 'Utwórz zadanie na tablicy kanban projektu.',
+      inputSchema: z.object({
+        title: z.string().min(1).max(300),
+        description: z.string().max(50_000).default(''),
+        projectId: z.string().uuid().optional().describe('domyślnie projekt bieżącego zlecenia'),
+        status: z.string().max(40).optional(),
+        priority: z.enum(PRIORITIES).default('none'),
+        labels: z.array(z.string().max(40)).max(20).default([]),
+        assignToMe: z.boolean().default(false).describe('przypisz zadanie do siebie (agenta)'),
+      }),
+      handler: async (input) => {
+        const tasks = c.services.optional('tasks');
+        if (!tasks) return unavailable('tasks');
+        const projectId = input.projectId ?? defaultProjectId;
+        if (!projectId) return fail('Brak projektu — podaj projectId.');
+        const task = await tasks.createTask(
+          {
+            orgId: c.orgId,
+            projectId,
+            title: input.title,
+            description: input.description,
+            priority: input.priority,
+            labels: input.labels,
+            ...(input.status ? { status: input.status } : {}),
+            ...(input.assignToMe ? { assignee: agentActor } : {}),
+            context: { createdByAgentRun: c.runId, ...(c.context.taskId ? { parentTaskId: c.context.taskId } : {}) },
+          },
+          agentActor,
+        );
+        return ok({ task: { id: task.id, number: task.number, title: task.title, status: task.status } });
+      },
+    }),
+    defineTool({
+      name: 'update_task',
+      description: 'Zaktualizuj zadanie: status (np. in_progress, in_review, done), tytuł, opis, priorytet, etykiety albo przypisanie.',
+      inputSchema: z.object({
+        taskId: z.string().uuid().optional().describe('domyślnie zadanie bieżącego zlecenia'),
+        title: z.string().min(1).max(300).optional(),
+        description: z.string().max(50_000).optional(),
+        status: z.string().max(40).optional(),
+        priority: z.enum(PRIORITIES).optional(),
+        labels: z.array(z.string().max(40)).max(20).optional(),
+        assignee: z.enum(['me', 'acting_user', 'nobody']).optional().describe('me = ten agent, acting_user = osoba, w imieniu której działasz'),
+      }),
+      handler: async (input) => {
+        const tasks = c.services.optional('tasks');
+        if (!tasks) return unavailable('tasks');
+        const taskId = input.taskId ?? c.context.taskId;
+        if (!taskId) return fail('Podaj taskId.');
+        const existing = await tasks.getTask(taskId);
+        if (!existing || existing.orgId !== c.orgId) return fail('Nie znaleziono zadania.');
+        const patch: UpdateTaskInput = {};
+        if (input.title !== undefined) patch.title = input.title;
+        if (input.description !== undefined) patch.description = input.description;
+        if (input.status !== undefined) patch.status = input.status;
+        if (input.priority !== undefined) patch.priority = input.priority;
+        if (input.labels !== undefined) patch.labels = input.labels;
+        if (input.assignee) patch.assignee = input.assignee === 'me' ? agentActor : input.assignee === 'acting_user' ? { kind: 'user', id: c.actingUserId } : null;
+        if (Object.keys(patch).length === 0) return fail('Nic do zmiany.');
+        const task = await tasks.updateTask(taskId, patch, agentActor);
+        return ok({ task: { id: task.id, number: task.number, title: task.title, status: task.status, priority: task.priority } });
+      },
+    }),
+    defineTool({
+      name: 'post_message',
+      description: 'Wyślij wiadomość na czacie zespołu (domyślnie do rozmowy, z której pochodzi zlecenie). Markdown, @wzmianki.',
+      inputSchema: z.object({
+        body: z.string().min(1).max(40_000),
+        channelId: z.string().uuid().optional(),
+        threadId: z.string().uuid().optional().describe('id wiadomości-korzenia wątku'),
+      }),
+      handler: async (input) => {
+        const chat = c.services.optional('chat');
+        if (!chat) return unavailable('chat');
+        const channelId = input.channelId ?? c.context.channelId;
+        if (!channelId) return fail('Brak kanału — podaj channelId.');
+        const threadId = input.threadId ?? (input.channelId ? undefined : c.context.threadId);
+        const message = await chat.postMessage({
+          channelId,
+          author: agentActor,
+          body: input.body,
+          ...(threadId ? { threadId } : {}),
+          metadata: { agentRunId: c.runId },
+        });
+        return ok({ posted: { id: message.id, channelId: message.channelId, threadId: message.threadId } });
+      },
+    }),
+    defineTool({
+      name: 'request_approval',
+      description:
+        'Poproś człowieka (osobę, w imieniu której działasz) o akceptację, decyzję lub informację i poczekaj na odpowiedź. Używaj przed ryzykownymi krokami albo gdy potrzebujesz decyzji.',
+      // asking is not a side effect; it must never itself require an approval
+      readOnly: true,
+      inputSchema: z.object({
+        title: z.string().min(1).max(300).describe('krótkie pytanie / co ma zostać zatwierdzone'),
+        detail: z.string().max(20_000).default('').describe('szczegóły, plan, kryteria (markdown)'),
+      }),
+      handler: async (input) => {
+        const outcome = await c.requestApproval({ title: input.title, detail: input.detail });
+        if (outcome.status === 'cancelled') return fail('Prośba o akceptację została anulowana.');
+        return ok({ decision: outcome.approved ? 'approved' : 'rejected', comment: outcome.comment ?? '' });
+      },
+    }),
+  ];
+  return tools;
+}

@@ -1,0 +1,72 @@
+import { Link } from '@tanstack/react-router';
+import { ChevronRight, History } from 'lucide-react';
+import { Badge, EmptyState, Spinner } from '@/ui';
+import { useRuns, type RunsFilter } from './api';
+import { formatDateTime, formatDuration, relativeTime, RUN_STATUS_META } from './meta';
+import type { RunView } from './types';
+
+export function RunStatusBadge({ status }: { status: RunView['status'] }) {
+  const meta = RUN_STATUS_META[status];
+  return (
+    <Badge tone={meta.tone} className="whitespace-nowrap">
+      {(status === 'running' || status === 'blocked') && <span className={`size-1.5 rounded-full ${status === 'running' ? 'bg-status-working' : 'bg-status-blocked'} animate-pulse`} />}
+      {meta.label}
+    </Badge>
+  );
+}
+
+function stepProgress(run: RunView): string | null {
+  if (!run.steps.length) return null;
+  const latest = new Map<string, string>();
+  for (const s of run.steps) latest.set(s.nodeId, s.status);
+  const done = [...latest.values()].filter((s) => s === 'succeeded' || s === 'skipped').length;
+  return `${done}/${latest.size}`;
+}
+
+export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: RunsFilter; showWorkflow?: boolean; emptyText?: string }) {
+  const runs = useRuns(filter);
+  if (runs.isLoading) {
+    return (
+      <div className="grid place-items-center py-12">
+        <Spinner />
+      </div>
+    );
+  }
+  if (!runs.data?.length) {
+    return <EmptyState icon={<History />} title="Brak przebiegów" description={emptyText ?? 'Uruchom workflow, aby zobaczyć tu historię przebiegów.'} />;
+  }
+  return (
+    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+      {runs.data.map((run) => {
+        const progress = stepProgress(run);
+        return (
+          <li key={run.id}>
+            <Link
+              to="/workflows/runs/$runId"
+              params={{ runId: run.id }}
+              className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  {showWorkflow && <span className="truncate font-medium">{run.workflowName}</span>}
+                  <RunStatusBadge status={run.status} />
+                  {typeof run.context['task'] === 'object' && run.context['task'] && (
+                    <span className="truncate text-sm text-muted">· {String((run.context['task'] as Record<string, unknown>)['title'] ?? '')}</span>
+                  )}
+                </div>
+                <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-subtle">
+                  <span title={formatDateTime(run.startedAt)}>{relativeTime(run.startedAt)}</span>
+                  <span>czas: {formatDuration(run.startedAt, run.finishedAt)}</span>
+                  <span>v{run.workflowVersion}</span>
+                  {progress && <span>kroki: {progress}</span>}
+                </div>
+                {run.error && <div className="mt-1 truncate text-xs text-danger">{run.error}</div>}
+              </div>
+              <ChevronRight className="size-4 shrink-0 text-subtle" />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

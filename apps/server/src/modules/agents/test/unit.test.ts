@@ -1,0 +1,272 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { KnowledgeDoc } from '@hive/contracts';
+import type { ServiceRegistry } from '../../../sdk.ts';
+import { buildSystemPrompt, type PromptInput } from '../prompt.ts';
+import { transcriptInPrompt } from '../runner.ts';
+import { ensureSkillFrontmatter, materializeSkills, parseFrontmatter, resolveSkills } from '../skills.ts';
+import { aggregateStatus, viewerStatus } from '../status.ts';
+import { buildHiveTools, canAgentRead } from '../tools.ts';
+import { repoSource, taskBranchName, WorkspaceManager } from '../workspace.ts';
+
+
+describe('status', () => {
+  it('maps raw status + seen turn to what a viewer sees', () => {
+    expect(viewerStatus('working', 3, 3)).toBe('working');
+    expect(viewerStatus('blocked', 3, 0)).toBe('blocked');
+    expect(viewerStatus('done', 3, 2)).toBe('done');
+    expect(viewerStatus('done', 3, 3)).toBe('idle');
+    expect(viewerStatus('done', 1, null)).toBe('done');
+    expect(viewerStatus('idle', 5, null)).toBe('idle');
+  });
+
+  it('aggregates active runs', () => {
+    expect(aggregateStatus(['running', 'blocked'], true)).toBe('blocked');
+    expect(aggregateStatus(['queued'], false)).toBe('working');
+    expect(aggregateStatus([], true)).toBe('done');
+    expect(aggregateStatus([], false)).toBe('idle');
+  });
+});
+
+const basePrompt = (over: Partial<PromptInput> = {}): PromptInput => ({
+  agent: { name: 'Reviewer', role: 'Recenzent', description: 'Pilnuje jakości.', persona: 'Spokojny.', traits: ['dokładny'], instructions: 'Czytaj diff.', permissions: 'read_only' },
+  user: { name: 'Ala', email: 'ala@example.com' },
+  org: { name: 'Acme' },
+  project: { name: 'Hive', githubRepo: 'acme/hive' },
+  task: { number: 7, title: 'Popraw logowanie', status: 'in_progress' },
+  guidelines: 'Commity po angielsku.',
+  userMemories: [{ id: '1', orgId: 'o', owner: { kind: 'user', id: 'u' }, content: 'Woli krótkie odpowiedzi', tags: [], createdAt: '' }],
+  agentMemories: [],
+  context: { channelId: 'c1', transcript: '**Jan**: zrób review' },
+  skills: [{ name: 'security-review', description: 'OWASP' }],
+  tools: [{ name: 'search_knowledge', description: 'Szukaj' }],
+  workspace: { cwd: '/data/workspaces/t1', kind: 'worktree', branch: 'hive/task-7' },
+  now: new Date('2026-11-26T10:00:00Z'),
+  ...over,
+});
+
+describe('system prompt', () => {
+  it('contains identity, persona, rules, permissions, context and memory', () => {
+    const p = buildSystemPrompt(basePrompt());
+    for (const part of [
+      'Jesteś **Reviewer** — Recenzent',
+      'Organizacja: Acme.',
+      'Działasz w imieniu: Ala <ala@example.com>.',
+      'Cechy: dokładny.',
+      '## Instrukcje\n\nCzytaj diff.',
+      '## Zasady organizacji i projektu (obowiązkowe)\n\nCommity po angielsku.',
+      'tylko do odczytu',
+      'Projekt: **Hive** (repozytorium acme/hive)',
+      'Zadanie #7: **Popraw logowanie** (status: in_progress)',
+      'na gałęzi `hive/task-7`',
+      '**Jan**: zrób review',
+      'Woli krótkie odpowiedzi',
+      '**security-review** — OWASP',
+      '`search_knowledge` — Szukaj',
+      'Data: 2026-11-26.',
+    ])
+      expect(p).toContain(part);
+    expect(p).not.toContain('## Twoja pamięć');
+  });
+
+  it('omits empty sections', () => {
+    const p = buildSystemPrompt(basePrompt({ guidelines: '', userMemories: [], skills: [], tools: [], task: null, project: null, context: {} }));
+    expect(p).not.toContain('Zasady organizacji');
+    expect(p).not.toContain('Skille');
+    expect(p).not.toContain('Rozmowa, z której');
+  });
+
+  it('drops a transcript that is already in the prompt', () => {
+    expect(transcriptInPrompt('Rozmowa:\nabc def', { transcript: 'abc def', channelId: 'c' })).toEqual({ channelId: 'c' });
+    expect(transcriptInPrompt('inne', { transcript: 'abc' })).toEqual({ transcript: 'abc' });
+  });
+});
+
+describe('skills', () => {
+  let root: string;
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), 'hive-skills-'));
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  it('parses and completes frontmatter', () => {
+    expect(parseFrontmatter('---\nname: a\ndescription: "b c"\n---\nbody')).toEqual({ data: { name: 'a', description: 'b c' }, body: 'body' });
+    const fixed = ensureSkillFrontmatter('---\nallowed-tools: Read\n---\n# Tytuł\ntekst', 'my-skill', '');
+    expect(fixed).toMatchObject({ name: 'my-skill', description: 'Tytuł' });
+    expect(fixed.text).toBe('---\nname: "my-skill"\ndescription: "Tytuł"\nallowed-tools: "Read"\n---\n\n# Tytuł\ntekst');
+    const kept = '---\nname: x\ndescription: y\n---\nz';
+    expect(ensureSkillFrontmatter(kept, 'x', '').text).toBe(kept);
+  });
+
+  it('resolves from the catalog, copies references and cleans stale Hive skills only', async () => {
+    const catalog = join(root, 'catalog');
+    for (const v of ['1.0.0', '1.2.0']) {
+      const d = join(catalog, 'skills', 'sec', v);
+      await mkdir(join(d, 'refs'), { recursive: true });
+      await writeFile(join(d, 'manifest.json'), JSON.stringify({ kind: 'skill', slug: 'sec', name: 'Sec', version: v, description: `Bezpieczeństwo ${v}` }));
+      await writeFile(join(d, 'SKILL.md'), `# Sec ${v}`);
+      await writeFile(join(d, 'refs', 'owasp.md'), 'A01');
+    }
+    const { found, missing } = await resolveSkills(['sec', 'nope'], { orgId: 'o', catalogDir: catalog });
+    expect(missing).toEqual(['nope']);
+    expect(found[0]).toMatchObject({ slug: 'sec', version: '1.2.0', description: 'Bezpieczeństwo 1.2.0' });
+
+    const cwd = join(root, 'ws');
+    await mkdir(join(cwd, '.claude/skills/repo-own'), { recursive: true });
+    await writeFile(join(cwd, '.claude/skills/repo-own/SKILL.md'), '---\nname: repo-own\ndescription: own\n---\n');
+    const out = await materializeSkills(cwd, found);
+    expect(out).toEqual([{ name: 'sec', description: 'Bezpieczeństwo 1.2.0' }]);
+    expect(await readFile(join(cwd, '.claude/skills/sec/refs/owasp.md'), 'utf8')).toBe('A01');
+    expect(existsSync(join(cwd, '.claude/skills/sec/manifest.json'))).toBe(false);
+
+    await materializeSkills(cwd, []);
+    expect(existsSync(join(cwd, '.claude/skills/sec'))).toBe(false);
+    expect(existsSync(join(cwd, '.claude/skills/repo-own/SKILL.md'))).toBe(true);
+  });
+
+  it('prefers the marketplace installation', async () => {
+    const dir = join(root, 'installed');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'SKILL.md'), '# x');
+    const marketplace = {
+      getInstalledItem: async () => ({ installation: { enabled: true }, manifest: { version: '3.0.0', description: 'z marketplace' }, dir }),
+    } as never;
+    const { found } = await resolveSkills(['sec'], { orgId: 'o', marketplace, catalogDir: join(root, 'catalog') });
+    expect(found[0]).toMatchObject({ dir, version: '3.0.0', description: 'z marketplace' });
+  });
+});
+
+describe('git worktree workspaces', () => {
+  let root: string;
+  let repo: string;
+  const git = (args: string[], cwd: string) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
+
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), 'hive-ws-'));
+    repo = join(root, 'origin');
+    await mkdir(repo);
+    git(['init', '-q', '-b', 'main'], repo);
+    await writeFile(join(repo, 'README.md'), 'hello');
+    git(['add', '.'], repo);
+    git(['commit', '-qm', 'init'], repo);
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  it('derives repo sources and branch names', () => {
+    expect(repoSource({ settings: { githubRepo: 'acme/hive' } })).toEqual({ kind: 'url', url: 'https://github.com/acme/hive.git' });
+    expect(repoSource({ settings: { repoPath: '/srv/repo' } })).toEqual({ kind: 'path', path: '/srv/repo' });
+    expect(repoSource({ settings: { repoPath: 'relative' } })).toBeNull();
+    expect(repoSource({ settings: { githubRepo: 'bad repo; rm' } })).toBeNull();
+    expect(taskBranchName({ id: 'abcdef123456', number: 12 })).toBe('hive/task-12');
+    expect(taskBranchName({ id: 'abcdef123456' })).toBe('hive/task-abcdef12');
+  });
+
+  it('creates a worktree per task from a local repo and from a clone', async () => {
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data') });
+    const task = { id: '11111111-1111-1111-1111-111111111111', number: 3 };
+    const info = await ws.forTask({ task, project: { id: '22222222-2222-2222-2222-222222222222', settings: { repoPath: repo, defaultBranch: 'main' } } });
+    expect(info).toMatchObject({ kind: 'worktree', branch: 'hive/task-3', cwd: join(root, 'data', 'workspaces', task.id) });
+    expect(await readFile(join(info.cwd, 'README.md'), 'utf8')).toBe('hello');
+    expect(git(['rev-parse', '--abbrev-ref', 'HEAD'], info.cwd)).toBe('hive/task-3');
+    // reused on the next run
+    expect(await ws.forTask({ task, project: { id: '22222222-2222-2222-2222-222222222222', settings: { repoPath: repo } } })).toMatchObject({ cwd: info.cwd, branch: 'hive/task-3' });
+    // materialised skills don't show up in git status
+    await mkdir(join(info.cwd, '.claude/skills/x'), { recursive: true });
+    await writeFile(join(info.cwd, '.claude/skills/x/SKILL.md'), 'x');
+    expect(git(['status', '--porcelain'], info.cwd)).toBe('');
+
+    const cloned = await ws.forTask({ task: { id: '33333333-3333-3333-3333-333333333333' }, project: { id: '44444444-4444-4444-4444-444444444444', settings: { repoUrl: `file://${repo}` } } });
+    expect(cloned.branch).toBe('hive/task-33333333');
+    expect(existsSync(join(root, 'data', 'repos', '44444444-4444-4444-4444-444444444444', '.git'))).toBe(true);
+    expect(await readFile(join(cloned.cwd, 'README.md'), 'utf8')).toBe('hello');
+  });
+
+  it('refuses unsafe ids and projects without a repo', async () => {
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data2') });
+    await expect(ws.scratch('../etc')).rejects.toThrow();
+    await expect(ws.forTask({ task: { id: '55555555-5555-5555-5555-555555555555' }, project: { id: 'p', settings: {} } })).rejects.toThrow(/repozytorium/);
+  });
+});
+
+describe('hive tools', () => {
+  const calls: Record<string, unknown[]> = {};
+  const record = (name: string) => async (...args: unknown[]) => {
+    (calls[name] ??= []).push(args);
+    return name === 'getTask' ? { id: 't1', orgId: 'org', number: 1, title: 'T', status: 'todo' } : name === 'recall' ? [] : { id: 'x', number: 2, title: 'T', status: 'todo', channelId: 'c1', threadId: null, scope: { kind: 'org' }, type: 'note', tags: [], version: 1 };
+  };
+  const services = {
+    optional: (name: string) =>
+      name === 'chat'
+        ? { postMessage: record('postMessage') }
+        : name === 'tasks'
+          ? { createTask: record('createTask'), updateTask: record('updateTask'), getTask: record('getTask') }
+          : name === 'knowledge'
+            ? { search: async () => [], write: record('write'), remember: record('remember'), recall: record('recall'), get: async () => null }
+            : undefined,
+  } as unknown as ServiceRegistry;
+  const tools = buildHiveTools({
+    services,
+    agent: { id: 'agent1', name: 'A', orgId: 'org', knowledgeScope: { kind: 'project', projectId: 'p1' } },
+    orgId: 'org',
+    actingUserId: 'u1',
+    runId: 'r1',
+    context: { channelId: 'c1', threadId: 'm1', taskId: 't1' },
+    requestApproval: async () => ({ approved: false, status: 'rejected', comment: 'nie teraz', decidedBy: 'u1' }),
+  });
+  const tool = (name: string) => tools.find((t) => t.name === name)!;
+  const run = (name: string, input: unknown) => tool(name).handler(tool(name).inputSchema.parse(input), { orgId: 'org', actingUserId: 'u1' });
+
+  it('marks read-only tools', () => {
+    expect(tools.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['search_knowledge', 'read_knowledge', 'remember', 'recall', 'get_task', 'request_approval']);
+  });
+
+  it('posts to the originating conversation by default', async () => {
+    await run('post_message', { body: 'Gotowe' });
+    expect(calls['postMessage']![0]).toEqual([{ channelId: 'c1', author: { kind: 'agent', id: 'agent1' }, body: 'Gotowe', threadId: 'm1', metadata: { agentRunId: 'r1' } }]);
+  });
+
+  it('creates tasks in the agent project and updates the current task', async () => {
+    await run('create_task', { title: 'Nowe' });
+    expect(calls['createTask']![0]).toMatchObject([{ orgId: 'org', projectId: 'p1', title: 'Nowe', context: { createdByAgentRun: 'r1', parentTaskId: 't1' } }, { kind: 'agent', id: 'agent1' }]);
+    await run('update_task', { status: 'in_review', assignee: 'acting_user' });
+    expect(calls['updateTask']![0]).toEqual(['t1', { status: 'in_review', assignee: { kind: 'user', id: 'u1' } }, { kind: 'agent', id: 'agent1' }]);
+    expect(await run('update_task', {})).toMatchObject({ isError: true });
+  });
+
+  it('remembers about the user by default and writes knowledge with the agent as author', async () => {
+    await run('remember', { content: 'Lubi TS' });
+    expect(calls['remember']![0]).toEqual([{ orgId: 'org', owner: { kind: 'user', id: 'u1' }, content: 'Lubi TS', tags: [] }]);
+    await run('write_knowledge', { title: 'ADR', body: 'treść', type: 'adr' });
+    expect(calls['write']![0]).toMatchObject([{ scope: { kind: 'project', orgId: 'org', projectId: 'p1' }, type: 'adr', author: { kind: 'agent', id: 'agent1' }, actingUserId: 'u1' }]);
+  });
+
+  it('returns the human decision from request_approval', async () => {
+    expect(await run('request_approval', { title: 'Wdrożyć?' })).toEqual({ content: { decision: 'rejected', comment: 'nie teraz' } });
+  });
+
+  it('checks document access for agents', () => {
+    const doc = (scope: KnowledgeDoc['scope']) => ({ scope }) as KnowledgeDoc;
+    expect(canAgentRead(doc({ kind: 'org', orgId: 'org' }), 'org', 'a', 'u')).toBe(true);
+    expect(canAgentRead(doc({ kind: 'org', orgId: 'other' }), 'org', 'a', 'u')).toBe(false);
+    expect(canAgentRead(doc({ kind: 'user', orgId: 'org', userId: 'v' }), 'org', 'a', 'u')).toBe(false);
+    expect(canAgentRead(doc({ kind: 'agent', orgId: 'org', agentId: 'a' }), 'org', 'a', 'u')).toBe(true);
+  });
+
+  it('degrades gracefully without modules', async () => {
+    const bare = buildHiveTools({
+      services: { optional: () => undefined } as unknown as ServiceRegistry,
+      agent: { id: 'a', name: 'A', orgId: 'org', knowledgeScope: { kind: 'org' } },
+      orgId: 'org',
+      actingUserId: 'u',
+      runId: 'r',
+      context: {},
+      requestApproval: async () => ({ approved: true, status: 'approved', comment: null, decidedBy: null }),
+    });
+    const search = bare.find((t) => t.name === 'search_knowledge')!;
+    expect(await search.handler({ query: 'x', limit: 5 }, { orgId: 'org', actingUserId: 'u' })).toMatchObject({ isError: true, content: expect.stringMatching(/nie jest dostępny/) });
+  });
+});

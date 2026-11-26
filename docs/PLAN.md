@@ -60,6 +60,14 @@ Kontekst `ctx` udostępnia: `db`, `bus` (eventy wewnętrzne + broadcast WS do up
 - Uruchomienie: Claude Agent SDK z `CLAUDE_CONFIG_DIR` **użytkownika, w imieniu którego działa agent** (osoba wywołująca lub właściciel automatyzacji). Narzędzia hive dostarczone jako in-process MCP: `search_knowledge`, `write_knowledge`, `remember`, `recall`, `create_task`, `update_task`, `post_message`, `request_approval`, plus narzędzia z zainstalowanych aplikacji (github/linear/sentry). Skille materializowane do `.claude/skills/<name>/SKILL.md` w workspace agenta. Zasady (guidelines) org + projektu wstrzykiwane do instrukcji.
 - Zadania programistyczne: workspace = git worktree repo projektu w `data/workspaces/<task>`.
 
+## 4a. Runnery — gdzie wykonuje się agent (serwer albo urządzenie użytkownika)
+- Abstrakcja **Runner**: każde uruchomienie agenta (tura czatu, krok workflow, automatyzacja) ma `runnerTarget`: `server` | `device:<deviceId>` | `my-device` (dowolne online urządzenie osoby wywołującej). Domyślne ustawienie per agent, nadpisywane per krok workflow / rozmowa.
+- **Runner serwerowy**: proces w kontenerze serwera (działa po zamknięciu laptopa).
+- **Runner lokalny** (w aplikacji desktop Tauri, jako sidecar Node/Bun): rejestruje urządzenie (nazwa, OS, właściciel, token urządzenia), utrzymuje WS do serwera (`/ws/runner`), odbiera zlecenia `run.start/steer/interrupt`, wykonuje je lokalnym Claude Code (Agent SDK, lokalne logowanie i limity użytkownika) na lokalnych repozytoriach (mapowanie projekt → lokalna ścieżka w ustawieniach urządzenia), streamuje eventy z powrotem w TYM SAMYM formacie co runner serwerowy. Narzędzia hive (wiedza, zadania, czat) dostępne lokalnie przez zdalny MCP serwera `/mcp` z tokenem.
+- Uprawnienia: na urządzeniu może uruchamiać jego właściciel; może udostępnić je wybranym osobom/agentom. Lista urządzeń i status online w Ustawieniach.
+- Gdy urządzenie jest offline: run w stanie `waiting_for_runner`; można wznowić po powrocie lub przenieść na serwer.
+- v1 (bieżący przebieg): kontrakt runnera + runner serwerowy + rejestr urządzeń i protokół `/ws/runner`; runner lokalny w desktopie — następny przebieg.
+
 ## 5. Konto użytkownika: Claude/Codex jako plugin providera
 - Ustawienia → „Konta AI": połącz Claude (flow jak w a noncommercial project: `claude auth login --claudeai` z przechwyceniem URL przez `BROWSER`, użytkownik wkleja kod; osobny `data/users/<id>/claude`), wyloguj, status, **limity** (okno 5h, 7 dni, opus/sonnet: % użycia + reset), cache odczytu 4 min + backoff.
 - Provider to plugin (`plugins/claude`) z własną wersją — aktualizowany niezależnie od aplikacji. Codex: interfejs przewidziany, plugin w kolejnej iteracji (stub w katalogu jako „coming soon").

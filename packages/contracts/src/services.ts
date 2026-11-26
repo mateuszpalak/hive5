@@ -25,7 +25,21 @@ import type {
   Transcript,
   UpdateTaskInput,
   WorkflowRun,
+  Channel,
+  Mention,
+  WorkflowDefinition,
 } from './domain.ts';
+import type {
+  AssignAgentInput,
+  ChannelSummary,
+  CreateFromConversationInput,
+  MoveTaskInput,
+  TaskActivity,
+  TaskColumn,
+  TaskComment,
+  TaskFilter,
+  WorkflowSummary,
+} from './modules.ts';
 
 /**
  * Cross-module service interfaces. A module provides its implementation during register():
@@ -64,7 +78,15 @@ export interface ChatService {
   /** user ids (not agents) that are members of the channel — used for WS audiences */
   getChannelUserIds(channelId: Id): Promise<Id[]>;
   /** find or create a DM between a user and an agent/user */
-  ensureDirectChannel(input: { orgId: Id; members: { kind: 'user' | 'agent'; id: Id }[] }): Promise<{ channelId: Id }>;
+  ensureDirectChannel(input: { orgId: Id; members: { kind: 'user' | 'agent'; id: Id }[]; createdBy?: Id }): Promise<{ channelId: Id }>;
+  getChannel(channelId: Id): Promise<Channel | null>;
+  getMessage(messageId: Id): Promise<Message | null>;
+  /** add users/agents to a channel (idempotent); `actor` is recorded in the audit log */
+  addMembers(channelId: Id, members: Mention[], actor: Actor): Promise<void>;
+  /** can this user read the channel (public channel of their org, or member)? */
+  canRead(userId: Id, channelId: Id): Promise<boolean>;
+  /** public and private (non-DM) channels of the org, for pickers */
+  listChannels(orgId: Id): Promise<ChannelSummary[]>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -153,6 +175,19 @@ export interface TasksService {
   createTask(input: CreateTaskInput, actor: Actor): Promise<Task>;
   updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor): Promise<Task>;
   getTask(taskId: Id): Promise<Task | null>;
+  listTasks(filter: TaskFilter): Promise<Task[]>;
+  deleteTask(taskId: Id, actor: Actor): Promise<void>;
+  moveTask(taskId: Id, input: MoveTaskInput, actor: Actor): Promise<Task>;
+  listColumns(projectId: Id): Promise<TaskColumn[]>;
+  addComment(taskId: Id, body: string, author: Actor, metadata?: JsonObject): Promise<TaskComment>;
+  listComments(taskId: Id): Promise<TaskComment[]>;
+  listActivity(taskId: Id): Promise<TaskActivity[]>;
+  /** create a task whose context is the transcript of a chat message / thread (PLAN §3) */
+  createFromConversation(input: CreateFromConversationInput, actor: Actor): Promise<Task>;
+  /** assign the task to an agent and (optionally) run it with the task as context */
+  assignToAgent(taskId: Id, input: AssignAgentInput, actor: Actor): Promise<{ task: Task; runId: Id | null }>;
+  /** start a workflow run for the task */
+  runWorkflow(taskId: Id, workflowId: Id, actor: Actor): Promise<{ task: Task; runId: Id }>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -178,6 +213,13 @@ export interface WorkflowsService {
     actingUserId: Id;
   }): Promise<WorkflowRun>;
   getRun(runId: Id): Promise<WorkflowRun | null>;
+  /** Stop a run: running agent steps are cancelled, gates closed. */
+  cancelRun(input: { runId: Id; actingUserId: Id | null; reason?: string }): Promise<WorkflowRun>;
+  getDefinition(workflowId: Id): Promise<WorkflowDefinition | null>;
+  getDefinitionBySlug(orgId: Id, slug: string): Promise<WorkflowDefinition | null>;
+  /** non-archived definitions of the org (global ones + the given project's when projectId is set) */
+  listDefinitions(orgId: Id, projectId?: Id | null): Promise<WorkflowSummary[]>;
+  listRuns(input: { orgId: Id; workflowId?: Id; taskId?: Id; status?: WorkflowRun['status']; limit?: number }): Promise<WorkflowRun[]>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -212,6 +254,8 @@ export interface KnowledgeSearchInput {
   projectId?: Id;
   types?: KnowledgeDocType[];
   limit?: number;
+  /** agent searching on behalf of a user: that user's private documents are visible too */
+  actingUserId?: Id;
 }
 
 export interface KnowledgeWriteInput {
@@ -224,6 +268,12 @@ export interface KnowledgeWriteInput {
   tags?: string[];
   links?: Id[];
   author: Actor;
+  /** optimistic concurrency: reject with 409 when the stored version differs */
+  expectedVersion?: number;
+  /** short change description stored with the version */
+  message?: string;
+  /** agent writing on behalf of a user (may write that user's private docs) */
+  actingUserId?: Id;
 }
 
 export interface KnowledgeService {

@@ -1,0 +1,212 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from '@tanstack/react-router';
+import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Square, Wrench } from 'lucide-react';
+import type { AgentRunEvent } from '@hive/contracts';
+import { useSession, useWsEvent, useWsTopic } from '@/shell';
+import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, toast } from '@/ui';
+import { useCancelRun, useMarkSeen, useRun } from './api';
+import { ApprovalCard } from './ApprovalCard';
+import { AgentAvatar, RunStatusBadge } from './components';
+import { duration, formatUsage, preview, pretty, relativeTime } from './format';
+import { buildTranscript, mergeEvents, splitToolName, type TranscriptItem } from './transcript';
+import type { AgentApproval } from './types';
+
+function ToolCall({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }) {
+  const [open, setOpen] = useState(false);
+  const { name, server } = splitToolName(item.name);
+  return (
+    <div className={cn('rounded-lg border text-sm', item.isError ? 'border-danger/40 bg-danger-soft/30' : 'border-border bg-surface')}>
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 px-3 py-2 text-left" aria-expanded={open}>
+        {item.done ? item.isError ? <AlertTriangle className="size-4 shrink-0 text-danger" /> : <Wrench className="size-4 shrink-0 text-muted" /> : <Spinner className="size-4 shrink-0" />}
+        <span className="font-mono text-[13px] font-medium">{name}</span>
+        {server && <Badge>{server}</Badge>}
+        <span className="min-w-0 flex-1 truncate text-xs text-muted">{preview(item.input, 100)}</span>
+        <ChevronDown className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="space-y-2 border-t border-border px-3 py-2">
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted">Wejście</p>
+            <pre className="max-h-64 overflow-auto rounded bg-surface-2 p-2 font-mono text-xs scrollbar-thin">{pretty(item.input)}</pre>
+          </div>
+          {item.done && (
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted">{item.isError ? 'Błąd' : 'Wynik'}</p>
+              <pre className="max-h-80 overflow-auto rounded bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap scrollbar-thin">{pretty(item.output) || '—'}</pre>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Thinking({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-start gap-2 text-left text-sm text-muted">
+      <Brain className="mt-0.5 size-4 shrink-0" />
+      <span className={cn('min-w-0 flex-1 whitespace-pre-wrap', !open && 'line-clamp-2')}>{text}</span>
+    </button>
+  );
+}
+
+function Item({ item, pending }: { item: TranscriptItem; pending: Map<string, AgentApproval> }) {
+  switch (item.kind) {
+    case 'text':
+      return (
+        <div className="rounded-xl bg-surface px-4 py-3 shadow-sm ring-1 ring-border">
+          <Markdown>{item.text}</Markdown>
+          {item.streaming && <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-accent align-middle" aria-hidden />}
+        </div>
+      );
+    case 'thinking':
+      return <Thinking text={item.text} />;
+    case 'tool':
+      return <ToolCall item={item} />;
+    case 'approval': {
+      const approval = pending.get(item.requestId);
+      if (approval) return <ApprovalCard approval={approval} />;
+      return (
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <Hand className="size-4" /> Prośba o akceptację: <span className="font-medium text-fg">{item.title}</span> — rozstrzygnięta
+        </p>
+      );
+    }
+    case 'error':
+      return (
+        <div className="flex items-start gap-2 rounded-lg border border-danger/40 bg-danger-soft/40 px-3 py-2 text-sm text-danger">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 break-words">{item.message}</span>
+        </div>
+      );
+    case 'done':
+      return (
+        <p className="flex items-center justify-center gap-2 py-2 text-xs text-muted">
+          {item.status === 'succeeded' ? <CheckCircle2 className="size-4 text-success" /> : <CircleSlash className="size-4" />}
+          {item.status === 'succeeded' ? 'Agent zakończył pracę' : item.status === 'cancelled' ? 'Przebieg anulowany' : 'Przebieg zakończony błędem'}
+        </p>
+      );
+  }
+}
+
+export function RunPage() {
+  const { runId } = useParams({ strict: false }) as { runId: string };
+  const navigate = useNavigate();
+  const { user, hasRole } = useSession();
+  const query = useRun(runId);
+  const cancel = useCancelRun();
+  const seen = useMarkSeen();
+  const [live, setLive] = useState<AgentRunEvent[]>([]);
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const markRef = useRef(0);
+  const scroller = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+
+  useWsTopic(`agent.run:${runId}`);
+  useWsEvent('agent.run.event', (p) => {
+    if (p.runId !== runId) return;
+    setLive((l) => [...l, p.event]);
+    if (p.event.type === 'done' || p.event.type === 'approval_request') void query.refetch();
+  });
+  useWsEvent('agent.approval.decided', (p) => {
+    if (p.approval.runId === runId) void query.refetch();
+  });
+
+  // drop live events that the refetched transcript now contains
+  useEffect(() => {
+    if (query.isFetching) markRef.current = liveRef.current.length;
+  }, [query.isFetching]);
+  useEffect(() => {
+    setLive((l) => l.slice(markRef.current));
+    markRef.current = 0;
+  }, [query.dataUpdatedAt]);
+
+  const data = query.data;
+  const events = useMemo(() => mergeEvents((data?.events ?? []).map((e) => e.data), live), [data?.events, live]);
+  const transcript = useMemo(() => buildTranscript(events), [events]);
+  const pending = useMemo(() => new Map((data?.approvals ?? []).map((a) => [a.id, a])), [data?.approvals]);
+  const status = transcript.status && ['succeeded', 'failed', 'cancelled'].includes(transcript.status) ? transcript.status : (data?.run.status ?? 'queued');
+  const active = status === 'queued' || status === 'running' || status === 'blocked';
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [transcript.items.length, events.length]);
+
+  const agentId = data?.agent?.id;
+  useEffect(() => {
+    if (agentId && !active && data?.agent?.status === 'done') seen.mutate(agentId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentId, active]);
+
+  if (query.isLoading) return <div className="grid h-full place-items-center"><Spinner className="size-6" /></div>;
+  if (query.error || !data) return <EmptyState className="h-full" title="Nie znaleziono przebiegu" description={(query.error as Error | null)?.message} />;
+
+  const { run, agent } = data;
+  const canCancel = active && (run.actingUserId === user.id || hasRole('admin'));
+  const usage = transcript.usage ?? run.usage;
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-3 py-2.5 sm:px-6">
+        <Button variant="ghost" size="icon" aria-label="Wróć do agenta" onClick={() => (agent ? void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } }) : void navigate({ to: '/agents' }))}>
+          <ArrowLeft className="size-4" />
+        </Button>
+        {agent && <AgentAvatar agent={agent} size="md" withStatus />}
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{agent?.name ?? 'Agent'}</p>
+          <p className="truncate text-xs text-muted">
+            {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
+            {usage ? ` · ${formatUsage(usage)}` : ''}
+          </p>
+        </div>
+        <RunStatusBadge status={status} />
+        {canCancel && (
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<Square className="size-3.5" />}
+            loading={cancel.isPending}
+            onClick={() => cancel.mutate(run.id, { onError: (err) => toast.error('Nie udało się anulować', { description: (err as Error).message }) })}
+          >
+            Zatrzymaj
+          </Button>
+        )}
+      </div>
+
+      <div
+        ref={scroller}
+        className="flex-1 overflow-y-auto"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+      >
+        <div className="mx-auto w-full max-w-3xl space-y-3 p-4 sm:p-6">
+          <div className="flex items-start gap-3">
+            <Avatar name={run.actingUserId === user.id ? user.name : 'Użytkownik'} src={run.actingUserId === user.id ? user.avatarUrl : null} size="sm" />
+            <div className="min-w-0 flex-1 rounded-xl bg-accent-soft/40 px-4 py-3">
+              <Markdown>{run.prompt}</Markdown>
+            </div>
+          </div>
+          <div className="space-y-3 pl-0 sm:pl-10">
+            {transcript.items.map((item) => (
+              <Item key={item.key} item={item} pending={pending} />
+            ))}
+            {active && !transcript.items.some((i) => i.kind === 'text' && i.streaming) && (
+              <p className="flex items-center gap-2 text-sm text-muted">
+                <Spinner className="size-4" />
+                {status === 'blocked' ? 'Czeka na Twoją decyzję…' : status === 'queued' ? 'W kolejce…' : 'Pracuje…'}
+              </p>
+            )}
+            {run.error && !active && !transcript.items.some((i) => i.kind === 'error') && (
+              <Item item={{ kind: 'error', key: 'run-error', message: run.error }} pending={pending} />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

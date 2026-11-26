@@ -18,3 +18,15 @@ Automatyzacje/rutyny (PLAN §9): wyzwalacze cron (croner) / webhook / event wewn
 - Web: /automations; nav Automatyzacje (40).
 - Tests: `*.test.ts` next to the code, using `createTestApp({ modules: ['automations'] })` from
   `apps/server/test/helpers.ts`.
+
+## Implementation notes
+- Files: `engine.ts` (matching, dedupe, action pipeline, "brak zmian"), `schedule.ts` (croner, presets, slot claim),
+  `filter.ts` / `template.ts` (`{{path | default}}`), `integrations.ts` (app runtime; settings via the marketplace
+  when loaded, else sealed in `automation_integrations`), `webhooks.ts` (`POST /api/plugins/:slug/webhook?org=`),
+  `catalog-bridge.ts` (installed `catalog/automations/*` → automations), `routes.ts`, `service.ts`.
+- Extra service methods (declaration merging in `types.ts`): `createAutomation`, `getAutomation`, `listAutomations`,
+  `runNow`, `appTools(orgId, slugs?)`, `runAppAction(orgId, 'github.comment', input)`, `listAppActions`.
+- Events: `automation.updated`, `automation.run.started`, `automation.run.finished`, `automation.deleted` (audience org);
+  failures send a `notification` to the owner.
+- "No changes": agent answer `[[brak-zmian]]` (or action `noChangesMarker`), duplicate dedupe key, empty message →
+  run status `no_changes`, nothing posted; consecutive scheduled no-change runs collapse (`repeatCount`).

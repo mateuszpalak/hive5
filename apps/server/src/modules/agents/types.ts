@@ -1,0 +1,93 @@
+import { z } from 'zod';
+import type {
+  Agent,
+  AgentRun,
+  AgentRunEvent,
+  AgentRunHandle,
+  AgentsService,
+  AgentStatus,
+  Id,
+  IsoDate,
+  JsonObject,
+  ProviderAccountStatus,
+} from '@hive/contracts';
+
+import type { AgentDetails } from '@hive/contracts';
+
+export type { AgentDetails, AgentRunDetails, PersistedRunEvent, AgentApproval, ProviderModel, ProviderInfo } from '@hive/contracts';
+
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+export const RUNNER_SERVER = 'server';
+
+export type { AgentApprovalStatus as ApprovalStatus } from '@hive/contracts';
+
+/** Full service (other modules see the base `AgentsService`; extras are duck-typed by callers). */
+export interface AgentsServiceImpl extends AgentsService {
+  getAgentDetails(agentId: Id, viewerId?: Id): Promise<AgentDetails | null>;
+  createAgent(orgId: Id, input: AgentInput, actingUserId: Id | null, source?: { source: Agent['source']; sourceSlug?: string | null; version?: string }): Promise<AgentDetails>;
+  updateAgent(agentId: Id, patch: AgentPatch): Promise<AgentDetails>;
+  /** create/update an agent from a marketplace manifest (`kind: agent`) */
+  installFromManifest(input: { orgId: Id; manifest: JsonObject; dir?: string | null; actingUserId: Id | null }): Promise<AgentDetails>;
+  cancelRun(runId: Id, reason?: string): Promise<void>;
+  getHandle(runId: Id): AgentRunHandle | null;
+}
+
+// ---- input validation -------------------------------------------------------------------------
+
+const trimmed = (max: number) => z.string().trim().max(max);
+
+export const knowledgeScopeSchema = z.union([z.object({ kind: z.literal('org') }), z.object({ kind: z.literal('project'), projectId: z.string().uuid() })]);
+
+export const permissionModeSchema = z.enum(['read_only', 'ask_first', 'full']);
+
+export const runnerTargetSchema = z
+  .string()
+  .trim()
+  .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>');
+
+export const agentInputSchema = z.object({
+  name: trimmed(80).min(1, 'Podaj nazwę agenta'),
+  slug: z.string().trim().regex(SLUG_RE, 'slug: małe litery, cyfry i myślniki').optional(),
+  avatar: z.string().trim().max(2000).nullable().optional(),
+  role: trimmed(200).default(''),
+  description: trimmed(2000).default(''),
+  persona: trimmed(4000).default(''),
+  traits: z.array(trimmed(40).min(1)).max(20).default([]),
+  instructions: z.string().max(50_000).default(''),
+  model: trimmed(80).min(1).default('sonnet'),
+  provider: z.string().trim().regex(SLUG_RE).default('claude'),
+  skills: z.array(z.string().trim().regex(SLUG_RE)).max(50).default([]),
+  apps: z.array(z.string().trim().regex(SLUG_RE)).max(30).default([]),
+  permissions: permissionModeSchema.default('ask_first'),
+  knowledgeScope: knowledgeScopeSchema.default({ kind: 'org' }),
+  runnerTarget: runnerTargetSchema.default(RUNNER_SERVER),
+});
+export type AgentInput = z.input<typeof agentInputSchema>;
+export type AgentInputParsed = z.output<typeof agentInputSchema>;
+
+export const agentPatchSchema = agentInputSchema
+  .omit({ slug: true })
+  .partial()
+  .extend({ version: z.string().trim().max(40).optional() });
+export type AgentPatch = z.input<typeof agentPatchSchema>;
+
+export const startRunBodySchema = z.object({
+  prompt: z.string().trim().min(1, 'Napisz polecenie dla agenta').max(100_000),
+  projectId: z.string().uuid().optional(),
+  taskId: z.string().uuid().optional(),
+  model: z.string().trim().max(80).optional(),
+  /** continue the conversation of a previous run (same agent + user) */
+  conversationKey: z.string().trim().max(200).optional(),
+});
+
+export const decideApprovalBodySchema = z.object({
+  decision: z.enum(['approve', 'reject']),
+  comment: z.string().trim().max(4000).optional(),
+});
+
+export const loginCompleteBodySchema = z.object({
+  loginId: z.string().min(1).max(200),
+  code: z.string().min(1).max(4096),
+});
+
+export type { AgentStatus };

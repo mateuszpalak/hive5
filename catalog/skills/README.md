@@ -1,8 +1,9 @@
 # catalog/skills
 
-Agent Skills (`kind: skill`, `SKILL.md` + resources): review-checklist, security-review, … (one per starter agent).
+Skille w formacie [Agent Skills](https://docs.claude.com/en/docs/agents-and-tools/agent-skills):
+`SKILL.md` z frontmatterem YAML (`name` = slug, `description` — *kiedy* agent ma sięgnąć po skill,
+maks. 1024 znaki) i treścią w Markdownie; opcjonalnie dodatkowe pliki (skrypty, szablony) obok.
+Moduł agentów materializuje je do `.claude/skills/<slug>/SKILL.md` w workspace agenta.
 
-Layout: `catalog/skills/<slug>/<semver>/manifest.json` (+ content files). Versions are immutable;
-publish a new version directory instead of editing one. Validated with `manifestSchema` from
-`@hive/plugin-sdk`; `sha256` via `hashPluginDir()`. Owner: marketplace module agent (content may be
-contributed by the agent owning the feature, e.g. workflows by the workflows agent).
+Skille startowe kończą odpowiedź blokiem JSON czytanym przez workflow (opis w `workflows/README.md`).
+Walidacja: `validateSkillMd()` w `apps/server/src/modules/marketplace/formats.ts`.

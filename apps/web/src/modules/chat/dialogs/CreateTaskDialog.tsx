@@ -1,0 +1,175 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { ListTodo } from 'lucide-react';
+import type { Actor, TaskPriority } from '@hive/contracts';
+import { useSession } from '@/shell';
+import { Button, Dialog, EmptyState, Field, Input, Select, Switch, Textarea, toast } from '@/ui';
+import { chatApi, chatKeys } from '../api';
+import { stripMarkup } from '../mentions';
+import type { ChannelSummary, ChatMessage } from '../types';
+import { TranscriptPreview } from './TranscriptPreview';
+
+const PRIORITIES: { id: TaskPriority; label: string }[] = [
+  { id: 'none', label: 'Brak' },
+  { id: 'low', label: 'Niski' },
+  { id: 'medium', label: 'Średni' },
+  { id: 'high', label: 'Wysoki' },
+  { id: 'urgent', label: 'Pilny' },
+];
+
+export function defaultTitle(body: string): string {
+  const line =
+    stripMarkup(body)
+      .split('\n')
+      .map((l) => l.replace(/^[#>*\-\s]+/, '').trim())
+      .find(Boolean) ?? '';
+  return line.length > 80 ? `${line.slice(0, 79)}…` : line;
+}
+
+/** „Utwórz zadanie z rozmowy” — the task gets the message/thread transcript as context. */
+export function CreateTaskDialog({ message, channel, onClose }: { message: ChatMessage | null; channel: ChannelSummary | undefined; onClose: () => void }) {
+  const { org, projects, project } = useSession();
+  const navigate = useNavigate();
+  const open = message !== null;
+  const hasThread = !!message && (message.threadId !== null || message.replyCount > 0);
+  const [includeThread, setIncludeThread] = useState(true);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [priority, setPriority] = useState<TaskPriority>('none');
+  const [handoff, setHandoff] = useState('');
+
+  useEffect(() => {
+    if (!message) return;
+    setIncludeThread(true);
+    setTitle(defaultTitle(message.body));
+    setDescription('');
+    setPriority('none');
+    setHandoff('');
+    setProjectId(channel?.projectId ?? project?.id ?? projects[0]?.id ?? '');
+  }, [message?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const options = useQuery({ queryKey: chatKeys.taskOptions(org.id), queryFn: chatApi.taskOptions, enabled: open, staleTime: 60_000 });
+  const transcript = useQuery({
+    queryKey: chatKeys.transcript(message?.id ?? '', includeThread && hasThread),
+    queryFn: () => chatApi.transcript(message!.id, includeThread && hasThread),
+    enabled: open,
+  });
+
+  const create = useMutation({
+    mutationFn: () => {
+      const [kind, id] = handoff.split(':') as ['agent' | 'workflow' | '', string];
+      const assignee: Actor | null = kind === 'agent' && id ? { kind: 'agent', id } : null;
+      return chatApi.createTask(message!.id, {
+        projectId,
+        title: title.trim(),
+        ...(description.trim() ? { description: description.trim() } : {}),
+        includeThread: includeThread && hasThread,
+        ...(priority !== 'none' ? { priority } : {}),
+        ...(assignee ? { assignee } : {}),
+        ...(kind === 'workflow' && id ? { startWorkflowId: id } : {}),
+      });
+    },
+    onSuccess: (task) => {
+      toast.success(`Utworzono zadanie #${task.number}`, {
+        description: task.title,
+        action: { label: 'Pokaż', onClick: () => void navigate({ to: `/tasks/${task.id}` }) },
+      });
+      onClose();
+    },
+    onError: (err) => toast.error('Nie udało się utworzyć zadania', { description: (err as Error).message }),
+  });
+
+  const agents = options.data?.agents ?? [];
+  const workflows = options.data?.workflows ?? [];
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title="Utwórz zadanie z rozmowy"
+      description="Zadanie dostanie transkrypt rozmowy jako kontekst i link do wiadomości."
+      footer={
+        projects.length > 0 && (
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Anuluj
+            </Button>
+            <Button variant="primary" loading={create.isPending} disabled={!title.trim() || !projectId} onClick={() => create.mutate()}>
+              Utwórz zadanie
+            </Button>
+          </>
+        )
+      }
+    >
+      {projects.length === 0 ? (
+        <EmptyState icon={<ListTodo />} title="Brak projektów" description="Zadania należą do projektów — poproś administratora o utworzenie projektu." />
+      ) : (
+        <div className="space-y-4">
+          <Field label="Tytuł">{(p) => <Input {...p} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} data-autofocus />}</Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Projekt">
+              {(p) => (
+                <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                  {projects.map((pr) => (
+                    <option key={pr.id} value={pr.id}>
+                      {pr.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Priorytet">
+              {(p) => (
+                <Select {...p} value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
+                  {PRIORITIES.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </div>
+          <Field label="Przekaż od razu (opcjonalnie)" help={agents.length + workflows.length === 0 ? 'Brak zainstalowanych agentów i workflow.' : 'Agent zajmie się zadaniem albo zostanie uruchomiony workflow.'}>
+            {(p) => (
+              <Select {...p} value={handoff} onChange={(e) => setHandoff(e.target.value)} disabled={agents.length + workflows.length === 0}>
+                <option value="">— nie przypisuj —</option>
+                {agents.length > 0 && (
+                  <optgroup label="Agenci">
+                    {agents.map((a) => (
+                      <option key={a.id} value={`agent:${a.id}`}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {workflows.length > 0 && (
+                  <optgroup label="Workflow">
+                    {workflows.map((w) => (
+                      <option key={w.id} value={`workflow:${w.id}`}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </Select>
+            )}
+          </Field>
+          <Field label="Opis (opcjonalnie)">{(p) => <Textarea {...p} value={description} rows={3} onChange={(e) => setDescription(e.target.value)} placeholder="Co trzeba zrobić? Kryteria akceptacji…" />}</Field>
+          {hasThread && (
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5 text-sm">
+              <span>
+                <span className="font-medium">Dołącz cały wątek</span>
+                <span className="block text-xs text-muted">W przeciwnym razie tylko ta wiadomość.</span>
+              </span>
+              <Switch checked={includeThread} onChange={setIncludeThread} label="Dołącz cały wątek" />
+            </label>
+          )}
+          <TranscriptPreview loading={transcript.isLoading} markdown={transcript.data?.markdown} count={transcript.data?.messages.length} />
+        </div>
+      )}
+    </Dialog>
+  );
+}

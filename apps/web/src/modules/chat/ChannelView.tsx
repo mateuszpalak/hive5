@@ -1,0 +1,274 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Archive, Hash, Info, Lock, MessageCircle, Search, Users } from 'lucide-react';
+import type { Id } from '@hive/contracts';
+import { platform, useSession, useTyping, useWsTopic } from '@/shell';
+import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, toast } from '@/ui';
+import { ApiError } from '@/shell';
+import { chatApi, chatKeys } from './api';
+import { patchChannel } from './cache';
+import { Composer } from './components/Composer';
+import { MessageList } from './components/MessageList';
+import { ThreadPanel } from './components/ThreadPanel';
+import { TypingLine } from './components/TypingLine';
+import { ChannelSettingsDialog } from './dialogs/ChannelSettingsDialog';
+import { CreateTaskDialog } from './dialogs/CreateTaskDialog';
+import { SaveKnowledgeDialog } from './dialogs/SaveKnowledgeDialog';
+import { SearchDialog } from './dialogs/SearchDialog';
+import { channelTitle, dmPeer, isDirect } from './format';
+import { useChannelDetails, useChannels, useChannelSummary, useDirectory, useLookup, useMessages } from './hooks';
+import { activeChannel, lastChannel, rememberChannel } from './store';
+import type { ChannelSummary, ChatMessage } from './types';
+import { useChatActions, useSendMessage } from './useChatActions';
+
+/** /chat — open the last visited (or default) conversation. */
+export function ChatIndexPage() {
+  const { org } = useSession();
+  const { data, isLoading, isError } = useChannels();
+  if (isLoading) return <FullPageSpinner />;
+  if (isError || !data) return <EmptyState className="h-full" icon={<MessageCircle />} title="Nie udało się wczytać czatu" description="Sprawdź połączenie z serwerem." />;
+  const last = lastChannel(org.id);
+  const target = data.find((c) => c.id === last) ?? data.find((c) => c.isDefault) ?? data[0];
+  if (!target) return <EmptyState className="h-full" icon={<MessageCircle />} title="Brak rozmów" description="Utwórz kanał albo napisz do kogoś." />;
+  return <Navigate to="/chat/$channelId" params={{ channelId: target.id }} replace />;
+}
+
+type ChatSearch = { thread?: string; message?: string };
+
+/** don't pop the on-screen keyboard on phones when a conversation opens */
+const isWide = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches;
+
+export function ChannelPage() {
+  const { channelId } = useParams({ strict: false }) as { channelId: string };
+  return <ChannelView key={channelId} channelId={channelId} />;
+}
+
+function ChannelIcon({ channel, me }: { channel: ChannelSummary; me: Id }) {
+  const { data } = useDirectory();
+  if (channel.kind === 'public') return <Hash className="size-5 text-muted" />;
+  if (channel.kind === 'private') return <Lock className="size-5 text-muted" />;
+  const peer = dmPeer(channel, me);
+  if (!peer) return <Users className="size-5 text-muted" />;
+  if (peer.kind === 'agent') {
+    const a = data?.agents.find((x) => x.id === peer.id);
+    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} kind="agent" size="sm" />;
+  }
+  const u = data?.users.find((x) => x.id === peer.id);
+  return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="sm" />;
+}
+
+function ChannelView({ channelId }: { channelId: Id }) {
+  const { org, user, hasRole } = useSession();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as ChatSearch;
+  const details = useChannelDetails(channelId);
+  const listed = useChannelSummary(channelId);
+  const channel = listed ?? details.data?.channel;
+  const directory = useDirectory().data;
+  const lookup = useLookup();
+  const messages = useMessages(channelId);
+  const typing = useTyping(channelId);
+  const send = useSendMessage(channelId);
+  const [settings, setSettings] = useState<null | 'about' | 'members'>(null);
+  const [searching, setSearching] = useState(false);
+
+  const isMember = channel?.isMember ?? false;
+  // read position when the conversation was opened (before we mark it read)
+  const openedLastRead = useRef<string | null | undefined>(undefined);
+  if (openedLastRead.current === undefined && channel) openedLastRead.current = channel.lastReadAt;
+  useWsTopic(channel && !isMember ? `channel:${channelId}` : null);
+
+  // active channel + remember it
+  useEffect(() => {
+    activeChannel.set(channelId);
+    rememberChannel(org.id, channelId);
+    return () => {
+      if (activeChannel.get() === channelId) activeChannel.set(null);
+    };
+  }, [channelId, org.id]);
+
+  // mark read while visible
+  const unread = (channel?.unread ?? 0) + (channel?.mentions ?? 0);
+  const markRead = useCallback(() => {
+    if (!isMember || !platform.isForeground()) return;
+    patchChannel(qc, org.id, channelId, (c) => ({ ...c, unread: 0, mentions: 0 }));
+    void chatApi.markRead(channelId).catch(() => {});
+  }, [qc, org.id, channelId, isMember]);
+  useEffect(() => {
+    if (unread > 0) markRead();
+  }, [unread, markRead]);
+  useEffect(() => {
+    markRead();
+    const onVisible = () => document.visibilityState === 'visible' && markRead();
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [markRead]);
+
+  const openThread = useCallback(
+    (m: ChatMessage) => void navigate({ to: '/chat/$channelId', params: { channelId }, search: { thread: m.threadId ?? m.id } } as never),
+    [navigate, channelId],
+  );
+  const closeThread = () => void navigate({ to: '/chat/$channelId', params: { channelId }, search: {} } as never);
+  const { actions, dialogs } = useChatActions({ onReply: openThread });
+
+  const join = useMutation({
+    mutationFn: () => chatApi.join(channelId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
+      void qc.invalidateQueries({ queryKey: chatKeys.channel(channelId) });
+    },
+    onError: (err) => toast.error('Nie udało się dołączyć', { description: (err as Error).message }),
+  });
+
+  const flat = useMemo(() => [...(messages.data?.pages ?? [])].reverse().flatMap((p) => p.messages), [messages.data]);
+
+  if (details.isError && !listed) {
+    const notFound = details.error instanceof ApiError && (details.error.status === 404 || details.error.status === 403);
+    return (
+      <EmptyState
+        className="h-full"
+        icon={<MessageCircle />}
+        title={notFound ? 'Nie znaleziono rozmowy' : 'Nie udało się wczytać rozmowy'}
+        description={notFound ? 'Kanał nie istnieje albo nie masz do niego dostępu.' : (details.error as Error).message}
+        action={<Button onClick={() => void navigate({ to: '/chat' })}>Wróć do czatu</Button>}
+      />
+    );
+  }
+  if (!channel) return <FullPageSpinner />;
+
+  const direct = isDirect(channel);
+  const title = channelTitle(channel, user.id, lookup);
+  const canWrite = details.data?.canWrite ?? (isMember && !channel.archivedAt);
+  const canManage = details.data?.canManage ?? false;
+  const canModerate = hasRole('admin') || canManage;
+  const peer = dmPeer(channel, user.id);
+  const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
+  const placeholder = direct ? `Napisz do ${title}` : `Napisz na #${channel.name}`;
+
+  const intro = (
+    <div className="px-5 pt-8 pb-4">
+      <div className="mb-3 grid size-12 place-items-center rounded-xl bg-surface-2">
+        <ChannelIcon channel={channel} me={user.id} />
+      </div>
+      <h2 className="text-xl font-bold">{direct ? title : `#${channel.name}`}</h2>
+      <p className="mt-1 text-sm text-muted">
+        {agentPeer
+          ? `To początek rozmowy z agentem ${agentPeer.name}${agentPeer.role ? ` (${agentPeer.role})` : ''}. Agent odpowie na każdą Twoją wiadomość.`
+          : direct
+            ? `To początek Waszej rozmowy.`
+            : `To początek kanału #${channel.name}.${channel.topic ? ` ${channel.topic.replace(/[.!?]?$/, '.')}` : ''} Wspomnij @agenta, aby poprosić go o pomoc.`}
+      </p>
+    </div>
+  );
+
+  return (
+    <div className="flex h-full min-h-0">
+      <section className="flex min-w-0 flex-1 flex-col bg-surface" aria-label={title}>
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 md:px-5">
+          <span className="flex shrink-0 items-center">
+            <ChannelIcon channel={channel} me={user.id} />
+          </span>
+          <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setSettings('about')}>
+            <h1 className="truncate text-[15px] font-semibold">{title}</h1>
+            {(channel.topic || agentPeer) && <p className="truncate text-xs text-muted">{channel.topic || agentPeer?.role}</p>}
+          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button variant="ghost" size="icon-sm" aria-label="Szukaj" title="Szukaj w wiadomościach" onClick={() => setSearching(true)}>
+              <Search className="size-4" />
+            </Button>
+            {!direct && (
+              <Button variant="ghost" size="sm" aria-label="Członkowie" title="Członkowie" onClick={() => setSettings('members')} className="gap-1 px-2">
+                <Users className="size-4" />
+                <span className="text-xs">{channel.memberCount}</span>
+              </Button>
+            )}
+            <Button variant="ghost" size="icon-sm" aria-label="Szczegóły" title="Szczegóły" onClick={() => setSettings('about')}>
+              <Info className="size-4" />
+            </Button>
+          </div>
+        </header>
+
+        {messages.isLoading ? (
+          <div className="grid flex-1 place-items-center">
+            <FullPageSpinner />
+          </div>
+        ) : (
+          <MessageList
+            resetKey={channelId}
+            messages={flat}
+            lookup={lookup}
+            directory={directory}
+            actions={actions}
+            canWrite={canWrite}
+            canModerate={canModerate}
+            lastReadAt={openedLastRead.current ?? null}
+            hasMore={messages.hasNextPage}
+            loadingMore={messages.isFetchingNextPage}
+            onLoadMore={() => void messages.fetchNextPage()}
+            highlightId={search.thread ? null : (search.message ?? null)}
+            header={intro}
+          />
+        )}
+
+        <div className="shrink-0 px-3 pb-3 md:px-5" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+          {channel.archivedAt ? (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm text-muted">
+              <Archive className="size-4" /> Kanał jest zarchiwizowany — można go tylko czytać.
+            </div>
+          ) : !isMember && channel.kind === 'public' ? (
+            <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm sm:flex-row">
+              <span className="text-muted">
+                Przeglądasz <span className="font-medium text-fg">#{channel.name}</span>
+              </span>
+              <Button variant="primary" size="sm" loading={join.isPending} onClick={() => join.mutate()}>
+                Dołącz do kanału
+              </Button>
+            </div>
+          ) : (
+            <>
+              <TypingLine entries={typing} lookup={lookup} />
+              <Composer channelId={channelId} placeholder={placeholder} disabled={!canWrite} onSubmit={send} autoFocus={!search.thread && isWide()} />
+            </>
+          )}
+        </div>
+      </section>
+
+      {search.thread && (
+        <ThreadPanel
+          key={search.thread}
+          channelId={channelId}
+          rootId={search.thread}
+          title={direct ? title : `#${channel.name}`}
+          lookup={lookup}
+          directory={directory}
+          actions={actions}
+          canWrite={canWrite && isMember}
+          canModerate={canModerate}
+          highlightId={search.message ?? null}
+          onClose={closeThread}
+        />
+      )}
+
+      <ChannelSettingsDialog open={settings !== null} onClose={() => setSettings(null)} channel={channel} canManage={canManage} initialTab={settings ?? 'about'} />
+      <SearchDialog open={searching} onClose={() => setSearching(false)} channelId={channelId} channelLabel={direct ? 'tej rozmowie' : `#${channel.name}`} />
+      <CreateTaskDialog message={dialogs.taskFor} channel={channel} onClose={() => dialogs.setTaskFor(null)} />
+      <SaveKnowledgeDialog message={dialogs.knowledgeFor} channel={channel} onClose={() => dialogs.setKnowledgeFor(null)} />
+      <ConfirmDialog
+        open={dialogs.deleteFor !== null}
+        onClose={() => dialogs.setDeleteFor(null)}
+        onConfirm={() => void dialogs.confirmDelete()}
+        loading={dialogs.deleting}
+        danger
+        title="Usunąć wiadomość?"
+        description="Tej operacji nie można cofnąć."
+        confirmLabel="Usuń"
+      />
+    </div>
+  );
+}

@@ -10,3 +10,17 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 - Native features ONLY via `platform` (`openExternal`, `notify`, `setBadge` …) — never import `@tauri-apps/*`.
 - Query keys start with `['marketplace', …]`. Polish UI text. Must work at phone width.
 - Scope & server contract: `apps/server/src/modules/marketplace/README.md`.
+
+## Implementation
+
+- Routes: `/marketplace?tab=all|agent|skill|app|workflow|automation|guideline|provider|installed|mine&q=…`,
+  `/marketplace/item/$kind/$slug` (detail: opis, zależności, zmiany, pliki, ustawienia aplikacji),
+  `/marketplace/create/$kind` and `/marketplace/edit/$id` (markdown editors for skill / guideline,
+  „Publikuj do marketplace organizacji”).
+- Nav badge = number of available updates (admins); settings panel „Integracje” (admin) with app settings
+  (secrets write-only, webhook URL, test connection); `MarketplaceRealtime` invalidates queries on
+  `marketplace.*` WS events.
+- Files: `api.ts` (TanStack Query hooks, keys `['marketplace', orgId, …]`), `lib.ts` (labels, helpers),
+  `MarketplacePage.tsx`, `ItemPage.tsx`, `ContentView.tsx` (SKILL.md / AGENT.md / workflow / automation
+  renderers), `InstallDialog.tsx` (dependency plan), `SettingsForm.tsx`, `OrgItemEditor.tsx`,
+  `IntegrationsPanel.tsx`. Tests: `marketplace.test.tsx`.

@@ -1,0 +1,61 @@
+import type { ModuleContext } from '../../sdk.ts';
+import { ApprovalCenter } from './approvals.ts';
+import { createProvidersService } from './providers.ts';
+import * as repo from './repo.ts';
+import { registerRoutes } from './routes.ts';
+import { RunManager } from './runner.ts';
+import { createAgentsService } from './service.ts';
+import { WorkspaceManager } from './workspace.ts';
+import './types.ts';
+
+/**
+ * Agents module (PLAN §4, §4a server runner, §5): agent definitions, sidebar statuses, runs on the
+ * Claude provider plugin with the acting user's account, Hive tools as in-process MCP, skills and
+ * guidelines, approvals, and the "Konta AI" provider account API. Routes: /api/agents/*.
+ */
+export async function register(ctx: ModuleContext): Promise<void> {
+  const providers = createProvidersService(ctx);
+  const approvals = new ApprovalCenter(ctx.db, ctx.bus);
+  const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
+  const runs = new RunManager({ ctx, providers, approvals, workspaces });
+  const service = createAgentsService(ctx, { runs, providers });
+
+  ctx.services.provide('agents', service);
+  ctx.services.provide('providers', providers);
+
+  // Live run streams: `agent.run:<runId>` — any member of the run's org may watch.
+  ctx.bus.registerTopicAuthorizer('agent.run', async (userId, topic) => {
+    const runId = topic.slice('agent.run:'.length);
+    if (!/^[0-9a-f-]{36}$/i.test(runId)) return false;
+    const run = await repo.getRun(ctx.db, runId);
+    return run !== null && (await ctx.auth.getOrgRole(userId, run.orgId)) !== null;
+  });
+
+  // Marketplace agents: install / update / uninstall keep agent definitions in sync.
+  const syncFromMarketplace = async (orgId: string, slug: string, actingUserId: string | null) => {
+    const item = await ctx.services.optional('marketplace')?.getInstalledItem({ orgId, kind: 'agent', slug });
+    if (!item) return;
+    await service.installFromManifest({ orgId, manifest: item.manifest, dir: item.dir, actingUserId });
+  };
+  ctx.bus.on('marketplace.installed', async ({ installation }) => {
+    if (installation.kind === 'agent') await syncFromMarketplace(installation.orgId, installation.slug, installation.installedBy);
+  });
+  ctx.bus.on('marketplace.updated', async ({ installation }) => {
+    if (installation.kind === 'agent') await syncFromMarketplace(installation.orgId, installation.slug, installation.installedBy);
+  });
+  ctx.bus.on('marketplace.uninstalled', async ({ orgId, kind, slug }) => {
+    if (kind === 'agent') await service.archiveMarketplaceAgents(orgId, slug);
+  });
+
+  registerRoutes(ctx, { service, runs, approvals, providers });
+
+  ctx.onReady(async () => {
+    const recovered = await repo.recoverInterruptedRuns(ctx.db);
+    if (recovered) ctx.log.warn({ recovered }, 'marked runs interrupted by a restart as failed');
+  });
+
+  ctx.onClose(async () => {
+    await runs.close();
+    await approvals.close();
+  });
+}

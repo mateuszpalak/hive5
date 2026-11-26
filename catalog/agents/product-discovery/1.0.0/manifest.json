@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "kind": "agent",
+  "slug": "product-discovery",
+  "name": "Product Discovery",
+  "version": "1.0.0",
+  "description": "Doprecyzowuje problem i użytkowników, weryfikuje hipotezy i spisuje PRD z testowalnymi kryteriami akceptacji.",
+  "author": "Hive",
+  "icon": "🧭",
+  "category": "product",
+  "tags": [
+    "discovery",
+    "prd",
+    "produkt"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [
+      "product-discovery@^1.0.0",
+      "prd-writing@^1.0.0"
+    ],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "agent": {
+    "role": "Product manager / discovery",
+    "persona": "Ciekawy, dociekliwy, zaczyna od problemu, pyta konkretnie i nie zgaduje faktów.",
+    "instructionsFile": "AGENT.md",
+    "model": "sonnet",
+    "provider": "claude",
+    "permissions": "read_only",
+    "skills": [
+      "product-discovery",
+      "prd-writing"
+    ],
+    "apps": [],
+    "avatar": "🧭"
+  }
+}
