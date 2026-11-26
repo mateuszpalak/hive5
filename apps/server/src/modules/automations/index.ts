@@ -1,4 +1,5 @@
 import type { ModuleContext } from '../../sdk.ts';
+import { automationsDashboard } from './dashboard.ts';
 import { CatalogBridge } from './catalog-bridge.ts';
 import { AutomationEngine } from './engine.ts';
 import { Integrations } from './integrations.ts';
@@ -59,6 +60,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
 
   ctx.onReady(async () => {
+    ctx.services.optional('dashboard')?.register(automationsDashboard(ctx.db));
     const stale = await runs.failStale();
     if (stale) ctx.log.warn({ stale }, 'marked interrupted automation runs as failed');
     for (const automation of await repo.listEnabledSchedules()) {

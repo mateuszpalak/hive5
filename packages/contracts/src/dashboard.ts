@@ -1,0 +1,123 @@
+import type { Id, IsoDate, OrgRole, ProviderLimits } from './domain.ts';
+
+/**
+ * PLAN §14 — the dashboard ("co teraz ważne"). Every module contributes what it knows (pending
+ * decisions, counters, activity) through the `dashboard` service; the dashboard module merges the
+ * contributions for the signed-in person (optionally filtered to one project).
+ */
+
+export type DashboardDecisionKind = 'workflow_gate' | 'workflow_review' | 'human_task' | 'tool_approval' | 'handoff' | 'mention' | 'dm';
+
+/** Something waiting for the viewer, with actions available right on the dashboard. */
+export interface DashboardDecision {
+  /** stable key (kind + id) */
+  key: string;
+  kind: DashboardDecisionKind;
+  title: string;
+  detail?: string;
+  /** in-app link to the details */
+  link: string;
+  createdAt: IsoDate;
+  projectId?: Id | null;
+  /**
+   * identifiers the web uses to act (approve / reject / accept …):
+   *  workflow_gate: runId, nodeId · workflow_review: runId, nodeId · tool_approval: approvalId ·
+   *  handoff: handoffId · human_task: runId, nodeId, taskId · mention / dm: channelId, messageId
+   */
+  ref: Record<string, string>;
+  /** who asks (agent / person name) */
+  from?: string;
+}
+
+export interface DashboardAgentItem {
+  id: Id;
+  name: string;
+  status: 'working' | 'blocked';
+  runId: Id | null;
+}
+
+export interface DashboardAutomationItem {
+  id: Id;
+  name: string;
+  error: string | null;
+  at: IsoDate | null;
+}
+
+export interface DashboardCounters {
+  /** open errors to fix (Sentry tasks) + new ones per day, oldest first (7 days) */
+  errors: { open: number; perDay: number[] } | null;
+  /** tasks per status/column: the viewer's and the team's */
+  tasks: { columns: { key: string; label: string }[]; mine: Record<string, number>; team: Record<string, number> } | null;
+  /** pull requests awaiting review (GitHub events) and tasks in review */
+  reviews: { pullRequests: number; tasksInReview: number } | null;
+  workflows: { running: number; blocked: number; failed: number } | null;
+  agents: { working: number; blocked: number; items: DashboardAgentItem[] } | null;
+  automations: { failing: number; items: DashboardAutomationItem[] } | null;
+  devices: { online: number; total: number } | null;
+}
+
+export type DashboardActivityKind = 'deploy' | 'workflow_finished' | 'agent_finished' | 'artifact' | 'knowledge' | 'task_done' | 'handoff';
+
+export interface DashboardActivityItem {
+  key: string;
+  kind: DashboardActivityKind;
+  title: string;
+  detail?: string;
+  link: string;
+  at: IsoDate;
+  status?: 'succeeded' | 'failed' | 'cancelled' | 'info';
+  projectId?: Id | null;
+}
+
+export interface DashboardQuery {
+  orgId: Id;
+  userId: Id;
+  role: OrgRole;
+  /** filter to one project (null = everything) */
+  projectId: Id | null;
+}
+
+export interface DashboardContribution {
+  decisions?: DashboardDecision[];
+  counters?: Partial<DashboardCounters>;
+  activity?: DashboardActivityItem[];
+}
+
+export interface DashboardContributor {
+  /** module id (errors of one contributor never break the dashboard) */
+  id: string;
+  collect(query: DashboardQuery): Promise<DashboardContribution>;
+}
+
+export interface DashboardService {
+  register(contributor: DashboardContributor): void;
+}
+
+export interface DashboardData {
+  decisions: DashboardDecision[];
+  counters: DashboardCounters;
+  activity: DashboardActivityItem[];
+  /** the viewer's Claude limits (null = not connected / unavailable) */
+  limits: ProviderLimits | null;
+  /** does the viewer see anyone else's limits (shortcut to „Limity zespołu”) */
+  teamLimits: { visible: number; available: number | null } | null;
+  /** contributors that failed (shown as a hint, the rest still renders) */
+  unavailable: string[];
+  generatedAt: IsoDate;
+}
+
+export type DashboardWidgetId = 'decisions' | 'counters' | 'limits' | 'activity' | 'agents';
+
+export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
+  { id: 'decisions', label: 'Wymaga Twojej decyzji' },
+  { id: 'counters', label: 'Liczniki i stan' },
+  { id: 'agents', label: 'Agenci pracujący teraz' },
+  { id: 'limits', label: 'Moje limity Claude' },
+  { id: 'activity', label: 'Ostatnia aktywność' },
+];
+
+/** `UserSettings.dashboard` (stored with PATCH /api/me/settings) */
+export interface DashboardSettings {
+  widgets?: { id: DashboardWidgetId; visible: boolean }[];
+  projectId?: Id | null;
+}

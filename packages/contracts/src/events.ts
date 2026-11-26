@@ -30,6 +30,7 @@ import type {
 import type { Device } from './runners.ts';
 import type { RemoteAgent, RemoteAgentTask } from './a2a.ts';
 import type { CoreSessionSummary } from './core.ts';
+import type { Handoff, TeamSettings } from './team.ts';
 import type { EmbeddingIndexStatus } from './search.ts';
 import type { AutomationPollState } from './domain.ts';
 import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
@@ -137,6 +138,10 @@ export interface HiveEventMap {
   'knowledge.rules.changed': { orgId: Id; projectId: Id | null };
   /** v2: embedding index progress (admins) */
   'knowledge.embeddings.status': { orgId: Id; status: EmbeddingIndexStatus };
+
+  // team (v2, PLAN §5a) — handoffs go to requester + executor, settings to the user
+  'team.handoff.changed': { handoff: Handoff };
+  'team.settings.changed': { userId: Id; orgId: Id; settings: TeamSettings };
 
   // a2a (v2)
   'a2a.remote_agent.changed': { remoteAgent: RemoteAgent; change: 'created' | 'updated' | 'deleted' };

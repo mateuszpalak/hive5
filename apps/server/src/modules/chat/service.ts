@@ -428,6 +428,28 @@ export class Chat implements ChatService {
     return (await this.summaryFor(userId, channelId))!;
   }
 
+  /**
+   * Per-conversation runner (PLAN §4a): agents answering this member here run on `runner`
+   * (null = the agent's default). A fixed device must be usable by the member.
+   */
+  async setAgentRunner(userId: Id, channelId: Id, runner: string | null): Promise<ChannelSummary> {
+    const a = await this.requireRead(userId, channelId);
+    if (runner?.startsWith('device:')) {
+      const runners = this.#ctx.services.optional('runners');
+      if (!runners || !(await runners.resolveDevice(userId, a.channel.orgId, runner))) throw badRequest('Nie masz dostępu do wybranego urządzenia');
+    }
+    const res = await this.db`UPDATE chat_channel_members SET agent_runner = ${runner} WHERE channel_id = ${channelId} AND member_kind = 'user' AND member_id = ${userId}`;
+    if (!res.count) throw badRequest('Dołącz do rozmowy, aby wybrać, gdzie działają agenci');
+    return (await this.summaryFor(userId, channelId))!;
+  }
+
+  /** the member's runner override for agents in this conversation (null = agent default) */
+  async agentRunnerFor(userId: Id, channelId: Id): Promise<string | null> {
+    const [row] = await this.db<{ agentRunner: string | null }[]>`
+      SELECT agent_runner FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = 'user' AND member_id = ${userId}`;
+    return row?.agentRunner ?? null;
+  }
+
   /** Channels the user is a member of (sidebar), with unread / mention counts. */
   async listMyChannels(userId: Id, orgId: Id): Promise<ChannelSummary[]> {
     const rows = await this.db.unsafe<(ChannelRow & SummaryExtra)[]>(
@@ -982,6 +1004,7 @@ export class Chat implements ChatService {
 // ---------------------------------------------------------------------------------------------
 
 interface SummaryExtra {
+  agentRunner: string | null;
   isMember: boolean;
   myRole: ChannelMemberRole | null;
   lastReadAt: string | null;
@@ -995,6 +1018,7 @@ interface SummaryExtra {
 const SUMMARY_SELECT = `SELECT ${CHANNEL_COLS},
   (cm.member_id IS NOT NULL) AS is_member,
   cm.role AS my_role,
+  cm.agent_runner,
   cm.last_read_at,
   CASE WHEN cm.member_id IS NULL THEN 0 ELSE (
     SELECT count(*)::int FROM chat_messages m
@@ -1023,6 +1047,7 @@ function toSummary(r: ChannelRow & SummaryExtra): ChannelSummary {
     mentions: r.mentions,
     lastMessageAt: r.lastMessageAt,
     memberCount: r.memberCount,
+    agentRunner: r.agentRunner ?? null,
   };
 }
 

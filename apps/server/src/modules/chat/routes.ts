@@ -126,6 +126,15 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     return { channel: await chat.updateChannel(user.id, id, patch) };
   });
 
+  app.put('/channels/:id/agent-runner', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadChannel(user.id, org.id, id);
+    const { runner } = z.object({ runner: z.string().trim().regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>').nullable() }).parse(req.body);
+    return { channel: await chat.setAgentRunner(user.id, id, runner) };
+  });
+
   app.post('/channels/:id/join', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);

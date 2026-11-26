@@ -1,0 +1,67 @@
+import type { DashboardActivityItem, DashboardContributor, DashboardDecision, Id } from '@hive/contracts';
+import type { Queryable } from '../../sdk.ts';
+
+/**
+ * Dashboard contribution of the agents module (PLAN §14): tool approvals waiting for the person
+ * (ask-first prompts of runs on their account), agents working now, and recently finished runs
+ * the person may see (their own / executed for them / org-level runs).
+ */
+export function agentsDashboard(db: Queryable): DashboardContributor {
+  return {
+    id: 'agents',
+    async collect(q) {
+      const approvals = await db<{ id: Id; runId: Id; title: string; detail: string; createdAt: string; agentName: string; projectId: Id | null }[]>`
+        SELECT ap.id, ap.run_id, ap.title, ap.detail, ap.created_at, a.name AS agent_name, r.context ->> 'projectId' AS project_id
+        FROM agent_approvals ap JOIN agents a ON a.id = ap.agent_id JOIN agent_runs r ON r.id = ap.run_id
+        WHERE ap.org_id = ${q.orgId} AND ap.status = 'pending' AND ap.acting_user_id = ${q.userId}
+        ORDER BY ap.created_at DESC LIMIT 50`;
+      const decisions: DashboardDecision[] = approvals.map((a) => ({
+        key: `tool_approval:${a.id}`,
+        kind: 'tool_approval',
+        title: a.title,
+        ...(a.detail ? { detail: a.detail.slice(0, 300) } : {}),
+        link: `/agents/runs/${a.runId}`,
+        createdAt: a.createdAt,
+        projectId: a.projectId,
+        ref: { approvalId: a.id, runId: a.runId },
+        from: a.agentName,
+      }));
+
+      const busy = await db<{ id: Id; name: string; status: 'working' | 'blocked'; statusRunId: Id | null }[]>`
+        SELECT id, name, status, status_run_id FROM agents
+        WHERE org_id = ${q.orgId} AND archived_at IS NULL AND status IN ('working', 'blocked')
+        ORDER BY status = 'blocked' DESC, last_run_at DESC NULLS LAST LIMIT 30`;
+
+      const finished = await db<{ id: Id; status: string; result: string | null; error: string | null; finishedAt: string; agentName: string; projectId: Id | null }[]>`
+        SELECT r.id, r.status, left(r.result, 200) AS result, left(r.error, 200) AS error, r.finished_at, a.name AS agent_name, r.context ->> 'projectId' AS project_id
+        FROM agent_runs r JOIN agents a ON a.id = r.agent_id
+        WHERE r.org_id = ${q.orgId} AND r.finished_at > now() - interval '3 days'
+          AND (r.acting_user_id = ${q.userId} OR r.executor_user_id = ${q.userId}
+               OR r.context ? 'workflowRunId' OR r.context ? 'automationId' OR r.context ? 'taskId')
+          ${q.projectId ? db`AND r.context ->> 'projectId' = ${q.projectId}` : db``}
+        ORDER BY r.finished_at DESC LIMIT 20`;
+      const activity: DashboardActivityItem[] = finished.map((r) => ({
+        key: `agent_run:${r.id}`,
+        kind: 'agent_finished',
+        title: `${r.agentName}: ${r.status === 'succeeded' ? 'zakończył pracę' : r.status === 'cancelled' ? 'przerwano' : 'błąd'}`,
+        ...((r.status === 'succeeded' ? r.result : r.error) ? { detail: (r.status === 'succeeded' ? r.result : r.error)! } : {}),
+        link: `/agents/runs/${r.id}`,
+        at: r.finishedAt,
+        status: r.status === 'succeeded' ? 'succeeded' : r.status === 'cancelled' ? 'cancelled' : 'failed',
+        projectId: r.projectId,
+      }));
+
+      return {
+        decisions,
+        activity,
+        counters: {
+          agents: {
+            working: busy.filter((b) => b.status === 'working').length,
+            blocked: busy.filter((b) => b.status === 'blocked').length,
+            items: busy.map((b) => ({ id: b.id, name: b.name, status: b.status, runId: b.statusRunId })),
+          },
+        },
+      };
+    },
+  };
+}

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { ModuleContext } from '../../sdk.ts';
 import './types.ts';
+import { knowledgeDashboard } from './dashboard.ts';
 import { registerMcp } from './mcp.ts';
 import { registerRoutes } from './routes.ts';
 import { createKnowledgeService } from './service.ts';
@@ -37,6 +38,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.bus.on('knowledge.doc.changed', () => semantic.wake());
   ctx.bus.on('knowledge.memory.changed', () => semantic.wake());
   ctx.onReady(() => semantic.start());
+  ctx.onReady(() => ctx.services.optional('dashboard')?.register(knowledgeDashboard(ctx.db)));
   ctx.onClose(() => semantic.stop());
 
   ctx.onReady(async () => {

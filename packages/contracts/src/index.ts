@@ -8,3 +8,5 @@ export * from './attachments.ts';
 export * from './search.ts';
 export * from './a2a.ts';
 export * from './core.ts';
+export * from './team.ts';
+export * from './dashboard.ts';

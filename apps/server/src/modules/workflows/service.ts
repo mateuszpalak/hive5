@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowsService } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound } from '../../sdk.ts';
+import { badRequest, notFound } from '../../sdk.ts';
 import { WorkflowEngine } from './engine.ts';
 import { emptyGraph, normalizeGraph } from './graph.ts';
 import * as store from './store.ts';
@@ -55,6 +55,20 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
         ...(input.limit ? { limit: input.limit } : {}),
       });
       return rows.map((r): WorkflowRunView => store.toRunView(r, [], r.workflowName));
+    },
+    async handoffStep(input) {
+      const run = await store.getRunRow(ctx.db, input.runId);
+      if (!run) throw notFound('Nie znaleziono przebiegu');
+      const def = await store.getDefinition(ctx.db, run.workflowId);
+      const node = def?.graph.nodes.find((n) => n.id === input.nodeId);
+      if (!node || node.kind !== 'agent') throw badRequest('Przekazać można tylko krok agenta');
+      // engine reads `context.stepExecutors[nodeId]` when it starts the step's agent run
+      const executors = { ...((run.context['stepExecutors'] as JsonObject | undefined) ?? {}) };
+      executors[input.nodeId] = { executorUserId: input.executorUserId, ...(input.runnerTarget ? { runnerTarget: input.runnerTarget } : {}), ...(input.maxTurns ? { maxTurns: input.maxTurns } : {}) };
+      await store.updateRun(ctx.db, run.id, { context: { ...run.context, stepExecutors: executors } });
+      await ctx.audit({ orgId: run.orgId, actor: { kind: 'user', id: input.actingUserId }, action: 'workflow.step.handed_off', target: run.id, data: { nodeId: input.nodeId, executorUserId: input.executorUserId } });
+      if (run.status === 'failed' || run.status === 'cancelled') return engine.retryRun({ runId: run.id, actingUserId: input.actingUserId });
+      return (await engine.view(run.id))!;
     },
   };
 

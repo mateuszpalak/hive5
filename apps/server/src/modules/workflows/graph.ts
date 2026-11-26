@@ -12,7 +12,7 @@ import { checkExpression } from './expression.ts';
  * `data` instead of `config` (React-Flow style); `normalizeGraph` converts them.
  *
  * Node `config` per kind (all strings may use `{{variables}}`):
- *   agent:      { agentId? | agentSlug? | remoteAgentId? | remoteAgent? (A2A slug), instruction, model?, artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
+ *   agent:      { agentId? | agentSlug? | remoteAgentId? | remoteAgent? (A2A slug), instruction, model?, runner? (server | my-device | device:<id>), artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
  *   approval:   { approvers: Id[] | 'project_admins' | 'org_admins' | 'starter', criteria, requiredArtifacts?: string[],
  *                 mode?: 'any' | 'all', onReject?: 'route' | 'fail', title? }
  *   condition:  { expression }
@@ -304,6 +304,9 @@ export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
       case 'agent':
         if (!str(c['agentId']) && !str(c['agentSlug']) && !str(c['remoteAgentId']) && !str(c['remoteAgent'])) issues.push({ level: 'error', nodeId: n.id, message: `Węzeł „${name}”: wybierz agenta` });
         if (!str(c['instruction'])) issues.push({ level: 'warning', nodeId: n.id, message: `Węzeł „${name}”: brak instrukcji dla agenta` });
+        if (str(c['runner']) && !/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/.test(str(c['runner']))) {
+          issues.push({ level: 'error', nodeId: n.id, message: `Węzeł „${name}”: niepoprawny runner (server, my-device albo device:<id>)` });
+        }
         break;
       case 'approval': {
         const approvers = c['approvers'];

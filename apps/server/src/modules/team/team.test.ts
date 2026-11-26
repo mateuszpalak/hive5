@@ -1,0 +1,182 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { AgentRunDetails, AuthTokenResponse, DashboardData, Handoff, Id, TeamLimitsResponse, TeamSettings } from '@hive/contracts';
+import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { fakeState, writeFakePlugins } from '../agents/test/fake-provider.ts';
+import { autoAccepts, availableOf, limitsVisible } from './service.ts';
+
+process.env['HIVE_TEAM_BACKGROUND'] = '0';
+
+let t: TestApp;
+let ala: AuthTokenResponse;
+let bartek: AuthTokenResponse;
+let celina: AuthTokenResponse;
+let pluginsDir: string;
+let catalogDir: string;
+let agentId: Id;
+
+async function api<T = unknown>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
+  const res = await t.app.inject({ method: method as 'GET', url, headers: t.bearer(token), ...(payload !== undefined ? { payload: payload as object } : {}) });
+  return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
+}
+
+const limits = (used: number) => ({ provider: 'claude', windows: [{ id: 'five_hour', label: '5 godzin', usedPercent: used, resetsAt: null }], fetchedAt: new Date().toISOString(), stale: false });
+
+async function waitFor<T>(fn: () => Promise<T | null | undefined | false>, ms = 5000): Promise<T> {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    const v = await fn();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error('timeout');
+}
+
+beforeAll(async () => {
+  pluginsDir = await writeFakePlugins();
+  catalogDir = await mkdtemp(join(tmpdir(), 'hive-team-catalog-'));
+  t = await createTestApp({ modules: ['agents', 'team', 'dashboard', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  ala = await t.login('ala@example.com', 'Ala');
+  bartek = await t.login('bartek@example.com', 'Bartek');
+  celina = await t.login('celina@example.com', 'Celina');
+  fakeState().connected = true;
+  const res = await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Pomocnik', permissions: 'full' });
+  agentId = res.body.agent.id;
+});
+
+afterAll(async () => {
+  await t?.close();
+  await rm(pluginsDir, { recursive: true, force: true });
+  await rm(catalogDir, { recursive: true, force: true });
+});
+
+describe('rules', () => {
+  const base: TeamSettings = { visibility: 'nobody', selectedUserIds: [], acceptsRequests: true, autoAcceptFrom: ['a'], autoAcceptMinFree5h: 50, autoAcceptMaxTurns: null, defaultRunner: 'server' };
+  it('visibility, availability and auto-accept', () => {
+    expect(limitsVisible(base, 'x', 'x')).toBe(true);
+    expect(limitsVisible(base, 'a', 'x')).toBe(false);
+    expect(limitsVisible({ ...base, visibility: 'selected', selectedUserIds: ['a'] }, 'a', 'x')).toBe(true);
+    expect(limitsVisible({ ...base, visibility: 'org' }, 'b', 'x')).toBe(true);
+    expect(availableOf(limits(30))).toBe(70);
+    expect(availableOf(null)).toBeNull();
+    expect(autoAccepts(base, 'a', limits(30))).toBe(true);
+    expect(autoAccepts(base, 'a', limits(80))).toBe(false);
+    expect(autoAccepts(base, 'a', null)).toBe(false);
+    expect(autoAccepts({ ...base, autoAcceptMinFree5h: null }, 'a', null)).toBe(true);
+    expect(autoAccepts(base, 'b', limits(0))).toBe(false);
+    expect(autoAccepts({ ...base, acceptsRequests: false }, 'a', limits(0))).toBe(false);
+  });
+});
+
+describe('team limits', () => {
+  it('shows only the limits people share, sorted by what is free', async () => {
+    const providers = t.services.get('providers');
+    await providers.recordLimits(bartek.user.id, 'claude', limits(20));
+    await providers.recordLimits(celina.user.id, 'claude', limits(60));
+    let view = (await api<TeamLimitsResponse>('GET', '/api/team/limits', ala.token)).body;
+    expect(view.members.map((m) => m.userId)).toEqual([ala.user.id]);
+
+    expect((await api('PUT', '/api/team/settings', bartek.token, { visibility: 'org', acceptsRequests: true })).status).toBe(200);
+    expect((await api('PUT', '/api/team/settings', celina.token, { visibility: 'selected', selectedUserIds: [ala.user.id], acceptsRequests: true })).status).toBe(200);
+    expect((await api('PUT', '/api/team/settings', celina.token, { selectedUserIds: ['00000000-0000-4000-8000-000000000000'] })).status).toBe(400);
+    view = (await api<TeamLimitsResponse>('GET', '/api/team/limits', ala.token)).body;
+    expect(view.members.map((m) => m.name)).toEqual(['Ala', 'Bartek', 'Celina']);
+    expect(view.members.find((m) => m.name === 'Bartek')).toMatchObject({ available: 80, acceptsRequests: true, fiveHour: { usedPercent: 20 } });
+    expect(view.suggestedUserId).toBe(bartek.user.id);
+    // Bartek is not in Celina's selection
+    const forBartek = (await api<TeamLimitsResponse>('GET', '/api/team/limits', bartek.token)).body;
+    expect(forBartek.members.map((m) => m.name)).not.toContain('Celina');
+  });
+});
+
+describe('handoffs', () => {
+  it('asks, accepts and runs on the executor account; results go back with usage and audit', async () => {
+    const refused = await api<{ error: { message: string } }>('POST', '/api/team/handoffs', bartek.token, { executorId: ala.user.id, agentId, prompt: 'x', source: { kind: 'manual' } });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toMatch(/nie przyjmuje/);
+
+    const created = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, {
+      executorId: bartek.user.id,
+      agentId,
+      prompt: 'Przygotuj raport',
+      source: { kind: 'manual', title: 'Raport tygodniowy' },
+      estimate: 'ok. 5 tur',
+      maxTurns: 5,
+    });
+    expect(created.status).toBe(201);
+    const h = created.body.handoff;
+    expect(h).toMatchObject({ status: 'pending', executorName: 'Bartek', requesterName: 'Ala', agentName: 'Pomocnik', estimate: 'ok. 5 tur' });
+
+    // the executor sees it on the dashboard; the requester cannot decide
+    const dash = (await api<DashboardData>('GET', '/api/dashboard', bartek.token)).body;
+    expect(dash.decisions).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'handoff', ref: { handoffId: h.id }, from: 'Ala' })]));
+    expect((await api('POST', `/api/team/handoffs/${h.id}/decide`, ala.token, { decision: 'accept' })).status).toBe(403);
+    expect((await api('GET', `/api/team/handoffs/${h.id}`, celina.token)).status).toBe(404);
+
+    const accepted = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${h.id}/decide`, bartek.token, { decision: 'accept', runnerTarget: 'server' });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.handoff.status).toBe('running');
+    const runId = accepted.body.handoff.runId!;
+    const run = (await api<{ run: AgentRunDetails }>('GET', `/api/agents/runs/${runId}`, bartek.token)).body.run;
+    expect(run).toMatchObject({ actingUserId: ala.user.id, executorUserId: bartek.user.id });
+
+    const done = await waitFor(async () => {
+      const x = (await api<{ handoff: Handoff }>('GET', `/api/team/handoffs/${h.id}`, ala.token)).body.handoff;
+      return x.status === 'done' ? x : null;
+    });
+    expect(done.usage).toMatchObject({ inputTokens: 10, outputTokens: 3 });
+    // the session used the executor's Claude config dir
+    expect(fakeState().sessions.at(-1)!.configDir).toContain(bartek.user.id);
+    expect(fakeState().sessions.at(-1)!.maxTurns).toBe(5);
+
+    const audit = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${h.id} ORDER BY created_at`;
+    expect(audit.map((a) => a.action)).toEqual(['team.handoff.requested', 'team.handoff.accepted', 'team.handoff.finished']);
+    expect((await api('POST', `/api/team/handoffs/${h.id}/decide`, bartek.token, { decision: 'reject' })).status).toBe(409);
+  });
+
+  it('auto-accepts from chosen people while enough of the window is free', async () => {
+    await api('PUT', '/api/team/settings', celina.token, { autoAcceptFrom: [ala.user.id], autoAcceptMinFree5h: 30, autoAcceptMaxTurns: 3 });
+    // Celina has 40% free → auto-accepted
+    const res = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, { executorId: celina.user.id, agentId, prompt: 'Szybko', source: { kind: 'manual' }, maxTurns: 10 });
+    expect(res.body.handoff).toMatchObject({ status: 'running', autoAccepted: true, maxTurns: 3 });
+    // below the threshold → waits for Celina
+    await t.services.get('providers').recordLimits(celina.user.id, 'claude', limits(90));
+    const waiting = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, { executorId: celina.user.id, agentId, prompt: 'Później', source: { kind: 'manual' } });
+    expect(waiting.body.handoff.status).toBe('pending');
+    const rejected = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${waiting.body.handoff.id}/decide`, celina.token, { decision: 'reject', comment: 'Nie dziś' });
+    expect(rejected.body.handoff).toMatchObject({ status: 'rejected', comment: 'Nie dziś' });
+  });
+
+  it('hands off one of my runs, never someone else’s', async () => {
+    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agentId}/runs`, ala.token, { prompt: 'Zadanie od Ali' });
+    const runId = started.body.run.id;
+    expect((await api('POST', '/api/team/handoffs', celina.token, { executorId: bartek.user.id, source: { kind: 'run', id: runId } })).status).toBe(403);
+    const ok = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', ala.token, { executorId: bartek.user.id, source: { kind: 'run', id: runId } });
+    expect(ok.status).toBe(201);
+    expect(ok.body.handoff).toMatchObject({ prompt: 'Zadanie od Ali', agentId, source: { kind: 'run', id: runId } });
+    const cancelled = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${ok.body.handoff.id}/cancel`, ala.token, {});
+    expect(cancelled.body.handoff.status).toBe('cancelled');
+  });
+});
+
+describe('dashboard', () => {
+  it('merges contributions and survives a failing contributor', async () => {
+    t.services.get('dashboard').register({
+      id: 'broken',
+      async collect() {
+        throw new Error('nope');
+      },
+    });
+    const res = await api<DashboardData>('GET', '/api/dashboard', ala.token);
+    expect(res.status).toBe(200);
+    expect(res.body.unavailable).toEqual(['broken']);
+    expect(res.body.counters.devices).toEqual({ online: 0, total: 0 });
+    expect(res.body.counters.agents).toMatchObject({ working: expect.any(Number) });
+    expect(res.body.activity.some((a) => a.kind === 'agent_finished')).toBe(true);
+    expect(res.body.limits?.windows[0]).toMatchObject({ id: 'five_hour' });
+    expect(res.body.teamLimits).toMatchObject({ visible: 2 });
+    expect((await api('GET', '/api/dashboard?projectId=00000000-0000-4000-8000-000000000000', ala.token)).status).toBe(400);
+  });
+});

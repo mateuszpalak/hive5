@@ -236,6 +236,21 @@ async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string 
   return { status: 'failed', error: task.error ?? `Zdalny agent ${remote.name} zakończył zadanie ze stanem ${task.state}`, output: base };
 }
 
+/** `context.stepExecutors[nodeId]` set by an accepted handoff (WorkflowsService.handoffStep) */
+export function stepExecutor(context: JsonObject, nodeId: string): { executorUserId: Id; runnerTarget?: string; maxTurns?: number } | null {
+  const all = context['stepExecutors'];
+  if (!all || typeof all !== 'object' || Array.isArray(all)) return null;
+  const e = (all as Record<string, unknown>)[nodeId];
+  if (!e || typeof e !== 'object') return null;
+  const x = e as Record<string, unknown>;
+  if (typeof x['executorUserId'] !== 'string') return null;
+  return {
+    executorUserId: x['executorUserId'],
+    ...(typeof x['runnerTarget'] === 'string' ? { runnerTarget: x['runnerTarget'] } : {}),
+    ...(typeof x['maxTurns'] === 'number' ? { maxTurns: x['maxTurns'] } : {}),
+  };
+}
+
 export const agentExecutor: Executor = async (ec) => {
   const remoteId = s(ec.input['remoteAgentId']);
   const remoteSlug = s(ec.input['remoteAgent']);
@@ -250,6 +265,10 @@ export const agentExecutor: Executor = async (ec) => {
   if (!actingUserId) return { status: 'failed', error: 'Brak użytkownika, w imieniu którego ma działać agent' };
 
   const prompt = buildAgentPrompt(ec);
+  // runner per step (PLAN §4a), or the executor of an accepted handoff (PLAN §5a)
+  const handedOff = stepExecutor(ec.run.context, ec.node.id);
+  const runnerTarget = handedOff?.runnerTarget || s(ec.input['runner']) || '';
+  if (handedOff) ec.log('Krok wykonuje inna osoba (przekazanie wykonania)');
   const retries = Math.min(Math.max(num(ec.input['retries'], 0), 0), 5);
   const timeoutMin = num(ec.input['timeoutMinutes'], 0);
   let lastError = 'Agent nie zakończył pracy';
@@ -275,6 +294,8 @@ export const agentExecutor: Executor = async (ec) => {
         ...(s(ec.input['workspace']) === 'none' || s(ec.input['workspace']) === 'task_worktree' ? { workspace: s(ec.input['workspace']) as 'none' | 'task_worktree' } : {}),
       },
       ...(s(ec.input['model']) ? { model: s(ec.input['model']) } : {}),
+      ...(runnerTarget ? { runnerTarget } : {}),
+      ...(handedOff ? { executorUserId: handedOff.executorUserId, ...(handedOff.maxTurns ? { maxTurns: handedOff.maxTurns } : {}) } : {}),
       signal: ec.signal,
     });
     const off = handle.onEvent((ev) => {

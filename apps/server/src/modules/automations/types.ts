@@ -93,6 +93,8 @@ export interface RunAgentAction extends ActionBase {
   wait?: boolean;
   /** an answer starting with this text also means "no changes" (besides [[brak-zmian]]) */
   noChangesMarker?: string;
+  /** v2: where the agent runs (server | my-device | device:<id>); default: the agent's runner */
+  runner?: string;
 }
 
 export interface RunWorkflowAction extends ActionBase {

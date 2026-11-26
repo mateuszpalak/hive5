@@ -89,6 +89,8 @@ export const actionSchema: z.ZodType<AutomationActionDef> = z
       postToChannelId: idOrTemplate.optional(),
       wait: z.boolean().optional(),
       noChangesMarker: z.string().max(100).optional(),
+      /** where the agent runs (PLAN §4a); default: the agent's runner */
+      runner: z.string().trim().regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>').optional(),
     }),
     z.object({
       id: actionId,

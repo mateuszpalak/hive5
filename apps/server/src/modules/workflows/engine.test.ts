@@ -441,6 +441,29 @@ describe('engine', () => {
     expect(current(run)['work']).toMatchObject({ status: 'succeeded', attempt: 2, output: expect.objectContaining({ result: 'udało się' }) });
   });
 
+  it('passes the step runner and re-runs a handed-off step on the executor account', async () => {
+    const limited = agents.add(agentFixture(orgId, 'limited'), (_o, call) => (call === 0 ? { error: 'Wyczerpano limit użycia konta Claude' } : { result: 'zrobione' }));
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('work', 'agent', { agentId: limited.id, instruction: 'x', runner: 'my-device' }, 'Praca'), n('end', 'end')],
+      edges: [e('start', 'work'), e('work', 'end')],
+    });
+    const r = await start(id);
+    let run = await waitFor(r.id, settled);
+    expect(run.status).toBe('failed');
+    expect(agents.callsFor('limited')[0]!.options.runnerTarget).toBe('my-device');
+    // accepted handoff (team module) → the failed run is retried with the executor
+    await t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'work', executorUserId: member.id, runnerTarget: 'server', maxTurns: 4, actingUserId: owner.id });
+    run = await waitFor(r.id, settled);
+    expect(run.status).toBe('succeeded');
+    expect(agents.callsFor('limited')[1]!.options).toMatchObject({ executorUserId: member.id, runnerTarget: 'server', maxTurns: 4, actingUserId: owner.id });
+    await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/krok agenta/);
+  });
+
+  it('rejects an invalid step runner', () => {
+    const issues = validateGraph(normalizeGraph({ nodes: [n('start', 'start'), n('a', 'agent', { agentSlug: 'x', instruction: 'y', runner: 'gdzieś' }), n('end', 'end')], edges: [e('start', 'a'), e('a', 'end')] }));
+    expect(issues.some((i) => i.level === 'error' && /runner/.test(i.message))).toBe(true);
+  });
+
   it('a failed agent step can be completed by hand (artifact saved) and the run continues to the gate', async () => {
     const broken = agents.agents.find((a) => a.slug === 'broken')!;
     const id = await createWorkflow({

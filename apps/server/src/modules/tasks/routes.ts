@@ -269,7 +269,14 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
 
   app.post('/:taskId/assign-agent', member, async (req) => {
     const task = await taskFor(req, (req.params as { taskId: string }).taskId);
-    const body = z.object({ agentId: uuid, instruction: z.string().max(20_000).optional(), run: z.boolean().default(true) }).parse(req.body);
+    const body = z
+      .object({
+        agentId: uuid,
+        instruction: z.string().max(20_000).optional(),
+        run: z.boolean().default(true),
+        runnerTarget: z.string().trim().regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>').optional(),
+      })
+      .parse(req.body);
     const user = auth.user(req);
     return service.assignToAgent(task.id, { ...defined(body), actingUserId: user.id }, userActor(req));
   });

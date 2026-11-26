@@ -27,6 +27,8 @@ export interface ChannelSummary extends Channel {
   mentions: number;
   lastMessageAt: IsoDate | null;
   memberCount: number;
+  /** v2: where agents run for me in this conversation (null = each agent's default runner) */
+  agentRunner?: string | null;
   /** all members — only for dm / group_dm (used to render the conversation name) */
   members?: Mention[];
 }

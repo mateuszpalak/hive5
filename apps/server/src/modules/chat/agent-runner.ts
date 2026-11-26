@@ -194,9 +194,12 @@ export class AgentRunner {
     let result: string | null = null;
     let runId: Id | null = null;
     try {
+      // the member's per-conversation runner (PLAN §4a), else the agent's default
+      const runnerTarget = await this.#chat.agentRunnerFor(actingUserId, channel.id).catch(() => null);
       const handle = await agents.runAgent(agentId, {
         prompt,
         actingUserId,
+        ...(runnerTarget ? { runnerTarget } : {}),
         ...(trigger.attachments.length ? { attachments: trigger.attachments } : {}),
         context: {
           ...(trigger.attachments.length ? { attachments: trigger.attachments, inlinedAttachmentIds: attachmentInput.inlined } : {}),

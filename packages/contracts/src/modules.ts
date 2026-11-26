@@ -211,6 +211,8 @@ export interface AssignAgentInput {
   run?: boolean;
   /** user whose provider account runs the agent */
   actingUserId: Id;
+  /** v2: where the agent runs (server | my-device | device:<id>; default: the agent's runner) */
+  runnerTarget?: string;
 }
 
 // ---------------------------------------------------------------------------------------------
