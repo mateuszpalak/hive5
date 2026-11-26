@@ -206,7 +206,7 @@ describe('linear sync', () => {
     expect(again.result).toMatchObject({ created: 0, updated: 0 });
   });
 
-  it('pushes Hive status changes to Linear and does not echo them back', async () => {
+  it('pushes Hive5 status changes to Linear and does not echo them back', async () => {
     const [task] = await tasksOf(webId);
     const res = await api('POST', `/${task!.id}/move`, { status: 'in_review', index: 0 });
     expect(res.statusCode).toBe(200);
@@ -216,7 +216,7 @@ describe('linear sync', () => {
     expect(fresh.task.context['linear']).toMatchObject({ stateId: 's-review', stateName: 'In Review' });
     expect(fresh.activity.map((x) => x.kind)).toContain('linear_pushed');
 
-    // the next pull sees the updated issue but keeps the Hive status and does not push again
+    // the next pull sees the updated issue but keeps the Hive5 status and does not push again
     await api('POST', '/linear/sync');
     await (t.services.tasks as TasksServiceImpl).idle();
     expect(updates).toHaveLength(1);
@@ -269,7 +269,7 @@ describe('linear sync', () => {
     expect((await tasksOf(webId)).map((x) => x.title)).toContain('Zgłoszenie 4');
   });
 
-  it('does not re-create tasks deleted in Hive', async () => {
+  it('does not re-create tasks deleted in Hive5', async () => {
     const victim = (await tasksOf(webId)).find((x) => x.title === 'Zgłoszenie 4')!;
     expect((await api('DELETE', `/${victim.id}`)).statusCode).toBe(204);
     const issue = issues.get(victim.source.externalId!)!;

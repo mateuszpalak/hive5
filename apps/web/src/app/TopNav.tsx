@@ -18,37 +18,43 @@ function Badge({ item }: { item: NavItem }) {
   return <CountBadge count={count} className="h-4 min-w-4 px-1 text-[10px]" />;
 }
 
-function TopNavLink({ item }: { item: NavItem }) {
+function SidebarNavLink({ item }: { item: NavItem }) {
   const active = useActive(item.to);
   const Icon = item.icon;
   return (
     <Link
       to={item.to}
       className={cn(
-        'relative flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-        active ? 'bg-surface-2 text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
+        'flex items-center gap-2 rounded-md px-2 py-1.5 text-[15px] transition-colors',
+        active ? 'bg-sidebar-active text-white' : 'text-sidebar-fg hover:bg-sidebar-hover',
       )}
     >
-      <Icon className={cn('size-4', active && 'text-accent')} />
-      {item.label}
+      <Icon className={cn('size-4 shrink-0', active ? 'text-white' : 'text-sidebar-muted')} />
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {item.useBadge && <Badge item={item} />}
     </Link>
   );
 }
 
-/** Desktop/tablet top navigation (modules: Czat, Zadania, Workflow, Automatyzacje, Wiedza, Marketplace; core: Ustawienia). */
+/** Main app navigation (Pulpit, Czat, Zadania, Workflow, …, Ustawienia) at the bottom of the left sidebar, above the user. */
+export function SidebarNav() {
+  return (
+    <nav aria-label="Nawigacja" className="space-y-0.5 border-t border-white/5 px-2 py-2">
+      {allNavItems.map((item) => (
+        <SidebarNavLink key={item.to} item={item} />
+      ))}
+    </nav>
+  );
+}
+
+/** Phone-only header with the sidebar drawer button (desktop navigation lives in the sidebar). */
 export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-surface px-2 safe-area-pad">
-      <Button variant="ghost" size="icon" className="md:hidden" aria-label="Menu" onClick={onOpenSidebar}>
+    <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-surface px-2 safe-area-pad md:hidden">
+      <Button variant="ghost" size="icon" aria-label="Menu" onClick={onOpenSidebar}>
         <MenuIcon className="size-5" />
       </Button>
-      <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto scrollbar-thin md:flex">
-        {allNavItems.map((item) => (
-          <TopNavLink key={item.to} item={item} />
-        ))}
-      </nav>
-      <div className="flex-1 md:hidden" />
+      <div className="flex-1" />
     </header>
   );
 }

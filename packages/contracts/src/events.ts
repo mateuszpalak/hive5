@@ -90,7 +90,7 @@ export interface HiveEventMap {
   'runner.device.changed': { device: Device };
   /** v2: a headless runner pairing was approved / denied (sent to the approving user) */
   'runner.pairing.decided': { pairingId: Id; status: 'approved' | 'denied'; device: Device | null };
-  /** v2: a Hive Core session on a device/the server changed (diagnostics UI) */
+  /** v2: a Hive5 Core session on a device/the server changed (diagnostics UI) */
   'runner.core.session.changed': { deviceId: Id | null; session: CoreSessionSummary };
 
   // marketplace

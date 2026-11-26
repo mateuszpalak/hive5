@@ -24,7 +24,7 @@ export function useRunnerDeviceList() {
 
 export function runnerLabel(target: string | null | undefined, devices: Device[] = []): string {
   if (!target) return 'Domyślnie';
-  if (target === 'server') return 'Serwer Hive';
+  if (target === 'server') return 'Serwer Hive5';
   if (target === 'my-device') return 'Moje urządzenie';
   const id = target.startsWith('device:') ? target.slice('device:'.length) : target;
   return `Urządzenie: ${devices.find((d) => d.id === id)?.name ?? 'nieznane'}`;
@@ -57,7 +57,7 @@ export function RunnerSelect({
   return (
     <Select id={id} className={className} aria-label={ariaLabel ?? 'Gdzie działa agent'} value={v} onChange={(e) => onChange(e.target.value || null)}>
       {defaultLabel !== undefined && <option value="">{defaultLabel}</option>}
-      <option value="server">Serwer Hive</option>
+      <option value="server">Serwer Hive5</option>
       <option value="my-device">Moje urządzenie (dowolne online)</option>
       {list.map((d) => (
         <option key={d.id} value={`device:${d.id}`}>

@@ -167,7 +167,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const { run, role, user } = await runFor(req);
     assertRunOwner(run, user, role);
     const started = await runs.resume(run.id);
-    if (!started) throw badRequest('Urządzenie nadal jest offline — włącz aplikację Hive na urządzeniu albo przenieś przebieg na serwer');
+    if (!started) throw badRequest('Urządzenie nadal jest offline — włącz aplikację Hive5 na urządzeniu albo przenieś przebieg na serwer');
     return { run: await repo.getRun(db, run.id) };
   });
 

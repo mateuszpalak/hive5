@@ -1,6 +1,6 @@
 # Desktop release: builds the Tauri app for macOS (Apple Silicon + Intel), Windows and Linux when a
 # tag `v*` is pushed and attaches the bundles to a *draft* GitHub Release (publish it by hand).
-# Every bundle contains the Hive Core sidecar (crates/hive-core, built per target first and passed
+# Every bundle contains the Hive5 Core sidecar (crates/hive-core, built per target first and passed
 # as `bundle.externalBin` through src-tauri/tauri.sidecar.conf.json — docs/HIVE-CORE.md §12); the
 # plain hive-core binaries are attached too (headless runners: `hive-core pair --server …`).
 # Windows: hive-core talks over a per-user named pipe (owner-only DACL, remote clients rejected)
@@ -86,7 +86,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       # Tauri sidecar naming: src-tauri/binaries/hive-core-<target-triple>[.exe]
-      - name: Build Hive Core sidecar
+      - name: Build Hive5 Core sidecar
         if: matrix.sidecar
         shell: bash
         run: |
@@ -124,16 +124,16 @@ jobs:
           # the sidecar merge config adds bundle.externalBin (binaries/hive-core-<triple>)
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json ${{ matrix.sidecar && '--config src-tauri/tauri.sidecar.conf.json' || '' }}
           tagName: ${{ github.ref_name }}
-          releaseName: Hive ${{ github.ref_name }}
+          releaseName: Hive5 ${{ github.ref_name }}
           releaseBody: |
-            Aplikacja desktop Hive ${{ github.ref_name }}.
+            Aplikacja desktop Hive5 ${{ github.ref_name }}.
 
-            - macOS: `Hive_*_aarch64.dmg` (Apple Silicon) lub `Hive_*_x64.dmg` (Intel). Aplikacja nie jest
+            - macOS: `Hive5_*_aarch64.dmg` (Apple Silicon) lub `Hive5_*_x64.dmg` (Intel). Aplikacja nie jest
               podpisana certyfikatem Apple — przy pierwszym uruchomieniu: prawy klik → Otwórz
-              (albo `xattr -cr /Applications/Hive.app`).
-            - Windows: `Hive_*_x64-setup.exe` lub `.msi`.
+              (albo `xattr -cr /Applications/Hive5.app`).
+            - Windows: `Hive5_*_x64-setup.exe` lub `.msi`.
             - Linux: `.AppImage`, `.deb` lub `.rpm`.
-            - Hive Core bez aplikacji (serwer / CI jako runner): `hive-core-<platforma>.tar.gz|zip`,
+            - Hive5 Core bez aplikacji (serwer / CI jako runner): `hive-core-<platforma>.tar.gz|zip`,
               potem `hive-core pair --server https://…` i `hive-core runner`.
 
             Po uruchomieniu podaj adres serwera (domyślnie https://minipc.example.ts.net:10000).

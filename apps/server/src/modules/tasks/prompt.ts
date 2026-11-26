@@ -43,7 +43,7 @@ export function buildAgentPrompt(input: {
   if (task.labels.length) lines.push(`- Etykiety: ${task.labels.join(', ')}`);
   if (task.dueAt) lines.push(`- Termin: ${task.dueAt.slice(0, 10)}`);
   if (task.source.kind !== 'hive') lines.push(`- Źródło: ${task.source.kind}${task.source.url ? ` (${task.source.url})` : ''}`);
-  lines.push(`- ID zadania w Hive: ${task.id}`);
+  lines.push(`- ID zadania w Hive5: ${task.id}`);
   if (task.description.trim()) {
     lines.push('', '## Opis', task.description.trim());
   }

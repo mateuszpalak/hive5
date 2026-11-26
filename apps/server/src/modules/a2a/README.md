@@ -5,7 +5,7 @@ compatibility**, built on the official `@a2a-js/sdk` 1.3 (framework-agnostic han
 Fastify — no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `apps/web/src/modules/a2a`
 (Ustawienia → Agenci A2A).
 
-## 1. Hive agents as A2A servers
+## 1. Hive5 agents as A2A servers
 
 | what | where |
 |---|---|
@@ -25,15 +25,15 @@ Fastify — no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `app
   unless `cardPublic = false` (then it needs the same token).
 - Execution: `ctx.services.agents.runAgent(agentId, { actingUserId: <token owner>, context:
   { workspace: 'none', conversationKey: 'a2a:<contextId>', a2a: {...} }, idempotencyKey })` —
-  one A2A context = one resumable Hive conversation. Status mapping: run start → `working`
+  one A2A context = one resumable Hive5 conversation. Status mapping: run start → `working`
   (`hiveRunId` in metadata), agent text messages / approval requests / waiting for a device →
   `working` status messages, `succeeded` → artifact „Odpowiedź” (markdown) + `completed`,
-  `failed` → `failed`, `cancelled` → `canceled`, empty input → `rejected`. Hive approvals
-  (`blocked`) stay `working` for the client: they are answered in Hive by the token owner.
+  `failed` → `failed`, `cancelled` → `canceled`, empty input → `rejected`. Hive5 approvals
+  (`blocked`) stay `working` for the client: they are answered in Hive5 by the token owner.
 - Tasks: `a2a_server_tasks` = the SDK `TaskStore`, scoped to (agent, token owner); other users get
   "task not found". Event buses are in-process (DefaultExecutionEventBusManager), so `CancelTask`
   / resubscribe of a running task work on the same server process. At boot, running tasks are
-  marked failed („Przerwane przez restart serwera Hive”).
+  marked failed („Przerwane przez restart serwera Hive5”).
 
 ## 2. Remote A2A agents („zdalni agenci”) — client
 
@@ -50,7 +50,7 @@ Fastify — no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `app
   `agentTools(orgId)` (tools `list_remote_agents`, `delegate_to_remote_agent`), `mentionables(orgId)`,
   `listExposures`, `setExposure`, `previewCard`.
 - Chat: this module listens to `chat.message.created`; a user message with a plain `@<slug>` of an
-  enabled remote agent (and no Hive agent with that slug) is sent as that user; the reply is posted
+  enabled remote agent (and no Hive5 agent with that slug) is sent as that user; the reply is posted
   in the thread as a system message (`metadata.a2a`). Follow-ups in the thread continue the remote
   `contextId` and answer `input-required` tasks.
 

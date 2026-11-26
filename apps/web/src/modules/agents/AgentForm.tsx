@@ -262,11 +262,11 @@ export function AgentForm({ agent, onSaved }: { agent?: AgentDetails | null; onS
           </Field>
           <Field
             label="Gdzie działa"
-            help={v.runnerTarget === 'server' ? 'Na serwerze Hive — działa także po zamknięciu laptopa.' : 'Na urządzeniu z Ustawienia → Urządzenia; gdy jest offline, przebieg czeka (albo przenieś go na serwer).'}
+            help={v.runnerTarget === 'server' ? 'Na serwerze Hive5 — działa także po zamknięciu laptopa.' : 'Na urządzeniu z Ustawienia → Urządzenia; gdy jest offline, przebieg czeka (albo przenieś go na serwer).'}
           >
             {(p) => (
               <Select {...p} value={v.runnerTarget} onChange={(e) => set('runnerTarget', e.target.value)}>
-                <option value="server">Serwer Hive</option>
+                <option value="server">Serwer Hive5</option>
                 <option value="my-device">Moje urządzenie (dowolne online)</option>
                 {(devices.data ?? []).map((d) => (
                   <option key={d.id} value={`device:${d.id}`}>

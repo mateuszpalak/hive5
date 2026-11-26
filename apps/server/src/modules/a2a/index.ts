@@ -17,7 +17,7 @@ export interface A2ATestHooks {
 
 /**
  * A2A — Agent2Agent protocol (v1.0 with v0.3 compatibility, `@a2a-js/sdk`):
- *  - publishes selected Hive agents at `/a2a/<orgSlug>/<agentSlug>` (+ `/.well-known/agent-card.json`),
+ *  - publishes selected Hive5 agents at `/a2a/<orgSlug>/<agentSlug>` (+ `/.well-known/agent-card.json`),
  *    runs executed as the API token owner through `ctx.services.agents`;
  *  - registers external A2A agents ("zdalni agenci"): service `a2a`, `@slug` in chat, agent tools.
  */
@@ -51,7 +51,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (n.remote || n.served) ctx.log.info(n, 'a2a: marked tasks interrupted by a restart');
   });
   ctx.onClose(() => {
-    remote.abortAll('Serwer Hive jest zatrzymywany');
-    server.executor.cancelAll('Serwer Hive jest zatrzymywany');
+    remote.abortAll('Serwer Hive5 jest zatrzymywany');
+    server.executor.cancelAll('Serwer Hive5 jest zatrzymywany');
   });
 }

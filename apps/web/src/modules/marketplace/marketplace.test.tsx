@@ -12,7 +12,7 @@ const item = (over: Partial<CatalogItemView>): CatalogItemView => ({
   slug: 'x',
   name: 'X',
   description: '',
-  author: 'Hive',
+  author: 'Hive5',
   icon: null,
   category: 'general',
   tags: [],

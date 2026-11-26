@@ -6,7 +6,7 @@ import type { ProviderSessionOptions } from '@hive/plugin-sdk';
 /**
  * A fake `claude` provider plugin for server tests (no CLI, no network). Behaviour is driven by
  * the prompt and by `globalThis.__fakeClaude`:
- *   "tool:<name> <json>"  → calls the Hive tool and reports the result
+ *   "tool:<name> <json>"  → calls the Hive5 tool and reports the result
  *   "approve"             → asks for a tool approval and answers with the decision
  *   "wait"                → runs until cancelled
  *   "fail"                → reports an error

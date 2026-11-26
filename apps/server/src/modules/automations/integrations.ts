@@ -209,7 +209,7 @@ export class Integrations {
     };
   }
 
-  /** How events of the app reach Hive: webhook deliveries, polling, both, or nothing yet. */
+  /** How events of the app reach Hive5: webhook deliveries, polling, both, or nothing yet. */
   async delivery(orgId: Id, slug: string, plugin: AppPlugin | null, settings: JsonObject, secretKeys: Set<string>): Promise<IntegrationDelivery> {
     const pollers = pollersOf(plugin);
     const rows = this.#pollers ? await this.#pollers.listForIntegration(orgId, slug) : [];
@@ -449,7 +449,7 @@ export class Integrations {
 
   /**
    * Verify and parse an incoming webhook. The signature identifies the org: with `?org=` only that
-   * org is tried, otherwise every org (a Hive server usually hosts one or a few).
+   * org is tried, otherwise every org (a Hive5 server usually hosts one or a few).
    */
   async receiveWebhook(slug: string, req: WebhookRequest, orgHint?: string): Promise<{ orgId: Id; events: WebhookEvent[] } | 'unknown_app' | 'unauthorized'> {
     const plugin = await this.#plugin(slug);

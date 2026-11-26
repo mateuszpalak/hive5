@@ -10,7 +10,7 @@ export function PlanList({ steps }: { steps: PlanStepView[] }) {
   const { install, update, keep } = planSummary(steps);
   const row = (s: PlanStepView) => (
     <li key={`${s.kind}:${s.slug}`} className="flex items-center gap-3 px-3 py-2">
-      <ItemIcon kind={s.kind} icon={null} size="sm" />
+      <ItemIcon kind={s.kind} icon={null} slug={s.slug} size="sm" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{s.name}</p>
         <p className="truncate text-xs text-muted">

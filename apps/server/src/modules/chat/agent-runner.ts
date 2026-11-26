@@ -54,7 +54,7 @@ export function buildAgentPrompt(input: {
   attachments?: string;
 }): string {
   return [
-    `Jesteś agentem „${input.agentName}” w czacie zespołu Hive (${input.where}).`,
+    `Jesteś agentem „${input.agentName}” w czacie zespołu Hive5 (${input.where}).`,
     'Poniżej ostatnie wiadomości rozmowy (najstarsze pierwsze):',
     '',
     '<transcript>',

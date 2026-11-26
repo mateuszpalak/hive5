@@ -7,7 +7,7 @@ name = "hive-core"
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.89"
-description = "Hive Core: runtime daemon for Claude Code agent sessions and terminals (JSON-RPC over a unix socket)"
+description = "Hive5 Core: runtime daemon for Claude Code agent sessions and terminals (JSON-RPC over a unix socket)"
 license = "UNLICENSED"
 publish = false
 

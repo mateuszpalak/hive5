@@ -1,7 +1,7 @@
 # Continuous integration: typecheck, web build and the whole test suite (server tests on a real
-# Postgres with pgvector, web, packages), Hive Core unit/integration tests (Linux, plus the root
+# Postgres with pgvector, web, packages), Hive5 Core unit/integration tests (Linux, plus the root
 # run-as isolation tests — production runs the daemon as root), the hive-core binary conformance
-# test of the server, and Hive Core on Windows (named-pipe transport).
+# test of the server, and Hive5 Core on Windows (named-pipe transport).
 name: ci
 
 on:

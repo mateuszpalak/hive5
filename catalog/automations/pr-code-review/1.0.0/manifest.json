@@ -5,7 +5,7 @@
   "name": "Nowy PR → Code Reviewer",
   "version": "1.0.0",
   "description": "Każdy nowy (nie-draftowy) pull request z GitHuba trafia do Code Reviewera, który publikuje review w PR i opcjonalnie podsumowanie na kanale.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🔁",
   "category": "automation",
   "tags": [

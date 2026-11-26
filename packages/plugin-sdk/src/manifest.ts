@@ -60,7 +60,7 @@ const baseManifest = {
   name: z.string().min(1).max(120),
   version: semverSchema,
   description: z.string().max(2000).default(''),
-  author: z.string().default('Hive'),
+  author: z.string().default('Hive5'),
   icon: z.string().nullable().default(null),
   category: z.string().default('general'),
   tags: z.array(z.string()).default([]),

@@ -4,20 +4,20 @@ import type { ToolDefinition } from '@hive/plugin-sdk';
 
 /**
  * Isolation policy of server agent sessions executed by hive-core (docs/HIVE-CORE.md §9):
- * - a dedicated unprivileged uid per Hive user (`runAsKey`), allocated by the root daemon;
+ * - a dedicated unprivileged uid per Hive5 user (`runAsKey`), allocated by the root daemon;
  * - bubblewrap when available: only the workspace, the user's Claude config and the session dir
  *   are writable;
  * - a clean environment (the daemon starts children with an allowlist; we never pass secrets).
  */
 
-/** MCP server name of the Hive tools inside Claude Code (tools appear as mcp__hive__<name>). */
+/** MCP server name of the Hive5 tools inside Claude Code (tools appear as mcp__hive__<name>). */
 export const HIVE_MCP_SERVER = 'hive';
 
 export function mcpToolName(server: string, tool: string): string {
   return `mcp__${server}__${tool}`;
 }
 
-/** Hive/app tools that run without asking in `ask_first` (Claude Code allow rules). */
+/** Hive5/app tools that run without asking in `ask_first` (Claude Code allow rules). */
 export function readOnlyToolNames(tools: Pick<ToolDefinition, 'name' | 'readOnly'>[], server = HIVE_MCP_SERVER): string[] {
   return tools.filter((t) => t.readOnly === true).map((t) => mcpToolName(server, t.name));
 }

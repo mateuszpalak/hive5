@@ -1,4 +1,4 @@
-//! Tool permission policy for Hive permission modes (port of
+//! Tool permission policy for Hive5 permission modes (port of
 //! `plugins/claude/1.1.0/permissions.ts`, docs/HIVE-CORE.md §6.1) and approval titles.
 
 use serde_json::Value;
@@ -23,7 +23,7 @@ pub const READ_ONLY_BUILTINS: &[&str] = &[
     "ReadMcpResourceTool",
 ];
 
-/// Built-ins that need an interactive human in the CLI — there is none in Hive.
+/// Built-ins that need an interactive human in the CLI — there is none in Hive5.
 pub const INTERACTIVE_BUILTINS: &[&str] = &["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"];
 
 /// Built-ins removed entirely from read-only sessions.

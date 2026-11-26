@@ -206,13 +206,13 @@ export async function lastThreadTask(db: Queryable, remoteAgentId: Id, threadId:
 }
 
 /**
- * Tasks left running by a server restart (single Hive server: nothing runs at boot). Remote
+ * Tasks left running by a server restart (single Hive5 server: nothing runs at boot). Remote
  * tasks become `unknown` (the peer may still finish them); served tasks become `failed`, also in
  * their stored A2A JSON so `tasks/get` reports it.
  */
 export async function markInterruptedTasks(db: Queryable): Promise<{ remote: number; served: number }> {
   const remote = await db`
-    UPDATE a2a_remote_tasks SET state = 'unknown', error = 'Przerwane przez restart serwera Hive'
+    UPDATE a2a_remote_tasks SET state = 'unknown', error = 'Przerwane przez restart serwera Hive5'
     WHERE state IN ('submitted', 'working')
     RETURNING id`;
   const served = await db`
@@ -223,7 +223,7 @@ export async function markInterruptedTasks(db: Queryable): Promise<{ remote: num
         'timestamp', to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'message', jsonb_build_object(
           'messageId', gen_random_uuid()::text, 'contextId', context_id, 'taskId', id, 'role', 'ROLE_AGENT',
-          'parts', jsonb_build_array(jsonb_build_object('text', 'Przerwane przez restart serwera Hive', 'mediaType', 'text/plain')))))
+          'parts', jsonb_build_array(jsonb_build_object('text', 'Przerwane przez restart serwera Hive5', 'mediaType', 'text/plain')))))
     WHERE state IN ('submitted', 'working')
     RETURNING id`;
   return { remote: remote.length, served: served.length };

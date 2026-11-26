@@ -64,7 +64,7 @@ pub mod windows {
                 Err(e) => return Err(e),
             }
         }
-        Err(io::Error::new(io::ErrorKind::TimedOut, "potok Hive Core jest zajęty"))
+        Err(io::Error::new(io::ErrorKind::TimedOut, "potok Hive5 Core jest zajęty"))
     }
 
     /// Owner-only security descriptor (SDDL: protected DACL, generic-all for OWNER RIGHTS and SYSTEM).

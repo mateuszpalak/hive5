@@ -12,11 +12,11 @@ use crate::types::{MAX_LINE_BYTES, PROTOCOL_VERSION, VERSION};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
-    #[error("Hive Core nie odpowiada na {0}: {1}")]
+    #[error("Hive5 Core nie odpowiada na {0}: {1}")]
     Unreachable(String, String),
     #[error("{0}")]
     Rpc(RpcError),
-    #[error("połączenie z Hive Core zostało zerwane")]
+    #[error("połączenie z Hive5 Core zostało zerwane")]
     Closed,
     #[error(transparent)]
     Io(#[from] std::io::Error),

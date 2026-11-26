@@ -15,7 +15,7 @@ export const MAPPINGS: Record<string, { key: string; valueKey: string; title: st
     key: 'projects',
     valueKey: 'sentryProject',
     title: 'Projekty Sentry',
-    help: 'Błędy z projektu Sentry (slug) tworzą zadania w wybranym projekcie Hive.',
+    help: 'Błędy z projektu Sentry (slug) tworzą zadania w wybranym projekcie Hive5.',
     placeholder: 'slug-projektu',
     valueLabel: 'Projekt Sentry',
   },

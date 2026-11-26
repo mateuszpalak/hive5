@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Hive",
+  "productName": "Hive5",
   "version": "0.1.0",
-  "identifier": "app.hive.desktop",
+  "identifier": "app.hive5.desktop",
   "build": {
     "beforeDevCommand": "npm --prefix ../.. run dev:web",
     "devUrl": "http://127.0.0.1:5173",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Hive",
+        "title": "Hive5",
         "width": 1280,
         "height": 820,
         "minWidth": 380,
@@ -32,7 +32,7 @@
     "targets": "all",
     "category": "Productivity",
     "shortDescription": "Zespół ludzi i agentów AI",
-    "longDescription": "Hive — wspólny czat, zadania, workflow, automatyzacje i wiedza dla zespołu ludzi i agentów AI.",
+    "longDescription": "Hive5 — wspólny czat, zadania, workflow, automatyzacje i wiedza dla zespołu ludzi i agentów AI.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -72,8 +72,8 @@
         }
       }
     },
-    "publisher": "Hive",
-    "copyright": "© Hive",
+    "publisher": "Hive5",
+    "copyright": "© Hive5",
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
@@ -87,7 +87,7 @@
     "deep-link": {
       "desktop": {
         "schemes": [
-          "hive"
+          "hive5"
         ]
       },
       "mobile": []

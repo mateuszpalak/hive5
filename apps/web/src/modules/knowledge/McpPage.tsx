@@ -172,7 +172,7 @@ export function McpPage() {
         onClose={() => setRevoking(null)}
         danger
         title="Unieważnić token?"
-        description={`Agenci używający tokenu „${revoking?.name}” stracą dostęp do Hive.`}
+        description={`Agenci używający tokenu „${revoking?.name}” stracą dostęp do Hive5.`}
         confirmLabel="Unieważnij"
         loading={revoke.isPending}
         onConfirm={() =>

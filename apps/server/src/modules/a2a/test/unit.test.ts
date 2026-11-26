@@ -15,7 +15,7 @@ describe('state mapping', () => {
     expect(fromSdkState(TaskState.UNRECOGNIZED)).toBe('unknown');
   });
 
-  it('maps Hive run statuses', () => {
+  it('maps Hive5 run statuses', () => {
     expect(runStatusToA2A('queued')).toBe('submitted');
     expect(runStatusToA2A('blocked')).toBe('working');
     expect(runStatusToA2A('waiting_for_runner')).toBe('working');
@@ -70,7 +70,7 @@ describe('cards', () => {
   it('builds v1.0 and v0.3 cards that parse back to the same summary', () => {
     const v1 = cardToJson(card);
     const legacy = cardToLegacyJson(card);
-    expect(v1).toMatchObject({ name: 'QA', description: 'Agent Hive „QA”', version: '1.0.0', iconUrl: 'https://cdn/x.png' });
+    expect(v1).toMatchObject({ name: 'QA', description: 'Agent Hive5 „QA”', version: '1.0.0', iconUrl: 'https://cdn/x.png' });
     expect(legacy).toMatchObject({ protocolVersion: '0.3.0', url: 'https://hive/a2a/org/qa', skills: [{ examples: ['napisz test'] }] });
     const a = summarizeCard(parseRemoteCard(v1));
     const b = summarizeCard(parseRemoteCard(legacy));

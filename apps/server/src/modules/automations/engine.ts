@@ -15,7 +15,7 @@ export const NO_CHANGES_MARKER = '[[brak-zmian]]';
 const NO_CHANGES_RE = /\[\[\s*(brak[\s_-]*zmian|no[\s_-]*updates?|no[\s_-]*changes|silent)\s*\]\]/gi;
 
 export const NO_CHANGES_HINT =
-  `\n\n---\nTo zadanie uruchomiła automatyzacja Hive. Jeśli nie ma nic nowego ani wartego zgłoszenia, ` +
+  `\n\n---\nTo zadanie uruchomiła automatyzacja Hive5. Jeśli nie ma nic nowego ani wartego zgłoszenia, ` +
   `odpowiedz wyłącznie znacznikiem ${NO_CHANGES_MARKER} — wtedy nikt nie dostanie powiadomienia.`;
 
 /** True when an agent answer means "nothing to report". */

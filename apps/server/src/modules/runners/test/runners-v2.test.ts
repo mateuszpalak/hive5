@@ -274,7 +274,7 @@ describe('/ws/runner protocol v2', () => {
     expect(abandon.action).toBe('abandon');
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, owner.token, { prompt: 'Projekt' })).body.run.id;
     await dev.next('run.start', (m) => m.job.runId === runId);
-    dev.send({ t: 'run.rejected', runId, code: 'no_project_mapping', message: 'Brak lokalnej ścieżki dla projektu Hive — ustaw ją w aplikacji Hive (Urządzenie → Projekty)' });
+    dev.send({ t: 'run.rejected', runId, code: 'no_project_mapping', message: 'Brak lokalnej ścieżki dla projektu Hive5 — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)' });
     const r = await waitFor(async () => {
       const x = await runOf(runId);
       return x.run.status === 'failed' ? x : null;

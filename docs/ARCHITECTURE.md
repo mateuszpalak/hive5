@@ -1,4 +1,4 @@
-# Hive — architecture & conventions for module authors
+# Hive5 — architecture & conventions for module authors
 
 `docs/PLAN.md` is the product spec. This file is the **engineering contract**: how the foundation
 works and how a module plugs into it. The seven modules below were first developed in parallel and
@@ -69,7 +69,7 @@ their agents.
 is offline are persisted as `waiting_for_runner` with their job (`agent_runs.runner_job`) and are
 started when the device connects (`runner.device.changed`), or moved to the server on request.
 
-### Hive Core (PLAN §4b)
+### Hive5 Core (PLAN §4b)
 
 `crates/hive-core` (Rust) is our own agent runtime daemon — no herdr integration; design in
 `docs/HIVE-CORE.md`. JSON-RPC 2.0 over a unix socket (`schema/hive-core.openrpc.json`), TS client
@@ -79,7 +79,7 @@ a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
 
 - Server runs: `agents` module → `CoreBridge` (one subscription, cursor in the DB) →
   `session.start` with `runAsKey: user:<id>`, an allowlisted env, `settingSources: []` and the
-  agent's Hive skills as `pluginDirs`; tools through `POST /mcp/run` (run tokens `hive_run_…`).
+  agent's Hive5 skills as `pluginDirs`; tools through `POST /mcp/run` (run tokens `hive_run_…`).
   `HIVE_AGENT_RUNTIME=auto|core|sdk` (`sdk` = in-process Agent SDK fallback via the provider plugin).
 - Device runs: `runners` module hub, `/ws/runner` protocol v2 (seq/ack, resume, approval relay,
   device-code pairing); the device is `hive-core runner` (desktop sidecar or standalone).
@@ -97,7 +97,7 @@ Plugin SDK: `AppPlugin.actionChecks` (did an action with this idempotency key ha
 
 - chat → agents: trigger attachments as `RunAgentOptions.attachments` (+ `context.inlinedAttachmentIds`
   for text the chat already inlined); agents → `files.prepareRunInput` (images as image blocks on
-  Hive Core, files in `.hive/attachments/<runId>/`) or `files.toRunAttachments` (device jobs).
+  Hive5 Core, files in `.hive/attachments/<runId>/`) or `files.toRunAttachments` (device jobs).
 - a2a → chat (bus listener on `chat.message.created`, `@slug`), → workflows (agent node
   `remoteAgent`/`remoteAgentId`), → agents (`a2a.agentTools(orgId)` added to every run's tool set;
   declared server-side because tool definitions come from the plugin SDK).
@@ -150,7 +150,7 @@ apps/desktop           Tauri 2 shell (src-tauri) — loads apps/web; see apps/de
 packages/contracts     shared types: domain, WS protocol + HiveEventMap, service interfaces, API zod
                        (+ v2: runners protocol v2/pairing, attachments, search, a2a, core)
 packages/hive-core-client  JSON-RPC client for the hive-core daemon + FakeCore test double
-crates/hive-core       Rust daemon "hive-core" (Hive Core, PLAN §4b) — design in docs/HIVE-CORE.md
+crates/hive-core       Rust daemon "hive-core" (Hive5 Core, PLAN §4b) — design in docs/HIVE-CORE.md
 packages/plugin-sdk    marketplace manifest schema, ProviderPlugin / AppPlugin / ToolDefinition
 plugins/<slug>/<ver>/  code plugins (provider/app), hot-swappable versions
 catalog/<kind>/        marketplace content
@@ -360,7 +360,7 @@ Server frames: `hello` (with online users), `event`, `presence`, `typing`, `subs
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
   Settings → Tokeny API) authenticate MCP and scripts.
-- Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
+- Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
 - `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`.
 - Roles: `owner > admin > member` (`roleAtLeast` in contracts).
@@ -475,7 +475,7 @@ Don't hardcode hex colours; use `dark:` only when a token is not enough.
 | `platform.kind` / `isNative` | `'web'` | `'desktop'` / `'mobile'` |
 | `openExternal(url)` | new tab | system browser |
 | `notify({ title, body, link })` | Notification API | native notification |
-| `setBadge(n)` | `(n) Hive` title | dock/taskbar badge + tray tooltip |
+| `setBadge(n)` | `(n) Hive5` title | dock/taskbar badge + tray tooltip |
 | `isForeground()` | visible & focused | same |
 | `serverUrl()` / `absoluteUrl(path)` / `wsUrl()` | same origin | configured server |
 | `token()` | null (cookie) | bearer from OS keychain |
@@ -515,7 +515,7 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 
 `.github/workflows/ci.yml`: typecheck + web build + `npm test` against a pgvector Postgres service
 (with `HIVE_CORE_BIN` → the hive-core binary conformance test), `cargo test` + clippy of
-`crates/hive-core`, the root run-as tests (`sudo`), and Hive Core on `windows-latest`. Locally:
+`crates/hive-core`, the root run-as tests (`sudo`), and Hive5 Core on `windows-latest`. Locally:
 `scripts/core-root-test.sh` (root tests in a container) and `scripts/core-windows-check.sh`
 (Windows type-check in a container).
 
@@ -526,7 +526,7 @@ running server over HTTP + WebSocket: dev logins, public/private channels + DM w
 delivery, thread → task (transcript kept), kanban move, marketplace install with dependencies,
 Feature delivery up to and through the first approval gate, knowledge search + `/mcp`, an
 automation run, and the v2 parts: chat attachments, semantic knowledge search (or the full-text
-fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive agent card), and a
+fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive5 agent card), and a
 device runner (`hive-core pair` + `hive-core runner`, fake or — `SMOKE_CLAUDE=$(which claude)` —
 real Claude Code: one turn + one ask-first approval), the dashboard and a team handoff request.
 `--screenshots <dir>` adds Playwright screenshots (system Chrome, light/dark, desktop/phone) and

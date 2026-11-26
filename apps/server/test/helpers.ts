@@ -25,7 +25,7 @@ export interface TestAppOptions {
 }
 
 /**
- * Build a full Hive app on a fresh, migrated database (cloned from the run template).
+ * Build a full Hive5 app on a fresh, migrated database (cloned from the run template).
  *
  *   let t: TestApp;
  *   beforeAll(async () => { t = await createTestApp({ modules: ['chat'] }); });

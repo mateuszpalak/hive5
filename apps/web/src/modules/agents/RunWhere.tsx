@@ -17,8 +17,8 @@ export interface RunLocation {
 export function describeRunLocation(run: Pick<AgentRunDetails, 'runner' | 'context' | 'runtime'>, devices: Device[]): RunLocation {
   if (!run.runner.startsWith('device:')) {
     return run.runtime === 'core'
-      ? { kind: 'server', label: 'Serwer Hive', detail: 'Hive Core — izolowana sesja (osobny użytkownik systemowy, czyste środowisko); przetrwa restart serwera', online: null }
-      : { kind: 'server', label: 'Serwer Hive', detail: 'Proces serwera (Agent SDK)', online: null };
+      ? { kind: 'server', label: 'Serwer Hive5', detail: 'Hive5 Core — izolowana sesja (osobny użytkownik systemowy, czyste środowisko); przetrwa restart serwera', online: null }
+      : { kind: 'server', label: 'Serwer Hive5', detail: 'Proces serwera (Agent SDK)', online: null };
   }
   const id = run.runner.slice('device:'.length);
   const device = devices.find((d) => d.id === id);

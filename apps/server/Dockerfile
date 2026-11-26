@@ -1,4 +1,4 @@
-# Hive server image: Fastify API + built web UI + claude CLI + git + the hive-core daemon.
+# Hive5 server image: Fastify API + built web UI + claude CLI + git + the hive-core daemon.
 # Build from the repo root: docker compose build hive-server
 #
 # Processes at runtime (docker/hive-entrypoint.sh, PID 1 = tini):

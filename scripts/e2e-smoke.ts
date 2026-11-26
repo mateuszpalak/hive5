@@ -1,5 +1,5 @@
 /**
- * End-to-end smoke test of a running Hive server (HTTP + WebSocket, optionally the UI in Chrome).
+ * End-to-end smoke test of a running Hive5 server (HTTP + WebSocket, optionally the UI in Chrome).
  *
  *   node scripts/e2e-smoke.ts                       # against http://127.0.0.1:3560
  *   HIVE_URL=http://127.0.0.1:3571 node scripts/e2e-smoke.ts
@@ -17,7 +17,7 @@
  * - semantic knowledge search: status, a document found by meaning (mode=semantic) or a clean
  *   full-text fallback when the model is off / not ready (SMOKE_SEMANTIC_WAIT_MS, default 120 s);
  * - A2A: a fake v0.3 peer served by this script (127.0.0.1, random port) registered as a remote
- *   agent (test message, chat @mention answered in the thread), a Hive agent published with its
+ *   agent (test message, chat @mention answered in the thread), a Hive5 agent published with its
  *   Agent Card fetched over HTTP with a personal API token. The server blocks private targets of
  *   remote agents (SSRF guard): start the test server with HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1;
  * - dashboard (PLAN §14) and a team handoff request (PLAN §5a) between two users;
@@ -234,7 +234,7 @@ async function mcp(token: string, orgId: string, method: string, params: Json, i
 // ---------------------------------------------------------------------------------------------
 
 async function main(): Promise<void> {
-  console.log(`Hive smoke test → ${BASE} (run ${RUN})`);
+  console.log(`Hive5 smoke test → ${BASE} (run ${RUN})`);
 
   const health = await (await fetch(`${BASE}/api/health`)).json().catch(() => null);
   assert(health && (health as Json)['ok'], `server not healthy at ${BASE}`);
@@ -361,7 +361,7 @@ async function main(): Promise<void> {
     ok('  agent step failed cleanly', String(step['error']).slice(0, 90));
     // 2) a human completes the step by hand → the run continues to the first gate
     await ala.post(`/api/workflows/runs/${run.id}/steps/requirements/complete`, {
-      output: `# PRD\n\nLogowanie przez Google w desktopie (${RUN}).\n\n- MUST: przekierowanie hive://auth działa (Given/When/Then)`,
+      output: `# PRD\n\nLogowanie przez Google w desktopie (${RUN}).\n\n- MUST: przekierowanie hive5://auth działa (Given/When/Then)`,
       comment: 'Uzupełnione ręcznie (smoke test)',
     });
     const gated = await waitUntil('gate_requirements blocked', async () => {
@@ -389,7 +389,7 @@ async function main(): Promise<void> {
     const word = `kolibrowy${RUN}`;
     const { doc } = await ala.post(
       '/api/knowledge/docs',
-      { scope: { kind: 'org' }, type: 'adr', title: `ADR: logowanie desktop ${RUN}`, body: `Decyzja: deep link hive://auth. Słowo kluczowe ${word}.`, tags: ['auth'] },
+      { scope: { kind: 'org' }, type: 'adr', title: `ADR: logowanie desktop ${RUN}`, body: `Decyzja: deep link hive5://auth. Słowo kluczowe ${word}.`, tags: ['auth'] },
       201,
     );
     const search = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent(word)}`);
@@ -568,7 +568,7 @@ async function semanticPart(ala: Client, bartek: Client): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// v2: A2A (fake v0.3 peer served by this script + a published Hive agent)
+// v2: A2A (fake v0.3 peer served by this script + a published Hive5 agent)
 // ---------------------------------------------------------------------------------------------
 
 /** Minimal A2A v0.3 agent: card + blocking `message/send` (completes immediately) + `tasks/get`. */
@@ -653,7 +653,7 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
         return 'odpowiedź w wątku';
       });
     }
-    await check('A2A: publish a Hive agent and fetch its Agent Card', async () => {
+    await check('A2A: publish a Hive5 agent and fetch its Agent Card', async () => {
       const { agent } = await ala.post('/api/agents', { name: `Publiczny ${RUN}`, role: 'Agent udostępniony przez A2A', permissions: 'read_only' }, 201);
       const { agent: view } = await ala.put(`/api/a2a/exposures/${agent.id}`, { enabled: true });
       assert(view['published'], 'exposure not published');
@@ -702,7 +702,7 @@ async function devicePart(ala: Client): Promise<void> {
   let deviceId = '';
   try {
     deviceId =
-      (await check('device: hive-core pair (device code approved in Hive)', async () => {
+      (await check('device: hive-core pair (device code approved in Hive5)', async () => {
         const pair = spawn(bin, ['pair', '--server', BASE, '--name', `Smoke ${RUN}`, '--state-dir', state, '--socket', socket], { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
         let out = '';
         pair.stdout.on('data', (d) => (out += String(d)));

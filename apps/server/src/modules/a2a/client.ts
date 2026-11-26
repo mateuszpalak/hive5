@@ -3,7 +3,7 @@ import { ClientFactory, ClientFactoryOptions, DefaultAgentCardResolver, JsonRpcT
 import type { SecretBox } from './secrets.ts';
 import type { StoredAuth } from './repo.ts';
 
-/** Request headers that authenticate Hive at a remote agent. */
+/** Request headers that authenticate Hive5 at a remote agent. */
 export function authHeaders(auth: StoredAuth, box: SecretBox): Record<string, string> {
   if (auth.kind === 'none' || !auth.secret) return {};
   const secret = box.decrypt(auth.secret);
@@ -11,7 +11,7 @@ export function authHeaders(auth: StoredAuth, box: SecretBox): Record<string, st
   return { [auth.headerName]: secret };
 }
 
-/** `fetch` that adds the given headers (caller headers win) and a Hive user agent. */
+/** `fetch` that adds the given headers (caller headers win) and a Hive5 user agent. */
 export function withHeaders(fetchImpl: typeof fetch, extra: Record<string, string>): typeof fetch {
   return (input, init) => {
     const headers = new Headers(init?.headers);

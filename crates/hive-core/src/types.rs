@@ -74,7 +74,7 @@ pub struct TokenUsage {
 }
 
 impl TokenUsage {
-    /// Sum two usages (a Hive turn may span several CLI results when steered).
+    /// Sum two usages (a Hive5 turn may span several CLI results when steered).
     pub fn add(&self, other: &TokenUsage) -> TokenUsage {
         let opt = |a: Option<f64>, b: Option<f64>| match (a, b) {
             (None, None) => None,
@@ -321,7 +321,7 @@ pub struct AgentSessionSpec {
     /// a repository's `.claude/settings*.json` (hooks, permission rules, env) is never loaded
     /// unless asked for. `[]` = no settings files at all.
     pub setting_sources: Option<Vec<String>>,
-    /// local Claude Code plugin dirs (e.g. the Hive skills of an agent), inside the workspace roots
+    /// local Claude Code plugin dirs (e.g. the Hive5 skills of an agent), inside the workspace roots
     pub plugin_dirs: Option<Vec<String>>,
 }
 

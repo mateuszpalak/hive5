@@ -1,6 +1,6 @@
 /**
  * `npm run dev` — runs the API server (node --watch, :3560), the Vite dev server (:5173) and the
- * Hive Core daemon (state in data/core, socket data/core/run/hive-core.sock) together with
+ * Hive5 Core daemon (state in data/core, socket data/core/run/hive-core.sock) together with
  * prefixed output. Ctrl+C stops all of them.
  *
  * The daemon is the same runtime production uses (`HIVE_AGENT_RUNTIME=auto` picks it up), so

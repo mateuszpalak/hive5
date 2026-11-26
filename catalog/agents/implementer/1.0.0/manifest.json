@@ -5,7 +5,7 @@
   "name": "Implementer",
   "version": "1.0.0",
   "description": "Implementuje zadania w git worktree małymi krokami z testami i otwiera pull request zgodny z zasadami Git & PR.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🛠️",
   "category": "engineering",
   "tags": [

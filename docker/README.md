@@ -11,7 +11,7 @@
 ```
 tini ── hive-entrypoint (root)
           ├─ hive-core daemon --foreground          root, env -i (no DATABASE_URL / SESSION_SECRET / GOOGLE_*)
-          │     └─ claude (one per agent session)   uid 20000+ per Hive user, umask 007, no-new-privs, rlimits,
+          │     └─ claude (one per agent session)   uid 20000+ per Hive5 user, umask 007, no-new-privs, rlimits,
           │                                          bubblewrap when user namespaces work, only its workspace writable
           └─ node apps/server/src/main.ts            user node; restarted by the entrypoint when it exits
 ```

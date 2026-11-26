@@ -195,7 +195,7 @@ function TokensPanel() {
   });
   return (
     <Card>
-      <CardHeader title="Tokeny API" description="Osobiste tokeny, np. dla serwera MCP Hive w Claude Code: Authorization: Bearer <token>." />
+      <CardHeader title="Tokeny API" description="Osobiste tokeny, np. dla serwera MCP Hive5 w Claude Code: Authorization: Bearer <token>." />
       <form
         className="flex flex-wrap gap-2 border-b border-border p-4"
         onSubmit={(e) => {
@@ -270,7 +270,7 @@ function AppPanel() {
   if (changing) return <FirstRunPage initial={platform.serverUrl()} onDone={() => window.location.reload()} />;
   return (
     <Card>
-      <CardHeader title="Aplikacja" description={platform.isNative ? 'Ustawienia aplikacji Hive na tym urządzeniu.' : 'Hive działa w przeglądarce.'} />
+      <CardHeader title="Aplikacja" description={platform.isNative ? 'Ustawienia aplikacji Hive5 na tym urządzeniu.' : 'Hive5 działa w przeglądarce.'} />
       <div className="space-y-4 p-4">
         {platform.isNative ? (
           <>
@@ -290,7 +290,7 @@ function AppPanel() {
             )}
           </>
         ) : (
-          <p className="text-sm text-muted">Zainstaluj aplikację desktopową Hive, aby dostawać powiadomienia systemowe i licznik nieprzeczytanych.</p>
+          <p className="text-sm text-muted">Zainstaluj aplikację desktopową Hive5, aby dostawać powiadomienia systemowe i licznik nieprzeczytanych.</p>
         )}
       </div>
     </Card>

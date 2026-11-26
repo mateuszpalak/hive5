@@ -10,7 +10,7 @@ import { deleteExpiredRunTokens, expireRunTokens, insertRunToken, runIdForToken 
 
 /**
  * Run-scoped MCP (docs/HIVE-CORE.md §11.4): `POST /mcp/run` with `Authorization: Bearer hive_run_…`
- * serves exactly the tools of one agent run (Hive tools + the agent's app tools) with the acting
+ * serves exactly the tools of one agent run (Hive5 tools + the agent's app tools) with the acting
  * user's rights. Used by agent sessions outside this process: hive-core sessions on the server and
  * device runners. Stateless streamable HTTP (JSON responses), like the knowledge module's `/mcp`.
  */
@@ -70,7 +70,7 @@ function toText(result: ToolResult): string {
 
 /** MCP server exposing one run's tools (exported for tests). */
 export function buildRunMcpServer(set: RunToolSet, signal: AbortSignal): McpServer {
-  const server = new McpServer({ name: 'hive', version: '1.0.0' }, { instructions: 'Narzędzia Hive: wiedza organizacji, pamięć, zadania, czat zespołu i akceptacje.' });
+  const server = new McpServer({ name: 'hive', version: '1.0.0' }, { instructions: 'Narzędzia Hive5: wiedza organizacji, pamięć, zadania, czat zespołu i akceptacje.' });
   for (const def of set.tools) {
     const isObject = def.inputSchema instanceof z.ZodObject;
     const schema = isObject ? (def.inputSchema as z.ZodObject) : z.object({ input: def.inputSchema });

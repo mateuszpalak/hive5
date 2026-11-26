@@ -50,7 +50,7 @@ const envSchema = z.object({
   HIVE_CORS_ORIGINS: csv,
   ALLOW_DEV_LOGIN: bool.default(false),
   /** name of the org created for the first user */
-  HIVE_ORG_NAME: z.string().default('Hive'),
+  HIVE_ORG_NAME: z.string().default('Hive5'),
   /**
    * dotenv-format file with secrets (SESSION_SECRET, GOOGLE_CLIENT_SECRET, DATABASE_URL …). Values
    * from it are used when the variable is empty in the environment, so secrets never have to be in

@@ -10,7 +10,7 @@ const manifest: StaticManifest = {
   pub_date: '2026-11-20T10:00:00Z',
   platforms: {
     'darwin-aarch64': { url: 'https://example.com/Hive_aarch64.app.tar.gz', signature: 'sig-mac' },
-    'linux-x86_64-appimage': { url: 'https://example.com/Hive.AppImage', signature: 'sig-linux' },
+    'linux-x86_64-appimage': { url: 'https://example.com/Hive5.AppImage', signature: 'sig-linux' },
   },
 };
 

@@ -5,7 +5,7 @@
   "name": "Codex (OpenAI)",
   "version": "0.1.0",
   "description": "Provider Codex — uruchamianie agentów na koncie OpenAI użytkownika. Wkrótce: interfejs providera jest gotowy, plugin pojawi się w kolejnej iteracji.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🧩",
   "category": "ai",
   "tags": [

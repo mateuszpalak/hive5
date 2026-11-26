@@ -1,4 +1,4 @@
-# apps/desktop — Hive desktop (Tauri 2)
+# apps/desktop — Hive5 desktop (Tauri 2)
 
 The window loads the **same UI as the browser** (`apps/web`). Native features are reached only
 through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
@@ -6,16 +6,16 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 | Feature | Implementation |
 |---|---|
 | Server URL | asked on first run (default `https://minipc.example.ts.net:10000`), stored with `tauri-plugin-store` (`hive.json`) |
-| Google login | system browser (`tauri-plugin-opener`) → server → loopback `http://127.0.0.1:<port>/auth/callback` (Rust `start_auth_listener`) or deep link `hive://auth` → `POST /auth/exchange` with PKCE verifier |
+| Google login | system browser (`tauri-plugin-opener`) → server → loopback `http://127.0.0.1:<port>/auth/callback` (Rust `start_auth_listener`) or deep link `hive5://auth` → `POST /auth/exchange` with PKCE verifier |
 | Session token | OS keychain via `keyring` (`secure_get/secure_set/secure_delete`), fallback: plugin-store |
 | Deep links | `tauri-plugin-deep-link`, scheme `hive`; `tauri-plugin-single-instance` (feature `deep-link`) routes links to the running instance on Linux/Windows |
 | Notifications | `tauri-plugin-notification` |
 | Unread badge | `window.setBadgeCount` (JS) + tray tooltip/title (`set_unread`) |
 | Tray | show / quit; closing the window hides it to the tray |
 | Updates | `tauri-plugin-updater` (+ `tauri-plugin-process` for relaunch) — needs a signing key, see below |
-| Hive Core (local agents, device runner) | bundled sidecar `hive-core` (`src-tauri/src/core.rs`), see below |
+| Hive5 Core (local agents, device runner) | bundled sidecar `hive-core` (`src-tauri/src/core.rs`), see below |
 
-## Hive Core sidecar (PLAN §4b, docs/HIVE-CORE.md §12)
+## Hive5 Core sidecar (PLAN §4b, docs/HIVE-CORE.md §12)
 
 - The daemon `crates/hive-core` is bundled as `bundle.externalBin` from a **separate merge config**
   `src-tauri/tauri.sidecar.conf.json`; binaries are named by target triple:

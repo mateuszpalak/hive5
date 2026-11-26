@@ -25,7 +25,7 @@ use crate::runner::outbox::{Outbox, RunState, RunsFile};
 use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
 use crate::types::*;
 
-pub const RECOVERY_PROMPT: &str = "Hive Core został zrestartowany w trakcie Twojej pracy — sprawdź stan workspace i dokończ zadanie.";
+pub const RECOVERY_PROMPT: &str = "Hive5 Core został zrestartowany w trakcie Twojej pracy — sprawdź stan workspace i dokończ zadanie.";
 const TEXT_COALESCE: Duration = Duration::from_millis(50);
 const PING_EVERY: Duration = Duration::from_secs(25);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
@@ -624,7 +624,7 @@ impl Runner {
             }
         }
         if job.provider.as_deref().is_some_and(|p| p != "claude") {
-            self.reject(&run_id, "unsupported", format!("Dostawca {} nie jest obsługiwany przez Hive Core", job.provider.as_deref().unwrap_or("")));
+            self.reject(&run_id, "unsupported", format!("Dostawca {} nie jest obsługiwany przez Hive5 Core", job.provider.as_deref().unwrap_or("")));
             return;
         }
         let active = self.runs.runs.values().filter(|r| !r.finished).count() as u32;
@@ -642,7 +642,7 @@ impl Runner {
                     self.reject(
                         &run_id,
                         "no_project_mapping",
-                        format!("Lokalna ścieżka projektu nie istnieje: {path} — popraw ją w aplikacji Hive (Urządzenie → Projekty)"),
+                        format!("Lokalna ścieżka projektu nie istnieje: {path} — popraw ją w aplikacji Hive5 (Urządzenie → Projekty)"),
                     );
                     return;
                 }
@@ -661,7 +661,7 @@ impl Runner {
                 self.reject(
                     &run_id,
                     "no_project_mapping",
-                    format!("Brak lokalnej ścieżki dla projektu {name} — ustaw ją w aplikacji Hive (Urządzenie → Projekty)"),
+                    format!("Brak lokalnej ścieżki dla projektu {name} — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"),
                 );
                 return;
             }
@@ -751,7 +751,7 @@ impl Runner {
 fn close_outcome(code: u16, reason: &str) -> Outcome {
     match code {
         4401 => Outcome::Stop("unauthorized", Some("Serwer odrzucił token urządzenia".into())),
-        4403 => Outcome::Stop("revoked", Some("Urządzenie zostało odłączone od Hive".into())),
+        4403 => Outcome::Stop("revoked", Some("Urządzenie zostało odłączone od Hive5".into())),
         4409 => Outcome::Stop("offline", Some("Inna instancja używa tego tokenu urządzenia".into())),
         c if c == u16::from(CloseCode::Away) => Outcome::Reconnect(Some("Serwer jest restartowany".into())),
         _ => Outcome::Reconnect(if reason.is_empty() { None } else { Some(reason.to_string()) }),
@@ -844,12 +844,12 @@ pub(crate) fn attachment_url(server: &str, raw: &str) -> anyhow::Result<(reqwest
     } else {
         let u = reqwest::Url::parse(raw).map_err(|_| anyhow::anyhow!("niepoprawny adres załącznika"))?;
         if u.scheme() != base.scheme() || u.host_str() != base.host_str() || u.port_or_known_default() != base.port_or_known_default() {
-            anyhow::bail!("adres spoza serwera Hive");
+            anyhow::bail!("adres spoza serwera Hive5");
         }
         u
     };
     if url.scheme() != base.scheme() || url.host_str() != base.host_str() || url.port_or_known_default() != base.port_or_known_default() {
-        anyhow::bail!("adres spoza serwera Hive");
+        anyhow::bail!("adres spoza serwera Hive5");
     }
     // signed attachment links authorize themselves — the long-lived device token is not sent
     let signed = url.path().starts_with("/api/chat/attachments/") && url.query_pairs().any(|(k, _)| k == "sig");

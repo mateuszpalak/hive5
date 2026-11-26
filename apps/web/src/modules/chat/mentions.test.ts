@@ -55,7 +55,7 @@ describe('autocomplete', () => {
 });
 
 describe('remote A2A agents in mentions', () => {
-  it('inserts a remote agent as its plain @slug handle and ranks it after Hive agents', () => {
+  it('inserts a remote agent as its plain @slug handle and ranks it after Hive5 agents', () => {
     expect(insertMention('zapytaj @tl', 11, { name: 'Tłumacz', kind: 'remote', hint: 'tlumacz' })).toEqual({ text: 'zapytaj @tlumacz ', caret: 17 });
     const all: MentionCandidate[] = [
       { kind: 'user', id: 'u1', name: 'Tomek', hint: 'tomek@example.com', avatar: null },

@@ -5,7 +5,7 @@
   "name": "Nowy błąd w Sentry → zadanie + bugfix",
   "version": "1.0.0",
   "description": "Webhook Sentry issue.created tworzy zadanie „Weryfikacja przyczyny i poprawka” (bez duplikatów) i uruchamia dla niego workflow „Bugfix z Sentry”.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🚨",
   "category": "automation",
   "tags": [

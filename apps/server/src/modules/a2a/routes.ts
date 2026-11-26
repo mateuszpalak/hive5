@@ -11,7 +11,7 @@ const sendBody = z.object({
   contextId: z.string().max(200).nullish(),
   taskId: z.string().max(200).nullish(),
 });
-const testBody = z.object({ text: z.string().trim().min(1).max(10_000).default('Cześć! To test połączenia z Hive. Przedstaw się w jednym zdaniu.') });
+const testBody = z.object({ text: z.string().trim().min(1).max(10_000).default('Cześć! To test połączenia z Hive5. Przedstaw się w jednym zdaniu.') });
 
 /** REST API for the settings UI and scripts: mounted at /api/a2a. */
 export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): void {
@@ -25,7 +25,7 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
     return agent;
   };
 
-  // ---- exposed Hive agents ----------------------------------------------------------------
+  // ---- exposed Hive5 agents ----------------------------------------------------------------
   ctx.app.get('/exposures', member, async (req) => ({ agents: await service.listExposures(ctx.auth.org(req).id) }));
 
   ctx.app.put('/exposures/:agentId', admin, async (req) => {

@@ -1,6 +1,6 @@
 # Server module: `files`
 
-Przechowywanie plików przesyłanych do Hive (na razie załączniki czatu). Serwis `files`
+Przechowywanie plików przesyłanych do Hive5 (na razie załączniki czatu). Serwis `files`
 (`types.ts`, declaration merging `HiveServices.files`), endpoint `GET /api/files/limits`.
 
 - **BlobStore** (`store.ts`): `<HIVE_DATA_DIR>/files/blobs/<przestrzeń>/<aa>/<sha256>` — zapis

@@ -263,7 +263,7 @@ function WaitingForRunner({ runId, runner, canAct }: { runId: string; runner: st
     <div role="status" className="flex flex-wrap items-center gap-3 border-b border-warning/30 bg-warning/10 px-3 py-2.5 text-sm sm:px-6">
       <Laptop className="size-4 shrink-0 text-warning" />
       <p className="min-w-0 flex-1">
-        {device ? `Urządzenie „${device.name}” jest offline.` : 'Urządzenie, na którym ma działać agent, jest offline.'} Przebieg wystartuje automatycznie, gdy aplikacja Hive na nim się połączy (Ustawienia → Urządzenia → „Udostępniaj to urządzenie”) — albo przenieś go na serwer.
+        {device ? `Urządzenie „${device.name}” jest offline.` : 'Urządzenie, na którym ma działać agent, jest offline.'} Przebieg wystartuje automatycznie, gdy aplikacja Hive5 na nim się połączy (Ustawienia → Urządzenia → „Udostępniaj to urządzenie”) — albo przenieś go na serwer.
       </p>
       {canAct && (
         <div className="flex gap-2">

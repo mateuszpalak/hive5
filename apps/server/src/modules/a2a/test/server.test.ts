@@ -8,7 +8,7 @@ import { markInterruptedTasks } from '../repo.ts';
 import { createFakeAgents } from './fakes.ts';
 import { injectFetch } from './fake-peer.ts';
 
-/** Hive agents published as A2A servers: cards, auth, JSON-RPC v1.0 + v0.3, streaming, cancel. */
+/** Hive5 agents published as A2A servers: cards, auth, JSON-RPC v1.0 + v0.3, streaming, cancel. */
 let t: TestApp;
 let fakeAgents: Awaited<ReturnType<typeof createFakeAgents>>;
 let orgId: Id;
@@ -206,7 +206,7 @@ describe('JSON-RPC endpoint', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(await markInterruptedTasks(t.db)).toMatchObject({ served: 1 });
     const get = await rpc(endpoint(), { jsonrpc: '2.0', id: 6, method: 'GetTask', params: { id } }, { ...t.bearer(member.apiToken), 'a2a-version': '1.0' });
-    expect(get.json()).toMatchObject({ result: { id, status: { state: 'TASK_STATE_FAILED', message: { parts: [{ text: 'Przerwane przez restart serwera Hive' }] } } } });
+    expect(get.json()).toMatchObject({ result: { id, status: { state: 'TASK_STATE_FAILED', message: { parts: [{ text: 'Przerwane przez restart serwera Hive5' }] } } } });
     await fakeAgents.runs.at(-1)!.cancel?.();
   });
 

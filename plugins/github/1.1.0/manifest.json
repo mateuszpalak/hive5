@@ -6,7 +6,7 @@
   "version": "1.1.0",
   "sha256": "148c282af4cb667f0eb58cfbd50201cd961ca86a173e3658ea0b7308b2c52566",
   "description": "Pull requesty dla agentów (szczegóły, diff, pliki, komentarze, review), akcje workflow i webhooki PR wyzwalające automatyzacje.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "github",
   "category": "development",
   "tags": [

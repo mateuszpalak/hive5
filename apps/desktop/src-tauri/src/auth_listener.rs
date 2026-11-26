@@ -11,10 +11,10 @@ use tauri::{AppHandle, Emitter};
 const TIMEOUT: Duration = Duration::from_secs(300);
 const CALLBACK_PATH: &str = "/auth/callback";
 
-const DONE_PAGE: &str = r#"<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>Hive</title>
+const DONE_PAGE: &str = r#"<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>Hive5</title>
 <style>body{font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#0b0e13;color:#e6e9ef}
 main{text-align:center}h1{font-size:1.25rem}p{color:#9aa3b2}</style></head>
-<body><main><h1>Zalogowano do Hive</h1><p>Możesz zamknąć tę kartę i wrócić do aplikacji.</p></main></body></html>"#;
+<body><main><h1>Zalogowano do Hive5</h1><p>Możesz zamknąć tę kartę i wrócić do aplikacji.</p></main></body></html>"#;
 
 pub fn start(app: AppHandle) -> Result<u16, String> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;

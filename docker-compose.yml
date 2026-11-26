@@ -78,7 +78,7 @@ services:
       HIVE_AGENT_RUNTIME: ${HIVE_AGENT_RUNTIME:-auto}
       HIVE_CORE_STATE_DIR: /data/core
       HIVE_CORE_SOCKET: /run/hive-core/hive-core.sock
-      # each Hive user's agent sessions run as their own unprivileged uid (1 = on)
+      # each Hive5 user's agent sessions run as their own unprivileged uid (1 = on)
       HIVE_CORE_RUN_AS: ${HIVE_CORE_RUN_AS:-1}
       # bubblewrap needs unprivileged user namespaces (usually unavailable in docker) — opt in with auto|bwrap
       HIVE_CORE_SANDBOX: ${HIVE_CORE_SANDBOX:-none}

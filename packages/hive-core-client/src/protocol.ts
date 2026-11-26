@@ -11,7 +11,7 @@ import type {
 } from '@hive/contracts';
 
 /**
- * Hive Core JSON-RPC protocol (docs/HIVE-CORE.md §3–§6) — the TypeScript mirror of
+ * Hive5 Core JSON-RPC protocol (docs/HIVE-CORE.md §3–§6) — the TypeScript mirror of
  * `crates/hive-core/schema/hive-core.openrpc.json`. Both must change together.
  *
  * Transport: newline-delimited JSON (one JSON-RPC 2.0 message per line, UTF-8) over a unix socket
@@ -52,7 +52,7 @@ export type JsonRpcResponse<R = unknown> =
   | { jsonrpc: '2.0'; id: JsonRpcId; result: R }
   | { jsonrpc: '2.0'; id: JsonRpcId | null; error: JsonRpcErrorObject };
 
-/** Error codes (JSON-RPC standard + Hive Core application range -32000…-32099). */
+/** Error codes (JSON-RPC standard + Hive5 Core application range -32000…-32099). */
 export const CORE_ERROR = {
   parseError: -32700,
   invalidRequest: -32600,
@@ -192,7 +192,7 @@ export interface CoreIsolationApplied {
 
 /** Isolation requested for a spawn (daemon config decides defaults; see HIVE-CORE.md §7). */
 export interface CoreIsolationOptions {
-  /** run as a dedicated uid allocated for this key (e.g. the Hive user id); needs a root daemon */
+  /** run as a dedicated uid allocated for this key (e.g. the Hive5 user id); needs a root daemon */
   runAsKey?: string;
   /** 'auto' = bwrap when available, else none */
   sandbox?: 'none' | 'bwrap' | 'auto';
@@ -235,7 +235,7 @@ export interface AgentSessionSpec {
   /** Claude Code session id to continue (--resume) */
   resume?: string;
   maxTurns?: number;
-  /** CLAUDE_CONFIG_DIR (per Hive user on the server; unset = the CLI's default login) */
+  /** CLAUDE_CONFIG_DIR (per Hive5 user on the server; unset = the CLI's default login) */
   claudeConfigDir?: string;
   /** stop the CLI process after this many idle seconds (it is resumed on the next send); 0 = never */
   idleTimeoutSec?: number;
@@ -247,7 +247,7 @@ export interface AgentSessionSpec {
    * `[]` = no settings files at all (server runs).
    */
   settingSources?: ('user' | 'project' | 'local')[];
-  /** local Claude Code plugin dirs (`--plugin-dir`, e.g. the agent's Hive skills); inside the workspace roots */
+  /** local Claude Code plugin dirs (`--plugin-dir`, e.g. the agent's Hive5 skills); inside the workspace roots */
   pluginDirs?: string[];
 }
 

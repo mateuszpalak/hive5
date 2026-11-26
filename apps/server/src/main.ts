@@ -10,7 +10,7 @@ const hive = await buildApp({ config });
 await hive.app.listen({ host: config.host, port: config.port });
 hive.log.info(
   { url: config.baseUrl, modules: hive.modules.names, plugins: hive.plugins.available().map((p) => `${p.slug}@${p.version}`), devLogin: config.allowDevLogin },
-  'Hive server ready',
+  'Hive5 server ready',
 );
 
 let stopping = false;

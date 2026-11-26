@@ -30,7 +30,7 @@ export function uploadAttachment(
       if (xhr.status === 201 && data?.attachment) resolve(data.attachment);
       else reject(new ApiError(xhr.status, data?.error?.code ?? 'http_error', data?.error?.message ?? `Błąd ${xhr.status}`));
     };
-    xhr.onerror = () => reject(new ApiError(0, 'network', 'Brak połączenia z serwerem Hive'));
+    xhr.onerror = () => reject(new ApiError(0, 'network', 'Brak połączenia z serwerem Hive5'));
     xhr.onabort = () => reject(new DOMException('Anulowano', 'AbortError'));
     if (opts.signal) {
       if (opts.signal.aborted) {

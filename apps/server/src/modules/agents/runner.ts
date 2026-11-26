@@ -273,7 +273,7 @@ function withSuffix(prompt: string, suffix: string | undefined | null): string {
 }
 
 /** hive-core turns get this after a daemon restart interrupted them (HIVE-CORE.md §6.6) */
-export const CORE_RECOVERY_PROMPT = 'Hive Core został zrestartowany w trakcie Twojej pracy — sprawdź stan katalogu roboczego i dokończ zadanie.';
+export const CORE_RECOVERY_PROMPT = 'Hive5 Core został zrestartowany w trakcie Twojej pracy — sprawdź stan katalogu roboczego i dokończ zadanie.';
 
 export class RunManager {
   readonly #d: RunManagerDeps;
@@ -581,7 +581,7 @@ export class RunManager {
       const client = await this.#d.core.ready();
       if (client) return this.#executeOnCore(live, agent, options, io, client);
       if (mode === 'core') {
-        const error = 'Hive Core (runtime agentów na serwerze) jest niedostępny — spróbuj ponownie za chwilę.';
+        const error = 'Hive5 Core (runtime agentów na serwerze) jest niedostępny — spróbuj ponownie za chwilę.';
         io.emit({ type: 'error', message: error });
         await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
         return;
@@ -735,7 +735,7 @@ export class RunManager {
 
   // ---- hive-core runtime (docs/HIVE-CORE.md §11) ------------------------------------------------
 
-  /** Hive tools + app tools of a run, with approvals wired to the run (served by /mcp/run). */
+  /** Hive5 tools + app tools of a run, with approvals wired to the run (served by /mcp/run). */
   async #buildRunTools(live: LiveRun, agent: AgentDetails, io: RunIO, options: { actingUserId: Id; context: AgentRunContext }): Promise<RunToolSet & { unavailable: { slug: string; reason: string }[] }> {
     const { ctx } = this.#d;
     const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
@@ -811,7 +811,7 @@ export class RunManager {
     try {
       await io.setStatus('running');
       await repo.updateRun(ctx.db, runId, { runtime: 'core' });
-      if (agent.provider !== 'claude') throw new RunError(`Hive Core obsługuje tylko providera Claude (agent używa „${agent.provider}”).`);
+      if (agent.provider !== 'claude') throw new RunError(`Hive5 Core obsługuje tylko providera Claude (agent używa „${agent.provider}”).`);
       const account = await providers.status(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
@@ -897,7 +897,7 @@ export class RunManager {
           idleTimeoutSec: 0,
           recoveryPrompt: CORE_RECOVERY_PROMPT,
           // no settings files at all (repository hooks / permission rules / env never apply);
-          // the agent's Hive skills come as a local plugin
+          // the agent's Hive5 skills come as a local plugin
           settingSources: [],
           ...(skillsPlugin ? { pluginDirs: [skillsPlugin] } : {}),
         },
@@ -1101,7 +1101,7 @@ export class RunManager {
           : null;
       const projectId = options.context.projectId ?? null;
       const project = projectId ? await ctx.identity.getProject(projectId).catch(() => null) : null;
-      // the device reaches Hive tools through the run-scoped remote MCP
+      // the device reaches Hive5 tools through the run-scoped remote MCP
       const token = this.#d.tokens ? await this.#d.tokens.issue(live.runId) : null;
       const job: RunnerJob = {
         runId: live.runId,
@@ -1147,7 +1147,7 @@ export class RunManager {
       if (live.status !== 'waiting_for_runner') {
         await io.setStatus('waiting_for_runner');
         io.emit({ type: 'thinking', text: 'Urządzenie jest offline — przebieg wystartuje, gdy wróci online (albo przenieś go na serwer).' });
-        await this.#notify(live.executorUserId, { kind: 'agent', title: `${agent.name} czeka na Twoje urządzenie`, body: 'Włącz aplikację Hive na urządzeniu albo przenieś przebieg na serwer.', link: `/agents/runs/${live.runId}` });
+        await this.#notify(live.executorUserId, { kind: 'agent', title: `${agent.name} czeka na Twoje urządzenie`, body: 'Włącz aplikację Hive5 na urządzeniu albo przenieś przebieg na serwer.', link: `/agents/runs/${live.runId}` });
       }
       return false;
     }
@@ -1261,7 +1261,7 @@ export class RunManager {
     // approvals asked before the restart lost their waiter: ask again (new requests, same device ids)
     const pending = await pendingExternalApprovals(this.#d.ctx.db, input.runId);
     await cancelPendingApprovals(this.#d.ctx, input.runId);
-    h.io.emit({ type: 'thinking', text: 'Serwer Hive został zrestartowany — urządzenie wznowiło przebieg.' });
+    h.io.emit({ type: 'thinking', text: 'Serwer Hive5 został zrestartowany — urządzenie wznowiło przebieg.' });
     return {
       sink: this.#deviceSink(h.live, h.agent, h.io, options),
       lastSeq: Number(row?.coreLastSeq ?? 0),

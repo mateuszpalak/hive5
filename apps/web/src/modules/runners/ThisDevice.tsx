@@ -42,9 +42,9 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
   const refresh = () => void qc.invalidateQueries({ queryKey: ['runners'] });
 
   const coreBadge = info?.connected ? (
-    <Badge tone="success">Hive Core {info.version ?? ''}</Badge>
+    <Badge tone="success">Hive5 Core {info.version ?? ''}</Badge>
   ) : (
-    <Badge tone={info?.installed ? 'warning' : 'neutral'}>{info?.installed ? 'Hive Core nie działa' : 'Brak Hive Core'}</Badge>
+    <Badge tone={info?.installed ? 'warning' : 'neutral'}>{info?.installed ? 'Hive5 Core nie działa' : 'Brak Hive5 Core'}</Badge>
   );
 
   return (
@@ -70,7 +70,7 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
             <span className="min-w-0 flex-1">{info.error}</span>
             {info.installed && (
-              <Button size="sm" variant="outline" onClick={() => void platform.core.start().then(refresh, (err: Error) => toast.error('Nie udało się uruchomić Hive Core', { description: err.message }))}>
+              <Button size="sm" variant="outline" onClick={() => void platform.core.start().then(refresh, (err: Error) => toast.error('Nie udało się uruchomić Hive5 Core', { description: err.message }))}>
                 Uruchom
               </Button>
             )}
@@ -167,7 +167,7 @@ function PairedSettings({ device, shareDevice, keepRunning, memberName, onUnpair
         />
         <div className="text-sm">
           <p className="font-medium">Działaj w tle po zamknięciu aplikacji</p>
-          <p className="text-muted">Rozpoczęte przebiegi kończą się, nawet gdy zamkniesz okno Hive. Wyłączone: Hive Core zatrzymuje się razem z aplikacją.</p>
+          <p className="text-muted">Rozpoczęte przebiegi kończą się, nawet gdy zamkniesz okno Hive5. Wyłączone: Hive5 Core zatrzymuje się razem z aplikacją.</p>
         </div>
       </div>
       <ProjectPaths projects={runner.data?.projects ?? {}} enabled={shareDevice} />
@@ -385,7 +385,7 @@ function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void; onDone
           </p>
           <p className="text-center font-mono text-2xl font-semibold tracking-widest">{step.pairing.userCode}</p>
           <Field label="Nazwa urządzenia">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} data-autofocus />}</Field>
-          <p className="text-xs text-muted">Token urządzenia zostanie zapisany w pęku kluczy systemu i przekazany lokalnemu Hive Core.</p>
+          <p className="text-xs text-muted">Token urządzenia zostanie zapisany w pęku kluczy systemu i przekazany lokalnemu Hive5 Core.</p>
         </div>
       )}
       {step.kind === 'activating' && (
@@ -406,7 +406,7 @@ const SESSION_STATUS: Record<LocalCoreSession['status'], { label: string; dot: '
   error: { label: 'Błąd', dot: 'blocked' },
 };
 
-/** Sessions of the local daemon (Hive runs on this device and local agents/terminals). */
+/** Sessions of the local daemon (Hive5 runs on this device and local agents/terminals). */
 function LocalSessions() {
   const qc = useQueryClient();
   const navigate = useNavigate();

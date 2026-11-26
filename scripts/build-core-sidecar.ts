@@ -1,5 +1,5 @@
 /**
- * Build the Hive Core daemon as the Tauri sidecar of the desktop app (docs/HIVE-CORE.md §12):
+ * Build the Hive5 Core daemon as the Tauri sidecar of the desktop app (docs/HIVE-CORE.md §12):
  * `cargo build --manifest-path crates/hive-core/Cargo.toml [--release] [--target <triple>]` and copy
  * it to `apps/desktop/src-tauri/binaries/hive-core-<triple>[.exe]` (universal-apple-darwin: both
  * macOS architectures merged with lipo). Skipped when the binary is newer than the crate sources.

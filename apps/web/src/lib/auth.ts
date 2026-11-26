@@ -28,7 +28,7 @@ export async function loginWithGoogle(returnTo = window.location.pathname + wind
   const { verifier, challenge } = await pkcePair();
   const cb = await platform.prepareAuthCallback();
   const client = platform.kind === 'mobile' ? 'mobile' : 'desktop';
-  // kept in the app store: a hive://auth code that arrives after a relaunch can still be exchanged
+  // kept in the app store: a hive5://auth code that arrives after a relaunch can still be exchanged
   await platform.savePendingLogin(verifier);
   await platform.openExternal(platform.absoluteUrl(`/auth/google/start?client=${client}&redirect=${encodeURIComponent(cb.redirectUri)}&challenge=${challenge}`));
   const result = await cb.result;
@@ -46,7 +46,7 @@ async function exchangeCode(code: string, verifier: string): Promise<void> {
 }
 
 /**
- * Native: finish a login whose hive://auth link arrived outside the waiting login (cold start,
+ * Native: finish a login whose hive5://auth link arrived outside the waiting login (cold start,
  * relaunch). Calls `onDone` after a successful exchange; returns an unsubscribe function.
  */
 export function watchLateNativeLogin(onDone: (error?: string) => void): () => void {
@@ -80,7 +80,7 @@ export async function logout(): Promise<void> {
 export function loginErrorMessage(code: string): string {
   switch (code) {
     case 'not_allowed':
-      return 'To konto Google nie ma dostępu do tego serwera Hive.';
+      return 'To konto Google nie ma dostępu do tego serwera Hive5.';
     case 'unverified':
       return 'Adres e-mail konta Google nie jest zweryfikowany.';
     case 'timeout':

@@ -5,7 +5,7 @@
   "name": "Implementacja przyrostowa",
   "version": "1.0.0",
   "description": "Implementacja małymi krokami w worktree zadania: test → minimalny kod → refaktor → weryfikacja → commit, zakończona PR gotowym do recenzji.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "🛠️",
   "category": "engineering",
   "tags": [

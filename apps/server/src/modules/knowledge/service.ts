@@ -171,7 +171,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
   }
 
   function nameOf(names: Map<string, string>, a: Actor): string {
-    if (a.kind === 'system') return 'Hive';
+    if (a.kind === 'system') return 'Hive5';
     return names.get(`${a.kind}:${a.id}`) ?? (a.kind === 'agent' ? 'Agent' : 'Nieznany użytkownik');
   }
 

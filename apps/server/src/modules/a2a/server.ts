@@ -20,7 +20,7 @@ import { buildAgentCard, cardToJson, cardToLegacyJson, humanize, LEGACY_PROTOCOL
 import { agentMessage, fromSdkState, partsToText, textPart } from './mapping.ts';
 import * as repo from './repo.ts';
 
-/** Authenticated A2A caller: a Hive user (API token owner) talking to one published agent. */
+/** Authenticated A2A caller: a Hive5 user (API token owner) talking to one published agent. */
 export class HiveA2AUser implements User {
   readonly userId: Id;
   readonly orgId: Id;
@@ -43,7 +43,7 @@ export class HiveA2AUser implements User {
 
 function caller(context: ServerCallContext): HiveA2AUser {
   const user = context.user;
-  if (!(user instanceof HiveA2AUser)) throw new Error('A2A call without a Hive user');
+  if (!(user instanceof HiveA2AUser)) throw new Error('A2A call without a Hive5 user');
   return user;
 }
 
@@ -99,7 +99,7 @@ export class PgTaskStore implements TaskStore {
   }
 }
 
-/** Hive run status → final SDK state. */
+/** Hive5 run status → final SDK state. */
 function finalState(status: RunStatus): TaskState {
   switch (status) {
     case 'succeeded':
@@ -112,8 +112,8 @@ function finalState(status: RunStatus): TaskState {
 }
 
 /**
- * Executes A2A messages as Hive agent runs (`ctx.services.agents.runAgent`) on behalf of the
- * token owner. One A2A context = one Hive conversation (`conversationKey`), so follow-up
+ * Executes A2A messages as Hive5 agent runs (`ctx.services.agents.runAgent`) on behalf of the
+ * token owner. One A2A context = one Hive5 conversation (`conversationKey`), so follow-up
  * messages resume the same provider session.
  */
 export class HiveAgentExecutor implements AgentExecutor {
@@ -186,7 +186,7 @@ export class HiveAgentExecutor implements AgentExecutor {
     void this.#ctx.db`UPDATE a2a_server_tasks SET run_id = ${handle.runId} WHERE id = ${taskId}`.catch(() => undefined);
 
     const off = handle.onEvent((ev) => {
-      if (ev.type === 'approval_request') status(TaskState.TASK_STATE_WORKING, `Czekam na akceptację w Hive: ${ev.title}`);
+      if (ev.type === 'approval_request') status(TaskState.TASK_STATE_WORKING, `Czekam na akceptację w Hive5: ${ev.title}`);
       else if (ev.type === 'status' && ev.status === 'waiting_for_runner') status(TaskState.TASK_STATE_WORKING, 'Czekam na urządzenie, na którym działa agent.');
       else if (ev.type === 'message' && ev.text.trim()) status(TaskState.TASK_STATE_WORKING, ev.text);
     });
@@ -343,9 +343,9 @@ function isLegacyRequest(req: FastifyRequest): boolean {
 async function authenticate(ctx: ModuleContext, req: FastifyRequest, orgId: Id): Promise<{ userId: Id; name: string } | { error: string; status: number }> {
   const header = req.headers.authorization;
   if (!header || !/^Bearer\s+\S+/i.test(header) || !req.user) {
-    return { status: 401, error: 'Wymagany token API Hive: nagłówek Authorization: Bearer <token> (Ustawienia → Tokeny API)' };
+    return { status: 401, error: 'Wymagany token API Hive5: nagłówek Authorization: Bearer <token> (Ustawienia → Tokeny API)' };
   }
-  if (req.user.client !== 'api') return { status: 401, error: 'Użyj osobistego tokenu API Hive (Ustawienia → Tokeny API), nie tokenu sesji' };
+  if (req.user.client !== 'api') return { status: 401, error: 'Użyj osobistego tokenu API Hive5 (Ustawienia → Tokeny API), nie tokenu sesji' };
   const role = await ctx.auth.getOrgRole(req.user.id, orgId);
   if (!role) return { status: 403, error: 'Właściciel tokenu nie należy do organizacji tego agenta' };
   return { userId: req.user.id, name: req.user.name };
@@ -359,7 +359,7 @@ export interface A2AServer {
 export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
   const store = new PgTaskStore(ctx);
   const executor = new HiveAgentExecutor(ctx);
-  // buses are scoped by owner (userName = Hive user id) and live only while a task runs here
+  // buses are scoped by owner (userName = Hive5 user id) and live only while a task runs here
   const buses = new DefaultExecutionEventBusManager();
   const handlerFor = (card: AgentCard) => new DefaultRequestHandler(card, store, executor, buses);
 

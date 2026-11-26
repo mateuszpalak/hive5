@@ -242,7 +242,7 @@ impl Daemon {
             }
         }
         if self.is_shutting_down() {
-            return Err(RpcError::invalid_state("shutting_down", "Hive Core kończy działanie"));
+            return Err(RpcError::invalid_state("shutting_down", "Hive5 Core kończy działanie"));
         }
         let kind = match p.kind.as_str() {
             "agent" => SessionKind::Agent,
@@ -661,7 +661,7 @@ impl Daemon {
             match policy::decide(mode, &tool, &extra) {
                 Decision::Allow => return ApprovalAnswer::Allow { updated_input: None },
                 Decision::Deny if mode == PermissionMode::ReadOnly => return ApprovalAnswer::Deny { message: "Tryb tylko do odczytu".into() },
-                Decision::Deny => return ApprovalAnswer::Deny { message: "Narzędzie niedostępne w Hive".into() },
+                Decision::Deny => return ApprovalAnswer::Deny { message: "Narzędzie niedostępne w Hive5".into() },
                 Decision::Ask => {}
             }
             if !st.info.agent.as_ref().is_some_and(|a| a.turn_in_progress) {

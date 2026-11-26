@@ -232,7 +232,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
       <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
         {list.map((i) => (
           <li key={i.id} className="flex flex-wrap items-center gap-3 px-3 py-3 sm:flex-nowrap">
-            <ItemIcon kind={i.kind} icon={i.icon} size="sm" />
+            <ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} size="sm" />
             <Link to="/marketplace/item/$kind/$slug" params={{ kind: i.kind, slug: i.slug }} className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium hover:underline">{i.name}</p>
               <p className="truncate text-xs text-muted">
@@ -314,7 +314,7 @@ function MineTab({ query }: { query: string }) {
         <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
           {list.map((i) => (
             <li key={`${i.kind}:${i.slug}`} className="flex flex-wrap items-center gap-3 px-3 py-3 sm:flex-nowrap">
-              <ItemIcon kind={i.kind} icon={i.icon} size="sm" />
+              <ItemIcon kind={i.kind} icon={i.icon} slug={i.slug} size="sm" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{i.name}</p>
                 <p className="truncate text-xs text-muted">

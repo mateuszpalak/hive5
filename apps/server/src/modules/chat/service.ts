@@ -315,7 +315,7 @@ export class Chat implements ChatService {
     const agents = new Map<Id, string>();
     if (actors.some((a) => a.kind === 'agent')) for (const a of await this.listAgents(orgId)) agents.set(a.id, a.name);
     return (a) => {
-      if (a.kind === 'system') return 'Hive';
+      if (a.kind === 'system') return 'Hive5';
       if (a.kind === 'user') return users.get(a.id!) ?? 'Użytkownik';
       return agents.get(a.id!) ?? 'Agent';
     };

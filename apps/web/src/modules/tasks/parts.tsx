@@ -70,7 +70,7 @@ export function useActorLookup() {
 export function ActorAvatar({ actor, size = 'xs', className }: { actor: Actor | null; size?: 'xs' | 'sm' | 'md'; className?: string }) {
   const { find } = useActorLookup();
   if (!actor) return null;
-  if (actor.kind === 'system') return <Avatar name="Hive" src="🐝" size={size} kind="agent" {...(className ? { className } : {})} />;
+  if (actor.kind === 'system') return <Avatar name="Hive5" src="🐝" size={size} kind="agent" {...(className ? { className } : {})} />;
   const opt = find(actor);
   return (
     <Avatar
@@ -86,6 +86,6 @@ export function ActorAvatar({ actor, size = 'xs', className }: { actor: Actor | 
 
 export function actorDisplayName(actor: Actor | null, lookup: ReturnType<typeof useActorLookup>): string {
   if (!actor) return 'Nieprzypisane';
-  if (actor.kind === 'system') return 'Hive';
+  if (actor.kind === 'system') return 'Hive5';
   return lookup.find(actor)?.name ?? (actor.kind === 'agent' ? 'Agent' : 'Użytkownik');
 }

@@ -11,7 +11,7 @@ import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow,
 const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
 /** step states that wait for something (an executor, a person) — not settled yet */
 const OPEN_STEP = new Set<string>(['running', 'blocked', 'needs_review']);
-/** agent run states in which the run may still finish (e.g. on a device / Hive Core session) */
+/** agent run states in which the run may still finish (e.g. on a device / Hive5 Core session) */
 const LIVE_AGENT_RUN = new Set<string>(['pending', 'running', 'blocked', 'waiting_for_runner', 'queued']);
 /** max attempts of a node inside loops (protects against endless reject → redo cycles) */
 export const DEFAULT_MAX_ITERATIONS = 20;
@@ -1120,7 +1120,7 @@ export class WorkflowEngine {
 
   /**
    * What to do with a step that was `running` when the process died:
-   * - agent: its agent run succeeded → take the result; still alive (device / Hive Core session)
+   * - agent: its agent run succeeded → take the result; still alive (device / Hive5 Core session)
    *   → re-attach (new attempt with the same idempotency key); else run it again;
    * - approval with an opened gate → keep waiting;
    * - action that may have called its integration (`actionStartedAt`) → ask the integration by the

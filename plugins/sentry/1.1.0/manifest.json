@@ -6,7 +6,7 @@
   "version": "1.1.0",
   "sha256": "cacdfe004b02af8a3d2575daa2b4ad8c254652e3283f65396f69a460b8c8661b",
   "description": "Monitoring błędów: webhook nowego błędu wyzwala automatyzację (zadanie + workflow bugfix), agenci pobierają szczegóły i stacktrace.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "bug",
   "category": "monitoring",
   "tags": [

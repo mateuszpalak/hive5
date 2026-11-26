@@ -14,6 +14,7 @@ export { SidebarHeading, SidebarItem, SidebarAddButton } from './sidebar-parts';
 import { sidebarSections } from './modules';
 import { useSession } from './session';
 import { Logo } from './Logo';
+import { SidebarNav } from './TopNav';
 
 function OrgProjectSwitcher() {
   const { org, orgs, projects, project, setOrg, setProject, hasRole } = useSession();
@@ -144,7 +145,7 @@ function UserFooter() {
   );
 }
 
-/** Left sidebar: org/project switcher, module sections (channels, DMs, agents …), user footer. */
+/** Left sidebar: org/project switcher, module sections (channels, DMs, agents …), main navigation, user footer. */
 export function Sidebar({ className }: { className?: string }) {
   return (
     <aside className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
@@ -154,6 +155,7 @@ export function Sidebar({ className }: { className?: string }) {
           <Section key={id} />
         ))}
       </nav>
+      <SidebarNav />
       <UserFooter />
     </aside>
   );

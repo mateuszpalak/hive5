@@ -1,6 +1,6 @@
-//! Hive Core sidecar (docs/HIVE-CORE.md §12): the bundled `hive-core` daemon runs the user's
+//! Hive5 Core sidecar (docs/HIVE-CORE.md §12): the bundled `hive-core` daemon runs the user's
 //! agent sessions locally (own Claude login and limits, local repositories) and — when the user
-//! shares this device — executes Hive runs as a device runner.
+//! shares this device — executes Hive5 runs as a device runner.
 //!
 //! - On start the app reuses a running daemon (socket answers `server.hello` with a version ≥
 //!   the bundled one) or spawns `hive-core daemon --runner` (it daemonizes and keeps running after
@@ -179,7 +179,7 @@ pub struct CoreSettings {
     pub keep_running: bool,
     /// "Udostępniaj to urządzenie" — start the runner with the stored device token
     pub share_device: bool,
-    /// Hive server the device token belongs to
+    /// Hive5 server the device token belongs to
     pub server: Option<String>,
 }
 
@@ -244,7 +244,7 @@ pub struct Conn {
 impl Conn {
     async fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, RpcError> {
         if !self.alive.load(Ordering::SeqCst) {
-            return Err(RpcError::local("Połączenie z Hive Core zostało zerwane"));
+            return Err(RpcError::local("Połączenie z Hive5 Core zostało zerwane"));
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (otx, orx) = oneshot::channel();
@@ -252,11 +252,11 @@ impl Conn {
         let msg = if params.is_null() { json!({"jsonrpc": "2.0", "id": id, "method": method}) } else { json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}) };
         if self.tx.send(format!("{msg}\n")).is_err() {
             self.pending.lock().await.remove(&id);
-            return Err(RpcError::local("Połączenie z Hive Core zostało zerwane"));
+            return Err(RpcError::local("Połączenie z Hive5 Core zostało zerwane"));
         }
         match tokio::time::timeout(timeout, orx).await {
             Ok(Ok(r)) => r,
-            Ok(Err(_)) => Err(RpcError::local("Połączenie z Hive Core zostało zerwane")),
+            Ok(Err(_)) => Err(RpcError::local("Połączenie z Hive5 Core zostało zerwane")),
             Err(_) => {
                 self.pending.lock().await.remove(&id);
                 Err(RpcError { code: -32008, message: format!("{method}: przekroczono czas oczekiwania"), data: None })
@@ -330,7 +330,7 @@ async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, String> {
                             let res = match msg.get("error") {
                                 Some(e) => Err(RpcError {
                                     code: e.get("code").and_then(Value::as_i64).unwrap_or(-32603),
-                                    message: e.get("message").and_then(Value::as_str).unwrap_or("błąd Hive Core").to_string(),
+                                    message: e.get("message").and_then(Value::as_str).unwrap_or("błąd Hive5 Core").to_string(),
                                     data: e.get("data").cloned(),
                                 }),
                                 None => Ok(msg.get("result").cloned().unwrap_or(Value::Null)),
@@ -343,7 +343,7 @@ async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, String> {
             }
             alive.store(false, Ordering::SeqCst);
             for (_, tx) in pending.lock().await.drain() {
-                let _ = tx.send(Err(RpcError::local("Połączenie z Hive Core zostało zerwane")));
+                let _ = tx.send(Err(RpcError::local("Połączenie z Hive5 Core zostało zerwane")));
             }
             let _ = app.emit("core://state", json!({"connected": false}));
         }
@@ -355,7 +355,7 @@ async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, String> {
         .await
         .map_err(|e| e.message)?;
     if hello.get("protocol").and_then(Value::as_u64) != Some(PROTOCOL) {
-        return Err("Niezgodna wersja protokołu Hive Core".into());
+        return Err("Niezgodna wersja protokołu Hive5 Core".into());
     }
     let conn = Conn { hello, ..conn };
     // live events for the UI (devices panel, local sessions, approvals)
@@ -453,7 +453,7 @@ impl CoreManager {
                     _ => return Ok(conn),
                 }
             }
-            let bin = bundled.clone().ok_or("Brak programu hive-core w aplikacji — zainstaluj aktualną wersję Hive")?;
+            let bin = bundled.clone().ok_or("Brak programu hive-core w aplikacji — zainstaluj aktualną wersję Hive5")?;
             spawn_daemon(&bin)?;
             let mut last = String::new();
             for _ in 0..50 {
@@ -463,7 +463,7 @@ impl CoreManager {
                     Err(e) => last = e,
                 }
             }
-            Err(format!("Hive Core nie uruchomił się ({last})"))
+            Err(format!("Hive5 Core nie uruchomił się ({last})"))
         }
         .await;
         match result {

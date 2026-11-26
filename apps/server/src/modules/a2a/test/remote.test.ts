@@ -212,8 +212,8 @@ describe('sending', () => {
   });
 });
 
-describe('Hive ↔ Hive', () => {
-  it('talks to a Hive agent published by this server through the A2A client', async () => {
+describe('Hive5 ↔ Hive5', () => {
+  it('talks to a Hive5 agent published by this server through the A2A client', async () => {
     const agents = t.services.agents as unknown as Awaited<ReturnType<typeof createFakeAgents>>;
     const local = await agents.addAgent(orgId, { slug: 'planista', name: 'Planista', role: 'Planowanie' });
     await api('PUT', `/api/a2a/exposures/${local.id}`, admin.token, { enabled: true });
@@ -257,7 +257,7 @@ describe('chat bridge and tools', () => {
     expect(chat.posted.length).toBe(before);
   });
 
-  it('exposes delegate/list tools for Hive agents', async () => {
+  it('exposes delegate/list tools for Hive5 agents', async () => {
     const [list, delegate] = a2a.agentTools(orgId);
     const ctx = { orgId, actingUserId: member.id };
     const listed = await list!.handler({}, ctx);

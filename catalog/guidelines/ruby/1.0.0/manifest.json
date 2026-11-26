@@ -5,7 +5,7 @@
   "name": "Ruby",
   "version": "1.0.0",
   "description": "Ruby 3.3+/Rails: rubocop, obiekty usługowe, cienkie kontrolery, brak N+1, bezpieczne migracje, idempotentne joby, RSpec.",
-  "author": "Hive",
+  "author": "Hive5",
   "icon": "💎",
   "category": "guidelines",
   "tags": [

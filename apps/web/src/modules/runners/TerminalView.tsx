@@ -30,7 +30,7 @@ const DETACH_REASON: Record<string, string> = {
 };
 
 /**
- * Live terminal of a local Hive Core session (xterm.js): observe (read only), take control
+ * Live terminal of a local Hive5 Core session (xterm.js): observe (read only), take control
  * (type; one controller at a time) or take over by force from whoever controls it.
  */
 export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId: string; initialMode?: AttachMode }) {

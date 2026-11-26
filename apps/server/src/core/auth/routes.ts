@@ -19,10 +19,10 @@ import type { GoogleOAuth } from './google.ts';
 import type { SessionStore } from './sessions.ts';
 import { PKCE_VALUE_RE, pkceChallenge, randomToken } from './tokens.ts';
 
-export const APP_SCHEME = 'hive';
+export const APP_SCHEME = 'hive5';
 const STATE_TTL_MS = 10 * 60_000;
 
-/** Allowed redirect targets for native clients: hive://… deep link or a loopback http listener. */
+/** Allowed redirect targets for native clients: hive5://… deep link or a loopback http listener. */
 export function isAllowedNativeRedirect(uri: string): boolean {
   let url: URL;
   try {
@@ -75,7 +75,7 @@ function escapeHtml(s: string): string {
 export function authPage(title: string, message: string, opts: { redirect?: string } = {}): string {
   const redirect = opts.redirect ? escapeHtml(opts.redirect) : '';
   return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(title)} · Hive</title>
+<title>${escapeHtml(title)} · Hive5</title>
 <style>
 :root{color-scheme:light dark;--bg:#f8fafc;--fg:#0f172a;--muted:#64748b;--card:#fff;--accent:#f59e0b}
 @media (prefers-color-scheme:dark){:root{--bg:#0b0f17;--fg:#e2e8f0;--muted:#94a3b8;--card:#131a26}}
@@ -86,7 +86,7 @@ a.btn{display:inline-block;background:var(--accent);color:#1a1200;text-decoratio
 .logo{font-size:2rem;margin-bottom:8px}
 </style>${redirect ? `<meta http-equiv="refresh" content="0;url=${redirect}">` : ''}</head>
 <body><main class="card"><div class="logo">🐝</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>
-${redirect ? `<a class="btn" href="${redirect}">Otwórz aplikację Hive</a>` : '<a class="btn" href="/">Wróć do Hive</a>'}</main></body></html>`;
+${redirect ? `<a class="btn" href="${redirect}">Otwórz aplikację Hive5</a>` : '<a class="btn" href="/">Wróć do Hive5</a>'}</main></body></html>`;
 }
 
 export interface AuthRoutesDeps {
@@ -131,9 +131,9 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     const q = startQuerySchema.parse(req.query);
     let redirect: string | null = null;
     if (q.client !== 'web') {
-      // codes for native clients travel through hive:// (any local app can register it) or a
+      // codes for native clients travel through hive5:// (any local app can register it) or a
       // loopback port: without a PKCE challenge an interceptor could redeem them
-      if (!q.challenge) throw badRequest('Brak parametru challenge (PKCE) — zaktualizuj aplikację Hive');
+      if (!q.challenge) throw badRequest('Brak parametru challenge (PKCE) — zaktualizuj aplikację Hive5');
       if (!q.redirect || !isAllowedNativeRedirect(q.redirect)) {
         throw badRequest(`Niedozwolony adres powrotu (dozwolone: ${APP_SCHEME}://… lub http://127.0.0.1:<port>)`);
       }
@@ -180,7 +180,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     if (!identityInfo.emailVerified) return fail(403, 'Adres e-mail konta Google nie jest zweryfikowany.', st.redirectUri, 'unverified');
     if (!isEmailAllowed(config, identityInfo.email)) {
       log.warn({ email: identityInfo.email }, 'login rejected by allowlist');
-      return fail(403, `Konto ${identityInfo.email} nie ma dostępu do tego serwera Hive.`, st.redirectUri, 'not_allowed');
+      return fail(403, `Konto ${identityInfo.email} nie ma dostępu do tego serwera Hive5.`, st.redirectUri, 'not_allowed');
     }
 
     const user = await identity.upsertUser({
@@ -203,7 +203,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     if (target.protocol === 'http:') return reply.redirect(target.toString());
     return reply
       .type('text/html')
-      .send(authPage('Zalogowano', 'Możesz wrócić do aplikacji Hive. Jeśli nie otworzyła się sama, kliknij poniżej.', { redirect: target.toString() }));
+      .send(authPage('Zalogowano', 'Możesz wrócić do aplikacji Hive5. Jeśli nie otworzyła się sama, kliknij poniżej.', { redirect: target.toString() }));
   });
 
   app.post('/auth/exchange', strictLimit, async (req): Promise<AuthTokenResponse> => {
