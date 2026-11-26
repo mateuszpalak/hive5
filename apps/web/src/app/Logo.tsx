@@ -11,8 +11,8 @@ export function Logo({ className }: { className?: string }) {
           <stop offset="1" stopColor="#f59e0b" />
         </linearGradient>
       </defs>
-      <path d="M32 6l22 12.7v25.4L32 58 10 44.1V18.7z" fill={`url(#${id})`} />
-      <path d="M32 21l10.4 6v12L32 45l-10.4-6V27z" fill="#16181d" />
+      <polygon points="32,7.6 57.7,26.3 47.9,56.4 16.1,56.4 6.3,26.3" fill={`url(#${id})`} />
+      <polygon points="32,21.9 44.1,30.7 39.5,44.9 24.5,44.9 19.9,30.7" fill="#16181d" />
     </svg>
   );
 }
