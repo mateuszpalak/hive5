@@ -457,3 +457,70 @@ export function variablesFor(d: Pick<Draft, 'triggerKind' | 'webhook' | 'event'>
   else specific = ['payload.scheduledAt'];
   return [...new Set([...specific, ...common])];
 }
+
+
+/**
+ * Automation → catalog `automation.json` for the org marketplace. Org-specific ids become
+ * settings filled in after installing (`{{settings.projectId}}`, `{{settings.channelId}}`),
+ * agents and workflows are referenced by slug.
+ */
+export function automationToCatalogFile(a: Pick<AutomationDef, 'trigger' | 'actions' | 'projectId'>, opts: Pick<AutomationOptions, 'agents' | 'workflows'>): { schemaVersion: 1; trigger: unknown; actions: unknown[]; settings: unknown[] } {
+  const settings = new Map<string, { key: string; label: string; type: 'project' | 'channel'; required: boolean }>();
+  const project = (v: string | undefined | null) => {
+    if (!v || !UUID_RE.test(v)) return v ?? '';
+    settings.set('projectId', { key: 'projectId', label: 'Projekt', type: 'project', required: true });
+    return '{{settings.projectId}}';
+  };
+  const channel = (v: string | undefined | null) => {
+    if (!v || !UUID_RE.test(v)) return v ?? '';
+    settings.set('channelId', { key: 'channelId', label: 'Kanał', type: 'channel', required: true });
+    return '{{settings.channelId}}';
+  };
+  const agentSlug = (id: string, slug?: string) => {
+    const s = slug || opts.agents?.find((x) => x.id === id)?.slug;
+    if (!s) throw new Error('Akcja „Uruchom agenta” wskazuje agenta, którego nie można opublikować (brak slugu)');
+    return s;
+  };
+  const workflowSlug = (id: string, slug?: string) => {
+    const s = slug || opts.workflows?.find((x) => x.id === id)?.slug;
+    if (!s) throw new Error('Akcja „Uruchom workflow” wskazuje workflow bez slugu');
+    return s;
+  };
+  const trigger =
+    a.trigger.kind === 'schedule'
+      ? { kind: 'schedule', cron: a.trigger.cron, timezone: a.trigger.timezone || 'Europe/Warsaw' }
+      : a.trigger.kind === 'webhook'
+        ? { kind: 'webhook', source: a.trigger.source, event: a.trigger.event, ...(a.trigger.filter ? { filter: a.trigger.filter } : {}) }
+        : { kind: 'event', event: a.trigger.event, ...(a.trigger.filter ? { filter: a.trigger.filter } : {}) };
+  const actions = a.actions.map((act) => {
+    const id = act.id ? { id: act.id } : {};
+    switch (act.kind) {
+      case 'run_agent':
+        return {
+          ...id,
+          kind: 'run_agent',
+          agentSlug: agentSlug(act.agentId, act.agentSlug),
+          instruction: act.instruction,
+          ...(act.postToChannelId ? { replyTo: { channelId: channel(act.postToChannelId) } } : {}),
+          ...(act.noChangesMarker ? { noChangesMarker: act.noChangesMarker } : {}),
+        };
+      case 'run_workflow':
+        return { ...id, kind: 'run_workflow', workflowSlug: workflowSlug(act.workflowId, act.workflowSlug), context: act.context ?? {} };
+      case 'create_task':
+        return {
+          ...id,
+          kind: 'create_task',
+          projectId: project(act.projectId || a.projectId),
+          title: act.title,
+          description: act.description ?? '',
+          priority: act.priority ?? 'none',
+          labels: act.labels ?? [],
+          ...(act.assignee && !UUID_RE.test(act.assignee.slugOrId) ? { assignee: act.assignee } : {}),
+          ...(act.dedupeKey ? { dedupeKey: act.dedupeKey } : {}),
+        };
+      case 'post_message':
+        return { ...id, kind: 'post_message', channelId: channel(act.channelId), body: act.body };
+    }
+  });
+  return { schemaVersion: 1, trigger, actions, settings: [...settings.values()] };
+}

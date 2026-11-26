@@ -53,6 +53,9 @@ describe('auth helpers', () => {
     expect(safeReturnTo('https://evil.example')).toBe('/');
     expect(safeReturnTo('/\\evil')).toBe('/');
     expect(safeReturnTo(undefined)).toBe('/');
+    expect(safeReturnTo('/\t/evil.example')).toBe('/');
+    expect(safeReturnTo('/\n/evil.example')).toBe('/');
+    expect(safeReturnTo('/chat?x=1#m')).toBe('/chat?x=1#m');
   });
 
   it('checks the allowlist by e-mail and domain', () => {
@@ -271,20 +274,25 @@ describe('Google OAuth flow', () => {
   });
 
   it('desktop loopback: redirects to 127.0.0.1 with code; exchange works once', async () => {
-    const { state } = await start(`client=desktop&redirect=${encodeURIComponent('http://127.0.0.1:53111/cb')}`);
+    // native flows without a PKCE challenge are refused (codes could be intercepted)
+    const noPkce = await t.app.inject({ url: `/auth/google/start?client=desktop&redirect=${encodeURIComponent('http://127.0.0.1:53111/cb')}` });
+    expect(noPkce.statusCode).toBe(400);
+    const verifier = randomBytes(32).toString('base64url');
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    const { state } = await start(`client=desktop&redirect=${encodeURIComponent('http://127.0.0.1:53111/cb')}&challenge=${challenge}`);
     const cb = await t.app.inject({ url: `/auth/google/callback?code=code-jan&state=${state}` });
     expect(cb.statusCode).toBe(302);
     const location = new URL(cb.headers.location as string);
     expect(location.origin).toBe('http://127.0.0.1:53111');
     const code = location.searchParams.get('code')!;
-    const ok = await t.app.inject({ method: 'POST', url: '/auth/exchange', payload: { code } });
+    const ok = await t.app.inject({ method: 'POST', url: '/auth/exchange', payload: { code, verifier } });
     expect(ok.statusCode).toBe(200);
     const { token, user } = ok.json() as AuthTokenResponse;
     expect(user.email).toBe('jan@firma.pl');
     const me = await t.app.inject({ url: '/api/me', headers: t.bearer(token) });
     expect((me.json() as Me).orgs[0]!.role).toBe('member');
     expect((await t.auth.verifyToken(token))?.client).toBe('desktop');
-    const again = await t.app.inject({ method: 'POST', url: '/auth/exchange', payload: { code } });
+    const again = await t.app.inject({ method: 'POST', url: '/auth/exchange', payload: { code, verifier } });
     expect(again.statusCode).toBe(401);
   });
 
@@ -298,7 +306,7 @@ describe('Google OAuth flow', () => {
     const denied = await t.app.inject({ url: `/auth/google/callback?code=code-evil&state=${a.state}` });
     expect(denied.statusCode).toBe(403);
     expect(denied.body).toContain('nie ma dostępu');
-    const b = await start(`client=desktop&redirect=${encodeURIComponent('hive://auth')}`);
+    const b = await start(`client=desktop&redirect=${encodeURIComponent('hive://auth')}&challenge=${'a'.repeat(43)}`);
     const unverified = await t.app.inject({ url: `/auth/google/callback?code=code-unverified&state=${b.state}` });
     expect(unverified.body).toContain('hive://auth?error=unverified');
     const users = await t.db<{ email: string }[]>`SELECT email FROM users ORDER BY email`;
@@ -306,7 +314,7 @@ describe('Google OAuth flow', () => {
   });
 
   it('cancelled consent returns an error to the native client', async () => {
-    const { state } = await start(`client=desktop&redirect=${encodeURIComponent('http://127.0.0.1:5000/cb')}`);
+    const { state } = await start(`client=desktop&redirect=${encodeURIComponent('http://127.0.0.1:5000/cb')}&challenge=${'a'.repeat(43)}`);
     const res = await t.app.inject({ url: `/auth/google/callback?error=access_denied&state=${state}` });
     expect(res.body).toContain('error=access_denied');
   });

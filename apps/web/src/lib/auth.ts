@@ -28,11 +28,42 @@ export async function loginWithGoogle(returnTo = window.location.pathname + wind
   const { verifier, challenge } = await pkcePair();
   const cb = await platform.prepareAuthCallback();
   const client = platform.kind === 'mobile' ? 'mobile' : 'desktop';
+  // kept in the app store: a hive://auth code that arrives after a relaunch can still be exchanged
+  await platform.savePendingLogin(verifier);
   await platform.openExternal(platform.absoluteUrl(`/auth/google/start?client=${client}&redirect=${encodeURIComponent(cb.redirectUri)}&challenge=${challenge}`));
   const result = await cb.result;
-  if ('error' in result) throw new Error(loginErrorMessage(result.error));
-  const res = await api.post<AuthTokenResponse>('/auth/exchange', { code: result.code, verifier });
+  if ('error' in result) {
+    if (result.error !== 'timeout') await platform.savePendingLogin(null);
+    throw new Error(loginErrorMessage(result.error));
+  }
+  await exchangeCode(result.code, verifier);
+}
+
+async function exchangeCode(code: string, verifier: string): Promise<void> {
+  const res = await api.post<AuthTokenResponse>('/auth/exchange', { code, verifier });
+  await platform.savePendingLogin(null);
   await platform.setToken(res.token);
+}
+
+/**
+ * Native: finish a login whose hive://auth link arrived outside the waiting login (cold start,
+ * relaunch). Calls `onDone` after a successful exchange; returns an unsubscribe function.
+ */
+export function watchLateNativeLogin(onDone: (error?: string) => void): () => void {
+  if (!platform.isNative) return () => {};
+  return platform.onLateAuthCallback((cb) => {
+    void (async () => {
+      if ('error' in cb) return onDone(loginErrorMessage(cb.error));
+      const verifier = await platform.pendingLoginVerifier();
+      if (!verifier) return onDone(loginErrorMessage('timeout'));
+      try {
+        await exchangeCode(cb.code, verifier);
+        onDone();
+      } catch (err) {
+        onDone(err instanceof Error ? err.message : String(err));
+      }
+    })();
+  });
 }
 
 export async function devLogin(email: string, name?: string): Promise<void> {

@@ -191,16 +191,21 @@ export class WorkflowEngine {
     }
     // {{approvals.<nodeId>.decision|comment}} = latest decision on each gate
     const approvals: Record<string, unknown> = {};
+    // gates not decided yet (e.g. a later gate referenced in a loop) read as empty, not as missing
+    for (const node of idx.nodes.values()) {
+      if (node.kind === 'approval') approvals[node.id] = { decision: '', status: 'pending', comment: '', decidedBy: null, decidedAt: null };
+    }
     for (const a of await store.listApprovals(db, run.id)) {
       if (a.status !== 'approved' && a.status !== 'rejected') continue;
-      approvals[a.nodeId] = { decision: a.status === 'approved' ? 'approve' : 'reject', status: a.status, comment: a.comment, decidedBy: a.decidedBy, decidedAt: a.decidedAt };
+      // the comment is optional: an empty string, never a "missing variable" warning
+      approvals[a.nodeId] = { decision: a.status === 'approved' ? 'approve' : 'reject', status: a.status, comment: a.comment ?? '', decidedBy: a.decidedBy, decidedAt: a.decidedAt };
     }
     const [rejection] = await db<{ nodeId: string; comment: string | null; decidedBy: Id | null; decidedAt: string }[]>`
       SELECT node_id, comment, decided_by, decided_at FROM workflow_approvals
       WHERE run_id = ${run.id} AND status = 'rejected' ORDER BY decided_at DESC LIMIT 1`;
     const context = run.context ?? {};
     return {
-      lastRejection: rejection ?? null,
+      lastRejection: rejection ? { ...rejection, comment: rejection.comment ?? '' } : null,
       ...context,
       context,
       task: context['task'] ?? null,
@@ -965,7 +970,9 @@ export class WorkflowEngine {
 
   /**
    * Resume runs after a restart: steps that were `running` when the process died are re-queued
-   * (agent steps whose agent run already succeeded are completed with its result), blocked human
+   * (agent steps whose agent run already succeeded are completed with its result; action steps
+   * that had already called their integration are failed for a manual decision instead of being
+   * executed twice), blocked human
    * tasks are re-checked, then every active run is advanced.
    */
   async recover(): Promise<number> {
@@ -978,6 +985,7 @@ export class WorkflowEngine {
           if (!run) return;
           const requeue: StepRow[] = [];
           const completions: { step: StepRow; outcome: StepOutcome }[] = [];
+          const interruptedActions: StepRow[] = [];
           for (const st of latest) {
             if (st.status !== 'running' || this.#active.has(st.id)) continue;
             if (st.nodeKind === 'agent' && typeof st.meta['agentRunId'] === 'string') {
@@ -995,9 +1003,21 @@ export class WorkflowEngine {
               completions.push({ step: st, outcome: { status: 'blocked', log: 'Bramka wznowiona po restarcie' } });
               continue;
             }
+            if (st.nodeKind === 'action' && typeof st.meta['actionStartedAt'] === 'string') {
+              // the integration call may have happened (comment posted, deploy started …): a person decides
+              interruptedActions.push(st);
+              continue;
+            }
             requeue.push(st);
           }
           for (const c of completions) await this.#completeLocked(c.step.id, c.outcome);
+          for (const st of interruptedActions) {
+            await this.#completeLocked(st.id, {
+              status: 'failed',
+              error:
+                'Serwer został zrestartowany w trakcie akcji integracji — sprawdź, czy efekt (np. komentarz, wdrożenie) nie został już wykonany, a następnie ponów przebieg albo uzupełnij krok ręcznie.',
+            });
+          }
           if (requeue.length) {
             const changed = await this.#ctx.db.begin(async (tx) => {
               const out: StepRow[] = [];

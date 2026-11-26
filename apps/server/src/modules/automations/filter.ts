@@ -1,4 +1,5 @@
 import type { Json, JsonObject } from '@hive/contracts';
+import { checkPattern, regexSandbox } from './safe-regex.ts';
 import { getPath } from './template.ts';
 
 /**
@@ -68,11 +69,8 @@ function matchOperator(actual: unknown, op: string, arg: Json): boolean {
     }
     case '$regex': {
       if (typeof actual !== 'string' || typeof arg !== 'string') return false;
-      try {
-        return new RegExp(arg, 'iu').test(actual);
-      } catch {
-        return false;
-      }
+      // never on the main thread: member-supplied patterns could backtrack for minutes
+      return regexSandbox.test(arg, actual);
     }
     case '$exists': {
       const present = actual !== undefined && actual !== null && actual !== '';
@@ -133,11 +131,8 @@ export function validateFilter(filter: JsonObject | undefined): string[] {
         if (!op.startsWith('$')) continue; // plain object equality
         if (!OPERATOR_SET.has(op)) errors.push(`Nieznany operator ${op} dla „${key}”`);
         if (op === '$regex') {
-          try {
-            new RegExp(String(arg), 'iu');
-          } catch {
-            errors.push(`Niepoprawne wyrażenie regularne dla „${key}”`);
-          }
+          const problem = checkPattern(String(arg));
+          if (problem) errors.push(`${problem} („${key}”)`);
         }
       }
     }

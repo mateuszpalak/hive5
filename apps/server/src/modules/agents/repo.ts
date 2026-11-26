@@ -1,4 +1,4 @@
-import type { AgentRunContext, AgentRunEvent, AgentStatus, Id, IsoDate, KnowledgeScopeRef, RunStatus, TokenUsage } from '@hive/contracts';
+import type { AgentRunContext, AgentRunEvent, AgentStatus, Id, IsoDate, KnowledgeScopeRef, RunnerJob, RunStatus, TokenUsage } from '@hive/contracts';
 import type { Db, Queryable } from '../../sdk.ts';
 import { slugify } from '../../sdk.ts';
 import { viewerStatus } from './status.ts';
@@ -193,16 +193,29 @@ export async function insertRun(
   const [row] = await db<RunRow[]>`
     INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, context, provider, model, runner)
     VALUES (${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.prompt}, ${db.json(input.context as never)}, ${input.provider}, ${input.model}, ${input.runner})
-    RETURNING *`;
+    RETURNING ${db.unsafe(RUN_COLS)}`;
   return toRun(row!);
 }
 
 export async function updateRun(
   db: Queryable,
   runId: Id,
-  patch: Partial<{ status: RunStatus; cwd: string; providerSessionId: string | null; result: string | null; error: string | null; usage: TokenUsage | null; finished: boolean; eventCount: number }>,
+  patch: Partial<{
+    status: RunStatus;
+    cwd: string;
+    providerSessionId: string | null;
+    result: string | null;
+    error: string | null;
+    usage: TokenUsage | null;
+    finished: boolean;
+    eventCount: number;
+    runner: string;
+    runnerJob: RunnerJob | null;
+  }>,
 ): Promise<void> {
   const values: Record<string, unknown> = {};
+  if (patch.runner !== undefined) values['runner'] = patch.runner;
+  if (patch.runnerJob !== undefined) values['runnerJob'] = patch.runnerJob === null ? null : db.json(patch.runnerJob as never);
   if (patch.status) values['status'] = patch.status;
   if (patch.cwd !== undefined) values['cwd'] = patch.cwd;
   if (patch.providerSessionId !== undefined) values['providerSessionId'] = patch.providerSessionId;
@@ -216,14 +229,38 @@ export async function updateRun(
   else await db`UPDATE agent_runs SET ${db(values)} ${patch.finished ? db`, finished_at = now()` : db``} WHERE id = ${runId}`;
 }
 
+const RUN_COLS = `id, agent_id, org_id, acting_user_id, status, prompt, context, provider, model, runner, cwd, provider_session_id,
+  result, error, usage, event_count, started_at, finished_at`;
+
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
-  const [row] = await db<RunRow[]>`SELECT * FROM agent_runs WHERE id = ${runId}`;
+  const [row] = await db<RunRow[]>`SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE id = ${runId}`;
   return row ? toRun(row) : null;
+}
+
+export async function getRunnerJob(db: Queryable, runId: Id): Promise<RunnerJob | null> {
+  const [row] = await db<{ runnerJob: RunnerJob | null }[]>`SELECT runner_job FROM agent_runs WHERE id = ${runId}`;
+  return row?.runnerJob ?? null;
+}
+
+/** next free event sequence number of a run */
+export async function maxEventSeq(db: Queryable, runId: Id): Promise<number> {
+  const [row] = await db<{ next: number }[]>`SELECT coalesce(max(seq) + 1, 0)::int AS next FROM agent_run_events WHERE run_id = ${runId}`;
+  return row?.next ?? 0;
+}
+
+/** runs waiting for this device, or for any device of its owner (`my-device`) */
+export async function waitingRunsFor(db: Queryable, input: { deviceId: Id; ownerId: Id; orgId: Id }): Promise<Id[]> {
+  const rows = await db<{ id: Id }[]>`
+    SELECT id FROM agent_runs
+    WHERE status = 'waiting_for_runner' AND org_id = ${input.orgId}
+      AND (runner = ${`device:${input.deviceId}`} OR (context ->> 'requestedRunner' = 'my-device' AND acting_user_id = ${input.ownerId}))
+    ORDER BY started_at`;
+  return rows.map((r) => r.id);
 }
 
 export async function listRuns(db: Queryable, filter: { agentId?: Id; orgId?: Id; actingUserId?: Id; limit?: number; before?: IsoDate }): Promise<AgentRunDetails[]> {
   const rows = await db<RunRow[]>`
-    SELECT * FROM agent_runs WHERE true
+    SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE true
     ${filter.agentId ? db`AND agent_id = ${filter.agentId}` : db``}
     ${filter.orgId ? db`AND org_id = ${filter.orgId}` : db``}
     ${filter.actingUserId ? db`AND acting_user_id = ${filter.actingUserId}` : db``}
@@ -243,7 +280,7 @@ export async function findConversationSession(db: Queryable, agentId: Id, userId
 }
 
 export async function activeRunStatuses(db: Queryable, agentId: Id): Promise<RunStatus[]> {
-  const rows = await db<{ status: RunStatus }[]>`SELECT status FROM agent_runs WHERE agent_id = ${agentId} AND status IN ('queued', 'running', 'blocked')`;
+  const rows = await db<{ status: RunStatus }[]>`SELECT status FROM agent_runs WHERE agent_id = ${agentId} AND status IN ('queued', 'running', 'blocked', 'waiting_for_runner')`;
   return rows.map((r) => r.status);
 }
 

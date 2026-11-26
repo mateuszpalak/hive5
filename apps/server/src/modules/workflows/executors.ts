@@ -287,6 +287,8 @@ export const BUILTIN_ACTIONS: Record<string, { description: string; params: stri
         channelId: s(p['channelId']),
         author: { kind: 'system' },
         body: s(p['body']),
+        orgId: ec.run.orgId,
+        ...(ec.run.actingUserId ? { onBehalfOf: ec.run.actingUserId } : {}),
         metadata: { workflowRunId: ec.run.id, workflowNodeId: ec.node.id },
       });
       return { status: 'succeeded', output: { messageId: msg.id, channelId: msg.channelId } };
@@ -390,6 +392,9 @@ export const actionExecutor: Executor = async (ec) => {
     }
     try {
       ec.log(`Akcja ${action}`);
+      // durable marker: after a crash past this point the side effect may already have happened,
+      // so recovery must not blindly run the action again (see engine.recover)
+      await ec.setMeta({ actionStartedAt: new Date().toISOString(), actionAttempt: attempt + 1 });
       if (builtin) {
         const out = await builtin.run(ec, params);
         if (out.status !== 'failed') return out;

@@ -3,8 +3,11 @@
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
-# Bundles are unsigned unless the optional secrets below are set:
-#   TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD  — updater signatures
+# Required secret: TAURI_SIGNING_PRIVATE_KEY (contents of ~/.tauri/hive-updater.key on the machine
+# that generated the key pair; its public key is plugins.updater.pubkey in tauri.conf.json) and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD (empty for the generated key). Release builds create signed
+# updater artifacts and latest.json (tauri.release.conf.json).
+# Optional secrets:
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
 #   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID                         — macOS signing + notarization
 name: release
@@ -85,7 +88,8 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: npx tauri
-          args: ${{ matrix.args }}
+          # signed updater artifacts (+ latest.json) — the server serves them at /api/desktop/updates/…
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
           tagName: ${{ github.ref_name }}
           releaseName: Hive ${{ github.ref_name }}
           releaseBody: |

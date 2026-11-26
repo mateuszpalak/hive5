@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { JsonObject } from '@hive/contracts';
+import { INTERNAL_EVENTS } from './catalog.ts';
 import { validateFilter } from './filter.ts';
 import { validateSchedule } from './schedule.ts';
 import type { AutomationActionDef, AutomationInput, AutomationTriggerDef } from './types.ts';
@@ -25,6 +26,7 @@ export const schedulePresetSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('cron') }),
 ]);
 
+const INTERNAL_EVENT_NAMES = new Set(INTERNAL_EVENTS.map((e) => e.event));
 const eventName = z.string().trim().min(1).max(120).regex(/^[a-z0-9_.*-]+$/i, 'Niepoprawna nazwa zdarzenia');
 
 export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
@@ -41,7 +43,15 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
       event: eventName,
       filter: filterSchema.optional(),
     }),
-    z.object({ kind: z.literal('event'), event: eventName, filter: filterSchema.optional() }),
+    z.object({
+      kind: z.literal('event'),
+      // only the documented internal events (exact names, no wildcards) — see engine TRIGGERABLE_EVENTS
+      event: z
+        .string()
+        .trim()
+        .refine((e) => INTERNAL_EVENT_NAMES.has(e), 'To zdarzenie nie może wyzwalać automatyzacji'),
+      filter: filterSchema.optional(),
+    }),
   ])
   .superRefine((t, ctx) => {
     if (t.kind !== 'schedule') return;

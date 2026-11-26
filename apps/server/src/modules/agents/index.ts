@@ -1,4 +1,5 @@
 import type { ModuleContext } from '../../sdk.ts';
+import { createRunAccess } from './access.ts';
 import { ApprovalCenter } from './approvals.ts';
 import { createProvidersService } from './providers.ts';
 import * as repo from './repo.ts';
@@ -23,12 +24,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.services.provide('agents', service);
   ctx.services.provide('providers', providers);
 
-  // Live run streams: `agent.run:<runId>` — any member of the run's org may watch.
+  // Live run streams: `agent.run:<runId>` — same rule as reading the run (see access.ts).
+  const access = createRunAccess(ctx);
   ctx.bus.registerTopicAuthorizer('agent.run', async (userId, topic) => {
     const runId = topic.slice('agent.run:'.length);
     if (!/^[0-9a-f-]{36}$/i.test(runId)) return false;
     const run = await repo.getRun(ctx.db, runId);
-    return run !== null && (await ctx.auth.getOrgRole(userId, run.orgId)) !== null;
+    return run !== null && (await access.canRead(userId, run));
   });
 
   // Marketplace agents: install / update / uninstall keep agent definitions in sync.
@@ -45,6 +47,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
   ctx.bus.on('marketplace.uninstalled', async ({ orgId, kind, slug }) => {
     if (kind === 'agent') await service.archiveMarketplaceAgents(orgId, slug);
+  });
+
+  // PLAN §4a: a device came back online → start the runs that waited for it
+  ctx.bus.on('runner.device.changed', async ({ device }) => {
+    if (device.online && !device.revokedAt) await runs.onDeviceOnline(device);
   });
 
   registerRoutes(ctx, { service, runs, approvals, providers });

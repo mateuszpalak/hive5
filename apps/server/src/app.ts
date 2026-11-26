@@ -77,7 +77,8 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
 
   const app = Fastify({
     loggerInstance: log as unknown as FastifyBaseLogger,
-    trustProxy: true,
+    // only the configured hop(s) may set X-Forwarded-For (rate limits and audit IPs rely on req.ip)
+    trustProxy: config.trustProxy as string, // boolean | number | 'ip,cidr,…' — all accepted by proxy-addr
     bodyLimit: 10 * 1024 * 1024,
   });
 
@@ -154,7 +155,8 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   // ---- core routes -----------------------------------------------------------------------------
   await registerAuthRoutes(app, { config, db, sessions, identity, google, log, version: VERSION });
   await registerCoreRoutes(app, { db, auth, identity, sessions, bus, hub, version: VERSION });
-  hub.register(app, (token) => auth.verifyToken(token));
+  hub.register(app, (token) => auth.verifyToken(token), { isSessionActive: (id) => sessions.isActive(id) });
+  sessions.onRevoked((sessionId) => hub.closeSession(sessionId));
 
   // ---- modules ---------------------------------------------------------------------------------
   const modules = await loadModules({

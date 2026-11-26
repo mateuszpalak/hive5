@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Id, JsonObject } from '@hive/contracts';
+import { roleAtLeast, type Id, type JsonObject, type OrgRole } from '@hive/contracts';
 import { forbidden, notFound, type ModuleContext } from '../../sdk.ts';
 import { COMMON_VARIABLES, INTERNAL_EVENTS, WEBHOOK_EVENT_LABELS } from './catalog.ts';
 import type { Integrations } from './integrations.ts';
@@ -27,6 +27,15 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
   const { service, runs, integrations } = deps;
   const member = { preHandler: auth.requireOrgRole('member') };
   const admin = { preHandler: auth.requireOrgRole('admin') };
+
+  /** trigger payloads and step outputs may contain data only the owner could see */
+  const canSeeRuns = (automation: { ownerId: Id }, userId: Id, role: string) => automation.ownerId === userId || roleAtLeast(role as OrgRole, 'admin');
+  const redact = <T extends { triggerPayload: JsonObject; output: JsonObject | null; steps: unknown[] }>(run: T): T => ({
+    ...run,
+    triggerPayload: {},
+    output: null,
+    steps: (run.steps as { output?: unknown }[]).map((st) => ({ ...st, output: null })),
+  });
 
   async function loadInOrg(id: Id, orgId: Id) {
     const automation = await service.getAutomation(id);
@@ -133,9 +142,10 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
   app.get('/:id/runs', member, async (req) => {
     const org = auth.org(req);
     const { id } = idParams.parse(req.params);
-    await loadInOrg(id, org.id);
+    const automation = await loadInOrg(id, org.id);
     const q = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), before: z.string().datetime().optional() }).parse(req.query);
-    return { runs: await runs.list(id, { limit: q.limit, before: q.before }) };
+    const list = await runs.list(id, { limit: q.limit, before: q.before });
+    return { runs: canSeeRuns(automation, auth.user(req).id, org.role) ? list : list.map(redact) };
   });
 
   app.get('/runs/:runId', member, async (req) => {
@@ -143,6 +153,8 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     const { runId } = z.object({ runId: z.string().uuid() }).parse(req.params);
     const run = await runs.get(runId);
     if (!run || run.orgId !== org.id) throw notFound('Nie znaleziono przebiegu');
+    const automation = await service.getAutomation(run.automationId);
+    if (!automation || !canSeeRuns(automation, auth.user(req).id, org.role)) throw notFound('Nie znaleziono przebiegu');
     return { run };
   });
 

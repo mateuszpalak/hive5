@@ -8,7 +8,7 @@ import { MANIFEST_FILE } from '@hive/plugin-sdk/node';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, conflict, createPluginKv, HttpError, notFound } from '../../sdk.ts';
 import { CatalogIndex, dependenciesOf, loadCatalog, readTextFiles, type CatalogLoadError, type CatalogVersion } from './catalog.ts';
-import { toWorkflowGraph, workflowFileSchema } from './formats.ts';
+import { automationFileSchema, toWorkflowGraph, workflowFileSchema } from './formats.ts';
 import { entryFile, isCodeKind, itemKey, KIND_DIRS, KIND_LABEL } from './kinds.ts';
 import { changelogSince, dependentsOf, isInstallable, orphans, planInstall, resolveRefKind, ResolveError, type InstalledRef, type PlanStep } from './resolver.ts';
 import { createSecretBox, publicSettings, revealSettings } from './secrets.ts';
@@ -314,6 +314,27 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
         /* fall through */
       }
     }
+    if (entry && entry.manifest.kind === 'automation') {
+      // automation.json `settings` (project / channel pickers, strings …) filled in after installing
+      try {
+        const dir = await dirFor(orgId, entry);
+        const raw = JSON.parse(await readFile(join(dir, entry.manifest.automation.entry), 'utf8')) as unknown;
+        const file = automationFileSchema.safeParse(raw);
+        if (file.success) {
+          return file.data.settings.map((st) => ({
+            key: st.key,
+            label: st.label,
+            type: st.type,
+            required: st.required,
+            ...(st.help ? { help: st.help } : {}),
+            ...(st.default !== undefined ? { default: st.default } : {}),
+          }));
+        }
+        log.warn({ slug, issues: file.error.issues }, 'automation.json settings are invalid');
+      } catch (err) {
+        log.warn({ err, slug }, 'cannot read automation settings');
+      }
+    }
     return [];
   }
 
@@ -597,6 +618,19 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
             if (typeof value !== 'string') throw badRequest(`${field.label}: oczekiwano tekstu`);
             next[key] = value;
             break;
+          case 'project': {
+            const project = typeof value === 'string' ? await ctx.identity.getProject(value).catch(() => null) : null;
+            if (!project || project.orgId !== orgId) throw badRequest(`${field.label}: wybierz projekt tej organizacji`);
+            next[key] = value;
+            break;
+          }
+          case 'channel': {
+            const chat = ctx.services.optional('chat');
+            const channel = chat && typeof value === 'string' ? await chat.getChannel(value).catch(() => null) : null;
+            if (!channel || channel.orgId !== orgId || channel.kind === 'dm' || channel.kind === 'group_dm') throw badRequest(`${field.label}: wybierz kanał tej organizacji`);
+            next[key] = value;
+            break;
+          }
         }
       }
       const [updated] = await db<InstallationRow[]>`UPDATE installations SET settings = ${db.json(next)} WHERE id = ${row.id} RETURNING *`;

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Actor, EmitTriggerInput, HiveEventType, Id, Json, JsonObject, Task, TaskSourceKind } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
+import { INTERNAL_EVENTS } from './catalog.ts';
 import { matchesEventName, matchesFilter } from './filter.ts';
 import type { AutomationsRepo, RunsRepo } from './repo.ts';
 import { getPath, renderDeep, renderTemplate } from './template.ts';
@@ -34,6 +35,13 @@ const IGNORED_EVENTS = new Set<string>([
   'agent.run.event',
   'user.settings.changed',
 ]);
+
+/**
+ * The only internal events that may trigger automations. User-scoped events (private memories,
+ * user settings …) are never deliverable; payloads of the rest are checked against what the
+ * automation's owner may read (see #ownerMayRead).
+ */
+export const TRIGGERABLE_EVENTS: ReadonlySet<string> = new Set(INTERNAL_EVENTS.map((e) => e.event));
 
 const MAX_CHAIN_DEPTH = 3;
 const MAX_TEXT = 4000;
@@ -72,6 +80,11 @@ function toJson(value: unknown, depth = 0): Json {
     return out;
   }
   return null;
+}
+
+/** Org-wide run events carry no payload/outputs (only the owner and admins may read those via the API). */
+export function redactRun(run: AutomationRunRecord): AutomationRunRecord {
+  return { ...run, triggerPayload: {}, output: null, steps: run.steps.map((st) => ({ ...st, output: null })) };
 }
 
 function localDate(tz: string): string {
@@ -143,7 +156,7 @@ export class AutomationEngine {
 
   /** bus.onAny listener → event-triggered automations. */
   async onBusEvent(type: HiveEventType, payload: unknown): Promise<void> {
-    if (this.#closed || IGNORED_EVENTS.has(type) || type.startsWith('automation.')) return;
+    if (this.#closed || IGNORED_EVENTS.has(type) || type.startsWith('automation.') || !TRIGGERABLE_EVENTS.has(type)) return;
     const patterns = await this.#patterns();
     if (!patterns.some((p) => matchesEventName(p, type))) return;
     const chain = this.#chain.getStore();
@@ -160,9 +173,11 @@ export class AutomationEngine {
     const candidates = await this.#repo.listCandidates(orgId, 'event', null);
     for (const automation of candidates) {
       const trigger = automation.trigger;
-      if (trigger.kind !== 'event' || !matchesEventName(trigger.event, type)) continue;
+      // exact names only: wildcards ("*", "chat.*") from older definitions never match
+      if (trigger.kind !== 'event' || trigger.event !== type) continue;
       if (type === 'chat.message.created' && !this.#filterMentions(trigger.filter, 'message.author') && getPath(json, 'message.author.kind') !== 'user') continue;
       if (!this.#projectMatches(automation, enriched)) continue;
+      if (!(await this.#ownerMayRead(automation, type, json))) continue;
       if (!matchesFilter(trigger.filter, enriched)) continue;
       if (this.#inChain(automation.id)) continue;
       await this.start(automation, { triggerKind: 'event', triggerEvent: type, payload: enriched });
@@ -201,28 +216,27 @@ export class AutomationEngine {
       const fromPayload = typeof opts.payload['dedupeKey'] === 'string' ? opts.payload['dedupeKey'] : '';
       dedupeKey = (fromTemplate || fromAction || fromPayload).slice(0, 500) || null;
     }
-    const run = await this.#runs.start({
+    const base = {
       automationId: automation.id,
       orgId: automation.orgId,
       triggerKind: opts.triggerKind,
       triggerEvent: opts.triggerEvent,
       payload: opts.payload,
-      dedupeKey,
-    });
-
-    if (dedupeKey && (await this.#dedupeHitExcluding(automation.id, dedupeKey, run.id))) {
-      const finished = await this.#runs.finish(run.id, {
-        status: 'no_changes',
-        steps: [],
-        output: { reason: 'duplicate', message: 'To zdarzenie zostało już obsłużone' },
-        error: null,
-      });
-      await this.#afterRun(automation, finished);
-      return run.id;
+    };
+    let run: AutomationRunRecord;
+    if (dedupeKey) {
+      const res = await this.#runs.startDeduped({ ...base, dedupeKey });
+      run = res.run;
+      if (res.duplicate) {
+        await this.#afterRun(automation, run);
+        return run.id;
+      }
+    } else {
+      run = await this.#runs.start({ ...base, dedupeKey: null });
     }
 
     if (opts.triggerKind === 'schedule') this.#runningScheduled.add(automation.id);
-    await this.#ctx.bus.emit('automation.run.started', { run }, { audience: { org: automation.orgId } });
+    await this.#ctx.bus.emit('automation.run.started', { run: redactRun(run) }, { audience: { org: automation.orgId } });
     const parent = this.#chain.getStore();
     const chain: Chain = { automationIds: [...(parent?.automationIds ?? []), automation.id] };
     const p = this.#chain
@@ -234,14 +248,6 @@ export class AutomationEngine {
       });
     this.#inflight.add(p);
     return run.id;
-  }
-
-  async #dedupeHitExcluding(automationId: Id, key: string, runId: Id): Promise<boolean> {
-    const rows = await this.#ctx.db<{ id: Id }[]>`
-      SELECT id FROM automation_runs
-      WHERE automation_id = ${automationId} AND dedupe_key = ${key} AND id <> ${runId} AND status IN ('succeeded', 'running')
-      LIMIT 1`;
-    return rows.length > 0;
   }
 
   async #execute(automation: AutomationDef, run: AutomationRunRecord, vars: JsonObject, opts: StartOptions): Promise<void> {
@@ -309,7 +315,7 @@ export class AutomationEngine {
   async #afterRun(automation: AutomationDef, run: AutomationRunRecord): Promise<void> {
     const status = run.status === 'running' ? 'succeeded' : run.status;
     const updated = await this.#repo.markRun(automation.id, status);
-    await this.#ctx.bus.emit('automation.run.finished', { run }, { audience: { org: automation.orgId } });
+    await this.#ctx.bus.emit('automation.run.finished', { run: redactRun(run) }, { audience: { org: automation.orgId } });
     if (updated) await this.#ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: automation.orgId } });
     if (run.status === 'failed') {
       await this.#ctx.bus.emit(
@@ -378,6 +384,8 @@ export class AutomationEngine {
             channelId: replyChannel,
             author: { kind: 'agent', id: agentId },
             body: result,
+            orgId: automation.orgId,
+            onBehalfOf: automation.ownerId,
             metadata: { automationId: automation.id, automationRunId: run.id },
           });
           base['messageId'] = message.id;
@@ -451,6 +459,9 @@ export class AutomationEngine {
           channelId,
           author: { kind: 'system' },
           body,
+          // rendered from a template (maybe from webhook data): re-checked against the owner every time
+          orgId: automation.orgId,
+          onBehalfOf: automation.ownerId,
           metadata: { automationId: automation.id, automationRunId: run.id, automationName: automation.name },
         });
         return { messageId: message.id, channelId };
@@ -485,6 +496,48 @@ export class AutomationEngine {
     if (!agents) return null;
     const agent = isUuid(ref) ? await agents.getAgent(ref).catch(() => null) : await agents.getAgentBySlug(orgId, ref).catch(() => null);
     return agent && agent.orgId === orgId ? { kind: 'agent', id: agent.id } : null;
+  }
+
+  /**
+   * An event reaches an automation only when its owner could see it: the payload ends up in
+   * templates, agent prompts and the run history.
+   */
+  async #ownerMayRead(automation: AutomationDef, type: string, payload: JsonObject): Promise<boolean> {
+    const owner = automation.ownerId;
+    try {
+      if (!(await this.#ctx.identity.getOrgRole(owner, automation.orgId))) return false;
+      switch (type) {
+        case 'chat.message.created': {
+          const channelId = getPath(payload, 'message.channelId');
+          if (!isUuid(channelId)) return false;
+          const chat = this.#ctx.services.optional('chat');
+          return chat ? await chat.canRead(owner, channelId) : false;
+        }
+        case 'knowledge.doc.changed': {
+          const scope = getPath(payload, 'doc.scope') as { kind?: string; userId?: string; orgId?: string } | undefined;
+          if (!scope || scope.orgId !== automation.orgId) return false;
+          return scope.kind !== 'user' || scope.userId === owner;
+        }
+        case 'agent.run.finished': {
+          const runId = getPath(payload, 'runId');
+          if (!isUuid(runId)) return false;
+          const agents = this.#ctx.services.optional('agents');
+          return agents ? await agents.canReadRun(owner, runId) : false;
+        }
+        case 'workflow.approval.requested':
+        case 'workflow.run.updated':
+        case 'task.created':
+        case 'task.updated':
+        case 'project.created':
+        case 'org.member.added':
+          return true; // org-wide visibility; the org itself was matched above
+        default:
+          return false;
+      }
+    } catch (err) {
+      this.#ctx.log.warn({ err, automationId: automation.id, type }, 'audience check failed; event not delivered');
+      return false;
+    }
   }
 
   #projectMatches(automation: AutomationDef, payload: JsonObject): boolean {

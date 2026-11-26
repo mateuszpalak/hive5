@@ -17,12 +17,13 @@ interface AutomationRow {
   catalogSlug: string | null;
   lastRunAt: string | null;
   lastStatus: AutomationRunStatus | null;
+  configMissing: string[] | null;
   createdAt: string;
   updatedAt: string;
 }
 
 const AUTOMATION_COLS = `id, org_id, project_id, name, description, enabled, trigger, actions, dedupe_key, owner_id, created_by,
-  catalog_slug, last_run_at, last_status, created_at, updated_at`;
+  catalog_slug, last_run_at, last_status, config_missing, created_at, updated_at`;
 
 export function toAutomation(row: AutomationRow): AutomationDef {
   return {
@@ -40,6 +41,7 @@ export function toAutomation(row: AutomationRow): AutomationDef {
     catalogSlug: row.catalogSlug,
     lastRunAt: row.lastRunAt,
     lastStatus: row.lastStatus,
+    configMissing: row.configMissing ?? [],
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -104,6 +106,11 @@ export class AutomationsRepo {
     const [row] = await db<AutomationRow[]>`
       UPDATE automations SET ${db(set as Record<string, never>)} WHERE id = ${id} RETURNING ${db.unsafe(AUTOMATION_COLS)}`;
     return row ? toAutomation(row) : null;
+  }
+
+  /** labels of required marketplace settings that are still empty ([] = configured) */
+  async setConfigMissing(id: Id, missing: string[]): Promise<void> {
+    await this.#db`UPDATE automations SET config_missing = ${this.#db.json(missing as never)} WHERE id = ${id}`;
   }
 
   async get(id: Id): Promise<AutomationDef | null> {
@@ -202,6 +209,27 @@ export class RunsRepo {
       VALUES (${input.automationId}, ${input.orgId}, 'running', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey})
       RETURNING ${db.unsafe(RUN_COLS)}`;
     return toRun(row!);
+  }
+
+  /**
+   * Insert a running run unless an equivalent one (same dedupe key) is running or succeeded —
+   * atomic thanks to the partial unique index (concurrent webhook retries cannot both win).
+   * A duplicate is recorded as a finished "no_changes" run.
+   */
+  async startDeduped(input: { automationId: Id; orgId: Id; triggerKind: RunTriggerKind; triggerEvent: string | null; payload: JsonObject; dedupeKey: string }): Promise<{ run: AutomationRunRecord; duplicate: boolean }> {
+    const db = this.#db;
+    const [row] = await db<RunRow[]>`
+      INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key)
+      VALUES (${input.automationId}, ${input.orgId}, 'running', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey})
+      ON CONFLICT (automation_id, dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('running', 'succeeded') DO NOTHING
+      RETURNING ${db.unsafe(RUN_COLS)}`;
+    if (row) return { run: toRun(row), duplicate: false };
+    const [dup] = await db<RunRow[]>`
+      INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, steps, output, finished_at)
+      VALUES (${input.automationId}, ${input.orgId}, 'no_changes', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey},
+              '[]'::jsonb, ${db.json({ reason: 'duplicate', message: 'To zdarzenie zostało już obsłużone' } as never)}, now())
+      RETURNING ${db.unsafe(RUN_COLS)}`;
+    return { run: toRun(dup!), duplicate: true };
   }
 
   async finish(id: Id, input: { status: Exclude<AutomationRunStatus, 'running'>; steps: RunStep[]; output: JsonObject | null; error: string | null }): Promise<AutomationRunRecord> {

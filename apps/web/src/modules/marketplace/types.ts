@@ -79,7 +79,7 @@ export interface InstallResult {
 export interface SettingsFieldView {
   key: string;
   label: string;
-  type: 'string' | 'secret' | 'number' | 'boolean' | 'select' | 'url';
+  type: 'string' | 'secret' | 'number' | 'boolean' | 'select' | 'url' | 'project' | 'channel';
   required: boolean;
   help?: string;
   placeholder?: string;

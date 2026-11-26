@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Id } from '@hive/contracts';
+import type { Device, Id } from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import type {
   AgentApproval,
@@ -145,6 +145,24 @@ export function useStartRun(agentId: Id) {
 
 export function useCancelRun() {
   return useMutation({ mutationFn: (runId: Id) => api.post(`/api/agents/runs/${runId}/cancel`) });
+}
+
+/** waiting_for_runner → try the device again / run it on the server instead (PLAN §4a) */
+export function useRunnerAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { runId: Id; action: 'resume' | 'move-to-server' }) => api.post(`/api/agents/runs/${input.runId}/${input.action}`),
+    onSuccess: (_r, input) => void qc.invalidateQueries({ queryKey: agentKeys.run(input.runId) }),
+  });
+}
+
+/** Devices the user can pick as a runner (own + shared). Empty when the runners module is off. */
+export function useRunnerDevices() {
+  return useQuery({
+    queryKey: ['runners', 'devices', 'picker'],
+    queryFn: async () => (await api.get<{ devices: Device[] }>('/api/runners/devices').catch(() => ({ devices: [] as Device[] }))).devices,
+    staleTime: 30_000,
+  });
 }
 
 export function useDecideApproval() {

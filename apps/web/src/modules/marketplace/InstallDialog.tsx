@@ -62,9 +62,12 @@ export function InstallDialog({
   name,
   version,
   mode,
+  onDone,
 }: {
   open: boolean;
   onClose: () => void;
+  /** called after a successful install/update (e.g. to open the settings tab) */
+  onDone?: () => void;
   kind: MarketplaceKind;
   slug: string;
   name: string;
@@ -85,9 +88,15 @@ export function InstallDialog({
       onSuccess: (res) => {
         const changed = res.steps.filter((s) => s.action !== 'keep').length;
         toast.success(mode === 'install' ? `Zainstalowano „${name}”` : `Zaktualizowano „${name}” do ${res.installation.version}`, {
-          description: changed > 1 ? `Razem z zależnościami: ${pluralElements(changed)}.` : undefined,
+          description:
+            kind === 'automation' && mode === 'install'
+              ? 'Uzupełnij ustawienia (projekt, kanał) — automatyzacja włączy się po ich zapisaniu.'
+              : changed > 1
+                ? `Razem z zależnościami: ${pluralElements(changed)}.`
+                : undefined,
         });
         onClose();
+        onDone?.();
       },
       onError: (err) => toast.error(mode === 'install' ? 'Nie udało się zainstalować' : 'Nie udało się zaktualizować', { description: (err as Error).message }),
     });

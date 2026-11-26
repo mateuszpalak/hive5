@@ -1,6 +1,7 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 import { z } from 'zod';
 
 /** Repository root (apps/server/src/core → ../../../..). */
@@ -44,7 +45,26 @@ const envSchema = z.object({
   ALLOW_DEV_LOGIN: bool.default(false),
   /** name of the org created for the first user */
   HIVE_ORG_NAME: z.string().default('Hive'),
+  /**
+   * dotenv-format file with secrets (SESSION_SECRET, GOOGLE_CLIENT_SECRET, DATABASE_URL …). Values
+   * from it are used when the variable is empty in the environment, so secrets never have to be in
+   * the process environment (readable through /proc/<pid>/environ by anything with the same uid).
+   */
+  HIVE_SECRETS_FILE: z.string().default(''),
+  /**
+   * proxy hops whose X-Forwarded-For is trusted (comma separated IPs/CIDRs, or a hop count).
+   * Default: loopback only (tailscale serve / Vite proxy on the same host).
+   */
+  HIVE_TRUST_PROXY: z.string().default('loopback'),
+  /**
+   * Tauri updater manifest (latest.json, e.g. from GitHub Releases) served to desktop apps by
+   * GET /api/desktop/updates/…; empty = only <HIVE_DATA_DIR>/desktop/latest.json (if present).
+   */
+  HIVE_DESKTOP_UPDATE_MANIFEST_URL: z.string().default(''),
 });
+
+/** Variables that may come from HIVE_SECRETS_FILE (and are removed from process.env after loading). */
+export const SECRET_ENV_KEYS = ['SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'DATABASE_URL', 'GOOGLE_CLIENT_ID', 'HIVE_ALLOWED_EMAILS', 'HIVE_ALLOWED_DOMAINS', 'HIVE_ORG_NAME'] as const;
 
 export interface HiveConfig {
   env: 'development' | 'production' | 'test';
@@ -68,6 +88,11 @@ export interface HiveConfig {
   orgName: string;
   /** cookies get the Secure flag when the base URL is https */
   secureCookies: boolean;
+  /** absolute path of HIVE_SECRETS_FILE ('' when unused) — agents are never allowed to read it */
+  secretsFile: string;
+  /** Fastify trustProxy value */
+  trustProxy: boolean | string | number;
+  desktopUpdateManifestUrl: string;
 }
 
 const absolute = (p: string) => (isAbsolute(p) ? p : resolve(REPO_ROOT, p));
@@ -77,7 +102,39 @@ export function loadDotEnv(path = resolve(REPO_ROOT, '.env')): void {
   if (existsSync(path)) process.loadEnvFile(path);
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): HiveConfig {
+/** Merge values from HIVE_SECRETS_FILE into an env copy (only for keys that are empty/unset). */
+export function withSecretsFile(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const file = env['HIVE_SECRETS_FILE'];
+  if (!file) return env;
+  const path = absolute(file);
+  let parsed: Record<string, string>;
+  try {
+    parsed = parseEnv(readFileSync(path, 'utf8')) as Record<string, string>;
+  } catch (err) {
+    throw new Error(`Nie można odczytać HIVE_SECRETS_FILE (${path}): ${err instanceof Error ? err.message : String(err)}`);
+  }
+  const out: NodeJS.ProcessEnv = { ...env };
+  for (const key of SECRET_ENV_KEYS) {
+    if (!out[key] && parsed[key]) out[key] = parsed[key];
+  }
+  return out;
+}
+
+/** Remove secrets from process.env once the config holds them, so child processes never inherit them. */
+export function scrubSecretsFromEnv(env: NodeJS.ProcessEnv = process.env): void {
+  for (const key of ['SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'DATABASE_URL', 'TEST_DATABASE_URL']) delete env[key];
+}
+
+function parseTrustProxy(v: string): boolean | string | number {
+  const t = v.trim().toLowerCase();
+  if (t === 'true') return true;
+  if (t === 'false' || t === '') return false;
+  if (/^\d+$/.test(t)) return Number(t);
+  return v.trim();
+}
+
+export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig {
+  const env = withSecretsFile(rawEnv);
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
@@ -118,6 +175,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): HiveConfig {
     allowDevLogin: e.ALLOW_DEV_LOGIN,
     orgName: e.HIVE_ORG_NAME,
     secureCookies: baseUrl.startsWith('https://'),
+    secretsFile: e.HIVE_SECRETS_FILE ? absolute(e.HIVE_SECRETS_FILE) : '',
+    trustProxy: parseTrustProxy(e.HIVE_TRUST_PROXY),
+    desktopUpdateManifestUrl: e.HIVE_DESKTOP_UPDATE_MANIFEST_URL.trim(),
   };
 }
 

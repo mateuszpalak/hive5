@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { AgentRunContext, AgentRunEvent, AgentRunHandle, AgentRunResult, Id, MemoryItem, RunAgentOptions, RunStatus, TokenUsage } from '@hive/contracts';
+import { join } from 'node:path';
+import { parseRunnerTarget, type AgentRunContext, type AgentRunEvent, type AgentRunHandle, type AgentRunResult, type Id, type MemoryItem, type RunAgentOptions, type Runner, type RunnerExecution, type RunnerJob, type RunnerSink, type RunStatus, type TokenUsage } from '@hive/contracts';
 import type { ProviderSession, ToolDefinition } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, HttpError, notFound } from '../../sdk.ts';
+import { badRequest, HttpError, notFound, REPO_ROOT } from '../../sdk.ts';
 import type { ApprovalCenter } from './approvals.ts';
 import { loadAppTools } from './apps.ts';
 import { buildSystemPrompt, type PromptInput } from './prompt.ts';
@@ -39,6 +40,8 @@ export class LiveRun implements AgentRunHandle {
   status: RunStatus = 'queued';
   blocked = 0;
   session: ProviderSession | null = null;
+  /** device runs: the execution on the device (steer / interrupt) */
+  execution: RunnerExecution | null = null;
   cancelReason: string | null = null;
 
   constructor(input: { runId: Id; agentId: Id; orgId: Id; actingUserId: Id }) {
@@ -102,6 +105,7 @@ export class LiveRun implements AgentRunHandle {
     this.cancelReason = reason ?? 'Anulowano';
     this.abort.abort();
     await this.session?.interrupt().catch(() => {});
+    await this.execution?.interrupt(this.cancelReason).catch(() => {});
   }
 }
 
@@ -113,6 +117,82 @@ export function transcriptInPrompt(prompt: string, context: AgentRunContext): Ag
   if (!prompt.includes(probe)) return context;
   const { transcript: _t, ...rest } = context;
   return rest;
+}
+
+/**
+ * Filesystem policy for an agent run: only the workspace is reachable; the data dir (other users'
+ * Claude logins, other workspaces), the server checkout, the secrets file and process info never are.
+ */
+export function agentSandbox(config: Pick<ModuleContext['config'], 'dataDir' | 'pluginsDir' | 'catalogDir' | 'secretsFile'>, workspace: Pick<WorkspaceInfo, 'cwd'>): { allowedRoots: string[]; deniedPaths: string[] } {
+  return {
+    allowedRoots: [workspace.cwd],
+    deniedPaths: [config.dataDir, join(config.dataDir, 'users'), REPO_ROOT, config.pluginsDir, config.catalogDir, ...(config.secretsFile ? [config.secretsFile] : []), '/app', '/data'],
+  };
+}
+
+/**
+ * Server runner: executes a turn with a provider session in this process and reports through
+ * the same `RunnerSink` (event format) as device runners. Preparation (workspace, tools, skills,
+ * approvals) happens in RunManager because it needs the server's services.
+ */
+export class ServerRunner implements Runner {
+  readonly id = 'server';
+  readonly kind = 'server' as const;
+  readonly #session: ProviderSession;
+  readonly #signal: AbortSignal;
+
+  constructor(session: ProviderSession, signal: AbortSignal) {
+    this.#session = session;
+    this.#signal = signal;
+  }
+
+  isAvailable(): boolean {
+    return true;
+  }
+
+  async start(job: Pick<RunnerJob, 'runId' | 'prompt'>, sink: RunnerSink): Promise<RunnerExecution> {
+    const session = this.#session;
+    const signal = this.#signal;
+    void (async () => {
+      let final: Extract<AgentRunEvent, { type: 'done' }> | null = null;
+      let lastError: string | null = null;
+      try {
+        for await (const event of session.run(job.prompt, { signal })) {
+          if (event.type === 'done') {
+            final = event;
+            continue;
+          }
+          if (event.type === 'status') continue; // the run manager owns run status
+          if (event.type === 'error') lastError = event.message;
+          sink.event(event);
+        }
+        const status: RunStatus = signal.aborted ? 'cancelled' : (final?.status ?? (lastError ? 'failed' : 'succeeded'));
+        sink.done({ status, result: final?.result ?? null, error: status === 'failed' ? (lastError ?? 'Uruchomienie agenta nie powiodło się') : null, providerSessionId: session.id });
+      } catch (err) {
+        if (signal.aborted) sink.done({ status: 'cancelled', result: null, error: 'Anulowano' });
+        else {
+          const message = err instanceof Error ? err.message : String(err);
+          sink.event({ type: 'error', message });
+          sink.done({ status: 'failed', result: null, error: message });
+        }
+      }
+    })();
+    return {
+      steer: async () => {
+        throw new HttpError(409, 'not_steerable', 'Przebieg na serwerze nie obsługuje korekty w trakcie tury');
+      },
+      interrupt: async () => {
+        await session.interrupt().catch(() => {});
+      },
+    };
+  }
+}
+
+interface RunIO {
+  emit(event: AgentRunEvent): void;
+  setStatus(status: RunStatus): Promise<void>;
+  flush(): Promise<void>;
+  seq(): number;
 }
 
 class RunError extends Error {
@@ -129,6 +209,7 @@ export interface RunManagerDeps {
 export class RunManager {
   readonly #d: RunManagerDeps;
   readonly #live = new Map<Id, LiveRun>();
+  readonly #ios = new Map<Id, RunIO>();
   readonly #statusLocks = new Map<Id, Promise<unknown>>();
   #closing = false;
 
@@ -151,9 +232,23 @@ export class RunManager {
     if (!agent || agent.archivedAt) throw notFound('Nie znaleziono agenta');
     await ctx.auth.assertOrgRole(options.actingUserId, agent.orgId);
     const context: AgentRunContext = { ...(options.context ?? {}) };
-    const runner = typeof context['runnerTarget'] === 'string' ? context['runnerTarget'] : agent.runnerTarget;
-    if (runner !== RUNNER_SERVER) {
-      throw badRequest('Uruchamianie agentów na urządzeniach (runner lokalny) będzie dostępne wkrótce — ustaw runner agenta na „Serwer”.');
+    const requested = typeof context['runnerTarget'] === 'string' && context['runnerTarget'] ? context['runnerTarget'] : agent.runnerTarget || RUNNER_SERVER;
+    const target = parseRunnerTarget(requested);
+    if (!target) throw badRequest('Niepoprawny runner — dozwolone: server, my-device, device:<id>');
+    let runner = RUNNER_SERVER;
+    if (target.kind !== 'server') {
+      const runners = ctx.services.optional('runners');
+      if (!runners) throw badRequest('Uruchamianie na urządzeniach jest niedostępne na tym serwerze — ustaw runner „Serwer”.');
+      const resolved = await runners.resolveDevice(options.actingUserId, agent.orgId, requested);
+      if (!resolved) {
+        throw badRequest(
+          target.kind === 'my-device'
+            ? 'Nie masz zarejestrowanego urządzenia — dodaj je w Ustawienia → Urządzenia albo ustaw runner „Serwer”.'
+            : 'Nie masz dostępu do tego urządzenia (albo zostało usunięte).',
+        );
+      }
+      runner = `device:${resolved.deviceId}`;
+      if (target.kind === 'my-device') context['requestedRunner'] = 'my-device';
     }
     if (context.projectId) {
       const project = await ctx.identity.getProject(context.projectId);
@@ -184,10 +279,35 @@ export class RunManager {
   }
 
   async cancel(runId: Id, reason?: string): Promise<boolean> {
-    const live = this.#live.get(runId);
+    let live = this.#live.get(runId);
+    if (!live || live.status === 'waiting_for_runner') {
+      // a waiting run has nothing executing: finish it right away (also after a restart)
+      const h = await this.#rehydrate(runId);
+      if (h && h.run.status === 'waiting_for_runner' && !h.live.finished) {
+        h.live.cancelReason = reason ?? 'Anulowano';
+        await this.#finalize(h.live, h.agent, h.io, { status: 'cancelled', result: null, error: h.live.cancelReason, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
+        return true;
+      }
+      live = this.#live.get(runId);
+    }
     if (!live || live.finished) return false;
     await live.cancel(reason);
     await this.#d.approvals.cancelRun(runId);
+    if (live.execution) {
+      // the device confirms with run.done; don't hang forever if it never does
+      const execLive = live;
+      setTimeout(() => {
+        if (execLive.finished) return;
+        const io = this.#ios.get(runId);
+        void repo.getRun(this.#d.ctx.db, runId).then(async (run) => {
+          const agent = run ? await repo.getAgent(this.#d.ctx.db, run.agentId) : null;
+          if (run && agent && io && !execLive.finished) {
+            execLive.execution = null;
+            await this.#finalize(execLive, agent, io, { status: 'cancelled', result: null, error: execLive.cancelReason ?? 'Anulowano', usage: null }, { actingUserId: run.actingUserId, context: run.context });
+          }
+        });
+      }, 15_000).unref?.();
+    }
     return true;
   }
 
@@ -209,7 +329,7 @@ export class RunManager {
         const status = aggregateStatus(statuses, true);
         const row = await repo.setAgentStatus(ctx.db, agentId, {
           status,
-          reason: status === 'done' ? (input.reason ?? null) : status === 'blocked' ? 'approval' : null,
+          reason: status === 'done' ? (input.reason ?? null) : status === 'blocked' ? (statuses.includes('blocked') ? 'approval' : 'waiting_for_runner') : null,
           runId: input.runId,
           finishedTurn: input.finishedTurn ?? false,
         });
@@ -229,24 +349,79 @@ export class RunManager {
     }
   }
 
+  /** Event/status plumbing shared by the server and device runners (same event format everywhere). */
+  #io(live: LiveRun, agent: Pick<AgentDetails, 'id'>, startSeq = 0): RunIO {
+    const { ctx } = this.#d;
+    const { runId } = live;
+    let seq = startSeq;
+    let persistChain: Promise<void> = Promise.resolve();
+    const io: RunIO = {
+      emit: (event: AgentRunEvent) => {
+        live.push(event);
+        void ctx.bus.emit('agent.run.event', { runId, agentId: agent.id, event }, { audience: { topic: `agent.run:${runId}` } });
+        if (event.type === 'text_delta') return;
+        const n = seq++;
+        persistChain = persistChain.then(() => repo.insertRunEvent(ctx.db, runId, n, event)).catch((err: unknown) => ctx.log.warn({ err, runId }, 'persisting run event failed'));
+      },
+      setStatus: async (status: RunStatus) => {
+        live.status = status;
+        await repo.updateRun(ctx.db, runId, { status });
+        io.emit({ type: 'status', status });
+        await this.refreshAgentStatus(agent.id, { runId });
+      },
+      flush: () => persistChain,
+      seq: () => seq,
+    };
+    return io;
+  }
+
   async #execute(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }): Promise<void> {
+    const run = await repo.getRun(this.#d.ctx.db, live.runId);
+    const io = this.#io(live, agent);
+    this.#ios.set(live.runId, io);
+    if (run && run.runner.startsWith('device:')) return this.#executeOnDevice(live, agent, options, io);
+    return this.#executeOnServer(live, agent, options, io);
+  }
+
+  /** Finish a run: final event, persisted row, agent status, bus + notifications. */
+  async #finalize(
+    live: LiveRun,
+    agent: AgentDetails,
+    io: RunIO,
+    out: { status: RunStatus; result: string | null; error: string | null; usage: TokenUsage | null; providerSessionId?: string | null },
+    options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext },
+  ): Promise<void> {
+    const { ctx } = this.#d;
+    const { runId } = live;
+    if (live.finished) return;
+    const { status, result, error, usage } = out;
+    io.emit({ type: 'done', result, status });
+    await io.flush();
+    if (out.providerSessionId !== undefined) await repo.updateRun(ctx.db, runId, { providerSessionId: out.providerSessionId });
+    await repo.updateRun(ctx.db, runId, { status, result, error, usage, finished: true, eventCount: io.seq() });
+    live.status = status;
+    await this.refreshAgentStatus(agent.id, { runId, finishedTurn: true, reason: status === 'succeeded' ? null : status });
+    await ctx.bus.emit('agent.run.finished', { runId, agentId: agent.id, status, result, error }, { audience: { org: agent.orgId } });
+    live.finish({ runId, status, result, error });
+
+    const fromChat = Boolean(options.context.channelId) || Boolean(options.context.workflowRunId);
+    if (status === 'failed') {
+      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name}: błąd`, body: error ?? '', link: `/agents/runs/${runId}` });
+    } else if (status === 'succeeded' && !fromChat) {
+      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name} skończył pracę`, body: (result ?? '').slice(0, 200), link: `/agents/runs/${runId}` });
+    }
+    setTimeout(() => {
+      if (this.#live.get(runId) === live) {
+        this.#live.delete(runId);
+        this.#ios.delete(runId);
+      }
+    }, KEEP_FINISHED_MS).unref?.();
+  }
+
+  async #executeOnServer(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
     const { ctx, providers, approvals } = this.#d;
     const { runId } = live;
-    let seq = 0;
-    let persistChain: Promise<void> = Promise.resolve();
-    const emit = (event: AgentRunEvent) => {
-      live.push(event);
-      void ctx.bus.emit('agent.run.event', { runId, agentId: agent.id, event }, { audience: { topic: `agent.run:${runId}` } });
-      if (event.type === 'text_delta') return;
-      const n = seq++;
-      persistChain = persistChain.then(() => repo.insertRunEvent(ctx.db, runId, n, event)).catch((err: unknown) => ctx.log.warn({ err, runId }, 'persisting run event failed'));
-    };
-    const setStatus = async (status: RunStatus) => {
-      live.status = status;
-      await repo.updateRun(ctx.db, runId, { status });
-      emit({ type: 'status', status });
-      await this.refreshAgentStatus(agent.id, { runId });
-    };
+    const { emit, setStatus } = io;
 
     let status: RunStatus = 'failed';
     let result: string | null = null;
@@ -337,28 +512,29 @@ export class RunManager {
         tools,
         toolContext: toolContextBase,
         permissionMode: agent.permissions,
+        sandbox: agentSandbox(ctx.config, workspace),
+        ...(workspace.env ? { env: workspace.env } : {}),
         requestApproval: async (r) => (await requestApproval({ kind: 'tool', title: r.title, detail: '', tool: r.tool, toolInput: r.input })).approved,
         ...(resumeSessionId ? { resumeSessionId } : {}),
       });
       live.session = session;
       if (live.abort.signal.aborted) throw new RunError(live.cancelReason ?? 'Anulowano');
 
-      let final: Extract<AgentRunEvent, { type: 'done' }> | null = null;
-      let lastError: string | null = null;
-      for await (const event of session.run(options.prompt, { signal: live.abort.signal })) {
-        if (event.type === 'done') {
-          final = event;
-          continue;
-        }
-        if (event.type === 'status') continue; // the runner owns run status
-        if (event.type === 'usage') usage = event.usage;
-        if (event.type === 'error') lastError = event.message;
-        emit(event);
-      }
-      result = final?.result ?? null;
-      status = live.abort.signal.aborted ? 'cancelled' : (final?.status ?? (lastError ? 'failed' : 'succeeded'));
-      if (status === 'failed') error = lastError ?? 'Uruchomienie agenta nie powiodło się';
-      if (status === 'cancelled') error = live.cancelReason ?? 'Anulowano';
+      // the server runner implements the same Runner contract as device runners
+      const outcome = await new Promise<{ status: RunStatus; result: string | null; error: string | null }>((resolve, reject) => {
+        new ServerRunner(session!, live.abort.signal)
+          .start({ runId, prompt: options.prompt } as RunnerJob, {
+            event: (event) => {
+              if (event.type === 'usage') usage = event.usage;
+              emit(event);
+            },
+            done: (r) => resolve(r),
+          })
+          .catch(reject);
+      });
+      result = outcome.result;
+      status = live.abort.signal.aborted ? 'cancelled' : outcome.status;
+      error = status === 'cancelled' ? (live.cancelReason ?? 'Anulowano') : outcome.error;
       await repo.updateRun(ctx.db, runId, { providerSessionId: session.id });
     } catch (err) {
       if (live.abort.signal.aborted) {
@@ -375,23 +551,157 @@ export class RunManager {
       await approvals.cancelRun(runId).catch(() => {});
     }
 
-    emit({ type: 'done', result, status });
-    await persistChain;
-    await repo.updateRun(ctx.db, runId, { status, result, error, usage, finished: true, eventCount: seq });
-    live.status = status;
-    await this.refreshAgentStatus(agent.id, { runId, finishedTurn: true, reason: status === 'succeeded' ? null : status });
-    await ctx.bus.emit('agent.run.finished', { runId, agentId: agent.id, status, result, error }, { audience: { org: agent.orgId } });
-    live.finish({ runId, status, result, error });
+    await this.#finalize(live, agent, io, { status, result, error, usage }, options);
+  }
 
-    const fromChat = Boolean(options.context.channelId) || Boolean(options.context.workflowRunId);
-    if (status === 'failed') {
-      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name}: błąd`, body: error ?? '', link: `/agents/runs/${runId}` });
-    } else if (status === 'succeeded' && !fromChat) {
-      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name} skończył pracę`, body: (result ?? '').slice(0, 200), link: `/agents/runs/${runId}` });
+  // ---- device runners (PLAN §4a) ------------------------------------------------------------------
+
+  /** Prepare the job on the server (instructions, guidelines, memories) and hand it to the device. */
+  async #executeOnDevice(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
+    const { ctx } = this.#d;
+    try {
+      const run = await repo.getRun(ctx.db, live.runId);
+      if (!run) return;
+      const tools = buildHiveTools({
+        services: ctx.services,
+        agent,
+        orgId: agent.orgId,
+        actingUserId: options.actingUserId,
+        runId: live.runId,
+        context: options.context,
+        requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
+      });
+      const workspace: WorkspaceInfo = { cwd: 'lokalne repozytorium projektu na urządzeniu', kind: 'custom', branch: null };
+      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], tools));
+      const resumeSessionId =
+        typeof options.context['conversationKey'] === 'string'
+          ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
+          : null;
+      const job: RunnerJob = {
+        runId: live.runId,
+        agentId: agent.id,
+        orgId: agent.orgId,
+        actingUserId: options.actingUserId,
+        prompt: options.prompt,
+        systemPrompt,
+        provider: agent.provider,
+        model: options.model ?? agent.model,
+        permissionMode: agent.permissions,
+        projectId: options.context.projectId ?? null,
+        taskId: options.context.taskId ?? null,
+        resumeSessionId,
+      };
+      await repo.updateRun(ctx.db, live.runId, { runnerJob: job });
+      await this.#dispatch(live, agent, io, job, run.runner, options);
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      ctx.log.error({ err, runId: live.runId }, 'device run preparation failed');
+      io.emit({ type: 'error', message: error });
+      await this.#finalize(live, agent, io, { status: 'failed', result: null, error, usage: null }, options);
     }
-    setTimeout(() => {
-      if (this.#live.get(runId) === live) this.#live.delete(runId);
-    }, KEEP_FINISHED_MS).unref?.();
+  }
+
+  /** Send the job to its device, or park the run in `waiting_for_runner` when the device is offline. */
+  async #dispatch(live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext }): Promise<boolean> {
+    const { ctx } = this.#d;
+    const deviceId = runnerTarget.startsWith('device:') ? runnerTarget.slice('device:'.length) : null;
+    const runner = deviceId ? (ctx.services.optional('runners')?.deviceRunner(deviceId) ?? null) : null;
+    if (!runner || !runner.isAvailable()) {
+      if (live.status !== 'waiting_for_runner') {
+        await io.setStatus('waiting_for_runner');
+        io.emit({ type: 'thinking', text: 'Urządzenie jest offline — przebieg wystartuje, gdy wróci online (albo przenieś go na serwer).' });
+        await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name} czeka na Twoje urządzenie`, body: 'Włącz aplikację Hive na urządzeniu albo przenieś przebieg na serwer.', link: `/agents/runs/${live.runId}` });
+      }
+      return false;
+    }
+    let usage: TokenUsage | null = null;
+    await io.setStatus('running');
+    live.execution = await runner.start(job, {
+      event: (event) => {
+        if (event.type === 'status' || event.type === 'done') return;
+        if (event.type === 'usage') usage = event.usage;
+        io.emit(event);
+      },
+      done: (r) => {
+        live.execution = null;
+        const status = live.abort.signal.aborted && r.status !== 'succeeded' ? 'cancelled' : r.status;
+        void this.#finalize(live, agent, io, { status, result: r.result, error: status === 'cancelled' ? (live.cancelReason ?? r.error ?? 'Anulowano') : r.error, usage, ...(r.providerSessionId !== undefined ? { providerSessionId: r.providerSessionId } : {}) }, options).catch((err) =>
+          ctx.log.error({ err, runId: live.runId }, 'finishing device run failed'),
+        );
+      },
+    });
+    return true;
+  }
+
+  /** In-memory handle for a persisted run (after a restart the waiting run only exists in the DB). */
+  async #rehydrate(runId: Id): Promise<{ live: LiveRun; agent: AgentDetails; run: NonNullable<Awaited<ReturnType<typeof repo.getRun>>>; io: RunIO } | null> {
+    const { ctx } = this.#d;
+    const run = await repo.getRun(ctx.db, runId);
+    if (!run) return null;
+    const agent = await repo.getAgent(ctx.db, run.agentId);
+    if (!agent) return null;
+    let live = this.#live.get(runId);
+    let io = live ? this.#ios.get(runId) : undefined;
+    if (!live) {
+      live = new LiveRun({ runId, agentId: run.agentId, orgId: run.orgId, actingUserId: run.actingUserId });
+      live.status = run.status;
+      this.#live.set(runId, live);
+    }
+    if (!io) {
+      io = this.#io(live, agent, await repo.maxEventSeq(ctx.db, runId));
+      this.#ios.set(runId, io);
+    }
+    return { live, agent, run, io };
+  }
+
+  /** Waiting run → its device (or, for `my-device`, any online device of the user). */
+  async resume(runId: Id): Promise<boolean> {
+    const { ctx } = this.#d;
+    const h = await this.#rehydrate(runId);
+    if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', 'Ten przebieg nie czeka na urządzenie');
+    const job = await repo.getRunnerJob(ctx.db, runId);
+    if (!job) throw new HttpError(409, 'no_job', 'Brak danych zlecenia — przenieś przebieg na serwer');
+    let target = h.run.runner;
+    if (h.run.context['requestedRunner'] === 'my-device') {
+      const online = await ctx.services.optional('runners')?.onlineDeviceOf(h.run.actingUserId, h.run.orgId);
+      if (online && `device:${online}` !== target) {
+        target = `device:${online}`;
+        await repo.updateRun(ctx.db, runId, { runner: target });
+      }
+    }
+    return this.#dispatch(h.live, h.agent, h.io, job, target, { actingUserId: h.run.actingUserId, context: h.run.context });
+  }
+
+  /** Waiting run → execute it on the server runner instead. */
+  async moveToServer(runId: Id): Promise<void> {
+    const { ctx } = this.#d;
+    const h = await this.#rehydrate(runId);
+    if (!h || h.run.status !== 'waiting_for_runner') throw new HttpError(409, 'not_waiting', 'Ten przebieg nie czeka na urządzenie');
+    await repo.updateRun(ctx.db, runId, { runner: RUNNER_SERVER });
+    h.io.emit({ type: 'thinking', text: 'Przeniesiono na serwer.' });
+    const options = { prompt: h.run.prompt, actingUserId: h.run.actingUserId, context: h.run.context, ...(h.run.model ? { model: h.run.model } : {}) };
+    void this.#executeOnServer(h.live, h.agent, options, h.io).catch((err: unknown) => ctx.log.error({ err, runId }, 'agent run crashed'));
+  }
+
+  /** A device came online: start the runs that were waiting for it. */
+  async onDeviceOnline(device: { id: Id; ownerId: Id; orgId: Id }): Promise<number> {
+    const ids = await repo.waitingRunsFor(this.#d.ctx.db, { deviceId: device.id, ownerId: device.ownerId, orgId: device.orgId });
+    let started = 0;
+    for (const id of ids) {
+      try {
+        if (await this.resume(id)) started++;
+      } catch (err) {
+        this.#d.ctx.log.warn({ err, runId: id }, 'resuming waiting run failed');
+      }
+    }
+    return started;
+  }
+
+  /** Extra instruction for a device run in progress (server runs are turn based). */
+  async steer(runId: Id, text: string): Promise<void> {
+    const live = this.#live.get(runId);
+    if (!live?.execution) throw new HttpError(409, 'not_steerable', 'Można korygować tylko przebieg trwający na urządzeniu');
+    await live.execution.steer(text);
   }
 
   async #notify(userId: Id, n: { kind: 'approval' | 'agent'; title: string; body: string; link: string }): Promise<void> {
@@ -416,7 +726,11 @@ export class RunManager {
         const project = await ctx.identity.getProject(task.projectId);
         if (project) {
           try {
-            return await workspaces.forTask({ task: { id: task.id, number: task.number }, project });
+            const github = await ctx.services
+              .optional('automations')
+              ?.githubAccess(agent.orgId, project.id)
+              .catch(() => null);
+            return await workspaces.forTask({ task: { id: task.id, number: task.number }, project, ...(github ? { github } : {}) });
           } catch (err) {
             const scratch = await workspaces.scratch(agent.id);
             return { ...scratch, note: `nie udało się przygotować git worktree (${err instanceof Error ? err.message : String(err)}) — używam katalogu roboczego agenta.` };

@@ -5,6 +5,7 @@ import { agentManifestSchema } from '@hive/plugin-sdk';
 import type { AgentRunHandle, Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound } from '../../sdk.ts';
+import { createRunAccess } from './access.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
 import type { RunManager } from './runner.ts';
@@ -15,6 +16,7 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
   archiveMarketplaceAgents(orgId: Id, slug: string): Promise<number>;
 } {
   const { runs, providers } = deps;
+  const access = createRunAccess(ctx);
 
   async function validate(orgId: Id, input: Partial<AgentInputParsed>): Promise<void> {
     if (input.provider) {
@@ -44,6 +46,10 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
     getAgentBySlug: (orgId: Id, slug: string) => repo.getAgentBySlug(ctx.db, orgId, slug),
     listAgents: (orgId: Id) => repo.listAgents(ctx.db, orgId),
     getRun: (runId: Id) => repo.getRun(ctx.db, runId),
+    async canReadRun(userId: Id, runId: Id) {
+      const run = await repo.getRun(ctx.db, runId);
+      return run !== null && (await access.canRead(userId, run));
+    },
     getHandle: (runId: Id) => runs.get(runId),
     async cancelRun(runId: Id, reason?: string) {
       await runs.cancel(runId, reason);

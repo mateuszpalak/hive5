@@ -1,0 +1,111 @@
+import type { Device, Id } from '@hive/contracts';
+import type { Queryable } from '../../sdk.ts';
+
+interface DeviceRow {
+  id: Id;
+  orgId: Id;
+  ownerId: Id;
+  ownerName: string | null;
+  name: string;
+  os: string;
+  runnerVersion: string | null;
+  createdAt: string;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+  sharedWith: Id[] | null;
+}
+
+const SELECT = `
+  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at,
+         coalesce((SELECT array_agg(s.user_id ORDER BY s.created_at) FROM runner_device_shares s WHERE s.device_id = d.id), '{}') AS shared_with
+  FROM runner_devices d JOIN users u ON u.id = d.owner_id`;
+
+export function toDevice(row: DeviceRow, online: boolean): Device {
+  return {
+    id: row.id,
+    orgId: row.orgId,
+    ownerId: row.ownerId,
+    ownerName: row.ownerName,
+    name: row.name,
+    os: row.os,
+    online,
+    sharedWith: row.sharedWith ?? [],
+    createdAt: row.createdAt,
+    lastSeenAt: row.lastSeenAt,
+    revokedAt: row.revokedAt,
+    runnerVersion: row.runnerVersion,
+  };
+}
+
+export type DeviceRecord = Omit<Device, 'online'>;
+
+export class DevicesRepo {
+  readonly #db: Queryable;
+  constructor(db: Queryable) {
+    this.#db = db;
+  }
+
+  async insert(input: { orgId: Id; ownerId: Id; name: string; os: string; tokenHash: string }): Promise<DeviceRecord> {
+    const [row] = await this.#db<{ id: Id }[]>`
+      INSERT INTO runner_devices (org_id, owner_id, name, os, token_hash)
+      VALUES (${input.orgId}, ${input.ownerId}, ${input.name}, ${input.os}, ${input.tokenHash}) RETURNING id`;
+    return (await this.get(row!.id))!;
+  }
+
+  async get(id: Id): Promise<DeviceRecord | null> {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+    const rows = await this.#db.unsafe<DeviceRow[]>(`${SELECT} WHERE d.id = $1`, [id]);
+    return rows[0] ? toDevice(rows[0], false) : null;
+  }
+
+  async byTokenHash(hash: string): Promise<DeviceRecord | null> {
+    const rows = await this.#db.unsafe<DeviceRow[]>(`${SELECT} WHERE d.token_hash = $1 AND d.revoked_at IS NULL`, [hash]);
+    return rows[0] ? toDevice(rows[0], false) : null;
+  }
+
+  /** devices a user may see: own + shared with them; admins: every device of the org */
+  async listVisible(orgId: Id, userId: Id, admin: boolean): Promise<DeviceRecord[]> {
+    const rows = await this.#db.unsafe<DeviceRow[]>(
+      `${SELECT} WHERE d.org_id = $1 AND d.revoked_at IS NULL
+         AND ($3::boolean OR d.owner_id = $2 OR EXISTS (SELECT 1 FROM runner_device_shares s WHERE s.device_id = d.id AND s.user_id = $2))
+       ORDER BY d.owner_id = $2 DESC, d.created_at`,
+      [orgId, userId, admin],
+    );
+    return rows.map((r) => toDevice(r, false));
+  }
+
+  /** devices a user may run on (own + shared), oldest first */
+  async usableBy(orgId: Id, userId: Id): Promise<DeviceRecord[]> {
+    const rows = await this.#db.unsafe<DeviceRow[]>(
+      `${SELECT} WHERE d.org_id = $1 AND d.revoked_at IS NULL
+         AND (d.owner_id = $2 OR EXISTS (SELECT 1 FROM runner_device_shares s WHERE s.device_id = d.id AND s.user_id = $2))
+       ORDER BY d.owner_id = $2 DESC, d.last_seen_at DESC NULLS LAST, d.created_at`,
+      [orgId, userId],
+    );
+    return rows.map((r) => toDevice(r, false));
+  }
+
+  async rename(id: Id, name: string): Promise<void> {
+    await this.#db`UPDATE runner_devices SET name = ${name} WHERE id = ${id}`;
+  }
+
+  async touch(id: Id, info: { runnerVersion?: string | undefined; os?: string | undefined }): Promise<void> {
+    await this.#db`
+      UPDATE runner_devices SET last_seen_at = now(),
+        runner_version = coalesce(${info.runnerVersion ?? null}, runner_version),
+        os = CASE WHEN ${info.os ?? ''} <> '' THEN ${info.os ?? ''} ELSE os END
+      WHERE id = ${id}`;
+  }
+
+  async revoke(id: Id): Promise<void> {
+    await this.#db`UPDATE runner_devices SET revoked_at = now() WHERE id = ${id} AND revoked_at IS NULL`;
+  }
+
+  async share(id: Id, userId: Id, by: Id): Promise<void> {
+    await this.#db`INSERT INTO runner_device_shares (device_id, user_id, created_by) VALUES (${id}, ${userId}, ${by}) ON CONFLICT DO NOTHING`;
+  }
+
+  async unshare(id: Id, userId: Id): Promise<void> {
+    await this.#db`DELETE FROM runner_device_shares WHERE device_id = ${id} AND user_id = ${userId}`;
+  }
+}

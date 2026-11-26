@@ -3,7 +3,7 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { Bot, Check, Plug, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, ConfirmDialog, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea, toast } from '@/ui';
-import { useAgent, useAgentOptions, useDeleteAgent, useSaveAgent } from './api';
+import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
 import { AVATAR_SUGGESTIONS, PERMISSIONS } from './format';
 import type { AgentDetails, AgentFormValues, PickerOption } from './types';
@@ -105,6 +105,7 @@ export function Picker({ options, value, onChange, icon, emptyText, kindLabel }:
 export function AgentForm({ agent, onSaved }: { agent?: AgentDetails | null; onSaved: (a: AgentDetails) => void }) {
   const { projects } = useSession();
   const options = useAgentOptions();
+  const devices = useRunnerDevices();
   const save = useSaveAgent(agent?.id);
   const [v, setV] = useState<AgentFormValues>(() => defaultValues(agent));
   const [nameError, setNameError] = useState<string | null>(null);
@@ -259,13 +260,21 @@ export function AgentForm({ agent, onSaved }: { agent?: AgentDetails | null; onS
               </Select>
             )}
           </Field>
-          <Field label="Gdzie działa" help="Uruchamianie na Twoim komputerze — wkrótce.">
+          <Field
+            label="Gdzie działa"
+            help={v.runnerTarget === 'server' ? 'Na serwerze Hive — działa także po zamknięciu laptopa.' : 'Na urządzeniu z Ustawienia → Urządzenia; gdy jest offline, przebieg czeka (albo przenieś go na serwer).'}
+          >
             {(p) => (
               <Select {...p} value={v.runnerTarget} onChange={(e) => set('runnerTarget', e.target.value)}>
                 <option value="server">Serwer Hive</option>
-                <option value="my-device" disabled>
-                  Moje urządzenie (wkrótce)
-                </option>
+                <option value="my-device">Moje urządzenie (dowolne online)</option>
+                {(devices.data ?? []).map((d) => (
+                  <option key={d.id} value={`device:${d.id}`}>
+                    Urządzenie: {d.name}
+                    {d.online ? '' : ' (offline)'}
+                  </option>
+                ))}
+                {v.runnerTarget.startsWith('device:') && !(devices.data ?? []).some((d) => `device:${d.id}` === v.runnerTarget) && <option value={v.runnerTarget}>Nieznane urządzenie</option>}
               </Select>
             )}
           </Field>

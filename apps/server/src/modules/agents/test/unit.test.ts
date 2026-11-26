@@ -11,7 +11,7 @@ import { transcriptInPrompt } from '../runner.ts';
 import { ensureSkillFrontmatter, materializeSkills, parseFrontmatter, resolveSkills } from '../skills.ts';
 import { aggregateStatus, viewerStatus } from '../status.ts';
 import { buildHiveTools, canAgentRead } from '../tools.ts';
-import { repoSource, taskBranchName, WorkspaceManager } from '../workspace.ts';
+import { githubAuthEnv, repoSource, taskBranchName, WorkspaceManager } from '../workspace.ts';
 
 
 describe('status', () => {
@@ -185,6 +185,34 @@ describe('git worktree workspaces', () => {
     expect(await readFile(join(cloned.cwd, 'README.md'), 'utf8')).toBe('hello');
   });
 
+  it('uses the GitHub integration mapping and token without persisting the token', async () => {
+    expect(repoSource({ settings: {} }, { repo: 'acme/private' })).toEqual({ kind: 'url', url: 'https://github.com/acme/private.git' });
+    expect(githubAuthEnv('ghp_secret')).toMatchObject({ GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader' });
+    expect(githubAuthEnv(null)).toEqual({});
+    const calls: { args: string[]; env: Record<string, string> | undefined }[] = [];
+    const fakeGit = async (args: string[], cwd: string, env?: Record<string, string>) => {
+      calls.push({ args, env });
+      if (args[0] === 'clone') {
+        await mkdir(join(args[3]!, '.git'), { recursive: true });
+        return '';
+      }
+      if (args[0] === 'worktree') {
+        await mkdir(join(args.includes('-b') ? args[4]! : args[2]!, '.git'), { recursive: true });
+        return '';
+      }
+      if (args[0] === 'rev-parse' && args.includes('--git-common-dir')) return join(cwd, '.git');
+      return '';
+    };
+    const ws = new WorkspaceManager({ dataDir: join(root, 'data3'), git: fakeGit });
+    const info = await ws.forTask({ task: { id: '66666666-6666-6666-6666-666666666666', number: 9 }, project: { id: '77777777-7777-7777-7777-777777777777', settings: {} }, github: { repo: 'acme/private', token: 'ghp_secret' } });
+    expect(info.env).toEqual({ HIVE_GIT_TOKEN: 'ghp_secret' });
+    const clone = calls.find((c) => c.args[0] === 'clone')!;
+    expect(clone.args.join(' ')).not.toContain('ghp_secret'); // never in the URL
+    expect(clone.env?.['GIT_CONFIG_VALUE_0']).toContain(Buffer.from('x-access-token:ghp_secret').toString('base64'));
+    const helper = calls.find((c) => c.args[0] === 'config')!;
+    expect(helper.args.join(' ')).not.toContain('ghp_secret');
+  });
+
   it('refuses unsafe ids and projects without a repo', async () => {
     const ws = new WorkspaceManager({ dataDir: join(root, 'data2') });
     await expect(ws.scratch('../etc')).rejects.toThrow();
@@ -226,7 +254,7 @@ describe('hive tools', () => {
 
   it('posts to the originating conversation by default', async () => {
     await run('post_message', { body: 'Gotowe' });
-    expect(calls['postMessage']![0]).toEqual([{ channelId: 'c1', author: { kind: 'agent', id: 'agent1' }, body: 'Gotowe', threadId: 'm1', metadata: { agentRunId: 'r1' } }]);
+    expect(calls['postMessage']![0]).toEqual([{ channelId: 'c1', author: { kind: 'agent', id: 'agent1' }, body: 'Gotowe', orgId: 'org', onBehalfOf: 'u1', threadId: 'm1', metadata: { agentRunId: 'r1' } }]);
   });
 
   it('creates tasks in the agent project and updates the current task', async () => {

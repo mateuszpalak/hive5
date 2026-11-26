@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Download, FolderKanban, KeyRound, MonitorSmartphone, Palette, Plus, Trash2, User as UserIcon } from 'lucide-react';
-import type { ApiTokenInfo, OrgMembersResponse, OrgRole } from '@hive/contracts';
+import { Building2, Download, FolderKanban, KeyRound, MonitorSmartphone, Palette, Pencil, Plus, Trash2, User as UserIcon } from 'lucide-react';
+import type { ApiTokenInfo, OrgMembersResponse, OrgRole, Project, ProjectsResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
@@ -11,6 +11,7 @@ import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, 
 import { settingsPanels } from './modules';
 import { useSession } from './session';
 import { CreateProjectDialog } from './Sidebar';
+import { EditProjectDialog } from './EditProjectDialog';
 import { FirstRunPage } from './FirstRunPage';
 
 const ROLE_LABEL: Record<OrgRole, string> = { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' };
@@ -100,31 +101,73 @@ function OrgPanel() {
 }
 
 function ProjectsPanel() {
-  const { projects, hasRole } = useSession();
+  const { org, projects, hasRole } = useSession();
+  const isAdmin = hasRole('admin');
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Project | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const all = useQuery({
+    queryKey: [...coreKeys.projects(org.id), 'with-archived'],
+    queryFn: () => api.get<ProjectsResponse>('/api/projects?archived=1'),
+    enabled: isAdmin && showArchived,
+  });
+  const list = showArchived && all.data ? all.data.projects : projects;
   return (
     <Card>
       <CardHeader
         title="Projekty"
-        actions={hasRole('admin') && <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Nowy projekt</Button>}
+        description={isAdmin ? 'Repozytorium GitHub, mapowania Linear i Sentry oraz archiwizacja — kliknij projekt, aby edytować.' : undefined}
+        actions={
+          isAdmin && (
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setShowArchived((v) => !v)}>
+                {showArchived ? 'Ukryj zarchiwizowane' : 'Pokaż zarchiwizowane'}
+              </Button>
+              <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+                Nowy projekt
+              </Button>
+            </div>
+          )
+        }
       />
-      {projects.length === 0 ? (
+      {list.length === 0 ? (
         <p className="p-4 text-sm text-muted">Brak projektów.</p>
       ) : (
         <ul className="divide-y divide-border">
-          {projects.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 px-4 py-2.5">
-              <FolderKanban className="size-4 text-muted" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">{p.name}</p>
-                {p.description && <p className="truncate text-xs text-muted">{p.description}</p>}
-              </div>
-              <code className="text-xs text-subtle">{p.slug}</code>
-            </li>
-          ))}
+          {list.map((p) => {
+            const content = (
+              <>
+                <FolderKanban className="size-4 shrink-0 text-muted" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    {p.name}
+                    {p.archivedAt && <Badge>Zarchiwizowany</Badge>}
+                  </p>
+                  <p className="truncate text-xs text-muted">
+                    {[p.settings.githubRepo ? `GitHub: ${p.settings.githubRepo}` : null, p.settings.sentryProject ? `Sentry: ${p.settings.sentryProject}` : null, p.description || null].filter(Boolean).join(' · ') ||
+                      'Brak repozytorium'}
+                  </p>
+                </div>
+                <code className="hidden text-xs text-subtle sm:block">{p.slug}</code>
+                {isAdmin && <Pencil className="size-4 text-subtle" />}
+              </>
+            );
+            return (
+              <li key={p.id}>
+                {isAdmin ? (
+                  <button type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2" onClick={() => setEditing(p)}>
+                    {content}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-3 px-4 py-2.5">{content}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       <CreateProjectDialog open={creating} onClose={() => setCreating(false)} />
+      <EditProjectDialog project={editing} onClose={() => setEditing(null)} />
     </Card>
   );
 }
@@ -210,7 +253,16 @@ function AppPanel() {
     try {
       const update = await platform.checkForUpdate();
       if (!update) toast.success('Masz najnowszą wersję');
-      else toast.info(`Dostępna wersja ${update.version}`, { description: update.notes, action: { label: 'Zainstaluj i uruchom ponownie', onClick: () => void update.install() } });
+      else
+        toast.info(`Dostępna wersja ${update.version}`, {
+          description: update.notes,
+          action: {
+            label: 'Zainstaluj i uruchom ponownie',
+            onClick: () => void update.install().catch((err: unknown) => toast.error('Nie udało się zainstalować aktualizacji', { description: err instanceof Error ? err.message : String(err) })),
+          },
+        });
+    } catch (err) {
+      toast.error('Nie udało się sprawdzić aktualizacji', { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setChecking(false);
     }

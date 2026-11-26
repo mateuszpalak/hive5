@@ -218,7 +218,8 @@ export interface Agent {
   updatedAt: IsoDate;
 }
 
-export type RunStatus = 'queued' | 'running' | 'blocked' | 'succeeded' | 'failed' | 'cancelled';
+/** `waiting_for_runner`: the run targets a device that is offline (resume later or move to the server) */
+export type RunStatus = 'queued' | 'running' | 'blocked' | 'waiting_for_runner' | 'succeeded' | 'failed' | 'cancelled';
 
 export interface AgentRunContext {
   projectId?: Id;

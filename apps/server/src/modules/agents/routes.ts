@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { roleAtLeast, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import { createRunAccess } from './access.ts';
 import type { ApprovalCenter } from './approvals.ts';
 import { pickerOptions } from './catalog.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
@@ -21,6 +22,13 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
   const { service, runs, approvals, providers } = deps;
   const member = { preHandler: auth.requireOrgRole('member') };
   const signedIn = { preHandler: auth.requireUser };
+  const access = createRunAccess(ctx);
+  /** over-fetch so that filtering out private runs still fills a page */
+  const visibleRuns = async (userId: Id, role: Parameters<typeof access.filter>[2], filter: Parameters<typeof repo.listRuns>[1]) => {
+    const limit = filter.limit ?? 30;
+    const rows = await repo.listRuns(db, { ...filter, limit: Math.min(limit * 4, 200) });
+    return (await access.filter(userId, rows, role)).slice(0, limit);
+  };
 
   /** Load an agent and check the caller belongs to its org. */
   async function agentFor(req: FastifyRequest, viewer = true): Promise<{ agent: AgentDetails; role: Awaited<ReturnType<typeof auth.assertOrgRole>> }> {
@@ -39,7 +47,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const run = await repo.getRun(db, runId);
     if (!run) throw notFound('Nie znaleziono przebiegu');
     const role = await auth.getOrgRole(user.id, run.orgId);
-    if (!role) throw notFound('Nie znaleziono przebiegu');
+    if (!role || !(await access.canRead(user.id, run, role))) throw notFound('Nie znaleziono przebiegu');
     return { run, role, user };
   }
 
@@ -65,8 +73,8 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
   });
 
   app.get('/:agentId', signedIn, async (req) => {
-    const { agent } = await agentFor(req);
-    const recentRuns = await repo.listRuns(db, { agentId: agent.id, limit: 10 });
+    const { agent, role } = await agentFor(req);
+    const recentRuns = await visibleRuns(auth.user(req).id, role, { agentId: agent.id, limit: 10 });
     return { agent, runs: recentRuns };
   });
 
@@ -111,15 +119,16 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
   });
 
   app.get('/:agentId/runs', signedIn, async (req) => {
-    const { agent } = await agentFor(req, false);
+    const { agent, role } = await agentFor(req, false);
     const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), before: z.string().datetime({ offset: true }).optional() }).parse(req.query);
-    return { runs: await repo.listRuns(db, { agentId: agent.id, limit: q.limit, ...(q.before ? { before: q.before } : {}) }) };
+    return { runs: await visibleRuns(auth.user(req).id, role, { agentId: agent.id, limit: q.limit, ...(q.before ? { before: q.before } : {}) }) };
   });
 
   app.get('/runs', member, async (req) => {
     const org = auth.org(req);
     const q = z.object({ mine: z.enum(['0', '1']).optional(), limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
-    return { runs: await repo.listRuns(db, { orgId: org.id, limit: q.limit, ...(q.mine === '1' ? { actingUserId: auth.user(req).id } : {}) }) };
+    const userId = auth.user(req).id;
+    return { runs: await visibleRuns(userId, org.role, { orgId: org.id, limit: q.limit, ...(q.mine === '1' ? { actingUserId: userId } : {}) }) };
   });
 
   app.get('/runs/:runId', signedIn, async (req) => {
@@ -138,6 +147,35 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     if (run.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden('Przebieg może anulować osoba, która go uruchomiła, albo administrator');
     const cancelled = await runs.cancel(run.id, `Anulowane przez ${user.name || user.email}`);
     if (!cancelled) throw badRequest('Ten przebieg już się zakończył');
+    return { ok: true };
+  });
+
+  // ---- device runners (PLAN §4a) -------------------------------------------------------------
+
+  const assertRunOwner = (run: { actingUserId: Id }, user: { id: Id }, role: string) => {
+    if (run.actingUserId !== user.id && !roleAtLeast(role as 'member', 'admin')) throw forbidden('Decyduje osoba, która uruchomiła przebieg, albo administrator');
+  };
+
+  app.post('/runs/:runId/resume', signedIn, async (req) => {
+    const { run, role, user } = await runFor(req);
+    assertRunOwner(run, user, role);
+    const started = await runs.resume(run.id);
+    if (!started) throw badRequest('Urządzenie nadal jest offline — włącz aplikację Hive na urządzeniu albo przenieś przebieg na serwer');
+    return { run: await repo.getRun(db, run.id) };
+  });
+
+  app.post('/runs/:runId/move-to-server', signedIn, async (req) => {
+    const { run, role, user } = await runFor(req);
+    assertRunOwner(run, user, role);
+    await runs.moveToServer(run.id);
+    return { run: await repo.getRun(db, run.id) };
+  });
+
+  app.post('/runs/:runId/steer', signedIn, async (req) => {
+    const { run, user } = await runFor(req);
+    if (run.actingUserId !== user.id) throw forbidden('Korygować może osoba, która uruchomiła przebieg');
+    const { text } = z.object({ text: z.string().trim().min(1).max(20_000) }).parse(req.body);
+    await runs.steer(run.id, text);
     return { ok: true };
   });
 

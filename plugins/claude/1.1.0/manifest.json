@@ -3,7 +3,7 @@
   "kind": "provider",
   "slug": "claude",
   "name": "Claude",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Provider Claude (Anthropic): logowanie kontem claude.ai przez Claude Code CLI, limity planu i uruchamianie agentów przez Claude Agent SDK.",
   "author": "Hive",
   "icon": "sparkles",
@@ -14,6 +14,11 @@
     "provider"
   ],
   "changelog": [
+    {
+      "version": "1.1.0",
+      "date": "2026-11-26",
+      "notes": "Sandbox systemu plików: narzędzia agenta (Read/Glob/Grep/Edit/Write/Bash) działają tylko w katalogu roboczym przebiegu; dane innych użytkowników, sekrety serwera i /proc są zablokowane. WebFetch wymaga akceptacji (nie jest już traktowany jako tylko do odczytu)."
+    },
     {
       "version": "1.0.0",
       "date": "2026-11-26",
@@ -39,5 +44,5 @@
     "login": "cli_code",
     "status": "stable"
   },
-  "sha256": "aa5aa248c2d207bc1491962e3d4da1cde9fb8cb7d15500710e2bf5527fe4441a"
+  "sha256": "50507f68971b3787c972e42d8063907ffee51b49803e89c3fc859df6fb5ac3e2"
 }

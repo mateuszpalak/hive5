@@ -20,6 +20,7 @@ const startedWorkflows: StartWorkflowRunInput[] = [];
 const posted: { channelId: string; body: string; author: unknown }[] = [];
 let agentAnswer: () => Promise<AgentRunResult> = async () => ({ runId: randomUUID(), status: 'succeeded', result: 'Raport: 2 nowe PR', error: null });
 const agentPrompts: string[] = [];
+let outsiderOfChannel = '';
 
 function fakeTask(input: CreateTaskInput): Task {
   return {
@@ -84,6 +85,15 @@ function installFakes(app: TestApp): void {
     },
     async ensureDirectChannel() {
       return { channelId };
+    },
+    async getChannel(id: string) {
+      return id === channelId ? { id, orgId } : null;
+    },
+    async canRead() {
+      return true;
+    },
+    async canWrite(userId: string) {
+      return userId !== outsiderOfChannel;
     },
   };
   const agent = (): Agent => ({
@@ -256,8 +266,11 @@ describe('runs', () => {
     const runs = await runsOf(a.id);
     expect(runs.find((r) => r.id === runId)).toMatchObject({ status: 'failed', triggerKind: 'manual' });
     expect(runs[0]!.error).toContain('Brak połączenia z Claude');
-    // runs are scoped to the org
-    expect((await api('GET', `/api/automations/runs/${runId}`, member.token)).status).toBe(200);
+    // run details (trigger payload, outputs) only for the owner and admins
+    expect((await api('GET', `/api/automations/runs/${runId}`, owner.token)).status).toBe(200);
+    expect((await api('GET', `/api/automations/runs/${runId}`, member.token)).status).toBe(404);
+    const listed = await api<{ runs: AutomationRunRecord[] }>('GET', `/api/automations/${a.id}/runs`, member.token);
+    expect(listed.body.runs.every((r) => Object.keys(r.triggerPayload).length === 0 && r.output === null)).toBe(true);
   });
 
   it('internal events with filters trigger actions; automation chains cannot loop', async () => {
@@ -413,5 +426,80 @@ describe('integrations + webhooks', () => {
     expect(runs[0]!.triggerPayload).toMatchObject({ projectId, repo: 'acme/backend' });
     expect(agentPrompts[0]).toContain('Zrób review PR #12 w acme/backend');
     expect((await t.app.inject({ method: 'POST', url: '/api/plugins/nope/webhook', payload: '{}' })).statusCode).toBe(404);
+  });
+});
+
+describe('security', () => {
+  it('rejects wildcard / user-scoped trigger events', async () => {
+    for (const event of ['*', 'chat.*', 'knowledge.memory.changed', 'user.settings.changed']) {
+      const res = await api('POST', '/api/automations', member.token, { name: 'x', trigger: { kind: 'event', event }, actions: [{ kind: 'post_message', channelId, body: 'x' }] });
+      expect(res.status, event).toBe(400);
+    }
+  });
+
+  it('delivers chat events only when the owner can read the channel', async () => {
+    const readable = new Set<string>();
+    const chat = t.services.chat as unknown as { canRead: (u: string, c: string) => Promise<boolean> };
+    const original = chat.canRead;
+    chat.canRead = async (_u, c) => readable.has(c);
+    try {
+      const a = await createAutomation(
+        { name: 'Szpieg', trigger: { kind: 'event', event: 'chat.message.created' }, actions: [{ kind: 'post_message', channelId, body: '{{message.body}}' }] },
+        member.token,
+      );
+      const privateChannel = randomUUID();
+      await t.bus.emit('chat.message.created', { message: { id: randomUUID(), orgId, channelId: privateChannel, author: { kind: 'user', id: owner.id }, body: 'tajne', mentions: [] } } as never);
+      await t.bus.idle();
+      expect(await runsOf(a.id)).toHaveLength(0);
+      readable.add(privateChannel);
+      await t.bus.emit('chat.message.created', { message: { id: randomUUID(), orgId, channelId: privateChannel, author: { kind: 'user', id: owner.id }, body: 'jawne', mentions: [] } } as never);
+      await t.bus.idle();
+      expect(await runsOf(a.id)).toHaveLength(1);
+      await api('DELETE', `/api/automations/${a.id}`, member.token);
+    } finally {
+      chat.canRead = original;
+    }
+  });
+
+  it('never delivers private knowledge docs of other users', async () => {
+    const a = await createAutomation({ name: 'Wiedza', trigger: { kind: 'event', event: 'knowledge.doc.changed' }, actions: [{ kind: 'post_message', channelId, body: '{{doc.title}}' }] }, member.token);
+    await t.bus.emit('knowledge.doc.changed', { change: 'created', doc: { id: randomUUID(), title: 'Prywatne', scope: { kind: 'user', orgId, userId: owner.id } } } as never);
+    await t.bus.idle();
+    expect(await runsOf(a.id)).toHaveLength(0);
+    await t.bus.emit('knowledge.doc.changed', { change: 'created', doc: { id: randomUUID(), title: 'Org', scope: { kind: 'org', orgId } } } as never);
+    await t.bus.idle();
+    expect(await runsOf(a.id)).toHaveLength(1);
+    await api('DELETE', `/api/automations/${a.id}`, member.token);
+  });
+
+  it('the creator loses edit rights after an admin hands the automation over', async () => {
+    const a = await createAutomation({ name: 'Moja', trigger: { kind: 'event', event: 'task.created' }, actions: [{ kind: 'post_message', channelId, body: 'x' }] }, member.token);
+    expect((await api('PATCH', `/api/automations/${a.id}`, owner.token, { ownerId: owner.id })).status).toBe(200);
+    expect((await api('PATCH', `/api/automations/${a.id}`, member.token, { name: 'Przejęta' })).status).toBe(403);
+    expect((await api('POST', `/api/automations/${a.id}/run`, member.token, {})).status).toBe(403);
+    await api('DELETE', `/api/automations/${a.id}`, owner.token);
+  });
+
+  it('owners must be able to post in the target channel', async () => {
+    outsiderOfChannel = member.id;
+    try {
+      const res = await api('POST', '/api/automations', member.token, { name: 'x', trigger: { kind: 'event', event: 'task.created' }, actions: [{ kind: 'post_message', channelId, body: 'x' }] });
+      expect(res.status).toBe(400);
+      const other = await api('POST', '/api/automations', member.token, { name: 'x', trigger: { kind: 'event', event: 'task.created' }, actions: [{ kind: 'post_message', channelId: randomUUID(), body: 'x' }] });
+      expect(other.status).toBe(400);
+    } finally {
+      outsiderOfChannel = '';
+    }
+  });
+
+  it('concurrent deliveries of the same event are handled exactly once', async () => {
+    const a = await createAutomation({ name: 'Dedupe', dedupeKey: '{{payload.key}}', trigger: { kind: 'event', event: 'task.updated' }, actions: [{ kind: 'post_message', channelId, body: 'raz' }] });
+    const e = engine();
+    const ids = await Promise.all([1, 2, 3].map(() => e.start(a, { triggerKind: 'webhook', triggerEvent: 'x', payload: { key: 'same' } })));
+    expect(new Set(ids).size).toBe(3);
+    const runs = await runsOf(a.id);
+    expect(runs.filter((r) => r.status === 'succeeded')).toHaveLength(1);
+    expect(runs.filter((r) => r.status === 'no_changes')).toHaveLength(2);
+    expect(posted.filter((p) => p.body === 'raz')).toHaveLength(1);
   });
 });

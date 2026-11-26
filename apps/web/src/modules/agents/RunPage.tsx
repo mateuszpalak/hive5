@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Square, Wrench } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, Square, Wrench } from 'lucide-react';
 import type { AgentRunEvent } from '@hive/contracts';
 import { useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, toast } from '@/ui';
-import { useCancelRun, useMarkSeen, useRun } from './api';
+import { useCancelRun, useMarkSeen, useRun, useRunnerAction } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, RunStatusBadge } from './components';
 import { duration, formatUsage, preview, pretty, relativeTime } from './format';
@@ -108,7 +108,7 @@ export function RunPage() {
   useWsEvent('agent.run.event', (p) => {
     if (p.runId !== runId) return;
     setLive((l) => [...l, p.event]);
-    if (p.event.type === 'done' || p.event.type === 'approval_request') void query.refetch();
+    if (p.event.type === 'done' || p.event.type === 'approval_request' || p.event.type === 'status') void query.refetch();
   });
   useWsEvent('agent.approval.decided', (p) => {
     if (p.approval.runId === runId) void query.refetch();
@@ -128,7 +128,7 @@ export function RunPage() {
   const transcript = useMemo(() => buildTranscript(events), [events]);
   const pending = useMemo(() => new Map((data?.approvals ?? []).map((a) => [a.id, a])), [data?.approvals]);
   const status = transcript.status && ['succeeded', 'failed', 'cancelled'].includes(transcript.status) ? transcript.status : (data?.run.status ?? 'queued');
-  const active = status === 'queued' || status === 'running' || status === 'blocked';
+  const active = status === 'queued' || status === 'running' || status === 'blocked' || status === 'waiting_for_runner';
 
   useEffect(() => {
     const el = scroller.current;
@@ -176,6 +176,8 @@ export function RunPage() {
         )}
       </div>
 
+      {status === 'waiting_for_runner' && <WaitingForRunner runId={run.id} canAct={run.actingUserId === user.id || hasRole('admin')} />}
+
       <div
         ref={scroller}
         className="flex-1 overflow-y-auto"
@@ -207,6 +209,35 @@ export function RunPage() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** PLAN §4a: the run targets a device that is offline. */
+function WaitingForRunner({ runId, canAct }: { runId: string; canAct: boolean }) {
+  const action = useRunnerAction();
+  const run = (a: 'resume' | 'move-to-server') =>
+    action.mutate(
+      { runId, action: a },
+      {
+        onSuccess: () => toast.success(a === 'resume' ? 'Wysłano na urządzenie' : 'Przeniesiono na serwer'),
+        onError: (err) => toast.error(a === 'resume' ? 'Nie udało się wznowić' : 'Nie udało się przenieść', { description: (err as Error).message }),
+      },
+    );
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-3 border-b border-warning/30 bg-warning/10 px-3 py-2.5 text-sm sm:px-6">
+      <Laptop className="size-4 shrink-0 text-warning" />
+      <p className="min-w-0 flex-1">Urządzenie, na którym ma działać agent, jest offline. Przebieg wystartuje automatycznie, gdy wróci online.</p>
+      {canAct && (
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" loading={action.isPending && action.variables?.action === 'resume'} onClick={() => run('resume')}>
+            Wznów
+          </Button>
+          <Button size="sm" variant="primary" icon={<Server className="size-3.5" />} loading={action.isPending && action.variables?.action === 'move-to-server'} onClick={() => run('move-to-server')}>
+            Przenieś na serwer
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

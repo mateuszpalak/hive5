@@ -137,7 +137,9 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
       )}
 
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="relative min-h-[340px] flex-1">
+        <div className="relative flex min-h-[340px] flex-1 flex-col">
+          <Legend />
+          <div className="relative min-h-0 flex-1">
           <ReactFlow<HiveFlowNode>
             nodes={nodes}
             edges={computed.edges}
@@ -149,7 +151,7 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
             onNodeClick={(_, n) => setSelected(n.id)}
             onPaneClick={() => setSelected(null)}
             fitView
-            fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }}
+            fitViewOptions={{ padding: 0.25, maxZoom: 1.1 }}
             minZoom={0.2}
             deleteKeyCode={null}
             proOptions={{ hideAttribution: true }}
@@ -158,7 +160,7 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
             <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
             <Controls showInteractive={false} position="bottom-left" />
           </ReactFlow>
-          <Legend />
+          </div>
         </div>
         <aside className="flex max-h-[55%] min-h-0 flex-col border-t border-border bg-surface lg:max-h-none lg:w-[26rem] lg:border-t-0 lg:border-l">
           <SidePanel detail={detail} nodeId={selected} catalog={catalog} />
@@ -186,7 +188,8 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
 function Legend() {
   const items: RunStep['status'][] = ['pending', 'running', 'blocked', 'succeeded', 'failed', 'skipped'];
   return (
-    <div className="pointer-events-none absolute top-2 right-2 hidden flex-wrap gap-2 rounded-lg border border-border bg-surface/90 px-2.5 py-1.5 text-[11px] text-muted backdrop-blur sm:flex">
+    // outside the canvas: an overlay used to cover the Start node
+    <div className="hidden flex-wrap gap-x-3 gap-y-1 border-b border-border bg-surface px-4 py-1.5 text-[11px] text-muted sm:flex">
       {items.map((s) => (
         <span key={s} className="inline-flex items-center gap-1">
           <span className={cn('size-2 rounded-full', STEP_STATUS_META[s].dot.replace('animate-pulse', ''))} />

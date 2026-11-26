@@ -35,10 +35,23 @@ export function isAllowedNativeRedirect(uri: string): boolean {
   return ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
 }
 
-/** Only same-site relative paths for browser returns. */
-export function safeReturnTo(value: unknown): string {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
-  return value.slice(0, 500);
+/**
+ * Only same-site relative paths for browser returns. Control characters are rejected outright
+ * (browsers strip tab/newline, so "/\t/evil.example" would become "//evil.example"), and the value
+ * must resolve to the server's own origin.
+ */
+export function safeReturnTo(value: unknown, baseUrl = 'http://hive.invalid'): string {
+  if (typeof value !== 'string' || value.length > 500) return '/';
+  if (/[\x00-\x1f\x7f]/.test(value) || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
+  let url: URL;
+  try {
+    const base = new URL(baseUrl);
+    url = new URL(value, base);
+    if (url.origin !== base.origin) return '/';
+  } catch {
+    return '/';
+  }
+  return `${url.pathname}${url.search}${url.hash}`;
 }
 
 const startQuerySchema = z.object({
@@ -118,6 +131,9 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     const q = startQuerySchema.parse(req.query);
     let redirect: string | null = null;
     if (q.client !== 'web') {
+      // codes for native clients travel through hive:// (any local app can register it) or a
+      // loopback port: without a PKCE challenge an interceptor could redeem them
+      if (!q.challenge) throw badRequest('Brak parametru challenge (PKCE) — zaktualizuj aplikację Hive');
       if (!q.redirect || !isAllowedNativeRedirect(q.redirect)) {
         throw badRequest(`Niedozwolony adres powrotu (dozwolone: ${APP_SCHEME}://… lub http://127.0.0.1:<port>)`);
       }
@@ -128,7 +144,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     const nonce = randomToken(16);
     await db`
       INSERT INTO oauth_states (state, code_verifier, nonce, client, redirect_uri, return_to, client_challenge)
-      VALUES (${state}, ${codeVerifier}, ${nonce}, ${q.client}, ${redirect}, ${safeReturnTo(q.returnTo)}, ${q.challenge ?? null})`;
+      VALUES (${state}, ${codeVerifier}, ${nonce}, ${q.client}, ${redirect}, ${safeReturnTo(q.returnTo, config.baseUrl)}, ${q.challenge ?? null})`;
     return reply.redirect(google.authorizationUrl({ state, codeChallenge: pkceChallenge(codeVerifier), nonce, redirectUri }));
   });
 

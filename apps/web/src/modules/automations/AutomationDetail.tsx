@@ -1,12 +1,27 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
-import { useSession } from '@/shell';
+import { PublishButton, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomation, useDeleteAutomation, useOptions, useRunNow, useRuns, useSaveAutomation } from './api';
 import { NextRun, RunStatusBadge, RunStatusIcon, Section, TriggerIcon } from './components';
-import { ACTION_LABEL, RUN_TRIGGER_LABEL, TRIGGER_LABEL, describeAction, describeTrigger, duration, formatDateTime, timeAgo } from './logic';
+import { ACTION_LABEL, RUN_TRIGGER_LABEL, TRIGGER_LABEL, automationToCatalogFile, describeAction, describeTrigger, duration, formatDateTime, timeAgo } from './logic';
 import type { AutomationDef, AutomationRunRecord, RunStep } from './types';
+
+/** Marketplace slug from a name ("Nowy PR → review" → "nowy-pr-review"). */
+export function slugOf(name: string): string {
+  return (
+    name
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .replace(/ł/g, 'l')
+      .replace(/Ł/g, 'L')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'automatyzacja'
+  );
+}
 
 /** /automations/$automationId — definition, controls and run history (live). */
 export function AutomationDetailPage() {
@@ -44,7 +59,9 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
   const runNow = useRunNow();
   const remove = useDeleteAutomation();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const canEdit = a.ownerId === user.id || a.createdBy === user.id || hasRole('admin');
+  // matches the server: the current owner or an admin (not the original creator after a hand-over)
+  const canEdit = a.ownerId === user.id || hasRole('admin');
+  const missing = a.configMissing ?? [];
   const owner = options.data?.members.find((m) => m.id === a.ownerId);
   const lookup = {
     agent: (id: string) => options.data?.agents?.find((x) => x.id === id)?.name,
@@ -83,6 +100,20 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
               >
                 <span className="hidden sm:inline">Uruchom teraz</span>
               </Button>
+              <PublishButton
+                kind="automation"
+                slug={a.catalogSlug ?? slugOf(a.name)}
+                name={a.name}
+                disabledReason={a.catalogSlug ? 'Automatyzacja pochodzi z marketplace' : undefined}
+                build={() => ({
+                  kind: 'automation',
+                  slug: slugOf(a.name),
+                  name: a.name,
+                  description: a.description || describeTrigger(a.trigger, options.data),
+                  category: 'automation',
+                  content: JSON.stringify(automationToCatalogFile(a, { agents: options.data?.agents ?? null, workflows: options.data?.workflows ?? null }), null, 2),
+                })}
+              />
               <Button size="icon" variant="ghost" aria-label="Edytuj" onClick={() => void navigate({ to: '/automations/$automationId/edit', params: { automationId: a.id } })}>
                 <Pencil className="size-4" />
               </Button>
@@ -94,6 +125,21 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
         }
       />
       <div className="flex-1 overflow-y-auto">
+        {a.catalogSlug && missing.length > 0 && (
+          <div className="mx-auto mt-4 w-full max-w-5xl px-4 sm:px-6">
+            <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+              <Badge tone="warning">Wymaga konfiguracji</Badge>
+              <span className="min-w-0 flex-1">
+                Uzupełnij ustawienia: <strong>{missing.join(', ')}</strong>. Do tego czasu automatyzacja jest wyłączona.
+              </span>
+              {hasRole('admin') && (
+                <a href={`/marketplace/item/automation/${a.catalogSlug}?tab=settings`} className="font-medium text-info hover:underline">
+                  Otwórz ustawienia
+                </a>
+              )}
+            </div>
+          </div>
+        )}
         <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="order-2 min-w-0 lg:order-1">
             <RunHistory automationId={a.id} />

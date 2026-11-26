@@ -119,6 +119,8 @@ export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
   createdBy: Id | null;
   /** marketplace slug when installed from the catalog */
   catalogSlug: string | null;
+  /** marketplace automations: labels of required settings that are not filled in yet */
+  configMissing?: string[];
   lastStatus: AutomationRunStatus | null;
   /** next scheduled fire time (schedule triggers only, computed) */
   nextRunAt?: IsoDate | null;

@@ -3,9 +3,9 @@ import { z } from 'zod';
 import type { Options, Query } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentRunEvent } from '@hive/contracts';
 import { defineTool, type ProviderSessionOptions, type ProviderUserContext } from '@hive/plugin-sdk';
-import { UsageGate } from '../1.0.0/limits.ts';
-import { SdkEventMapper } from '../1.0.0/sdk-events.ts';
-import { ClaudeSession, toSdkTool, type QueryFn } from '../1.0.0/session.ts';
+import { UsageGate } from '../1.1.0/limits.ts';
+import { SdkEventMapper } from '../1.1.0/sdk-events.ts';
+import { ClaudeSession, toSdkTool, type QueryFn } from '../1.1.0/session.ts';
 
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 const ctx: ProviderUserContext = { userId: 'u1', configDir: '/tmp/hive-none', log };

@@ -29,6 +29,7 @@ import type {
   Mention,
   WorkflowDefinition,
 } from './domain.ts';
+import type { Runner } from './runners.ts';
 import type {
   AssignAgentInput,
   ChannelSummary,
@@ -69,6 +70,13 @@ export interface PostMessageInput {
   /** root message id to reply in a thread */
   threadId?: Id | null;
   metadata?: JsonObject;
+  /** the channel must belong to this org (callers acting for an org: automations, agents, workflows) */
+  orgId?: Id;
+  /**
+   * user whose permissions apply when an agent/system message is posted for someone (automation
+   * owner, acting user of an agent run, workflow starter): they must be able to write the channel.
+   */
+  onBehalfOf?: Id;
 }
 
 export interface ChatService {
@@ -85,6 +93,8 @@ export interface ChatService {
   addMembers(channelId: Id, members: Mention[], actor: Actor): Promise<void>;
   /** can this user read the channel (public channel of their org, or member)? */
   canRead(userId: Id, channelId: Id): Promise<boolean>;
+  /** can this user post in the channel (readable, not archived, member or public)? */
+  canWrite(userId: Id, channelId: Id): Promise<boolean>;
   /** public and private (non-DM) channels of the org, for pickers */
   listChannels(orgId: Id): Promise<ChannelSummary[]>;
 }
@@ -128,6 +138,11 @@ export interface AgentsService {
   runAgent(agentId: Id, options: RunAgentOptions): Promise<AgentRunHandle>;
   getAgent(agentId: Id): Promise<Agent | null>;
   getAgentBySlug(orgId: Id, slug: string): Promise<Agent | null>;
+  /**
+   * May this user see the run (prompt, transcript, result)? The acting user and org admins always;
+   * runs started from a channel/DM only for people who can read that channel.
+   */
+  canReadRun(userId: Id, runId: Id): Promise<boolean>;
   listAgents(orgId: Id): Promise<Agent[]>;
   getRun(runId: Id): Promise<AgentRun | null>;
 }
@@ -239,6 +254,11 @@ export interface EmitTriggerInput {
 export interface AutomationsService {
   /** Fire matching automations. Returns ids of started automation runs. */
   emitTrigger(input: EmitTriggerInput): Promise<{ runIds: Id[] }>;
+  /**
+   * GitHub access for coding work in a project: the repo mapped to it (Integracje → GitHub →
+   * "Repozytoria projektów", or the project's githubRepo) and the org's token (server-side only).
+   */
+  githubAccess(orgId: Id, projectId: Id): Promise<{ repo: string | null; token: string | null }>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -288,6 +308,22 @@ export interface KnowledgeService {
 
 // ---------------------------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------------------------
+// runners (PLAN §4a)
+// ---------------------------------------------------------------------------------------------
+
+export interface RunnersService {
+  /**
+   * Resolve a runner target for a user: `device:<id>` (own or shared device) or `my-device`
+   * (any online device of the user). null = the user may not use that device / has none.
+   */
+  resolveDevice(userId: Id, orgId: Id, target: string): Promise<{ deviceId: Id; online: boolean } | null>;
+  /** the runner of a device (null when unknown/revoked); `isAvailable()` = connected now */
+  deviceRunner(deviceId: Id): Runner | null;
+  /** first online device of the user in the org, if any */
+  onlineDeviceOf(userId: Id, orgId: Id): Promise<Id | null>;
+}
+
 export interface HiveServices {
   chat: ChatService;
   agents: AgentsService;
@@ -297,6 +333,7 @@ export interface HiveServices {
   workflows: WorkflowsService;
   automations: AutomationsService;
   knowledge: KnowledgeService;
+  runners: RunnersService;
 }
 
 export type HiveServiceName = keyof HiveServices & string;

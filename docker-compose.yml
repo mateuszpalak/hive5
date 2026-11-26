@@ -36,6 +36,16 @@ services:
         required: false
     # .env is shared with local development; the values below always win inside the container
     environment:
+      # secrets never sit in the process environment (readable via /proc/<pid>/environ by
+      # anything running as the same uid, e.g. an agent's shell): they are read from the
+      # mounted secrets file instead (HIVE_SECRETS_FILE fills keys that are empty here)
+      SESSION_SECRET: ""
+      GOOGLE_CLIENT_SECRET: ""
+      HIVE_SECRETS_FILE: /run/secrets/hive-env
+      # X-Forwarded-For is trusted only from loopback / the docker bridge (tailscale serve → port mapping)
+      HIVE_TRUST_PROXY: ${HIVE_TRUST_PROXY:-loopback,uniquelocal}
+      # Tauri updater manifest (tauri-action uploads latest.json to the GitHub release)
+      HIVE_DESKTOP_UPDATE_MANIFEST_URL: ${HIVE_DESKTOP_UPDATE_MANIFEST_URL:-https://github.com/mateuszpalak/hive/releases/latest/download/latest.json}
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: "3560"
@@ -53,6 +63,12 @@ services:
       - "127.0.0.1:3560:3560"
     volumes:
       - hive-data:/data
+    secrets:
+      - hive-env
+
+secrets:
+  hive-env:
+    file: ./.env
 
 volumes:
   hive-pg:
