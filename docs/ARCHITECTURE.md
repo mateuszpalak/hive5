@@ -1,7 +1,9 @@
 # Hive — architecture & conventions for module authors
 
 `docs/PLAN.md` is the product spec. This file is the **engineering contract**: how the foundation
-works and how a module plugs into it. Seven modules are developed in parallel in the same tree:
+works and how a module plugs into it. The seven modules below were first developed in parallel and
+then integrated into one app (shared types consolidated in `packages/contracts`, cross-module calls
+typed, catalog formats pinned by tests):
 
 | module | server dir | web dir | migration numbers | provides service(s) |
 |---|---|---|---|---|
@@ -19,9 +21,10 @@ Core owns 000–099; 800–999 are for future modules.
 
 1. **Stay in your directories.** Shared code — `apps/server/src/core`, `apps/server/src/app.ts`,
    `packages/contracts`, `packages/plugin-sdk`, `apps/web/src/{app,ui,lib,platform}`, root configs —
-   is read-only for module agents. If you need something new from another module, call its
-   service; if you need a new event or service method, extend the contracts with **declaration
-   merging inside your module** (below). Write down real gaps in your module README.
+   changes only together with every module that uses it. Something another module needs (a wire
+   type, an event, a service method) goes into **`packages/contracts`** (`domain.ts`, `modules.ts`,
+   `events.ts`, `services.ts`) — never a private copy in the module. Write down real gaps in your
+   module README.
 2. **No `npm install`.** Every dependency is already installed at the root (see `package.json` of
    each workspace). Use what is there.
 3. **Talk to other modules only through `ctx.services.<name>` and bus events** — never import
@@ -147,8 +150,12 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
 - Auth: every route needs a guard. `requireOrgRole()` resolves the org from route param `orgId`,
   header `x-hive-org` (the web client always sends it), query `orgId`, else the user's first org.
   For entities that carry `org_id`, load the row and call `ctx.auth.assertOrgRole(user.id, row.orgId)`.
-- Webhooks for external systems: `ctx.rootApp.post('/webhooks/<app>', { config: { rawBody… } })`
-  (marketplace owns this), verify signatures, no session auth.
+- Webhooks for external systems: one public URL per app,
+  **`POST /api/plugins/<app>/webhook?org=<orgId>`** (automations module; `linear` is served by the
+  tasks module, which also syncs the board). The raw body is kept for the plugin's signature check
+  (JSON and GitHub form deliveries), verified events go to `automations.emitTrigger` *and* the bus
+  event `integration.event`. `POST /webhooks/<app>/<orgId>` (marketplace) is a JSON-only alias with
+  the same effects. No session auth.
 
 ### Database
 
@@ -186,7 +193,10 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
 
 Interfaces: `packages/contracts/src/services.ts` (`ChatService`, `AgentsService`,
 `ProvidersService`, `MarketplaceService`, `TasksService`, `WorkflowsService`, `AutomationsService`,
-`KnowledgeService`). Provide yours in `register`, consume others **at call time**:
+`KnowledgeService`); their wire types (task columns/comments/activity, agent details/approvals,
+workflow artifacts, pickers …) are in `packages/contracts/src/modules.ts`. Provide yours in
+`register`, consume others **at call time** and call the typed methods — no duck typing
+(`typeof svc.x === 'function'`):
 
 ```ts
 ctx.services.provide('tasks', service);                     // once
@@ -197,16 +207,23 @@ const knowledge = ctx.services.optional('knowledge');       // undefined when no
 Never call another service inside `register()` itself (it may not be provided yet) — use
 `ctx.onReady` for startup work that needs other services.
 
-Extending a contract without editing shared files (inside your module, e.g. `types.ts`):
+What each service offers beyond the basics (all typed in contracts):
 
-```ts
-declare module '@hive/contracts' {
-  interface TasksService { listTasks(projectId: string): Promise<Task[]> }   // extra method
-  interface HiveEventMap { 'task.comment.created': { taskId: string; commentId: string } }
-}
-```
+| service | notable methods used across modules |
+|---|---|
+| `chat` | `postMessage`, `getThreadTranscript`, `ensureDirectChannel`, `getChannel`, `getMessage`, `addMembers`, `canRead`, `listChannels` |
+| `agents` | `runAgent` (handle with events / cancel), `getAgent(BySlug)`, `listAgents`, `getRun` |
+| `providers` | account status, login start/complete, limits per user |
+| `marketplace` | `install`/`uninstall`/`getInstalled(Item)`, `getAppSettings` (decrypted), `getAppTools`, `runAppAction`, `getWorkflowGraph`, `updateSettings`, `setEnabled` |
+| `tasks` | `createTask`/`updateTask`/`getTask`, `listTasks`, `moveTask`, `createFromConversation`, `assignToAgent`, `runWorkflow`, comments, activity |
+| `workflows` | `startRun`, `approveGate`, `getRun`, `cancelRun`, `getDefinition(BySlug)`, `listDefinitions`, `listRuns` |
+| `automations` | `emitTrigger`, `createAutomation`, `runNow`, `appTools` (app tools with project ↔ repo mapping), `runAppAction` |
+| `knowledge` | `search`, `write`, `get`, `remember`, `recall`, `guidelinesFor` |
 
-Keep the base methods working exactly as declared — other agents rely on them.
+The marketplace and automations extensions reference `@hive/plugin-sdk` types, so they are declared
+with declaration merging in `apps/server/src/modules/{marketplace,automations}/types.ts` (server
+only; contracts must not depend on the plugin SDK). Test fakes implement only what a test needs and
+are cast (`fake as unknown as TasksService`).
 
 ### Events & realtime
 
@@ -370,6 +387,40 @@ Don't hardcode hex colours; use `dark:` only when a token is not enough.
 `apps/web/src/**/*.test.{ts,tsx}` run in happy-dom (`@testing-library/react` available).
 Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.ts`.
 
+## Catalog formats (marketplace ↔ engines)
+
+- `catalog/workflows/*/workflow.json` is written in the React-Flow style (`type`, `data`); the
+  marketplace validates it (`formats.ts` → `workflowFileSchema`) and converts it with
+  `toWorkflowGraph()` / `getWorkflowGraph()` to the contracts `WorkflowGraph` (`kind`, `label`,
+  `config`) the engine runs; `workflows/graph.ts#normalizeGraph` accepts both spellings.
+  `apps/server/test/catalog-formats.test.ts` asserts that both converters agree node by node and
+  that every catalog workflow validates in the engine.
+- `catalog/automations/*/automation.json` (slug references, `{{settings.*}}`, `replyTo`,
+  `noChangesMarker`, `dedupeKey`) is validated by the marketplace and converted by
+  `automations/catalog-bridge.ts#fromCatalogFile`; the same test checks no action is dropped.
+- Code plugins (`plugins/<slug>/<ver>`) pin `manifest.sha256` (`hashPluginDir`); the test fails if
+  a released version's files change — bump the version instead.
+
+## Workflow engine notes
+
+- Agent outputs feed conditions through a trailing ```` ```json ```` block → `nodes.<id>.output.*`.
+- A failed (or stuck) **agent/action step can be completed by hand**:
+  `POST /api/workflows/runs/:runId/steps/:nodeId/complete { output, comment? }` — opens a new
+  attempt, stores the text as `output.result` (+ JSON block fields), saves the node's artifact and
+  continues the run (UI: „Uzupełnij ręcznie" in the run view). Without `output` the same endpoint
+  completes `human_task` steps.
+- Steps with `workspace: 'none'` run in the agent's scratch dir even when the run has a task;
+  otherwise a task run uses the git worktree `<HIVE_DATA_DIR>/workspaces/<taskId>`.
+
+## End-to-end smoke test
+
+`scripts/e2e-smoke.ts` (`npm run smoke`, needs `ALLOW_DEV_LOGIN=1` and a fresh database) drives a
+running server over HTTP + WebSocket: dev logins, public/private channels + DM with realtime
+delivery, thread → task (transcript kept), kanban move, marketplace install with dependencies,
+Feature delivery up to and through the first approval gate, knowledge search + `/mcp`, an
+automation run. `--screenshots <dir>` adds Playwright screenshots (system Chrome, light/dark,
+desktop/phone) and fails on page errors or horizontal overflow.
+
 ## Desktop / mobile
 
 `apps/desktop` is a thin Tauri 2 shell around the web build (details and Linux packages in
@@ -380,8 +431,12 @@ pages responsive (`md:` breakpoints, no hover-only actions, touch-size targets).
 
 ## Deployment
 
-`docker compose up -d` → `hive-postgres` (volume `hive-pg`, 127.0.0.1:5442) and `hive-server`
-(image from `apps/server/Dockerfile`: Node 26, git, `claude` CLI; serves the built web UI;
-127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`). Exposed through
-`tailscale serve --bg --https=10000 http://127.0.0.1:3560`. Config via `.env` (see `.env.example`).
+`sg docker -c 'docker compose -p hive up -d --build'` → `hive-postgres` (volume `hive-pg`,
+127.0.0.1:5442) and `hive-server` (image from `apps/server/Dockerfile`: Node 26, git, `claude` CLI;
+serves the built web UI; 127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`;
+migrations run on boot). Exposed through `tailscale serve --bg --https=10000 http://127.0.0.1:3560`.
+Config via `.env` (see `.env.example`); the container forces `NODE_ENV=production`,
+`HIVE_BASE_URL=${HIVE_PUBLIC_URL:-https://minipc.example.ts.net:10000}` and
+`ALLOW_DEV_LOGIN=${HIVE_DOCKER_DEV_LOGIN:-0}`. Desktop releases: `.github/workflows/release.yml`
+(tauri-action, tags `v*`, draft release for macOS arm64/x64, Windows, Linux).
 Never touch other containers (`gator-*`) or ports 3552/8080/8742/8090/9090.

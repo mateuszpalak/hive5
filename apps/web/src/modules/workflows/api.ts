@@ -196,7 +196,7 @@ export function useDecideGate(runId: Id) {
 }
 
 export function useCompleteHumanTask(runId: Id) {
-  return useRunAction<{ nodeId: string; comment?: string; failed?: boolean }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/complete`);
+  return useRunAction<{ nodeId: string; comment?: string; failed?: boolean; output?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/complete`);
 }
 
 export function useCancelRun(runId: Id) {

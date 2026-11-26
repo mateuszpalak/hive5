@@ -1,8 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Plug, Store } from 'lucide-react';
+import { Store } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { useUpdatesCount } from './api';
-import { IntegrationsPanel } from './IntegrationsPanel';
 import { MarketplacePage, validateMarketplaceSearch } from './MarketplacePage';
 import { MarketplaceRealtime } from './Realtime';
 
@@ -27,6 +26,6 @@ export default defineWebModule({
     }),
   ],
   navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount }],
-  settingsPanels: [{ id: 'marketplace.integrations', label: 'Integracje', icon: Plug, order: 40, minRole: 'admin', component: IntegrationsPanel }],
+  // app settings live in Settings → „Integracje” (automations module) and on the item page (tab Ustawienia)
   Background: MarketplaceRealtime,
 });

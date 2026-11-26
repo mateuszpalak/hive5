@@ -6,7 +6,7 @@ import { ORG_HEADER, type Actor, type Id, type KnowledgeScope, type Project } fr
 import type { AuthUser, ModuleContext } from '../../sdk.ts';
 import { HttpError, ServiceUnavailableError, badRequest, notFound } from '../../sdk.ts';
 import type { Knowledge } from './service.ts';
-import { ALL_DOC_TYPES, SCOPE_KINDS, type TasksLister } from './types.ts';
+import { ALL_DOC_TYPES, SCOPE_KINDS } from './types.ts';
 
 /**
  * MCP server "hive" at POST /mcp (streamable HTTP, stateless: one McpServer per request).
@@ -248,8 +248,8 @@ export const MCP_TOOLS = [
     }),
     async run(args, t) {
       await assertProject(t, args.projectId);
-      const tasks = t.ctx.services.optional('tasks') as unknown as TasksLister | undefined;
-      if (!tasks || typeof tasks.listTasks !== 'function') throw new ServiceUnavailableError('tasks');
+      const tasks = t.ctx.services.optional('tasks');
+      if (!tasks) throw new ServiceUnavailableError('tasks');
       const limit = args.limit ?? 50;
       const all = await tasks.listTasks({ projectId: args.projectId, orgId: t.orgId, ...(args.status ? { status: [args.status] } : {}), limit });
       const list = all.filter((x) => !args.status || x.status === args.status).slice(0, limit);

@@ -4,6 +4,7 @@
   "slug": "linear",
   "name": "Linear",
   "version": "1.0.0",
+  "sha256": "51391e220ee41fa2f672ab5c8c420c396b2988d3bf09927a5ac10ccd27b35b8f",
   "description": "Synchronizacja zgłoszeń Linear z tablicą zadań Hive (webhook + okresowy pull, dwukierunkowy status), narzędzia dla agentów i akcje workflow.",
   "author": "Hive",
   "icon": "linear",

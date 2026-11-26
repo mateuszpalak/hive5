@@ -94,7 +94,7 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     if (!item) throw notFound(`Element „${slug}” nie jest zainstalowany`);
     const fields = await service.settingsFields({ orgId, kind, slug });
     const installation = item.installation as InstallationView; // secrets already stripped
-    return { fields, settings: installation.settings, secretsSet: installation.secretsSet, webhookUrl: `${ctx.config.baseUrl}/webhooks/${slug}/${orgId}` };
+    return { fields, settings: installation.settings, secretsSet: installation.secretsSet, webhookUrl: `${ctx.config.baseUrl}/api/plugins/${slug}/webhook?org=${orgId}` };
   });
 
   app.post('/installations/app/:slug/test', admin, async (req) => {

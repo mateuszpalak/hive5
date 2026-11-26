@@ -406,7 +406,8 @@ export class RunManager {
     const { ctx, workspaces } = this.#d;
     if (options.cwd) return { cwd: options.cwd, kind: 'custom', branch: null };
     const taskId = options.context.taskId;
-    if (taskId) {
+    // workflows mark non-coding steps (PRD, triage …) with workspace 'none'
+    if (taskId && options.context.workspace !== 'none') {
       const task = await ctx.services
         .optional('tasks')
         ?.getTask(taskId)

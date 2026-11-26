@@ -45,7 +45,11 @@ export async function loadAppTools(ctx: ModuleContext, input: { orgId: Id; apps:
           unavailable.push({ slug, reason: 'aplikacja nie jest zainstalowana lub jest wyłączona' });
           continue;
         }
-        const list = await marketplace.getAppTools({ orgId: input.orgId, slug });
+        // automations' integration loader merges the project ↔ repo / Sentry project mapping into the
+        // app settings; fall back to the marketplace's plain installation settings
+        const automations = ctx.services.optional('automations');
+        const mapped = automations ? await automations.appTools(input.orgId, [slug]).catch(() => []) : [];
+        const list = mapped.length > 0 ? mapped : await marketplace.getAppTools({ orgId: input.orgId, slug });
         if (list.length === 0) unavailable.push({ slug, reason: 'brak narzędzi — sprawdź ustawienia aplikacji' });
         add(slug, list);
         continue;

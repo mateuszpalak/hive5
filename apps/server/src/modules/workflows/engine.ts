@@ -1,7 +1,7 @@
 import type { Actor, Id, JsonObject, KnowledgeDocType, Task, WorkflowGraph, WorkflowNode, WorkflowRun } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
-import { EXECUTORS, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
+import { artifactSpec, EXECUTORS, extractJsonBlock, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
 import { hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, plan, type NodeRuntime } from './planner.ts';
 import * as store from './store.ts';
@@ -754,6 +754,67 @@ export class WorkflowEngine {
             : { status: 'succeeded', output, log: `Oznaczono jako wykonane przez ${user?.name ?? input.actingUserId}${comment ? `: ${comment}` : ''}` },
         ),
       ),
+    );
+    return (await this.view(input.runId))!;
+  }
+
+  /**
+   * Human override for an agent / action step that failed or is still waiting (e.g. the acting
+   * user has no Claude account connected): a person provides the result by hand and the run
+   * continues as if the step succeeded. The text becomes `output.result` (+ fields of a trailing
+   * ```json block) and is saved as the node's artifact when the node declares one.
+   */
+  async completeStepManually(input: { runId: Id; nodeId: string; actingUserId: Id; output: string; comment?: string }): Promise<WorkflowRunView> {
+    const text = input.output.trim();
+    if (!text) throw badRequest('Podaj wynik kroku');
+    const user = await this.#ctx.identity.getUser(input.actingUserId);
+    const who = user?.name ?? input.actingUserId;
+    await this.#track(
+      this.#withLock(input.runId, async () => {
+        const prepared = await this.#ctx.db.begin(async (tx) => {
+          const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
+          if (!run) throw notFound('Nie znaleziono przebiegu');
+          if (run.status === 'succeeded' || run.status === 'cancelled') throw conflict('Przebieg jest już zakończony');
+          const latest = await store.latestSteps(tx, run.id);
+          const step = latest.find((st) => st.nodeId === input.nodeId);
+          if (!step || (step.nodeKind !== 'agent' && step.nodeKind !== 'action')) throw notFound('Nie znaleziono kroku agenta lub akcji w przebiegu');
+          if (step.status !== 'failed' && step.status !== 'blocked' && step.status !== 'running') throw conflict('Ten krok nie wymaga uzupełnienia');
+          let target = step;
+          const changed: StepRow[] = [];
+          if (step.status === 'failed') {
+            // a failed step is final: open a fresh attempt and (re)activate the run
+            const [fresh] = await store.insertSteps(tx, run.id, [{ nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] Uzupełnienie ręczne\n` }]);
+            target = (await store.updateStep(tx, fresh!.id, { status: 'running', started: true }))!;
+            changed.push(target);
+          } else {
+            this.#active.get(step.id)?.controller.abort();
+          }
+          const updatedRun = run.status === 'running' ? run : await store.updateRun(tx, run.id, { status: 'running', error: null, finished: null });
+          return { run: updatedRun, step: target, changed };
+        });
+        await this.#emit(prepared.run, { steps: prepared.changed, run: true });
+
+        const graph = await this.graphFor(prepared.run.workflowId, prepared.run.workflowVersion);
+        const idx = indexGraph(graph);
+        const node = idx.nodes.get(input.nodeId);
+        const output: JsonObject = { ...(extractJsonBlock(text) ?? {}), result: text, manual: true, completedBy: input.actingUserId, completedByName: user?.name ?? null };
+        if (input.comment?.trim()) output['comment'] = input.comment.trim();
+        if (node) {
+          const latest = await store.latestSteps(this.#ctx.db, prepared.run.id);
+          const scope = await this.buildScope(this.#ctx.db, prepared.run, latest, idx, await this.#workflowName(prepared.run.workflowId));
+          const spec = artifactSpec(renderInput(node, scope).input, node);
+          if (spec) {
+            const art = await this.saveArtifact({ runId: prepared.run.id, stepId: prepared.step.id, nodeId: node.id, name: spec.name, title: spec.title, body: text, docType: spec.docType, author: { kind: 'user', id: input.actingUserId } });
+            output['artifact'] = { id: art.id, name: art.name, docId: art.docId };
+          }
+        }
+        await this.#completeLocked(prepared.step.id, {
+          status: 'succeeded',
+          output,
+          log: `Wynik uzupełniony ręcznie przez ${who}${input.comment?.trim() ? `: ${input.comment.trim()}` : ''}`,
+        });
+        await this.#ctx.audit({ orgId: prepared.run.orgId, actor: { kind: 'user', id: input.actingUserId }, action: 'workflow.step.completed_manually', target: prepared.step.id, data: { runId: prepared.run.id, nodeId: input.nodeId } });
+      }),
     );
     return (await this.view(input.runId))!;
   }

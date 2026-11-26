@@ -33,7 +33,7 @@ Wiedza — „second brain” organizacji (PLAN §10). Owner: knowledge module. 
 
 `ctx.services.knowledge` implements `KnowledgeService` from `@hive/contracts` plus (see
 `KnowledgeServiceImpl` in `types.ts`, not in the shared contract): `readDoc`, `deleteDoc`, `forget`.
-Optional input fields added by declaration merging: `KnowledgeSearchInput.actingUserId`,
+Optional input fields (now part of `packages/contracts`): `KnowledgeSearchInput.actingUserId`,
 `KnowledgeWriteInput.expectedVersion | message | actingUserId`.
 
 Agents module: search/write as `{ kind: 'agent', id }` with `actingUserId` = user the run acts for;

@@ -208,7 +208,7 @@ export const agentExecutor: Executor = async (ec) => {
         ...(ec.run.taskId ? { taskId: ec.run.taskId } : {}),
         workflowRunId: ec.run.id,
         workflowNodeId: ec.node.id,
-        ...(s(ec.input['workspace']) ? { workspace: s(ec.input['workspace']) } : {}),
+        ...(s(ec.input['workspace']) === 'none' || s(ec.input['workspace']) === 'task_worktree' ? { workspace: s(ec.input['workspace']) as 'none' | 'task_worktree' } : {}),
       },
       ...(s(ec.input['model']) ? { model: s(ec.input['model']) } : {}),
       signal: ec.signal,

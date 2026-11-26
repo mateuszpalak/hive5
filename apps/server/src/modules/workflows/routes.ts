@@ -231,8 +231,15 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { runId, nodeId } = nodeParams.parse(req.params);
     const user = auth.user(req);
     await loadRun(req, runId);
-    const body = z.object({ comment: z.string().max(4000).optional(), failed: z.boolean().optional() }).parse(req.body ?? {});
-    await mod.engine.completeHumanTask({ runId, nodeId, actingUserId: user.id, ...(body.comment ? { comment: body.comment } : {}), ...(body.failed ? { failed: true } : {}) });
+    const body = z
+      .object({ comment: z.string().max(4000).optional(), failed: z.boolean().optional(), output: z.string().max(200_000).optional() })
+      .parse(req.body ?? {});
+    if (body.output !== undefined) {
+      // agent / action step completed by hand (e.g. no Claude account connected)
+      await mod.engine.completeStepManually({ runId, nodeId, actingUserId: user.id, output: body.output, ...(body.comment ? { comment: body.comment } : {}) });
+    } else {
+      await mod.engine.completeHumanTask({ runId, nodeId, actingUserId: user.id, ...(body.comment ? { comment: body.comment } : {}), ...(body.failed ? { failed: true } : {}) });
+    }
     return runDetail(runId);
   });
 

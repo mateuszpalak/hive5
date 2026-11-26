@@ -24,10 +24,12 @@
     "test:watch": "vitest",
     "start": "node apps/server/src/main.ts",
     "migrate": "node apps/server/src/migrate-cli.ts",
+    "smoke": "node scripts/e2e-smoke.ts",
     "db:up": "sg docker -c 'docker compose up -d hive-postgres'",
     "db:down": "sg docker -c 'docker compose stop hive-postgres'",
     "desktop:dev": "npm run tauri -w @hive/desktop -- dev",
-    "desktop:build": "npm run tauri -w @hive/desktop -- build"
+    "desktop:build": "npm run tauri -w @hive/desktop -- build",
+    "desktop:build:mac-universal": "npm run tauri -w @hive/desktop -- build --target universal-apple-darwin"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",

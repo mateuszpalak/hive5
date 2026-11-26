@@ -4,6 +4,7 @@
   "slug": "github",
   "name": "GitHub",
   "version": "1.0.0",
+  "sha256": "363420eec81e9062e4fd77e15466c202a7d803ef4ad9be7918e7a9dcb01edc58",
   "description": "Pull requesty dla agentów (szczegóły, diff, pliki, komentarze, review), akcje workflow i webhooki PR wyzwalające automatyzacje.",
   "author": "Hive",
   "icon": "github",

@@ -15,7 +15,7 @@ plugins/linear/tests/                # vitest (outside the version dir, so it is
 - **Settings**: `apiKey` (secret), `team` (key or id, comma separated), `defaultProject`, `projectMapping`
   (`"Website => web, ENG => backend"`), `statusMapping` (`"QA => in_review"`), `webhookSecret`, `pushStatus`,
   `syncIntervalMinutes` (0 = webhook only), `initialSyncDays`.
-- **Webhook**: `POST /webhooks/linear/<orgId>` (marketplace) or `POST /api/plugins/linear/webhook?org=<orgId>`
+- **Webhook**: `POST /api/plugins/linear/webhook?org=<orgId>` (canonical, tasks module) or the alias `POST /webhooks/linear/<orgId>` (marketplace)
   (tasks module). Linear → Settings → API → Webhooks, resource types *Issues* and *Comments*.
 - **Agent tools**: `linear_get_issue`, `linear_search_issues`, `linear_update_issue`, `linear_comment`.
 - **Workflow actions**: `linear.update`, `linear.comment`, `linear.create_issue`.

@@ -33,23 +33,73 @@
     "category": "Productivity",
     "shortDescription": "Zespół ludzi i agentów AI",
     "longDescription": "Hive — wspólny czat, zadania, workflow, automatyzacje i wiedza dla zespołu ludzi i agentów AI.",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
     "createUpdaterArtifacts": false,
     "linux": {
-      "deb": { "depends": [] },
-      "appimage": { "bundleMediaFramework": false }
+      "deb": {
+        "depends": []
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
     },
-    "macOS": { "minimumSystemVersion": "11.0" }
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": true,
+      "entitlements": null,
+      "exceptionDomain": null,
+      "frameworks": [],
+      "dmg": {
+        "windowSize": {
+          "width": 660,
+          "height": 400
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 170
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 170
+        }
+      }
+    },
+    "publisher": "Hive",
+    "copyright": "© Hive",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
   },
   "plugins": {
     "deep-link": {
-      "desktop": { "schemes": ["hive"] },
+      "desktop": {
+        "schemes": [
+          "hive"
+        ]
+      },
       "mobile": []
     },
     "updater": {
       "pubkey": "REPLACE_WITH_TAURI_SIGNER_PUBLIC_KEY",
-      "endpoints": ["https://minipc.example.ts.net:10000/api/desktop/updates/{{target}}/{{arch}}/{{current_version}}"],
-      "windows": { "installMode": "passive" }
+      "endpoints": [
+        "https://minipc.example.ts.net:10000/api/desktop/updates/{{target}}/{{arch}}/{{current_version}}"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

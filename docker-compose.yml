@@ -34,10 +34,18 @@ services:
     env_file:
       - path: .env
         required: false
+    # .env is shared with local development; the values below always win inside the container
     environment:
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: "3560"
+      LOG_LEVEL: ${HIVE_LOG_LEVEL:-info}
+      # public URL behind `tailscale serve --https=10000` (OAuth redirect = <url>/auth/google/callback)
+      HIVE_BASE_URL: ${HIVE_PUBLIC_URL:-https://minipc.example.ts.net:10000}
+      # dev login (any e-mail, no password) is off in the container; HIVE_DOCKER_DEV_LOGIN=1 enables it temporarily
+      ALLOW_DEV_LOGIN: ${HIVE_DOCKER_DEV_LOGIN:-0}
+      HIVE_PLUGINS_DIR: /app/plugins
+      HIVE_CATALOG_DIR: /app/catalog
       DATABASE_URL: postgres://${POSTGRES_USER:-hive}:${POSTGRES_PASSWORD:-hive}@hive-postgres:5432/${POSTGRES_DB:-hive}
       HIVE_DATA_DIR: /data
       HIVE_WEB_DIST: /app/apps/web/dist

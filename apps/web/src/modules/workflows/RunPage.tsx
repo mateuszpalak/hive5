@@ -289,6 +289,9 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {step?.error && <div className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{step.error}</div>}
 
       {node.kind === 'approval' && approval && <ApprovalBox detail={detail} approval={approval} catalog={catalog} canDecide={isCurrent && approval.status === 'pending'} />}
+      {(node.kind === 'agent' || node.kind === 'action') && step && isCurrent && step.status === 'failed' && detail.run.status !== 'cancelled' && detail.run.status !== 'succeeded' && (
+        <ManualResultBox runId={detail.run.id} nodeId={nodeId} hasArtifact={Boolean(node.config['artifact'])} />
+      )}
       {node.kind === 'human_task' && step && <HumanTaskBox runId={detail.run.id} nodeId={nodeId} step={step} canComplete={isCurrent && (step.status === 'blocked' || step.status === 'running')} />}
 
       {result !== null && (
@@ -430,19 +433,64 @@ function ApprovalBox({ detail, approval, catalog, canDecide }: { detail: RunDeta
   );
 }
 
+/** Human override of a failed agent/action step: paste the result and let the run continue. */
+function ManualResultBox({ runId, nodeId, hasArtifact }: { runId: Id; nodeId: string; hasArtifact: boolean }) {
+  const complete = useCompleteHumanTask(runId);
+  const [open, setOpen] = useState(false);
+  const [output, setOutput] = useState('');
+  const [comment, setComment] = useState('');
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm">
+        <span className="text-muted">Możesz uzupełnić wynik ręcznie i kontynuować przebieg.</span>
+        <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setOpen(true)}>
+          Uzupełnij ręcznie
+        </Button>
+      </div>
+    );
+  }
+  const submit = async () => {
+    try {
+      await complete.mutateAsync({ nodeId, output, ...(comment.trim() ? { comment: comment.trim() } : {}) });
+      toast.success('Krok uzupełniony', { description: 'Przebieg jest kontynuowany.' });
+      setOpen(false);
+      setOutput('');
+    } catch (err) {
+      toast.error('Nie udało się uzupełnić kroku', { description: (err as Error).message });
+    }
+  };
+  return (
+    <Card className="space-y-2 p-3">
+      <div className="text-sm font-medium">Wynik kroku (markdown)</div>
+      <Textarea aria-label="Wynik kroku" rows={8} value={output} onChange={(e) => setOutput(e.target.value)} placeholder="Np. treść PRD lub planu…" />
+      {hasArtifact && <p className="text-xs text-muted">Tekst zostanie zapisany jako artefakt tego kroku (w Wiedzy).</p>}
+      <Input aria-label="Komentarz" placeholder="Komentarz (opcjonalnie)" value={comment} onChange={(e) => setComment(e.target.value)} />
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Anuluj
+        </Button>
+        <Button size="sm" variant="primary" icon={<CheckCircle2 className="size-4" />} disabled={!output.trim()} loading={complete.isPending} onClick={() => void submit()}>
+          Zapisz i kontynuuj
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
 function HumanTaskBox({ runId, nodeId, step, canComplete }: { runId: Id; nodeId: string; step: RunStep; canComplete: boolean }) {
   const complete = useCompleteHumanTask(runId);
   const [comment, setComment] = useState('');
   const output = step.output ?? {};
   const taskNumber = typeof output['taskNumber'] === 'number' ? output['taskNumber'] : null;
+  const taskId = typeof output['taskId'] === 'string' ? output['taskId'] : null;
   return (
     <Card className="space-y-3 p-3">
       <div className="flex items-center gap-2">
         <ClipboardCheck className="size-4 text-success" />
         <span className="font-medium">{typeof output['title'] === 'string' ? output['title'] : 'Zadanie dla człowieka'}</span>
       </div>
-      {taskNumber !== null ? (
-        <Link to="/tasks" className="inline-flex items-center gap-1 text-sm text-info hover:underline">
+      {taskNumber !== null && taskId ? (
+        <Link to="/tasks/$taskId" params={{ taskId }} className="inline-flex items-center gap-1 text-sm text-info hover:underline">
           Zadanie #{taskNumber} na tablicy <ExternalLink className="size-3.5" />
         </Link>
       ) : (

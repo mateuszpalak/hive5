@@ -25,7 +25,7 @@ Walidacja: `automationFileSchema` w `apps/server/src/modules/marketplace/formats
 | kind | pola | przykład |
 |---|---|---|
 | `schedule` | `cron` (składnia croner, 5 pól), `timezone` (domyślnie `Europe/Warsaw`) | `"0 9 * * *"` — codziennie 9:00; `"0 9 * * 1-5"` — dni robocze |
-| `webhook` | `source` (slug aplikacji), `event` (np. `pull_request.opened`, `issue.created`), `filter?` | zdarzenia z `POST /webhooks/<app>/<orgId>` |
+| `webhook` | `source` (slug aplikacji), `event` (np. `pull_request.opened`, `issue.created`), `filter?` | zdarzenia z `POST /api/plugins/<app>/webhook?org=<orgId>` (alias `POST /webhooks/<app>/<orgId>`) |
 | `event` | `event` (wewnętrzny, np. `task.created`, `chat.message.created`), `filter?` | eventy z `HiveEventMap` |
 
 `filter`: obiekt `ścieżka w payloadzie → wartość` (równość) albo `→ [wartości]` (dowolna z listy);

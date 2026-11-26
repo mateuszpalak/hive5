@@ -54,7 +54,7 @@ delivered to the marketplace endpoint `/webhooks/linear/<orgId>`).
 ## Linear
 
 The `linear` app plugin (`plugins/linear/<ver>`) exposes a `taskSync` extension (`version: 1`). Installation and
-decrypted settings come from the marketplace service (`getInstalledItem` + duck-typed `getAppSettings`).
+decrypted settings come from the marketplace service (`getInstalledItem` + `getAppSettings`).
 - Pull: every minute the scheduler checks orgs whose `syncIntervalMinutes` elapsed (watermark in `plugin_kv`).
 - Projects: plugin `projectMapping` / `defaultProject`, then Hive project settings `linearProjectId` / `linearTeamId`,
   then the only project of the org.
