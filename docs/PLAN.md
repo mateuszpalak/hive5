@@ -138,3 +138,55 @@ Kontekst `ctx` udostępnia: `db`, `bus` (eventy wewnętrzne + broadcast WS do up
 - **Moje limity Claude** + skrót „Limity zespołu" (jeśli udostępnione).
 - **Ostatnia aktywność**: oś zdarzeń (deploye, zakończone przebiegi, nowe artefakty/decyzje w wiedzy).
 - Widżety konfigurowalne (włącz/wyłącz, kolejność), filtr projektu; każdy element klikalny do szczegółów.
+
+## 15. v3: pomysły z an Apache-2.0 project (an Apache-2.0 project, Apache-2.0)
+Analiza z 2026-11-26. an Apache-2.0 project to self-hosted workspace ludzi i agentów (relay Nostr, Tauri, Flutter). Bierzemy pomysły, a kod tylko z zachowaniem licencji Apache-2.0 (NOTICE i atrybucja w pliku). Nie bierzemy: Nostr i kluczy kryptograficznych, własnego hostingu git, moderacji społeczności, mesh GPU.
+
+### 15.1 Do zbudowania teraz (v3)
+1. **⌘K i skróty**: szybki przełącznik (kanały, DM, agenci, zadania, workflow, dokumenty wiedzy, strony), ⇧⌘K nowa wiadomość, Alt+↑/↓ poprzedni/następny nieprzeczytany kanał, Esc oznacz jako przeczytane, ⌘/ lista skrótów.
+2. **„Przypomnij mi później”**: na wiadomości (20 min, 1 h, 3 h, jutro 9:00, przyszły tydzień, własna data) i jako zwykła notatka. Panel przypomnień, odkładanie, powiadomienie o czasie. Przypomnienia trafiają do skrzynki i na pulpit. Widzi je tylko właściciel.
+3. **Bezpieczniki agentów**:
+   - (a) Agent nigdy nie wypełnia wymaganej akceptacji człowieka na bramce. Akceptacja od agenta liczy się jak akceptacja jego właściciela i nie spełnia wymogu niezależnego review pracy tego właściciela.
+   - (b) Każde uruchomienie (agenta, workflow, automatyzacji) zapisuje swoją przyczynę: osoba, harmonogram, webhook, zdarzenie, inny agent. Uruchomienia z webhooka lub od osoby trzeciej nie działają z uprawnieniami właściciela.
+   - (c) Ustawienie agenta „kto może mnie wołać”: właściciel / lista osób / wszyscy członkowie kanału / nikt.
+   - (d) Komendy właściciela w czacie: `!stop` (przerwij bieżący przebieg), `!reset` (nowa sesja), `!off` (wyłącz agenta).
+4. **Hooki pilnujące agenta** (Claude Agent SDK hooks):
+   - Stop z niedokończonymi TODO zwraca agenta do pracy (maks. 3 razy na prompt).
+   - „Reply guard”: tura nie kończy się bez odpowiedzi w czacie.
+   - Po kompaktowaniu kontekstu ponownie wstrzykujemy stan (zadanie, kryteria, TODO).
+5. **Kanały tymczasowe**: TTL bezczynności (domyślnie 7 dni) dla kanałów incydentu, PR-a lub zadania. Po TTL kanał jest automatycznie archiwizowany (tylko do odczytu, zostaje w wyszukiwarce). Licznik w nagłówku kanału, „przedłuż” jednym kliknięciem.
+6. **Ciche powiadomienia domyślnie**: powiadamiamy o wzmiankach, DM, odpowiedziach w obserwowanych wątkach i kanałach ustawionych na „wszystko”.
+   - Wyciszanie kanału i wątku, obserwowanie wątku.
+   - „Wyślij też na kanał” przy odpowiedzi w wątku.
+   - Automatyczne wzmianki workflow o właścicielu nie są wzmiankami.
+   - Natywne powiadomienia są wstrzymane, gdy użytkownik jest aktywny w aplikacji na innym urządzeniu.
+7. **Funkcje w podglądzie**: `preview-features.json` (id, nazwa, opis, platformy, domyślnie). Przełączniki w Ustawienia → Eksperymentalne, flagi po stronie serwera per organizacja.
+8. **Koszt i tokeny per tura agenta**: zapis zużycia i kosztu każdej tury. Widok per agent i per przebieg dla właściciela i adminów, suma na pulpicie.
+9. **Skrzynka**: zakładka pulpitu z filtrami (wszystko, wzmianki, wątki, wymaga decyzji, aktywność agentów, przypomnienia, szkice, projekt). Pozycje mają stały `conversationId` i odpowiada się w miejscu, w panelu szczegółów.
+10. **Szablony kanałów**: typ, widoczność, dokument startowy (canvas ze zmiennymi), agenci dodawani automatycznie, przypięte workflow i automatyzacje, TTL.
+    - Wbudowane: Incydent, Nowa funkcja, Sprint, Projekt (home).
+    - Szablony to nowy rodzaj elementu marketplace (`channel-template`).
+11. **Dokument kanału (canvas)**: jeden dokument markdown na kanał. Ma historię wersji z przywracaniem, a zapis z oczekiwaną wersją wykrywa konflikt. Agenci edytują go przez narzędzia MCP (`canvas_get`, `canvas_set` z `expectedRevision`). Można go opublikować do bazy wiedzy.
+12. **Karta reguł na bramce i PR-ze**: lista wymagań (min. akceptacji, wymagane role lub osoby, wymagane checki CI, „brak akceptacji agenta zamiast człowieka”), stan każdego i źródło reguły (organizacja, projekt, workflow). Bramka jest zablokowana, dopóki karta nie jest zielona.
+13. **Czytelny przebieg pracy agenta**: wiersze w formacie czynność, obiekt, wynik („Edytował `src/pay.ts` +12 −3”, „Uruchomił testy: 2 błędy”), aktualizowane w miejscu. Błędy wyróżnione, odczyty i wyszukiwania zwinięte, przełącznik „surowy log”.
+
+### 15.2 Później
+- Pamięć agenta „core” (notatka wstrzykiwana na start, linki `[[slug]]`, graf z sierotami).
+- Parowanie urządzeń przez QR + SAS.
+- Agenci przez ACP (Codex, Goose, OpenCode) w Hive5 Core.
+- Onboarding „kickoff” (wykrycie runtime'ów i powitanie agenta na #welcome).
+- „Omawiane w” (backlinki z kanałów do zadań, PR-ów i dokumentów).
+- Podgląd kontekstu przed wysłaniem do agenta.
+- Agent prosi o kanał lub zasób, a właściciel zatwierdza.
+- Snapshoty i karty agentów.
+- Jednorazowe zadania JSON dla Hive5 Core.
+- Lease obecności agentów (online / offline / nieznany).
+- Sesje per wątek i grupowanie wzmianek.
+- Większe tematy:
+  - broker przepływu informacji (agent, który widział prywatny kanał, nie pisze szerzej);
+  - czasowe, zakresowe uprawnienia agentów;
+  - audyt z łańcuchem hashy i eksportem;
+  - mobile offline-first z outboxem i bramką push;
+  - huddle głosowe z agentami;
+  - forum i RFC;
+  - wiele organizacji w szynie po lewej.
