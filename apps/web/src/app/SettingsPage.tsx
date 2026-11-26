@@ -1,14 +1,18 @@
-import { useState } from 'react';
+import { Component, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { useRouterState } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Download, FlaskConical, FolderKanban, KeyRound, MonitorSmartphone, Palette, Pencil, Plus, Trash2, User as UserIcon } from 'lucide-react';
+import { Bell, Building2, Download, FlaskConical, FolderKanban, KeyRound, MonitorSmartphone, Palette, Pencil, Plus, Trash2, User as UserIcon, type LucideIcon } from 'lucide-react';
 import type { ApiTokenInfo, OrgMembersResponse, OrgRole, Project, ProjectsResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 import { platform } from '@/platform';
-import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, PageHeader, Select, Tabs, toast, type TabItem } from '@/ui';
+import type { SettingsCardSlot } from '@/module-api';
+import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, PageHeader, Select, Tabs, cn, toast, type TabItem } from '@/ui';
 import { settingsPanels } from './modules';
+import { settingsCardsFor } from './settings-cards';
+import { DeviceNotificationsCard, NotificationKindsCard } from './NotificationsSettings';
 import { useSession } from './session';
 import { CreateProjectDialog } from './Sidebar';
 import { EditProjectDialog } from './EditProjectDialog';
@@ -298,46 +302,156 @@ function AppPanel() {
   );
 }
 
-const CORE_PANELS = [
-  { id: 'profile', label: 'Profil', icon: UserIcon, component: ProfilePanel },
-  { id: 'org', label: 'Organizacja', icon: Building2, component: OrgPanel },
-  { id: 'projects', label: 'Projekty', icon: FolderKanban, component: ProjectsPanel },
-  { id: 'tokens', label: 'Tokeny API', icon: KeyRound, component: TokensPanel },
-  { id: 'app', label: 'Aplikacja', icon: MonitorSmartphone, component: AppPanel },
-  { id: 'experimental', label: 'Eksperymentalne', icon: FlaskConical, component: ExperimentalPanel },
+type PanelGroup = 'account' | 'org' | 'modules' | 'app';
+
+const GROUP_LABEL: Record<PanelGroup, string> = { account: 'Konto', org: 'Organizacja', modules: 'Moduły i integracje', app: 'Aplikacja' };
+const GROUP_ORDER: PanelGroup[] = ['account', 'org', 'modules', 'app'];
+
+interface PanelDef {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  group: PanelGroup;
+  component: ComponentType;
+}
+
+/** Cards that modules put into a core tab (`WebModule.settingsCards`), in order. */
+function SlotCards({ slot, minOrder = -Infinity, maxOrder = Infinity }: { slot: SettingsCardSlot; minOrder?: number; maxOrder?: number }) {
+  const { hasRole } = useSession();
+  const cards = settingsCardsFor(slot).filter((c) => c.order >= minOrder && c.order < maxOrder && (!c.minRole || hasRole(c.minRole)));
+  return (
+    <>
+      {cards.map(({ id, component: C }) => (
+        <SettingsCardBoundary key={id} id={id}>
+          <C />
+        </SettingsCardBoundary>
+      ))}
+    </>
+  );
+}
+
+/** a core panel followed by the module cards of its slot (cards with order < 0 go first) */
+function withSlot(slot: SettingsCardSlot, Core: ComponentType): ComponentType {
+  return function SlottedPanel() {
+    return (
+      <div className="space-y-4">
+        <SlotCards slot={slot} maxOrder={0} />
+        <Core />
+        <SlotCards slot={slot} minOrder={0} />
+      </div>
+    );
+  };
+}
+
+function NotificationsPanel() {
+  return (
+    <div className="space-y-4">
+      <NotificationKindsCard />
+      {/* module cards: per-channel levels, muted threads, reminders … */}
+      <SlotCards slot="notifications" maxOrder={1000} />
+      <DeviceNotificationsCard />
+      <SlotCards slot="notifications" minOrder={1000} />
+    </div>
+  );
+}
+
+const CORE_PANELS: PanelDef[] = [
+  { id: 'profile', label: 'Profil', icon: UserIcon, group: 'account', component: withSlot('profile', ProfilePanel) },
+  { id: 'notifications', label: 'Powiadomienia', icon: Bell, group: 'account', component: NotificationsPanel },
+  { id: 'tokens', label: 'Tokeny API', icon: KeyRound, group: 'account', component: TokensPanel },
+  { id: 'org', label: 'Organizacja', icon: Building2, group: 'org', component: OrgPanel },
+  { id: 'projects', label: 'Projekty', icon: FolderKanban, group: 'org', component: ProjectsPanel },
+  { id: 'app', label: 'Aplikacja', icon: MonitorSmartphone, group: 'app', component: withSlot('app', AppPanel) },
+  { id: 'experimental', label: 'Eksperymentalne', icon: FlaskConical, group: 'app', component: withSlot('experimental', ExperimentalPanel) },
 ];
 
-/** /settings — core panels + panels contributed by modules (Konta AI, Integracje …). */
+export function settingsPanelDefs(isAllowed: (role: OrgRole) => boolean): PanelDef[] {
+  const modulePanels: PanelDef[] = settingsPanels
+    .filter((p) => !p.minRole || isAllowed(p.minRole))
+    .map((p) => ({ id: p.id, label: p.label, icon: p.icon ?? Palette, group: 'modules', component: p.component }));
+  return [...CORE_PANELS, ...modulePanels].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
+}
+
+/** /settings — core panels + panels contributed by modules (Konta AI, Integracje …). Tab in `?tab=`. */
 export function SettingsPage() {
   const { hasRole } = useSession();
-  const panels = [
-    ...CORE_PANELS.slice(0, 1),
-    ...settingsPanels.filter((p) => !p.minRole || hasRole(p.minRole)).map((p) => ({ id: p.id, label: p.label, icon: p.icon ?? Palette, component: p.component })),
-    ...CORE_PANELS.slice(1),
-  ];
-  const initial = new URLSearchParams(window.location.search).get('tab');
-  const [tab, setTab] = useState(panels.some((p) => p.id === initial) ? initial! : panels[0]!.id);
-  const Panel = panels.find((p) => p.id === tab)?.component ?? ProfilePanel;
+  const panels = settingsPanelDefs(hasRole);
+  const searchTab = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] });
+  const [tab, setTabState] = useState(() => (typeof searchTab === 'string' && panels.some((p) => p.id === searchTab) ? searchTab : panels[0]!.id));
+  // ⌘K → „Ustawienia: powiadomienia” while already on /settings
+  useEffect(() => {
+    if (typeof searchTab === 'string' && searchTab !== tab && panels.some((p) => p.id === searchTab)) setTabState(searchTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTab]);
+  const setTab = (id: string) => {
+    setTabState(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', id);
+    window.history.replaceState(window.history.state, '', url);
+  };
+  const current = panels.find((p) => p.id === tab) ?? panels[0]!;
+  const Panel = current.component;
   const items: TabItem[] = panels.map((p) => ({ id: p.id, label: p.label, icon: <p.icon /> }));
   return (
     <div className="flex h-full flex-col">
       <PageHeader title="Ustawienia" />
-      <div className="border-b border-border bg-surface px-2 sm:px-4">
-        <Tabs
-          items={items}
-          value={tab}
-          onChange={(id) => {
-            setTab(id);
-            const url = new URL(window.location.href);
-            url.searchParams.set('tab', id);
-            window.history.replaceState(window.history.state, '', url);
-          }}
-          className="border-b-0"
-        />
+      {/* phones: horizontal tabs */}
+      <div className="border-b border-border bg-surface px-2 md:hidden">
+        <Tabs items={items} value={current.id} onChange={setTab} className="border-b-0" />
       </div>
-      <div className="mx-auto w-full max-w-3xl flex-1 p-4 sm:p-6">
-        <Panel />
+      <div className="flex min-h-0 flex-1">
+        {/* desktop: grouped vertical navigation */}
+        <nav aria-label="Sekcje ustawień" className="hidden w-56 shrink-0 overflow-y-auto border-r border-border p-3 scrollbar-thin md:block">
+          {GROUP_ORDER.map((group) => {
+            const list = panels.filter((p) => p.group === group);
+            if (!list.length) return null;
+            return (
+              <div key={group} className="mb-4">
+                <p className="px-2 pb-1 text-xs font-medium text-subtle">{GROUP_LABEL[group]}</p>
+                <ul className="space-y-px">
+                  {list.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        aria-current={p.id === current.id ? 'page' : undefined}
+                        onClick={() => setTab(p.id)}
+                        className={cn(
+                          'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors [&>svg]:size-4 [&>svg]:shrink-0',
+                          p.id === current.id ? 'bg-surface-2 font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
+                        )}
+                      >
+                        <p.icon />
+                        <span className="min-w-0 flex-1 truncate">{p.label}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </nav>
+        <div className="min-w-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
+            <h2 className="mb-4 hidden text-base font-semibold md:block">{current.label}</h2>
+            <Panel key={current.id} />
+          </div>
+        </div>
       </div>
     </div>
   );
+}
+
+/** One broken module card must not take the whole settings page down. */
+class SettingsCardBoundary extends Component<{ id: string; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error(`[hive] settings card ${this.props.id} failed`, error, info.componentStack);
+  }
+  override render(): ReactNode {
+    if (this.state.failed) return <Card className="p-4 text-sm text-muted">Nie udało się wyświetlić tej sekcji ustawień.</Card>;
+    return this.props.children;
+  }
 }

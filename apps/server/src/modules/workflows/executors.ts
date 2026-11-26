@@ -1,4 +1,5 @@
-import type { Actor, AgentRunEvent, CreateTaskInput, Id, JsonObject, KnowledgeDocType, MarketplaceService, Task, TasksService, WorkflowNode } from '@hive/contracts';
+import type { Actor, AgentRunEvent, CreateTaskInput, Id, JsonObject, KnowledgeDocType, MarketplaceService, RunProvenance, Task, TasksService, WorkflowNode } from '@hive/contracts';
+import { describeProvenance, provenanceHasOwnerAuthority } from '@hive/contracts';
 import type { AppContext, AppPlugin } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { createPluginKv } from '../../sdk.ts';
@@ -7,6 +8,8 @@ import { classifyEdge, type GraphIndex } from './graph.ts';
 import { renderDeep } from './template.ts';
 import type { ActionCheckResult, RunRow, StepOutcome, StepRow, WorkflowArtifact } from './types.ts';
 import * as store from './store.ts';
+import { parseCriteriaChecklist } from './gate-rules.ts';
+import { extraDeciders, loadRuleLevels, memberMaps, resolveCiTarget } from './gates.ts';
 
 /** Everything an executor gets for one step attempt. */
 export interface ExecContext {
@@ -33,6 +36,8 @@ export interface ExecContext {
   /** register a cancel hook (called when the run is cancelled / step interrupted) */
   onCancel(fn: () => void | Promise<void>): void;
   saveArtifact(input: { name: string; title: string; body: string; docType?: KnowledgeDocType }): Promise<WorkflowArtifact>;
+  /** v3: (re)evaluate and store the rules card of a gate opened by this step */
+  refreshGate?(approvalId: Id): Promise<void>;
 }
 
 export type Executor = (ec: ExecContext) => Promise<StepOutcome>;
@@ -236,6 +241,15 @@ async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string 
   return { status: 'failed', error: task.error ?? `Zdalny agent ${remote.name} zakończył zadanie ze stanem ${task.state}`, output: base };
 }
 
+/**
+ * Provenance of an agent step (PLAN §15.1 p.3b): kind `workflow`, source = the run. The step acts
+ * with the owner's authority only when the run itself does — a run started by a webhook, an
+ * event or a third person never does; such steps also never run on a person's device.
+ */
+export function agentStepAuthority(run: Pick<RunRow, 'id' | 'provenance'>): RunProvenance {
+  return { kind: 'workflow', sourceId: run.id, onBehalfOfOwner: provenanceHasOwnerAuthority(run.provenance) };
+}
+
 /** `context.stepExecutors[nodeId]` set by an accepted handoff (WorkflowsService.handoffStep) */
 export function stepExecutor(context: JsonObject, nodeId: string): { executorUserId: Id; runnerTarget?: string; maxTurns?: number } | null {
   const all = context['stepExecutors'];
@@ -267,8 +281,13 @@ export const agentExecutor: Executor = async (ec) => {
   const prompt = buildAgentPrompt(ec);
   // runner per step (PLAN §4a), or the executor of an accepted handoff (PLAN §5a)
   const handedOff = stepExecutor(ec.run.context, ec.node.id);
-  const runnerTarget = handedOff?.runnerTarget || s(ec.input['runner']) || '';
+  const authority = agentStepAuthority(ec.run);
+  const requestedRunner = handedOff?.runnerTarget || s(ec.input['runner']) || '';
+  const runnerTarget = authority.onBehalfOfOwner ? requestedRunner : 'server';
   if (handedOff) ec.log('Krok wykonuje inna osoba (przekazanie wykonania)');
+  if (!authority.onBehalfOfOwner) {
+    ec.log(`Przebieg uruchomiony bez uprawnień właściciela (${describeProvenance(ec.run.provenance)}) — agent działa na serwerze, z najmniejszymi uprawnieniami`);
+  }
   const retries = Math.min(Math.max(num(ec.input['retries'], 0), 0), 5);
   const timeoutMin = num(ec.input['timeoutMinutes'], 0);
   let lastError = 'Agent nie zakończył pracy';
@@ -291,6 +310,7 @@ export const agentExecutor: Executor = async (ec) => {
         ...(ec.run.taskId ? { taskId: ec.run.taskId } : {}),
         workflowRunId: ec.run.id,
         workflowNodeId: ec.node.id,
+        provenance: authority,
         ...(s(ec.input['workspace']) === 'none' || s(ec.input['workspace']) === 'task_worktree' ? { workspace: s(ec.input['workspace']) as 'none' | 'task_worktree' } : {}),
       },
       ...(s(ec.input['model']) ? { model: s(ec.input['model']) } : {}),
@@ -671,6 +691,10 @@ export const approvalExecutor: Executor = async (ec) => {
   const mode = ec.input['mode'] === 'all' ? 'all' : 'any';
   const minRaw = num(ec.input['minApprovals'], 0);
   const minApprovals = minRaw > 1 ? Math.min(Math.floor(minRaw), approverIds.length) : null;
+  // v3 (PLAN §15.1 p.12): rule levels are snapshotted — the run keeps the rules its gate opened with
+  const ruleLevels = await loadRuleLevels(ec.ctx.db, ec.run, ec.input);
+  const { roles } = await memberMaps(ec.ctx, ec.run.orgId);
+  const deciderIds = extraDeciders(approverIds, ruleLevels, roles);
   const approval = await store.insertApproval(ec.ctx.db, {
     runId: ec.run.id,
     stepId: ec.step.id,
@@ -682,17 +706,26 @@ export const approvalExecutor: Executor = async (ec) => {
     mode,
     minApprovals: minApprovals && minApprovals > 1 ? minApprovals : null,
     requiredArtifacts: required,
+    ruleLevels,
+    checklist: parseCriteriaChecklist(criteria),
+    ciTarget: resolveCiTarget(ec.input, ec.run.context),
+    deciderIds,
   });
   await ec.setMeta({ approvalId: approval.id, approverIds });
   ec.log(
     `Czeka na decyzję: ${approverIds.length} os. zatwierdzających${mode === 'all' ? ' (wymagani wszyscy)' : minApprovals && minApprovals > 1 ? ` (wymagane ${minApprovals})` : ''}`,
   );
+  if (ec.refreshGate) {
+    await ec.refreshGate(approval.id).catch((err: unknown) => ec.ctx.log.warn({ err, runId: ec.run.id }, 'gate rules evaluation failed'));
+  }
+  // required people / role holders decide too: they get the same request
+  const notifyIds = [...new Set([...approverIds, ...deciderIds])];
 
   const link = `/workflows/runs/${ec.run.id}`;
   await ec.ctx.bus.emit(
     'workflow.approval.requested',
-    { runId: ec.run.id, nodeId: ec.node.id, approverIds, title, criteria },
-    { audience: [{ users: approverIds }, { topic: `workflow.run:${ec.run.id}` }] },
+    { runId: ec.run.id, nodeId: ec.node.id, approverIds: notifyIds, title, criteria },
+    { audience: [{ users: notifyIds }, { topic: `workflow.run:${ec.run.id}` }] },
   );
   await ec.ctx.bus.emit(
     'notification',
@@ -706,7 +739,7 @@ export const approvalExecutor: Executor = async (ec) => {
         createdAt: new Date().toISOString(),
       },
     },
-    { audience: { users: approverIds } },
+    { audience: { users: notifyIds } },
   );
 
   // chat DM to every approver (best effort)
@@ -722,7 +755,7 @@ export const approvalExecutor: Executor = async (ec) => {
     ]
       .filter(Boolean)
       .join('\n');
-    for (const userId of approverIds) {
+    for (const userId of notifyIds) {
       const peer = dmPeer(ec, userId);
       if (!peer) continue;
       try {

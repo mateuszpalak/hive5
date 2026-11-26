@@ -194,6 +194,15 @@ enum Cmd {
         #[arg(long)]
         name: Option<String>,
     },
+    /// guard hook of an agent session (started by Claude Code from the session's settings file)
+    Hook {
+        /// guard settings of the session (written by the daemon)
+        #[arg(long)]
+        config: PathBuf,
+        /// guard state (TODO list, objection counters)
+        #[arg(long)]
+        state: PathBuf,
+    },
     /// stdio MCP server for --permission-prompt-tool (started by Claude Code)
     #[command(name = "mcp-permission", alias = "mcp-approve")]
     McpPermission {
@@ -218,6 +227,7 @@ fn main() -> ExitCode {
         Cmd::Daemon(o) => daemon(&root.loc, o),
         Cmd::Server(ServerCmd::Start(o)) => daemon(&root.loc, DaemonOpts { foreground: false, ..o }),
         Cmd::Runner { server, device_token, token_file, name, projects, daemon: o } => runner(&root.loc, server, device_token, token_file, name, projects, o),
+        Cmd::Hook { config, state } => hive_core::hook::run(&config, &state),
         Cmd::McpPermission { socket } => {
             hive_core::process::init_tracing(None);
             block_on(async move {

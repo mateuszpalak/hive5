@@ -1,12 +1,11 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowUpCircle, CheckCircle2, Clock, Users } from 'lucide-react';
-import type { MarketplaceKind } from '@hive/contracts';
 import { Badge, cn } from '@/ui';
 import { BrandGlyph, findBrand } from './brands';
 import { isEmojiIcon, KIND_META } from './lib';
-import type { CatalogItemView } from './types';
+import type { CatalogItemView, CatalogKind } from './types';
 
-export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: MarketplaceKind; icon: string | null; slug?: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
+export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: CatalogKind; icon: string | null; slug?: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const Icon = KIND_META[kind].icon;
   const box = { sm: 'size-8 rounded-lg text-base', md: 'size-11 rounded-xl text-xl', lg: 'size-14 rounded-2xl text-3xl' }[size];
   const svg = { sm: '[&>svg]:size-4', md: '[&>svg]:size-6', lg: '[&>svg]:size-8' }[size];
@@ -25,7 +24,7 @@ export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: M
   );
 }
 
-export function KindBadge({ kind }: { kind: MarketplaceKind }) {
+export function KindBadge({ kind }: { kind: CatalogKind }) {
   const Icon = KIND_META[kind].icon;
   return (
     <Badge>

@@ -3,6 +3,7 @@ import type { DashboardContributor, DashboardData, DashboardService, Id, Provide
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest } from '../../sdk.ts';
 import { aggregate } from './aggregate.ts';
+import { registerInbox } from './inbox-routes.ts';
 
 /**
  * Dashboard (PLAN §14): the start page — what needs the signed-in person's decision, counters,
@@ -10,6 +11,9 @@ import { aggregate } from './aggregate.ts';
  * through the `dashboard` service (`register` in their onReady); this module only merges.
  *
  *   GET /api/dashboard?projectId=<id>
+ *
+ * v3: Skrzynka (inbox, preview feature) and the „Przypomnienia” / „Koszt agentów” widgets — see
+ * inbox-routes.ts.
  */
 export async function register(ctx: ModuleContext): Promise<void> {
   const contributors = new Map<string, DashboardContributor>();
@@ -19,6 +23,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     },
   };
   ctx.services.provide('dashboard', service);
+  registerInbox(ctx, () => [...contributors.values()]);
 
   async function myLimits(userId: Id): Promise<ProviderLimits | null> {
     const providers = ctx.services.optional('providers');

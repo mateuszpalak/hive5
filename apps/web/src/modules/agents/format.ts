@@ -112,3 +112,44 @@ export function pretty(value: unknown): string {
 }
 
 export const AVATAR_SUGGESTIONS = ['🤖', '🧠', '🔍', '🛠️', '🧪', '📋', '🐞', '🚀', '🦉', '🐝', '✍️', '📊'];
+
+// ---- v3 (PLAN §15.1 p.8, p.13) -----------------------------------------------------------------
+
+/** 1 plik · 2 pliki · 5 plików */
+export function plural(count: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(count);
+  if (abs === 1) return one;
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+  return mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
+}
+
+export const countOf = (count: number, one: string, few: string, many: string): string => `${count.toLocaleString('pl-PL')} ${plural(count, one, few, many)}`;
+
+/** "$0,042" / "$1,25" (USD, Polish decimal comma); `partial` = some turns had no cost data */
+export function formatCost(usd: number, partial = false): string {
+  const digits = usd > 0 && usd < 0.1 ? 3 : 2;
+  const text = `$${usd.toLocaleString('pl-PL', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  return partial ? `≥ ${text}` : text;
+}
+
+export interface UsageTotalsLike {
+  turns: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costUsd: number;
+  costPartial: boolean;
+}
+
+export const totalTokens = (t: Pick<UsageTotalsLike, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>): number =>
+  t.inputTokens + t.outputTokens + t.cacheReadTokens + t.cacheWriteTokens;
+
+/** "3 tury · 12,3 tys. tokenów · $0,042" */
+export function formatTotals(t: UsageTotalsLike): string {
+  if (!t.turns) return 'Brak zużycia';
+  const parts = [countOf(t.turns, 'tura', 'tury', 'tur'), `${formatTokens(totalTokens(t))} tokenów`];
+  if (t.costUsd > 0 || !t.costPartial) parts.push(formatCost(t.costUsd, t.costPartial));
+  return parts.join(' · ');
+}

@@ -79,6 +79,28 @@ export default defineProviderPlugin((host) => ({
           yield { type: 'done', result: null, status: 'cancelled' };
           return;
         }
+        if (prompt === 'usage') {
+          // two provider results in one run: tokens per turn, cost cumulative (like the CLI)
+          yield { type: 'usage', usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 5, cacheWriteTokens: 1, costUsd: 0.01 } };
+          yield { type: 'message', text: 'pierwsza tura' };
+          yield { type: 'usage', usage: { inputTokens: 50, outputTokens: 10, costUsd: 0.025 } };
+          yield { type: 'done', result: 'gotowe', status: 'succeeded' };
+          return;
+        }
+        if (prompt === 'activity') {
+          yield { type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: options.cwd + '/src/a.ts' } };
+          yield { type: 'tool_result', id: 'r1', output: 'x', isError: false };
+          yield { type: 'tool_use', id: 'r2', name: 'Read', input: { file_path: options.cwd + '/src/b.ts' } };
+          yield { type: 'tool_result', id: 'r2', output: 'y', isError: false };
+          yield { type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: options.cwd + '/src/pay.ts', old_string: 'a\\nb\\n', new_string: 'a\\nc\\nd\\n' } };
+          yield { type: 'tool_result', id: 'e1', output: 'ok', isError: false };
+          yield { type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'npm test' } };
+          yield { type: 'tool_result', id: 'b1', output: 'Tests  2 failed | 40 passed (42)', isError: true };
+          yield { type: 'guard', guard: 'todo_continuation', message: 'Niedokończone TODO (1)', count: 1 };
+          yield { type: 'message', text: 'Poprawione' };
+          yield { type: 'done', result: 'Poprawione', status: 'succeeded' };
+          return;
+        }
         if (prompt === 'fail') {
           yield { type: 'error', message: 'Coś poszło nie tak' };
           yield { type: 'done', result: null, status: 'failed' };

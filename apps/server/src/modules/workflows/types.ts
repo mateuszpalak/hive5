@@ -1,4 +1,5 @@
-import type { Actor, Id, IsoDate, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowStep, WorkflowStepReview } from '@hive/contracts';
+import type { Actor, Id, IsoDate, JsonObject, RunProvenance, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowStep, WorkflowStepReview } from '@hive/contracts';
+import type { AgentOpinion, ChecklistItem, GateCard, GateRuleLevels } from './gate-rules.ts';
 
 export type { WorkflowStepReview } from '@hive/contracts';
 
@@ -30,6 +31,24 @@ export interface WorkflowApproval {
   comment: string | null;
   createdAt: IsoDate;
   decidedAt: IsoDate | null;
+  // ---- v3 (PLAN §15.1 p.3a, p.12) ----------------------------------------------------------
+  /** rule levels snapshotted when the gate opened (null for gates opened before v3) */
+  ruleLevels: GateRuleLevels | null;
+  checklist: ChecklistItem[];
+  /** decisions of agents — shown, never counted */
+  agentOpinions: AgentOpinion[];
+  /** last evaluated rules card */
+  card: GateCard | null;
+  /** commit / PR whose CI checks are required */
+  ciTarget: CiTarget | null;
+  /** people besides approverIds who may decide (required people / roles) */
+  deciderIds: Id[];
+}
+
+export interface CiTarget {
+  repo: string | null;
+  ref: string | null;
+  pullNumber: number | null;
 }
 
 export type EdgeStateMap = Record<string, 'taken' | 'skipped'>;
@@ -60,6 +79,8 @@ export interface RunRow {
   actingUserId: Id | null;
   /** v2: key given to startRun (a second start with it returns this run) */
   idempotencyKey: string | null;
+  /** v3: why the run started (null before v3) */
+  provenance: RunProvenance | null;
   error: string | null;
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
@@ -101,3 +122,4 @@ export type StepOutcome =
  * safe to repeat) → run it again, `unknown` → a person decides (`needs_review`).
  */
 export type { ActionCheckResult } from '@hive/plugin-sdk';
+

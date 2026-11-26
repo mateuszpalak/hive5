@@ -121,3 +121,18 @@ export const updateReminderBodySchema = z.object({
   status: z.enum(['pending', 'done']).optional(),
 });
 export type UpdateReminderBody = z.infer<typeof updateReminderBodySchema>;
+
+/**
+ * Reminders API for other modules (`ctx.services.optional('chat')?.reminders`), e.g. the
+ * dashboard inbox. Reminders are private: every call is scoped to the owner.
+ */
+export interface ChatRemindersService {
+  list(input: { userId: Id; orgId: Id; status?: ReminderStatus[]; limit?: number; before?: IsoDate | null }): Promise<Reminder[]>;
+  /** fired and not handled yet (newest first) + the next pending time */
+  due(input: { userId: Id; orgId: Id; limit?: number }): Promise<{ due: number; next: IsoDate | null; items: Reminder[] }>;
+  get(userId: Id, reminderId: Id): Promise<Reminder | null>;
+  create(input: { userId: Id; orgId: Id; target: ReminderTarget; note?: string; remindAt: IsoDate | Date; timeZone?: string | null }): Promise<Reminder>;
+  snooze(userId: Id, reminderId: Id, remindAt: IsoDate | Date): Promise<Reminder>;
+  complete(userId: Id, reminderId: Id): Promise<Reminder>;
+  remove(userId: Id, reminderId: Id): Promise<void>;
+}

@@ -1,4 +1,4 @@
-import type { Id, JsonObject } from '@hive/contracts';
+import type { Id, JsonObject, RunProvenance } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 import type { AutomationActionDef, AutomationDef, AutomationRunRecord, AutomationRunStatus, AutomationTriggerDef, RunStep, RunTriggerKind } from './types.ts';
 
@@ -199,12 +199,13 @@ interface RunRow {
   lastRepeatAt: string | null;
   startedAt: string;
   finishedAt: string | null;
+  provenance: RunProvenance | null;
 }
 
 const RUN_COLS = `id, automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, steps, output, error,
-  repeat_count, last_repeat_at, started_at, finished_at`;
+  repeat_count, last_repeat_at, started_at, finished_at, provenance`;
 
-const toRun = (r: RunRow): AutomationRunRecord => ({ ...r });
+const toRun = (r: RunRow): AutomationRunRecord => ({ ...r, provenance: r.provenance ?? null });
 
 export class RunsRepo {
   readonly #db: Queryable;
@@ -212,11 +213,12 @@ export class RunsRepo {
     this.#db = db;
   }
 
-  async start(input: { automationId: Id; orgId: Id; triggerKind: RunTriggerKind; triggerEvent: string | null; payload: JsonObject; dedupeKey: string | null }): Promise<AutomationRunRecord> {
+  async start(input: { automationId: Id; orgId: Id; triggerKind: RunTriggerKind; triggerEvent: string | null; payload: JsonObject; dedupeKey: string | null; provenance?: RunProvenance | null }): Promise<AutomationRunRecord> {
     const db = this.#db;
     const [row] = await db<RunRow[]>`
-      INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key)
-      VALUES (${input.automationId}, ${input.orgId}, 'running', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey})
+      INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, provenance)
+      VALUES (${input.automationId}, ${input.orgId}, 'running', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey},
+              ${input.provenance ? db.json(input.provenance as never) : null})
       RETURNING ${db.unsafe(RUN_COLS)}`;
     return toRun(row!);
   }
@@ -226,18 +228,19 @@ export class RunsRepo {
    * atomic thanks to the partial unique index (concurrent webhook retries cannot both win).
    * A duplicate is recorded as a finished "no_changes" run.
    */
-  async startDeduped(input: { automationId: Id; orgId: Id; triggerKind: RunTriggerKind; triggerEvent: string | null; payload: JsonObject; dedupeKey: string }): Promise<{ run: AutomationRunRecord; duplicate: boolean }> {
+  async startDeduped(input: { automationId: Id; orgId: Id; triggerKind: RunTriggerKind; triggerEvent: string | null; payload: JsonObject; dedupeKey: string; provenance?: RunProvenance | null }): Promise<{ run: AutomationRunRecord; duplicate: boolean }> {
     const db = this.#db;
+    const prov = input.provenance ? db.json(input.provenance as never) : null;
     const [row] = await db<RunRow[]>`
-      INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key)
-      VALUES (${input.automationId}, ${input.orgId}, 'running', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey})
+      INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, provenance)
+      VALUES (${input.automationId}, ${input.orgId}, 'running', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey}, ${prov})
       ON CONFLICT (automation_id, dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('running', 'succeeded') DO NOTHING
       RETURNING ${db.unsafe(RUN_COLS)}`;
     if (row) return { run: toRun(row), duplicate: false };
     const [dup] = await db<RunRow[]>`
-      INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, steps, output, finished_at)
+      INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, steps, output, finished_at, provenance)
       VALUES (${input.automationId}, ${input.orgId}, 'no_changes', ${input.triggerKind}, ${input.triggerEvent}, ${db.json(input.payload as never)}, ${input.dedupeKey},
-              '[]'::jsonb, ${db.json({ reason: 'duplicate', message: 'To zdarzenie zostało już obsłużone' } as never)}, now())
+              '[]'::jsonb, ${db.json({ reason: 'duplicate', message: 'To zdarzenie zostało już obsłużone' } as never)}, now(), ${prov})
       RETURNING ${db.unsafe(RUN_COLS)}`;
     return { run: toRun(dup!), duplicate: true };
   }

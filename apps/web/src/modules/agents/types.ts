@@ -1,6 +1,10 @@
 import type {
   Agent,
+  AgentActivityRow,
   AgentApproval,
+  AgentGuardSettings,
+  AgentInvocationPolicy,
+  AgentTurnUsage,
   AgentDetails,
   AgentRunDetails,
   PersistedRunEvent,
@@ -8,6 +12,8 @@ import type {
   ProviderInfo,
   ProviderLimits,
   ProviderLoginStart,
+  UsageReport,
+  UsageTotals,
 } from '@hive/contracts';
 
 export type { AgentDetails, AgentRunDetails, PersistedRunEvent, AgentApproval, ProviderInfo } from '@hive/contracts';
@@ -33,7 +39,22 @@ export interface RunDetailResponse {
   events: PersistedRunEvent[];
   approvals: AgentApproval[];
   live: boolean;
+  /** v3 (PLAN §15.1 p.3b): owner-only capabilities this run did not get (absent from older servers) */
+  restrictions?: string[];
 }
+
+/** GET /api/agents/:id/usage — per day and per run (owner and admins) */
+export interface AgentUsageResponse extends UsageReport {
+  perRun: { runId: string; prompt: string; status: string; startedAt: string; trigger: string | null; totals: UsageTotals }[];
+}
+
+/** GET /api/agents/runs/:id/usage */
+export interface RunUsageResponse {
+  totals: UsageTotals;
+  turns: AgentTurnUsage[];
+}
+
+export type { AgentActivityRow, UsageTotals };
 
 export type { ProviderAccountStatus, ProviderLimits, ProviderLoginStart };
 
@@ -53,4 +74,8 @@ export interface AgentFormValues {
   permissions: Agent['permissions'];
   knowledgeScope: Agent['knowledgeScope'];
   runnerTarget: string;
+  /** v3 (PLAN §15.1 p.3c) „kto może mnie wołać” */
+  invocationPolicy: AgentInvocationPolicy;
+  /** v3 (PLAN §15.1 p.4) guard hooks */
+  guards: AgentGuardSettings;
 }

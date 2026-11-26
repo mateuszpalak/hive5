@@ -1,4 +1,19 @@
-import type { AgentRunContext, AgentRunEvent, AgentStatus, Id, IsoDate, KnowledgeScopeRef, RunnerJob, RunStatus, TokenUsage } from '@hive/contracts';
+import {
+  DEFAULT_AGENT_INVOCATION_POLICY,
+  type AgentGuardSettings,
+  type AgentInvocationPolicy,
+  type AgentRunContext,
+  type AgentRunEvent,
+  type AgentStatus,
+  type Id,
+  type IsoDate,
+  type KnowledgeScopeRef,
+  type RunnerJob,
+  type RunProvenance,
+  type RunStatus,
+  type TokenUsage,
+} from '@hive/contracts';
+import { guardSettingsOf } from './guards.ts';
 import type { Db, Queryable } from '../../sdk.ts';
 import { slugify } from '../../sdk.ts';
 import { viewerStatus } from './status.ts';
@@ -37,11 +52,24 @@ interface AgentRow {
   createdAt: IsoDate;
   updatedAt: IsoDate;
   seenTurn?: number | null;
+  // v3 (PLAN §15.1 p.3, p.4)
+  ownerId: Id | null;
+  invocationPolicy: AgentInvocationPolicy | null;
+  disabledAt: IsoDate | null;
+  disabledBy: Id | null;
+  guards: AgentGuardSettings | null;
+  sessionResetAt?: IsoDate | null;
 }
 
 function toAgent(row: AgentRow, forViewer: boolean): AgentDetails {
-  const { seenTurn, ...rest } = row;
-  return { ...rest, status: forViewer ? viewerStatus(row.status, row.turn, seenTurn) : row.status };
+  const { seenTurn, sessionResetAt: _r, ...rest } = row;
+  return {
+    ...rest,
+    ownerId: row.ownerId ?? row.authorId ?? null,
+    invocationPolicy: row.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY,
+    guards: guardSettingsOf(row.guards),
+    status: forViewer ? viewerStatus(row.status, row.turn, seenTurn) : row.status,
+  };
 }
 
 export async function listAgents(db: Queryable, orgId: Id, viewerId?: Id, opts: { includeArchived?: boolean } = {}): Promise<AgentDetails[]> {
@@ -94,11 +122,13 @@ export async function insertAgent(db: Db, orgId: Id, input: AgentInputParsed, ex
   const slug = input.slug ?? (await uniqueSlug(db, orgId, input.name));
   const [row] = await db<AgentRow[]>`
     INSERT INTO agents (org_id, slug, name, avatar, role, description, persona, traits, instructions, model, provider, skills, apps,
-                        permissions, knowledge_scope, runner_target, author_id, version, source, source_slug)
+                        permissions, knowledge_scope, runner_target, author_id, version, source, source_slug, owner_id,
+                        invocation_policy, guards)
     VALUES (${orgId}, ${slug}, ${input.name}, ${input.avatar ?? null}, ${input.role}, ${input.description}, ${input.persona},
             ${input.traits}, ${input.instructions}, ${input.model}, ${input.provider}, ${input.skills}, ${input.apps},
             ${input.permissions}, ${db.json(input.knowledgeScope)}, ${input.runnerTarget}, ${extra.authorId},
-            ${extra.version ?? '1.0.0'}, ${extra.source}, ${extra.sourceSlug ?? null})
+            ${extra.version ?? '1.0.0'}, ${extra.source}, ${extra.sourceSlug ?? null}, ${extra.authorId},
+            ${input.invocationPolicy ? db.json(input.invocationPolicy as never) : null}, ${input.guards ? db.json(input.guards as never) : null})
     RETURNING *`;
   return toAgent(row!, false);
 }
@@ -122,7 +152,14 @@ const PATCHABLE = [
   'sourceSlug',
   'source',
   'archivedAt',
+  'ownerId',
+  'invocationPolicy',
+  'guards',
+  'disabledAt',
+  'disabledBy',
+  'sessionResetAt',
 ] as const;
+const JSON_COLUMNS = new Set<string>(['knowledgeScope', 'invocationPolicy', 'guards']);
 export type AgentRowPatch = Partial<Pick<AgentRow, (typeof PATCHABLE)[number]>>;
 
 export async function updateAgentRow(db: Db, agentId: Id, patch: AgentRowPatch): Promise<AgentDetails | null> {
@@ -130,7 +167,7 @@ export async function updateAgentRow(db: Db, agentId: Id, patch: AgentRowPatch):
   for (const key of PATCHABLE) {
     const v = patch[key];
     if (v === undefined) continue;
-    values[key] = key === 'knowledgeScope' ? db.json(v as never) : v;
+    values[key] = JSON_COLUMNS.has(key) && v !== null ? db.json(v as never) : v;
   }
   if (Object.keys(values).length === 0) return getAgent(db, agentId);
   const [row] = await db<AgentRow[]>`UPDATE agents SET ${db(values)} WHERE id = ${agentId} RETURNING *`;
@@ -182,6 +219,7 @@ interface RunRow {
   eventCount: number;
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
+  provenance: RunProvenance | null;
 }
 
 function toRun(row: RunRow): AgentRunDetails {
@@ -203,12 +241,14 @@ export async function insertRun(
     runner: string;
     runtime?: 'sdk' | 'core' | 'device';
     idempotencyKey?: string | null;
+    provenance?: RunProvenance | null;
   },
 ): Promise<AgentRunDetails & { created: boolean }> {
   const key = input.idempotencyKey ?? null;
   const [row] = await db<RunRow[]>`
-    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, executor_user_id, prompt, context, provider, model, runner, runtime, idempotency_key)
-    VALUES (${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.executorUserId ?? null}, ${input.prompt}, ${db.json(input.context as never)}, ${input.provider}, ${input.model}, ${input.runner}, ${input.runtime ?? 'sdk'}, ${key})
+    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, executor_user_id, prompt, context, provider, model, runner, runtime, idempotency_key, provenance)
+    VALUES (${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.executorUserId ?? null}, ${input.prompt}, ${db.json(input.context as never)}, ${input.provider}, ${input.model}, ${input.runner}, ${input.runtime ?? 'sdk'}, ${key},
+            ${input.provenance ? db.json(input.provenance as never) : null})
     ON CONFLICT (agent_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
     RETURNING ${db.unsafe(RUN_COLS)}`;
   if (row) return { ...toRun(row), created: true };
@@ -260,7 +300,7 @@ export async function updateRun(
 }
 
 const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, cwd, provider_session_id,
-  result, error, usage, event_count, started_at, finished_at`;
+  result, error, usage, event_count, started_at, finished_at, provenance`;
 
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
   const [row] = await db<RunRow[]>`SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE id = ${runId}`;
@@ -299,14 +339,25 @@ export async function listRuns(db: Queryable, filter: { agentId?: Id; orgId?: Id
   return rows.map(toRun);
 }
 
-/** Provider session id of the latest finished run of this conversation (for resuming). */
+/**
+ * Provider session id of the latest finished run of this conversation (for resuming). Runs that
+ * started before the agent's `!reset` (session_reset_at) are not resumed.
+ */
 export async function findConversationSession(db: Queryable, agentId: Id, userId: Id, key: string): Promise<string | null> {
   const [row] = await db<{ providerSessionId: string | null }[]>`
-    SELECT provider_session_id FROM agent_runs
-    WHERE agent_id = ${agentId} AND acting_user_id = ${userId} AND context ? 'conversationKey' AND context ->> 'conversationKey' = ${key}
-      AND provider_session_id IS NOT NULL
-    ORDER BY started_at DESC LIMIT 1`;
+    SELECT r.provider_session_id FROM agent_runs r JOIN agents a ON a.id = r.agent_id
+    WHERE r.agent_id = ${agentId} AND r.acting_user_id = ${userId} AND r.context ? 'conversationKey' AND r.context ->> 'conversationKey' = ${key}
+      AND r.provider_session_id IS NOT NULL AND (a.session_reset_at IS NULL OR r.started_at > a.session_reset_at)
+    ORDER BY r.started_at DESC LIMIT 1`;
   return row?.providerSessionId ?? null;
+}
+
+/** Active runs of an agent (`!stop`), those of one conversation first. */
+export async function activeRunsOf(db: Queryable, agentId: Id, channelId?: Id | null): Promise<{ id: Id; channelId: Id | null }[]> {
+  return db<{ id: Id; channelId: Id | null }[]>`
+    SELECT id, context ->> 'channelId' AS channel_id FROM agent_runs
+    WHERE agent_id = ${agentId} AND status IN ('queued', 'running', 'blocked', 'waiting_for_runner')
+    ORDER BY (context ->> 'channelId') IS NOT DISTINCT FROM ${channelId ?? null} DESC, started_at DESC`;
 }
 
 export async function activeRunStatuses(db: Queryable, agentId: Id): Promise<RunStatus[]> {

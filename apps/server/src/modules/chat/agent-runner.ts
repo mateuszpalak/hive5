@@ -2,7 +2,13 @@ import type { AgentRunEvent, AgentRunHandle, Id, Message } from '@hive/contracts
 import type { ModuleContext } from '../../sdk.ts';
 import type { Chat, ChatMessage } from './service.ts';
 import { renderTranscript } from './transcript.ts';
-import { stripMentionMarkup } from './mentions.ts';
+import { MENTION_RE, stripMentionMarkup } from './mentions.ts';
+
+/** `!stop` / `!reset` / `!off` / `!on` addressed to an agent (executed by the agents module, PLAN §15.1 p.3d). */
+export function isOwnerCommand(body: string): boolean {
+  const text = body.replace(MENTION_RE, ' ').replace(/(^|\s)@[\p{L}\p{N}][\p{L}\p{N}._-]*/gu, ' ').trim();
+  return /^!(stop|reset|off|on)[.!]?$/i.test(text);
+}
 
 /** Max chain of agent → agent mentions started from one human message. */
 export const MAX_AGENT_DEPTH = 3;
@@ -140,10 +146,6 @@ export class AgentRunner {
     const agent = await agents.getAgent(agentId).catch(() => null);
     if (!agent || agent.orgId !== channel.orgId) return null;
 
-    // the agent becomes a member of the conversation where it was mentioned
-    if (!(await this.#chat.getMember(channel.id, 'agent', agentId)))
-      await this.#chat.addMembers(channel.id, [{ kind: 'agent', id: agentId }], { kind: 'user', id: actingUserId }, { validated: true });
-
     const threadId = trigger.threadId;
     const history = await this.#chat.recentContext(channel.id, threadId);
     const nameOf = await this.#chat.nameResolver(channel.orgId, [...history.map((m) => m.author), trigger.author]);
@@ -165,6 +167,7 @@ export class AgentRunner {
       author: { kind: 'agent', id: agentId },
       body: '',
       metadata: { streaming: true, actingUserId, agentDepth: depth + 1, inReplyTo: trigger.id },
+      deferAgentMembership: true,
     });
     const active: ActiveRun = { handle: null, messageId: placeholder.id, channelId: channel.id, cancelled: false };
     this.#active.set(placeholder.id, active);
@@ -212,6 +215,11 @@ export class AgentRunner {
       });
       active.handle = handle;
       runId = handle.runId;
+      // the agent becomes a member of the conversation where it was mentioned — only once a run
+      // really started (a refused call, PLAN §15.1 p.3c, or `!off` leaves the channel untouched;
+      // owner commands like `!stop` are not a conversation with the agent)
+      if (!isOwnerCommand(trigger.body) && !(await this.#chat.getMember(channel.id, 'agent', agentId)))
+        await this.#chat.addMembers(channel.id, [{ kind: 'agent', id: agentId }], { kind: 'user', id: actingUserId }, { validated: true });
       if (active.cancelled) await handle.cancel('Anulowano w czacie');
       const off = handle.onEvent(onEvent);
       const done = await handle.done;

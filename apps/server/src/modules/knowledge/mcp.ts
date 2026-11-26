@@ -2,9 +2,9 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
-import { ORG_HEADER, SEARCH_MODES, type Actor, type Id, type KnowledgeScope, type Project } from '@hive/contracts';
+import { CANVAS_MCP_TOOLS, ORG_HEADER, PREVIEW_FEATURE_IDS, SEARCH_MODES, type Actor, type CanvasDocument, type Id, type KnowledgeScope, type Project } from '@hive/contracts';
 import type { AuthUser, ModuleContext } from '../../sdk.ts';
-import { HttpError, ServiceUnavailableError, badRequest, notFound } from '../../sdk.ts';
+import { HttpError, ServiceUnavailableError, badRequest, forbidden, notFound } from '../../sdk.ts';
 import type { Knowledge } from './service.ts';
 import { ALL_DOC_TYPES, SCOPE_KINDS } from './types.ts';
 
@@ -67,7 +67,62 @@ async function assertProject(t: McpToolContext, projectId: Id): Promise<Project>
 
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 
+/**
+ * Channel canvas (PLAN §15.1 p.11) for the token's user: channel of this org (not a DM), the
+ * preview feature on, read / write access as in chat (archived channels are read-only).
+ */
+async function canvasAccess(t: McpToolContext, channelId: Id, mode: 'read' | 'write') {
+  const canvas = t.ctx.services.optional('canvas');
+  const chat = t.ctx.services.optional('chat');
+  if (!canvas || !chat) throw new ServiceUnavailableError('canvas');
+  const features = t.ctx.services.optional('features');
+  if (features && !(await features.isOrgEnabled(PREVIEW_FEATURE_IDS.canvas, t.orgId))) throw forbidden('Dokument kanału jest wyłączony w tej organizacji.');
+  const channel = await chat.getChannel(channelId);
+  if (!channel || channel.orgId !== t.orgId || channel.kind === 'dm' || !(await chat.canRead(t.user.id, channelId))) throw notFound('Kanał nie istnieje');
+  if (mode === 'write' && !(await chat.canWrite(t.user.id, channelId))) throw forbidden('Nie możesz edytować dokumentu tego kanału (kanał zarchiwizowany albo brak dostępu).');
+  return canvas;
+}
+
+const canvasView = (c: CanvasDocument) => ({ channelId: c.channelId, title: c.title, revision: c.revision, updatedAt: c.updatedAt, body: c.body });
+
 export const MCP_TOOLS = [
+  defineTool({
+    name: CANVAS_MCP_TOOLS.get,
+    description: 'Read the channel document (canvas) of a Hive5 channel: shared markdown with its revision number (pass it as expectedRevision to canvas_set).',
+    readOnly: true,
+    input: z.object({ channelId: uuid }),
+    async run(args, t) {
+      const canvas = await canvasAccess(t, args.channelId, 'read');
+      return json(canvasView(await canvas.get(args.channelId)));
+    },
+  }),
+  defineTool({
+    name: CANVAS_MCP_TOOLS.set,
+    description:
+      'Replace the channel document (canvas). expectedRevision must be the revision you read — when someone saved in the meantime you get a conflict with the current text; merge and try again.',
+    readOnly: false,
+    input: z.object({ channelId: uuid, body: z.string().max(300_000), title: z.string().max(200).optional(), expectedRevision: z.number().int().min(0) }),
+    async run(args, t) {
+      const canvas = await canvasAccess(t, args.channelId, 'write');
+      const res = await canvas.set(args.channelId, { body: args.body, expectedRevision: args.expectedRevision, ...(args.title !== undefined ? { title: args.title } : {}) }, t.actor);
+      if (!res.ok) {
+        return `Konflikt: dokument ma już wersję ${res.conflict.current.revision} (oczekiwano ${args.expectedRevision}). Aktualna treść:\n\n${res.conflict.current.body}`;
+      }
+      return json({ saved: true, revision: res.canvas.revision });
+    },
+  }),
+  defineTool({
+    name: CANVAS_MCP_TOOLS.append,
+    description: 'Append markdown to the channel document (canvas) — at the end, or at the end of a section (heading text). No revision needed.',
+    readOnly: false,
+    input: z.object({ channelId: uuid, text: z.string().min(1).max(50_000), section: z.string().max(200).optional() }),
+    async run(args, t) {
+      const canvas = await canvasAccess(t, args.channelId, 'write');
+      if (!canvas.append) throw new ServiceUnavailableError('canvas');
+      const doc = await canvas.append(args.channelId, { text: args.text, section: args.section ?? null }, t.actor);
+      return json({ saved: true, revision: doc.revision });
+    },
+  }),
   defineTool({
     name: 'search_knowledge',
     description:

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
-import { Ellipsis, Menu as MenuIcon, Settings } from 'lucide-react';
+import { Ellipsis, Menu as MenuIcon, Search, Settings, SquarePen } from 'lucide-react';
 import type { NavItem } from '@/module-api';
+import { openCommandPalette } from '@/lib/commands';
 import { Button, CountBadge, cn } from '@/ui';
 import { navItems } from './modules';
 
@@ -55,6 +56,12 @@ export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
         <MenuIcon className="size-5" />
       </Button>
       <div className="flex-1" />
+      <Button variant="ghost" size="icon" aria-label="Szukaj" onClick={() => openCommandPalette('search')}>
+        <Search className="size-5" />
+      </Button>
+      <Button variant="ghost" size="icon" aria-label="Nowa wiadomość" onClick={() => openCommandPalette('new-message')}>
+        <SquarePen className="size-5" />
+      </Button>
     </header>
   );
 }

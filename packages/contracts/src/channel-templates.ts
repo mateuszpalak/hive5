@@ -4,16 +4,15 @@ import { MARKETPLACE_KINDS, type Id } from './domain.ts';
 /**
  * PLAN §15.1 p.10 — channel templates: a new marketplace item kind `channel-template`.
  *
- * Kept OUT of `MARKETPLACE_KINDS` until the marketplace module migrates its kind CHECK constraints
- * (migration 301+) — the marketplace workstream switches its kind lists to
- * `MARKETPLACE_KINDS_V3` together with that migration. Catalog layout:
+ * Part of `MARKETPLACE_KINDS` since the marketplace migration 301 (kind CHECK constraints);
+ * `MARKETPLACE_KINDS_V3` / `MarketplaceKindV3` stay as aliases. Catalog layout:
  *   catalog/channel-templates/<slug>/<version>/manifest.json  (+ CANVAS.md when `canvas.entry`)
  */
 
 export const CHANNEL_TEMPLATE_KIND = 'channel-template' as const;
 export type ChannelTemplateKind = typeof CHANNEL_TEMPLATE_KIND;
 
-export const MARKETPLACE_KINDS_V3 = [...MARKETPLACE_KINDS, CHANNEL_TEMPLATE_KIND] as const;
+export const MARKETPLACE_KINDS_V3 = MARKETPLACE_KINDS;
 export type MarketplaceKindV3 = (typeof MARKETPLACE_KINDS_V3)[number];
 
 /** Catalog directory of a kind (`agent` → `agents`, `channel-template` → `channel-templates`). */
@@ -50,7 +49,8 @@ export type ChannelTemplateVariable = z.infer<typeof channelTemplateVariableSche
 
 /**
  * The `channelTemplate` section of a `channel-template` manifest. Built-in variables available in
- * every template: {{date}} (YYYY-MM-DD), {{project}}, {{creator}}, {{channel}}.
+ * every template: {{name}} (the subject typed by the person), {{date}} (YYYY-MM-DD), {{project}},
+ * {{owner}} / {{creator}}, {{channel}} (final name; not in the name pattern).
  */
 export const channelTemplateSpecSchema = z.object({
   type: z.enum(CHANNEL_TEMPLATE_TYPES).default('custom'),
@@ -93,8 +93,13 @@ export type CreateChannelFromTemplateBody = z.input<typeof createChannelFromTemp
 
 /** Channel header pins created from a template. */
 export interface ChannelPin {
+  id: Id;
   channelId: Id;
   kind: 'workflow' | 'automation';
-  refId: Id;
+  /** catalog / definition slug the pin was created from */
+  slug: string;
+  /** the org's workflow / automation id (null when it is not installed) */
+  refId: Id | null;
   label: string;
+  position: number;
 }

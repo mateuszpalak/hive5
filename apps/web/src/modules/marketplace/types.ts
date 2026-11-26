@@ -1,7 +1,11 @@
-import type { Installation, IsoDate, MarketplaceKind } from '@hive/contracts';
+import type { Installation, IsoDate, MarketplaceKindV3 } from '@hive/contracts';
+
+/** Kinds the marketplace handles: the contract kinds + v3 `channel-template` (PLAN §15.1 p.10). */
+export type CatalogKind = MarketplaceKindV3;
 
 /** Mirrors apps/server/src/modules/marketplace/types.ts (wire types). */
-export interface InstallationView extends Installation {
+export interface InstallationView extends Omit<Installation, 'kind'> {
+  kind: CatalogKind;
   source: 'builtin' | 'org';
   sha256: string;
   explicit: boolean;
@@ -13,7 +17,7 @@ export interface InstallationView extends Installation {
 }
 
 export interface CatalogItemView {
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   name: string;
   description: string;
@@ -37,7 +41,7 @@ export interface ChangelogEntry {
 }
 
 export interface DependencyView {
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   range: string;
   name: string | null;
@@ -53,7 +57,7 @@ export interface CatalogItemDetail extends CatalogItemView {
   content: string | null;
   files: { path: string; size: number; content: string | null }[];
   dependencies: DependencyView[];
-  dependents: { kind: MarketplaceKind; slug: string; version: string }[];
+  dependents: { kind: CatalogKind; slug: string; version: string }[];
   changelog: ChangelogEntry[];
   changelogSinceInstalled: ChangelogEntry[];
   orgItemId: string | null;
@@ -62,13 +66,13 @@ export interface CatalogItemDetail extends CatalogItemView {
 export type PlanAction = 'install' | 'update' | 'keep';
 
 export interface PlanStepView {
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   name: string;
   version: string;
   action: PlanAction;
   fromVersion: string | null;
-  requiredBy: { kind: MarketplaceKind; slug: string } | null;
+  requiredBy: { kind: CatalogKind; slug: string } | null;
 }
 
 export interface InstallResult {
@@ -94,7 +98,7 @@ export interface InstallationSettings {
   webhookUrl: string;
 }
 
-export type OrgItemKind = 'agent' | 'skill' | 'workflow' | 'automation' | 'guideline';
+export type OrgItemKind = 'agent' | 'skill' | 'workflow' | 'automation' | 'guideline' | 'channel-template';
 
 export interface OrgItemSummary {
   kind: OrgItemKind;
@@ -140,6 +144,19 @@ export interface OrgItemInput {
   icon: string | null;
   content: string;
   guideline?: { appliesTo: string[] };
+  /** channel-template: the spec (the starting canvas is `content`, CANVAS.md) */
+  channelTemplate?: {
+    type: 'incident' | 'feature' | 'sprint' | 'project' | 'custom';
+    visibility: 'public' | 'private';
+    namePattern: string;
+    topic: string;
+    variables: { key: string; label: string; required: boolean; default?: string }[];
+    agents: string[];
+    workflows: string[];
+    automations: string[];
+    ttlDays: number | null;
+    canvasTitle: string;
+  };
 }
 
 // Events added by the marketplace server module (apps/server/src/modules/marketplace/types.ts).

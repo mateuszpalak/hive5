@@ -7,6 +7,7 @@ import type {
   Id,
   JsonObject,
   Project,
+  RunProvenance,
   RunStatus,
   Task,
   TaskContext,
@@ -294,7 +295,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
 
     if (input.startWorkflowId) {
       try {
-        return { task: (await runWorkflow(task.id, input.startWorkflowId, actor)).task, reused: false };
+        return { task: (await runWorkflow(task.id, input.startWorkflowId, actor, input.startWorkflowProvenance ? { provenance: input.startWorkflowProvenance } : {})).task, reused: false };
       } catch (err) {
         log.warn({ err, taskId: task.id }, 'tasks: could not start workflow for a new task');
         await recordActivity(task, actor, 'workflow_started', { workflowId: input.startWorkflowId, error: (err as Error).message });
@@ -768,7 +769,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
   // workflows
   // -------------------------------------------------------------------------------------------
 
-  async function runWorkflow(taskId: Id, workflowId: Id, actor: Actor): Promise<{ task: Task; runId: Id }> {
+  async function runWorkflow(taskId: Id, workflowId: Id, actor: Actor, opts: { provenance?: RunProvenance } = {}): Promise<{ task: Task; runId: Id }> {
     const workflows = ctx.services.workflows;
     const task = await getTask(taskId);
     if (!task) throw notFound('Nie znaleziono zadania');
@@ -779,6 +780,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       projectId: task.projectId,
       taskId: task.id,
       startedBy: actor,
+      ...(opts.provenance ? { provenance: opts.provenance } : {}),
       context: {
         taskKey: key,
         task: {

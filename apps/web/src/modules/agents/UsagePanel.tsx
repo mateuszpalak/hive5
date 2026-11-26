@@ -1,0 +1,151 @@
+import { useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { ChevronDown, Coins } from 'lucide-react';
+import { RUN_TRIGGER_LABELS, type RunTriggerKind } from '@hive/contracts';
+import { Card, CardHeader, cn, Select, Spinner } from '@/ui';
+import { useAgentUsage, useRunUsage } from './api';
+import { formatCost, formatTokens, formatTotals, preview, relativeTime, totalTokens } from './format';
+import type { AgentDetails, UsageTotals } from './types';
+
+/** PLAN §15.1 p.8 — token use and cost: per agent (per day, per run) and per run (per turn). */
+
+const triggerLabel = (k: string | null | undefined): string | null => (k && k in RUN_TRIGGER_LABELS ? RUN_TRIGGER_LABELS[k as RunTriggerKind] : null);
+
+/** One bar per UTC day; height by cost (tokens when there is no cost data). */
+export function DailyBars({ days }: { days: { day: string; totals: UsageTotals }[] }) {
+  const byCost = days.some((d) => d.totals.costUsd > 0);
+  const value = (t: UsageTotals) => (byCost ? t.costUsd : totalTokens(t));
+  const max = Math.max(...days.map((d) => value(d.totals)), 0);
+  return (
+    <div className="flex h-20 items-end gap-0.5" role="img" aria-label={`Zużycie dzienne (${byCost ? 'koszt' : 'tokeny'})`}>
+      {days.map((d) => {
+        const v = value(d.totals);
+        const pct = max > 0 ? Math.max(v > 0 ? 4 : 0, Math.round((v / max) * 100)) : 0;
+        const date = new Date(`${d.day}T12:00:00Z`).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
+        return (
+          <div key={d.day} className="flex h-full min-w-0 flex-1 items-end" title={`${date}: ${formatTotals(d.totals)}`}>
+            <div className={cn('w-full rounded-t-sm', v > 0 ? 'bg-accent' : 'bg-surface-3')} style={{ height: `${v > 0 ? pct : 3}%` }} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs text-muted">{label}</p>
+      <p className="truncate font-semibold tabular-nums">{value}</p>
+    </div>
+  );
+}
+
+/** Agent page: usage of the last N days (owner and admins — `agent.usage30d` is null for others). */
+export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
+  const navigate = useNavigate();
+  const [days, setDays] = useState(30);
+  const visible = agent.usage30d !== null && agent.usage30d !== undefined;
+  const usage = useAgentUsage(agent.id, days, visible);
+  if (!visible) return null;
+  const report = usage.data;
+  return (
+    <Card>
+      <CardHeader
+        title="Zużycie i koszt"
+        description="Tokeny i koszt każdej tury agenta. Widzisz je jako właściciel albo administrator."
+        actions={
+          <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} className="w-auto" aria-label="Okres">
+            <option value="7">7 dni</option>
+            <option value="30">30 dni</option>
+            <option value="90">90 dni</option>
+          </Select>
+        }
+      />
+      <div className="space-y-4 p-4">
+        {usage.isLoading || !report ? (
+          <Spinner />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label="Koszt" value={formatCost(report.totals.costUsd, report.totals.costPartial)} />
+              <Stat label="Tury" value={report.totals.turns.toLocaleString('pl-PL')} />
+              <Stat label="Wejście / wyjście" value={`${formatTokens(report.totals.inputTokens)} / ${formatTokens(report.totals.outputTokens)}`} />
+              <Stat label="Pamięć podręczna" value={formatTokens(report.totals.cacheReadTokens + report.totals.cacheWriteTokens)} />
+            </div>
+            <DailyBars days={report.perDay} />
+            {report.totals.costPartial && <p className="text-xs text-muted">Część tur nie podała kosztu — suma jest dolnym oszacowaniem.</p>}
+            {report.perRun.length > 0 && (
+              <div>
+                <p className="mb-1 text-xs font-medium text-muted">Przebiegi</p>
+                <ul className="divide-y divide-border rounded-lg border border-border">
+                  {report.perRun.slice(0, 10).map((r) => (
+                    <li key={r.runId}>
+                      <button type="button" onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: r.runId } })} className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-surface-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{preview(r.prompt, 90)}</span>
+                          <span className="block truncate text-xs text-muted">
+                            {relativeTime(r.startedAt)}
+                            {triggerLabel(r.trigger) ? ` · ${triggerLabel(r.trigger)}` : ''}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right text-xs tabular-nums text-muted">{formatTotals(r.totals)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** Run page: totals and the per-turn breakdown (hidden when the viewer may not see the cost). */
+export function RunUsageSummary({ runId }: { runId: string }) {
+  const usage = useRunUsage(runId);
+  const [open, setOpen] = useState(false);
+  const data = usage.data;
+  if (!data || data.turns.length === 0) return null;
+  return (
+    <div className="rounded-lg border border-border bg-surface text-sm">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2 text-left">
+        <Coins className="size-4 shrink-0 text-muted" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">
+          <span className="font-medium">Zużycie:</span> {formatTotals(data.totals)}
+        </span>
+        <ChevronDown className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-180')} aria-hidden />
+      </button>
+      {open && (
+        <div className="overflow-x-auto border-t border-border">
+          <table className="w-full text-xs tabular-nums">
+            <thead className="text-muted">
+              <tr>
+                <th className="px-3 py-1.5 text-left font-medium">Tura</th>
+                <th className="px-3 py-1.5 text-right font-medium">Wejście</th>
+                <th className="px-3 py-1.5 text-right font-medium">Wyjście</th>
+                <th className="px-3 py-1.5 text-right font-medium">Cache (odczyt / zapis)</th>
+                <th className="px-3 py-1.5 text-right font-medium">Koszt</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.turns.map((u) => (
+                <tr key={u.id} className="border-t border-border">
+                  <td className="px-3 py-1.5">{u.turn}</td>
+                  <td className="px-3 py-1.5 text-right">{formatTokens(u.inputTokens)}</td>
+                  <td className="px-3 py-1.5 text-right">{formatTokens(u.outputTokens)}</td>
+                  <td className="px-3 py-1.5 text-right">
+                    {formatTokens(u.cacheReadTokens)} / {formatTokens(u.cacheWriteTokens)}
+                  </td>
+                  <td className="px-3 py-1.5 text-right">{u.costUsd === null ? '—' : formatCost(u.costUsd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

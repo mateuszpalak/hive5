@@ -1,4 +1,17 @@
-import type { Actor, Attachment, Channel, Id, IsoDate, Mention, Message } from '@hive/contracts';
+import type {
+  Actor,
+  Attachment,
+  Channel,
+  ChannelNotificationLevel,
+  Id,
+  IsoDate,
+  Mention,
+  Message,
+  Reminder,
+  ReminderStatus,
+  ReminderTarget,
+  ThreadSubscriptionState,
+} from '@hive/contracts';
 
 export type ChannelMemberRole = 'owner' | 'member';
 
@@ -31,6 +44,10 @@ export interface ChannelSummary extends Channel {
   agentRunner?: string | null;
   /** all members — only for dm / group_dm (used to render the conversation name) */
   members?: Mention[];
+  /** v3 (PLAN §15.1 p.6): my effective notification level (explicit or the default for the kind) */
+  notificationLevel?: ChannelNotificationLevel;
+  /** v3: true when the level was chosen by me (false = default for the kind) */
+  notificationLevelExplicit?: boolean;
 }
 
 export interface ChannelMemberInfo {
@@ -80,3 +97,27 @@ export interface AttachmentListItem {
   author: Actor;
   postedAt: IsoDate;
 }
+
+// ---------------------------------------------------------------------------------------------
+// v3 (PLAN §15.1 p.2, p.6)
+// ---------------------------------------------------------------------------------------------
+
+/** Notification payload of the chat module: `HiveNotification` + delivery hints. */
+export interface ChatNotificationHints {
+  /**
+   * the recipient was active in Hive5 (any client) within the last 2 minutes — native popups
+   * should be held back on clients other than `activeClientIds` (PLAN §15.1 p.6)
+   */
+  activeElsewhere: boolean;
+  /** opaque per-tab ids (sent by the clients to POST /api/chat/activity) active in that window */
+  activeClientIds: string[];
+}
+
+export interface ThreadSubscriptionInfo {
+  state: ThreadSubscriptionState;
+  /** chosen by the person (false = set automatically or default) */
+  explicit: boolean;
+}
+
+export type { ChatRemindersService } from '@hive/contracts';
+

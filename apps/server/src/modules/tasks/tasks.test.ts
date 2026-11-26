@@ -340,6 +340,17 @@ describe('tasks', () => {
     expect((res.json() as { runId: string }).runId).toBe(workflowRunId);
   });
 
+  it('passes the trigger provenance to a workflow started for a new task (p.3b)', async () => {
+    startRun.mockClear();
+    const provenance = { kind: 'webhook' as const, sourceId: 'sentry:1', onBehalfOfOwner: false };
+    const task = await t.services.tasks.createTask({ orgId, projectId, title: 'Z webhooka', startWorkflowId: workflowId, startWorkflowProvenance: provenance }, { kind: 'user', id: owner.id });
+    expect(startRun).toHaveBeenCalledWith(expect.objectContaining({ workflowId, taskId: task.id, provenance }));
+    // without it the workflow derives the cause from `startedBy`
+    startRun.mockClear();
+    await t.services.tasks.createTask({ orgId, projectId, title: 'Ręcznie', startWorkflowId: workflowId }, { kind: 'user', id: owner.id });
+    expect(startRun.mock.calls[0]![0]).not.toHaveProperty('provenance');
+  });
+
   it('deletes tasks', async () => {
     const task = await createTask({ title: 'Do usunięcia' });
     const deleted = t.bus.waitFor('task.deleted', (p) => p.taskId === task.id);

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, PlugZap, Save } from 'lucide-react';
-import type { ChannelSummary, MarketplaceKind } from '@hive/contracts';
+import type { ChannelSummary } from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import { Button, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
 import { useInstallationSettings, usePatchInstallation, useTestConnection } from './api';
-import type { SettingsFieldView } from './types';
+import type { SettingsFieldView, CatalogKind } from './types';
 
 type Value = string | number | boolean | null;
 
@@ -35,7 +35,7 @@ function useChannelOptions(enabled: boolean) {
   });
 }
 
-export function SettingsForm({ kind, slug, canTest }: { kind: MarketplaceKind; slug: string; canTest: boolean }) {
+export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug: string; canTest: boolean }) {
   const { projects } = useSession();
   const q = useInstallationSettings(kind, slug, true);
   const channels = useChannelOptions(Boolean(q.data?.fields.some((f) => f.type === 'channel')));

@@ -2,18 +2,17 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import semver from 'semver';
-import type { MarketplaceKind } from '@hive/contracts';
-import type { Manifest } from '@hive/plugin-sdk';
-import { MANIFEST_FILE, readVerifiedManifest } from '@hive/plugin-sdk/node';
+import { MANIFEST_FILE } from '@hive/plugin-sdk/node';
+import { channelTemplateProblems, readVerifiedCatalogManifest, type CatalogManifest } from './channel-template.ts';
 import { automationFileSchema, extraWorkflowDeps, validateSkillMd, workflowFileSchema } from './formats.ts';
-import { entryFile, isCodeKind, itemKey, KIND_DIRS } from './kinds.ts';
+import { entryFile, isCodeKind, itemKey, KIND_DIRS, type CatalogKind } from './kinds.ts';
 
 /** One immutable version of a marketplace item. */
 export interface CatalogVersion {
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   version: string;
-  manifest: Manifest;
+  manifest: CatalogManifest;
   /** raw manifest.json (for extension fields the shared schema does not know yet) */
   raw: unknown;
   /** directory with the item's files */
@@ -33,18 +32,18 @@ export interface CatalogLoadError {
 
 export interface DependencyRef {
   /** kind of the referenced item; `app` refs may resolve to a provider */
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   range: string;
   /** "skills" | "apps" | … as written in the manifest */
-  field: 'skills' | 'apps' | 'agents' | 'guidelines' | 'workflows';
+  field: 'skills' | 'apps' | 'agents' | 'guidelines' | 'workflows' | 'automations';
 }
 
 /** Declared dependencies of a version (manifest.dependencies ∪ agent.skills/apps ∪ dependencies.workflows). */
 export function dependenciesOf(v: Pick<CatalogVersion, 'manifest' | 'raw'>): DependencyRef[] {
   const m = v.manifest;
   const out = new Map<string, DependencyRef>();
-  const add = (field: DependencyRef['field'], kind: MarketplaceKind, ref: string) => {
+  const add = (field: DependencyRef['field'], kind: CatalogKind, ref: string) => {
     const [slug = '', range = '*'] = ref.split('@');
     const key = `${kind}:${slug}`;
     const prev = out.get(key);
@@ -59,6 +58,12 @@ export function dependenciesOf(v: Pick<CatalogVersion, 'manifest' | 'raw'>): Dep
   if (m.kind === 'agent') {
     for (const s of m.agent.skills) add('skills', 'skill', s);
     for (const a of m.agent.apps) add('apps', 'app', a);
+  }
+  if (m.kind === 'channel-template') {
+    // agents added to the channel and pinned workflows / automations are installed with the template
+    for (const a of m.channelTemplate.agents) add('agents', 'agent', a);
+    for (const w of m.channelTemplate.workflows) add('workflows', 'workflow', w);
+    for (const a of m.channelTemplate.automations) add('automations', 'automation', a);
   }
   return [...out.values()];
 }
@@ -78,24 +83,24 @@ export class CatalogIndex {
   }
 
   /** all versions, newest first */
-  versions(kind: MarketplaceKind, slug: string): CatalogVersion[] {
+  versions(kind: CatalogKind, slug: string): CatalogVersion[] {
     return this.#byKey.get(itemKey(kind, slug)) ?? [];
   }
 
-  latest(kind: MarketplaceKind, slug: string): CatalogVersion | null {
+  latest(kind: CatalogKind, slug: string): CatalogVersion | null {
     return this.versions(kind, slug)[0] ?? null;
   }
 
-  get(kind: MarketplaceKind, slug: string, version: string): CatalogVersion | null {
+  get(kind: CatalogKind, slug: string, version: string): CatalogVersion | null {
     return this.versions(kind, slug).find((v) => v.version === version) ?? null;
   }
 
-  has(kind: MarketplaceKind, slug: string): boolean {
+  has(kind: CatalogKind, slug: string): boolean {
     return this.#byKey.has(itemKey(kind, slug));
   }
 
   /** latest version of every item (optionally of one kind) */
-  latestAll(kind?: MarketplaceKind): CatalogVersion[] {
+  latestAll(kind?: CatalogKind): CatalogVersion[] {
     const out: CatalogVersion[] = [];
     for (const list of this.#byKey.values()) {
       const first = list[0];
@@ -120,7 +125,13 @@ async function subdirs(dir: string): Promise<string[]> {
 }
 
 /** Validate the content files of a version (entry exists, workflow/automation/skill format). Throws with a Polish message. */
-export async function validateContent(manifest: Manifest, readFileText: (path: string) => Promise<string | null>): Promise<void> {
+export async function validateContent(manifest: CatalogManifest, readFileText: (path: string) => Promise<string | null>): Promise<void> {
+  if (manifest.kind === 'channel-template') {
+    const entry = manifest.channelTemplate.canvas?.entry;
+    const problems = channelTemplateProblems(manifest.channelTemplate, entry ? await readFileText(entry) : null);
+    if (problems.length) throw new Error(problems.join('; '));
+    return;
+  }
   const entry = entryFile(manifest);
   if (!entry || isCodeKind(manifest.kind)) return;
   const text = await readFileText(entry);
@@ -148,9 +159,8 @@ export async function validateContent(manifest: Manifest, readFileText: (path: s
   }
 }
 
-async function readVersionDir(dir: string): Promise<{ manifest: Manifest; raw: unknown; sha256: string }> {
-  const { manifest, sha256 } = await readVerifiedManifest(dir);
-  const raw: unknown = JSON.parse(await readFile(join(dir, MANIFEST_FILE), 'utf8'));
+async function readVersionDir(dir: string): Promise<{ manifest: CatalogManifest; raw: unknown; sha256: string }> {
+  const { manifest, raw, sha256 } = await readVerifiedCatalogManifest(dir);
   await validateContent(manifest, async (p) => {
     const full = join(dir, p);
     return existsSync(full) ? readFile(full, 'utf8') : null;
@@ -171,7 +181,7 @@ export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string
   const errors: CatalogLoadError[] = [];
   const listings: CatalogVersion[] = [];
 
-  for (const [kind, dirName] of Object.entries(KIND_DIRS) as [MarketplaceKind, string][]) {
+  for (const [kind, dirName] of Object.entries(KIND_DIRS) as [CatalogKind, string][]) {
     const kindDir = join(opts.catalogDir, dirName);
     for (const slug of await subdirs(kindDir)) {
       for (const version of await subdirs(join(kindDir, slug))) {
@@ -180,7 +190,7 @@ export async function loadCatalog(opts: { catalogDir: string; pluginsDir: string
         try {
           const { manifest, raw, sha256 } = await readVersionDir(dir);
           if (manifest.slug !== slug || manifest.version !== version) throw new Error(`manifest ${manifest.slug}@${manifest.version} nie pasuje do katalogu ${slug}/${version}`);
-          const allowed: MarketplaceKind[] = kind === 'app' ? ['app', 'provider'] : [kind];
+          const allowed: CatalogKind[] = kind === 'app' ? ['app', 'provider'] : [kind];
           if (!allowed.includes(manifest.kind)) throw new Error(`kind "${manifest.kind}" nie pasuje do katalogu ${dirName}/`);
           listings.push({ kind: manifest.kind, slug, version, manifest, raw, dir, sha256, source: 'builtin', codeDir: null });
         } catch (err) {

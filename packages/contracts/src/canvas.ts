@@ -72,7 +72,7 @@ export interface CanvasConflictDetails {
 export type CanvasWriteResult = { ok: true; canvas: CanvasDocument } | { ok: false; conflict: CanvasConflictDetails };
 
 /** MCP tool names exposed to agents */
-export const CANVAS_MCP_TOOLS = { get: 'canvas_get', set: 'canvas_set' } as const;
+export const CANVAS_MCP_TOOLS = { get: 'canvas_get', set: 'canvas_set', append: 'canvas_append' } as const;
 
 /**
  * Render `{{variable}}` placeholders (channel templates). Unknown variables are left as they are
@@ -90,4 +90,19 @@ export function templateVariables(template: string): string[] {
   const out: string[] = [];
   for (const m of template.matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\}\}/g)) if (!out.includes(m[1]!)) out.push(m[1]!);
   return out;
+}
+
+/** Input of `CanvasService.agentTools` (server-side tool definitions for one agent run). */
+export interface CanvasAgentToolsInput {
+  orgId: Id;
+  agentId: Id;
+  /** user whose channel access applies (the run's acting user) */
+  actingUserId: Id;
+  /** default channel of the run (chat turn) — tools accept an explicit channelId too */
+  channelId?: Id | null;
+  /**
+   * PLAN §15.1 p.3b: the run has no owner authority (webhook, event, someone else) — other
+   * channels than `channelId` are allowed only when public
+   */
+  onlyRunChannelOrPublic?: boolean;
 }

@@ -2,14 +2,15 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import semver from 'semver';
-import type { Id, Installation, Json, JsonObject, MarketplaceKind, MarketplaceService, WorkflowGraph } from '@hive/contracts';
-import { parseManifest, type AppContext, type Manifest, type SettingsField, type ToolDefinition } from '@hive/plugin-sdk';
+import type { CatalogItem, Id, Installation, InstalledItem, Json, JsonObject, MarketplaceService, WorkflowGraph } from '@hive/contracts';
+import type { AppContext, SettingsField, ToolDefinition } from '@hive/plugin-sdk';
 import { MANIFEST_FILE } from '@hive/plugin-sdk/node';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, conflict, createPluginKv, HttpError, notFound } from '../../sdk.ts';
 import { CatalogIndex, dependenciesOf, loadCatalog, readTextFiles, type CatalogLoadError, type CatalogVersion } from './catalog.ts';
 import { automationFileSchema, toWorkflowGraph, workflowFileSchema } from './formats.ts';
-import { entryFile, isCodeKind, itemKey, KIND_DIRS, KIND_LABEL } from './kinds.ts';
+import { parseCatalogManifest, type CatalogManifest } from './channel-template.ts';
+import { entryFile, isCodeKind, itemKey, KIND_DIRS, KIND_LABEL, type CatalogKind } from './kinds.ts';
 import { changelogSince, dependentsOf, isInstallable, orphans, planInstall, resolveRefKind, ResolveError, type InstalledRef, type PlanStep } from './resolver.ts';
 import { createSecretBox, publicSettings, revealSettings } from './secrets.ts';
 import type {
@@ -27,7 +28,7 @@ import type {
 export interface InstallationRow {
   id: Id;
   orgId: Id;
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   version: string;
   source: 'builtin' | 'org';
@@ -42,7 +43,7 @@ export interface InstallationRow {
 
 interface OrgVersionRow {
   id: Id;
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   version: string;
   manifest: JsonObject;
@@ -50,21 +51,29 @@ interface OrgVersionRow {
   sha256: string;
 }
 
-export type MarketplaceServiceImpl = MarketplaceService & {
+export type MarketplaceServiceImpl = Omit<MarketplaceService, 'list' | 'install' | 'uninstall' | 'getInstalled' | 'getInstalledItem'> & {
+  // contract methods (kinds of `MarketplaceKind`; without a kind filter channel templates are left out)
+  list(input: { orgId: Id; kind?: CatalogKind; query?: string }): Promise<CatalogItem[]>;
+  install(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id }): Promise<Installation>;
+  uninstall(input: { orgId: Id; kind: CatalogKind; slug: string; actingUserId: Id }): Promise<void>;
+  getInstalled(input: { orgId: Id; kind?: CatalogKind }): Promise<Installation[]>;
+  getInstalledItem(input: { orgId: Id; kind: CatalogKind; slug: string }): Promise<(Omit<InstalledItem, 'installation'> & { installation: InstallationView }) | null>;
+  /** every kind, including channel templates (REST API) */
+  listAll(input: { orgId: Id; kind?: CatalogKind; query?: string }): Promise<CatalogItemView[]>;
   /** builtin catalog (reloaded from disk on demand) */
   catalog(): Promise<{ index: CatalogIndex; errors: CatalogLoadError[]; loadedAt: string }>;
   reloadCatalog(): Promise<{ items: number; errors: CatalogLoadError[] }>;
   /** builtin + the org's published items */
   orgIndex(orgId: Id): Promise<CatalogIndex>;
-  installWithPlan(input: { orgId: Id; kind: MarketplaceKind; slug: string; version?: string; actingUserId: Id }): Promise<InstallResult>;
-  uninstallDetailed(input: { orgId: Id; kind: MarketplaceKind; slug: string; actingUserId: Id; force?: boolean }): Promise<UninstallResult>;
-  listInstalled(input: { orgId: Id; kind?: MarketplaceKind }): Promise<InstallationView[]>;
-  setEnabled(input: { orgId: Id; kind: MarketplaceKind; slug: string; enabled: boolean; actingUserId: Id }): Promise<InstallationView>;
-  updateSettings(input: { orgId: Id; kind: MarketplaceKind; slug: string; patch: Record<string, Json | undefined>; actingUserId: Id }): Promise<InstallationView>;
+  installWithPlan(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id }): Promise<InstallResult>;
+  uninstallDetailed(input: { orgId: Id; kind: CatalogKind; slug: string; actingUserId: Id; force?: boolean }): Promise<UninstallResult>;
+  listInstalled(input: { orgId: Id; kind?: CatalogKind }): Promise<InstallationView[]>;
+  setEnabled(input: { orgId: Id; kind: CatalogKind; slug: string; enabled: boolean; actingUserId: Id }): Promise<InstallationView>;
+  updateSettings(input: { orgId: Id; kind: CatalogKind; slug: string; patch: Record<string, Json | undefined>; actingUserId: Id }): Promise<InstallationView>;
   testConnection(input: { orgId: Id; slug: string }): Promise<{ ok: boolean; message: string }>;
-  settingsFields(input: { orgId: Id; kind: MarketplaceKind; slug: string }): Promise<SettingsField[]>;
+  settingsFields(input: { orgId: Id; kind: CatalogKind; slug: string }): Promise<SettingsField[]>;
   /** directory where a published org item version is materialized */
-  orgItemDir(orgId: Id, kind: MarketplaceKind, slug: string, version: string): string;
+  orgItemDir(orgId: Id, kind: CatalogKind, slug: string, version: string): string;
   materializeOrgVersion(orgId: Id, row: OrgVersionRow): Promise<string>;
 };
 
@@ -83,6 +92,12 @@ export function matchesQuery(v: CatalogVersion, query: string): boolean {
   const hay = norm([m.name, m.slug, m.description, m.category, ...m.tags, KIND_LABEL[m.kind]].join(' '));
   return terms.every((t) => hay.includes(t));
 }
+
+/**
+ * Installation as the shared contract types it. Channel templates are a v3 kind the contracts do
+ * not list in `MarketplaceKind` yet; consumers compare `kind` with the kinds they handle.
+ */
+export const asInstallation = (view: InstallationView): Installation => view as unknown as Installation;
 
 function mapResolveError(err: unknown): never {
   if (err instanceof ResolveError) {
@@ -112,7 +127,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     return loading;
   }
 
-  function orgItemDir(orgId: Id, kind: MarketplaceKind, slug: string, version: string): string {
+  function orgItemDir(orgId: Id, kind: CatalogKind, slug: string, version: string): string {
     return join(ctx.dataDir, 'orgs', orgId, KIND_DIRS[kind], slug, version);
   }
 
@@ -146,7 +161,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     const out: CatalogVersion[] = [];
     for (const r of rows) {
       try {
-        const manifest = parseManifest(r.manifest);
+        const manifest = parseCatalogManifest(r.manifest);
         out.push({
           kind: r.kind,
           slug: r.slug,
@@ -267,7 +282,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     return { changes, root };
   }
 
-  async function activateCode(kind: MarketplaceKind, slug: string, version: string) {
+  async function activateCode(kind: CatalogKind, slug: string, version: string) {
     if (!isCodeKind(kind)) return;
     const { index } = await catalog();
     if (!index.get(kind, slug, version)?.codeDir) return;
@@ -283,10 +298,10 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       await activateCode(c.row.kind, c.row.slug, c.row.version);
       const installation = view(c.row, index);
       if (c.type === 'installed') {
-        await bus.emit('marketplace.installed', { installation }, { audience: { org: orgId } });
+        await bus.emit('marketplace.installed', { installation: asInstallation(installation) }, { audience: { org: orgId } });
         await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'marketplace.install', target: itemKey(c.row.kind, c.row.slug), data: { version: c.row.version } });
       } else {
-        await bus.emit('marketplace.updated', { installation, fromVersion: c.fromVersion }, { audience: { org: orgId } });
+        await bus.emit('marketplace.updated', { installation: asInstallation(installation), fromVersion: c.fromVersion }, { audience: { org: orgId } });
         await ctx.audit({
           orgId,
           actor: { kind: 'user', id: actingUserId },
@@ -298,12 +313,12 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     }
   }
 
-  async function getRow(orgId: Id, kind: MarketplaceKind, slug: string, q: Queryable = db): Promise<InstallationRow | null> {
+  async function getRow(orgId: Id, kind: CatalogKind, slug: string, q: Queryable = db): Promise<InstallationRow | null> {
     const [row] = await q<InstallationRow[]>`SELECT * FROM installations WHERE org_id = ${orgId} AND kind = ${kind} AND slug = ${slug}`;
     return row ?? null;
   }
 
-  async function settingsFieldsFor(orgId: Id, kind: MarketplaceKind, slug: string, version?: string): Promise<SettingsField[]> {
+  async function settingsFieldsFor(orgId: Id, kind: CatalogKind, slug: string, version?: string): Promise<SettingsField[]> {
     const index = await orgIndex(orgId);
     const entry = version ? index.get(kind, slug, version) : index.latest(kind, slug);
     if (entry?.manifest.kind === 'app' && entry.manifest.app.settings.length) return entry.manifest.app.settings;
@@ -338,7 +353,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     return [];
   }
 
-  async function resolvedManifest(entry: CatalogVersion, dir: string): Promise<Manifest> {
+  async function resolvedManifest(entry: CatalogVersion, dir: string): Promise<CatalogManifest> {
     const m = entry.manifest;
     if (m.kind === 'agent' && !m.agent.instructions && m.agent.instructionsFile) {
       const file = join(dir, m.agent.instructionsFile);
@@ -397,6 +412,11 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     },
 
     async list({ orgId, kind, query }) {
+      const items = await service.listAll({ orgId, ...(kind ? { kind } : {}), ...(query ? { query } : {}) });
+      return items as unknown as CatalogItem[];
+    },
+
+    async listAll({ orgId, kind, query }) {
       const [index, rows] = await Promise.all([orgIndex(orgId), installedRows(orgId)]);
       const byKey = new Map(rows.map((r) => [itemKey(r.kind, r.slug), r]));
       return index
@@ -477,7 +497,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     },
 
     async install(input) {
-      return (await service.installWithPlan(input)).installation;
+      return asInstallation((await service.installWithPlan(input)).installation);
     },
 
     async update({ orgId, kind, slug, version, actingUserId }) {
@@ -527,7 +547,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
           const [{ count } = { count: 0 }] = await db<{ count: number }[]>`SELECT count(*)::int AS count FROM installations WHERE kind = ${r.kind} AND slug = ${r.slug}`;
           if (count === 0) await ctx.plugins.deactivate(r.slug).catch((err: unknown) => log.warn({ err, slug: r.slug }, 'plugin deactivate failed'));
         }
-        await bus.emit('marketplace.uninstalled', { orgId, kind: r.kind, slug: r.slug }, { audience: { org: orgId } });
+        await bus.emit('marketplace.uninstalled', { orgId, kind: r.kind as Installation['kind'], slug: r.slug }, { audience: { org: orgId } });
         await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: 'marketplace.uninstall', target: itemKey(r.kind, r.slug), data: { version: r.version } });
       }
       return { removed: result.map((r) => ({ kind: r.kind, slug: r.slug, version: r.version })) };
@@ -538,7 +558,8 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
     },
 
     async getInstalled({ orgId, kind }) {
-      return (await service.listInstalled({ orgId, ...(kind ? { kind } : {}) })) as Installation[];
+      const list = await service.listInstalled({ orgId, ...(kind ? { kind } : {}) });
+      return list.map(asInstallation);
     },
 
     async listInstalled({ orgId, kind }) {
@@ -567,7 +588,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       if (!row) throw notFound(`Element „${slug}” nie jest zainstalowany`);
       const index = await orgIndex(orgId);
       const installation = view(row, index);
-      await bus.emit('marketplace.settings.updated', { installation }, { audience: { org: orgId } });
+      await bus.emit('marketplace.settings.updated', { installation: asInstallation(installation) }, { audience: { org: orgId } });
       await ctx.audit({ orgId, actor: { kind: 'user', id: actingUserId }, action: enabled ? 'marketplace.enable' : 'marketplace.disable', target: itemKey(kind, slug) });
       return installation;
     },
@@ -635,7 +656,7 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
       }
       const [updated] = await db<InstallationRow[]>`UPDATE installations SET settings = ${db.json(next)} WHERE id = ${row.id} RETURNING *`;
       const installation = view(updated!, await orgIndex(orgId));
-      await bus.emit('marketplace.settings.updated', { installation }, { audience: { org: orgId } });
+      await bus.emit('marketplace.settings.updated', { installation: asInstallation(installation) }, { audience: { org: orgId } });
       await ctx.audit({
         orgId,
         actor: { kind: 'user', id: actingUserId },

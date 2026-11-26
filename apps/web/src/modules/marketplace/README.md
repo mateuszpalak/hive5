@@ -25,3 +25,16 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
   `MarketplacePage.tsx`, `ItemPage.tsx`, `ContentView.tsx` (SKILL.md / AGENT.md / workflow / automation
   renderers), `InstallDialog.tsx` (dependency plan), `SettingsForm.tsx`, `OrgItemEditor.tsx`.
   Tests: `marketplace.test.tsx`.
+
+## Szablony kanałów (PLAN §15.1 p.10)
+
+- Rodzaj `channel-template` w zakładkach marketplace („Szablony kanałów”), opis szablonu
+  (`ChannelTemplateSummary` + podgląd dokumentu startowego), przycisk „Utwórz kanał” na stronie
+  zainstalowanego szablonu, edytor własnych szablonów (`/marketplace/create/channel-template`).
+- „Nowy kanał z szablonu”: `templates/NewChannelFromTemplate.tsx` — wybór szablonu → pola zmiennych
+  → podgląd nazwy, tematu i dokumentu (renderowane przez serwer) → utworzenie kanału. Strona
+  `/channels/new?template=<slug>`, okno `NewChannelFromTemplateDialog` i przycisk
+  `NewChannelFromTemplateButton`.
+- `templates/ChannelPins.tsx` — przypięte workflow i automatyzacje w nagłówku kanału (na żywo przez
+  `marketplace.channel.pins.changed`).
+- Komponenty dla modułu czatu eksportuje `index.ts`.

@@ -6,6 +6,7 @@ import { toast } from '@/ui';
 import { chatApi, chatKeys } from './api';
 import { applyMessage, removeMessage, setReactions, toggleReactionLocal, type MessagesData } from './cache';
 import type { MessageActions } from './components/MessageItem';
+import { openReminderDialog } from './reminders/hooks';
 import type { ChatMessage, ThreadData } from './types';
 
 function newClientId(): string {
@@ -13,9 +14,10 @@ function newClientId(): string {
 }
 
 /** Optimistic send into a channel or a thread. Returns false when sending failed (keeps the text). */
-export function useSendMessage(channelId: Id, threadId: Id | null = null) {
+export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: { alsoSendToChannel?: boolean } = {}) {
   const qc = useQueryClient();
   const { user } = useSession();
+  const alsoSend = threadId !== null && opts.alsoSendToChannel === true;
   return useCallback(
     async (body: string, attachments: Attachment[] = []): Promise<boolean> => {
       const clientId = newClientId();
@@ -34,10 +36,17 @@ export function useSendMessage(channelId: Id, threadId: Id | null = null) {
         deletedAt: null,
         createdAt: new Date().toISOString(),
         pending: true,
+        ...(alsoSend ? { alsoSentToChannel: true } : {}),
       };
       applyMessage(qc, optimistic);
       try {
-        const message = await chatApi.post(channelId, { body, threadId, clientId, ...(attachments.length ? { attachmentIds: attachments.map((a) => a.id) } : {}) });
+        const message = await chatApi.post(channelId, {
+          body,
+          threadId,
+          clientId,
+          ...(attachments.length ? { attachmentIds: attachments.map((a) => a.id) } : {}),
+          ...(alsoSend ? { alsoSendToChannel: true } : {}),
+        });
         applyMessage(qc, message);
         return true;
       } catch (err) {
@@ -47,16 +56,16 @@ export function useSendMessage(channelId: Id, threadId: Id | null = null) {
         return false;
       }
     },
-    [qc, channelId, threadId, user.id],
+    [qc, channelId, threadId, user.id, alsoSend],
   );
 }
 
 function removeOptimistic(qc: ReturnType<typeof useQueryClient>, channelId: Id, threadId: Id | null, id: Id) {
   if (threadId) qc.setQueryData<ThreadData>(chatKeys.thread(threadId), (d) => (d ? { ...d, replies: d.replies.filter((m) => m.id !== id) } : d));
-  else
-    qc.setQueryData<MessagesData>(chatKeys.messages(channelId), (d) =>
-      d ? { ...d, pages: d.pages.map((p) => ({ ...p, messages: p.messages.filter((m) => m.id !== id) })) } : d,
-    );
+  // channel timeline (also holds optimistic „Wyślij też na kanał” replies)
+  qc.setQueryData<MessagesData>(chatKeys.messages(channelId), (d) =>
+    d ? { ...d, pages: d.pages.map((p) => ({ ...p, messages: p.messages.filter((m) => m.id !== id) })) } : d,
+  );
 }
 
 export interface ChatDialogsState {
@@ -114,6 +123,7 @@ export function useChatActions(opts: { onReply: (m: ChatMessage) => void }): { a
           .then(() => toast.success('Skopiowano link do wiadomości'))
           .catch(() => toast.error('Nie udało się skopiować linku'));
       },
+      onRemind: (m) => openReminderDialog({ mode: 'message', message: m }),
       onCancelAgent: (m) => {
         void chatApi
           .cancelAgent(m.id)

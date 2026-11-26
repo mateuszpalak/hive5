@@ -1,0 +1,473 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { HiveEventMap, Id, InboxContributor, InboxResponse, InboxService, Reminder } from '@hive/contracts';
+import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import type { ConversationResponse, RemindersWidgetResponse } from './inbox-routes.ts';
+import type { DashboardUsageResponse } from './usage.ts';
+
+process.env['HIVE_DASHBOARD_BACKGROUND'] = '0';
+
+let t: TestApp;
+let ala: { token: string; id: Id };
+let bob: { token: string; id: Id };
+let orgId: Id;
+let channelId: Id;
+let projectChannelId: Id;
+let projectId: Id;
+const inboxEvents: HiveEventMap['inbox.changed'][] = [];
+
+async function api<T = any>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
+  const res = await t.app.inject({
+    method: method as 'GET',
+    url,
+    headers: t.bearer(token),
+    ...(payload !== undefined ? { payload: payload as object } : {}),
+  });
+  return {
+    status: res.statusCode,
+    body: (res.body ? res.json() : undefined) as T,
+  };
+}
+const inbox = (token: string, query = '') => api<InboxResponse>('GET', `/api/dashboard/inbox${query}`, token);
+const post = (token: string, channel: Id, body: string, threadId?: Id) =>
+  api<{ message: { id: Id } }>('POST', `/api/chat/channels/${channel}/messages`, token, { body, ...(threadId ? { threadId } : {}) });
+const mention = (u: { id: Id }, name: string) => `@[${name}](user:${u.id})`;
+
+beforeAll(async () => {
+  t = await createTestApp({ modules: ['chat', 'dashboard'] });
+  const a = await t.login('ala@example.com', 'Ala');
+  const b = await t.login('bob@example.com', 'Bob');
+  ala = { token: a.token, id: a.user.id };
+  bob = { token: b.token, id: b.user.id };
+  orgId = (await t.identity.listOrgs(ala.id))[0]!.id;
+  t.bus.on('inbox.changed', (p) => void inboxEvents.push(p));
+  const ch = await api('POST', '/api/chat/channels', ala.token, {
+    name: 'zespół',
+    kind: 'public',
+  });
+  channelId = ch.body.channel.id;
+  await api('POST', `/api/chat/channels/${channelId}/join`, bob.token);
+  const [p] = await t.db<{ id: Id }[]>`INSERT INTO projects (org_id, name, slug) VALUES (${orgId}, 'Płatności', 'platnosci') RETURNING id`;
+  projectId = p!.id;
+  const pc = await api('POST', '/api/chat/channels', ala.token, {
+    name: 'platnosci',
+    kind: 'public',
+    projectId,
+  });
+  projectChannelId = pc.body.channel.id;
+  await api('POST', `/api/chat/channels/${projectChannelId}/join`, bob.token);
+});
+
+afterAll(() => t?.close());
+
+describe('feature flag', () => {
+  it('is off by default and on after the own toggle', async () => {
+    expect((await inbox(ala.token)).status).toBe(404);
+    expect((await api('PUT', '/api/me/features/inbox', ala.token, { enabled: true })).status).toBe(200);
+    expect((await api('PUT', '/api/me/features/inbox', bob.token, { enabled: true })).status).toBe(200);
+    const res = await inbox(ala.token);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      items: [],
+      nextBefore: null,
+      unavailable: [],
+    });
+  });
+
+  it('widgets work without the flag', async () => {
+    await api('PUT', '/api/me/features/inbox', bob.token, { enabled: false });
+    expect((await api('GET', '/api/dashboard/reminders', bob.token)).status).toBe(200);
+    expect((await api('GET', '/api/dashboard/usage', bob.token)).status).toBe(200);
+    await api('PUT', '/api/me/features/inbox', bob.token, { enabled: true });
+  });
+});
+
+describe('mentions, threads, state', () => {
+  let mentionId: Id;
+  it('a mention is a conversation answered in its thread', async () => {
+    mentionId = (await post(bob.token, channelId, `${mention(ala, 'Ala')} rzucisz okiem na PR?`)).body.message.id;
+    const res = await inbox(ala.token, '?filter=mentions');
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0]).toMatchObject({
+      id: `thread:${channelId}:${mentionId}`,
+      kind: 'mention',
+      unread: true,
+      preview: expect.stringContaining('rzucisz okiem'),
+      reply: { kind: 'message', channelId, threadId: mentionId },
+    });
+    expect(res.body.counts).toMatchObject({ all: 1, mentions: 1 });
+    // Bob does not see his own message
+    expect((await inbox(bob.token)).body.items).toHaveLength(0);
+  });
+
+  it('replying in place collapses the mention into the thread and clears it', async () => {
+    await post(ala.token, channelId, 'Jasne, za chwilę', mentionId);
+    const ala1 = await inbox(ala.token);
+    // the mention is answered (chat drops it) and nobody else replied since → no thread item
+    expect(ala1.body.items.find((i) => i.conversationId === `thread:${channelId}:${mentionId}`)).toBeUndefined();
+    // Bob now has a thread item (Ala replied in a thread he started)
+    const bobInbox = await inbox(bob.token, '?filter=threads');
+    expect(bobInbox.body.items[0]).toMatchObject({
+      id: `thread:${channelId}:${mentionId}`,
+      kind: 'thread_reply',
+      unread: true,
+      preview: 'Ala: Jasne, za chwilę',
+    });
+  });
+
+  it('read / done / snooze state per item; new activity resurfaces it', async () => {
+    const conv = `thread:${channelId}:${mentionId}`;
+    const ref = [{ id: conv, conversationId: conv }];
+    expect(
+      (
+        await api('POST', '/api/dashboard/inbox/state', bob.token, {
+          items: ref,
+          read: true,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)?.unread).toBe(false);
+    expect(inboxEvents.at(-1)).toEqual({
+      userId: bob.id,
+      conversationId: conv,
+    });
+
+    await api('POST', '/api/dashboard/inbox/state', bob.token, {
+      items: ref,
+      done: true,
+    });
+    expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toBeUndefined();
+    await new Promise((r) => setTimeout(r, 5));
+    await post(ala.token, channelId, 'Gotowe, zatwierdzone', mentionId);
+    expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toMatchObject({ unread: true, preview: 'Ala: Gotowe, zatwierdzone' });
+
+    const until = new Date(Date.now() + 3600_000).toISOString();
+    expect(
+      (
+        await api('POST', '/api/dashboard/inbox/state', bob.token, {
+          items: ref,
+          snoozedUntil: new Date(Date.now() - 1000).toISOString(),
+        })
+      ).status,
+    ).toBe(400);
+    await api('POST', '/api/dashboard/inbox/state', bob.token, {
+      items: ref,
+      read: true,
+      snoozedUntil: until,
+    });
+    expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toBeUndefined();
+    // the snooze ran out → back, unread
+    await t.db`UPDATE dashboard_inbox_state SET snoozed_until = now() - interval '1 minute', read_at = now() - interval '1 hour' WHERE user_id = ${bob.id}`;
+    expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)?.unread).toBe(true);
+
+    expect(
+      (
+        await api('POST', '/api/dashboard/inbox/state', bob.token, {
+          items: ref,
+        })
+      ).status,
+    ).toBe(400);
+  });
+
+  it('marks everything in a filter as read', async () => {
+    await post(bob.token, channelId, `${mention(ala, 'Ala')} druga sprawa`);
+    const before = await inbox(ala.token);
+    expect(before.body.counts.all).toBeGreaterThan(0);
+    const res = await api<{ marked: number }>('POST', '/api/dashboard/inbox/read-all', ala.token, { filter: 'all' });
+    expect(res.body.marked).toBe(before.body.counts.all);
+    expect((await inbox(ala.token)).body.counts.all).toBe(0);
+  });
+
+  it('DMs land in their channel conversation', async () => {
+    const dm = await api('POST', '/api/chat/dms', bob.token, {
+      members: [{ kind: 'user', id: ala.id }],
+    });
+    const dmId = dm.body.channel.id as Id;
+    await post(bob.token, dmId, 'Masz chwilę?');
+    const item = (await inbox(ala.token, '?filter=mentions')).body.items.find((i) => i.kind === 'dm');
+    expect(item).toMatchObject({
+      id: `channel:${dmId}`,
+      reply: { kind: 'message', channelId: dmId, threadId: null },
+    });
+  });
+
+  it('filters by project', async () => {
+    await post(bob.token, projectChannelId, `${mention(ala, 'Ala')} w projekcie`);
+    const res = await inbox(ala.token, `?filter=project&projectId=${projectId}`);
+    expect(res.body.items.length).toBe(1);
+    expect(res.body.items[0]!.projectId).toBe(projectId);
+    expect(res.body.counts.project).toBe(1);
+    expect((await inbox(ala.token, '?filter=project')).status).toBe(400);
+    expect((await inbox(ala.token, `?projectId=${crypto.randomUUID()}`)).status).toBe(400);
+  });
+});
+
+describe('conversation and drafts', () => {
+  it('returns thread messages with author names; hides channels the person cannot read', async () => {
+    const root = (await post(ala.token, channelId, 'Plan wdrożenia')).body.message.id;
+    await post(bob.token, channelId, `Dzięki ${mention(ala, 'Ala')}`, root);
+    const res = await api<ConversationResponse>('GET', `/api/dashboard/inbox/conversation?channelId=${channelId}&threadId=${root}`, bob.token);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      canWrite: true,
+      threadId: root,
+      draft: '',
+      channel: { id: channelId, name: 'zespół' },
+    });
+    expect(res.body.messages.map((m) => [m.author.name, m.body])).toEqual([
+      ['Ala', 'Plan wdrożenia'],
+      ['Bob', 'Dzięki @Ala'],
+    ]);
+    const top = await api<ConversationResponse>('GET', `/api/dashboard/inbox/conversation?channelId=${channelId}`, bob.token);
+    expect(top.body.messages.every((m) => m.threadId === null)).toBe(true);
+
+    const priv = await api('POST', '/api/chat/channels', ala.token, {
+      name: 'tajne',
+      kind: 'private',
+    });
+    expect((await api('GET', `/api/dashboard/inbox/conversation?channelId=${priv.body.channel.id}`, bob.token)).status).toBe(404);
+    expect((await api('GET', `/api/dashboard/inbox/conversation?channelId=${channelId}&threadId=${crypto.randomUUID()}`, bob.token)).status).toBe(404);
+  });
+
+  it('saves drafts per conversation and lists them under „Szkice”', async () => {
+    const root = (await post(ala.token, channelId, 'Szkicowy wątek')).body.message.id;
+    const saved = await api('PUT', '/api/dashboard/inbox/drafts', bob.token, {
+      channelId,
+      threadId: root,
+      body: 'Odpowiem jutro',
+    });
+    expect(saved.status).toBe(200);
+    const drafts = await inbox(bob.token, '?filter=drafts');
+    expect(drafts.body.items).toHaveLength(1);
+    expect(drafts.body.items[0]).toMatchObject({
+      id: `draft:${channelId}:${root}`,
+      kind: 'draft',
+      unread: false,
+      preview: 'Odpowiem jutro',
+      reply: { kind: 'message', channelId, threadId: root },
+    });
+    expect(drafts.body.counts.drafts).toBe(0);
+    const conv = await api<ConversationResponse>('GET', `/api/dashboard/inbox/conversation?channelId=${channelId}&threadId=${root}`, bob.token);
+    expect(conv.body.draft).toBe('Odpowiem jutro');
+    // drafts are private
+    expect((await inbox(ala.token, '?filter=drafts')).body.items).toHaveLength(0);
+    await api('PUT', '/api/dashboard/inbox/drafts', bob.token, {
+      channelId,
+      threadId: root,
+      body: '  ',
+    });
+    expect((await inbox(bob.token, '?filter=drafts')).body.items).toHaveLength(0);
+  });
+});
+
+describe('agent activity and usage', () => {
+  let agentId: Id;
+  beforeAll(async () => {
+    const [a] = await t.db<{ id: Id }[]>`INSERT INTO agents (org_id, slug, name) VALUES (${orgId}, 'recenzent', 'Recenzent') RETURNING id`;
+    agentId = a!.id;
+    const usage = (cost: number | null) =>
+      t.db.json({
+        inputTokens: 1000,
+        outputTokens: 200,
+        ...(cost === null ? {} : { costUsd: cost }),
+      });
+    await t.db`
+      INSERT INTO agent_runs (agent_id, org_id, acting_user_id, status, prompt, provider, result, usage, started_at, finished_at, context) VALUES
+        (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Przejrzyj PR', 'claude', 'Wszystko gra', ${usage(0.25)}, now(), now(), ${t.db.json({ channelId })}),
+        (${agentId}, ${orgId}, ${ala.id}, 'blocked', 'Wdróż', 'claude', null, null, now(), null, '{}'::jsonb),
+        (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Stare', 'claude', 'ok', ${usage(1)}, now() - interval '3 days', now() - interval '3 days', '{}'::jsonb),
+        (${agentId}, ${orgId}, ${bob.id}, 'failed', 'Bob', 'claude', null, ${usage(null)}, now(), now(), '{}'::jsonb)`;
+  });
+
+  it('lists the person’s runs; blocked ones need action', async () => {
+    const res = await inbox(ala.token, '?filter=agent_activity');
+    expect(res.body.items.map((i) => i.title).sort()).toEqual(['Recenzent czeka na Twoją decyzję', 'Recenzent zakończył pracę', 'Recenzent zakończył pracę']);
+    const done = res.body.items.find((i) => i.preview === 'Wszystko gra')!;
+    expect(done.reply).toEqual({ kind: 'message', channelId, threadId: null });
+    const blocked = res.body.items.find((i) => i.ref?.['status'] === 'blocked')!;
+    expect(blocked).toMatchObject({
+      needsAction: true,
+      reply: { kind: 'none' },
+    });
+    expect((await inbox(ala.token, '?filter=needs_action')).body.items.map((i) => i.id)).toContain(blocked.id);
+    expect((await inbox(bob.token, '?filter=agent_activity')).body.items).toHaveLength(1);
+  });
+
+  it('cost today / 7 days per agent; owners see the org, members their own runs', async () => {
+    const [{ hasTurns } = { hasTurns: false }] = await t.db<{ hasTurns: boolean }[]>`SELECT to_regclass('agent_turn_usage') IS NOT NULL AS has_turns`;
+    if (hasTurns) {
+      // per-turn rows win over the run's own usage; runs without turn rows (before v3) still count
+      const [run] = await t.db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE prompt = 'Przejrzyj PR'`;
+      await t.db`
+        INSERT INTO agent_turn_usage (run_id, agent_id, org_id, user_id, turn, provider, input_tokens, output_tokens, cost_usd) VALUES
+          (${run!.id}, ${agentId}, ${orgId}, ${ala.id}, 1, 'claude', 500, 100, 0.1),
+          (${run!.id}, ${agentId}, ${orgId}, ${ala.id}, 2, 'claude', 500, 100, NULL)`;
+    }
+    const own = await api<DashboardUsageResponse>('GET', '/api/dashboard/usage?tzOffset=0', ala.token);
+    expect(own.status).toBe(200);
+    expect(own.body).toMatchObject({ scope: 'org', source: hasTurns ? 'turns' : 'runs' });
+    expect(own.body.last7Days.perDay).toHaveLength(7);
+    if (hasTurns) {
+      expect(own.body.today.totals).toMatchObject({ turns: 3, costUsd: 0.1, costPartial: true, inputTokens: 2000 });
+      expect(own.body.last7Days.totals).toMatchObject({ turns: 4, costUsd: 1.1, inputTokens: 3000 });
+    } else {
+      expect(own.body.today.totals).toMatchObject({ turns: 2, costUsd: 0.25, costPartial: true });
+      expect(own.body.last7Days.totals).toMatchObject({ turns: 3, costUsd: 1.25, inputTokens: 3000 });
+    }
+    expect(own.body.last7Days.perAgent).toEqual([{ agentId, name: 'Recenzent', totals: expect.objectContaining({ costUsd: hasTurns ? 1.1 : 1.25 }) }]);
+    const mine = await api<DashboardUsageResponse>('GET', '/api/dashboard/usage', bob.token);
+    expect(mine.body).toMatchObject({ scope: 'mine', today: { totals: { turns: 1, costUsd: 0, costPartial: true } } });
+    expect((await api('GET', '/api/dashboard/usage?tzOffset=5000', ala.token)).status).toBe(400);
+  });
+});
+
+describe('reminders (chat module service)', () => {
+  it('shows fired reminders of the owner; snooze and done go to the chat module', async () => {
+    const created = await api<{ reminder: Reminder }>('POST', '/api/chat/reminders', ala.token, { target: { kind: 'note' }, note: 'Wyślij raport', remindAt: new Date(Date.now() + 3600_000).toISOString() });
+    expect(created.status).toBe(201);
+    const id = created.body.reminder.id;
+    let widget = await api<RemindersWidgetResponse>('GET', '/api/dashboard/reminders', ala.token);
+    expect(widget.body).toMatchObject({ source: 'service', due: [] });
+    expect(widget.body.upcoming.map((r) => r.id)).toEqual([id]);
+
+    await t.db`UPDATE chat_reminders SET status = 'fired', remind_at = now() - interval '1 minute', fired_at = now() WHERE id = ${id}`;
+    widget = await api<RemindersWidgetResponse>('GET', '/api/dashboard/reminders', ala.token);
+    expect(widget.body.due.map((r) => r.id)).toEqual([id]);
+    expect((await api<RemindersWidgetResponse>('GET', '/api/dashboard/reminders', bob.token)).body.due).toHaveLength(0);
+    const items = (await inbox(ala.token, '?filter=reminders')).body.items;
+    expect(items).toEqual([expect.objectContaining({ id: `reminder:${id}`, kind: 'reminder', reply: { kind: 'none' } })]);
+    expect((await inbox(bob.token, '?filter=reminders')).body.items).toHaveLength(0);
+
+    expect((await api('POST', `/api/dashboard/inbox/reminders/${id}/snooze`, bob.token, { remindAt: new Date(Date.now() + 60_000).toISOString() })).status).toBe(404);
+    expect((await api('POST', `/api/dashboard/inbox/reminders/${id}/snooze`, ala.token, { remindAt: new Date(Date.now() - 60_000).toISOString() })).status).toBe(400);
+    const sn = await api('POST', `/api/dashboard/inbox/reminders/${id}/snooze`, ala.token, { remindAt: new Date(Date.now() + 3600_000).toISOString() });
+    expect(sn.status).toBe(200);
+    expect(sn.body).toMatchObject({ propagated: true, reminder: { id, status: 'pending', snoozeCount: 1 } });
+    expect((await inbox(ala.token, '?filter=reminders')).body.items).toHaveLength(0);
+
+    await t.db`UPDATE chat_reminders SET status = 'fired', remind_at = now() - interval '1 second', fired_at = now() WHERE id = ${id}`;
+    await t.db`UPDATE dashboard_inbox_state SET snoozed_until = now() - interval '1 second' WHERE item_id = ${`reminder:${id}`}`;
+    expect((await inbox(ala.token, '?filter=reminders')).body.items).toHaveLength(1);
+    const done = await api('POST', `/api/dashboard/inbox/reminders/${id}/done`, ala.token);
+    expect(done.body).toMatchObject({ propagated: true, reminder: { status: 'done' } });
+    expect((await inbox(ala.token, '?filter=reminders')).body.items).toHaveLength(0);
+    const [row] = await t.db<{ status: string }[]>`SELECT status FROM chat_reminders WHERE id = ${id}`;
+    expect(row!.status).toBe('done');
+  });
+});
+
+describe('reminders (event mirror without the chat module)', () => {
+  let t2: TestApp;
+  let owner: { token: string; id: Id };
+  let org2: Id;
+  beforeAll(async () => {
+    t2 = await createTestApp({ modules: ['dashboard'] });
+    const a = await t2.login('ola@example.com', 'Ola');
+    owner = { token: a.token, id: a.user.id };
+    org2 = (await t2.identity.listOrgs(owner.id))[0]!.id;
+    await t2.app.inject({ method: 'PUT', url: '/api/me/features/inbox', headers: t2.bearer(owner.token), payload: { enabled: true } });
+  });
+  afterAll(() => t2?.close());
+  const call = async <T = any>(method: string, url: string, payload?: unknown): Promise<{ status: number; body: T }> => {
+    const res = await t2.app.inject({ method: method as 'GET', url, headers: t2.bearer(owner.token), ...(payload !== undefined ? { payload: payload as object } : {}) });
+    return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
+  };
+  const reminder = (over: Partial<Reminder> = {}): Reminder => ({
+    id: crypto.randomUUID(),
+    orgId: org2,
+    userId: owner.id,
+    target: { kind: 'note' },
+    note: 'Zadzwoń do klienta',
+    remindAt: new Date(Date.now() - 60_000).toISOString(),
+    status: 'fired',
+    snoozeCount: 0,
+    firedAt: new Date().toISOString(),
+    completedAt: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ...over,
+  });
+
+  it('builds the list from reminder events; snooze / done update the mirror', async () => {
+    const r = reminder();
+    const later = reminder({ status: 'pending', remindAt: new Date(Date.now() + 3600_000).toISOString(), firedAt: null, note: 'Później' });
+    await t2.bus.emit('reminder.fired', { reminder: r });
+    await t2.bus.emit('reminder.changed', { reminder: later, change: 'created' });
+    await t2.bus.idle();
+    const widget = await call<RemindersWidgetResponse>('GET', '/api/dashboard/reminders');
+    expect(widget.body).toMatchObject({ source: 'mirror' });
+    expect(widget.body.due.map((x) => x.id)).toEqual([r.id]);
+    expect(widget.body.upcoming.map((x) => x.id)).toEqual([later.id]);
+    expect((await call<InboxResponse>('GET', '/api/dashboard/inbox?filter=reminders')).body.items).toEqual([expect.objectContaining({ id: `reminder:${r.id}`, title: 'Zadzwoń do klienta' })]);
+
+    const sn = await call('POST', `/api/dashboard/inbox/reminders/${r.id}/snooze`, { remindAt: new Date(Date.now() + 3600_000).toISOString() });
+    expect(sn.body).toMatchObject({ propagated: false, reminder: { status: 'pending', snoozeCount: 1 } });
+    expect((await call<InboxResponse>('GET', '/api/dashboard/inbox?filter=reminders')).body.items).toHaveLength(0);
+    const done = await call('POST', `/api/dashboard/inbox/reminders/${later.id}/done`);
+    expect(done.body).toMatchObject({ propagated: false, reminder: { status: 'done' } });
+    expect((await call<RemindersWidgetResponse>('GET', '/api/dashboard/reminders')).body.upcoming.map((x) => x.id)).toEqual([r.id]);
+    await t2.bus.emit('reminder.changed', { reminder: r, change: 'deleted' });
+    await t2.bus.idle();
+    expect((await call<RemindersWidgetResponse>('GET', '/api/dashboard/reminders')).body.upcoming).toHaveLength(0);
+  });
+  it('uses the agents usage service when it is available', async () => {
+    const calls: { from: string; to: string; userId?: string }[] = [];
+    const totals = (cost: number) => ({ turns: 1, inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: cost, costPartial: false });
+    const fake = {
+      usage: {
+        report: async (f: { orgId: Id; userId?: Id; from: Date; to: Date }) => {
+          calls.push({ from: f.from.toISOString(), to: f.to.toISOString(), ...(f.userId ? { userId: f.userId } : {}) });
+          return { totals: totals(0.5), perDay: [], perAgent: [{ agentId: 'a1', name: 'Pisarz', totals: totals(0.5) }], from: f.from.toISOString(), to: f.to.toISOString() };
+        },
+      },
+    };
+    (t2.services.provide as (n: string, impl: unknown) => void)('agents', fake);
+    const res = await call<DashboardUsageResponse>('GET', '/api/dashboard/usage?tzOffset=-60');
+    expect(res.body).toMatchObject({ source: 'service', scope: 'org', today: { totals: { costUsd: 0.5 } }, last7Days: { totals: { costUsd: 3.5, turns: 7 } } });
+    expect(res.body.last7Days.perAgent).toEqual([{ agentId: 'a1', name: 'Pisarz', totals: expect.objectContaining({ costUsd: 3.5 }) }]);
+    // one report per local day, contiguous, the owner sees the whole org
+    expect(calls).toHaveLength(7);
+    expect(calls.every((c, k) => k === 0 || c.from === calls[k - 1]!.to)).toBe(true);
+    expect(calls.every((c) => !c.userId)).toBe(true);
+  });
+});
+
+describe('contributors', () => {
+  it('merges dashboard decisions and registered inbox contributors; failures are reported', async () => {
+    t.services.get('dashboard').register({
+      id: 'fake-workflows',
+      collect: async () => ({
+        decisions: [
+          {
+            key: 'workflow_gate:r1:g',
+            kind: 'workflow_gate',
+            title: 'Zatwierdź wdrożenie',
+            link: '/workflows/runs/r1',
+            createdAt: new Date().toISOString(),
+            ref: { runId: 'r1', nodeId: 'g' },
+            from: 'Ala',
+          },
+        ],
+      }),
+    });
+    const svc = t.services.get('inbox') as InboxService;
+    const extra: InboxContributor = {
+      id: 'zepsuty',
+      collect: async () => Promise.reject(new Error('boom')),
+    };
+    svc.register(extra);
+    // overriding a built-in source by id replaces it
+    svc.register({ id: 'chat-threads', collect: async () => [] });
+    const res = await inbox(bob.token, '?filter=needs_action');
+    expect(res.body.items[0]).toMatchObject({
+      id: 'workflow:r1:g',
+      kind: 'decision',
+      needsAction: true,
+      reply: {
+        kind: 'decision',
+        ref: { runId: 'r1', nodeId: 'g', decisionKind: 'workflow_gate' },
+      },
+    });
+    expect(res.body.unavailable).toEqual(['zepsuty']);
+    expect((await inbox(bob.token, '?filter=threads')).body.items.filter((i) => i.kind === 'thread_reply')).toHaveLength(0);
+  });
+});

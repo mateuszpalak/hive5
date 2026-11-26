@@ -180,6 +180,18 @@ fn schemas() -> Value {
             ("recoveryPrompt", s("string")),
             ("settingSources", json!({"type": "array", "items": enum_of(&["user", "project", "local"])})),
             ("pluginDirs", json!({"type": "array", "items": {"type": "string"}})),
+            (
+                "guards",
+                json!({
+                    "type": "object",
+                    "description": "Guard hooks (Hive5 PLAN §15.1 p.4): command hooks of a --settings file in the session dir (`hive-core hook`)",
+                    "properties": {
+                        "todoContinuation": {"type": "object", "properties": {"enabled": {"type": "boolean"}, "maxPerPrompt": {"type": "integer"}}},
+                        "replyGuard": {"type": "boolean"},
+                        "reinject": {"type": "object", "properties": {"enabled": {"type": "boolean"}, "context": {"type": "string"}}}
+                    }
+                }),
+            ),
         ],
         &["permissionMode"],
     );

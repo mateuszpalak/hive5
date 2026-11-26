@@ -20,10 +20,26 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import type { DashboardActivityItem, DashboardData, DashboardDecision, DashboardSettings, DashboardWidgetId, HiveEventType, ProviderLimits } from '@hive/contracts';
-import { api, LimitBar, useSession, ws } from '@/shell';
-import { Badge, Button, Card, CardHeader, Dialog, EmptyState, PageHeader, Select, Spinner, Switch, toast } from '@/ui';
-import { actionRequest, DASHBOARD_EVENTS, DECISION_LABEL, decisionActions, moveWidget, resolveWidgets, type DecisionAction } from './logic';
+import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardDecision, type DashboardSettings, type DashboardWidgetId, type HiveEventType, type ProviderLimits } from '@hive/contracts';
+import { api, LimitBar, useFeature, useSession, ws } from '@/shell';
+import { Badge, Button, Card, CardHeader, Dialog, EmptyState, PageHeader, Select, Spinner, Switch, Tabs, toast } from '@/ui';
+import { InboxView } from './InboxView';
+import { actionRequest, DASHBOARD_EVENTS, DECISION_LABEL, decisionActions, moveWidget, resolveWidgets, type DecisionAction, type WidgetId } from './logic';
+import { RemindersWidget, UsageWidget } from './V3Widgets';
+
+type DashboardTab = 'overview' | 'inbox';
+const TAB_KEY = 'hive.dashboard.tab';
+
+/** `?tab=inbox` (links from reminders / notifications) wins over the remembered tab. */
+function initialTab(): DashboardTab {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get('tab');
+    if (fromUrl === 'inbox' || fromUrl === 'overview') return fromUrl;
+    return localStorage.getItem(TAB_KEY) === 'inbox' ? 'inbox' : 'overview';
+  } catch {
+    return 'overview';
+  }
+}
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -67,13 +83,28 @@ export function DashboardPage() {
   const widgets = resolveWidgets(dash);
   const q = useDashboard(projectId);
   const [customizing, setCustomizing] = useState(false);
+  const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
+  const [tabChoice, setTabChoice] = useState<DashboardTab>(initialTab);
+  const tab: DashboardTab = inboxOn ? tabChoice : 'overview';
+  const chooseTab = (t: DashboardTab) => {
+    setTabChoice(t);
+    try {
+      localStorage.setItem(TAB_KEY, t);
+    } catch {
+      /* storage unavailable (private mode) */
+    }
+  };
   const data = q.data;
 
   const saveDash = (patch: Partial<DashboardSettings>) => void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error('Nie udało się zapisać', { description: (err as Error).message }));
 
-  const render = (id: DashboardWidgetId): ReactNode => {
+  const render = (id: WidgetId): ReactNode => {
     if (!data) return null;
     switch (id) {
+      case 'reminders':
+        return <RemindersWidget key={id} />;
+      case 'usage':
+        return <UsageWidget key={id} />;
       case 'decisions':
         return <DecisionsWidget key={id} decisions={data.decisions} />;
       case 'counters':
@@ -95,34 +126,51 @@ export function DashboardPage() {
         description="Decyzje, które na Ciebie czekają, stan pracy zespołu i agentów."
       />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="mx-auto mb-4 flex max-w-6xl flex-wrap items-center justify-end gap-2">
-          <Select aria-label="Projekt" className="w-full min-w-0 sm:w-56" value={projectId ?? ''} onChange={(e) => saveDash({ projectId: e.target.value || null })}>
-            <option value="">Wszystkie projekty</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-          <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-4" />} onClick={() => setCustomizing(true)}>
-            Dostosuj
-          </Button>
-        </div>
-        {q.isLoading ? (
-          <div className="flex justify-center p-10">
-            <Spinner />
-          </div>
-        ) : q.error ? (
-          <EmptyState icon={<AlertTriangle />} title="Nie udało się wczytać pulpitu" description={(q.error as Error).message} action={<Button onClick={() => void q.refetch()}>Spróbuj ponownie</Button>} />
+        {inboxOn && (
+          <Tabs<DashboardTab>
+            className="mx-auto mb-4 max-w-6xl"
+            value={tab}
+            onChange={chooseTab}
+            items={[
+              { id: 'overview', label: 'Pulpit', icon: <LayoutDashboard /> },
+              { id: 'inbox', label: 'Skrzynka', icon: <Inbox /> },
+            ]}
+          />
+        )}
+        {tab === 'inbox' ? (
+          <InboxView defaultProjectId={projectId} />
         ) : (
-          <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-2">
-            {widgets.filter((w) => w.visible).map((w) => (
-              <div key={w.id} className={`min-w-0 ${w.id === 'decisions' || w.id === 'counters' ? 'lg:col-span-2' : ''}`}>
-                {render(w.id)}
-              </div>
-            ))}
-            {data && data.unavailable.length > 0 && <p className="text-xs text-muted lg:col-span-2">Część danych jest chwilowo niedostępna ({data.unavailable.join(', ')}).</p>}
+          <>
+          <div className="mx-auto mb-4 flex max-w-6xl flex-wrap items-center justify-end gap-2">
+            <Select aria-label="Projekt" className="w-full min-w-0 sm:w-56" value={projectId ?? ''} onChange={(e) => saveDash({ projectId: e.target.value || null })}>
+              <option value="">Wszystkie projekty</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+            <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-4" />} onClick={() => setCustomizing(true)}>
+              Dostosuj
+            </Button>
           </div>
+          {q.isLoading ? (
+            <div className="flex justify-center p-10">
+              <Spinner />
+            </div>
+          ) : q.error ? (
+            <EmptyState icon={<AlertTriangle />} title="Nie udało się wczytać pulpitu" description={(q.error as Error).message} action={<Button onClick={() => void q.refetch()}>Spróbuj ponownie</Button>} />
+          ) : (
+            <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-2">
+              {widgets.filter((w) => w.visible).map((w) => (
+                <div key={w.id} className={`min-w-0 ${w.id === 'decisions' || w.id === 'counters' ? 'lg:col-span-2' : ''}`}>
+                  {render(w.id)}
+                </div>
+              ))}
+              {data && data.unavailable.length > 0 && <p className="text-xs text-muted lg:col-span-2">Część danych jest chwilowo niedostępna ({data.unavailable.join(', ')}).</p>}
+            </div>
+          )}
+          </>
         )}
       </div>
       {customizing && <CustomizeDialog widgets={widgets} onSave={(list) => saveDash({ widgets: list.map((w) => ({ id: w.id, visible: w.visible })) })} onClose={() => setCustomizing(false)} />}
@@ -215,6 +263,11 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <Badge tone={d.kind === 'handoff' || d.kind === 'tool_approval' || d.kind === 'workflow_gate' ? 'warning' : 'info'}>{DECISION_LABEL[d.kind]}</Badge>
           <span className="truncate font-medium">{d.title}</span>
+          {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
+            <Badge tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title="Reguły bramki spełnione">
+              Reguły {d.ref['rulesMet']}/{d.ref['rulesTotal']}
+            </Badge>
+          )}
         </p>
         <p className="truncate text-xs text-muted">
           {[d.from, d.detail, when(d.createdAt)].filter(Boolean).join(' · ')}

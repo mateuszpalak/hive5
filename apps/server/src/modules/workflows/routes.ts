@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import type { Id, Task, TasksService } from '@hive/contracts';
+import { roleAtLeast, type Id, type Task, type TasksService } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
-import { forbidden, notFound } from '../../sdk.ts';
+import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { BUILTIN_ACTIONS } from './executors.ts';
+import { cleanRuleSet, gateRuleSetSchema } from './gate-rules.ts';
 import { approvalChanges, normalizeGraph, validateGraph } from './graph.ts';
 import type { WorkflowsModule } from './service.ts';
 import * as store from './store.ts';
@@ -51,12 +52,17 @@ const FIELD_LABELS: Record<string, string> = {
   criteria: 'kryteria',
   requiredArtifacts: 'wymagane artefakty',
   edges: 'ścieżki decyzji',
+  rules: 'reguły bramki (role, osoby, checki CI, niezależne review)',
 };
 
 const decisionBody = z.object({
   decision: z.enum(['approve', 'reject']),
   comment: z.string().max(4000).optional(),
+  /** checklist items the approver confirms with the approval (omitted = all) */
+  checkedCriteria: z.array(z.string().max(20)).max(50).optional(),
 });
+
+const criterionBody = z.object({ itemId: z.string().min(1).max(20), checked: z.boolean() });
 
 export interface ActionInfo {
   name: string;
@@ -94,16 +100,22 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   const isRunPrincipal = (run: { startedByKind: string; startedById: Id | null; actingUserId: Id | null }, userId: Id) =>
     (run.startedByKind === 'user' && run.startedById === userId) || run.actingUserId === userId;
 
-  async function runDetail(runId: Id) {
+  async function runDetail(runId: Id, viewerId?: Id) {
     const view = await mod.engine.view(runId);
     if (!view) throw notFound('Nie znaleziono przebiegu');
-    const [graph, approvals, artifacts, versions] = await Promise.all([
+    const [graph, approvals, artifacts, versions, row] = await Promise.all([
       mod.engine.graphFor(view.workflowId, view.workflowVersion),
       store.listApprovals(ctx.db, runId),
       store.listArtifacts(ctx.db, runId),
       store.getDefinition(ctx.db, view.workflowId),
+      store.getRunRow(ctx.db, runId),
     ]);
-    return { run: view, graph, approvals, artifacts, workflow: versions ? { id: versions.id, name: versions.name, version: versions.version, slug: versions.slug } : null };
+    // v3: why the viewer may (not) decide on each open gate — the UI explains it
+    const gateAccess: Record<Id, { canDecide: boolean; canApprove: boolean; reason: string | null }> = {};
+    if (viewerId && row) {
+      for (const a of approvals) if (a.status === 'pending') gateAccess[a.id] = await mod.engine.gateAccess(a, row, viewerId);
+    }
+    return { run: view, graph, approvals, artifacts, gateAccess, workflow: versions ? { id: versions.id, name: versions.name, version: versions.version, slug: versions.slug } : null };
   }
 
   // ---- definitions -------------------------------------------------------------------------
@@ -209,6 +221,73 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     return { approvals: await store.listPendingApprovals(ctx.db, org.id, { userId: user.id, all }) };
   });
 
+  // ---- gate rules (v3, PLAN §15.1 p.12) -----------------------------------------------------
+
+  /** Org and project defaults of gate rules (everyone sees them; admins change them). */
+  app.get('/gate-rules', member, async (req) => {
+    const org = auth.org(req);
+    const rows = await store.listGateRules(ctx.db, org.id);
+    return {
+      org: rows.find((r) => r.projectId === null) ?? null,
+      projects: rows.filter((r) => r.projectId !== null),
+      canEdit: isAdmin(org.role),
+    };
+  });
+
+  const rulesBody = z.object({ rules: gateRuleSetSchema });
+
+  app.put('/gate-rules/org', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    if (!isAdmin(org.role)) throw forbidden('Reguły bramek organizacji może zmieniać administrator');
+    const { rules } = rulesBody.parse(req.body);
+    const clean = cleanRuleSet(rules);
+    await assertMembers(org.id, clean.requiredUserIds ?? []);
+    const row = await store.putGateRules(ctx.db, { orgId: org.id, projectId: null, rules: clean, userId: user.id });
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'workflow.gate_rules.updated', target: org.id, data: { level: 'org', rules: clean as never } });
+    return { rules: row };
+  });
+
+  app.put('/gate-rules/projects/:projectId', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    if (!isAdmin(org.role)) throw forbidden('Reguły bramek projektu może zmieniać administrator');
+    const { projectId } = z.object({ projectId: uuid }).parse(req.params);
+    const project = await ctx.identity.getProject(projectId);
+    if (!project || project.orgId !== org.id) throw notFound('Nie znaleziono projektu');
+    const { rules } = rulesBody.parse(req.body);
+    const clean = cleanRuleSet(rules);
+    await assertMembers(org.id, clean.requiredUserIds ?? []);
+    const row = await store.putGateRules(ctx.db, { orgId: org.id, projectId, rules: clean, userId: user.id });
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'workflow.gate_rules.updated', target: projectId, data: { level: 'project', rules: clean as never } });
+    return { rules: row };
+  });
+
+  app.delete('/gate-rules/projects/:projectId', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    if (!isAdmin(org.role)) throw forbidden('Reguły bramek projektu może zmieniać administrator');
+    const { projectId } = z.object({ projectId: uuid }).parse(req.params);
+    await store.deleteGateRules(ctx.db, org.id, projectId);
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'workflow.gate_rules.deleted', target: projectId });
+    reply.code(204);
+  });
+
+  async function assertMembers(orgId: Id, ids: Id[]) {
+    if (!ids.length) return;
+    const members = new Set((await ctx.identity.listMembers(orgId)).map((m) => m.userId));
+    if (ids.some((id) => !members.has(id))) throw badRequest('Wymagane osoby muszą należeć do organizacji');
+  }
+
+  /** v3: rules cards of open gates — of runs linked to a task (task context) or to a pull request. */
+  app.get('/gates', member, async (req) => {
+    const org = auth.org(req);
+    const q = z.object({ taskId: uuid.optional(), repo: z.string().max(200).optional(), number: z.coerce.number().int().min(1).optional() }).parse(req.query);
+    if (q.taskId) return { gates: await mod.engine.gateCardsForTask(org.id, q.taskId) };
+    if (q.repo && q.number) return { gates: await mod.engine.gateCardsForPullRequest(org.id, q.repo, q.number) };
+    throw badRequest('Podaj taskId albo repo i number');
+  });
+
   // ---- runs --------------------------------------------------------------------------------
 
   app.get('/runs', member, async (req) => {
@@ -238,7 +317,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   app.get('/runs/:runId', member, async (req) => {
     const { runId } = runParams.parse(req.params);
     await loadRun(req, runId);
-    return runDetail(runId);
+    return runDetail(runId, auth.user(req).id);
   });
 
   app.post('/runs/:runId/approvals/:nodeId', member, async (req) => {
@@ -246,8 +325,53 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const user = auth.user(req);
     await loadRun(req, runId);
     const body = decisionBody.parse(req.body);
-    await mod.engine.approveGate({ runId, nodeId, decision: body.decision, ...(body.comment ? { comment: body.comment } : {}), actingUserId: user.id });
-    return runDetail(runId);
+    await mod.engine.approveGate({
+      runId,
+      nodeId,
+      decision: body.decision,
+      ...(body.comment ? { comment: body.comment } : {}),
+      ...(body.checkedCriteria ? { checkedCriteria: body.checkedCriteria } : {}),
+      actingUserId: user.id,
+    });
+    return runDetail(runId, user.id);
+  });
+
+  /** v3: tick / untick an acceptance criterion of the gate's checklist. */
+  app.post('/runs/:runId/approvals/:nodeId/criteria', member, async (req) => {
+    const { runId, nodeId } = nodeParams.parse(req.params);
+    const user = auth.user(req);
+    await loadRun(req, runId);
+    const body = criterionBody.parse(req.body);
+    await mod.engine.setGateCriterion({ runId, nodeId, itemId: body.itemId, checked: body.checked, actingUserId: user.id });
+    return runDetail(runId, user.id);
+  });
+
+  /**
+   * v3 (PLAN §15.1 p.3a): record an agent's opinion on a gate — e.g. the owner relays the review
+   * an agent wrote elsewhere. Only the agent's owner or an admin; the opinion never counts toward
+   * a human approval (same path as the agents' `workflow_gate_decide` tool).
+   */
+  app.post('/runs/:runId/approvals/:nodeId/agent', member, async (req) => {
+    const { runId, nodeId } = nodeParams.parse(req.params);
+    const user = auth.user(req);
+    const org = auth.org(req);
+    await loadRun(req, runId);
+    const body = z.object({ agentId: z.string().uuid(), decision: z.enum(['approve', 'reject']), comment: z.string().max(4000).optional() }).parse(req.body);
+    const agent = await ctx.services.optional('agents')?.getAgent(body.agentId).catch(() => null);
+    if (!agent || agent.orgId !== org.id) throw notFound('Nie znaleziono agenta');
+    const ownerId = agent.ownerId ?? agent.authorId ?? null;
+    if (ownerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden('Opinię agenta może zapisać tylko jego właściciel albo administrator');
+    await mod.engine.decideGateAsAgent({ runId, nodeId, agentId: agent.id, decision: body.decision, ...(body.comment ? { comment: body.comment } : {}) });
+    return runDetail(runId, user.id);
+  });
+
+  /** v3: re-evaluate the gate's rules card now (fresh CI status). */
+  app.post('/runs/:runId/approvals/:nodeId/rules/refresh', member, async (req) => {
+    const { runId, nodeId } = nodeParams.parse(req.params);
+    const user = auth.user(req);
+    await loadRun(req, runId);
+    await mod.engine.refreshGate({ runId, nodeId, freshCi: true });
+    return runDetail(runId, user.id);
   });
 
   app.post('/runs/:runId/steps/:nodeId/complete', member, async (req) => {
@@ -273,7 +397,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     } else {
       await mod.engine.completeHumanTask({ runId, nodeId, actingUserId: user.id, ...(body.comment ? { comment: body.comment } : {}), ...(body.failed ? { failed: true } : {}) });
     }
-    return runDetail(runId);
+    return runDetail(runId, auth.user(req).id);
   });
 
   /** „Sprawdź ręcznie”: decide a needs_review step (Ponów / Oznacz jako wykonane / Odrzuć). */
@@ -285,7 +409,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden('Krok może sprawdzić osoba uruchamiająca przebieg albo administrator');
     const body = reviewBody.parse(req.body ?? {});
     await mod.engine.reviewStep({ runId, nodeId, decision: body.decision, ...(body.comment ? { comment: body.comment } : {}), actingUserId: user.id });
-    return runDetail(runId);
+    return runDetail(runId, auth.user(req).id);
   });
 
   app.post('/runs/:runId/cancel', member, async (req) => {
@@ -296,7 +420,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     if (!isStarter && role === 'member') throw forbidden('Anulować może osoba uruchamiająca lub administrator');
     const body = z.object({ reason: z.string().max(500).optional() }).parse(req.body ?? {});
     await mod.engine.cancelRun({ runId, actingUserId: user.id, ...(body.reason ? { reason: body.reason } : {}) });
-    return runDetail(runId);
+    return runDetail(runId, auth.user(req).id);
   });
 
   app.post('/runs/:runId/retry', member, async (req) => {
@@ -305,7 +429,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { run, role } = await loadRun(req, runId);
     if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden('Ponowić może osoba uruchamiająca przebieg albo administrator');
     await mod.engine.retryRun({ runId, actingUserId: user.id });
-    return runDetail(runId);
+    return runDetail(runId, auth.user(req).id);
   });
 
   app.post('/runs/:runId/artifacts', member, async (req, reply) => {

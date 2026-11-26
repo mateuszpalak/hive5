@@ -64,3 +64,19 @@ Automatyzacje/rutyny (PLAN §9): wyzwalacze cron (croner) / webhook / event wewn
 - `checkAppAction(orgId, action, input, key)` — plugin `actionChecks` for workflow crash recovery.
 
 Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
+
+## v3 (PLAN §15.1 p.3b, p.12)
+
+- **Run provenance** (`provenance.ts`, migration `604_automations_provenance.sql`,
+  `automation_runs.provenance`): manual → `user` (owner authority only when the owner runs it; an
+  admin running someone else's automation is a third person), schedule → `schedule` (trusted),
+  webhook / poll → `webhook` (`sourceId = <source>:<event>`), event → `event`. Shown in the run
+  history (Przyczyna, „bez uprawnień właściciela”).
+- **Least privilege:** a run without the owner's authority passes `context.provenance` with
+  `onBehalfOfOwner: false` to `run_agent` (and forces the `server` runner — never the owner's device)
+  and `StartWorkflowRunInput.provenance` to `run_workflow` (the workflow's agent steps inherit the
+  restriction). The agents module gives such runs the least-privileged identity.
+- **`ciChecks(orgId, { repo?, ref?, pullNumber?, projectId? })`** (`ci-checks.ts`): GitHub check
+  runs + commit statuses of a commit (or a PR's head) with the org's GitHub token, merged by name;
+  `configured: false` without an enabled GitHub integration. Used by workflow gates with required CI
+  checks.

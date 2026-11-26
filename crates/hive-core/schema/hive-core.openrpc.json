@@ -1858,6 +1858,37 @@
             "items": {
               "type": "string"
             }
+          },
+          "guards": {
+            "type": "object",
+            "description": "Guard hooks (Hive5 PLAN §15.1 p.4): command hooks of a --settings file in the session dir (`hive-core hook`)",
+            "properties": {
+              "todoContinuation": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "maxPerPrompt": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "replyGuard": {
+                "type": "boolean"
+              },
+              "reinject": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "context": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
           }
         },
         "required": [

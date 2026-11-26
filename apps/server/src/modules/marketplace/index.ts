@@ -4,6 +4,7 @@ import './types.ts';
 import { createOrgItems } from './org-items.ts';
 import { registerRoutes } from './routes.ts';
 import { createMarketplaceService } from './service.ts';
+import { createTemplateChannels } from './template-channels.ts';
 import { registerWebhooks } from './webhooks.ts';
 
 /**
@@ -15,7 +16,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const orgItems = createOrgItems(ctx, service);
   ctx.services.provide('marketplace', service);
 
-  registerRoutes(ctx, service, orgItems);
+  registerRoutes(ctx, service, orgItems, createTemplateChannels(ctx, service));
   registerWebhooks(ctx, service);
 
   ctx.onReady(async () => {

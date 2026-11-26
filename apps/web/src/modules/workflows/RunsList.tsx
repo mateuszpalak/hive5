@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { ChevronRight, History } from 'lucide-react';
 import { Badge, EmptyState, Spinner } from '@/ui';
 import { useRuns, type RunsFilter } from './api';
+import { provenanceView } from './gate-logic';
 import { formatDateTime, formatDuration, relativeTime, RUN_STATUS_META } from './meta';
 import type { RunView } from './types';
 
@@ -59,6 +60,7 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
                   <span>czas: {formatDuration(run.startedAt, run.finishedAt)}</span>
                   <span>v{run.workflowVersion}</span>
                   {progress && <span>kroki: {progress}</span>}
+                  {run.provenance && <span>przyczyna: {provenanceView(run.provenance).label}{run.provenance.onBehalfOfOwner ? '' : ' (bez uprawnień właściciela)'}</span>}
                 </div>
                 {run.error && <div className="mt-1 truncate text-xs text-danger">{run.error}</div>}
               </div>

@@ -1,3 +1,4 @@
+import type { RunGuardSpec } from './agents-v3.ts';
 import { z } from 'zod';
 import type { AgentPermissionMode, AgentRunEvent, Id, IsoDate, RunStatus } from './domain.ts';
 import type { AgentRunResult } from './services.ts';
@@ -57,6 +58,8 @@ export interface RunnerJob {
   idempotencyKey?: string | null;
   /** message the runner resumes an interrupted turn with after it restarted (default: its own) */
   recoveryPrompt?: string | null;
+  /** v3 (PLAN §15.1 p.4): guard hooks for the device's Claude Code session (hive-core with `hive-core hook`; older runners ignore it) */
+  guards?: RunGuardSpec | null;
 }
 
 export interface RunnerJobProject {

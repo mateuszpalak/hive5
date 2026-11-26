@@ -37,6 +37,8 @@ export class WsClient {
   #urlFactory: () => string;
   #WebSocketImpl: typeof WebSocket;
   userId: Id | null = null;
+  /** id of this connection (from the server's hello), e.g. to tell this device from others */
+  connectionId: string | null = null;
 
   constructor(urlFactory: () => string = () => platform.wsUrl(), impl: typeof WebSocket = globalThis.WebSocket) {
     this.#urlFactory = urlFactory;
@@ -83,9 +85,9 @@ export class WsClient {
     this.#connect();
   };
 
+  // presence (online/away + activity heartbeat) is sent by the shell's activity tracker (lib/activity)
   #onVisibility = () => {
     if (document.visibilityState === 'visible') this.#reconnectNow();
-    if (this.#status === 'open') this.send({ t: 'presence', status: document.visibilityState === 'visible' ? 'online' : 'away' });
   };
 
   #connect(): void {
@@ -136,6 +138,7 @@ export class WsClient {
     switch (msg.t) {
       case 'hello':
         this.userId = msg.userId;
+        this.connectionId = msg.connectionId;
         this.#presence = new Map(msg.online.map((o) => [o.userId, o.status]));
         this.#presence.set(msg.userId, 'online');
         this.#emitPresence();

@@ -11,7 +11,8 @@ export function chatDashboard(db: Queryable): DashboardContributor {
     async collect(q) {
       const rows = await db.unsafe<{ id: Id; channelId: Id; threadId: Id | null; body: string; createdAt: string; kind: string; channelName: string; authorName: string | null; projectId: Id | null; mention: boolean }[]>(
         `SELECT m.id, m.channel_id, m.thread_id, left(m.body, 300) AS body, m.created_at, c.kind, c.name AS channel_name, u.name AS author_name, c.project_id,
-                m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $2::text)) AS mention
+                (m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $2::text))
+                 AND NOT m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $2::text, 'auto', true))) AS mention
          FROM chat_messages m
          JOIN chat_channels c ON c.id = m.channel_id
          JOIN chat_channel_members cm ON cm.channel_id = c.id AND cm.member_kind = 'user' AND cm.member_id = $2
@@ -20,6 +21,8 @@ export function chatDashboard(db: Queryable): DashboardContributor {
            AND m.author_kind = 'user' AND m.author_id <> $2
            AND ($3::uuid IS NULL OR c.project_id IS NULL OR c.project_id = $3)
            AND (m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $2::text)) OR c.kind IN ('dm', 'group_dm'))
+           -- v3: attribution mentions of workflows / automations are not mentions
+           AND NOT (c.kind NOT IN ('dm', 'group_dm') AND m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $2::text, 'auto', true)))
            -- nothing from me afterwards in the same conversation (thread or channel)
            AND NOT EXISTS (
              SELECT 1 FROM chat_messages r

@@ -4,7 +4,7 @@ import { actionRequest, decisionActions, moveWidget, resolveWidgets } from './lo
 describe('dashboard widgets', () => {
   it('keeps saved order and visibility, appends new widgets', () => {
     const w = resolveWidgets({ widgets: [{ id: 'activity', visible: false }, { id: 'decisions', visible: true }, { id: 'nope' as never, visible: true }] });
-    expect(w.map((x) => x.id)).toEqual(['activity', 'decisions', 'counters', 'agents', 'limits']);
+    expect(w.map((x) => x.id)).toEqual(['activity', 'decisions', 'counters', 'agents', 'limits', 'reminders', 'usage']);
     expect(w[0]!.visible).toBe(false);
     expect(resolveWidgets(undefined).every((x) => x.visible)).toBe(true);
     expect(moveWidget(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c']);

@@ -1,4 +1,5 @@
 import type { WebModule } from '@/module-api';
+import { registerModuleSlots } from '@/lib/slots';
 
 /** All web modules, auto-discovered from src/modules/<name>/module.tsx (default export). */
 const found = import.meta.glob<{ default?: WebModule }>('../modules/*/module.tsx', { eager: true });
@@ -10,6 +11,8 @@ export const webModules: WebModule[] = Object.entries(found)
   })
   .filter((m): m is WebModule => Boolean(m))
   .sort((a, b) => a.id.localeCompare(b.id));
+
+registerModuleSlots(webModules);
 
 export const navItems = webModules.flatMap((m) => m.navItems ?? []).sort((a, b) => a.order - b.order);
 export const sidebarSections = webModules.flatMap((m) => m.sidebarSections ?? []).sort((a, b) => a.order - b.order);

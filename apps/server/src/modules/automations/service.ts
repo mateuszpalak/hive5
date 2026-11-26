@@ -1,6 +1,7 @@
 import type { AutomationsService, Id, JsonObject, OrgRole } from '@hive/contracts';
 import { roleAtLeast } from '@hive/contracts';
 import { badRequest, forbidden, notFound, type ModuleContext } from '../../sdk.ts';
+import { fetchCiChecks } from './ci-checks.ts';
 import type { AutomationEngine } from './engine.ts';
 import type { Integrations } from './integrations.ts';
 import type { PollManager } from './polling.ts';
@@ -200,6 +201,15 @@ export function createAutomationsService(deps: {
       const repo = (mapped?.repo as string | undefined) ?? (typeof project?.settings.githubRepo === 'string' ? project.settings.githubRepo : null);
       const token = typeof settings['token'] === 'string' && settings['token'] ? settings['token'] : null;
       return { repo: repo || null, token };
+    },
+
+    async ciChecks(orgId, query) {
+      const raw = await integrations.rawSettings(orgId, 'github').catch(() => null);
+      if (!raw || !raw.enabled) return { configured: false, repo: query.repo ?? null, ref: query.ref ?? null, checks: [] };
+      let repo = query.repo ?? null;
+      if (!repo && query.projectId) repo = (await service.githubAccess(orgId, query.projectId)).repo;
+      if (!repo && typeof raw.settings['defaultRepo'] === 'string' && raw.settings['defaultRepo']) repo = raw.settings['defaultRepo'];
+      return fetchCiChecks(raw.settings, { ...query, repo });
     },
 
     appTools: (orgId, slugs) => integrations.tools(orgId, slugs),

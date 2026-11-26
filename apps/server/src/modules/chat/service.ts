@@ -1,11 +1,18 @@
 import {
+  MAX_CHANNEL_TTL_DAYS,
+  MIN_CHANNEL_TTL_DAYS,
+  computeChannelExpiry,
+  defaultNotificationLevel,
   roleAtLeast,
+  shouldNotify,
   type Actor,
   type Audience,
   type Channel,
   type ChannelKind,
+  type ChannelNotificationLevel,
   type ChannelSummary as ContractChannelSummary,
   type ChatService,
+  type HiveNotification,
   type Id,
   type JsonObject,
   type Mention,
@@ -21,8 +28,11 @@ import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { ChatAttachments } from './attachments.ts';
 import { findPlainHandles, parseMentions, previewText, resolvePlainMentions } from './mentions.ts';
+import { ActivityTracker, ChatNotificationPrefs, autoMentionUserIds, markAutoMentions, realUserMentions } from './notifications.ts';
+import { ChatReminders } from './reminders.ts';
 import { renderTranscript } from './transcript.ts';
 import type {
+  ChatNotificationHints,
   ChannelMemberInfo,
   ChannelMemberRole,
   ChannelRow,
@@ -37,7 +47,12 @@ export const MAX_BODY = 20_000;
 export const DEFAULT_CHANNEL_NAME = 'ogólny';
 const CHANNEL_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u;
 
-const CHANNEL_COLS = 'c.id, c.org_id, c.project_id, c.kind, c.name, c.topic, c.dm_key, c.is_default, c.created_by, c.created_at, c.updated_at, c.archived_at';
+const CHANNEL_COLS =
+  'c.id, c.org_id, c.project_id, c.kind, c.name, c.topic, c.dm_key, c.is_default, c.created_by, c.created_at, c.updated_at, c.archived_at, c.ttl_days, c.last_activity_at, c.archive_reason, c.template_slug';
+
+/** SQL: is the (active) temporary channel `c` past its inactivity TTL at $now? */
+const EXPIRED_SQL = (now: string) => `c.ttl_days IS NOT NULL AND c.archived_at IS NULL AND NOT c.is_default
+  AND coalesce(c.last_activity_at, c.created_at) + make_interval(days => c.ttl_days) <= ${now}`;
 
 /** Reactions aggregated per emoji, ordered by first use. */
 const REACTIONS_SQL = `COALESCE((
@@ -47,7 +62,7 @@ const REACTIONS_SQL = `COALESCE((
 ), '[]'::jsonb) AS reactions`;
 
 const MESSAGE_COLS = `m.id, m.channel_id, m.thread_id, m.author_kind, m.author_id, m.body, m.mentions, m.attachments,
-  m.metadata, m.reply_count, m.last_reply_at, m.edited_at, m.deleted_at, m.created_at, ${REACTIONS_SQL}`;
+  m.metadata, m.reply_count, m.last_reply_at, m.edited_at, m.deleted_at, m.created_at, m.also_sent_to_channel, ${REACTIONS_SQL}`;
 
 interface MessageRow {
   id: Id;
@@ -64,6 +79,7 @@ interface MessageRow {
   editedAt: string | null;
   deletedAt: string | null;
   createdAt: string;
+  alsoSentToChannel: boolean;
   reactions: Reaction[];
 }
 
@@ -87,10 +103,13 @@ export function toMessage(r: MessageRow): ChatMessage {
     editedAt: r.editedAt,
     deletedAt: r.deletedAt,
     createdAt: r.createdAt,
+    ...(r.alsoSentToChannel ? { alsoSentToChannel: true } : {}),
   };
 }
 
-function toChannel(r: ChannelRow): Channel {
+export function toChannel(r: ChannelRow): Channel {
+  const ttlDays = r.ttlDays ?? null;
+  const lastActivityAt = r.lastActivityAt ?? null;
   return {
     id: r.id,
     orgId: r.orgId,
@@ -101,7 +120,25 @@ function toChannel(r: ChannelRow): Channel {
     createdBy: r.createdBy,
     createdAt: r.createdAt,
     archivedAt: r.archivedAt,
+    ephemeral: ttlDays !== null,
+    ttlDays,
+    lastActivityAt,
+    expiresAt: r.archivedAt || ttlDays === null ? null : computeChannelExpiry(lastActivityAt ?? r.createdAt, ttlDays),
+    archiveReason: r.archiveReason ?? null,
+    templateSlug: r.templateSlug ?? null,
   };
+}
+
+const TTL_RE_MSG = `Czas bezczynności musi wynosić od ${MIN_CHANNEL_TTL_DAYS} do ${MAX_CHANNEL_TTL_DAYS} dni`;
+
+function checkTtl(ttlDays: number | null | undefined): void {
+  if (ttlDays === null || ttlDays === undefined) return;
+  if (!Number.isInteger(ttlDays) || ttlDays < MIN_CHANNEL_TTL_DAYS || ttlDays > MAX_CHANNEL_TTL_DAYS) throw badRequest(TTL_RE_MSG);
+}
+
+/** „1 dniu”, „7 dniach” (po … bez aktywności) */
+export function daysAfterLabel(days: number): string {
+  return days === 1 ? '1 dniu' : `${days} dniach`;
 }
 
 export function dmKey(members: Mention[]): string {
@@ -142,11 +179,21 @@ export class Chat implements ChatService {
   readonly #ctx: ModuleContext;
   /** uploads, permissions and lifecycle of message files */
   readonly attachments: ChatAttachments;
+  /** v3: recent client activity per user (activeElsewhere) */
+  readonly activity = new ActivityTracker();
+  /** v3: notification levels and thread subscriptions */
+  readonly prefs: ChatNotificationPrefs;
+  /** v3: „Przypomnij mi później” (also exposed to other modules as `chat.reminders`) */
+  readonly reminders: ChatReminders;
+  /** clock (tests) */
+  now: () => Date = () => new Date();
   #agentDirCache = new Map<Id, { at: number; agents: DirectoryAgent[] }>();
 
   constructor(ctx: ModuleContext) {
     this.#ctx = ctx;
     this.attachments = new ChatAttachments(ctx, this);
+    this.prefs = new ChatNotificationPrefs(ctx);
+    this.reminders = new ChatReminders(ctx, this);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -356,9 +403,13 @@ export class Chat implements ChatService {
     topic?: string;
     projectId?: Id | null;
     members?: Mention[];
+    /** v3: temporary channel — archived after this many days without activity */
+    ttlDays?: number | null;
+    templateSlug?: string | null;
   }): Promise<ChannelSummary> {
     const name = normalizeChannelName(input.name);
     if (!CHANNEL_NAME_RE.test(name)) throw badRequest('Nazwa kanału może zawierać litery, cyfry, „-” i „_”');
+    checkTtl(input.ttlDays);
     if (input.projectId) {
       const project = await this.#ctx.identity.getProject(input.projectId);
       if (!project || project.orgId !== input.orgId) throw badRequest('Nieznany projekt');
@@ -368,10 +419,10 @@ export class Chat implements ChatService {
     try {
       channel = await this.db.begin(async (tx) => {
         const [row] = await tx.unsafe<ChannelRow[]>(
-          `INSERT INTO chat_channels (org_id, project_id, kind, name, topic, created_by)
-           VALUES ($1, $2, $3, $4, $5, $6)
+          `INSERT INTO chat_channels (org_id, project_id, kind, name, topic, created_by, ttl_days, last_activity_at, template_slug)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $7::int IS NULL THEN NULL ELSE now() END, $8)
            RETURNING ${CHANNEL_COLS.replace(/c\./g, '')}`,
-          [input.orgId, input.projectId ?? null, input.kind, name, (input.topic ?? '').trim().slice(0, 250), input.userId],
+          [input.orgId, input.projectId ?? null, input.kind, name, (input.topic ?? '').trim().slice(0, 250), input.userId, input.ttlDays ?? null, input.templateSlug ?? null] as never[],
         );
         await tx`
           INSERT INTO chat_channel_members (channel_id, member_kind, member_id, role, last_read_at)
@@ -388,24 +439,40 @@ export class Chat implements ChatService {
       if (isUniqueViolation(err)) throw badRequest(`Kanał #${name} już istnieje`);
       throw err;
     }
-    await this.#ctx.audit({ orgId: input.orgId, actor: { kind: 'user', id: input.userId }, action: 'chat.channel.create', target: `channel:${channel.id}`, data: { name, kind: input.kind } });
+    await this.#ctx.audit({ orgId: input.orgId, actor: { kind: 'user', id: input.userId }, action: 'chat.channel.create', target: `channel:${channel.id}`, data: { name, kind: input.kind, ttlDays: input.ttlDays ?? null } });
     await this.#ctx.bus.emit('chat.channel.created', { channel: toChannel(channel) }, { audience: this.channelEventAudience(channel) });
     return (await this.summaryFor(input.userId, channel.id))!;
   }
 
-  async updateChannel(userId: Id, channelId: Id, patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null }): Promise<ChannelSummary> {
+  async updateChannel(
+    userId: Id,
+    channelId: Id,
+    patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null; ttlDays?: number | null },
+  ): Promise<ChannelSummary> {
     const a = await this.requireRead(userId, channelId);
     if (!a.canManage) throw forbidden('Nie możesz zarządzać tym kanałem');
     const sets: Record<string, unknown> = {};
+    let archiveChange: 'archived' | 'restored' | null = null;
+    if (patch.ttlDays !== undefined && patch.ttlDays !== (a.channel.ttlDays ?? null)) {
+      checkTtl(patch.ttlDays);
+      if (patch.ttlDays !== null && a.channel.isDefault) throw badRequest('Kanał domyślny nie może być tymczasowy');
+      sets['ttlDays'] = patch.ttlDays;
+      // the countdown starts again from now
+      sets['lastActivityAt'] = patch.ttlDays === null ? null : this.now().toISOString();
+    }
     if (patch.name !== undefined) {
       const name = normalizeChannelName(patch.name);
       if (!CHANNEL_NAME_RE.test(name)) throw badRequest('Nazwa kanału może zawierać litery, cyfry, „-” i „_”');
       sets['name'] = name;
     }
     if (patch.topic !== undefined) sets['topic'] = patch.topic.trim().slice(0, 250);
-    if (patch.archived !== undefined) {
+    if (patch.archived !== undefined && patch.archived !== (a.channel.archivedAt !== null)) {
       if (patch.archived && a.channel.isDefault) throw badRequest('Nie można zarchiwizować kanału domyślnego');
-      sets['archivedAt'] = patch.archived ? new Date().toISOString() : null;
+      sets['archivedAt'] = patch.archived ? this.now().toISOString() : null;
+      sets['archiveReason'] = patch.archived ? 'manual' : null;
+      // a restored temporary channel gets a fresh TTL (it would expire again right away)
+      if (!patch.archived && (sets['ttlDays'] ?? a.channel.ttlDays) != null) sets['lastActivityAt'] = this.now().toISOString();
+      archiveChange = patch.archived ? 'archived' : 'restored';
     }
     if (patch.projectId !== undefined) {
       if (patch.projectId) {
@@ -424,6 +491,16 @@ export class Chat implements ChatService {
       const row = (await this.getChannelRow(channelId))!;
       await this.#ctx.audit({ orgId: row.orgId, actor: { kind: 'user', id: userId }, action: 'chat.channel.update', target: `channel:${row.id}`, data: { fields: Object.keys(sets) } });
       await this.#ctx.bus.emit('chat.channel.updated', { channel: toChannel(row) }, { audience: this.channelEventAudience(row) });
+      if (archiveChange) {
+        const who = (await this.nameResolver(row.orgId, [{ kind: 'user', id: userId }]))({ kind: 'user', id: userId });
+        await this.postNotice(
+          row,
+          archiveChange === 'archived'
+            ? `${who} archiwizuje kanał. Można go nadal czytać i przeszukiwać.`
+            : `${who} przywraca kanał z archiwum.`,
+          { kind: archiveChange === 'archived' ? 'channel_archived' : 'channel_restored', reason: 'manual', by: userId },
+        );
+      }
     }
     return (await this.summaryFor(userId, channelId))!;
   }
@@ -441,6 +518,83 @@ export class Chat implements ChatService {
     const res = await this.db`UPDATE chat_channel_members SET agent_runner = ${runner} WHERE channel_id = ${channelId} AND member_kind = 'user' AND member_id = ${userId}`;
     if (!res.count) throw badRequest('Dołącz do rozmowy, aby wybrać, gdzie działają agenci');
     return (await this.summaryFor(userId, channelId))!;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // temporary channels (PLAN §15.1 p.5)
+  // ------------------------------------------------------------------------------------------
+
+  /**
+   * „Przedłuż” — restart the inactivity countdown (any member who may write). Changing the length
+   * (`ttlDays`) needs channel management rights.
+   */
+  async extendChannel(userId: Id, channelId: Id, ttlDays?: number): Promise<ChannelSummary> {
+    const a = await this.requireRead(userId, channelId);
+    if (a.channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany — przywrócić go może właściciel kanału albo administrator');
+    if (a.channel.ttlDays == null) throw badRequest('To nie jest kanał tymczasowy');
+    if (!a.canWrite || (!a.member && !a.canManage)) throw forbidden('Dołącz do kanału, aby go przedłużyć');
+    if (ttlDays !== undefined && ttlDays !== a.channel.ttlDays) {
+      if (!a.canManage) throw forbidden('Długość czasu bezczynności może zmienić właściciel kanału albo administrator');
+      checkTtl(ttlDays);
+    }
+    const days = ttlDays ?? a.channel.ttlDays;
+    await this.db`UPDATE chat_channels SET last_activity_at = ${this.now().toISOString()}, ttl_days = ${days} WHERE id = ${channelId}`;
+    const row = (await this.getChannelRow(channelId))!;
+    await this.#ctx.audit({ orgId: row.orgId, actor: { kind: 'user', id: userId }, action: 'chat.channel.extend', target: `channel:${row.id}`, data: { ttlDays: days } });
+    await this.#ctx.bus.emit('chat.channel.updated', { channel: toChannel(row) }, { audience: this.channelEventAudience(row) });
+    return (await this.summaryFor(userId, channelId))!;
+  }
+
+  /**
+   * Archive temporary channels whose TTL passed (background sweeper). The expiry is re-checked in
+   * the UPDATE itself, so an extension or a message that lands meanwhile wins; several server
+   * instances never archive a channel twice.
+   */
+  async sweepExpiredChannels(limit = 100): Promise<Channel[]> {
+    const now = this.now().toISOString();
+    const candidates = await this.db.unsafe<{ id: Id }[]>(
+      `SELECT c.id FROM chat_channels c WHERE ${EXPIRED_SQL('$1::timestamptz')} ORDER BY c.created_at LIMIT $2`,
+      [now, limit] as never[],
+    );
+    const archived: Channel[] = [];
+    for (const { id } of candidates) {
+      const [row] = await this.db.unsafe<ChannelRow[]>(
+        `UPDATE chat_channels c SET archived_at = $2::timestamptz, archive_reason = 'ttl'
+         WHERE c.id = $1 AND ${EXPIRED_SQL('$2::timestamptz')}
+         RETURNING ${CHANNEL_COLS}`,
+        [id, now] as never[],
+      );
+      if (!row) continue;
+      const channel = toChannel(row);
+      archived.push(channel);
+      try {
+        await this.#ctx.audit({ orgId: row.orgId, actor: { kind: 'system' }, action: 'chat.channel.expire', target: `channel:${row.id}`, data: { ttlDays: row.ttlDays ?? null } });
+        await this.#ctx.bus.emit('chat.channel.updated', { channel }, { audience: this.channelEventAudience(row) });
+        await this.#ctx.bus.emit('chat.channel.expired', { channelId: row.id, orgId: row.orgId }, { audience: this.channelEventAudience(row) });
+        await this.postNotice(
+          row,
+          `Kanał został automatycznie zarchiwizowany po ${daysAfterLabel(row.ttlDays ?? 0)} bez aktywności. Można go nadal czytać i przeszukiwać, a przywrócić może właściciel kanału albo administrator.`,
+          { kind: 'channel_archived', reason: 'ttl', ttlDays: row.ttlDays ?? null },
+        );
+      } catch (err) {
+        this.#ctx.log.warn({ err, channelId: row.id }, 'post-archive notice failed');
+      }
+    }
+    return archived;
+  }
+
+  /**
+   * System notice in a channel (archived / restored). Inserted directly — archived channels are
+   * read-only for everybody else — and it does not count as activity.
+   */
+  async postNotice(channel: ChannelRow, body: string, metadata: JsonObject): Promise<ChatMessage> {
+    const [row] = await this.db<{ id: Id }[]>`
+      INSERT INTO chat_messages (org_id, channel_id, author_kind, body, metadata)
+      VALUES (${channel.orgId}, ${channel.id}, 'system', ${body}, ${this.db.json({ ...metadata, notice: true } as never)})
+      RETURNING id`;
+    const message = (await this.getMessage(row!.id))!;
+    await this.#ctx.bus.emit('chat.message.created', { message }, { audience: this.audience(channel) });
+    return message;
   }
 
   /** the member's runner override for agents in this conversation (null = agent default) */
@@ -657,7 +811,7 @@ export class Chat implements ChatService {
     if (opts.after) {
       const rows = await this.db.unsafe<MessageRow[]>(
         `SELECT ${MESSAGE_COLS} FROM chat_messages m
-         WHERE m.channel_id = $1 AND m.thread_id IS NULL AND (m.deleted_at IS NULL OR m.reply_count > 0) AND m.created_at > $2
+         WHERE m.channel_id = $1 AND (m.thread_id IS NULL OR (m.also_sent_to_channel AND m.deleted_at IS NULL)) AND (m.deleted_at IS NULL OR m.reply_count > 0) AND m.created_at > $2
          ORDER BY m.created_at ASC LIMIT $3`,
         [channelId, opts.after, limit + 1],
       );
@@ -665,7 +819,7 @@ export class Chat implements ChatService {
     }
     const rows = await this.db.unsafe<MessageRow[]>(
       `SELECT ${MESSAGE_COLS} FROM chat_messages m
-       WHERE m.channel_id = $1 AND m.thread_id IS NULL AND (m.deleted_at IS NULL OR m.reply_count > 0)
+       WHERE m.channel_id = $1 AND (m.thread_id IS NULL OR (m.also_sent_to_channel AND m.deleted_at IS NULL)) AND (m.deleted_at IS NULL OR m.reply_count > 0)
          AND ($2::timestamptz IS NULL OR m.created_at < $2::timestamptz)
        ORDER BY m.created_at DESC LIMIT $3`,
       [channelId, opts.before ?? null, limit + 1],
@@ -721,7 +875,11 @@ export class Chat implements ChatService {
     return this.createMessage(input);
   }
 
-  async createMessage(input: PostMessageInput): Promise<ChatMessage> {
+  /**
+   * `deferAgentMembership`: an agent author is NOT added to the channel by this message (the chat
+   * agent runner's reply placeholder — it adds the agent only once a run really started).
+   */
+  async createMessage(input: PostMessageInput & { alsoSendToChannel?: boolean; deferAgentMembership?: boolean }): Promise<ChatMessage> {
     const channel = await this.getChannelRow(input.channelId);
     if (!channel) throw notFound('Nie znaleziono kanału');
     if (channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
@@ -744,7 +902,7 @@ export class Chat implements ChatService {
           throw forbidden('Nie jesteś członkiem tego kanału');
         await this.addMembers(channel.id, [{ kind: 'user', id: author.id }], author, { validated: true });
       }
-    } else if (author.kind === 'agent') {
+    } else if (author.kind === 'agent' && !input.deferAgentMembership) {
       const member = await this.getMember(channel.id, 'agent', author.id);
       if (!member) {
         const agent = await this.#ctx.services
@@ -760,20 +918,24 @@ export class Chat implements ChatService {
     }
 
     let threadId: Id | null = null;
+    let threadRoot: ChatMessage | null = null;
     if (input.threadId) {
       const parent = await this.getMessage(input.threadId);
       if (!parent || parent.channelId !== channel.id) throw badRequest('Nieznany wątek');
       threadId = parent.threadId ?? parent.id;
+      threadRoot = parent.threadId ? await this.getMessage(threadId) : parent;
     }
+    const alsoSent = threadId !== null && input.alsoSendToChannel === true;
 
     const body = isPlaceholder ? rawBody : await this.resolveHandles(channel.orgId, rawBody);
-    const mentions = await this.filterMentions(channel.orgId, parseMentions(body));
+    // workflow / automation messages tagging their owner: rendered as mentions, not counted as ones
+    const mentions = markAutoMentions(await this.filterMentions(channel.orgId, parseMentions(body)), autoMentionUserIds(input));
 
-    const message = await this.db.begin(async (tx) => {
+    const { message, follows } = await this.db.begin(async (tx) => {
       const [row] = await tx<{ id: Id }[]>`
-        INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, author_id, body, mentions, metadata)
+        INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, author_id, body, mentions, metadata, also_sent_to_channel)
         VALUES (${channel.orgId}, ${channel.id}, ${threadId}, ${author.kind}, ${author.id ?? null}, ${body},
-                ${tx.json(mentions as never)}, ${tx.json((input.metadata ?? {}) as never)})
+                ${tx.json(mentions as never)}, ${tx.json((input.metadata ?? {}) as never)}, ${alsoSent})
         RETURNING id`;
       if (attachmentIds.length) {
         const uploaderId = author.kind === 'user' ? author.id : (input.onBehalfOf ?? null);
@@ -787,13 +949,28 @@ export class Chat implements ChatService {
             last_reply_at = clock_timestamp()
           WHERE id = ${threadId}`;
       }
+      // temporary channels: people and agents talking keep the channel alive
+      if (author.kind !== 'system' && !isPlaceholder && channel.ttlDays != null)
+        await tx`UPDATE chat_channels SET last_activity_at = now() WHERE id = ${channel.id} AND ttl_days IS NOT NULL`;
       const msg = (await this.getMessage(row!.id, tx))!;
       if (author.kind === 'user') {
         await tx`
           UPDATE chat_channel_members SET last_read_at = GREATEST(coalesce(last_read_at, '-infinity'), ${msg.createdAt}::timestamptz)
           WHERE channel_id = ${channel.id} AND member_kind = 'user' AND member_id = ${author.id}`;
       }
-      return msg;
+      // auto-follow: the author of the reply, the person who started the thread, people mentioned in it
+      let follows: Awaited<ReturnType<ChatNotificationPrefs['autoFollow']>> = [];
+      if (threadId && !isPlaceholder) {
+        const ids = new Set<Id>(realUserMentions(mentions));
+        if (author.kind === 'user') ids.add(author.id);
+        if (threadRoot?.author.kind === 'user') ids.add(threadRoot.author.id);
+        if (channel.kind !== 'public') {
+          const members = new Set(await this.#memberUserIds(channel.id, tx));
+          for (const id of ids) if (!members.has(id)) ids.delete(id);
+        }
+        follows = await this.prefs.autoFollow(channel.id, threadId, ids, tx);
+      }
+      return { message: msg, follows };
     });
 
     await this.#ctx.bus.emit('chat.message.created', { message }, { audience: this.audience(channel) });
@@ -801,43 +978,84 @@ export class Chat implements ChatService {
       const root = await this.getMessage(threadId);
       if (root) await this.#ctx.bus.emit('chat.message.updated', { message: root }, { audience: this.audience(channel) });
     }
+    // (clients move the TTL countdown of temporary channels themselves on chat.message.created)
+    if (follows.length) await this.prefs.emitSubscriptions(follows);
     if (!isPlaceholder) await this.notify(channel, message, mentions);
     return message;
   }
 
-  /** Mention + DM notifications (respecting user notification settings). */
-  async notify(channel: ChannelRow, message: Message, mentions: Mention[], opts: { dms?: boolean } = {}): Promise<void> {
+  async #memberUserIds(channelId: Id, db: Queryable = this.db): Promise<Id[]> {
+    const rows = await db<{ memberId: Id }[]>`
+      SELECT member_id FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = 'user'`;
+    return rows.map((r) => r.memberId);
+  }
+
+  /**
+   * Notifications for a new (or finalized / edited) message — quiet by default (PLAN §15.1 p.6):
+   * real @mentions, DMs, replies in followed threads and channels set to „all”; `none` mutes
+   * everything. `onlyMentions` (edits) notifies newly added mentions only. Every payload carries
+   * `activeElsewhere` / `activeClientIds` so clients hold native popups back when the person is
+   * active on another device.
+   */
+  async notify(channel: ChannelRow, message: Message, mentions: Mention[], opts: { dms?: boolean; onlyMentions?: boolean } = {}): Promise<void> {
     const authorId = message.author.kind === 'user' ? message.author.id : null;
-    const name = (await this.nameResolver(channel.orgId, [message.author]))(message.author);
+    const mentioned = new Set(realUserMentions(mentions));
+    const onlyMentions = opts.onlyMentions === true || opts.dms === false;
+    const direct = channel.kind === 'dm' || channel.kind === 'group_dm';
+    const isThreadReply = message.threadId !== null && message.alsoSentToChannel !== true;
+
+    const members = await this.#memberUserIds(channel.id);
+    const memberSet = new Set(members);
+    const candidates = new Set<Id>(mentioned);
+    if (!onlyMentions) for (const uid of members) candidates.add(uid);
+    candidates.delete(authorId ?? '');
+    if (!candidates.size) return;
+
+    const [levels, threadStates] = await Promise.all([
+      this.prefs.levels(channel.id),
+      message.threadId ? this.prefs.threadStates(message.threadId) : Promise.resolve(new Map<Id, never>()),
+    ]);
+    let name: string | null = null;
+    const where = direct ? 'wiadomości prywatnej' : `#${channel.name}`;
     const link = `/chat/${channel.id}?${message.threadId ? `thread=${message.threadId}&` : ''}message=${message.id}`;
     const body = previewText(message.body);
-    const targets = new Map<Id, 'mention' | 'dm'>();
-    for (const m of mentions) if (m.kind === 'user' && m.id !== authorId) targets.set(m.id, 'mention');
-    if ((channel.kind === 'dm' || channel.kind === 'group_dm') && opts.dms !== false) {
-      for (const uid of await this.getChannelUserIds(channel.id)) if (uid !== authorId && !targets.has(uid)) targets.set(uid, 'dm');
-    }
-    for (const [uid, kind] of targets) {
+
+    for (const uid of candidates) {
+      const isMention = mentioned.has(uid);
+      // private conversations: only members hear about them
+      if (channel.kind !== 'public' && !memberSet.has(uid)) continue;
+      const level = levels.get(uid);
+      const threadState = message.threadId ? threadStates.get(uid) : undefined;
+      const base = { channelKind: channel.kind, mentioned: isMention, isAuthor: uid === authorId, ...(level ? { level } : {}), ...(threadState ? { threadState } : {}) };
+      // a reply „also sent to the channel” reaches both the channel's and the thread's followers
+      const asThread = message.threadId !== null && shouldNotify({ ...base, isThreadReply: true });
+      const asMessage = isThreadReply ? asThread : shouldNotify({ ...base, isThreadReply: false }) || asThread;
+      if (!asMessage) continue;
+      const kind: HiveNotification['kind'] = isMention ? 'mention' : isThreadReply || (asThread && threadState === 'following') ? 'thread' : direct ? 'dm' : 'system';
       // replies of agents in a DM: the unread badge is enough while the user is actively online
       if (kind === 'dm' && message.author.kind === 'agent' && this.#ctx.presence.status(uid) === 'online') continue;
-      if (kind === 'mention' && channel.kind === 'private' && !(await this.getMember(channel.id, 'user', uid))) continue;
       const settings = await this.#ctx.identity.getSettings(uid);
       if (kind === 'mention' && settings.notifications?.mentions === false) continue;
       if (kind === 'dm' && settings.notifications?.dms === false) continue;
-      const where = channel.kind === 'dm' || channel.kind === 'group_dm' ? 'wiadomości prywatnej' : `#${channel.name}`;
-      await this.#ctx.bus.emit(
-        'notification',
-        {
-          notification: {
-            id: crypto.randomUUID(),
-            kind,
-            title: kind === 'mention' ? `${name} wspomina o Tobie w ${where}` : `${name} pisze do Ciebie`,
-            body,
-            link,
-            createdAt: message.createdAt,
-          },
-        },
-        { audience: { users: [uid] } },
-      );
+      name ??= (await this.nameResolver(channel.orgId, [message.author]))(message.author);
+      const title =
+        kind === 'mention'
+          ? `${name} wspomina o Tobie w ${where}`
+          : kind === 'dm'
+            ? `${name} pisze do Ciebie`
+            : kind === 'thread'
+              ? `${name} odpowiada w wątku w ${where}`
+              : `${name} pisze na #${channel.name}`;
+      const notification: HiveNotification & ChatNotificationHints = {
+        id: crypto.randomUUID(),
+        kind,
+        title,
+        body,
+        link,
+        createdAt: message.createdAt,
+        ...this.activity.hints(uid),
+      };
+      await this.#ctx.bus.emit('notification', { notification }, { audience: { users: [uid] } });
     }
   }
 
@@ -852,6 +1070,8 @@ export class Chat implements ChatService {
       UPDATE chat_messages SET body = ${resolved}, mentions = ${this.db.json(mentions as never)},
         metadata = metadata || ${this.db.json(metadata as never)}
       WHERE id = ${messageId} AND deleted_at IS NULL`;
+    // an agent answering keeps a temporary channel alive (the placeholder did not count)
+    if (channel.ttlDays != null) await this.db`UPDATE chat_channels SET last_activity_at = now() WHERE id = ${channel.id} AND ttl_days IS NOT NULL AND archived_at IS NULL`;
     const message = (await this.getMessage(messageId))!;
     await this.#ctx.bus.emit('chat.message.updated', { message }, { audience: this.audience(channel) });
     await this.notify(channel, message, mentions);
@@ -875,7 +1095,7 @@ export class Chat implements ChatService {
     await this.#ctx.bus.emit('chat.message.updated', { message }, { audience: this.audience(a.channel) });
     const before = new Set(existing.mentions.map((m) => `${m.kind}:${m.id}`));
     const added = mentions.filter((m) => !before.has(`${m.kind}:${m.id}`));
-    if (added.length) await this.notify(a.channel, message, added, { dms: false });
+    if (added.length) await this.notify(a.channel, message, added, { onlyMentions: true });
     return message;
   }
 
@@ -896,6 +1116,7 @@ export class Chat implements ChatService {
       return shas;
     });
     await this.attachments.removeBlobsIfUnreferenced(revoked);
+    await this.reminders.cancelForMessage(messageId);
     await this.#ctx.audit({ orgId: a.channel.orgId, actor: { kind: 'user', id: userId }, action: 'chat.message.delete', target: `message:${messageId}`, data: { own, attachments: revoked.length } });
     await this.#ctx.bus.emit('chat.message.deleted', { channelId: existing.channelId, messageId, threadId: existing.threadId }, { audience: this.audience(a.channel) });
     if (existing.threadId) {
@@ -1005,6 +1226,7 @@ export class Chat implements ChatService {
 
 interface SummaryExtra {
   agentRunner: string | null;
+  notificationLevel: ChannelNotificationLevel | null;
   isMember: boolean;
   myRole: ChannelMemberRole | null;
   lastReadAt: string | null;
@@ -1019,10 +1241,11 @@ const SUMMARY_SELECT = `SELECT ${CHANNEL_COLS},
   (cm.member_id IS NOT NULL) AS is_member,
   cm.role AS my_role,
   cm.agent_runner,
+  cm.notification_level,
   cm.last_read_at,
   CASE WHEN cm.member_id IS NULL THEN 0 ELSE (
     SELECT count(*)::int FROM chat_messages m
-    WHERE m.channel_id = c.id AND m.thread_id IS NULL AND m.deleted_at IS NULL
+    WHERE m.channel_id = c.id AND (m.thread_id IS NULL OR m.also_sent_to_channel) AND m.deleted_at IS NULL
       AND m.created_at > coalesce(cm.last_read_at, '-infinity')
       AND NOT (m.author_kind = 'user' AND m.author_id = $1::uuid)
       AND NOT (m.metadata @> '{"streaming": true}'::jsonb)
@@ -1032,6 +1255,7 @@ const SUMMARY_SELECT = `SELECT ${CHANNEL_COLS},
     WHERE m.channel_id = c.id AND m.deleted_at IS NULL
       AND m.created_at > coalesce(cm.last_read_at, '-infinity')
       AND m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $1::text))
+      AND NOT m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $1::text, 'auto', true))
   ) END AS mentions,
   (SELECT max(m.created_at) FROM chat_messages m WHERE m.channel_id = c.id AND m.deleted_at IS NULL) AS last_message_at,
   (SELECT count(*)::int FROM chat_channel_members x WHERE x.channel_id = c.id) AS member_count`;
@@ -1048,6 +1272,8 @@ function toSummary(r: ChannelRow & SummaryExtra): ChannelSummary {
     lastMessageAt: r.lastMessageAt,
     memberCount: r.memberCount,
     agentRunner: r.agentRunner ?? null,
+    notificationLevel: r.notificationLevel ?? defaultNotificationLevel(r.kind),
+    notificationLevelExplicit: r.notificationLevel != null,
   };
 }
 

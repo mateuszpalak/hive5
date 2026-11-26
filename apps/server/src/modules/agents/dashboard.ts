@@ -1,12 +1,15 @@
-import type { DashboardActivityItem, DashboardContributor, DashboardDecision, Id } from '@hive/contracts';
+import { roleAtLeast, type DashboardActivityItem, type DashboardContributor, type DashboardDecision, type Id } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
+import { createUsageService } from './usage.ts';
 
 /**
  * Dashboard contribution of the agents module (PLAN §14): tool approvals waiting for the person
  * (ask-first prompts of runs on their account), agents working now, and recently finished runs
- * the person may see (their own / executed for them / org-level runs).
+ * the person may see (their own / executed for them / org-level runs), and (v3, PLAN §15.1 p.8)
+ * the token use and cost of agent turns — the viewer's own, or the whole org for admins.
  */
 export function agentsDashboard(db: Queryable): DashboardContributor {
+  const usage = createUsageService(db);
   return {
     id: 'agents',
     async collect(q) {
@@ -51,10 +54,13 @@ export function agentsDashboard(db: Queryable): DashboardContributor {
         projectId: r.projectId,
       }));
 
+      const usageCounters = await usage.dashboard({ orgId: q.orgId, userId: q.userId, isAdmin: roleAtLeast(q.role, 'admin') });
+
       return {
         decisions,
         activity,
         counters: {
+          usage: usageCounters,
           agents: {
             working: busy.filter((b) => b.status === 'working').length,
             blocked: busy.filter((b) => b.status === 'blocked').length,

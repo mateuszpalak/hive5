@@ -304,3 +304,42 @@ export interface AgentActivityRow {
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Services shared with other modules (p.4, p.8)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Guard hooks of one run (p.4) — decided by the server, handed to every runtime: the in-process
+ * Agent SDK (`ProviderSessionOptions.guards`), hive-core (`AgentSessionSpec.guards`) and devices
+ * (`RunnerJob.guards`). Older runtimes ignore it.
+ */
+export interface RunGuardSpec {
+  todoContinuation: { enabled: boolean; maxPerPrompt: number };
+  /** chat-invoked run: the turn must end with a reply */
+  replyGuard: boolean;
+  /** re-injected after compaction (task, acceptance criteria; the hook adds the TODO state) */
+  reinject: { enabled: boolean; context: string };
+}
+
+export interface UsageFilter {
+  orgId: Id;
+  agentId?: Id;
+  runId?: Id;
+  /** only turns paid by this user (dashboard „mine”) */
+  userId?: Id;
+  from: Date;
+  to: Date;
+}
+
+/**
+ * `ctx.services.agents.usage` — for the dashboard and other modules. Visibility is the caller's
+ * job (owner / admin / payer).
+ */
+export interface AgentsUsageService {
+  report(filter: UsageFilter, opts?: { topAgents?: number }): Promise<UsageReport>;
+  totals(filter: UsageFilter): Promise<UsageTotals>;
+  runUsage(runId: Id): Promise<{ totals: UsageTotals; turns: AgentTurnUsage[] }>;
+  /** dashboard sum: the viewer's turns, or the whole org for admins */
+  dashboard(input: { orgId: Id; userId: Id; isAdmin: boolean; now?: Date }): Promise<{ today: UsageTotals; last7Days: UsageTotals; scope: 'mine' | 'org' }>;
+}

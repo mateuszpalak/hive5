@@ -454,6 +454,53 @@ async fn start_validation_labels_and_idempotency() {
     assert_eq!(e.reason, "max_sessions");
 }
 
+/// Hive5 PLAN §15.1 p.4: guard hooks installed through `--settings` and run by the CLI as
+/// `hive-core hook` commands (the fake CLI runs the hooks like the real one).
+#[tokio::test]
+async fn guard_hooks_keep_the_agent_on_task() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    subscribe(&mut c, json!({"types": ["agent.turn.started", "agent.turn.finished"]})).await;
+    let guards = json!({
+        "todoContinuation": {"enabled": true, "maxPerPrompt": 3},
+        "replyGuard": true,
+        "reinject": {"enabled": true, "context": "## Polecenie\nNapraw płatności\n\n## Kryteria akceptacji\n- testy zielone"}
+    });
+    let sid = start_agent(&mut c, &d, json!({"prompt": "todo:never", "permissionMode": "full", "settingSources": [], "guards": guards})).await;
+    let fin = wait_event(&mut c, T, finished(&sid)).await;
+    // bounded: the Stop hook objects at most maxPerPrompt times per prompt
+    assert_eq!(fin["data"]["result"], "Koniec (sprzeciwy: 3)");
+
+    // a new prompt resets the counter; finishing the list lets the agent stop
+    c.call("session.send", json!({"sessionId": sid, "text": "todo:fix"})).await.unwrap();
+    let fin = wait_event(&mut c, T, finished(&sid)).await;
+    assert_eq!(fin["data"]["result"], "Koniec (sprzeciwy: 1)");
+
+    // reply guard: a turn without an answer is sent back
+    c.call("session.send", json!({"sessionId": sid, "text": "silent"})).await.unwrap();
+    let fin = wait_event(&mut c, T, finished(&sid)).await;
+    assert_eq!(fin["data"]["result"], "Odpowiedź po upomnieniu (1)");
+
+    // after compaction the task, criteria and TODO state come back
+    c.call("session.send", json!({"sessionId": sid, "text": "compact"})).await.unwrap();
+    let fin = wait_event(&mut c, T, finished(&sid)).await;
+    let text = fin["data"]["result"].as_str().unwrap();
+    assert!(text.contains("Napraw płatności") && text.contains("Kryteria akceptacji") && text.contains("- [x] Krok 2"), "{text}");
+
+    // the settings file is a flag source: repository settings stay off
+    let argv: Vec<String> = serde_json::from_value(d.fake_invocations()[0]["argv"].clone()).unwrap();
+    let pos = |f: &str| argv.iter().position(|a| a == f).unwrap();
+    assert_eq!(argv[pos("--setting-sources") + 1], "");
+    let settings: Value = serde_json::from_str(&std::fs::read_to_string(&argv[pos("--settings") + 1]).unwrap()).unwrap();
+    assert!(settings["hooks"]["Stop"][0]["hooks"][0]["command"].as_str().unwrap().contains(" hook --config "));
+
+    // no guards → no settings file
+    let other = start_agent(&mut c, &d, json!({"prompt": "Cześć", "permissionMode": "full"})).await;
+    wait_event(&mut c, T, finished(&other)).await;
+    let argv: Vec<String> = serde_json::from_value(d.fake_invocations()[1]["argv"].clone()).unwrap();
+    assert!(!argv.contains(&"--settings".to_string()));
+}
+
 #[tokio::test]
 async fn claude_not_found() {
     let d = TestDaemon::start_with(json!({"claudePath": "/nonexistent/claude"})).await;

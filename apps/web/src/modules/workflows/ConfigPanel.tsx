@@ -6,6 +6,7 @@ import { Badge, Button, cn, Field, Input, Select, Switch, Textarea } from '@/ui'
 import { edgeKind, type HiveFlowEdge, type HiveFlowNode } from './graph-utils';
 import { NODE_KIND_META } from './meta';
 import type { Catalog, CatalogAction } from './types';
+import { ROLE_OPTIONS } from './gate-logic';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' ? String(v) : typeof v === 'string' ? v : '');
@@ -252,6 +253,7 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
           )}
         </Field>
       </Section>
+      <GateRulesSection config={config} set={set} catalog={catalog} />
       <Section title="Po odrzuceniu">
         <Select aria-label="Po odrzuceniu" value={config['onReject'] === 'fail' ? 'fail' : 'route'} onChange={(e) => set('onReject', e.target.value)}>
           <option value="route">Idź ścieżką „Odrzucono” (np. z powrotem do poprawki)</option>
@@ -260,6 +262,71 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
         <p className="text-xs text-muted">Połącz bramkę z poprzednim krokiem i ustaw warunek krawędzi na „Odrzucono”, aby wrócić do poprawki. Komentarz trafi do agenta.</p>
       </Section>
     </fieldset>
+  );
+}
+
+/**
+ * v3 (PLAN §15.1 p.12): workflow-level rules of the gate. Org and project defaults (Ustawienia →
+ * Reguły bramek) add to these; the gate passes only when the whole rules card is green.
+ */
+function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | 'set' | 'catalog'>) {
+  const list = (key: string) => (Array.isArray(config[key]) ? (config[key] as unknown[]).map(String) : typeof config[key] === 'string' ? String(config[key]).split(',').map((x) => x.trim()).filter(Boolean) : []);
+  const roles = new Set(list('requiredRoles'));
+  const users = new Set(list('requiredUsers'));
+  const checks = list('requiredChecks');
+  const [checksText, setChecksText] = useState(checks.join(', '));
+  useEffect(() => setChecksText(checks.join(', ')), [checks.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (key: string, current: Set<string>, id: string, on: boolean) => {
+    const next = new Set(current);
+    if (on) next.add(id);
+    else next.delete(id);
+    set(key, next.size ? [...next] : undefined);
+  };
+  return (
+    <Section title="Reguły bramki">
+      <p className="text-xs text-muted">Agent nigdy nie zastępuje akceptacji człowieka. Reguły organizacji i projektu dochodzą do tych poniżej.</p>
+      <div className="space-y-1">
+        <div className="text-sm font-medium">Wymagana akceptacja osoby z rolą</div>
+        {ROLE_OPTIONS.filter((r) => r.value !== 'member').map((r) => (
+          <label key={r.value} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-accent" checked={roles.has(r.value)} onChange={(e) => toggle('requiredRoles', roles, r.value, e.target.checked)} />
+            {r.label}
+          </label>
+        ))}
+      </div>
+      <details className="rounded-lg border border-border p-2" open={users.size > 0}>
+        <summary className="cursor-pointer text-sm font-medium">Wymagane osoby{users.size ? ` (${users.size})` : ''}</summary>
+        <div className="mt-1.5 max-h-40 space-y-1 overflow-y-auto">
+          {(catalog?.members ?? []).map((m) => (
+            <label key={m.id} className="flex items-center gap-2 rounded-md px-1 py-1 text-sm">
+              <input type="checkbox" className="size-4 accent-accent" checked={users.has(m.id)} onChange={(e) => toggle('requiredUsers', users, m.id, e.target.checked)} />
+              <span className="min-w-0 flex-1 truncate">{m.name}</span>
+            </label>
+          ))}
+        </div>
+      </details>
+      <Field label="Wymagane checki CI" help="Nazwy checków GitHub (np. build, test), które muszą przejść na commicie lub pull requeście przebiegu.">
+        {(p) => (
+          <Input
+            {...p}
+            value={checksText}
+            placeholder="build, test"
+            onChange={(e) => setChecksText(e.target.value)}
+            onBlur={() => {
+              const next = [...new Set(checksText.split(',').map((x) => x.trim()).filter(Boolean))];
+              set('requiredChecks', next.length ? next : undefined);
+            }}
+          />
+        )}
+      </Field>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm">
+          Niezależne review
+          <span className="block text-xs text-muted">Osoba, która uruchomiła przebieg albo jest przypisana do zadania, nie może zatwierdzić własnej pracy.</span>
+        </span>
+        <Switch checked={config['independentReview'] === true} label="Niezależne review" onChange={(v) => set('independentReview', v ? true : undefined)} />
+      </div>
+    </Section>
   );
 }
 

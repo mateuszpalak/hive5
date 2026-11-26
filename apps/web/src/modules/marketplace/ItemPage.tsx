@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ArrowLeft, ArrowUpCircle, CheckCircle2, Download, FileText, History, Layers, Pencil, Settings2, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ArrowUpCircle, CheckCircle2, Download, FileText, History, LayoutTemplate, Layers, Pencil, Settings2, Trash2, TriangleAlert } from 'lucide-react';
 import { ApiError, useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Select, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
 import { useItem, usePatchInstallation, useUninstall } from './api';
 import { ItemBadges, ItemIcon, KindBadge } from './components';
 import { ContentView } from './ContentView';
 import { InstallDialog } from './InstallDialog';
-import { formatBytes, formatDate, isEditableKind, isMarketplaceKind, KIND_META } from './lib';
+import { formatBytes, formatDate, isEditableKind, isCatalogKind, KIND_META } from './lib';
 import { SettingsForm } from './SettingsForm';
-import type { CatalogItemDetail } from './types';
+import { NewChannelFromTemplateDialog } from './templates/NewChannelFromTemplate';
+import type { CatalogItemDetail, CatalogKind } from './types';
 
 type Tab = 'overview' | 'deps' | 'changelog' | 'files' | 'settings';
 
@@ -17,7 +18,7 @@ export function ItemPage() {
   const { kind, slug } = useParams({ strict: false }) as { kind: string; slug: string };
   const [version, setVersion] = useState<string | undefined>(undefined);
   const q = useItem(kind, slug, version);
-  if (!isMarketplaceKind(kind)) return <EmptyState className="h-full" title="Nieznany rodzaj elementu" />;
+  if (!isCatalogKind(kind)) return <EmptyState className="h-full" title="Nieznany rodzaj elementu" />;
   if (q.isLoading && !q.data) return <FullPageSpinner />;
   if (q.error || !q.data) {
     return (
@@ -43,7 +44,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
   const isAdmin = hasRole('admin');
   // ?tab=settings (link from the "wymaga konfiguracji" banner of an automation)
   const [tab, setTab] = useState<Tab>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'settings' ? 'settings' : 'overview'));
-  const [dialog, setDialog] = useState<null | 'install' | 'update' | 'uninstall'>(null);
+  const [dialog, setDialog] = useState<null | 'install' | 'update' | 'uninstall' | 'channel'>(null);
   const uninstall = useUninstall();
   const patch = usePatchInstallation();
   const installed = item.installed;
@@ -162,6 +163,11 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
           ) : (
             <p className="text-xs text-muted">Instalować może administrator organizacji.</p>
           )}
+          {item.kind === 'channel-template' && installed?.enabled && (
+            <Button variant={item.updateAvailable ? 'outline' : 'primary'} icon={<LayoutTemplate className="size-4" />} onClick={() => setDialog('channel')}>
+              Utwórz kanał
+            </Button>
+          )}
           {item.orgItemId && isEditableKind(item.kind) && (
             <Link to="/marketplace/edit/$id" params={{ id: item.orgItemId }} className="inline-flex items-center justify-center gap-1.5 text-sm text-info hover:underline">
               <Pencil className="size-3.5" />
@@ -194,6 +200,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
           {...(dialog === 'update' && viewingOther ? { version: item.version } : dialog === 'install' && viewingOther ? { version: item.version } : {})}
         />
       )}
+      {item.kind === 'channel-template' && <NewChannelFromTemplateDialog open={dialog === 'channel'} onClose={() => setDialog(null)} initialSlug={item.slug} />}
       <ConfirmDialog
         open={dialog === 'uninstall'}
         onClose={() => setDialog(null)}

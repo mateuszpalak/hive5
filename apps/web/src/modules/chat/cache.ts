@@ -52,6 +52,8 @@ function mapThread(data: ThreadData | undefined, fn: (m: ChatMessage) => ChatMes
 export function applyMessage(qc: QueryClient, message: ChatMessage): void {
   if (message.threadId) {
     qc.setQueryData<ThreadData>(chatKeys.thread(message.threadId), (d) => (d ? { ...d, replies: upsertInList(d.replies, message) } : d));
+    // v3 „Wyślij też na kanał”: the reply is also part of the channel timeline
+    if (message.alsoSentToChannel) qc.setQueryData<MessagesData>(chatKeys.messages(message.channelId), (d) => upsertInPages(d, message));
   } else {
     qc.setQueryData<MessagesData>(chatKeys.messages(message.channelId), (d) => upsertInPages(d, message));
     qc.setQueryData<ThreadData>(chatKeys.thread(message.id), (d) => (d ? { ...d, root: { ...d.root, ...message } } : d));
@@ -71,6 +73,8 @@ export function removeMessage(qc: QueryClient, channelId: Id, messageId: Id, thr
   const drop = (m: ChatMessage) => (m.id === messageId ? (m.replyCount > 0 ? { ...m, deletedAt: new Date().toISOString(), body: '', reactions: [] } : null) : m);
   qc.setQueryData<MessagesData>(chatKeys.messages(channelId), (d) => mapPages(d, drop));
   if (threadId) qc.setQueryData<ThreadData>(chatKeys.thread(threadId), (d) => mapThread(d, (m) => (m.id === messageId ? null : m)));
+  // a reply also sent to the channel disappears from the channel too
+  if (threadId) qc.setQueryData<MessagesData>(chatKeys.messages(channelId), (d) => mapPages(d, (m) => (m.id === messageId && m.threadId ? null : m)));
   qc.setQueryData<ThreadData>(chatKeys.thread(messageId), (d) => (d ? { ...d, root: { ...d.root, deletedAt: new Date().toISOString(), body: '' } } : d));
 }
 

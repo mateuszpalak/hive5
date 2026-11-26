@@ -9,6 +9,7 @@ import { createRunAccess } from './access.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
 import type { RunManager } from './runner.ts';
+import { createUsageService } from './usage.ts';
 import { agentInputSchema, agentPatchSchema, type AgentDetails, type AgentInput, type AgentInputParsed, type AgentPatch, type AgentsServiceImpl } from './types.ts';
 
 export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager; providers: ProvidersServiceImpl }): AgentsServiceImpl & {
@@ -46,6 +47,13 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
     }
   }
 
+  /** v3: owner / allowlist must be members of the org */
+  async function validateMembers(orgId: Id, ids: Id[], what: string): Promise<void> {
+    for (const id of new Set(ids)) {
+      if (!(await ctx.auth.getOrgRole(id, orgId))) throw badRequest(`${what}: osoba spoza organizacji`);
+    }
+  }
+
   async function emitAgent(type: 'agent.created' | 'agent.updated', agent: AgentDetails): Promise<void> {
     await ctx.bus.emit(type, { agent }, { audience: { org: agent.orgId } });
   }
@@ -64,6 +72,8 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
       return run !== null && (await access.canRead(userId, run));
     },
     getHandle: (runId: Id) => runs.get(runId),
+    /** PLAN §15.1 p.8 — `ctx.services.agents.usage` */
+    usage: createUsageService(ctx.db),
     async cancelRun(runId: Id, reason?: string) {
       await runs.cancel(runId, reason);
     },
@@ -72,6 +82,7 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
       const input = agentInputSchema.parse(rawInput);
       await validate(orgId, input);
       await validateRunner(orgId, input.runnerTarget, actingUserId);
+      if (input.invocationPolicy?.allowlist.length) await validateMembers(orgId, input.invocationPolicy.allowlist, 'Lista osób, które mogą wołać agenta');
       if (input.slug && (await repo.getAgentBySlug(ctx.db, orgId, input.slug))) input.slug = await repo.uniqueSlug(ctx.db, orgId, input.slug);
       const agent = await repo.insertAgent(ctx.db, orgId, input, {
         authorId: actingUserId,
@@ -90,9 +101,25 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
       if (!existing || existing.archivedAt) throw notFound('Nie znaleziono agenta');
       await validate(existing.orgId, { ...patch, provider: patch.provider ?? existing.provider, model: patch.model ?? (patch.provider ? undefined : existing.model) });
       if (patch.runnerTarget !== undefined && patch.runnerTarget !== existing.runnerTarget) await validateRunner(existing.orgId, patch.runnerTarget, actingUserId);
-      const updated = await repo.updateAgentRow(ctx.db, agentId, patch);
+      if (patch.ownerId) await validateMembers(existing.orgId, [patch.ownerId], 'Właściciel agenta');
+      if (patch.invocationPolicy?.allowlist.length) await validateMembers(existing.orgId, patch.invocationPolicy.allowlist, 'Lista osób, które mogą wołać agenta');
+      const { disabled, ...fields } = patch;
+      const rowPatch: repo.AgentRowPatch = { ...fields };
+      if (disabled === true && !existing.disabledAt) Object.assign(rowPatch, { disabledAt: new Date().toISOString(), disabledBy: actingUserId });
+      if (disabled === false && existing.disabledAt) Object.assign(rowPatch, { disabledAt: null, disabledBy: null });
+      const updated = await repo.updateAgentRow(ctx.db, agentId, rowPatch);
       if (!updated) throw notFound('Nie znaleziono agenta');
       await emitAgent('agent.updated', updated);
+      const safeguards = (['ownerId', 'invocationPolicy', 'guards'] as const).filter((k) => patch[k] !== undefined);
+      if (safeguards.length || disabled !== undefined) {
+        await ctx.audit({
+          orgId: existing.orgId,
+          actor: actingUserId ? { kind: 'user', id: actingUserId } : { kind: 'system' },
+          action: 'agent.safeguards.updated',
+          target: agentId,
+          data: { fields: safeguards, ...(disabled !== undefined ? { disabled } : {}) },
+        });
+      }
       return updated;
     },
 

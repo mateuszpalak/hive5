@@ -1,10 +1,9 @@
-import { Bot, Cpu, Plug, ScrollText, Sparkles, Workflow, Zap, type LucideIcon } from 'lucide-react';
-import type { MarketplaceKind } from '@hive/contracts';
-import type { CatalogItemView, PlanStepView } from './types';
+import { Bot, Cpu, LayoutTemplate, Plug, ScrollText, Sparkles, Workflow, Zap, type LucideIcon } from 'lucide-react';
+import type { CatalogItemView, PlanStepView, CatalogKind } from './types';
 
-export const KIND_ORDER: MarketplaceKind[] = ['agent', 'skill', 'app', 'workflow', 'automation', 'guideline', 'provider'];
+export const KIND_ORDER: CatalogKind[] = ['agent', 'skill', 'app', 'workflow', 'automation', 'channel-template', 'guideline', 'provider'];
 
-export const KIND_META: Record<MarketplaceKind, { label: string; plural: string; icon: LucideIcon; description: string }> = {
+export const KIND_META: Record<CatalogKind, { label: string; plural: string; icon: LucideIcon; description: string }> = {
   agent: { label: 'Agent', plural: 'Agenci', icon: Bot, description: 'Gotowi członkowie zespołu z rolą, skillami i aplikacjami.' },
   skill: { label: 'Skill', plural: 'Skille', icon: Sparkles, description: 'Procedury i wiedza, po które agenci sięgają w trakcie pracy.' },
   app: { label: 'Aplikacja', plural: 'Aplikacje', icon: Plug, description: 'Integracje z GitHubem, Linearem, Sentry i innymi.' },
@@ -12,17 +11,23 @@ export const KIND_META: Record<MarketplaceKind, { label: string; plural: string;
   automation: { label: 'Automatyzacja', plural: 'Automatyzacje', icon: Zap, description: 'Rutyny uruchamiane harmonogramem, webhookiem lub zdarzeniem.' },
   guideline: { label: 'Zasady', plural: 'Zasady', icon: ScrollText, description: 'Standardy kodu i pracy wstrzykiwane do instrukcji agentów.' },
   provider: { label: 'Provider', plural: 'Providerzy', icon: Cpu, description: 'Modele AI, na których działają agenci.' },
+  'channel-template': {
+    label: 'Szablon kanału',
+    plural: 'Szablony kanałów',
+    icon: LayoutTemplate,
+    description: 'Gotowe kanały: dokument startowy, agenci, przypięte workflow i czas życia, np. dla incydentu albo sprintu.',
+  },
 };
 
 /** Kinds that have a create-your-own editor in this iteration. */
-export const EDITABLE_KINDS = ['skill', 'guideline'] as const;
+export const EDITABLE_KINDS = ['skill', 'guideline', 'channel-template'] as const;
 export type EditableKind = (typeof EDITABLE_KINDS)[number];
 
 export function isEditableKind(kind: string): kind is EditableKind {
   return (EDITABLE_KINDS as readonly string[]).includes(kind);
 }
 
-export function isMarketplaceKind(kind: string): kind is MarketplaceKind {
+export function isCatalogKind(kind: string): kind is CatalogKind {
   return (KIND_ORDER as string[]).includes(kind);
 }
 
@@ -109,4 +114,21 @@ export const GUIDELINE_TEMPLATE = `# Zasady: …
 
 ## Testy
 - …
+`;
+
+export const CHANNEL_TEMPLATE_CANVAS = `# {{name}}
+
+**Prowadzi:** {{owner}} · **Od:** {{date}}
+
+## Cel
+
+…
+
+## Ustalenia
+
+-
+
+## Zadania
+
+- [ ]
 `;

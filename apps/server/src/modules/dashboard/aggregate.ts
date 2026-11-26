@@ -10,9 +10,9 @@ export const EMPTY_COUNTERS: DashboardCounters = {
   devices: null,
 };
 
-const CONTRIBUTOR_TIMEOUT_MS = 5000;
+export const CONTRIBUTOR_TIMEOUT_MS = 5000;
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('timeout')), ms);
     t.unref?.();

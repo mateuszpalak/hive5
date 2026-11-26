@@ -92,10 +92,79 @@ bez członkostwa).
 | POST | `/attachments/:id/link` | `{download?, thumb?}` → `{url, expiresAt}` (podpisany, bez sesji) |
 | GET | `/attachments/:id/:name` | pobranie (sesja/bearer albo podpis); `?thumb=1`, `?download=1`, `Range` |
 
+## v3 (PLAN §15.1 p.2, p.5, p.6)
+Kod: `reminders.ts` (przypomnienia, wkład do skrzynki i pulpitu), `presets.ts` (presety w strefie
+czasowej osoby), `notifications.ts` (poziomy powiadomień, obserwowanie wątków, wzmianki „auto”,
+aktywność klientów), `v3-routes.ts` (HTTP). Migracje `103_chat_channel_ttl.sql`,
+`104_chat_notifications.sql`, `105_chat_reminders.sql` (zakres chat 103–109).
+
+### „Przypomnij mi później”
+- `chat_reminders`: właściciel (`user_id`) — jedyna osoba, która widzi przypomnienie (inni dostają
+  404), cel `message` (kanał, wiadomość, wątek) albo `note` (wymaga treści), `remind_at`,
+  `time_zone`, `status pending | fired | done | cancelled`, `snooze_count`.
+- Presety `20m | 1h | 3h | tomorrow | next_week` serwer liczy w strefie IANA osoby
+  (`{preset, timeZone}`; „jutro 9:00” i „poniedziałek 9:00” z uwzględnieniem zmiany czasu); „własna
+  data” to `{remindAt}`. Termin w przeszłości lub dalej niż 2 lata → 400; maks. 500 aktywnych.
+- Zegar (`HIVE_CHAT_REMINDER_TICK_MS`, domyślnie 20 s) przełącza zaległe na `fired` (`FOR UPDATE SKIP
+  LOCKED` — bezpieczne przy kilku instancjach), wysyła `reminder.fired`, `reminder.changed`,
+  `inbox.changed` i powiadomienie `kind: reminder` tylko do właściciela. `fired` zostaje „do
+  załatwienia”, dopóki właściciel nie odłoży (`snooze`), nie oznaczy jako zrobione ani nie usunie.
+- Usunięcie wiadomości → jej przypomnienia `cancelled`. Podgląd wiadomości (`preview`) tylko, gdy
+  właściciel wciąż może czytać kanał.
+- Serwis dla innych modułów: `ctx.services.optional('chat')?.reminders` (`ChatRemindersService` w
+  `types.ts`: `list`, `due`, `get`, `create`, `snooze`, `complete`, `remove`). Kontrybutory
+  `chat.reminders` dla skrzynki (`inbox`: zaległe; w zakładce „Przypomnienia” także zaplanowane) i
+  pulpitu (`counters.reminders = {due, next}`).
+
+### Kanały tymczasowe
+- `chat_channels.ttl_days` (1–365, tylko kanały publiczne/prywatne, nie domyślny),
+  `last_activity_at` (wiadomość osoby lub agenta, „Przedłuż”; wiadomości systemowe się nie liczą),
+  `archive_reason manual | ttl`, `template_slug`. `Channel.expiresAt` = ostatnia aktywność + TTL.
+- Sprzątacz (`HIVE_CHAT_TTL_SWEEP_MS`, domyślnie 10 min) archiwizuje przeterminowane kanały
+  (warunek sprawdzany w samym UPDATE), zostawia wiadomość systemową i emituje
+  `chat.channel.updated` + `chat.channel.expired`. Archiwum: tylko do odczytu, nadal w wyszukiwarce;
+  przywraca właściciel kanału lub admin (`PATCH {archived:false}` — licznik startuje od nowa).
+  Ręczna archiwizacja i przywrócenie też zostawiają wiadomość systemową.
+- „Przedłuż” (`POST /channels/:id/extend`) — każdy członek z prawem pisania; zmiana długości
+  (`ttlDays`) tylko dla zarządzających.
+
+### Ciche powiadomienia
+- `chat_channel_members.notification_level all | mentions | none` (NULL = domyślny: DM „all”,
+  kanały „mentions”); decyzję podejmuje `shouldNotify` z kontraktów.
+- `chat_thread_subscriptions` (`following | muted | none`, `explicit`): automatycznie obserwuje
+  autor odpowiedzi, autor wątku i wzmiankowani; wybór osoby (`explicit`) nigdy nie jest nadpisywany.
+- „Wyślij też na kanał”: `chat_messages.also_sent_to_channel` — odpowiedź jest też na osi kanału i
+  liczy się do nieprzeczytanych.
+- Wzmianki „auto” (`Mention.auto`): wiadomości workflow/automatyzacji (`metadata.workflowRunId |
+  automationId | automationRunId`) oznaczające `onBehalfOf` oraz `metadata.autoMentionUserIds`
+  wiadomości nie-ludzi — renderowane jak wzmianka, ale nie powiadamiają i nie liczą się do wzmianek.
+- Rodzaje powiadomień: `mention`, `dm`, `thread` (obserwowany wątek), `system` (kanał „wszystko”),
+  `reminder`. Każde ma `activeElsewhere` i `activeClientIds` — klienci (karta, okno, telefon)
+  zgłaszają aktywność `POST /activity {clientId}`; okno 2 min. Klient pokazuje natywne
+  powiadomienie tylko, gdy żaden INNY klient nie był aktywny.
+
+| metoda | ścieżka | opis |
+|---|---|---|
+| GET | `/reminders?status=active|due|pending|done|all` | moje przypomnienia + `summary {due, next}` |
+| GET | `/reminders/summary` | `{due, next}` |
+| POST | `/reminders` | `{target, note?, remindAt}` albo `{target, note?, preset, timeZone}` |
+| GET/PATCH/DELETE | `/reminders/:id` | `PATCH {note?, remindAt?, status?: pending|done}` |
+| POST | `/reminders/:id/snooze` | `{remindAt}` albo `{preset, timeZone?}` |
+| POST | `/reminders/:id/complete` | |
+| PUT | `/channels/:id/notifications` | `{level: all|mentions|none|null}` |
+| GET/PUT | `/messages/:id/subscription` | `{state: following|muted|none}` (dowolna wiadomość wątku) |
+| POST | `/channels/:id/extend` | `{ttlDays?}` |
+| POST | `/activity` | `{clientId}` → 204 |
+| POST | `/channels`, PATCH `/channels/:id` | także `ttlDays` |
+| POST | `/channels/:id/messages` | także `alsoSendToChannel` (tylko odpowiedzi w wątku) |
+
 ## Znane luki
 - `/task-options` listuje workflow przez `workflows.listDefinitions(orgId)`; `chat.listChannels(orgId)` służy pickerom innych modułów.
 - Moduł agentów musi jeszcze użyć `files.prepareRunInput` / `files.toRunAttachments` dla
   `RunAgentOptions.attachments` (obrazy jako bloki obrazowe, pliki w workspace, `RunnerJob.attachments`).
 - Agenci nie mogą jeszcze sami dołączać plików do odpowiedzi (upload jest per użytkownik).
+- `ChatService.reminders` i `ChatService.createChannel` są deklarowane w `types.ts` (declaration
+  merging) — do przeniesienia do `packages/contracts/src/services.ts`; pola `activeElsewhere` /
+  `activeClientIds` powiadomień — do `HiveNotification`.
 - `files` w `HiveServices` jest deklarowany przez `modules/files/types.ts` (declaration merging) —
   do przeniesienia do `packages/contracts/src/services.ts`.

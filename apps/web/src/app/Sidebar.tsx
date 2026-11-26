@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Building2, Check, ChevronsUpDown, FolderKanban, LogOut, Monitor, Moon, Plus, Settings, Sun, Wifi, WifiOff } from 'lucide-react';
+import { Building2, Check, ChevronsUpDown, FolderKanban, LogOut, Monitor, Moon, Plus, Search, Settings, Sun, Wifi, WifiOff } from 'lucide-react';
 import type { Project } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { logout } from '@/lib/auth';
+import { openCommandPalette } from '@/lib/commands';
+import { detectMac, formatShortcut } from '@/lib/shortcuts';
 import { usePresence, useWsStatus } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
@@ -145,12 +147,32 @@ function UserFooter() {
   );
 }
 
-/** Left sidebar: org/project switcher, module sections (channels, DMs, agents …), main navigation, user footer. */
+const IS_MAC = detectMac();
+
+/** Opens the ⌘K palette — discoverable entry point for people who don't know the shortcut. */
+function SearchButton() {
+  return (
+    <div className="px-2 pt-2">
+      <button
+        type="button"
+        onClick={() => openCommandPalette('search')}
+        className="flex w-full items-center gap-2 rounded-lg bg-white/5 px-2 py-1.5 text-left text-sm text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-fg"
+      >
+        <Search className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">Szukaj i przechodź…</span>
+        <kbd className="hidden font-sans text-[11px] text-sidebar-muted md:inline">{formatShortcut('mod+k', IS_MAC)}</kbd>
+      </button>
+    </div>
+  );
+}
+
+/** Left sidebar: org/project switcher, search, module sections (channels, DMs, agents …), main navigation, user footer. */
 export function Sidebar({ className }: { className?: string }) {
   return (
     <aside className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
       <OrgProjectSwitcher />
-      <nav className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 scrollbar-thin">
+      <SearchButton />
+      <nav className="mt-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 scrollbar-thin">
         {sidebarSections.map(({ id, component: Section }) => (
           <Section key={id} />
         ))}

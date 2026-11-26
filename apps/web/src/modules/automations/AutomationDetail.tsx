@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
 import { PublishButton, useSession } from '@/shell';
+import { runProvenanceText } from './provenance';
 import { Badge, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomation, useAutomationPoll, useDeleteAutomation, useOptions, usePollAutomationNow, useRunNow, useRuns, useSaveAutomation } from './api';
 import { NextRun, RunStatusBadge, RunStatusIcon, Section, TriggerIcon } from './components';
@@ -262,6 +263,8 @@ function RunHistory({ automationId }: { automationId: string }) {
 
 function RunRow({ run }: { run: AutomationRunRecord }) {
   const [open, setOpen] = useState(false);
+  const { user } = useSession();
+  const provenance = runProvenanceText(run.provenance, { actor: run.provenance?.actorId === user.id ? 'Ty' : undefined });
   return (
     <li>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2/60">
@@ -271,6 +274,11 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
             <span className="font-medium">{formatDateTime(run.startedAt)}</span>
             <span className="text-xs text-muted">{RUN_TRIGGER_LABEL[run.triggerKind]}{run.triggerEvent ? ` · ${run.triggerEvent}` : ''}</span>
             {run.repeatCount > 1 && <Badge title={`Ostatnio ${timeAgo(run.lastRepeatAt)}`}>×{run.repeatCount}</Badge>}
+            {provenance && !provenance.trusted && (
+              <Badge tone="warning" title={provenance.authority}>
+                bez uprawnień właściciela
+              </Badge>
+            )}
           </span>
           {run.error ? <span className="block truncate text-xs text-danger">{run.error}</span> : <span className="block truncate text-xs text-muted">{summary(run)}</span>}
         </span>
@@ -283,6 +291,12 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
             <RunStatusBadge status={run.status} />
             {run.dedupeKey && <span className="font-mono text-[11px] text-muted">klucz: {run.dedupeKey}</span>}
           </div>
+          {provenance && (
+            <p className="text-xs text-muted" data-testid="run-provenance">
+              <span className="font-medium text-fg">Przyczyna:</span> {provenance.label}
+              <span className={cn('block', provenance.trusted ? 'text-muted' : 'text-warning')}>{provenance.authority}</span>
+            </p>
+          )}
           {run.steps.length > 0 && (
             <ol className="space-y-2">
               {run.steps.map((s) => (

@@ -12,7 +12,8 @@ import type {
   ProviderAccountStatus,
 } from '@hive/contracts';
 
-import type { AgentDetails } from '@hive/contracts';
+import { agentGuardSettingsSchema, agentInvocationPolicySchema, type AgentDetails } from '@hive/contracts';
+import type { AgentsUsageService } from '@hive/contracts';
 
 export type { AgentDetails, AgentRunDetails, PersistedRunEvent, AgentApproval, ProviderModel, ProviderInfo } from '@hive/contracts';
 
@@ -30,6 +31,7 @@ export interface AgentsServiceImpl extends AgentsService {
   installFromManifest(input: { orgId: Id; manifest: JsonObject; dir?: string | null; actingUserId: Id | null }): Promise<AgentDetails>;
   cancelRun(runId: Id, reason?: string): Promise<void>;
   getHandle(runId: Id): AgentRunHandle | null;
+  usage: AgentsUsageService;
 }
 
 // ---- input validation -------------------------------------------------------------------------
@@ -79,6 +81,8 @@ export const agentInputSchema = z.object({
   permissions: agentFields.permissions.default('ask_first'),
   knowledgeScope: agentFields.knowledgeScope.default({ kind: 'org' }),
   runnerTarget: agentFields.runnerTarget.default(RUNNER_SERVER),
+  invocationPolicy: agentInvocationPolicySchema.optional(),
+  guards: agentGuardSettingsSchema.optional(),
 });
 export type AgentInput = z.input<typeof agentInputSchema>;
 export type AgentInputParsed = z.output<typeof agentInputSchema>;
@@ -90,7 +94,15 @@ export type AgentInputParsed = z.output<typeof agentInputSchema>;
 export const agentPatchSchema = z
   .object(agentFields)
   .partial()
-  .extend({ version: z.string().trim().max(40).optional() });
+  .extend({
+    version: z.string().trim().max(40).optional(),
+    // v3 (PLAN §15.1 p.3, p.4) — owner / admin only (checked by the route)
+    ownerId: z.string().uuid().optional(),
+    invocationPolicy: agentInvocationPolicySchema.optional(),
+    guards: agentGuardSettingsSchema.optional(),
+    /** false = `!on`, true = `!off` */
+    disabled: z.boolean().optional(),
+  });
 export type AgentPatch = z.input<typeof agentPatchSchema>;
 
 export const startRunBodySchema = z.object({

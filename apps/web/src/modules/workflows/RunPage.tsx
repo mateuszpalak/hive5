@@ -6,7 +6,9 @@ import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, P
 import type { Id } from '@hive/contracts';
 import { HandoffButton, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
-import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useDecideGate, useRetryRun, useReviewStep, useRunDetail } from './api';
+import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useDecideGate, useRefreshGate, useRetryRun, useReviewStep, useRunDetail, useSetGateCriterion } from './api';
+import { approveBlockReason, AUTHORITY_TEXT, hasCiRequirement, provenanceView } from './gate-logic';
+import { AgentOpinions, GateRulesCard } from './GateRulesCard';
 import { defaultEdgeOptions, edgeTypes } from './FlowEdge';
 import { nodeTypes } from './FlowNode';
 import { graphToFlow, latestSteps, type HiveFlowNode } from './graph-utils';
@@ -91,6 +93,7 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
           <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
             <span>start: {formatDateTime(run.startedAt)}</span>
             <span>czas: {formatDuration(run.startedAt, run.finishedAt)}</span>
+            <ProvenanceInline run={run} catalog={catalog} />
             {task?.title && (
               <span className="truncate">
                 zadanie: {task.number ? `#${task.number} ` : ''}
@@ -202,6 +205,24 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
         }
       />
     </div>
+  );
+}
+
+/** Why the run started (PLAN §15.1 p.3b) and whether it acts with the owner's authority. */
+export function ProvenanceInline({ run, catalog }: { run: RunDetail['run']; catalog: Catalog | undefined }) {
+  const p = run.provenance;
+  const actor = p?.actorId ? (catalog?.members.find((m) => m.id === p.actorId)?.name ?? catalog?.agents.find((a) => a.id === p.actorId)?.name) : undefined;
+  const v = provenanceView(p, { actor });
+  return (
+    <span className="inline-flex items-center gap-1" title={v.trusted ? AUTHORITY_TEXT.trusted : AUTHORITY_TEXT.untrusted}>
+      przyczyna: {v.label}
+      {v.detail ? ` (${v.detail})` : ''}
+      {!v.trusted && (
+        <Badge tone="warning" className="ml-1">
+          bez uprawnień właściciela
+        </Badge>
+      )}
+    </span>
   );
 }
 
@@ -370,23 +391,37 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
 function ApprovalBox({ detail, approval, catalog, canDecide }: { detail: RunDetail; approval: Approval; catalog: Catalog | undefined; canDecide: boolean }) {
   const { user, hasRole } = useSession();
   const decide = useDecideGate(detail.run.id);
+  const tick = useSetGateCriterion(detail.run.id);
+  const refresh = useRefreshGate(detail.run.id);
   const [comment, setComment] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const memberName = (id: Id) => catalog?.members.find((m) => m.id === id)?.name ?? 'Użytkownik';
   const have = new Set(detail.artifacts.map((a) => a.name));
   const missing = approval.requiredArtifacts.filter((a) => !have.has(a));
-  const isApprover = approval.approverIds.includes(user.id);
-  const mayDecide = canDecide && (isApprover || hasRole('admin')) && !approval.decisions.some((d) => d.userId === user.id);
+  const isApprover = approval.approverIds.includes(user.id) || (approval.deciderIds ?? []).includes(user.id);
+  // v3: the server tells whether (and why not) the viewer may decide — fallback for older servers
+  const access = detail.gateAccess?.[approval.id];
+  const mayDecide = canDecide && (access ? access.canDecide : (isApprover || hasRole('admin')) && !approval.decisions.some((d) => d.userId === user.id));
+  const blockReason = approveBlockReason({ access, missingArtifacts: missing });
+  const checklist = approval.checklist ?? [];
   const submit = async (decision: 'approve' | 'reject') => {
     try {
-      await decide.mutateAsync({ nodeId: approval.nodeId, decision, ...(comment.trim() ? { comment: comment.trim() } : {}) });
-      toast.success(decision === 'approve' ? 'Zatwierdzono' : 'Odrzucono', { description: approval.title });
+      await decide.mutateAsync({
+        nodeId: approval.nodeId,
+        decision,
+        ...(comment.trim() ? { comment: comment.trim() } : {}),
+        // approving confirms the criteria ticked on the card (others stay open)
+        ...(decision === 'approve' && checklist.length ? { checkedCriteria: checklist.filter((c) => c.checkedBy).map((c) => c.id) } : {}),
+      });
+      toast.success(decision === 'approve' ? 'Decyzja zapisana' : 'Odrzucono', { description: approval.title });
       setComment('');
       setRejecting(false);
     } catch (err) {
       toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message });
     }
   };
+  const onTick = (itemId: string, checked: boolean) =>
+    void tick.mutateAsync({ nodeId: approval.nodeId, itemId, checked }).catch((err: Error) => toast.error('Nie udało się zapisać kryterium', { description: err.message }));
   return (
     <Card className="space-y-3 p-3">
       <div className="flex items-center gap-2">
@@ -396,35 +431,52 @@ function ApprovalBox({ detail, approval, catalog, canDecide }: { detail: RunDeta
           {approval.status === 'approved' ? 'Zatwierdzona' : approval.status === 'rejected' ? 'Odrzucona' : approval.status === 'pending' ? 'Oczekuje' : 'Zamknięta'}
         </Badge>
       </div>
-      {approval.criteria && (
+      {approval.criteria && checklist.length === 0 && (
         <div>
           <div className="text-xs font-semibold text-subtle">Kryteria akceptacji</div>
           <p className="mt-1 whitespace-pre-wrap text-sm">{approval.criteria}</p>
         </div>
       )}
-      {approval.requiredArtifacts.length > 0 && (
-        <div>
-          <div className="text-xs font-semibold text-subtle">Wymagane artefakty</div>
-          <ul className="mt-1 space-y-1">
-            {approval.requiredArtifacts.map((a) => (
-              <li key={a} className="flex items-center gap-1.5 text-sm">
-                {have.has(a) ? <CheckCircle2 className="size-4 text-success" /> : <XCircle className="size-4 text-danger" />}
-                <span className="font-mono text-[13px]">{a}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {approval.card ? (
+        <GateRulesCard
+          card={approval.card}
+          status={approval.status}
+          checklist={checklist}
+          canTick={mayDecide}
+          onTick={onTick}
+          ticking={tick.isPending}
+          {...(hasCiRequirement(approval.card) ? { onRefresh: () => void refresh.mutateAsync({ nodeId: approval.nodeId }).catch((err: Error) => toast.error('Nie udało się odświeżyć', { description: err.message })), refreshing: refresh.isPending } : {})}
+        />
+      ) : (
+        approval.requiredArtifacts.length > 0 && (
+          <div>
+            <div className="text-xs font-semibold text-subtle">Wymagane artefakty</div>
+            <ul className="mt-1 space-y-1">
+              {approval.requiredArtifacts.map((a) => (
+                <li key={a} className="flex items-center gap-1.5 text-sm">
+                  {have.has(a) ? <CheckCircle2 className="size-4 text-success" /> : <XCircle className="size-4 text-danger" />}
+                  <span className="font-mono text-[13px]">{a}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
       )}
       <div className="text-xs text-muted">
         Zatwierdzają: {approval.approverIds.map(memberName).join(', ') || '—'}
         {approval.mode === 'all' ? ' (wszyscy)' : approval.minApprovals && approval.minApprovals > 1 ? ` (wymagane ${approval.minApprovals})` : ''}
+        {(approval.deciderIds ?? []).length > 0 && <> · decydować mogą też: {(approval.deciderIds ?? []).map(memberName).join(', ')}</>}
       </div>
+      <AgentOpinions opinions={approval.agentOpinions ?? []} memberName={memberName} />
       {approval.decisions.length > 0 && (
         <ul className="space-y-1.5 border-t border-border pt-2">
           {approval.decisions.map((d, i) => (
             <li key={i} className="text-sm">
               <span className={cn('font-medium', d.decision === 'approve' ? 'text-success' : 'text-danger')}>{d.decision === 'approve' ? 'Zatwierdził(a)' : 'Odrzucił(a)'}</span> {memberName(d.userId)}{' '}
               <span className="text-xs text-subtle">{formatDateTime(d.at)}</span>
+              {approval.card && d.decision === 'approve' && approval.status === 'pending' && !approval.card.countedApproverIds.includes(d.userId) && (
+                <span className="ml-1 text-xs text-warning">(nie liczy się — autor pracy przy niezależnym review)</span>
+              )}
               {d.comment && <p className="mt-0.5 whitespace-pre-wrap text-muted">„{d.comment}”</p>}
             </li>
           ))}
@@ -439,7 +491,10 @@ function ApprovalBox({ detail, approval, catalog, canDecide }: { detail: RunDeta
             value={comment}
             onChange={(e) => setComment(e.target.value)}
           />
-          {missing.length > 0 && <p className="text-xs text-danger">Brakuje artefaktów: {missing.join(', ')} — zatwierdzenie będzie możliwe po ich dodaniu.</p>}
+          {blockReason && <p className="text-xs text-danger">{blockReason}</p>}
+          {!blockReason && approval.card && !approval.card.satisfied && (
+            <p className="text-xs text-muted">Twoja akceptacja zostanie zapisana. Bramka przepuści przebieg, gdy wszystkie wymagania na karcie będą spełnione.</p>
+          )}
           <div className="flex flex-wrap justify-end gap-2">
             {rejecting ? (
               <>
@@ -455,7 +510,7 @@ function ApprovalBox({ detail, approval, catalog, canDecide }: { detail: RunDeta
                 <Button size="sm" variant="outline" icon={<XCircle className="size-4" />} onClick={() => setRejecting(true)}>
                   Odrzuć…
                 </Button>
-                <Button size="sm" variant="primary" icon={<CheckCircle2 className="size-4" />} disabled={missing.length > 0} loading={decide.isPending} onClick={() => void submit('approve')}>
+                <Button size="sm" variant="primary" icon={<CheckCircle2 className="size-4" />} disabled={!!blockReason} loading={decide.isPending} onClick={() => void submit('approve')}>
                   Zatwierdź
                 </Button>
               </>
@@ -463,7 +518,7 @@ function ApprovalBox({ detail, approval, catalog, canDecide }: { detail: RunDeta
           </div>
         </div>
       )}
-      {canDecide && !mayDecide && approval.status === 'pending' && <p className="text-xs text-muted">Nie jesteś osobą zatwierdzającą tę bramkę.</p>}
+      {canDecide && !mayDecide && approval.status === 'pending' && <p className="text-xs text-muted">{access?.reason ?? 'Nie jesteś osobą zatwierdzającą tę bramkę.'}</p>}
     </Card>
   );
 }

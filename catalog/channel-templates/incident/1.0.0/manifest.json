@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "kind": "channel-template",
+  "slug": "incident",
+  "name": "Incydent",
+  "version": "1.0.0",
+  "description": "Kanał tymczasowy do obsługi awarii: Bug Triager w składzie, przypięty workflow „Bugfix z Sentry” i dokument incydentu z osią czasu, wpływem, przyczyną i zadaniami do wykonania. Kanał archiwizuje się po 7 dniach bez aktywności.",
+  "author": "Hive5",
+  "icon": "🚨",
+  "category": "operations",
+  "tags": ["incydent", "awaria", "on-call", "post mortem"],
+  "license": "Apache-2.0",
+  "changelog": [{ "version": "1.0.0", "date": "2026-11-26", "notes": "Pierwsza wersja." }],
+  "channelTemplate": {
+    "type": "incident",
+    "visibility": "public",
+    "namePattern": "inc-{{date}}-{{name}}",
+    "topic": "Incydent {{severity}}: {{name}} · koordynuje {{owner}}",
+    "variables": [
+      { "key": "name", "label": "Czego dotyczy incydent?", "required": true, "help": "Krótko, np. „Płatności kartą nie przechodzą”." },
+      { "key": "severity", "label": "Ważność", "required": true, "default": "SEV-2", "help": "SEV-1: całkowita awaria, SEV-2: poważne utrudnienia, SEV-3: drobny problem." },
+      { "key": "service", "label": "Usługa lub komponent", "required": false, "default": "do ustalenia" }
+    ],
+    "canvas": { "title": "Incydent: {{name}}", "entry": "CANVAS.md" },
+    "agents": ["bug-triager"],
+    "workflows": ["bugfix-sentry"],
+    "automations": [],
+    "ttlDays": 7
+  }
+}

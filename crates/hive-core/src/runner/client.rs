@@ -84,6 +84,8 @@ struct Job {
     idempotency_key: Option<String>,
     /// server-provided message for resuming a turn a daemon restart interrupted
     recovery_prompt: Option<String>,
+    /// guard hooks (Hive5 PLAN §15.1 p.4)
+    guards: Option<crate::types::GuardSpec>,
 }
 
 enum Outcome {
@@ -802,6 +804,7 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         resume: job.resume_session_id.clone().filter(|r| !r.is_empty()),
         max_turns: job.max_turns,
         recovery_prompt: Some(job.recovery_prompt.clone().filter(|p| !p.trim().is_empty()).unwrap_or_else(|| RECOVERY_PROMPT.into())),
+        guards: job.guards.clone(),
         ..Default::default()
     };
     let params = SessionStartParams {

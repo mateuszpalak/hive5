@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowUpCircle, LayoutGrid, PackageCheck, Pencil, Plus, Search, Store, Trash2, Users, X } from 'lucide-react';
-import type { MarketplaceKind } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, CountBadge, EmptyState, Input, Menu, PageHeader, Spinner, Switch, Tabs, toast, type TabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
 import { ItemCard, ItemIcon, SectionTitle } from './components';
 import { InstallDialog } from './InstallDialog';
 import { filterItems, isEditableKind, KIND_META, KIND_ORDER } from './lib';
-import type { InstallationView, OrgItemSummary } from './types';
+import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate';
+import type { InstallationView, OrgItemSummary, CatalogKind } from './types';
 
-export type MarketplaceTab = 'all' | MarketplaceKind | 'installed' | 'mine';
+export type MarketplaceTab = 'all' | CatalogKind | 'installed' | 'mine';
 export interface MarketplaceSearch {
   tab?: MarketplaceTab;
   q?: string;
@@ -115,12 +115,12 @@ function CreateMenu() {
   );
 }
 
-function KindIcon({ kind }: { kind: MarketplaceKind }) {
+function KindIcon({ kind }: { kind: CatalogKind }) {
   const Icon = KIND_META[kind].icon;
   return <Icon className="size-4" />;
 }
 
-function BrowseTab({ kind, query, liveQuery }: { kind: MarketplaceKind | undefined; query: string; liveQuery: string }) {
+function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; query: string; liveQuery: string }) {
   const items = useItems(kind, query);
   // instant client-side narrowing while the server search is debounced
   const shown = useMemo(() => filterItems(items.data ?? [], liveQuery.trim()), [items.data, liveQuery]);
@@ -169,7 +169,12 @@ function BrowseTab({ kind, query, liveQuery }: { kind: MarketplaceKind | undefin
 
   return (
     <>
-      {kind && <p className="mb-4 text-sm text-muted">{KIND_META[kind].description}</p>}
+      {kind && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <p className="flex-1 text-sm text-muted">{KIND_META[kind].description}</p>
+          {kind === 'channel-template' && <NewChannelFromTemplateButton />}
+        </div>
+      )}
       <Grid>
         {shown.map((i) => (
           <ItemCard key={`${i.kind}:${i.slug}`} item={i} showKind={!kind} />
@@ -188,7 +193,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
   const isAdmin = hasRole('admin');
   const patch = usePatchInstallation();
   const [update, setUpdate] = useState<InstallationView | null>(null);
-  const [kindFilter, setKindFilter] = useState<MarketplaceKind | 'all'>('all');
+  const [kindFilter, setKindFilter] = useState<CatalogKind | 'all'>('all');
 
   if (loading) return <div className="flex justify-center py-12"><Spinner /></div>;
   const q = query.toLowerCase();

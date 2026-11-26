@@ -1,10 +1,9 @@
 import { ArrowRight, Check, Download, Link2 } from 'lucide-react';
-import type { MarketplaceKind } from '@hive/contracts';
 import { Badge, Button, Dialog, Spinner, toast } from '@/ui';
 import { useInstall, usePlan, useUpdate } from './api';
 import { ItemIcon } from './components';
 import { KIND_META, planSummary, pluralElements } from './lib';
-import type { PlanStepView } from './types';
+import type { PlanStepView, CatalogKind } from './types';
 
 export function PlanList({ steps }: { steps: PlanStepView[] }) {
   const { install, update, keep } = planSummary(steps);
@@ -68,7 +67,7 @@ export function InstallDialog({
   onClose: () => void;
   /** called after a successful install/update (e.g. to open the settings tab) */
   onDone?: () => void;
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   name: string;
   version?: string;

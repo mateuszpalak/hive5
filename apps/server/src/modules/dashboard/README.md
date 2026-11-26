@@ -16,5 +16,39 @@
 
 Contributors run in parallel with a 5 s timeout; failures are logged and listed in
 `unavailable`. The person's Claude limits (snapshot first, fresh read with a short timeout) and a
-summary of „Limity zespołu” are added here. No migrations; widget settings live in
+summary of „Limity zespołu” are added here. Widget settings live in
 `UserSettings.dashboard`.
+
+## v3 — Skrzynka and new widgets (PLAN §15.1 p.9, p.2, p.8)
+
+**Skrzynka** (preview feature `inbox`, routes return 404 when it is off for the person) is a tab
+of the dashboard. `GET /api/dashboard/inbox?filter=&projectId=&before=&limit=` merges:
+
+| source id | what | how |
+|---|---|---|
+| `decisions` | everything the dashboard contributors report as waiting (gates, tool approvals, handoffs, human tasks, unanswered mentions and DMs) | runs the dashboard contributors and maps `DashboardDecision` → `InboxItem` |
+| `chat-threads` | threads the person took part in with replies from others (14 days) | local query on chat tables |
+| `agent-activity` | runs on the person's account: finished (7 days) or blocked | local query on `agent_runs` |
+| `drafts` | unsent replies typed in the details panel | `dashboard_inbox_drafts` |
+| `reminders` | fired reminders | `chat.reminders` service, else the event mirror (`dashboard_reminder_mirror`) |
+
+Modules can add items through the `inbox` service (`register(InboxContributor)`). A registered
+contributor with the id of a built-in source replaces it (`chat.reminders` replaces `reminders`).
+Contributors always get `filter: 'all'`; filtering, unread counts and paging happen here.
+
+Every item has a stable `conversationId` (`thread:<channel>:<root>`, `channel:<dm>`,
+`workflow:<run>:<node>`, `approval:<id>`, `handoff:<id>`, `run:<id>`, `reminder:<id>`,
+`draft:<channel>[:<thread>]`); one conversation collapses into one item (the strongest kind wins).
+Per-person state lives in `dashboard_inbox_state` (migration 880): read / done / snoozed. Done or
+read items come back when they have newer activity; a snooze that ran out brings the item back
+unread.
+
+Other routes: `POST /inbox/state`, `POST /inbox/read-all`, `GET /inbox/conversation` (messages
+for the details panel), `GET|PUT /inbox/drafts`, `POST /inbox/reminders/:id/snooze|done`.
+Replies are posted by the web straight to `POST /api/chat/channels/:id/messages`.
+
+**Widgets**: `GET /api/dashboard/reminders` (due + upcoming, „Przypomnienia”) and
+`GET /api/dashboard/usage?tzOffset=` („Koszt agentów”: today / 7 days, per agent, in the viewer's
+time zone). Usage comes from `agents.usage.report` when available, else from `agent_turn_usage`
+plus `agent_runs.usage` for runs without turn rows. Owners and admins see the whole org, members
+their own turns.

@@ -1,7 +1,6 @@
 import semver from 'semver';
-import type { MarketplaceKind } from '@hive/contracts';
 import { dependenciesOf, type CatalogIndex, type CatalogVersion } from './catalog.ts';
-import { itemKey, KIND_LABEL } from './kinds.ts';
+import { itemKey, KIND_LABEL, type CatalogKind } from './kinds.ts';
 
 export interface InstalledRef {
   version: string;
@@ -11,13 +10,13 @@ export interface InstalledRef {
 export type PlanAction = 'install' | 'update' | 'keep';
 
 export interface PlanStep {
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   version: string;
   action: PlanAction;
   fromVersion: string | null;
   /** null for the item the user asked for */
-  requiredBy: { kind: MarketplaceKind; slug: string } | null;
+  requiredBy: { kind: CatalogKind; slug: string } | null;
   entry: CatalogVersion;
 }
 
@@ -32,10 +31,10 @@ export class ResolveError extends Error {
   }
 }
 
-const label = (kind: MarketplaceKind, slug: string) => `${KIND_LABEL[kind]} „${slug}”`;
+const label = (kind: CatalogKind, slug: string) => `${KIND_LABEL[kind]} „${slug}”`;
 
 /** `app` references may point to a provider (e.g. claude). */
-export function resolveRefKind(index: CatalogIndex, kind: MarketplaceKind, slug: string): MarketplaceKind {
+export function resolveRefKind(index: CatalogIndex, kind: CatalogKind, slug: string): CatalogKind {
   if (kind === 'app' && !index.has('app', slug) && index.has('provider', slug)) return 'provider';
   return kind;
 }
@@ -54,13 +53,13 @@ export function isInstallable(v: CatalogVersion): boolean {
 export function planInstall(
   index: CatalogIndex,
   installed: ReadonlyMap<string, InstalledRef>,
-  root: { kind: MarketplaceKind; slug: string; version?: string },
+  root: { kind: CatalogKind; slug: string; version?: string },
 ): PlanStep[] {
   const steps: PlanStep[] = [];
   const planned = new Map<string, PlanStep>();
   const visiting = new Set<string>();
 
-  const visit = (kind: MarketplaceKind, slug: string, range: string, requiredBy: PlanStep['requiredBy'], exact?: string) => {
+  const visit = (kind: CatalogKind, slug: string, range: string, requiredBy: PlanStep['requiredBy'], exact?: string) => {
     kind = resolveRefKind(index, kind, slug);
     const key = itemKey(kind, slug);
     const who = requiredBy ? ` (wymagany przez ${label(requiredBy.kind, requiredBy.slug)})` : '';
@@ -121,7 +120,7 @@ export function planInstall(
 }
 
 export interface InstalledWithDeps {
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   version: string;
   explicit: boolean;
@@ -131,7 +130,7 @@ export interface InstalledWithDeps {
 export function dependentsOf(
   index: CatalogIndex,
   installed: readonly InstalledWithDeps[],
-  target: { kind: MarketplaceKind; slug: string },
+  target: { kind: CatalogKind; slug: string },
 ): InstalledWithDeps[] {
   return installed.filter((i) => {
     if (i.kind === target.kind && i.slug === target.slug) return false;

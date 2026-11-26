@@ -6,7 +6,27 @@
 export { useSession, type SessionValue } from './app/session';
 export { SidebarHeading, SidebarItem, SidebarAddButton } from './app/sidebar-parts';
 export { ComingSoon } from './app/ComingSoon';
-export { defineWebModule, type WebModule, type NavItem, type SidebarSection, type SettingsPanel } from './module-api';
+export {
+  defineWebModule,
+  type WebModule,
+  type NavItem,
+  type SidebarSection,
+  type SettingsPanel,
+  type SettingsCard,
+  type SettingsCardSlot,
+  type PaletteCommand,
+  type PaletteCommandContext,
+  type ChannelSlotProps,
+  type TaskSlotProps,
+  type ModuleSlotName,
+  type ModuleSlotProps,
+  type ModuleSlotEntry,
+  type ModuleMenuItem,
+  type ModuleMenuName,
+} from './module-api';
+export { ModuleSlot, slotEntries, moduleMenuItems } from './lib/slots';
+export { usePaletteCommands, registerPaletteCommands, openCommandPalette, openShortcutsHelp, type PaletteMode } from './lib/commands';
+export { fuzzyScore, foldText } from './lib/fuzzy';
 export { api, ApiError, apiUrl } from './lib/api';
 export { ws } from './lib/ws';
 export { useWsEvent, useWsTopic, useWsStatus, usePresence, useOnlineUsers, useTyping } from './lib/hooks';

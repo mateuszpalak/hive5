@@ -1,8 +1,11 @@
 import { createRoute } from '@tanstack/react-router';
-import { MessageSquare } from 'lucide-react';
+import { BellRing, Hash, MessageSquare, Search } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { ChannelPage, ChatIndexPage } from './ChannelView';
 import { ChatRealtime } from './ChatRealtime';
+import { NotificationSettingsCard } from './components/NotificationSettingsCard';
+import { openChatDialog } from './store';
+import { RemindersPage } from './reminders/RemindersPage';
 import { ChatDialogs } from './dialogs/ChatDialogs';
 import { useChatBadge } from './hooks';
 import { ChannelsSection, DirectMessagesSection } from './Sidebar';
@@ -25,12 +28,20 @@ export default defineWebModule({
   id: 'chat',
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/chat', component: ChatIndexPage }),
+    // v3 (PLAN §15.1 p.2): static segment — wins over /chat/$channelId
+    createRoute({ getParentRoute: () => parent, path: '/chat/reminders', component: RemindersPage }),
     createRoute({ getParentRoute: () => parent, path: '/chat/$channelId', component: ChannelPage, validateSearch: validateChatSearch }),
   ],
   navItems: [{ to: '/chat', label: 'Czat', icon: MessageSquare, order: 10, useBadge: useChatBadge }],
   sidebarSections: [
     { id: 'chat.channels', order: 10, component: ChannelsSection },
     { id: 'chat.dms', order: 20, component: DirectMessagesSection },
+  ],
+  settingsCards: [{ id: 'chat.notifications', slot: 'notifications', order: 10, component: NotificationSettingsCard }],
+  paletteCommands: [
+    { id: 'chat.create-channel', label: 'Utwórz kanał', group: 'Czat', icon: Hash, keywords: ['nowy kanał', 'channel'], run: () => openChatDialog('create-channel') },
+    { id: 'chat.browse-channels', label: 'Przeglądaj kanały', group: 'Czat', icon: Search, keywords: ['dołącz', 'channels'], run: () => openChatDialog('browse-channels') },
+    { id: 'chat.reminders', label: 'Przypomnienia', group: 'Czat', icon: BellRing, keywords: ['przypomnij', 'reminders', 'później'], to: '/chat/reminders' },
   ],
   Background: ChatBackground,
 });

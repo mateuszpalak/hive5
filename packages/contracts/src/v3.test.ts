@@ -160,7 +160,8 @@ describe('canvas and channel templates', () => {
     const spec = channelTemplateSpecSchema.parse({ type: 'incident', namePattern: 'inc-{{date}}-{{title}}', variables: [{ key: 'title', label: 'Tytuł', required: true }] });
     expect(spec).toMatchObject({ visibility: 'public', agents: [], ttlDays: null, canvas: null });
     expect(() => channelTemplateSpecSchema.parse({ namePattern: 'x', variables: [{ key: 'zła nazwa', label: 'x' }] })).toThrow();
-    expect(MARKETPLACE_KINDS_V3).toEqual([...MARKETPLACE_KINDS, 'channel-template']);
+    expect(MARKETPLACE_KINDS).toContain('channel-template');
+    expect(MARKETPLACE_KINDS_V3).toEqual(MARKETPLACE_KINDS);
   });
 });
 

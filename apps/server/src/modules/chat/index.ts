@@ -6,8 +6,18 @@ import { registerAttachmentRoutes } from './attachment-routes.ts';
 import { registerRoutes } from './routes.ts';
 import { Chat } from './service.ts';
 import './types.ts';
+import { registerV3Routes } from './v3-routes.ts';
 
 const ATTACHMENT_GC_INTERVAL_MS = 3600_000;
+/** due reminders fire within this interval (HIVE_CHAT_REMINDER_TICK_MS) */
+const REMINDER_TICK_MS = 20_000;
+/** temporary channels past their TTL are archived within this interval (HIVE_CHAT_TTL_SWEEP_MS) */
+const TTL_SWEEP_MS = 10 * 60_000;
+
+function intervalFromEnv(name: string, fallback: number): number {
+  const v = Number(process.env[name]);
+  return Number.isFinite(v) && v >= 1000 ? v : fallback;
+}
 
 /**
  * Chat module (PLAN §3): channels, DMs, threads, reactions, mentions, unread, search, agent turns
@@ -39,13 +49,45 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
 
   registerRoutes(ctx, chat, runner, actions);
+  registerV3Routes(ctx, chat);
   await registerAttachmentRoutes(ctx, chat.attachments);
 
   // unposted uploads expire, unreferenced blobs are swept
   let gcTimer: NodeJS.Timeout | null = null;
   let firstGc: NodeJS.Timeout | null = null;
+  const timers: NodeJS.Timeout[] = [];
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(chatDashboard(ctx.db));
+    // v3: reminders on the dashboard and in the inbox (PLAN §15.1 p.2, p.9)
+    ctx.services.optional('dashboard')?.register(chat.reminders.dashboard());
+    ctx.services.optional('inbox')?.register(chat.reminders.inbox());
+
+    // v3: background work — fire due reminders, archive expired temporary channels, forget stale activity
+    let firing = false;
+    const fire = () => {
+      if (firing) return;
+      firing = true;
+      void chat.reminders
+        .fireDue()
+        .then((r) => r.length && ctx.log.info({ fired: r.length }, 'reminders fired'))
+        .catch((err) => ctx.log.warn({ err }, 'reminders tick failed'))
+        .finally(() => (firing = false));
+    };
+    let sweeping = false;
+    const sweep = () => {
+      if (sweeping) return;
+      sweeping = true;
+      chat.activity.sweep();
+      void chat
+        .sweepExpiredChannels()
+        .then((c) => c.length && ctx.log.info({ archived: c.map((x) => x.id) }, 'temporary channels archived'))
+        .catch((err) => ctx.log.warn({ err }, 'channel ttl sweep failed'))
+        .finally(() => (sweeping = false));
+    };
+    timers.push(setInterval(fire, intervalFromEnv('HIVE_CHAT_REMINDER_TICK_MS', REMINDER_TICK_MS)));
+    timers.push(setInterval(sweep, intervalFromEnv('HIVE_CHAT_TTL_SWEEP_MS', TTL_SWEEP_MS)));
+    timers.push(setTimeout(fire, 5_000), setTimeout(sweep, 60_000));
+    for (const t of timers) t.unref();
     const gc = () =>
       void chat.attachments
         .gc()
@@ -60,6 +102,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.onClose(async () => {
     if (gcTimer) clearInterval(gcTimer);
     if (firstGc) clearTimeout(firstGc);
+    for (const t of timers) clearTimeout(t);
     await runner.cancelAll();
   });
 }

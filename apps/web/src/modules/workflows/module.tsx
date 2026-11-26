@@ -1,7 +1,9 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Workflow } from 'lucide-react';
+import { ShieldCheck, Workflow } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { usePendingApprovals, useWorkflowsRealtime } from './api';
+import { GateRulesSettings } from './GateRulesSettings';
+import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
 
 function WorkflowsRealtime() {
@@ -17,6 +19,7 @@ function usePendingApprovalsBadge(): number {
 /** Workflow z bramkami akceptacji (PLAN §8). Editor and live run view are lazy (React Flow). */
 export default defineWebModule({
   id: 'workflows',
+  slots: { 'task.panel': [{ id: 'workflows.gate-rules', order: 10, component: TaskGateRules }] },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/workflows', component: WorkflowsPage, validateSearch: validateWorkflowsSearch }),
     createRoute({
@@ -38,5 +41,7 @@ export default defineWebModule({
     }),
   ],
   navItems: [{ to: '/workflows', label: 'Workflow', icon: Workflow, order: 30, useBadge: usePendingApprovalsBadge }],
+  // v3 (PLAN §15.1 p.12): org / project defaults of the gate rules card
+  settingsPanels: [{ id: 'workflows-gate-rules', label: 'Reguły bramek', icon: ShieldCheck, order: 35, minRole: 'admin', component: GateRulesSettings }],
   Background: WorkflowsRealtime,
 });

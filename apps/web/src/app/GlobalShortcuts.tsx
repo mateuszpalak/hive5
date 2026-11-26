@@ -1,0 +1,141 @@
+import { useEffect, useRef, useState } from 'react';
+import { useRouterState } from '@tanstack/react-router';
+import { clientId, startActivityHeartbeat } from '@/lib/activity';
+import { api } from '@/lib/api';
+import { onOpenShortcutsHelp, openCommandPalette, openShortcutsHelp } from '@/lib/commands';
+import { adjacentUnread, channelIdFromPath, hasUnread, sidebarOrder } from '@/lib/palette';
+import { touchRecent } from '@/lib/recents';
+import { detectMac, editableHasText, isEditableTarget, isModalOpen, matchesShortcut, OTHER_SHORTCUTS, SHELL_SHORTCUTS, type ShortcutDef } from '@/lib/shortcuts';
+import { ws } from '@/lib/ws';
+import { Dialog, toast } from '@/ui';
+import { ShortcutKeys, useNavigateTo } from './CommandPalette';
+import { useChatChannels, useMarkChannelRead } from './palette-data';
+import { useSession } from './session';
+
+const IS_MAC = detectMac();
+
+/**
+ * Global keyboard shortcuts of the shell (PLAN §15.1 p.1):
+ * ⌘K palette · ⇧⌘K new message · Alt+↑/↓ previous/next unread conversation · Esc mark the open
+ * conversation as read · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
+ */
+export function GlobalShortcuts() {
+  const { project } = useSession();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigateTo = useNavigateTo();
+  const channels = useChatChannels();
+  const markRead = useMarkChannelRead();
+
+  // the handler reads the latest values without re-binding on every render
+  const state = useRef({ pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead });
+  state.current = { pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      const s = state.current;
+      if (matchesShortcut(e, 'mod+shift+k', IS_MAC)) {
+        e.preventDefault();
+        openCommandPalette('new-message');
+        return;
+      }
+      if (matchesShortcut(e, 'mod+k', IS_MAC)) {
+        e.preventDefault();
+        openCommandPalette('search');
+        return;
+      }
+      if (matchesShortcut(e, 'mod+/', IS_MAC)) {
+        e.preventDefault();
+        openShortcutsHelp();
+        return;
+      }
+      if (isModalOpen()) return;
+      const up = matchesShortcut(e, 'alt+arrowup', IS_MAC);
+      if (up || matchesShortcut(e, 'alt+arrowdown', IS_MAC)) {
+        // in editors outside the chat ⌥↑/⌥↓ keep their text meaning (macOS: paragraph jump)
+        if (isEditableTarget(e.target) && !s.pathname.startsWith('/chat')) return;
+        e.preventDefault();
+        const list = sidebarOrder(s.channels ?? [], s.projectId);
+        const target = adjacentUnread(list, channelIdFromPath(s.pathname), up ? -1 : 1);
+        if (target) s.navigateTo(`/chat/${target.id}`);
+        else toast.info('Brak nieprzeczytanych rozmów');
+        return;
+      }
+      if (matchesShortcut(e, 'escape', IS_MAC)) {
+        const channelId = channelIdFromPath(s.pathname);
+        if (!channelId || editableHasText(e.target)) return;
+        const channel = s.channels?.find((c) => c.id === channelId);
+        if (!channel || !hasUnread(channel)) return;
+        void s.markRead(channelId);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return <ShortcutsHelpHost />;
+}
+
+/** Remember entity pages (channels, tasks, documents …) as recent places for the palette. */
+export function RecentsTracker() {
+  const { org } = useSession();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => touchRecent(org.id, pathname), [org.id, pathname]);
+  return null;
+}
+
+/**
+ * Activity heartbeat (PLAN §15.1 p.6): reports this window as actively used, so the server can hold
+ * native notifications back on my other devices; also keeps WS presence (online / away) current.
+ */
+export function ActivityHeartbeat() {
+  useEffect(
+    () =>
+      startActivityHeartbeat({
+        heartbeat: () => void api.post('/api/chat/activity', { clientId }).catch(() => {}),
+        presence: (status) => ws.send({ t: 'presence', status }),
+        onReconnect: (fn) => {
+          let prev = ws.status;
+          return ws.onStatus(() => {
+            if (ws.status === 'open' && prev !== 'open') fn();
+            prev = ws.status;
+          });
+        },
+      }),
+    [],
+  );
+  return null;
+}
+
+function ShortcutsHelpHost() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => onOpenShortcutsHelp(() => setOpen((v) => !v)), []);
+  return <ShortcutsDialog open={open} onClose={() => setOpen(false)} />;
+}
+
+const GROUP_ORDER: ShortcutDef['group'][] = ['Nawigacja', 'Czat', 'Ogólne'];
+
+export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const all: ShortcutDef[] = [...SHELL_SHORTCUTS, ...OTHER_SHORTCUTS];
+  return (
+    <Dialog open={open} onClose={onClose} title="Skróty klawiaturowe" description={IS_MAC ? undefined : 'Na macOS zamiast Ctrl użyj ⌘, a zamiast Alt — ⌥.'} size="md">
+      <div className="space-y-5">
+        {GROUP_ORDER.map((group) => (
+          <section key={group}>
+            <h3 className="mb-1.5 text-xs font-medium tracking-wide text-subtle uppercase">{group}</h3>
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {all
+                .filter((s) => s.group === group)
+                .map((s) => (
+                  <li key={s.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <span className="min-w-0 flex-1">{s.label}</span>
+                    <ShortcutKeys keys={s.keys} />
+                  </li>
+                ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </Dialog>
+  );
+}

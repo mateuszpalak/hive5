@@ -28,6 +28,7 @@ hive-core approve ID REQUEST_ID allow|deny [--message M]
 hive-core runner --server URL (--device-token T | --token-file F) [--project ID=/path]…   # headless device runner
 hive-core pair --server URL [--name N]  # device-code pairing, stores runner.token
 hive-core mcp-permission --socket P     # (alias mcp-approve) stdio MCP server used by Claude Code
+hive-core hook --config F --state F     # guard hook command (started by Claude Code from the session's settings)
 hive-core schema                        # OpenRPC document
 hive-core --version                     # "hive-core 0.2.0 (protocol 1)"
 ```
@@ -45,12 +46,14 @@ Exit codes: 0 ok, 1 runtime error, 2 usage, 3 daemon not reachable, 4 unauthoriz
 | `permission` | per-session permission socket (can only ask) + the stdio MCP server for `--permission-prompt-tool mcp__hive_core__approve` |
 | `terminal` | portable-pty + vt100 screen, coalesced `terminal.output`, controller/observer attachments, snapshots |
 | `isolation` | env allowlist/denylist, cwd confinement, run-as uid (root daemon), bwrap sandbox, rlimits, process groups |
+| `hook` | guard hooks (Hive5 PLAN §15.1 p.4): an agent spec / runner job with `guards` gets `<session dir>/settings.json` (passed with `--settings`, a flag source that loads even with `--setting-sources ""`) whose command hooks run `hive-core hook`: Stop with unfinished TODOs (TodoWrite / TaskCreate / TaskUpdate) → `decision: block` (max `maxPerPrompt` per prompt, reset on UserPromptSubmit), reply guard for chat runs (max 2), SessionStart `compact` → task, acceptance criteria and TODO state as `additionalContext`. State in `<session dir>/hooks/state.json` (the only dir the session uid may write; flock-serialised) |
 | `runner` | `/ws/runner` protocol v2 client (v1 fallback): jobs → sessions, per-run seq + outbox, ack/resume, approvals relay, reconnect with backoff, attachment download, pairing |
 
 ## Tests
 
 `tests/fake_claude.py` is a fake Claude Code CLI speaking stream-json (steer, interrupt,
-`--resume`, permission tool through the real `hive-core mcp-permission`); `tests/fixtures/*.ndjson`
+`--resume`, permission tool through the real `hive-core mcp-permission`, command hooks of
+`--settings` run like the real CLI does: `todo:never|fix`, `silent`, `compact`); `tests/fixtures/*.ndjson`
 are sanitized recordings of the real CLI. Integration tests run the daemon binary
 (`tests/agent.rs`, `terminal.rs`, `protocol.rs`) and a tiny WebSocket server for runner mode
 (`tests/runner.rs`). Regenerate the committed schema with
