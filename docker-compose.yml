@@ -61,7 +61,7 @@ services:
       # X-Forwarded-For is trusted only from loopback / the docker bridge (tailscale serve → port mapping)
       HIVE_TRUST_PROXY: ${HIVE_TRUST_PROXY:-loopback,uniquelocal}
       # Tauri updater manifest (tauri-action uploads latest.json to the GitHub release)
-      HIVE_DESKTOP_UPDATE_MANIFEST_URL: ${HIVE_DESKTOP_UPDATE_MANIFEST_URL:-https://github.com/mateuszpalak/hive/releases/latest/download/latest.json}
+      HIVE_DESKTOP_UPDATE_MANIFEST_URL: ${HIVE_DESKTOP_UPDATE_MANIFEST_URL:-https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json}
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: "3560"
