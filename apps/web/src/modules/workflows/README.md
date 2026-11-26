@@ -1,12 +1,15 @@
 # Web module: `workflows`
 
-**Owner:** the `workflows` module agent. `module.tsx` (currently a stub) default-exports
-`defineWebModule({ id: 'workflows', routes, navItems, sidebarSections, settingsPanels, Provider, Background })`
-and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
+Routes: `/workflows` (tabs Definicje / Przebiegi / Do zatwierdzenia, `?tab=runs|approvals`),
+`/workflows/$workflowId` (visual editor, `?launch=1&taskId=<id>` opens the run launcher — use it to
+start a workflow from a task), `/workflows/runs/$runId` (live run diagram). Editor and run view are
+lazy chunks (React Flow). Nav badge = pending approvals for me.
 
-- UI kit: `@/ui` (Button, Input, Dialog, Menu, Avatar, Badge, StatusDot, Tabs, Markdown, EmptyState, toast …).
-- Shell API: `@/shell` (`useSession`, `api`, `useWsEvent`, `useWsTopic`, `usePresence`, `useTyping`,
-  `SidebarHeading/SidebarItem`, `platform`, `ComingSoon`).
-- Native features ONLY via `platform` (`openExternal`, `notify`, `setBadge` …) — never import `@tauri-apps/*`.
-- Query keys start with `['workflows', …]`. Polish UI text. Must work at phone width.
-- Scope & server contract: `apps/server/src/modules/workflows/README.md`.
+- `api.ts` — TanStack Query hooks (`['workflows', …]` keys), `useRunDetail` patches the cache from
+  WS topic `workflow.run:<id>`; `useWorkflowsRealtime` (Background) refreshes lists.
+- `graph-utils.ts` — graph ↔ React Flow conversion, run statuses/edge visuals (unit tested).
+- `WorkflowEditor.tsx` + `ConfigPanel.tsx` — palette, connect handles, per-kind side panel (bottom
+  sheet on phones), live server validation, versions restore, Ctrl+S.
+- `RunPage.tsx` — coloured node states (pending/running/blocked/succeeded/failed/skipped), animated
+  edges into running steps, step log/output/input, attempts, Approve/Reject with comment, human task
+  completion, artifacts, cancel/retry.

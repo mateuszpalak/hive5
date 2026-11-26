@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { badgeTotal, buildRows, firstUnreadId, channelTitle, dayLabel, makeLookup, plural, replyLabel, snippetParts } from './format';
+import type { ChannelSummary, ChatMessage } from './types';
+
+const ME = 'me';
+function msg(id: string, author: string, at: string, extra: Partial<ChatMessage> = {}): ChatMessage {
+  return {
+    id,
+    channelId: 'c',
+    threadId: null,
+    author: { kind: 'user', id: author },
+    body: id,
+    mentions: [],
+    reactions: [],
+    attachments: [],
+    replyCount: 0,
+    metadata: {},
+    editedAt: null,
+    deletedAt: null,
+    createdAt: at,
+    ...extra,
+  };
+}
+
+function channel(partial: Partial<ChannelSummary>): ChannelSummary {
+  return {
+    id: 'c',
+    orgId: 'o',
+    projectId: null,
+    kind: 'public',
+    name: 'ogólny',
+    topic: '',
+    createdBy: ME,
+    createdAt: '2026-01-01T00:00:00Z',
+    archivedAt: null,
+    isDefault: false,
+    isMember: true,
+    myRole: 'member',
+    lastReadAt: null,
+    unread: 0,
+    mentions: 0,
+    lastMessageAt: null,
+    memberCount: 2,
+    ...partial,
+  };
+}
+
+describe('buildRows', () => {
+  it('adds day dividers, unread marker and compacts consecutive messages', () => {
+    const list = [
+      msg('a', 'x', '2026-11-25T10:00:00'),
+      msg('b', 'x', '2026-11-25T10:02:00'),
+      msg('c', 'x', '2026-11-25T10:30:00'),
+      msg('d', 'y', '2026-11-26T09:00:00'),
+      msg('e', 'y', '2026-11-26T09:01:00'),
+    ];
+    const rows = buildRows(list, { unreadFromId: firstUnreadId(list, ME, '2026-11-26T08:00:00'), now: new Date('2026-11-26T12:00:00') });
+    expect(rows.map((r) => (r.type === 'message' ? `${r.message.id}${r.compact ? '*' : ''}` : r.type === 'day' ? r.label : 'NEW'))).toEqual([
+      'Wczoraj',
+      'a',
+      'b*',
+      'c',
+      'Dzisiaj',
+      'NEW',
+      'd',
+      'e*',
+    ]);
+  });
+
+  it('never marks my own messages as new', () => {
+    expect(firstUnreadId([msg('a', ME, '2026-11-26T09:00:00')], ME, '2026-11-26T08:00:00')).toBeNull();
+    expect(firstUnreadId([msg('a', 'x', '2026-11-26T09:00:00')], ME, null)).toBeNull();
+  });
+});
+
+describe('helpers', () => {
+  it('Polish plurals', () => {
+    expect(replyLabel(1)).toBe('1 odpowiedź');
+    expect(replyLabel(3)).toBe('3 odpowiedzi');
+    expect(plural(5, 'członek', 'członków', 'członków')).toBe('członków');
+    expect(plural(22, 'a', 'b', 'c')).toBe('b');
+    expect(plural(12, 'a', 'b', 'c')).toBe('c');
+  });
+
+  it('day labels', () => {
+    const now = new Date('2026-11-26T12:00:00');
+    expect(dayLabel('2026-11-26T08:00:00', now)).toBe('Dzisiaj');
+    expect(dayLabel('2026-11-25T08:00:00', now)).toBe('Wczoraj');
+    expect(dayLabel('2026-11-20T08:00:00', now)).toMatch(/20 listopada/);
+  });
+
+  it('names DMs by the other participants', () => {
+    const lookup = makeLookup({ users: [{ id: 'u1', name: 'Ala', email: '', avatarUrl: null }], agents: [{ id: 'a1', slug: 'r', name: 'Reviewer', avatar: null, role: '', status: 'idle' }] });
+    const dm = channel({ kind: 'group_dm', members: [{ kind: 'user', id: ME }, { kind: 'user', id: 'u1' }, { kind: 'agent', id: 'a1' }] });
+    expect(channelTitle(dm, ME, lookup)).toBe('Ala, Reviewer');
+    expect(channelTitle(channel({ name: 'dev' }), ME, lookup)).toBe('dev');
+  });
+
+  it('badge counts mentions and direct unread', () => {
+    expect(badgeTotal([channel({ unread: 5, mentions: 1 }), channel({ id: 'd', kind: 'dm', unread: 2 })])).toBe(3);
+  });
+
+  it('splits search snippets safely', () => {
+    expect(snippetParts('a <mark>plan</mark> <b>x</b>')).toEqual([
+      { text: 'a ', mark: false },
+      { text: 'plan', mark: true },
+      { text: ' <b>x</b>', mark: false },
+    ]);
+  });
+});

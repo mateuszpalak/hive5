@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "incremental-implementation",
+  "name": "Implementacja przyrostowa",
+  "version": "1.0.0",
+  "description": "Implementacja małymi krokami w worktree zadania: test → minimalny kod → refaktor → weryfikacja → commit, zakończona PR gotowym do recenzji.",
+  "author": "Hive",
+  "icon": "🛠️",
+  "category": "engineering",
+  "tags": [
+    "implementacja",
+    "tdd",
+    "pull-request"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

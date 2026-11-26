@@ -1,0 +1,344 @@
+import { z } from 'zod';
+import type { ModuleContext } from '../../sdk.ts';
+import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import type { ChatActions } from './actions.ts';
+import type { AgentRunner } from './agent-runner.ts';
+import { MAX_BODY, type Chat } from './service.ts';
+
+const uuid = z.string().uuid();
+const mention = z.object({ kind: z.enum(['user', 'agent']), id: uuid });
+const idParam = z.object({ id: uuid });
+
+const createChannelBody = z.object({
+  name: z.string().trim().min(1).max(80),
+  kind: z.enum(['public', 'private']).default('public'),
+  topic: z.string().max(250).default(''),
+  projectId: uuid.nullable().optional(),
+  members: z.array(mention).max(200).default([]),
+});
+
+const updateChannelBody = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  topic: z.string().max(250).optional(),
+  archived: z.boolean().optional(),
+  projectId: uuid.nullable().optional(),
+});
+
+const postMessageBody = z.object({
+  body: z.string().max(MAX_BODY),
+  threadId: uuid.nullable().optional(),
+  /** client-generated id for optimistic UI de-duplication */
+  clientId: z.string().max(64).optional(),
+});
+
+const listQuery = z.object({
+  before: z.string().datetime({ offset: true }).optional(),
+  after: z.string().datetime({ offset: true }).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+
+const taskBody = z.object({
+  projectId: uuid,
+  title: z.string().trim().max(200).optional(),
+  description: z.string().max(20_000).optional(),
+  includeThread: z.boolean().default(true),
+  priority: z.enum(['none', 'low', 'medium', 'high', 'urgent']).optional(),
+  assignee: z.object({ kind: z.enum(['user', 'agent']), id: uuid }).nullable().optional(),
+  startWorkflowId: uuid.optional(),
+});
+
+const knowledgeBody = z.object({
+  scope: z.enum(['org', 'project', 'user']).default('org'),
+  projectId: uuid.optional(),
+  title: z.string().trim().max(200).optional(),
+  note: z.string().max(10_000).optional(),
+  tags: z.array(z.string().max(40)).max(20).optional(),
+  includeThread: z.boolean().default(true),
+  type: z.enum(['note', 'prd', 'adr', 'acceptance_criteria']).optional(),
+});
+
+export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunner, actions: ChatActions): void {
+  const { app, auth } = ctx;
+  const member = { preHandler: auth.requireOrgRole('member') };
+
+  /** Messages are addressed by id; make sure they belong to the current org and are readable. */
+  const loadMessage = async (userId: string, orgId: string, messageId: string) => {
+    const message = await chat.getMessage(messageId);
+    if (!message) throw notFound('Nie znaleziono wiadomości');
+    const access = await chat.requireRead(userId, message.channelId);
+    if (access.channel.orgId !== orgId) throw notFound('Nie znaleziono wiadomości');
+    return { message, access };
+  };
+  const loadChannel = async (userId: string, orgId: string, channelId: string) => {
+    const access = await chat.requireRead(userId, channelId);
+    if (access.channel.orgId !== orgId) throw notFound('Nie znaleziono kanału');
+    return access;
+  };
+
+  // ---- directory ----------------------------------------------------------------------------
+
+  app.get('/directory', member, async (req) => {
+    const org = auth.org(req);
+    const [users, agents] = await Promise.all([chat.listUsers(org.id), chat.listAgents(org.id, { fresh: true })]);
+    return { users, agents };
+  });
+
+  // ---- channels -----------------------------------------------------------------------------
+
+  app.get('/channels', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    await chat.ensureDefaults(org.id, user.id);
+    return { channels: await chat.listMyChannels(user.id, org.id) };
+  });
+
+  app.get('/channels/browse', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const q = z.object({ q: z.string().max(100).optional(), archived: z.enum(['0', '1']).optional() }).parse(req.query);
+    return { channels: await chat.browseChannels(user.id, org.id, { query: q.q ?? '', includeArchived: q.archived === '1' }) };
+  });
+
+  app.post('/channels', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const body = createChannelBody.parse(req.body);
+    const channel = await chat.createChannel({ orgId: org.id, userId: user.id, ...body });
+    reply.code(201);
+    return { channel };
+  });
+
+  app.get('/channels/:id', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const access = await loadChannel(user.id, org.id, id);
+    return { channel: await chat.summaryFor(user.id, id), canManage: access.canManage, canWrite: access.canWrite };
+  });
+
+  app.patch('/channels/:id', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadChannel(user.id, org.id, id);
+    const patch = updateChannelBody.parse(req.body);
+    return { channel: await chat.updateChannel(user.id, id, patch) };
+  });
+
+  app.post('/channels/:id/join', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadChannel(user.id, org.id, id);
+    return { channel: await chat.join(user.id, id) };
+  });
+
+  app.post('/channels/:id/leave', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadChannel(user.id, org.id, id);
+    await chat.removeMember(user.id, id, { kind: 'user', id: user.id });
+    reply.code(204);
+  });
+
+  app.get('/channels/:id/members', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadChannel(user.id, org.id, id);
+    return { members: await chat.listMembers(user.id, id) };
+  });
+
+  app.post('/channels/:id/members', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadChannel(user.id, org.id, id);
+    const { members } = z.object({ members: z.array(mention).min(1).max(200) }).parse(req.body);
+    await chat.addMembersAs(user.id, id, members);
+    return { members: await chat.listMembers(user.id, id) };
+  });
+
+  app.delete('/channels/:id/members/:kind/:memberId', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const p = z.object({ id: uuid, kind: z.enum(['user', 'agent']), memberId: uuid }).parse(req.params);
+    await loadChannel(user.id, org.id, p.id);
+    await chat.removeMember(user.id, p.id, { kind: p.kind, id: p.memberId });
+    reply.code(204);
+  });
+
+  app.post('/channels/:id/read', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadChannel(user.id, org.id, id);
+    const { at } = z.object({ at: z.string().datetime({ offset: true }).optional() }).parse(req.body ?? {});
+    return await chat.markRead(user.id, id, at);
+  });
+
+  // ---- direct messages ----------------------------------------------------------------------
+
+  app.post('/dms', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { members } = z.object({ members: z.array(mention).min(1).max(8) }).parse(req.body);
+    const others = members.filter((m) => !(m.kind === 'user' && m.id === user.id));
+    if (others.length === 0) throw badRequest('Wybierz co najmniej jedną osobę lub agenta');
+    const valid = await chat.validateMembers(org.id, others);
+    const { channelId } = await chat.ensureDirectChannel({ orgId: org.id, members: [{ kind: 'user', id: user.id }, ...valid], createdBy: user.id });
+    reply.code(201);
+    return { channel: await chat.summaryFor(user.id, channelId) };
+  });
+
+  // ---- messages -----------------------------------------------------------------------------
+
+  app.get('/channels/:id/messages', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadChannel(user.id, org.id, id);
+    const q = listQuery.parse(req.query);
+    return await chat.listMessages(id, q);
+  });
+
+  app.post('/channels/:id/messages', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const access = await loadChannel(user.id, org.id, id);
+    if (!access.canWrite) throw forbidden(access.channel.archivedAt ? 'Kanał jest zarchiwizowany' : 'Nie możesz pisać w tym kanale');
+    const body = postMessageBody.parse(req.body);
+    const message = await chat.createMessage(
+      {
+        channelId: id,
+        author: { kind: 'user', id: user.id },
+        body: body.body,
+        threadId: body.threadId ?? null,
+        ...(body.clientId ? { metadata: { clientId: body.clientId } } : {}),
+      },
+    );
+    reply.code(201);
+    return { message };
+  });
+
+  app.get('/messages/:id', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const { message } = await loadMessage(user.id, org.id, id);
+    return { message };
+  });
+
+  app.get('/messages/:id/thread', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadMessage(user.id, org.id, id);
+    const thread = await chat.getThread(id);
+    if (!thread) throw notFound('Nie znaleziono wątku');
+    return thread;
+  });
+
+  app.get('/messages/:id/transcript', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadMessage(user.id, org.id, id);
+    const { thread } = z.object({ thread: z.enum(['0', '1']).default('1') }).parse(req.query);
+    return { transcript: await chat.getThreadTranscript({ messageId: id, includeThread: thread === '1' }) };
+  });
+
+  app.patch('/messages/:id', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadMessage(user.id, org.id, id);
+    const { body } = z.object({ body: z.string().max(MAX_BODY) }).parse(req.body);
+    return { message: await chat.editMessage(user.id, id, body) };
+  });
+
+  app.delete('/messages/:id', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const { message } = await loadMessage(user.id, org.id, id);
+    if (runner.isActive(message.id)) await runner.cancel(message.id);
+    await chat.deleteMessage(user.id, id);
+    reply.code(204);
+  });
+
+  app.post('/messages/:id/reactions', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadMessage(user.id, org.id, id);
+    const { emoji } = z.object({ emoji: z.string().min(1).max(64) }).parse(req.body);
+    return { reactions: await chat.toggleReaction(user.id, id, emoji) };
+  });
+
+  app.post('/messages/:id/cancel', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const { access } = await loadMessage(user.id, org.id, id);
+    if (!access.canWrite) throw forbidden('Nie możesz przerwać tej odpowiedzi');
+    return { cancelled: await runner.cancel(id) };
+  });
+
+  // ---- actions ------------------------------------------------------------------------------
+
+  app.get('/task-options', member, async (req) => actions.taskOptions(auth.org(req).id));
+
+  app.post('/messages/:id/task', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const body = taskBody.parse(req.body);
+    const task = await actions.createTask({
+      userId: user.id,
+      orgId: org.id,
+      messageId: id,
+      projectId: body.projectId,
+      includeThread: body.includeThread,
+      ...(body.title ? { title: body.title } : {}),
+      ...(body.description ? { description: body.description } : {}),
+      ...(body.priority ? { priority: body.priority } : {}),
+      ...(body.assignee ? { assignee: body.assignee } : {}),
+      ...(body.startWorkflowId ? { startWorkflowId: body.startWorkflowId } : {}),
+    });
+    reply.code(201);
+    return { task };
+  });
+
+  app.post('/messages/:id/knowledge', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const body = knowledgeBody.parse(req.body);
+    const doc = await actions.saveToKnowledge({
+      userId: user.id,
+      orgId: org.id,
+      messageId: id,
+      scope: body.scope,
+      includeThread: body.includeThread,
+      ...(body.projectId ? { projectId: body.projectId } : {}),
+      ...(body.title ? { title: body.title } : {}),
+      ...(body.note ? { note: body.note } : {}),
+      ...(body.tags ? { tags: body.tags } : {}),
+      ...(body.type ? { type: body.type } : {}),
+    });
+    reply.code(201);
+    return { doc };
+  });
+
+  // ---- search -------------------------------------------------------------------------------
+
+  app.get('/search', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const q = z.object({ q: z.string().max(200).default(''), channelId: uuid.optional(), limit: z.coerce.number().int().min(1).max(100).optional() }).parse(req.query);
+    return { results: await chat.search(user.id, org.id, q.q, { ...(q.channelId ? { channelId: q.channelId } : {}), ...(q.limit ? { limit: q.limit } : {}) }) };
+  });
+}

@@ -1,0 +1,357 @@
+import { z } from 'zod';
+import type { JsonObject, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind } from '@hive/contracts';
+import { checkExpression } from './expression.ts';
+
+/**
+ * Workflow graph format = `WorkflowGraph` from @hive/contracts:
+ *
+ *   nodes: { id, kind: start|end|agent|approval|condition|action|human_task, label, position: {x,y}, config }
+ *   edges: { id, source, target, condition?, label? }
+ *
+ * For compatibility with hand-written / catalog JSON we also accept `type` instead of `kind` and
+ * `data` instead of `config` (React-Flow style); `normalizeGraph` converts them.
+ *
+ * Node `config` per kind (all strings may use `{{variables}}`):
+ *   agent:      { agentId? | agentSlug?, instruction, model?, artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
+ *   approval:   { approvers: Id[] | 'project_admins' | 'org_admins' | 'starter', criteria, requiredArtifacts?: string[],
+ *                 mode?: 'any' | 'all', onReject?: 'route' | 'fail', title? }
+ *   condition:  { expression }
+ *   action:     { action: 'github.comment' | 'hive.post_message' | …, params: {…}, retries?, artifact? }
+ *   human_task: { title?, instruction, assignee?: Actor | 'starter', projectId?, doneStatuses?: string[] }
+ *   start:      {}
+ *   end:        { outcome?: 'succeeded' | 'failed', message? }
+ *   any node:   { join?: 'all' | 'any' }   (how to merge several incoming edges; default all)
+ *
+ * Edge `condition`: empty = always. Shorthands: from approval nodes `approve` / `reject`
+ * (an edge without condition leaving an approval is the approve path); from condition nodes
+ * `true` / `false`; `else` = taken when no sibling edge is taken. Anything else is an expression
+ * evaluated with the source step's output (`output`, `decision`, `result`, `comment` + run scope).
+ */
+
+export const NODE_KINDS = ['start', 'end', 'agent', 'approval', 'condition', 'action', 'human_task'] as const satisfies readonly WorkflowNodeKind[];
+
+const idSchema = z.string().trim().min(1).max(80);
+
+const jsonObject = z.record(z.string(), z.unknown()).transform((v) => v as JsonObject);
+
+export const nodeSchema = z.object({
+  id: idSchema,
+  kind: z.enum(NODE_KINDS),
+  label: z.string().max(200).default(''),
+  position: z.object({ x: z.number().finite(), y: z.number().finite() }).default({ x: 0, y: 0 }),
+  config: jsonObject.default({}),
+});
+
+export const edgeSchema = z.object({
+  id: idSchema,
+  source: idSchema,
+  target: idSchema,
+  condition: z.string().max(2000).optional(),
+  label: z.string().max(200).optional(),
+});
+
+function normalizeRawNode(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const n = { ...(raw as Record<string, unknown>) };
+  if (n['kind'] === undefined && typeof n['type'] === 'string') n['kind'] = n['type'];
+  if (n['config'] === undefined && n['data'] && typeof n['data'] === 'object') {
+    const data = { ...(n['data'] as Record<string, unknown>) };
+    if (n['label'] === undefined && typeof data['label'] === 'string') n['label'] = data['label'];
+    delete data['label'];
+    n['config'] = (data['config'] && typeof data['config'] === 'object' ? data['config'] : data) as unknown;
+  }
+  delete n['type'];
+  delete n['data'];
+  return n;
+}
+
+function normalizeRawEdge(raw: unknown, index: number): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const e = { ...(raw as Record<string, unknown>) };
+  if (e['id'] === undefined && typeof e['source'] === 'string' && typeof e['target'] === 'string') e['id'] = `e${index + 1}-${e['source']}-${e['target']}`;
+  if (e['condition'] === null) delete e['condition'];
+  if (e['label'] === null) delete e['label'];
+  if (e['condition'] === undefined && e['data'] && typeof e['data'] === 'object') {
+    const c = (e['data'] as Record<string, unknown>)['condition'];
+    if (typeof c === 'string') e['condition'] = c;
+  }
+  delete e['data'];
+  return e;
+}
+
+export const graphSchema = z.preprocess(
+  (raw) => {
+    if (!raw || typeof raw !== 'object') return raw;
+    const g = raw as Record<string, unknown>;
+    // allow { graph: { nodes, edges } } wrappers (catalog workflow.json with metadata)
+    const inner = g['graph'] && typeof g['graph'] === 'object' && !Array.isArray(g['nodes']) ? (g['graph'] as Record<string, unknown>) : g;
+    return {
+      nodes: Array.isArray(inner['nodes']) ? inner['nodes'].map(normalizeRawNode) : inner['nodes'],
+      edges: Array.isArray(inner['edges']) ? inner['edges'].map(normalizeRawEdge) : (inner['edges'] ?? []),
+    };
+  },
+  z.object({
+    nodes: z.array(nodeSchema).max(300),
+    edges: z.array(edgeSchema).max(1000),
+  }),
+);
+
+/** Parse & normalize unknown JSON into a WorkflowGraph (throws ZodError). */
+export function normalizeGraph(raw: unknown): WorkflowGraph {
+  const g = graphSchema.parse(raw);
+  return {
+    nodes: g.nodes.map((n): WorkflowNode => ({ id: n.id, kind: n.kind, label: n.label, position: n.position, config: n.config })),
+    edges: g.edges.map((e): WorkflowEdge => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      ...(e.condition !== undefined && e.condition.trim() !== '' ? { condition: e.condition.trim() } : {}),
+      ...(e.label !== undefined && e.label !== '' ? { label: e.label } : {}),
+    })),
+  };
+}
+
+export function emptyGraph(): WorkflowGraph {
+  return {
+    nodes: [
+      { id: 'start', kind: 'start', label: 'Start', position: { x: 0, y: 0 }, config: {} },
+      { id: 'end', kind: 'end', label: 'Koniec', position: { x: 0, y: 240 }, config: {} },
+    ],
+    edges: [{ id: 'e-start-end', source: 'start', target: 'end' }],
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Edge condition shorthands
+// ---------------------------------------------------------------------------------------------
+
+export type EdgeConditionKind =
+  | { kind: 'always' }
+  | { kind: 'else' }
+  | { kind: 'decision'; decision: 'approve' | 'reject' }
+  | { kind: 'bool'; value: boolean }
+  | { kind: 'expression'; expression: string };
+
+const APPROVE_WORDS = new Set(['approve', 'approved', 'zatwierdzono', 'zatwierdź', 'zatwierdz', 'akceptacja', 'tak', 'yes']);
+const REJECT_WORDS = new Set(['reject', 'rejected', 'odrzucono', 'odrzuć', 'odrzuc', 'odrzucenie', 'nie', 'no']);
+const TRUE_WORDS = new Set(['true', 'tak', 'yes', 'prawda']);
+const FALSE_WORDS = new Set(['false', 'nie', 'no', 'fałsz', 'falsz']);
+const ELSE_WORDS = new Set(['else', 'inaczej', 'default', 'w przeciwnym razie']);
+
+/** Classify an edge condition given the kind of its source node. */
+export function classifyEdge(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: WorkflowNodeKind): EdgeConditionKind {
+  const raw = (edge.condition ?? '').trim();
+  const word = raw.toLowerCase();
+  if (raw === '') return sourceKind === 'approval' ? { kind: 'decision', decision: 'approve' } : { kind: 'always' };
+  if (ELSE_WORDS.has(word)) return { kind: 'else' };
+  if (sourceKind === 'approval') {
+    if (APPROVE_WORDS.has(word)) return { kind: 'decision', decision: 'approve' };
+    if (REJECT_WORDS.has(word)) return { kind: 'decision', decision: 'reject' };
+  }
+  if (sourceKind === 'condition') {
+    if (TRUE_WORDS.has(word)) return { kind: 'bool', value: true };
+    if (FALSE_WORDS.has(word)) return { kind: 'bool', value: false };
+  }
+  return { kind: 'expression', expression: raw };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Structure helpers
+// ---------------------------------------------------------------------------------------------
+
+export interface GraphIndex {
+  graph: WorkflowGraph;
+  nodes: Map<string, WorkflowNode>;
+  incoming: Map<string, WorkflowEdge[]>;
+  outgoing: Map<string, WorkflowEdge[]>;
+  /** edges closing a cycle (DFS back edges) — loops such as "rejected → back to implementation" */
+  backEdges: Set<string>;
+  startIds: string[];
+}
+
+const indexCache = new WeakMap<WorkflowGraph, GraphIndex>();
+
+export function indexGraph(graph: WorkflowGraph): GraphIndex {
+  const cached = indexCache.get(graph);
+  if (cached) return cached;
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
+  const incoming = new Map<string, WorkflowEdge[]>();
+  const outgoing = new Map<string, WorkflowEdge[]>();
+  for (const n of graph.nodes) {
+    incoming.set(n.id, []);
+    outgoing.set(n.id, []);
+  }
+  for (const e of graph.edges) {
+    if (!nodes.has(e.source) || !nodes.has(e.target)) continue;
+    outgoing.get(e.source)!.push(e);
+    incoming.get(e.target)!.push(e);
+  }
+  const startIds = graph.nodes.filter((n) => n.kind === 'start').map((n) => n.id);
+
+  // iterative DFS: start nodes first, then any unvisited node (so every cycle gets a back edge)
+  const backEdges = new Set<string>();
+  const state = new Map<string, 'visiting' | 'done'>();
+  const roots = [...startIds, ...graph.nodes.map((n) => n.id)];
+  for (const root of roots) {
+    if (state.has(root)) continue;
+    const stack: { id: string; i: number }[] = [{ id: root, i: 0 }];
+    state.set(root, 'visiting');
+    while (stack.length) {
+      const top = stack.at(-1)!;
+      const outs = outgoing.get(top.id) ?? [];
+      if (top.i >= outs.length) {
+        state.set(top.id, 'done');
+        stack.pop();
+        continue;
+      }
+      const edge = outs[top.i++]!;
+      const st = state.get(edge.target);
+      if (st === 'visiting') backEdges.add(edge.id);
+      else if (st === undefined) {
+        state.set(edge.target, 'visiting');
+        stack.push({ id: edge.target, i: 0 });
+      }
+    }
+  }
+  const idx: GraphIndex = { graph, nodes, incoming, outgoing, backEdges, startIds };
+  indexCache.set(graph, idx);
+  return idx;
+}
+
+/** Nodes reachable from `from` following forward (non-back) edges, including `from`. */
+export function forwardReachable(idx: GraphIndex, from: string): Set<string> {
+  const seen = new Set<string>([from]);
+  const queue = [from];
+  while (queue.length) {
+    const id = queue.shift()!;
+    for (const e of idx.outgoing.get(id) ?? []) {
+      if (idx.backEdges.has(e.id) || seen.has(e.target)) continue;
+      seen.add(e.target);
+      queue.push(e.target);
+    }
+  }
+  return seen;
+}
+
+/** Nodes reachable from start nodes following any edge. */
+export function reachableFromStart(idx: GraphIndex): Set<string> {
+  const seen = new Set<string>(idx.startIds);
+  const queue = [...idx.startIds];
+  while (queue.length) {
+    const id = queue.shift()!;
+    for (const e of idx.outgoing.get(id) ?? []) {
+      if (seen.has(e.target)) continue;
+      seen.add(e.target);
+      queue.push(e.target);
+    }
+  }
+  return seen;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Validation
+// ---------------------------------------------------------------------------------------------
+
+export interface GraphIssue {
+  level: 'error' | 'warning';
+  message: string;
+  nodeId?: string;
+  edgeId?: string;
+}
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v.trim() : '';
+}
+
+/** Structural + config checks. Errors block starting a run; warnings are shown in the editor. */
+export function validateGraph(graph: WorkflowGraph): GraphIssue[] {
+  const issues: GraphIssue[] = [];
+  const ids = new Set<string>();
+  for (const n of graph.nodes) {
+    if (ids.has(n.id)) issues.push({ level: 'error', nodeId: n.id, message: `Zduplikowany identyfikator węzła „${n.id}”` });
+    ids.add(n.id);
+  }
+  const edgeIds = new Set<string>();
+  for (const e of graph.edges) {
+    if (edgeIds.has(e.id)) issues.push({ level: 'error', edgeId: e.id, message: `Zduplikowany identyfikator krawędzi „${e.id}”` });
+    edgeIds.add(e.id);
+    if (!ids.has(e.source) || !ids.has(e.target)) issues.push({ level: 'error', edgeId: e.id, message: 'Krawędź wskazuje na nieistniejący węzeł' });
+  }
+  const idx = indexGraph(graph);
+  if (idx.startIds.length === 0) issues.push({ level: 'error', message: 'Workflow musi mieć węzeł Start' });
+  if (idx.startIds.length > 1) issues.push({ level: 'warning', message: 'Workflow ma kilka węzłów Start — wszystkie zostaną uruchomione równolegle' });
+  if (!graph.nodes.some((n) => n.kind === 'end')) issues.push({ level: 'warning', message: 'Brak węzła Koniec — przebieg zakończy się, gdy nie będzie już nic do zrobienia' });
+
+  const reachable = reachableFromStart(idx);
+  for (const n of graph.nodes) {
+    const c = n.config;
+    const name = n.label || n.id;
+    const incoming = idx.incoming.get(n.id) ?? [];
+    const outgoing = idx.outgoing.get(n.id) ?? [];
+    if (n.kind !== 'start' && idx.startIds.length > 0 && !reachable.has(n.id)) {
+      issues.push({ level: 'warning', nodeId: n.id, message: `Węzeł „${name}” jest nieosiągalny ze Startu` });
+    }
+    if (n.kind !== 'end' && outgoing.length === 0 && graph.nodes.length > 1) {
+      issues.push({ level: 'warning', nodeId: n.id, message: `Węzeł „${name}” nie ma wyjścia` });
+    }
+    switch (n.kind) {
+      case 'start':
+        if (incoming.length) issues.push({ level: 'error', nodeId: n.id, message: 'Do węzła Start nie mogą prowadzić krawędzie' });
+        break;
+      case 'end':
+        if (outgoing.length) issues.push({ level: 'warning', nodeId: n.id, message: 'Krawędzie wychodzące z węzła Koniec są ignorowane' });
+        break;
+      case 'agent':
+        if (!str(c['agentId']) && !str(c['agentSlug'])) issues.push({ level: 'error', nodeId: n.id, message: `Węzeł „${name}”: wybierz agenta` });
+        if (!str(c['instruction'])) issues.push({ level: 'warning', nodeId: n.id, message: `Węzeł „${name}”: brak instrukcji dla agenta` });
+        break;
+      case 'approval': {
+        const approvers = c['approvers'];
+        if (approvers === undefined || (Array.isArray(approvers) && approvers.length === 0)) {
+          issues.push({ level: 'warning', nodeId: n.id, message: `Bramka „${name}”: brak zatwierdzających — zatwierdzi osoba uruchamiająca` });
+        }
+        if (!str(c['criteria'])) issues.push({ level: 'warning', nodeId: n.id, message: `Bramka „${name}”: brak kryteriów akceptacji` });
+        const rejectEdges = outgoing.filter((e) => {
+          const k = classifyEdge(e, 'approval');
+          return k.kind === 'decision' && k.decision === 'reject';
+        });
+        if (c['onReject'] === 'route' && rejectEdges.length === 0) {
+          issues.push({ level: 'warning', nodeId: n.id, message: `Bramka „${name}”: brak ścieżki „odrzucono” — odrzucenie zakończy przebieg błędem` });
+        }
+        break;
+      }
+      case 'condition': {
+        const expr = str(c['expression']);
+        if (!expr) issues.push({ level: 'error', nodeId: n.id, message: `Warunek „${name}”: brak wyrażenia` });
+        else {
+          const err = checkExpression(expr);
+          if (err) issues.push({ level: 'error', nodeId: n.id, message: `Warunek „${name}”: ${err}` });
+        }
+        break;
+      }
+      case 'action': {
+        const action = str(c['action']);
+        if (!action) issues.push({ level: 'error', nodeId: n.id, message: `Akcja „${name}”: wybierz akcję` });
+        else if (!/^[a-z0-9-]+\.[a-z0-9_.-]+$/i.test(action)) issues.push({ level: 'error', nodeId: n.id, message: `Akcja „${name}”: nazwa musi mieć postać aplikacja.akcja` });
+        break;
+      }
+      case 'human_task':
+        if (!str(c['title']) && !n.label) issues.push({ level: 'warning', nodeId: n.id, message: 'Zadanie dla człowieka bez tytułu' });
+        break;
+    }
+  }
+  for (const e of graph.edges) {
+    const src = idx.nodes.get(e.source);
+    if (!src) continue;
+    const k = classifyEdge(e, src.kind);
+    if (k.kind === 'expression') {
+      const err = checkExpression(k.expression);
+      if (err) issues.push({ level: 'error', edgeId: e.id, message: `Warunek krawędzi: ${err}` });
+    }
+  }
+  return issues;
+}
+
+export function hasErrors(issues: GraphIssue[]): boolean {
+  return issues.some((i) => i.level === 'error');
+}

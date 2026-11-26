@@ -1,0 +1,248 @@
+import type { AgentRunEvent, AgentRunHandle, Id, Message } from '@hive/contracts';
+import type { ModuleContext } from '../../sdk.ts';
+import type { Chat, ChatMessage } from './service.ts';
+import { renderTranscript } from './transcript.ts';
+import { stripMentionMarkup } from './mentions.ts';
+
+/** Max chain of agent → agent mentions started from one human message. */
+export const MAX_AGENT_DEPTH = 3;
+const STREAM_THROTTLE_MS = 120;
+
+/**
+ * Accumulates the visible text of an agent run from its event stream.
+ * `text_delta` events are appended; a full `message` event is used only when no deltas arrived
+ * for that assistant message (providers that do not stream).
+ */
+export class ReplyAccumulator {
+  #parts: string[] = [];
+  #segment = '';
+  /** the current assistant message was already committed from deltas (tool_use came first) */
+  #committed = false;
+
+  push(event: AgentRunEvent): boolean {
+    if (event.type === 'text_delta') {
+      this.#segment += event.text;
+      return true;
+    }
+    if (event.type === 'message') {
+      const text = this.#segment || (this.#committed ? '' : event.text);
+      this.#segment = '';
+      this.#committed = false;
+      if (text.trim()) this.#parts.push(text.trim());
+      return true;
+    }
+    if (event.type === 'tool_use' && this.#segment.trim()) {
+      this.#parts.push(this.#segment.trim());
+      this.#segment = '';
+      this.#committed = true;
+    }
+    return false;
+  }
+
+  get text(): string {
+    return [...this.#parts, this.#segment.trim()].filter(Boolean).join('\n\n');
+  }
+}
+
+export function buildAgentPrompt(input: {
+  agentName: string;
+  where: string;
+  transcript: string;
+  trigger: { authorName: string; body: string };
+  inThread: boolean;
+}): string {
+  return [
+    `Jesteś agentem „${input.agentName}” w czacie zespołu Hive (${input.where}).`,
+    'Poniżej ostatnie wiadomości rozmowy (najstarsze pierwsze):',
+    '',
+    '<transcript>',
+    input.transcript,
+    '</transcript>',
+    '',
+    `Odpowiedz na ostatnią wiadomość od ${input.trigger.authorName}${input.inThread ? ' (w wątku)' : ''}:`,
+    '',
+    stripMentionMarkup(input.trigger.body),
+    '',
+    'Twoja odpowiedź zostanie opublikowana w czacie jako wiadomość markdown — pisz zwięźle, w języku rozmówcy.',
+  ].join('\n');
+}
+
+interface ActiveRun {
+  handle: AgentRunHandle | null;
+  messageId: Id;
+  channelId: Id;
+  cancelled: boolean;
+}
+
+/**
+ * Runs agent turns for chat messages: an @mention of an agent or a 1:1 DM with an agent starts a
+ * run (via the agents service) and the reply is streamed into a placeholder message.
+ */
+export class AgentRunner {
+  readonly #ctx: ModuleContext;
+  readonly #chat: Chat;
+  readonly #active = new Map<Id, ActiveRun>();
+
+  constructor(ctx: ModuleContext, chat: Chat) {
+    this.#ctx = ctx;
+    this.#chat = chat;
+  }
+
+  /** Which agents should answer this message? */
+  async targetsFor(message: Message): Promise<{ agentIds: Id[]; actingUserId: Id | null; depth: number }> {
+    const none = { agentIds: [], actingUserId: null, depth: 0 };
+    if (message.deletedAt || message.metadata['streaming'] === true) return none;
+    let actingUserId: Id | null = null;
+    let depth = 0;
+    if (message.author.kind === 'user') actingUserId = message.author.id;
+    else if (message.author.kind === 'agent') {
+      const acting = message.metadata['actingUserId'];
+      depth = typeof message.metadata['agentDepth'] === 'number' ? message.metadata['agentDepth'] : MAX_AGENT_DEPTH;
+      if (typeof acting !== 'string' || depth >= MAX_AGENT_DEPTH) return none;
+      actingUserId = acting;
+    } else return none;
+
+    const channel = await this.#chat.getChannelRow(message.channelId);
+    if (!channel || channel.archivedAt) return none;
+    const self = message.author.kind === 'agent' ? message.author.id : null;
+    const ids = new Set<Id>(message.mentions.filter((m) => m.kind === 'agent' && m.id !== self).map((m) => m.id));
+    if (channel.kind === 'dm' && message.author.kind === 'user') {
+      const rows = await this.#chat.db<{ memberId: Id }[]>`
+        SELECT member_id FROM chat_channel_members WHERE channel_id = ${channel.id} AND member_kind = 'agent'`;
+      for (const r of rows) ids.add(r.memberId);
+    }
+    return { agentIds: [...ids], actingUserId, depth };
+  }
+
+  async handleMessage(message: Message): Promise<void> {
+    const { agentIds, actingUserId, depth } = await this.targetsFor(message);
+    if (!actingUserId || agentIds.length === 0) return;
+    await Promise.all(agentIds.map((agentId) => this.runTurn(agentId, message, actingUserId, depth)));
+  }
+
+  async runTurn(agentId: Id, trigger: Message, actingUserId: Id, depth: number): Promise<ChatMessage | null> {
+    const channel = await this.#chat.getChannelRow(trigger.channelId);
+    if (!channel) return null;
+    const agents = this.#ctx.services.optional('agents');
+    if (!agents) {
+      await this.#chat.createMessage({
+        channelId: channel.id,
+        threadId: trigger.threadId,
+        author: { kind: 'system' },
+        body: 'Moduł agentów jest niedostępny — agent nie może teraz odpowiedzieć.',
+        metadata: { kind: 'agent_unavailable', agentId },
+      });
+      return null;
+    }
+    const agent = await agents.getAgent(agentId).catch(() => null);
+    if (!agent || agent.orgId !== channel.orgId) return null;
+
+    // the agent becomes a member of the conversation where it was mentioned
+    if (!(await this.#chat.getMember(channel.id, 'agent', agentId)))
+      await this.#chat.addMembers(channel.id, [{ kind: 'agent', id: agentId }], { kind: 'user', id: actingUserId }, { validated: true });
+
+    const threadId = trigger.threadId;
+    const history = await this.#chat.recentContext(channel.id, threadId);
+    const nameOf = await this.#chat.nameResolver(channel.orgId, [...history.map((m) => m.author), trigger.author]);
+    const where = channel.kind === 'public' || channel.kind === 'private' ? `kanał #${channel.name}` : 'wiadomość prywatna';
+    const transcript = renderTranscript(history, { nameOf });
+    const prompt = buildAgentPrompt({
+      agentName: agent.name,
+      where,
+      transcript,
+      trigger: { authorName: nameOf(trigger.author), body: trigger.body },
+      inThread: threadId !== null,
+    });
+
+    const placeholder = await this.#chat.createMessage({
+      channelId: channel.id,
+      threadId,
+      author: { kind: 'agent', id: agentId },
+      body: '',
+      metadata: { streaming: true, actingUserId, agentDepth: depth + 1, inReplyTo: trigger.id },
+    });
+    const active: ActiveRun = { handle: null, messageId: placeholder.id, channelId: channel.id, cancelled: false };
+    this.#active.set(placeholder.id, active);
+
+    const acc = new ReplyAccumulator();
+    let lastEmit = 0;
+    let timer: NodeJS.Timeout | null = null;
+    const audience = this.#chat.audience(channel);
+    const flush = () => {
+      timer = null;
+      lastEmit = Date.now();
+      void this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: acc.text, done: false }, { audience });
+    };
+    const onEvent = (event: AgentRunEvent) => {
+      if (event.type === 'tool_use')
+        void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: event.name }, { audience });
+      if (event.type === 'tool_result')
+        void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
+      if (!acc.push(event)) return;
+      const wait = STREAM_THROTTLE_MS - (Date.now() - lastEmit);
+      if (wait <= 0) flush();
+      else timer ??= setTimeout(flush, wait);
+    };
+
+    let status = 'failed';
+    let error: string | null = null;
+    let result: string | null = null;
+    let runId: Id | null = null;
+    try {
+      const handle = await agents.runAgent(agentId, {
+        prompt,
+        actingUserId,
+        context: {
+          channelId: channel.id,
+          ...(threadId ? { threadId } : {}),
+          ...(channel.projectId ? { projectId: channel.projectId } : {}),
+          transcript,
+          chatMessageId: trigger.id,
+        },
+      });
+      active.handle = handle;
+      runId = handle.runId;
+      if (active.cancelled) await handle.cancel('Anulowano w czacie');
+      const off = handle.onEvent(onEvent);
+      const done = await handle.done;
+      off();
+      status = done.status;
+      error = done.error;
+      result = done.result;
+    } catch (err) {
+      error = (err as Error).message || 'Nieznany błąd';
+    } finally {
+      if (timer) clearTimeout(timer);
+      this.#active.delete(placeholder.id);
+    }
+
+    let body = acc.text || result?.trim() || '';
+    if (status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Odpowiedź przerwana._`;
+    else if (status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ Agent nie mógł odpowiedzieć: ${error ?? 'nieznany błąd'}`;
+    else if (!body) body = '_(brak odpowiedzi)_';
+
+    const final = await this.#chat.finalizeMessage(placeholder.id, body, { streaming: false, runId, status });
+    await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: final?.body ?? body, done: true }, { audience });
+    await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
+    // the finished reply may mention other agents (delegation) — bounded by MAX_AGENT_DEPTH
+    if (final && status === 'succeeded') await this.handleMessage(final);
+    return final;
+  }
+
+  /** Cancel the run streaming into `messageId`. Returns false when nothing is running. */
+  async cancel(messageId: Id): Promise<boolean> {
+    const run = this.#active.get(messageId);
+    if (!run) return false;
+    run.cancelled = true;
+    await run.handle?.cancel('Anulowano w czacie');
+    return true;
+  }
+
+  isActive(messageId: Id): boolean {
+    return this.#active.has(messageId);
+  }
+
+  async cancelAll(): Promise<void> {
+    await Promise.allSettled([...this.#active.keys()].map((id) => this.cancel(id)));
+  }
+}

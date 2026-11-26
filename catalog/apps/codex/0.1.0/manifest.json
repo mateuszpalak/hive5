@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "kind": "provider",
+  "slug": "codex",
+  "name": "Codex (OpenAI)",
+  "version": "0.1.0",
+  "description": "Provider Codex — uruchamianie agentów na koncie OpenAI użytkownika. Wkrótce: interfejs providera jest gotowy, plugin pojawi się w kolejnej iteracji.",
+  "author": "Hive",
+  "icon": "🧩",
+  "category": "ai",
+  "tags": [
+    "openai",
+    "codex",
+    "provider",
+    "wkrótce"
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-11-26",
+      "notes": "Zapowiedź (coming soon)."
+    }
+  ],
+  "provider": {
+    "entry": "index.ts",
+    "models": [],
+    "login": "cli_code",
+    "status": "coming_soon"
+  }
+}

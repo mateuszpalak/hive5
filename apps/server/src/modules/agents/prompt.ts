@@ -1,0 +1,112 @@
+import type { AgentPermissionMode, AgentRunContext, MemoryItem } from '@hive/contracts';
+
+/** Everything the system prompt is built from (gathered by the runner, pure here for testing). */
+export interface PromptInput {
+  agent: {
+    name: string;
+    role: string;
+    description: string;
+    persona: string;
+    traits: string[];
+    instructions: string;
+    permissions: AgentPermissionMode;
+  };
+  user: { name: string; email?: string } | null;
+  org: { name: string } | null;
+  project: { name: string; description?: string; githubRepo?: string | null } | null;
+  task?: { number?: number; title: string; description?: string; status?: string } | null;
+  /** merged org + project guidelines markdown */
+  guidelines: string;
+  userMemories: MemoryItem[];
+  agentMemories: MemoryItem[];
+  context: AgentRunContext;
+  skills: { name: string; description: string }[];
+  tools: { name: string; description: string }[];
+  workspace: { cwd: string; kind: 'worktree' | 'scratch' | 'custom'; branch?: string | null };
+  now?: Date;
+}
+
+const PERMISSION_TEXT: Record<AgentPermissionMode, string> = {
+  read_only: 'Działasz w trybie **tylko do odczytu**: możesz czytać i analizować, ale nie zmieniasz plików ani stanu systemów.',
+  ask_first:
+    'Działasz w trybie **pytaj najpierw**: operacje ze skutkami ubocznymi (zapis plików, polecenia, zmiany w zadaniach czy integracjach) wymagają akceptacji człowieka — zostanie o nią poproszony automatycznie.',
+  full: 'Masz **pełne uprawnienia** w swoim workspace. Działaj odpowiedzialnie i opisuj, co zmieniasz.',
+};
+
+const MAX_MEMORIES = 20;
+const MAX_TRANSCRIPT = 30_000;
+
+function section(title: string, body: string | null | undefined): string {
+  const text = body?.trim();
+  return text ? `## ${title}\n\n${text}` : '';
+}
+
+function bullets(items: string[]): string {
+  return items.map((i) => `- ${i.replace(/\s+/g, ' ').trim()}`).join('\n');
+}
+
+/** System prompt appended to Claude Code's preset: identity, persona, rules, memory, context. */
+export function buildSystemPrompt(input: PromptInput): string {
+  const { agent } = input;
+  const identity = [
+    `Jesteś **${agent.name}**${agent.role ? ` — ${agent.role}` : ''}, agentem AI w Hive: wspólnej przestrzeni zespołu ludzi i agentów.`,
+    agent.description,
+    input.org ? `Organizacja: ${input.org.name}.` : '',
+    input.user ? `Działasz w imieniu: ${input.user.name}${input.user.email ? ` <${input.user.email}>` : ''}.` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const persona = [agent.traits.length ? `Cechy: ${agent.traits.join(', ')}.` : '', agent.persona].filter(Boolean).join('\n\n');
+
+  const ctxLines: string[] = [];
+  if (input.project) {
+    ctxLines.push(`Projekt: **${input.project.name}**${input.project.githubRepo ? ` (repozytorium ${input.project.githubRepo})` : ''}`);
+    if (input.project.description) ctxLines.push(`Opis projektu: ${input.project.description}`);
+  }
+  if (input.task) {
+    ctxLines.push(`Zadanie${input.task.number ? ` #${input.task.number}` : ''}: **${input.task.title}**${input.task.status ? ` (status: ${input.task.status})` : ''}`);
+    if (input.task.description) ctxLines.push(`Opis zadania:\n${input.task.description}`);
+  }
+  const ws = input.workspace;
+  ctxLines.push(
+    ws.kind === 'worktree'
+      ? `Workspace: git worktree repozytorium projektu w \`${ws.cwd}\`${ws.branch ? ` na gałęzi \`${ws.branch}\`` : ''}. Commituj na tej gałęzi; nie wypychaj zmian bez polecenia.`
+      : `Workspace: \`${ws.cwd}\`.`,
+  );
+  if (input.context.channelId) ctxLines.push('Uruchomiono z rozmowy na czacie — Twoja odpowiedź trafi do tej rozmowy.');
+  if (input.context.workflowRunId) ctxLines.push(`Jesteś krokiem workflow (przebieg ${input.context.workflowRunId}${input.context.workflowNodeId ? `, węzeł ${input.context.workflowNodeId}` : ''}).`);
+  ctxLines.push(`Data: ${(input.now ?? new Date()).toISOString().slice(0, 10)}.`);
+
+  const transcript = input.context.transcript?.trim();
+  const transcriptText = transcript ? (transcript.length > MAX_TRANSCRIPT ? `…${transcript.slice(-MAX_TRANSCRIPT)}` : transcript) : '';
+
+  const memoryText = (items: MemoryItem[]) => bullets(items.slice(0, MAX_MEMORIES).map((m) => m.content));
+
+  const toolsText = input.tools.length
+    ? [
+        'Masz narzędzia Hive (serwer MCP „hive”):',
+        bullets(input.tools.map((t) => `\`${t.name}\` — ${t.description}`)),
+        'Szukaj w wiedzy organizacji, zanim zgadniesz. Ważne ustalenia zapisuj (`write_knowledge`), fakty o użytkowniku i własne wnioski — w pamięci (`remember`).',
+      ].join('\n')
+    : '';
+
+  const skillsText = input.skills.length ? bullets(input.skills.map((s) => `**${s.name}** — ${s.description}`)) + '\n\nUżywaj skilli, gdy pasują do zadania.' : '';
+
+  return [
+    `# Kim jesteś\n\n${identity}`,
+    section('Osobowość', persona),
+    section('Instrukcje', agent.instructions),
+    section('Zasady organizacji i projektu (obowiązkowe)', input.guidelines),
+    section('Uprawnienia', PERMISSION_TEXT[agent.permissions]),
+    section('Kontekst', ctxLines.join('\n')),
+    section('Rozmowa, z której pochodzi zlecenie', transcriptText),
+    section(`Co wiesz o użytkowniku${input.user ? ` ${input.user.name}` : ''}`, memoryText(input.userMemories)),
+    section('Twoja pamięć', memoryText(input.agentMemories)),
+    section('Skille', skillsText),
+    section('Narzędzia', toolsText),
+    section('Styl', 'Odpowiadaj po polsku (chyba że użytkownik pisze w innym języku), konkretnie i w markdown. Na końcu krótko podsumuj, co zrobiłeś.'),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}

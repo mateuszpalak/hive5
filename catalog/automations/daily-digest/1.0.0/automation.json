@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "trigger": { "kind": "schedule", "cron": "0 9 * * *", "timezone": "Europe/Warsaw" },
+  "settings": [
+    { "key": "channelId", "label": "Kanał zespołu", "type": "channel", "required": true },
+    { "key": "projectId", "label": "Projekt (puste = cała organizacja)", "type": "project", "required": false }
+  ],
+  "actions": [
+    {
+      "id": "digest",
+      "kind": "run_agent",
+      "agentSlug": "team-digest",
+      "instruction": "Przygotuj poranny digest zespołu za ostatnią dobę (w poniedziałek: od piątku rano) dla projektu {{settings.projectId}} według skillu daily-digest. Jeśli nic istotnego się nie wydarzyło, odpowiedz dokładnie BRAK_ZMIAN.",
+      "replyTo": { "channelId": "{{settings.channelId}}" },
+      "noChangesMarker": "BRAK_ZMIAN"
+    }
+  ]
+}

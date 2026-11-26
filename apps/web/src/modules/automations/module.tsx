@@ -1,12 +1,19 @@
-// STUB — owned by the automations module agent; replace freely. See docs/ARCHITECTURE.md (web modules).
-import { createRoute } from '@tanstack/react-router';
-import { Zap } from 'lucide-react';
-import { ComingSoon, defineWebModule } from '@/shell';
+import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
+import { Plug, Zap } from 'lucide-react';
+import { defineWebModule } from '@/shell';
+import { AutomationsRealtime } from './AutomationsRealtime';
+import { IntegrationsPanel } from './IntegrationsPanel';
 
+/** Automatyzacje (PLAN §9) + Ustawienia → Integracje (GitHub, Sentry). */
 export default defineWebModule({
   id: 'automations',
   routes: (parent) => [
-    createRoute({ getParentRoute: () => parent, path: '/automations', component: () => <ComingSoon title="Automatyzacje" description="Rutyny uruchamiane harmonogramem, webhookiem lub zdarzeniem." icon={<Zap />} /> }),
+    createRoute({ getParentRoute: () => parent, path: '/automations', component: lazyRouteComponent(() => import('./AutomationsPage'), 'AutomationsPage') }),
+    createRoute({ getParentRoute: () => parent, path: '/automations/new', component: lazyRouteComponent(() => import('./AutomationEditor'), 'AutomationEditorPage') }),
+    createRoute({ getParentRoute: () => parent, path: '/automations/$automationId', component: lazyRouteComponent(() => import('./AutomationDetail'), 'AutomationDetailPage') }),
+    createRoute({ getParentRoute: () => parent, path: '/automations/$automationId/edit', component: lazyRouteComponent(() => import('./AutomationEditor'), 'AutomationEditorPage') }),
   ],
   navItems: [{ to: '/automations', label: 'Automatyzacje', icon: Zap, order: 40 }],
+  settingsPanels: [{ id: 'automations-integrations', label: 'Integracje', icon: Plug, order: 30, minRole: 'admin', component: IntegrationsPanel }],
+  Background: AutomationsRealtime,
 });

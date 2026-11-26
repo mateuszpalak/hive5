@@ -1,0 +1,59 @@
+import type { Id, KnowledgeDoc, Task, TaskPriority, Actor, Reaction, Transcript, Mention } from '@hive/contracts';
+import { api } from '@/shell';
+import type { ChannelDetails, ChannelMemberInfo, ChannelSummary, ChatMessage, Directory, MessagesPage, SearchHit, TaskOptions, ThreadData } from './types';
+
+const B = '/api/chat';
+
+/** Query keys (always prefixed with 'chat'). */
+export const chatKeys = {
+  all: ['chat'] as const,
+  directory: (orgId: Id) => ['chat', 'directory', orgId] as const,
+  channels: (orgId: Id) => ['chat', 'channels', orgId] as const,
+  browse: (orgId: Id, q: string) => ['chat', 'browse', orgId, q] as const,
+  channel: (channelId: Id) => ['chat', 'channel', channelId] as const,
+  members: (channelId: Id) => ['chat', 'members', channelId] as const,
+  messages: (channelId: Id) => ['chat', 'messages', channelId] as const,
+  thread: (rootId: Id) => ['chat', 'thread', rootId] as const,
+  transcript: (messageId: Id, thread: boolean) => ['chat', 'transcript', messageId, thread] as const,
+  search: (orgId: Id, q: string) => ['chat', 'search', orgId, q] as const,
+  taskOptions: (orgId: Id) => ['chat', 'task-options', orgId] as const,
+};
+
+export const chatApi = {
+  directory: () => api.get<Directory>(`${B}/directory`),
+  channels: () => api.get<{ channels: ChannelSummary[] }>(`${B}/channels`).then((r) => r.channels),
+  browse: (q: string) => api.get<{ channels: ChannelSummary[] }>(`${B}/channels/browse`, { query: { q } }).then((r) => r.channels),
+  channel: (id: Id) => api.get<ChannelDetails>(`${B}/channels/${id}`),
+  createChannel: (body: { name: string; kind: 'public' | 'private'; topic?: string; projectId?: Id | null; members?: Mention[] }) =>
+    api.post<{ channel: ChannelSummary }>(`${B}/channels`, body).then((r) => r.channel),
+  updateChannel: (id: Id, patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null }) =>
+    api.patch<{ channel: ChannelSummary }>(`${B}/channels/${id}`, patch).then((r) => r.channel),
+  join: (id: Id) => api.post<{ channel: ChannelSummary }>(`${B}/channels/${id}/join`).then((r) => r.channel),
+  leave: (id: Id) => api.post<void>(`${B}/channels/${id}/leave`),
+  members: (id: Id) => api.get<{ members: ChannelMemberInfo[] }>(`${B}/channels/${id}/members`).then((r) => r.members),
+  addMembers: (id: Id, members: Mention[]) => api.post<{ members: ChannelMemberInfo[] }>(`${B}/channels/${id}/members`, { members }).then((r) => r.members),
+  removeMember: (id: Id, m: Mention) => api.delete<void>(`${B}/channels/${id}/members/${m.kind}/${m.id}`),
+  markRead: (id: Id, at?: string) => api.post<{ unread: number; mentions: number; lastReadAt: string | null }>(`${B}/channels/${id}/read`, at ? { at } : {}),
+  openDm: (members: Mention[]) => api.post<{ channel: ChannelSummary }>(`${B}/dms`, { members }).then((r) => r.channel),
+  messages: (id: Id, before?: string) => api.get<MessagesPage>(`${B}/channels/${id}/messages`, { query: { before, limit: 50 } }),
+  post: (channelId: Id, body: { body: string; threadId?: Id | null; clientId?: string }) =>
+    api.post<{ message: ChatMessage }>(`${B}/channels/${channelId}/messages`, body).then((r) => r.message),
+  message: (id: Id) => api.get<{ message: ChatMessage }>(`${B}/messages/${id}`).then((r) => r.message),
+  thread: (rootId: Id) => api.get<ThreadData>(`${B}/messages/${rootId}/thread`),
+  transcript: (id: Id, thread: boolean) =>
+    api.get<{ transcript: Transcript }>(`${B}/messages/${id}/transcript`, { query: { thread: thread ? '1' : '0' } }).then((r) => r.transcript),
+  edit: (id: Id, body: string) => api.patch<{ message: ChatMessage }>(`${B}/messages/${id}`, { body }).then((r) => r.message),
+  remove: (id: Id) => api.delete<void>(`${B}/messages/${id}`),
+  react: (id: Id, emoji: string) => api.post<{ reactions: Reaction[] }>(`${B}/messages/${id}/reactions`, { emoji }).then((r) => r.reactions),
+  cancelAgent: (id: Id) => api.post<{ cancelled: boolean }>(`${B}/messages/${id}/cancel`),
+  search: (q: string, channelId?: Id) => api.get<{ results: SearchHit[] }>(`${B}/search`, { query: { q, channelId } }).then((r) => r.results),
+  taskOptions: () => api.get<TaskOptions>(`${B}/task-options`),
+  createTask: (
+    messageId: Id,
+    body: { projectId: Id; title?: string; description?: string; includeThread: boolean; priority?: TaskPriority; assignee?: Actor | null; startWorkflowId?: Id },
+  ) => api.post<{ task: Task }>(`${B}/messages/${messageId}/task`, body).then((r) => r.task),
+  saveKnowledge: (
+    messageId: Id,
+    body: { scope: 'org' | 'project' | 'user'; projectId?: Id; title?: string; note?: string; tags?: string[]; includeThread: boolean },
+  ) => api.post<{ doc: KnowledgeDoc }>(`${B}/messages/${messageId}/knowledge`, body).then((r) => r.doc),
+};

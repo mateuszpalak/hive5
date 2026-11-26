@@ -1,0 +1,251 @@
+import type {
+  Actor,
+  Agent,
+  AgentRun,
+  AgentRunEvent,
+  Channel,
+  Id,
+  IsoDate,
+  JsonObject,
+  RunStatus,
+  Task,
+} from './domain.ts';
+
+/**
+ * Cross-module wire types, events and service methods that the modules added on top of the base
+ * contracts. They used to be declared ad hoc inside each module (server and web copies); keeping
+ * them here gives one source of truth for the server, the web client and the tests.
+ *
+ * Module-internal types (DB rows, executor state, UI-only view models) stay inside the modules.
+ */
+
+// ---------------------------------------------------------------------------------------------
+// agents
+// ---------------------------------------------------------------------------------------------
+
+/** Agent as returned by /api/agents: the shared `Agent` plus UI fields. */
+export interface AgentDetails extends Agent {
+  traits: string[];
+  /** 'server' (v1); 'device:<id>' / 'my-device' later (PLAN §4a) */
+  runnerTarget: string;
+  sourceSlug: string | null;
+  statusReason: string | null;
+  statusRunId: Id | null;
+  turn: number;
+  lastRunAt: IsoDate | null;
+  archivedAt: IsoDate | null;
+}
+
+export interface AgentRunDetails extends AgentRun {
+  provider: string;
+  model: string | null;
+  runner: string;
+  cwd: string | null;
+  eventCount: number;
+}
+
+export interface PersistedRunEvent {
+  seq: number;
+  type: AgentRunEvent['type'];
+  data: AgentRunEvent;
+  createdAt: IsoDate;
+}
+
+export type AgentApprovalStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+/** Human approval requested by a running agent (ask-first tool use or `request_approval`). */
+export interface AgentApproval {
+  id: Id;
+  runId: Id;
+  agentId: Id;
+  orgId: Id;
+  actingUserId: Id;
+  kind: 'tool' | 'request';
+  title: string;
+  detail: string;
+  tool: string | null;
+  input: unknown;
+  status: AgentApprovalStatus;
+  decidedBy: Id | null;
+  comment: string | null;
+  createdAt: IsoDate;
+  decidedAt: IsoDate | null;
+}
+
+export interface ProviderModel {
+  id: string;
+  label: string;
+}
+
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  description: string;
+  /** active version ('' when not installed) */
+  version: string;
+  latestVersion: string;
+  versions: string[];
+  updateAvailable: boolean;
+  available: boolean;
+  status: 'stable' | 'experimental' | 'coming_soon';
+  login: 'cli_code' | 'api_key' | 'oauth' | 'none';
+  models: ProviderModel[];
+  changelog: { version: string; date?: string; notes: string }[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// tasks
+// ---------------------------------------------------------------------------------------------
+
+/** A configurable kanban column (status) of a project board. */
+export interface TaskColumn {
+  id: Id;
+  projectId: Id;
+  /** value stored in Task.status */
+  key: string;
+  name: string;
+  color: string | null;
+  position: number;
+  isDone: boolean;
+}
+
+export interface TaskComment {
+  id: Id;
+  taskId: Id;
+  author: Actor;
+  body: string;
+  metadata: JsonObject;
+  editedAt: IsoDate | null;
+  createdAt: IsoDate;
+}
+
+export type TaskActivityKind =
+  | 'created'
+  | 'updated'
+  | 'status_changed'
+  | 'assigned'
+  | 'priority_changed'
+  | 'labels_changed'
+  | 'commented'
+  | 'agent_run_started'
+  | 'agent_run_finished'
+  | 'workflow_started'
+  | 'workflow_finished'
+  | 'linear_synced'
+  | 'linear_pushed'
+  | 'linear_push_failed'
+  | 'linear_removed';
+
+export interface TaskActivity {
+  id: Id;
+  taskId: Id;
+  actor: Actor;
+  kind: TaskActivityKind;
+  data: JsonObject;
+  createdAt: IsoDate;
+}
+
+/** Entry in task.context.agentRuns — runs started from the task. */
+export interface TaskAgentRun {
+  runId: Id;
+  agentId: Id;
+  agentName: string;
+  status: RunStatus;
+  startedAt: IsoDate;
+  finishedAt?: IsoDate | null;
+  startedBy: Actor;
+}
+
+export interface TaskFilter {
+  projectId?: Id;
+  orgId?: Id;
+  status?: string[];
+  /** "user:<id>", "agent:<id>", "none" */
+  assignee?: string[];
+  labels?: string[];
+  source?: string[];
+  priority?: string[];
+  q?: string;
+  limit?: number;
+}
+
+export interface MoveTaskInput {
+  status: string;
+  /** target index inside the column (0 = top); defaults to the end */
+  index?: number;
+}
+
+export interface CreateFromConversationInput {
+  orgId: Id;
+  projectId: Id;
+  messageId: Id;
+  includeThread?: boolean;
+  title?: string;
+  description?: string;
+  assignee?: Actor | null;
+  labels?: string[];
+  priority?: Task['priority'];
+  startWorkflowId?: Id;
+}
+
+export interface AssignAgentInput {
+  agentId: Id;
+  /** extra instruction appended to the generated prompt */
+  instruction?: string;
+  /** start the agent right away (default true) */
+  run?: boolean;
+  /** user whose provider account runs the agent */
+  actingUserId: Id;
+}
+
+// ---------------------------------------------------------------------------------------------
+// workflows
+// ---------------------------------------------------------------------------------------------
+
+/** Artifact produced by a workflow step (also saved as a knowledge doc of type `artifact`). */
+export interface WorkflowArtifact {
+  id: Id;
+  runId: Id;
+  stepId: Id | null;
+  nodeId: string | null;
+  name: string;
+  title: string;
+  docId: Id | null;
+  /** content (also kept when the doc lives in knowledge; rendered by {{artifacts.<name>}}) */
+  body: string | null;
+  createdBy: Actor;
+  createdAt: IsoDate;
+}
+
+/** Lightweight entry for pickers (tasks, chat, automations). */
+export interface WorkflowSummary {
+  id: Id;
+  slug: string | null;
+  name: string;
+  description: string;
+  projectId: Id | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// chat
+// ---------------------------------------------------------------------------------------------
+
+/** Lightweight entry for pickers (automations, workflows). */
+export interface ChannelSummary {
+  id: Id;
+  name: string;
+  kind: Channel['kind'];
+  projectId: Id | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// integrations
+// ---------------------------------------------------------------------------------------------
+
+/** `integration.event` — produced by an app integration (webhook or AppContext.emit). */
+export interface IntegrationEventPayload {
+  orgId: Id;
+  app: string;
+  event: string;
+  payload: JsonObject;
+}

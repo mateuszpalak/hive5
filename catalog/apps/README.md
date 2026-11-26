@@ -1,8 +1,6 @@
 # catalog/apps
 
-Catalog entries for app integrations whose code lives in `plugins/<slug>` (github, linear, sentry) and the provider listing (claude; codex = coming soon).
-
-Layout: `catalog/apps/<slug>/<semver>/manifest.json` (+ content files). Versions are immutable;
-publish a new version directory instead of editing one. Validated with `manifestSchema` from
-`@hive/plugin-sdk`; `sha256` via `hashPluginDir()`. Owner: marketplace module agent (content may be
-contributed by the agent owning the feature, e.g. workflows by the workflows agent).
+Listingi aplikacji i providerów **bez kodu** (np. `codex` — „wkrótce”, `provider.status: coming_soon`,
+nieinstalowalny). Aplikacje i providerzy z kodem (GitHub, Linear, Sentry, Claude) pochodzą z
+`/plugins/<slug>/<wersja>` i są w marketplace automatycznie; gdy plugin o tym samym slugu istnieje,
+zastępuje listing z tego katalogu. Opcjonalny `README.md` jest pokazywany jako opis.

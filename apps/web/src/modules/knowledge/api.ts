@@ -1,0 +1,198 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ApiTokenInfo, KnowledgeDocType } from '@hive/contracts';
+import { api, coreKeys, useSession } from '@/shell';
+import type {
+  DocDetail,
+  DocFilters,
+  DocSummary,
+  DocVersion,
+  KnowledgeDoc,
+  KnowledgeSearchHit,
+  McpInfo,
+  MemoryItem,
+  RulesOverview,
+  ScopeInput,
+  TreeCount,
+} from './types';
+
+const BASE = '/api/knowledge';
+
+/** Query keys — everything under ['knowledge', orgId, …] so one invalidation refreshes the module. */
+export const kKeys = {
+  all: ['knowledge'] as const,
+  org: (orgId: string) => ['knowledge', orgId] as const,
+  docs: (orgId: string, f: DocFilters) => ['knowledge', orgId, 'docs', f] as const,
+  search: (orgId: string, f: DocFilters) => ['knowledge', orgId, 'search', f] as const,
+  tree: (orgId: string) => ['knowledge', orgId, 'tree'] as const,
+  tags: (orgId: string) => ['knowledge', orgId, 'tags'] as const,
+  doc: (id: string) => ['knowledge', 'doc', id] as const,
+  versions: (id: string) => ['knowledge', 'doc', id, 'versions'] as const,
+  memories: (orgId: string, q: string) => ['knowledge', orgId, 'memories', q] as const,
+  rules: (orgId: string, projectId: string) => ['knowledge', orgId, 'rules', projectId] as const,
+  mcp: ['knowledge', 'mcp-info'] as const,
+};
+
+export function useDocs(filters: DocFilters, enabled = true) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: kKeys.docs(org.id, filters),
+    queryFn: () =>
+      api.get<{ docs: DocSummary[] }>(`${BASE}/docs`, {
+        query: { scope: filters.scope, projectId: filters.projectId, type: filters.type, tag: filters.tag },
+      }),
+    select: (d) => d.docs,
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSearch(filters: DocFilters & { limit?: number }, enabled = true) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: kKeys.search(org.id, filters),
+    queryFn: ({ signal }) =>
+      api.get<{ hits: KnowledgeSearchHit[] }>(`${BASE}/search`, {
+        signal,
+        query: { q: filters.q ?? '', scopes: filters.scope, projectId: filters.projectId, types: filters.type, limit: filters.limit ?? 50 },
+      }),
+    select: (d) => d.hits,
+    enabled: enabled && !!filters.q?.trim(),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useTree() {
+  const { org } = useSession();
+  return useQuery({ queryKey: kKeys.tree(org.id), queryFn: () => api.get<{ counts: TreeCount[] }>(`${BASE}/tree`), select: (d) => d.counts });
+}
+
+export function useTags() {
+  const { org } = useSession();
+  return useQuery({ queryKey: kKeys.tags(org.id), queryFn: () => api.get<{ tags: { tag: string; count: number }[] }>(`${BASE}/tags`), select: (d) => d.tags });
+}
+
+export function useDoc(id: string | undefined) {
+  return useQuery({ queryKey: kKeys.doc(id ?? ''), queryFn: () => api.get<DocDetail>(`${BASE}/docs/${id}`), enabled: !!id });
+}
+
+export function useVersions(id: string, enabled = true) {
+  return useQuery({
+    queryKey: kKeys.versions(id),
+    queryFn: () => api.get<{ versions: DocVersion[] }>(`${BASE}/docs/${id}/versions`),
+    select: (d) => d.versions,
+    enabled,
+  });
+}
+
+export interface SaveDocInput {
+  id?: string;
+  scope: ScopeInput;
+  type: KnowledgeDocType;
+  title: string;
+  body: string;
+  tags: string[];
+  links: string[];
+  expectedVersion?: number;
+  message?: string;
+}
+
+export function useSaveDoc() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...input }: SaveDocInput) =>
+      id
+        ? (await api.patch<{ doc: KnowledgeDoc }>(`${BASE}/docs/${id}`, input)).doc
+        : (await api.post<{ doc: KnowledgeDoc }>(`${BASE}/docs`, input)).doc,
+    onSuccess: (doc) => {
+      void qc.invalidateQueries({ queryKey: kKeys.all });
+      void qc.invalidateQueries({ queryKey: kKeys.doc(doc.id) });
+    },
+  });
+}
+
+export function useDeleteDoc() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete<{ ok: true }>(`${BASE}/docs/${id}`),
+    onSuccess: (_r, id) => {
+      qc.removeQueries({ queryKey: kKeys.doc(id) });
+      void qc.invalidateQueries({ queryKey: kKeys.all });
+    },
+  });
+}
+
+export function useRestoreVersion(docId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (version: number) => api.post<{ doc: KnowledgeDoc }>(`${BASE}/docs/${docId}/versions/${version}/restore`),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: kKeys.all }),
+  });
+}
+
+// ---- memories ---------------------------------------------------------------------------------
+
+export function useMemories(q: string) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: kKeys.memories(org.id, q),
+    queryFn: ({ signal }) => api.get<{ memories: MemoryItem[] }>(`${BASE}/memories`, { signal, query: { q: q || undefined } }),
+    select: (d) => d.memories,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMemoryMutations() {
+  const qc = useQueryClient();
+  const { org } = useSession();
+  const invalidate = () => void qc.invalidateQueries({ queryKey: [...kKeys.org(org.id), 'memories'] });
+  return {
+    add: useMutation({
+      mutationFn: (input: { content: string; tags: string[] }) => api.post<{ memory: MemoryItem }>(`${BASE}/memories`, input),
+      onSuccess: invalidate,
+    }),
+    update: useMutation({
+      mutationFn: ({ id, ...input }: { id: string; content: string; tags: string[] }) => api.patch<{ memory: MemoryItem }>(`${BASE}/memories/${id}`, input),
+      onSuccess: invalidate,
+    }),
+    remove: useMutation({ mutationFn: (id: string) => api.delete(`${BASE}/memories/${id}`), onSuccess: invalidate }),
+  };
+}
+
+// ---- rules ------------------------------------------------------------------------------------
+
+export function useRules(projectId: string | null) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: kKeys.rules(org.id, projectId ?? ''),
+    queryFn: () => api.get<RulesOverview>(`${BASE}/projects/${projectId}/rules`),
+    enabled: !!projectId,
+  });
+}
+
+export function useSetDisabledGuidelines(projectId: string) {
+  const qc = useQueryClient();
+  const { org } = useSession();
+  return useMutation({
+    mutationFn: (ids: string[]) => api.put<{ disabled: string[] }>(`${BASE}/projects/${projectId}/rules/disabled`, { ids }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: kKeys.rules(org.id, projectId) }),
+  });
+}
+
+// ---- MCP / tokens -----------------------------------------------------------------------------
+
+export function useMcpInfo() {
+  return useQuery({ queryKey: kKeys.mcp, queryFn: () => api.get<McpInfo>(`${BASE}/mcp-info`), staleTime: 5 * 60_000 });
+}
+
+export function useApiTokens() {
+  return useQuery({ queryKey: coreKeys.tokens, queryFn: () => api.get<{ tokens: ApiTokenInfo[] }>('/api/me/tokens'), select: (d) => d.tokens });
+}
+
+export function useTokenMutations() {
+  const qc = useQueryClient();
+  const invalidate = () => void qc.invalidateQueries({ queryKey: coreKeys.tokens });
+  return {
+    create: useMutation({ mutationFn: (name: string) => api.post<{ token: string; id: string; expiresAt: string }>('/api/me/tokens', { name }), onSuccess: invalidate }),
+    revoke: useMutation({ mutationFn: (id: string) => api.delete(`/api/me/tokens/${id}`), onSuccess: invalidate }),
+  };
+}

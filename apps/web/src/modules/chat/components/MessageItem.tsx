@@ -1,0 +1,285 @@
+import { memo, useEffect, useRef, useState } from 'react';
+import { BookmarkPlus, CircleStop, Copy, ListTodo, MessageSquareReply, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
+import type { Id } from '@hive/contracts';
+import { useSession } from '@/shell';
+import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
+import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
+import { fromMarkup } from '../mentions';
+import { useAgentActivity } from '../store';
+import type { ChatMessage, Directory } from '../types';
+import { Composer } from './Composer';
+import { MessageBody } from './MessageBody';
+
+export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
+export const EMOJIS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🎉', '🔥', '👀', '✅', '❌', '🙏', '🚀', '💯', '🤔', '👏', '😅', '🙌', '⚠️', '🐛', '💡', '📌', '⏳', '🤖'];
+
+export interface MessageActions {
+  onReply?: (m: ChatMessage) => void;
+  onReact: (m: ChatMessage, emoji: string) => void;
+  onEdit: (m: ChatMessage, body: string) => Promise<void>;
+  onDelete: (m: ChatMessage) => void;
+  onCreateTask: (m: ChatMessage) => void;
+  onSaveKnowledge: (m: ChatMessage) => void;
+  onCopyLink: (m: ChatMessage) => void;
+  onCancelAgent: (m: ChatMessage) => void;
+  onRetry?: (m: ChatMessage) => void;
+}
+
+export interface MessageItemProps {
+  message: ChatMessage;
+  compact: boolean;
+  lookup: NameLookup;
+  directory: Directory | undefined;
+  actions: MessageActions;
+  canWrite: boolean;
+  canModerate: boolean;
+  highlighted?: boolean;
+  /** inside the thread panel (no "reply" summary) */
+  inThread?: boolean;
+}
+
+function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+  return (
+    <div ref={ref} role="dialog" aria-label="Wybierz reakcję" className="absolute top-full right-0 z-30 mt-1 grid w-64 animate-pop-in grid-cols-8 gap-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-pop">
+      {EMOJIS.map((e) => (
+        <button
+          key={e}
+          type="button"
+          onClick={() => {
+            onPick(e);
+            onClose();
+          }}
+          className="grid size-7 place-items-center rounded-md text-lg hover:bg-surface-2"
+        >
+          {e}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StreamingIndicator({ messageId }: { messageId: Id }) {
+  const activity = useAgentActivity(messageId);
+  return (
+    <span className="inline-flex items-center gap-2 text-sm text-muted">
+      <span className="inline-flex gap-0.5" aria-hidden>
+        <span className="size-1.5 animate-bounce rounded-full bg-current [animation-delay:-0.3s]" />
+        <span className="size-1.5 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" />
+        <span className="size-1.5 animate-bounce rounded-full bg-current" />
+      </span>
+      {activity ? `Używa narzędzia: ${activity}` : 'Pisze odpowiedź…'}
+    </span>
+  );
+}
+
+export const MessageItem = memo(function MessageItem({ message: m, compact, lookup, directory, actions, canWrite, canModerate, highlighted, inThread }: MessageItemProps) {
+  const { user } = useSession();
+  const [editing, setEditing] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const mine = m.author.kind === 'user' && m.author.id === user.id;
+  const streaming = m.metadata?.['streaming'] === true;
+  const system = m.author.kind === 'system';
+  const name = lookup.actorName(m.author);
+  const avatarSrc =
+    m.author.kind === 'user'
+      ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null)
+      : m.author.kind === 'agent'
+        ? (directory?.agents.find((a) => a.id === m.author.id)?.avatar ?? null)
+        : null;
+
+  if (m.deletedAt) {
+    return (
+      <div className="px-4 py-1 md:px-5">
+        <div className="flex items-center gap-3 pl-12 text-sm text-subtle italic">Wiadomość została usunięta</div>
+        {!inThread && m.replyCount > 0 && actions.onReply && <ThreadSummary m={m} onOpen={() => actions.onReply?.(m)} />}
+      </div>
+    );
+  }
+
+  if (system) {
+    return (
+      <div className={cn('group px-4 py-1 md:px-5', highlighted && 'bg-accent-soft/60 dark:bg-accent/10')} data-message-id={m.id}>
+        <div className="flex items-start gap-3 pl-1 text-sm text-muted">
+          <span className="w-9 shrink-0 text-right text-[11px] leading-6 text-subtle" title={fullDateLabel(m.createdAt)}>
+            {timeLabel(m.createdAt)}
+          </span>
+          <MessageBody body={m.body} className="text-sm text-muted" />
+        </div>
+      </div>
+    );
+  }
+
+  const menu: MenuItem[] = [
+    ...(actions.onReply && !inThread ? [{ label: 'Odpowiedz w wątku', icon: <MessageSquareReply />, onSelect: () => actions.onReply!(m) }] : []),
+    { label: 'Utwórz zadanie z rozmowy', icon: <ListTodo />, onSelect: () => actions.onCreateTask(m) },
+    { label: 'Zapisz do wiedzy', icon: <BookmarkPlus />, onSelect: () => actions.onSaveKnowledge(m) },
+    { label: 'Kopiuj link', icon: <Copy />, onSelect: () => actions.onCopyLink(m) },
+    ...(streaming && canWrite ? [{ label: 'Przerwij odpowiedź', icon: <CircleStop />, onSelect: () => actions.onCancelAgent(m) }] : []),
+    ...(mine || canModerate ? [{ type: 'separator' as const }] : []),
+    ...(mine && !m.pending ? [{ label: 'Edytuj', icon: <Pencil />, onSelect: () => setEditing(true) }] : []),
+    ...((mine || canModerate) && !m.pending ? [{ label: 'Usuń', icon: <Trash2 />, danger: true, onSelect: () => actions.onDelete(m) }] : []),
+  ];
+
+  return (
+    <div
+      data-message-id={m.id}
+      className={cn(
+        'group relative px-4 transition-colors hover:bg-surface-2/60 md:px-5',
+        compact ? 'py-0.5' : 'pt-2 pb-0.5',
+        highlighted && 'bg-accent-soft/60 hover:bg-accent-soft/60 dark:bg-accent/10',
+        m.pending && 'opacity-60',
+      )}
+    >
+      <div className="flex gap-3">
+        <div className="w-9 shrink-0">
+          {compact ? (
+            <span className="block pt-1 text-right text-[10px] text-subtle opacity-0 group-hover:opacity-100" title={fullDateLabel(m.createdAt)}>
+              {timeLabel(m.createdAt)}
+            </span>
+          ) : (
+            <Avatar name={name} src={avatarSrc} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" />
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          {!compact && (
+            <div className="flex items-baseline gap-2">
+              <span className="truncate font-semibold text-fg">{name}</span>
+              {m.author.kind === 'agent' && <span className="rounded bg-info-soft px-1 text-[10px] font-semibold tracking-wide text-info uppercase">agent</span>}
+              <time className="shrink-0 text-xs text-subtle" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>
+                {timeLabel(m.createdAt)}
+              </time>
+            </div>
+          )}
+          {editing ? (
+            <div className="py-1">
+              <Composer
+                channelId={m.channelId}
+                threadId={m.threadId}
+                initial={fromMarkup(m.body)}
+                autoFocus
+                compact
+                onCancel={() => setEditing(false)}
+                onSubmit={async (body) => {
+                  await actions.onEdit(m, body);
+                  setEditing(false);
+                }}
+              />
+            </div>
+          ) : (
+            <>
+              {m.body ? (
+                <div className="relative">
+                  <MessageBody body={m.body} />
+                  {streaming && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}
+                </div>
+              ) : streaming ? (
+                <StreamingIndicator messageId={m.id} />
+              ) : null}
+              {streaming && m.body && (
+                <div className="mt-0.5">
+                  <StreamingIndicator messageId={m.id} />
+                </div>
+              )}
+              {m.editedAt && <span className="text-[11px] text-subtle">(edytowano)</span>}
+              {m.failed && (
+                <div className="text-xs text-danger">
+                  Nie wysłano.{' '}
+                  {actions.onRetry && (
+                    <button type="button" className="font-medium underline" onClick={() => actions.onRetry?.(m)}>
+                      Spróbuj ponownie
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+          {m.reactions.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {m.reactions.map((r) => {
+                const reacted = r.userIds.includes(user.id);
+                const who = r.userIds.map((id) => lookup.userName(id)).join(', ');
+                return (
+                  <button
+                    key={r.emoji}
+                    type="button"
+                    disabled={!canWrite}
+                    title={who}
+                    onClick={() => actions.onReact(m, r.emoji)}
+                    className={cn(
+                      'inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs transition-colors',
+                      reacted ? 'border-accent/60 bg-accent-soft text-fg dark:bg-accent/15' : 'border-border bg-surface hover:bg-surface-2',
+                    )}
+                  >
+                    <span>{r.emoji}</span>
+                    <span className="font-medium">{r.userIds.length}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {!inThread && m.replyCount > 0 && actions.onReply && <ThreadSummary m={m} onOpen={() => actions.onReply?.(m)} />}
+        </div>
+      </div>
+
+      {!editing && !m.pending && (
+        <div
+          className={cn(
+            'absolute -top-3 right-3 flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5 shadow-sm transition-opacity',
+            'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100',
+            (picker || highlighted) && 'opacity-100',
+          )}
+        >
+          {canWrite &&
+            QUICK_REACTIONS.slice(0, 3).map((e) => (
+              <button key={e} type="button" className="hidden size-7 place-items-center rounded-md text-base hover:bg-surface-2 sm:grid" onClick={() => actions.onReact(m, e)} aria-label={`Reakcja ${e}`}>
+                {e}
+              </button>
+            ))}
+          {canWrite && (
+            <div className="relative">
+              <Button variant="ghost" size="icon-sm" aria-label="Dodaj reakcję" title="Dodaj reakcję" onClick={() => setPicker((p) => !p)}>
+                <SmilePlus className="size-4" />
+              </Button>
+              {picker && <EmojiPicker onPick={(e) => actions.onReact(m, e)} onClose={() => setPicker(false)} />}
+            </div>
+          )}
+          {actions.onReply && !inThread && (
+            <Button variant="ghost" size="icon-sm" aria-label="Odpowiedz w wątku" title="Odpowiedz w wątku" onClick={() => actions.onReply?.(m)}>
+              <MessageSquareReply className="size-4" />
+            </Button>
+          )}
+          <Menu
+            align="end"
+            items={menu}
+            trigger={(p) => (
+              <Button {...p} variant="ghost" size="icon-sm" aria-label="Więcej akcji" title="Więcej">
+                <MoreHorizontal className="size-4" />
+              </Button>
+            )}
+          />
+        </div>
+      )}
+    </div>
+  );
+});
+
+function ThreadSummary({ m, onOpen }: { m: ChatMessage; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="mt-1 inline-flex items-center gap-2 rounded-md px-1 py-0.5 text-sm font-medium text-info hover:bg-info-soft">
+      <MessageSquareReply className="size-3.5" />
+      {replyLabel(m.replyCount)}
+      {m.lastReplyAt && <span className="font-normal text-subtle">· ostatnia {timeLabel(m.lastReplyAt)}</span>}
+    </button>
+  );
+}

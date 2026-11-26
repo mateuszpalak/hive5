@@ -1,0 +1,569 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Actor, EmitTriggerInput, HiveEventType, Id, Json, JsonObject, Task, TaskSourceKind } from '@hive/contracts';
+import type { ModuleContext } from '../../sdk.ts';
+import { matchesEventName, matchesFilter } from './filter.ts';
+import type { AutomationsRepo, RunsRepo } from './repo.ts';
+import { getPath, renderDeep, renderTemplate } from './template.ts';
+import type { AutomationActionDef, AutomationDef, AutomationRunRecord, AutomationRunStatus, RunStep, RunTriggerKind } from './types.ts';
+
+/** Marker an agent answers with when there is nothing new to report. */
+export const NO_CHANGES_MARKER = '[[brak-zmian]]';
+const NO_CHANGES_RE = /\[\[\s*(brak[\s_-]*zmian|no[\s_-]*updates?|no[\s_-]*changes|silent)\s*\]\]/gi;
+
+export const NO_CHANGES_HINT =
+  `\n\n---\nTo zadanie uruchomiła automatyzacja Hive. Jeśli nie ma nic nowego ani wartego zgłoszenia, ` +
+  `odpowiedz wyłącznie znacznikiem ${NO_CHANGES_MARKER} — wtedy nikt nie dostanie powiadomienia.`;
+
+/** True when an agent answer means "nothing to report". */
+export function isNoChangesResult(result: string | null | undefined, customMarker?: string): boolean {
+  if (!result || !result.trim()) return true;
+  if (customMarker && result.trim().toLowerCase().startsWith(customMarker.trim().toLowerCase())) return true;
+  NO_CHANGES_RE.lastIndex = 0;
+  if (!NO_CHANGES_RE.test(result)) return false;
+  const rest = result.replace(NO_CHANGES_RE, '').replace(/[\s.!…-]+/g, ' ').trim();
+  return rest.length <= 80;
+}
+
+/** Events never used as triggers (too chatty or would loop). */
+const IGNORED_EVENTS = new Set<string>([
+  'presence.changed',
+  'notification',
+  'chat.message.streaming',
+  'chat.unread.changed',
+  'chat.reaction.changed',
+  'agent.run.event',
+  'user.settings.changed',
+]);
+
+const MAX_CHAIN_DEPTH = 3;
+const MAX_TEXT = 4000;
+
+interface Chain {
+  automationIds: Id[];
+}
+
+class StepNoChanges extends Error {
+  readonly output: JsonObject;
+  constructor(output: JsonObject) {
+    super('no changes');
+    this.output = output;
+  }
+}
+
+function truncate(text: string, max = MAX_TEXT): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+function isUuid(v: unknown): v is string {
+  return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+}
+
+/** Make an arbitrary value JSON-safe (drops functions/undefined, caps depth). */
+function toJson(value: unknown, depth = 0): Json {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') return value.length > 20_000 ? `${value.slice(0, 20_000)}…` : value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'boolean') return value;
+  if (depth > 8) return null;
+  if (Array.isArray(value)) return value.slice(0, 200).map((v) => toJson(v, depth + 1));
+  if (typeof value === 'object') {
+    const out: JsonObject = {};
+    for (const [k, v] of Object.entries(value)) if (v !== undefined && typeof v !== 'function') out[k] = toJson(v, depth + 1);
+    return out;
+  }
+  return null;
+}
+
+function localDate(tz: string): string {
+  try {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+export interface StartOptions {
+  triggerKind: RunTriggerKind;
+  triggerEvent: string | null;
+  source?: string | null;
+  payload: JsonObject;
+  /** manual runs ignore de-duplication */
+  skipDedupe?: boolean;
+  actingUserId?: Id;
+}
+
+/**
+ * Executes automations: matching triggers, de-duplication, the action pipeline, run history,
+ * "no changes" handling and notifications.
+ */
+export class AutomationEngine {
+  readonly #ctx: ModuleContext;
+  readonly #repo: AutomationsRepo;
+  readonly #runs: RunsRepo;
+  readonly #chain = new AsyncLocalStorage<Chain>();
+  readonly #inflight = new Set<Promise<unknown>>();
+  readonly #runningScheduled = new Set<Id>();
+  readonly #abort = new AbortController();
+  #eventPatterns: string[] | null = null;
+  #closed = false;
+
+  constructor(ctx: ModuleContext, repo: AutomationsRepo, runs: RunsRepo) {
+    this.#ctx = ctx;
+    this.#repo = repo;
+    this.#runs = runs;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Trigger entry points
+  // ---------------------------------------------------------------------------------------------
+
+  /** Webhook (from app plugins) or explicit internal event. Returns started run ids. */
+  async emitTrigger(input: EmitTriggerInput): Promise<{ runIds: Id[] }> {
+    if (this.#closed) return { runIds: [] };
+    const source = input.kind === 'webhook' ? (input.source ?? '') : null;
+    const candidates = await this.#repo.listCandidates(input.orgId, input.kind, source);
+    const runIds: Id[] = [];
+    for (const automation of candidates) {
+      const trigger = automation.trigger;
+      if (trigger.kind === 'schedule') continue;
+      if (!matchesEventName(trigger.event, input.event)) continue;
+      if (!this.#projectMatches(automation, input.payload)) continue;
+      if (!matchesFilter(trigger.filter, input.payload)) continue;
+      if (this.#inChain(automation.id)) continue;
+      const runId = await this.start(automation, {
+        triggerKind: input.kind,
+        triggerEvent: input.event,
+        source,
+        payload: input.payload,
+      });
+      if (runId) runIds.push(runId);
+    }
+    return { runIds };
+  }
+
+  /** bus.onAny listener → event-triggered automations. */
+  async onBusEvent(type: HiveEventType, payload: unknown): Promise<void> {
+    if (this.#closed || IGNORED_EVENTS.has(type) || type.startsWith('automation.')) return;
+    const patterns = await this.#patterns();
+    if (!patterns.some((p) => matchesEventName(p, type))) return;
+    const chain = this.#chain.getStore();
+    if (chain && chain.automationIds.length >= MAX_CHAIN_DEPTH) return;
+    // By default only messages written by people trigger automations (agents/system replies would loop).
+    const orgId = await this.#resolveOrg(payload);
+    if (!orgId) {
+      this.#ctx.log.debug({ type }, 'event without resolvable org; automations skipped');
+      return;
+    }
+    const json = (toJson(payload) ?? {}) as JsonObject;
+    const projectId = this.#projectOf(json);
+    const enriched: JsonObject = { ...json, ...(projectId && !json['projectId'] ? { projectId } : {}), orgId };
+    const candidates = await this.#repo.listCandidates(orgId, 'event', null);
+    for (const automation of candidates) {
+      const trigger = automation.trigger;
+      if (trigger.kind !== 'event' || !matchesEventName(trigger.event, type)) continue;
+      if (type === 'chat.message.created' && !this.#filterMentions(trigger.filter, 'message.author') && getPath(json, 'message.author.kind') !== 'user') continue;
+      if (!this.#projectMatches(automation, enriched)) continue;
+      if (!matchesFilter(trigger.filter, enriched)) continue;
+      if (this.#inChain(automation.id)) continue;
+      await this.start(automation, { triggerKind: 'event', triggerEvent: type, payload: enriched });
+    }
+  }
+
+  /** Scheduler tick. */
+  async fireSchedule(automationId: Id, slot: Date): Promise<Id | null> {
+    if (this.#closed) return null;
+    if (this.#runningScheduled.has(automationId)) {
+      this.#ctx.log.info({ automationId }, 'previous scheduled run still running; tick skipped');
+      return null;
+    }
+    if (!(await this.#repo.claimSlot(automationId, slot))) return null;
+    const automation = await this.#repo.get(automationId);
+    if (!automation || !automation.enabled || automation.trigger.kind !== 'schedule') return null;
+    return this.start(automation, { triggerKind: 'schedule', triggerEvent: null, payload: { scheduledAt: slot.toISOString() } });
+  }
+
+  invalidateEventCache(): void {
+    this.#eventPatterns = null;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Runs
+  // ---------------------------------------------------------------------------------------------
+
+  /** Create a run and execute it in the background. Returns the run id (null when skipped). */
+  async start(automation: AutomationDef, opts: StartOptions): Promise<Id | null> {
+    const vars = this.#vars(automation, opts);
+    let dedupeKey: string | null = null;
+    if (!opts.skipDedupe) {
+      const fromTemplate = automation.dedupeKey ? renderTemplate(automation.dedupeKey, vars).trim() : '';
+      const taskKey = automation.actions.flatMap((a) => (a.kind === 'create_task' && a.dedupeKey ? [a.dedupeKey] : []))[0];
+      const fromAction = taskKey ? renderTemplate(taskKey, vars).trim() : '';
+      const fromPayload = typeof opts.payload['dedupeKey'] === 'string' ? opts.payload['dedupeKey'] : '';
+      dedupeKey = (fromTemplate || fromAction || fromPayload).slice(0, 500) || null;
+    }
+    const run = await this.#runs.start({
+      automationId: automation.id,
+      orgId: automation.orgId,
+      triggerKind: opts.triggerKind,
+      triggerEvent: opts.triggerEvent,
+      payload: opts.payload,
+      dedupeKey,
+    });
+
+    if (dedupeKey && (await this.#dedupeHitExcluding(automation.id, dedupeKey, run.id))) {
+      const finished = await this.#runs.finish(run.id, {
+        status: 'no_changes',
+        steps: [],
+        output: { reason: 'duplicate', message: 'To zdarzenie zostało już obsłużone' },
+        error: null,
+      });
+      await this.#afterRun(automation, finished);
+      return run.id;
+    }
+
+    if (opts.triggerKind === 'schedule') this.#runningScheduled.add(automation.id);
+    await this.#ctx.bus.emit('automation.run.started', { run }, { audience: { org: automation.orgId } });
+    const parent = this.#chain.getStore();
+    const chain: Chain = { automationIds: [...(parent?.automationIds ?? []), automation.id] };
+    const p = this.#chain
+      .run(chain, () => this.#execute(automation, run, vars, opts))
+      .catch((err) => this.#ctx.log.error({ err, automationId: automation.id, runId: run.id }, 'automation run crashed'))
+      .finally(() => {
+        this.#inflight.delete(p);
+        if (opts.triggerKind === 'schedule') this.#runningScheduled.delete(automation.id);
+      });
+    this.#inflight.add(p);
+    return run.id;
+  }
+
+  async #dedupeHitExcluding(automationId: Id, key: string, runId: Id): Promise<boolean> {
+    const rows = await this.#ctx.db<{ id: Id }[]>`
+      SELECT id FROM automation_runs
+      WHERE automation_id = ${automationId} AND dedupe_key = ${key} AND id <> ${runId} AND status IN ('succeeded', 'running')
+      LIMIT 1`;
+    return rows.length > 0;
+  }
+
+  async #execute(automation: AutomationDef, run: AutomationRunRecord, vars: JsonObject, opts: StartOptions): Promise<void> {
+    const steps: RunStep[] = [];
+    let status: Exclude<AutomationRunStatus, 'running'> = 'succeeded';
+    let error: string | null = null;
+    const outputs: Json[] = [];
+    // {{actions.0.…}} and {{actions.<id>.…}}
+    const byKey: JsonObject = {};
+    vars['actions'] = byKey;
+    const record = (index: number, action: AutomationActionDef, output: JsonObject) => {
+      outputs.push(output);
+      byKey[String(index)] = output;
+      if (action.id) byKey[action.id] = output;
+    };
+
+    const role = await this.#ctx.identity.getOrgRole(automation.ownerId, automation.orgId);
+    if (!role) {
+      status = 'failed';
+      error = 'Właściciel automatyzacji nie należy już do organizacji — wybierz nowego właściciela';
+    }
+
+    for (const [index, action] of automation.actions.entries()) {
+      const startedAt = new Date().toISOString();
+      if (status !== 'succeeded') {
+        steps.push({ index, kind: action.kind, status: 'skipped', output: null, error: null, startedAt, finishedAt: startedAt });
+        continue;
+      }
+      try {
+        const output = await this.#runAction(automation, run, action, vars);
+        record(index, action, output);
+        if (output['task'] && typeof output['task'] === 'object') vars['task'] = output['task'];
+        steps.push({ index, kind: action.kind, status: 'succeeded', output, error: null, startedAt, finishedAt: new Date().toISOString() });
+      } catch (err) {
+        const finishedAt = new Date().toISOString();
+        if (err instanceof StepNoChanges) {
+          record(index, action, err.output);
+          steps.push({ index, kind: action.kind, status: 'no_changes', output: err.output, error: null, startedAt, finishedAt });
+          status = 'no_changes';
+        } else {
+          const message = (err as Error)?.message || String(err);
+          steps.push({ index, kind: action.kind, status: 'failed', output: null, error: message, startedAt, finishedAt });
+          status = 'failed';
+          error = `Akcja ${index + 1} (${action.kind}): ${message}`;
+        }
+      }
+    }
+
+    const output: JsonObject = { steps: steps.length, results: outputs };
+    let finished = await this.#runs.finish(run.id, { status, steps, output, error });
+
+    // Collapse consecutive scheduled "no changes" runs into one history row.
+    if (status === 'no_changes' && opts.triggerKind === 'schedule') {
+      const [previous] = await this.#ctx.db<{ id: Id; status: string; triggerKind: string }[]>`
+        SELECT id, status, trigger_kind FROM automation_runs
+        WHERE automation_id = ${automation.id} AND id <> ${run.id} ORDER BY started_at DESC LIMIT 1`;
+      if (previous && previous.status === 'no_changes' && previous.triggerKind === 'schedule') {
+        await this.#runs.deleteRun(run.id);
+        finished = await this.#runs.bumpRepeat(previous.id);
+      }
+    }
+    await this.#afterRun(automation, finished);
+  }
+
+  async #afterRun(automation: AutomationDef, run: AutomationRunRecord): Promise<void> {
+    const status = run.status === 'running' ? 'succeeded' : run.status;
+    const updated = await this.#repo.markRun(automation.id, status);
+    await this.#ctx.bus.emit('automation.run.finished', { run }, { audience: { org: automation.orgId } });
+    if (updated) await this.#ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: automation.orgId } });
+    if (run.status === 'failed') {
+      await this.#ctx.bus.emit(
+        'notification',
+        {
+          notification: {
+            id: run.id,
+            kind: 'system',
+            title: `Automatyzacja „${automation.name}” nie powiodła się`,
+            body: truncate(run.error ?? 'Nieznany błąd', 300),
+            link: `/automations/${automation.id}`,
+            createdAt: new Date().toISOString(),
+          },
+        },
+        { audience: { users: [automation.ownerId] } },
+      );
+    }
+    void this.#runs.prune(automation.id).catch(() => {});
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Actions
+  // ---------------------------------------------------------------------------------------------
+
+  async #runAction(automation: AutomationDef, run: AutomationRunRecord, action: AutomationActionDef, vars: JsonObject): Promise<JsonObject> {
+    const owner: Actor = { kind: 'user', id: automation.ownerId };
+    const services = this.#ctx.services;
+    switch (action.kind) {
+      case 'run_agent': {
+        const agents = services.agents;
+        let agentId = action.agentId;
+        if (!agentId && action.agentSlug) {
+          const agent = await agents.getAgentBySlug(automation.orgId, action.agentSlug);
+          if (!agent) throw new Error(`Nie znaleziono agenta „${action.agentSlug}” — zainstaluj go z Marketplace`);
+          agentId = agent.id;
+        }
+        const agent = await agents.getAgent(agentId);
+        if (!agent || agent.orgId !== automation.orgId) throw new Error('Agent nie istnieje w tej organizacji');
+        const instruction = renderTemplate(action.instruction, vars);
+        const payloadText = truncate(JSON.stringify(vars['payload'] ?? {}, null, 2), 8000);
+        const prompt =
+          `${instruction}\n\n<dane_wyzwalacza>\n${payloadText}\n</dane_wyzwalacza>` + NO_CHANGES_HINT;
+        const projectId = typeof vars['projectId'] === 'string' && vars['projectId'] ? vars['projectId'] : undefined;
+        const taskId = typeof getPath(vars, 'task.id') === 'string' ? (getPath(vars, 'task.id') as string) : undefined;
+        const handle = await agents.runAgent(agentId, {
+          prompt,
+          actingUserId: automation.ownerId,
+          context: {
+            automationId: automation.id,
+            automationRunId: run.id,
+            ...(projectId ? { projectId } : {}),
+            ...(taskId ? { taskId } : {}),
+            ...(action.postToChannelId && isUuid(action.postToChannelId) ? { channelId: action.postToChannelId } : {}),
+          },
+          signal: this.#abort.signal,
+        });
+        if (action.wait === false) return { agentRunId: handle.runId, agentId, status: 'started' };
+        const done = await handle.done;
+        if (done.status !== 'succeeded') throw new Error(done.error ?? `Agent zakończył ze statusem ${done.status}`);
+        const result = done.result ?? '';
+        const base: JsonObject = { agentRunId: done.runId, agentId, agentName: agent.name, status: done.status, result: truncate(result) };
+        if (isNoChangesResult(result, action.noChangesMarker)) throw new StepNoChanges({ ...base, noChanges: true });
+        const replyChannel = action.postToChannelId ? renderTemplate(action.postToChannelId, vars).trim() : '';
+        if (isUuid(replyChannel)) {
+          const message = await services.chat.postMessage({
+            channelId: replyChannel,
+            author: { kind: 'agent', id: agentId },
+            body: result,
+            metadata: { automationId: automation.id, automationRunId: run.id },
+          });
+          base['messageId'] = message.id;
+        }
+        return base;
+      }
+
+      case 'run_workflow': {
+        const workflows = services.workflows;
+        let workflowId = action.workflowId;
+        if (!workflowId && action.workflowSlug) {
+          const wf = await workflows.getDefinitionBySlug(automation.orgId, action.workflowSlug);
+          if (!wf) throw new Error(`Nie znaleziono workflow „${action.workflowSlug}” — zainstaluj go z Marketplace`);
+          workflowId = wf.id;
+        }
+        const renderedTask = action.taskId ? renderTemplate(action.taskId, vars).trim() : '';
+        const taskId = renderedTask || (typeof getPath(vars, 'task.id') === 'string' ? (getPath(vars, 'task.id') as string) : '');
+        const projectId = (typeof getPath(vars, 'task.projectId') === 'string' ? (getPath(vars, 'task.projectId') as string) : '') || (typeof vars['projectId'] === 'string' ? vars['projectId'] : '');
+        const context: JsonObject = {
+          ...(action.context ? (renderDeep(action.context, vars) as JsonObject) : {}),
+          trigger: (vars['payload'] ?? {}) as Json,
+          automationId: automation.id,
+          automationRunId: run.id,
+        };
+        const wfRun = await workflows.startRun({
+          workflowId,
+          orgId: automation.orgId,
+          projectId: isUuid(projectId) ? projectId : null,
+          taskId: isUuid(taskId) ? taskId : null,
+          context,
+          startedBy: owner,
+        });
+        return { workflowRunId: wfRun.id, workflowId, status: wfRun.status };
+      }
+
+      case 'create_task': {
+        const projectId = renderTemplate(action.projectId || '', vars).trim() || (typeof vars['projectId'] === 'string' ? vars['projectId'] : '');
+        if (!isUuid(projectId)) throw new Error('Brak projektu dla zadania — wybierz projekt w automatyzacji albo zmapuj integrację na projekt');
+        const project = await this.#ctx.identity.getProject(projectId);
+        if (!project || project.orgId !== automation.orgId) throw new Error('Projekt nie istnieje w tej organizacji');
+        const title = truncate(renderTemplate(action.title, vars).trim(), 500) || automation.name;
+        const description = action.description ? renderTemplate(action.description, vars) : '';
+        const assignee = action.assignee ? await this.#resolveAssignee(automation.orgId, action.assignee, vars) : null;
+        const external = (vars['payload'] as JsonObject | undefined)?.['external'] as { kind?: string; id?: string; url?: string } | undefined;
+        const sourceKind = (['sentry', 'github', 'linear'].includes(external?.kind ?? '') ? external!.kind : 'hive') as TaskSourceKind;
+        const task: Task = await services.tasks.createTask(
+          {
+            orgId: automation.orgId,
+            projectId,
+            title,
+            description,
+            ...(action.priority ? { priority: action.priority } : {}),
+            ...(assignee ? { assignee } : {}),
+            ...(action.labels?.length ? { labels: action.labels.map((l) => renderTemplate(l, vars)).filter(Boolean) } : {}),
+            source: { kind: sourceKind, ...(external?.id ? { externalId: String(external.id) } : {}), ...(external?.url ? { url: external.url } : {}) },
+            context: { automation: { id: automation.id, name: automation.name, runId: run.id }, trigger: (vars['payload'] ?? {}) as Json },
+            ...(external?.url ? { links: [{ kind: 'url', url: external.url, title: external.kind === 'sentry' ? 'Sentry' : external.kind === 'github' ? 'GitHub' : 'Źródło' }] } : {}),
+            ...(action.startWorkflowId ? { startWorkflowId: action.startWorkflowId } : {}),
+          },
+          owner,
+        );
+        return { task: { id: task.id, number: task.number, title: task.title, projectId: task.projectId } };
+      }
+
+      case 'post_message': {
+        const body = renderTemplate(action.body, vars).trim();
+        if (!body) throw new StepNoChanges({ reason: 'empty_message' });
+        const channelId = renderTemplate(action.channelId, vars).trim();
+        if (!isUuid(channelId)) throw new Error('Nie wybrano kanału dla wiadomości');
+        const message = await services.chat.postMessage({
+          channelId,
+          author: { kind: 'system' },
+          body,
+          metadata: { automationId: automation.id, automationRunId: run.id, automationName: automation.name },
+        });
+        return { messageId: message.id, channelId };
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------------------------------------
+
+  #vars(automation: AutomationDef, opts: StartOptions): JsonObject {
+    const tz = automation.trigger.kind === 'schedule' ? automation.trigger.timezone || 'Europe/Warsaw' : 'Europe/Warsaw';
+    const payload = opts.payload;
+    const projectId = (typeof payload['projectId'] === 'string' && payload['projectId']) || automation.projectId || '';
+    return {
+      ...payload,
+      payload,
+      projectId,
+      trigger: { kind: opts.triggerKind, event: opts.triggerEvent, source: opts.source ?? null, payload },
+      automation: { id: automation.id, name: automation.name },
+      now: new Date().toISOString(),
+      date: localDate(tz),
+    };
+  }
+
+  async #resolveAssignee(orgId: Id, assignee: { kind: 'user' | 'agent'; slugOrId: string }, vars: JsonObject): Promise<Actor | null> {
+    const ref = renderTemplate(assignee.slugOrId, vars).trim();
+    if (!ref) return null;
+    if (assignee.kind === 'user') return isUuid(ref) && (await this.#ctx.identity.getOrgRole(ref, orgId)) ? { kind: 'user', id: ref } : null;
+    const agents = this.#ctx.services.optional('agents');
+    if (!agents) return null;
+    const agent = isUuid(ref) ? await agents.getAgent(ref).catch(() => null) : await agents.getAgentBySlug(orgId, ref).catch(() => null);
+    return agent && agent.orgId === orgId ? { kind: 'agent', id: agent.id } : null;
+  }
+
+  #projectMatches(automation: AutomationDef, payload: JsonObject): boolean {
+    if (!automation.projectId) return true;
+    const p = payload['projectId'];
+    return typeof p !== 'string' || !p || p === automation.projectId;
+  }
+
+  #inChain(automationId: Id): boolean {
+    const chain = this.#chain.getStore();
+    return !!chain && (chain.automationIds.includes(automationId) || chain.automationIds.length >= MAX_CHAIN_DEPTH);
+  }
+
+  #filterMentions(filter: JsonObject | undefined, prefix: string): boolean {
+    return !!filter && JSON.stringify(filter).includes(prefix);
+  }
+
+  async #patterns(): Promise<string[]> {
+    if (!this.#eventPatterns) this.#eventPatterns = await this.#repo.enabledEventTypes();
+    return this.#eventPatterns;
+  }
+
+  #projectOf(payload: JsonObject): string | null {
+    for (const path of ['projectId', 'task.projectId', 'run.projectId', 'channel.projectId', 'project.id']) {
+      const v = getPath(payload, path);
+      if (isUuid(v)) return v;
+    }
+    return null;
+  }
+
+  /** Find the org of a bus event payload. */
+  async #resolveOrg(payload: unknown): Promise<Id | null> {
+    if (!payload || typeof payload !== 'object') return null;
+    const direct = getPath(payload, 'orgId');
+    if (isUuid(direct)) return direct;
+    for (const key of Object.keys(payload)) {
+      const nested = getPath(payload, `${key}.orgId`);
+      if (isUuid(nested)) return nested;
+    }
+    const scoped = getPath(payload, 'doc.scope.orgId');
+    if (isUuid(scoped)) return scoped;
+    const channelId = getPath(payload, 'message.channelId') ?? getPath(payload, 'channelId');
+    if (isUuid(channelId)) return this.#orgOfChannel(channelId);
+    const projectId = getPath(payload, 'projectId');
+    if (isUuid(projectId)) return (await this.#ctx.identity.getProject(projectId))?.orgId ?? null;
+    return null;
+  }
+
+  readonly #channelOrgCache = new Map<Id, Id | null>();
+
+  async #orgOfChannel(channelId: Id): Promise<Id | null> {
+    if (this.#channelOrgCache.has(channelId)) return this.#channelOrgCache.get(channelId) ?? null;
+    let orgId: Id | null = null;
+    const chat = this.#ctx.services.optional('chat');
+    if (chat) {
+      orgId = (await chat.getChannel(channelId).catch(() => null))?.orgId ?? null;
+    }
+    if (!orgId) {
+      // Fallback for the chat module's table (if present); tolerate a different schema.
+      try {
+        const [row] = await this.#ctx.db<{ orgId: Id }[]>`SELECT org_id FROM chat_channels WHERE id = ${channelId}`;
+        orgId = row?.orgId ?? null;
+      } catch {
+        orgId = null;
+      }
+    }
+    if (this.#channelOrgCache.size > 5000) this.#channelOrgCache.clear();
+    this.#channelOrgCache.set(channelId, orgId);
+    return orgId;
+  }
+
+  /** Resolves when every run started so far has finished (tests, shutdown). */
+  async idle(): Promise<void> {
+    while (this.#inflight.size > 0) await Promise.allSettled([...this.#inflight]);
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    this.#abort.abort(new Error('Serwer jest zamykany'));
+    await Promise.race([this.idle(), new Promise((r) => setTimeout(r, 5000).unref())]);
+  }
+}

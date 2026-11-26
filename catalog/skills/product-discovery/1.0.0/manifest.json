@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "product-discovery",
+  "name": "Product discovery",
+  "version": "1.0.0",
+  "description": "Odkrywanie problemu przed budowaniem: problem, użytkownicy (JTBD), obejścia, hipotezy i ryzyka, miary sukcesu, zakres MVP i rekomendacja.",
+  "author": "Hive",
+  "icon": "🧭",
+  "category": "product",
+  "tags": [
+    "discovery",
+    "produkt",
+    "jtbd"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

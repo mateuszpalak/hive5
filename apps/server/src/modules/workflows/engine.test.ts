@@ -1,0 +1,605 @@
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { AgentsService, ChatService, HiveEventMap, Id, KnowledgeService, MarketplaceService, TasksService, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind, WorkflowRun } from '@hive/contracts';
+import { createTestApp, type TestApp } from '../../../test/helpers.ts';
+import { WorkflowEngine } from './engine.ts';
+import { normalizeGraph, validateGraph } from './graph.ts';
+import { workflowsInternals } from './index.ts';
+import { agentFixture, FakeAgents, FakeChat, FakeKnowledge, FakeMarketplace, FakeTasks } from './test-fakes.ts';
+import type { WorkflowRunView } from './types.ts';
+
+let t: TestApp;
+let owner: { token: string; id: Id };
+let member: { token: string; id: Id };
+let orgId: Id;
+let projectId: Id;
+const agents = new FakeAgents();
+const chat = new FakeChat();
+const knowledge = new FakeKnowledge();
+const marketplace = new FakeMarketplace();
+let tasks: FakeTasks;
+const events: { type: string; payload: unknown }[] = [];
+
+const n = (id: string, kind: WorkflowNodeKind, config: WorkflowNode['config'] = {}, label = id): WorkflowNode => ({ id, kind, label, position: { x: 0, y: 0 }, config });
+const e = (source: string, target: string, condition?: string): WorkflowEdge => ({ id: `${source}->${target}`, source, target, ...(condition ? { condition } : {}) });
+
+function engine(): WorkflowEngine {
+  return workflowsInternals.get(t.services)!.engine;
+}
+
+async function createWorkflow(graph: WorkflowGraph, name = 'Test'): Promise<Id> {
+  const res = await t.app.inject({ method: 'POST', url: '/api/workflows', headers: t.bearer(owner.token), payload: { name, graph } });
+  expect(res.statusCode, res.body).toBe(201);
+  return (res.json() as { workflow: { id: Id } }).workflow.id;
+}
+
+async function start(workflowId: Id, body: Record<string, unknown> = {}, token = owner.token): Promise<WorkflowRunView> {
+  const res = await t.app.inject({ method: 'POST', url: `/api/workflows/${workflowId}/runs`, headers: t.bearer(token), payload: body });
+  expect(res.statusCode, res.body).toBe(201);
+  return (res.json() as { run: WorkflowRunView }).run;
+}
+
+async function getRun(runId: Id): Promise<WorkflowRunView> {
+  return (await t.services.workflows.getRun(runId)) as WorkflowRunView;
+}
+
+async function waitFor(runId: Id, pred: (r: WorkflowRunView) => boolean, timeoutMs = 5000): Promise<WorkflowRunView> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    await engine().idle();
+    const run = await getRun(runId);
+    if (pred(run)) return run;
+    if (Date.now() > deadline) throw new Error(`timeout; run status ${run.status}: ${JSON.stringify(current(run))}`);
+    await new Promise((r) => setTimeout(r, 15));
+  }
+}
+
+const settled = (r: WorkflowRun) => ['succeeded', 'failed', 'cancelled', 'blocked'].includes(r.status);
+
+/** latest attempt per node */
+function current(run: WorkflowRun): Record<string, { status: string; attempt: number; output: unknown; error: string | null; log: string }> {
+  const out: Record<string, { status: string; attempt: number; output: unknown; error: string | null; log: string }> = {};
+  for (const s of run.steps) {
+    const prev = out[s.nodeId];
+    if (!prev || prev.attempt < s.attempt) out[s.nodeId] = { status: s.status, attempt: s.attempt, output: s.output, error: s.error, log: s.log };
+  }
+  return out;
+}
+
+function statuses(run: WorkflowRun): Record<string, string> {
+  return Object.fromEntries(Object.entries(current(run)).map(([k, v]) => [k, v.status]));
+}
+
+async function decide(runId: Id, nodeId: string, decision: 'approve' | 'reject', comment?: string, token = owner.token) {
+  return t.app.inject({ method: 'POST', url: `/api/workflows/runs/${runId}/approvals/${nodeId}`, headers: t.bearer(token), payload: { decision, ...(comment ? { comment } : {}) } });
+}
+
+beforeAll(async () => {
+  t = await createTestApp({ modules: ['workflows'] });
+  tasks = new FakeTasks(t.bus);
+  // fakes implement the base contract methods the engine uses
+  t.services.provide('agents', agents as unknown as AgentsService);
+  t.services.provide('chat', chat as unknown as ChatService);
+  t.services.provide('knowledge', knowledge as unknown as KnowledgeService);
+  t.services.provide('marketplace', marketplace as unknown as MarketplaceService);
+  t.services.provide('tasks', tasks as unknown as TasksService);
+  t.bus.onAny((type, payload) => {
+    events.push({ type, payload });
+  });
+  const a = await t.login('ala@example.com', 'Ala');
+  owner = { token: a.token, id: a.user.id };
+  const b = await t.login('bob@example.com', 'Bob');
+  member = { token: b.token, id: b.user.id };
+  const orgs = (await t.app.inject({ method: 'GET', url: '/api/orgs', headers: t.bearer(owner.token) })).json() as { orgs: { id: Id }[] };
+  orgId = orgs.orgs[0]!.id;
+  const p = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Hive' } });
+  projectId = (p.json() as { project: { id: Id } }).project.id;
+  agents.add(agentFixture(orgId, 'writer', 'Pisarz'), (opts) => ({ result: `Dokument dla: ${opts.prompt.split('\n')[0]}` }));
+  agents.add(agentFixture(orgId, 'broken'), () => ({ error: 'Limit wyczerpany' }));
+});
+
+afterAll(() => t.close());
+
+beforeEach(() => {
+  events.length = 0;
+});
+
+describe('definitions', () => {
+  it('creates, versions and validates workflow definitions', async () => {
+    const id = await createWorkflow({ nodes: [n('start', 'start'), n('end', 'end')], edges: [e('start', 'end')] }, 'Wersjonowany');
+    const put = await t.app.inject({
+      method: 'PUT',
+      url: `/api/workflows/${id}`,
+      headers: t.bearer(owner.token),
+      payload: { graph: { nodes: [n('start', 'start'), n('x', 'condition', { expression: 'a ==' }), n('end', 'end')], edges: [e('start', 'x'), e('x', 'end')] }, note: 'dodano warunek' },
+    });
+    expect(put.statusCode).toBe(200);
+    const body = put.json() as { workflow: { version: number }; issues: { level: string }[] };
+    expect(body.workflow.version).toBe(2);
+    expect(body.issues.some((i) => i.level === 'error')).toBe(true);
+    // renaming does not bump the version
+    const rename = await t.app.inject({ method: 'PUT', url: `/api/workflows/${id}`, headers: t.bearer(owner.token), payload: { name: 'Nowa nazwa' } });
+    expect((rename.json() as { workflow: { version: number; name: string } }).workflow).toMatchObject({ version: 2, name: 'Nowa nazwa' });
+    const detail = (await t.app.inject({ method: 'GET', url: `/api/workflows/${id}`, headers: t.bearer(owner.token) })).json() as { versions: { version: number; note: string }[] };
+    expect(detail.versions.map((v) => v.version)).toEqual([2, 1]);
+    expect(detail.versions[0]!.note).toBe('dodano warunek');
+    const v1 = (await t.app.inject({ method: 'GET', url: `/api/workflows/${id}/versions/1`, headers: t.bearer(owner.token) })).json() as { version: { graph: WorkflowGraph } };
+    expect(v1.version.graph.nodes).toHaveLength(2);
+    // invalid graph cannot run
+    const run = await t.app.inject({ method: 'POST', url: `/api/workflows/${id}/runs`, headers: t.bearer(owner.token), payload: {} });
+    expect(run.statusCode).toBe(400);
+    expect(run.json().error.message).toMatch(/błędy/);
+  });
+
+  it('creates from templates, lists, duplicates and archives', async () => {
+    const res = await t.app.inject({ method: 'POST', url: '/api/workflows', headers: t.bearer(owner.token), payload: { name: 'Feature', templateId: 'feature-delivery' } });
+    expect(res.statusCode).toBe(201);
+    const wf = (res.json() as { workflow: { id: Id; slug: string; graph: WorkflowGraph } }).workflow;
+    expect(wf.slug).toBe('feature');
+    expect(wf.graph.nodes.length).toBeGreaterThan(8);
+    const dup = await t.app.inject({ method: 'POST', url: `/api/workflows/${wf.id}/duplicate`, headers: t.bearer(owner.token) });
+    expect((dup.json() as { workflow: { name: string; slug: string } }).workflow).toMatchObject({ name: 'Feature (kopia)', slug: 'feature-kopia' });
+    // member cannot delete someone else's workflow
+    expect((await t.app.inject({ method: 'DELETE', url: `/api/workflows/${wf.id}`, headers: t.bearer(member.token) })).statusCode).toBe(403);
+    expect((await t.app.inject({ method: 'DELETE', url: `/api/workflows/${wf.id}`, headers: t.bearer(owner.token) })).statusCode).toBe(204);
+    const list = (await t.app.inject({ method: 'GET', url: '/api/workflows', headers: t.bearer(owner.token) })).json() as { workflows: { id: Id }[] };
+    expect(list.workflows.some((w) => w.id === wf.id)).toBe(false);
+    const templates = (await t.app.inject({ method: 'GET', url: '/api/workflows/templates', headers: t.bearer(owner.token) })).json() as { templates: unknown[] };
+    expect(templates.templates.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('exposes a catalog of agents, members and actions for the editor', async () => {
+    const res = await t.app.inject({ method: 'GET', url: '/api/workflows/catalog', headers: t.bearer(owner.token) });
+    expect(res.statusCode).toBe(200);
+    const cat = res.json() as { agents: { slug: string }[]; members: { id: Id }[]; actions: { name: string }[] };
+    expect(cat.agents.map((a) => a.slug)).toContain('writer');
+    expect(cat.members.map((m) => m.id)).toEqual(expect.arrayContaining([owner.id, member.id]));
+    expect(cat.actions.map((a) => a.name)).toEqual(expect.arrayContaining(['hive.post_message', 'hive.set']));
+  });
+});
+
+describe('engine', () => {
+  it('runs a linear agent workflow with templating and saves artifacts to knowledge', async () => {
+    const id = await createWorkflow({
+      nodes: [
+        n('start', 'start'),
+        n('prd', 'agent', { agentSlug: 'writer', instruction: 'PRD dla {{task.title}} ({{context.extra}})', artifact: { name: 'prd', title: 'PRD: {{task.title}}' } }),
+        n('summary', 'agent', { agentSlug: 'writer', instruction: 'Streszczenie: {{steps.prd.result}} / prev={{prev.result}}' }),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'prd'), e('prd', 'summary'), e('summary', 'end')],
+    });
+    const task = await tasks.createTask({ orgId, projectId, title: 'Logowanie Google' }, { kind: 'user', id: owner.id });
+    const started = await start(id, { taskId: task.id, context: { extra: 'pilne' } });
+    expect(started.projectId).toBe(projectId);
+    expect(started.context['task']).toMatchObject({ title: 'Logowanie Google', number: task.number });
+    const run = await waitFor(started.id, settled);
+    expect(run.status).toBe('succeeded');
+    expect(statuses(run)).toEqual({ start: 'succeeded', prd: 'succeeded', summary: 'succeeded', end: 'succeeded' });
+    const calls = agents.callsFor('writer').slice(-2);
+    expect(calls[0]!.options.prompt.startsWith('PRD dla Logowanie Google (pilne)')).toBe(true);
+    expect(calls[0]!.options.actingUserId).toBe(owner.id);
+    expect(calls[0]!.options.context).toMatchObject({ workflowRunId: run.id, workflowNodeId: 'prd', taskId: task.id, projectId });
+    expect(calls[1]!.options.prompt).toContain('Streszczenie: Dokument dla: PRD dla Logowanie Google');
+    expect(calls[1]!.options.prompt).toContain('prev=Dokument dla');
+    // step log & input
+    const prd = current(run)['prd']!;
+    expect(prd.log).toContain('Uruchamiam agenta Pisarz');
+    expect(prd.log).toContain('narzędzie: search_knowledge');
+    // artifact
+    const doc = knowledge.docs.find((d) => d.title === 'PRD: Logowanie Google');
+    expect(doc).toMatchObject({ type: 'artifact', scope: { kind: 'project', projectId } });
+    const detail = (await t.app.inject({ method: 'GET', url: `/api/workflows/runs/${run.id}`, headers: t.bearer(owner.token) })).json() as {
+      artifacts: { name: string; docId: Id }[];
+      graph: WorkflowGraph;
+    };
+    expect(detail.artifacts).toEqual([expect.objectContaining({ name: 'prd', docId: doc!.id })]);
+    expect(detail.graph.nodes).toHaveLength(4);
+    // task linked to the run and to the artifact
+    await engine().idle();
+    const links = tasks.tasks.get(task.id)!.links;
+    expect(links).toEqual(expect.arrayContaining([{ kind: 'workflow_run', runId: run.id }, { kind: 'knowledge', docId: doc!.id }]));
+    // bus events per step
+    const stepEvents = events.filter((ev) => ev.type === 'workflow.step.updated') as { payload: HiveEventMap['workflow.step.updated'] }[];
+    expect(stepEvents.some((ev) => ev.payload.step.nodeId === 'prd' && ev.payload.step.status === 'running')).toBe(true);
+    expect(stepEvents.some((ev) => ev.payload.step.nodeId === 'prd' && ev.payload.step.status === 'succeeded')).toBe(true);
+    expect(events.some((ev) => ev.type === 'workflow.run.updated' && (ev.payload as HiveEventMap['workflow.run.updated']).run.status === 'succeeded')).toBe(true);
+  });
+
+  it('blocks on an approval gate, notifies approvers and enforces permissions and artifacts', async () => {
+    const id = await createWorkflow({
+      nodes: [
+        n('start', 'start'),
+        n('gate', 'approval', { approvers: [owner.id], criteria: 'Dokument dla {{task.title}} gotowy', requiredArtifacts: ['spec'], title: 'Akceptacja specyfikacji' }),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'gate'), e('gate', 'end')],
+    });
+    const task = await tasks.createTask({ orgId, projectId, title: 'Płatności' }, { kind: 'user', id: owner.id });
+    const started = await start(id, { taskId: task.id });
+    const run = await waitFor(started.id, settled);
+    expect(run.status).toBe('blocked');
+    expect(statuses(run)['gate']).toBe('blocked');
+    const requested = events.find((ev) => ev.type === 'workflow.approval.requested')?.payload as HiveEventMap['workflow.approval.requested'];
+    expect(requested).toMatchObject({ runId: run.id, nodeId: 'gate', approverIds: [owner.id], title: 'Akceptacja specyfikacji', criteria: 'Dokument dla Płatności gotowy' });
+    expect(events.some((ev) => ev.type === 'notification' && (ev.payload as HiveEventMap['notification']).notification.kind === 'approval')).toBe(true);
+    const dm = chat.messages.find((m) => m.metadata?.['workflowRunId'] === run.id);
+    // starter == approver and no agent worked yet → no DM peer; notification only
+    expect(dm).toBeUndefined();
+
+    // pending approvals inbox
+    const inbox = (await t.app.inject({ method: 'GET', url: '/api/workflows/approvals/pending', headers: t.bearer(owner.token) })).json() as { approvals: { runId: Id }[] };
+    expect(inbox.approvals.some((a) => a.runId === run.id)).toBe(true);
+    const bobInbox = (await t.app.inject({ method: 'GET', url: '/api/workflows/approvals/pending', headers: t.bearer(member.token) })).json() as { approvals: unknown[] };
+    expect(bobInbox.approvals).toHaveLength(0);
+
+    expect((await decide(run.id, 'gate', 'approve', undefined, member.token)).statusCode).toBe(403);
+    expect((await decide(run.id, 'gate', 'reject')).statusCode).toBe(400); // comment required
+    const missing = await decide(run.id, 'gate', 'approve');
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json().error.message).toMatch(/Brak wymaganych artefaktów: spec/);
+
+    const art = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${run.id}/artifacts`, headers: t.bearer(owner.token), payload: { name: 'spec', body: '# Spec' } });
+    expect(art.statusCode).toBe(201);
+    const ok = await decide(run.id, 'gate', 'approve', 'Wygląda dobrze');
+    expect(ok.statusCode).toBe(200);
+    const done = await waitFor(run.id, settled);
+    expect(done.status).toBe('succeeded');
+    expect(current(done)['gate']!.output).toMatchObject({ decision: 'approve', comment: 'Wygląda dobrze', decidedBy: owner.id, decidedByName: 'Ala' });
+    expect(events.some((ev) => ev.type === 'workflow.approval.decided')).toBe(true);
+    expect((await decide(run.id, 'gate', 'approve')).statusCode).toBe(409);
+  });
+
+  it('routes a rejection back to the agent, feeding the comment into the next attempt', async () => {
+    const id = await createWorkflow({
+      nodes: [
+        n('start', 'start'),
+        n('work', 'agent', { agentSlug: 'writer', instruction: 'Napisz tekst' }),
+        n('gate', 'approval', { approvers: 'starter', criteria: 'ok' }),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'work'), e('work', 'gate'), e('gate', 'end', 'approve'), e('gate', 'work', 'reject')],
+    });
+    const before = agents.callsFor('writer').length;
+    const r = await start(id);
+    let run = await waitFor(r.id, settled);
+    expect(run.status).toBe('blocked');
+    // the approver started the run → DM goes to the conversation with the agent that did the work
+    const writer = agents.agents.find((a) => a.slug === 'writer')!;
+    expect(chat.dms.at(-1)?.members).toEqual([{ kind: 'user', id: owner.id }, { kind: 'agent', id: writer.id }]);
+    expect((await decide(run.id, 'gate', 'reject', 'Za krótko, dodaj przykłady')).statusCode).toBe(200);
+    run = await waitFor(run.id, (x) => settled(x) && current(x)['gate']!.attempt === 2);
+    expect(run.status).toBe('blocked');
+    const cur = current(run);
+    expect(cur['work']).toMatchObject({ status: 'succeeded', attempt: 2 });
+    expect(cur['gate']).toMatchObject({ status: 'blocked', attempt: 2 });
+    expect(cur['end']).toMatchObject({ status: 'pending' });
+    const calls = agents.callsFor('writer').slice(before);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.options.prompt).toContain('Za krótko, dodaj przykłady');
+    // history keeps the first attempts
+    expect(run.steps.filter((s) => s.nodeId === 'gate').map((s) => s.attempt).sort()).toEqual([1, 2]);
+    // a member who is not an approver cannot decide; admin override is allowed for owners
+    expect((await decide(run.id, 'gate', 'approve', undefined, member.token)).statusCode).toBe(403);
+    expect((await decide(run.id, 'gate', 'approve')).statusCode).toBe(200);
+    run = await waitFor(run.id, settled);
+    expect(run.status).toBe('succeeded');
+  });
+
+  it('fails the run on rejection when there is no reject path', async () => {
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('gate', 'approval', { approvers: 'starter', criteria: 'ok' }), n('end', 'end')],
+      edges: [e('start', 'gate'), e('gate', 'end')],
+    });
+    const r = await start(id);
+    await waitFor(r.id, settled);
+    await decide(r.id, 'gate', 'reject', 'Nie tym razem');
+    const run = await waitFor(r.id, settled);
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(/Odrzucone: Nie tym razem/);
+    expect(statuses(run)).toMatchObject({ gate: 'failed', end: 'pending' });
+  });
+
+  it("requires every approver in 'all' mode", async () => {
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('gate', 'approval', { approvers: [owner.id, member.id], mode: 'all', criteria: 'ok' }), n('end', 'end')],
+      edges: [e('start', 'gate'), e('gate', 'end')],
+    });
+    const r = await start(id);
+    await waitFor(r.id, settled);
+    const dm = chat.messages.find((m) => m.metadata?.['workflowRunId'] === r.id);
+    expect(dm?.body).toContain('Prośba o akceptację');
+    expect(dm?.author).toEqual({ kind: 'system' });
+    expect(chat.dms.some((d) => JSON.stringify(d.members) === JSON.stringify([{ kind: 'user', id: member.id }, { kind: 'user', id: owner.id }]))).toBe(true);
+    expect((await decide(r.id, 'gate', 'approve', undefined, member.token)).statusCode).toBe(200);
+    let run = await getRun(r.id);
+    expect(run.status).toBe('blocked');
+    expect(current(run)['gate']!.log).toContain('Zatwierdzenie (1/2)');
+    expect((await decide(r.id, 'gate', 'approve', undefined, member.token)).statusCode).toBe(409);
+    expect((await decide(r.id, 'gate', 'approve')).statusCode).toBe(200);
+    run = await waitFor(r.id, settled);
+    expect(run.status).toBe('succeeded');
+  });
+
+  it('evaluates condition nodes and skips the dead branch', async () => {
+    const id = await createWorkflow({
+      nodes: [
+        n('start', 'start'),
+        n('cond', 'condition', { expression: 'task.priority in ["high", "urgent"]' }),
+        n('fast', 'action', { action: 'hive.set', params: { values: { lane: 'fast' } } }),
+        n('slow', 'action', { action: 'hive.set', params: { values: { lane: 'slow' } } }),
+        n('report', 'agent', { agentSlug: 'writer', instruction: 'Tor: {{lane}} / {{context.lane}}', join: 'any' }),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'cond'), e('cond', 'fast', 'true'), e('cond', 'slow', 'false'), e('fast', 'report'), e('slow', 'report'), e('report', 'end')],
+    });
+    const task = await tasks.createTask({ orgId, projectId, title: 'Awaria', priority: 'urgent' }, { kind: 'user', id: owner.id });
+    const r = await start(id, { taskId: task.id });
+    const run = await waitFor(r.id, settled);
+    expect(run.status).toBe('succeeded');
+    expect(statuses(run)).toEqual({ start: 'succeeded', cond: 'succeeded', fast: 'succeeded', slow: 'skipped', report: 'succeeded', end: 'succeeded' });
+    expect(current(run)['cond']!.output).toMatchObject({ result: true });
+    expect(run.context['lane']).toBe('fast');
+    expect(agents.callsFor('writer').at(-1)!.options.prompt).toContain('Tor: fast / fast');
+    expect(run.edgeStates).toMatchObject({ 'cond->fast': 'taken', 'cond->slow': 'skipped', 'slow->report': 'skipped' });
+  });
+
+  it('creates tasks for human_task nodes and continues when the task is done', async () => {
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('deploy', 'human_task', { title: 'Wdróż {{task.title}}', instruction: 'Na produkcję', assignee: 'starter' }), n('end', 'end')],
+      edges: [e('start', 'deploy'), e('deploy', 'end')],
+    });
+    const task = await tasks.createTask({ orgId, projectId, title: 'Moduł raportów' }, { kind: 'user', id: owner.id });
+    const r = await start(id, { taskId: task.id });
+    let run = await waitFor(r.id, settled);
+    expect(run.status).toBe('blocked');
+    const created = [...tasks.tasks.values()].find((x) => x.title === 'Wdróż Moduł raportów')!;
+    expect(created).toMatchObject({ projectId, assignee: { kind: 'user', id: owner.id }, links: [{ kind: 'workflow_run', runId: run.id }] });
+    expect(created.description).toContain('Na produkcję');
+    // unrelated change keeps it blocked
+    await tasks.updateTask(created.id, { status: 'in_progress' });
+    await t.bus.idle();
+    expect((await getRun(r.id)).status).toBe('blocked');
+    await tasks.updateTask(created.id, { status: 'done' });
+    await t.bus.idle();
+    run = await waitFor(r.id, (x) => x.status === 'succeeded');
+    expect(current(run)['deploy']!.output).toMatchObject({ taskId: created.id, taskStatus: 'done' });
+  });
+
+  it('human_task can be completed manually when no task module / project exists', async () => {
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('check', 'human_task', { title: 'Sprawdź' }), n('end', 'end')],
+      edges: [e('start', 'check'), e('check', 'end')],
+    });
+    const r = await start(id); // no project
+    await waitFor(r.id, settled);
+    expect(current(await getRun(r.id))['check']!.log).toContain('oznacz krok jako wykonany ręcznie');
+    const res = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/check/complete`, headers: t.bearer(member.token), payload: { comment: 'Sprawdzone' } });
+    expect(res.statusCode).toBe(200);
+    const run = await waitFor(r.id, settled);
+    expect(run.status).toBe('succeeded');
+    expect(current(run)['check']!.output).toMatchObject({ completedBy: member.id, comment: 'Sprawdzone' });
+  });
+
+  it('runs app actions through the marketplace with templated params and retries', async () => {
+    const id = await createWorkflow({
+      nodes: [
+        n('start', 'start'),
+        n('comment', 'action', { action: 'github.comment', params: { repo: '{{context.repo}}', number: '{{context.number}}', body: 'Review: {{context.note}}' }, retries: 1 }),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'comment'), e('comment', 'end')],
+    });
+    marketplace.failNext = 1;
+    const r = await start(id, { context: { repo: 'acme/hive', number: 7, note: 'LGTM' } });
+    const run = await waitFor(r.id, settled, 8000);
+    expect(run.status).toBe('succeeded');
+    const calls = marketplace.actions.filter((a) => a.action === 'github.comment');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual({ app: 'github', action: 'github.comment', input: { repo: 'acme/hive', number: 7, body: 'Review: LGTM' } });
+    expect(current(run)['comment']!.output).toMatchObject({ ok: true });
+    expect(current(run)['comment']!.log).toContain('Ponawiam akcję');
+  });
+
+  it('fails on agent errors and can be retried', async () => {
+    const flaky = agents.add(agentFixture(orgId, 'flaky'), (_o, call) => (call === 0 ? { error: 'Sieć niedostępna' } : { result: 'udało się' }));
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('work', 'agent', { agentId: flaky.id, instruction: 'x' }, 'Praca'), n('end', 'end')],
+      edges: [e('start', 'work'), e('work', 'end')],
+    });
+    const r = await start(id);
+    let run = await waitFor(r.id, settled);
+    expect(run.status).toBe('failed');
+    expect(run.error).toBe('Praca: Sieć niedostępna');
+    expect(current(run)['work']).toMatchObject({ status: 'failed', error: 'Sieć niedostępna' });
+    const retry = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/retry`, headers: t.bearer(owner.token) });
+    expect(retry.statusCode).toBe(200);
+    run = await waitFor(r.id, settled);
+    expect(run.status).toBe('succeeded');
+    expect(current(run)['work']).toMatchObject({ status: 'succeeded', attempt: 2, output: expect.objectContaining({ result: 'udało się' }) });
+  });
+
+  it('end nodes can finish a run as failed', async () => {
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('stop', 'end', { outcome: 'failed', message: 'Brak danych wejściowych' })],
+      edges: [e('start', 'stop')],
+    });
+    const run = await waitFor((await start(id)).id, settled);
+    expect(run).toMatchObject({ status: 'failed', error: 'Brak danych wejściowych' });
+  });
+
+  it('cancels a run with a running agent', async () => {
+    const sleepy = agents.add(agentFixture(orgId, 'sleepy'), () => ({ hang: true }));
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('work', 'agent', { agentId: sleepy.id, instruction: 'x' }), n('end', 'end')],
+      edges: [e('start', 'work'), e('work', 'end')],
+    });
+    const r = await start(id);
+    await waitFor(r.id, (x) => current(x)['work']?.status === 'running');
+    const cancelledBefore = agents.cancelled.length;
+    // member who did not start it cannot cancel
+    expect((await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/cancel`, headers: t.bearer(member.token) })).statusCode).toBe(403);
+    const res = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/cancel`, headers: t.bearer(owner.token), payload: { reason: 'Zmiana planów' } });
+    expect(res.statusCode).toBe(200);
+    const run = await waitFor(r.id, settled);
+    expect(run.status).toBe('cancelled');
+    expect(current(run)['work']).toMatchObject({ status: 'failed', error: 'Zmiana planów' });
+    expect(agents.cancelled.length).toBe(cancelledBefore + 1);
+  });
+
+  it('stops endless loops after maxIterations', async () => {
+    const id = await createWorkflow({
+      nodes: [
+        n('start', 'start'),
+        n('work', 'action', { action: 'hive.set', params: { values: { x: 1 } } }),
+        n('check', 'condition', { expression: 'false', maxIterations: 3 }),
+        n('end', 'end'),
+      ],
+      edges: [e('start', 'work'), e('work', 'check'), e('check', 'end', 'true'), e('check', 'work', 'false')],
+    });
+    const run = await waitFor((await start(id)).id, settled);
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(/limit powtórzeń/);
+    expect(current(run)['work']!.attempt).toBe(3);
+  });
+
+  it('only org members can read runs; topic authorizer checks org membership', async () => {
+    const id = await createWorkflow({ nodes: [n('start', 'start'), n('end', 'end')], edges: [e('start', 'end')] });
+    const r = await start(id);
+    const res = await t.app.inject({ method: 'GET', url: `/api/workflows/runs/${r.id}`, headers: t.bearer(member.token) });
+    expect(res.statusCode).toBe(200);
+    const list = (await t.app.inject({ method: 'GET', url: `/api/workflows/runs?workflowId=${id}`, headers: t.bearer(owner.token) })).json() as { runs: { id: Id }[] };
+    expect(list.runs.map((x) => x.id)).toContain(r.id);
+    expect((await t.app.inject({ method: 'GET', url: `/api/workflows/runs/${crypto.randomUUID()}`, headers: t.bearer(owner.token) })).statusCode).toBe(404);
+  });
+});
+
+describe('marketplace', () => {
+  it('imports installed catalog workflows as versioned definitions', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hive-wf-'));
+    const graph = { nodes: [{ id: 's', type: 'start', data: { label: 'Start' } }, { id: 'e', type: 'end', data: { label: 'Koniec' } }], edges: [{ source: 's', target: 'e' }] };
+    await writeFile(join(dir, 'workflow.json'), JSON.stringify(graph));
+    const now = new Date().toISOString();
+    const installation = { id: crypto.randomUUID(), orgId, kind: 'workflow' as const, slug: 'pr-review', version: '1.0.0', enabled: true, settings: {}, installedBy: owner.id, installedAt: now, updatedAt: now };
+    marketplace.items.set('workflow:pr-review', { installation, manifest: { name: 'Code review PR', description: 'Opis', workflow: { entry: 'workflow.json' } }, dir });
+    await t.bus.emit('marketplace.installed', { installation });
+    await t.bus.idle();
+    const def = await t.services.workflows.getDefinitionBySlug(orgId, 'pr-review');
+    expect(def).toMatchObject({ name: 'Code review PR', source: 'marketplace', version: 1 });
+    expect(def!.graph.nodes.map((x) => x.kind)).toEqual(['start', 'end']);
+    // update to a new version with a changed graph → new definition version
+    graph.nodes.splice(1, 0, { id: 'a', type: 'action', data: { label: 'Akcja', action: 'hive.set' } } as never);
+    graph.edges = [{ source: 's', target: 'a' }, { source: 'a', target: 'e' }];
+    await writeFile(join(dir, 'workflow.json'), JSON.stringify(graph));
+    const updated = { ...installation, version: '1.1.0' };
+    marketplace.items.set('workflow:pr-review', { installation: updated, manifest: { name: 'Code review PR' }, dir });
+    await t.bus.emit('marketplace.updated', { installation: updated, fromVersion: '1.0.0' });
+    await t.bus.idle();
+    expect(await t.services.workflows.getDefinitionBySlug(orgId, 'pr-review')).toMatchObject({ version: 2 });
+    await t.bus.emit('marketplace.uninstalled', { orgId, kind: 'workflow', slug: 'pr-review' });
+    await t.bus.idle();
+    expect((await t.services.workflows.getDefinitionBySlug(orgId, 'pr-review')) as unknown).toMatchObject({ archivedAt: expect.any(String) });
+    await rm(dir, { recursive: true, force: true });
+  });
+});
+
+const CATALOG_PR = join(import.meta.dirname, '../../../../../catalog/workflows/code-review-pr/1.0.0/workflow.json');
+
+describe('catalog workflows', () => {
+  it.skipIf(!existsSync(CATALOG_PR))('runs the catalog "Code review PR" workflow end to end', async () => {
+    const raw = JSON.parse(await readFile(CATALOG_PR, 'utf8')) as unknown;
+    const graph = normalizeGraph(raw);
+    expect(validateGraph(graph).filter((i) => i.level === 'error')).toEqual([]);
+    let risky = true;
+    agents.add(agentFixture(orgId, 'code-reviewer', 'Code Reviewer'), () => ({
+      result: `## Review\nWygląda dobrze.\n\n\`\`\`json\n{"verdict": "approve", "securityRisk": ${risky}}\n\`\`\``,
+    }));
+    const id = await createWorkflow(graph, 'Code review PR');
+    // required start inputs
+    const bad = await t.app.inject({ method: 'POST', url: `/api/workflows/${id}/runs`, headers: t.bearer(owner.token), payload: { context: { repo: 'acme/hive' } } });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().error.message).toMatch(/Brak wymaganych danych wejściowych: Numer PR/);
+
+    const before = marketplace.actions.length;
+    const r = await start(id, { context: { repo: 'acme/hive', prNumber: 12, prUrl: 'https://github.com/acme/hive/pull/12' } });
+    let run = await waitFor(r.id, settled);
+    expect(run.status).toBe('blocked');
+    expect(current(run)['review']!.output).toMatchObject({ verdict: 'approve', securityRisk: true });
+    expect(agents.callsFor('code-reviewer').at(-1)!.options.prompt).toContain('#12 w acme/hive');
+    expect((await decide(r.id, 'security_gate', 'approve')).statusCode).toBe(200);
+    run = await waitFor(r.id, settled);
+    expect(run.status).toBe('succeeded');
+    const call = marketplace.actions.slice(before).find((a) => a.action === 'github.comment')!;
+    expect(call.input).toMatchObject({ repo: 'acme/hive', number: 12 });
+    expect(String(call.input['body'])).toContain('## Review');
+    expect(statuses(run)).toMatchObject({ end: 'succeeded', end_rejected: 'skipped' });
+
+    // no security risk → the gate is skipped
+    risky = false;
+    const r2 = await start(id, { context: { repo: 'acme/hive', prNumber: 13 } });
+    run = await waitFor(r2.id, settled);
+    expect(run.status).toBe('succeeded');
+    expect(statuses(run)).toMatchObject({ security_gate: 'skipped', comment: 'succeeded' });
+
+    // rejected sign-off → "cancelled" end node
+    risky = true;
+    const r3 = await start(id, { context: { repo: 'acme/hive', prNumber: 14 } });
+    await waitFor(r3.id, settled);
+    expect((await decide(r3.id, 'security_gate', 'reject', 'Fałszywy alarm? Nie — wstrzymaj')).statusCode).toBe(200);
+    run = await waitFor(r3.id, settled);
+    expect(run.status).toBe('cancelled');
+    expect(statuses(run)).toMatchObject({ comment: 'skipped', end_rejected: 'succeeded' });
+  });
+});
+
+describe('durability', () => {
+  it('recovers interrupted steps after a restart', async () => {
+    const internals = workflowsInternals.get(t.services)!;
+    let mode: 'hang' | 'ok' = 'hang';
+    const recoverable = agents.add(agentFixture(orgId, 'recoverable'), () => (mode === 'hang' ? { hang: true } : { result: 'po restarcie' }));
+    const id = await createWorkflow({
+      nodes: [n('start', 'start'), n('work', 'agent', { agentId: recoverable.id, instruction: 'x' }), n('gate', 'approval', { approvers: 'starter', criteria: 'ok' }), n('end', 'end')],
+      edges: [e('start', 'work'), e('work', 'gate'), e('gate', 'end')],
+    });
+
+    // case 1: the agent run finished while we were down → result is picked up
+    const r1 = await start(id);
+    await waitFor(r1.id, (x) => current(x)['work']?.status === 'running');
+    const agentRunId = agents.calls.at(-1)!.runId;
+    const agentRun = agents.runs.get(agentRunId)!;
+    Object.assign(agentRun, { status: 'succeeded', result: 'gotowe offline' });
+
+    // a fresh engine = a new server process with the same database
+    const fresh = new WorkflowEngine(internals.ctx);
+    // case 2: a run whose agent result is lost → step re-queued as a new attempt
+    const r2 = await start(id);
+    await waitFor(r2.id, (x) => current(x)['work']?.status === 'running');
+    agents.runs.get(agents.calls.at(-1)!.runId)!.status = 'failed';
+    mode = 'ok';
+    const resumed = await fresh.recover();
+    expect(resumed).toBeGreaterThanOrEqual(2);
+    await fresh.idle();
+
+    const run1 = await waitFor(r1.id, settled);
+    expect(run1.status).toBe('blocked');
+    expect(current(run1)['work']).toMatchObject({ status: 'succeeded', attempt: 1, output: expect.objectContaining({ result: 'gotowe offline' }) });
+
+    const run2 = await waitFor(r2.id, settled);
+    expect(run2.status).toBe('blocked');
+    const work = run2.steps.filter((s) => s.nodeId === 'work').sort((a, b) => a.attempt - b.attempt);
+    expect(work.map((s) => [s.attempt, s.status])).toEqual([
+      [1, 'failed'],
+      [2, 'succeeded'],
+    ]);
+    expect(work[0]!.error).toBe('Przerwano przez restart serwera');
+    expect(work[1]!.output).toMatchObject({ result: 'po restarcie' });
+
+    // the blocked gate can be decided through the new engine
+    await fresh.approveGate({ runId: r2.id, nodeId: 'gate', decision: 'approve', actingUserId: owner.id });
+    await fresh.idle();
+    expect((await getRun(r2.id)).status).toBe('succeeded');
+  });
+});

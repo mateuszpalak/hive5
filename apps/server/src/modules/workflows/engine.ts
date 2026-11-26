@@ -1,0 +1,969 @@
+import type { Actor, Id, JsonObject, KnowledgeDocType, Task, WorkflowGraph, WorkflowNode, WorkflowRun } from '@hive/contracts';
+import type { ModuleContext, Queryable } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
+import { EXECUTORS, rejectPathExists, renderInput, type ExecContext } from './executors.ts';
+import { hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.ts';
+import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, plan, type NodeRuntime } from './planner.ts';
+import * as store from './store.ts';
+import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow, WorkflowArtifact, WorkflowRunView } from './types.ts';
+
+const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
+/** max attempts of a node inside loops (protects against endless reject → redo cycles) */
+export const DEFAULT_MAX_ITERATIONS = 20;
+const LOG_FLUSH_MS = 600;
+
+export interface StartRunInput {
+  workflowId: Id;
+  orgId: Id;
+  projectId?: Id | null;
+  taskId?: Id | null;
+  context?: JsonObject;
+  startedBy: Actor;
+}
+
+interface ActiveStep {
+  runId: Id;
+  controller: AbortController;
+  cancelHooks: (() => void | Promise<void>)[];
+}
+
+interface PendingEvents {
+  steps: StepRow[];
+  run: boolean;
+}
+
+function now(): string {
+  return new Date().toISOString();
+}
+
+function clock(): string {
+  return new Date().toISOString().slice(11, 19);
+}
+
+function errMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function taskSummary(task: Task): JsonObject {
+  return {
+    id: task.id,
+    number: task.number,
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    labels: task.labels,
+    projectId: task.projectId,
+    assignee: (task.assignee ?? null) as JsonObject[string],
+    source: task.source as unknown as JsonObject,
+    context: JSON.parse(JSON.stringify(task.context ?? {})) as JsonObject,
+    ...(task.source.url ? { url: task.source.url } : {}),
+    ...(task.context.conversation?.transcript ? { transcript: task.context.conversation.transcript } : {}),
+  };
+}
+
+/** Start-node inputs ({ key, label, required }) — catalog workflows declare them. */
+export function startInputs(graph: WorkflowGraph): { key: string; label: string; required: boolean }[] {
+  const out: { key: string; label: string; required: boolean }[] = [];
+  for (const n of graph.nodes) {
+    if (n.kind !== 'start' || !Array.isArray(n.config['inputs'])) continue;
+    for (const i of n.config['inputs']) {
+      if (!i || typeof i !== 'object' || Array.isArray(i) || typeof i['key'] !== 'string' || !i['key']) continue;
+      out.push({ key: i['key'], label: typeof i['label'] === 'string' && i['label'] ? i['label'] : i['key'], required: i['required'] === true });
+    }
+  }
+  return out;
+}
+
+/**
+ * Durable workflow engine.
+ *
+ * All state lives in Postgres (workflow_runs.state.edges + one workflow_steps row per node attempt);
+ * the process only holds in-flight executors. Every state transition of a run happens inside a
+ * per-run in-process lock and a DB transaction holding `SELECT … FOR UPDATE` on the run row.
+ * After a restart `recover()` re-queues interrupted steps and continues.
+ */
+export class WorkflowEngine {
+  readonly #ctx: ModuleContext;
+  readonly #locks = new Map<Id, Promise<unknown>>();
+  readonly #active = new Map<Id, ActiveStep>(); // stepId -> executor
+  readonly #inflight = new Set<Promise<unknown>>();
+  /** running executors (may take minutes: agent runs) */
+  readonly #executors = new Set<Promise<unknown>>();
+  readonly #graphs = new Map<string, WorkflowGraph>();
+  readonly #logBuffers = new Map<Id, { runId: Id; text: string; timer: ReturnType<typeof setTimeout> | null }>();
+  #closed = false;
+
+  constructor(ctx: ModuleContext) {
+    this.#ctx = ctx;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // infrastructure
+  // -------------------------------------------------------------------------------------------
+
+  #track<T>(p: Promise<T>): Promise<T> {
+    this.#inflight.add(p);
+    void p.finally(() => this.#inflight.delete(p)).catch(() => {});
+    return p;
+  }
+
+  /** Serialize work per run. */
+  #withLock<T>(runId: Id, fn: () => Promise<T>): Promise<T> {
+    const prev = this.#locks.get(runId) ?? Promise.resolve();
+    const next = prev.catch(() => {}).then(fn);
+    const settled = next.catch(() => {});
+    this.#locks.set(runId, settled);
+    void settled.then(() => {
+      if (this.#locks.get(runId) === settled) this.#locks.delete(runId);
+    });
+    return next;
+  }
+
+  /** Resolves when no state transition / log flush is in flight (executors may still be running). */
+  async idle(): Promise<void> {
+    while (this.#inflight.size || this.#locks.size) {
+      await Promise.allSettled([...this.#inflight, ...this.#locks.values()]);
+    }
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    for (const a of this.#active.values()) a.controller.abort();
+    for (const [stepId, buf] of this.#logBuffers) {
+      if (buf.timer) clearTimeout(buf.timer);
+      await this.#flushLog(stepId).catch(() => {});
+    }
+    // executors aborted by shutdown are recovered on next start; don't wait for long agent runs
+    await Promise.race([Promise.allSettled([...this.#inflight, ...this.#executors]), new Promise((r) => setTimeout(r, 2000))]);
+  }
+
+  async graphFor(workflowId: Id, version: number): Promise<WorkflowGraph> {
+    const key = `${workflowId}@${version}`;
+    const cached = this.#graphs.get(key);
+    if (cached) return cached;
+    const snap = await store.getVersion(this.#ctx.db, workflowId, version);
+    if (!snap) throw notFound(`Nie znaleziono wersji ${version} workflow`);
+    this.#graphs.set(key, snap.graph);
+    return snap.graph;
+  }
+
+  async #workflowName(workflowId: Id): Promise<string> {
+    const def = await store.getDefinition(this.#ctx.db, workflowId);
+    return def?.name ?? 'Workflow';
+  }
+
+  async #emit(run: RunRow, events: PendingEvents, workflowName?: string): Promise<void> {
+    const topic = `workflow.run:${run.id}`;
+    for (const step of events.steps) {
+      await this.#ctx.bus.emit('workflow.step.updated', { runId: run.id, step: store.toStep(step) }, { audience: { topic } });
+    }
+    if (events.run) {
+      const view = await this.view(run.id, workflowName);
+      if (view) await this.#ctx.bus.emit('workflow.run.updated', { run: view }, { audience: [{ topic }, { org: run.orgId }] });
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // views
+  // -------------------------------------------------------------------------------------------
+
+  async view(runId: Id, workflowName?: string, db: Queryable = this.#ctx.db): Promise<WorkflowRunView | null> {
+    const run = await store.getRunRow(db, runId);
+    if (!run) return null;
+    const steps = await store.allSteps(db, runId);
+    return store.toRunView(run, steps, workflowName ?? (await this.#workflowName(run.workflowId)));
+  }
+
+  /** Scope for templates and conditions. */
+  async buildScope(db: Queryable, run: RunRow, latest: StepRow[], idx: GraphIndex, workflowName: string): Promise<Record<string, unknown>> {
+    const steps: Record<string, unknown> = {};
+    for (const st of latest) {
+      const out = (st.output ?? {}) as Record<string, unknown>;
+      steps[st.nodeId] = { ...out, status: st.status, attempt: st.attempt, error: st.error, output: out, label: idx.nodes.get(st.nodeId)?.label ?? st.nodeId };
+    }
+    // {{artifacts.<name>}} = content (catalog convention); metadata under artifactDocs
+    const artifacts: Record<string, unknown> = {};
+    const artifactDocs: Record<string, unknown> = {};
+    for (const a of await store.listArtifacts(db, run.id)) {
+      artifacts[a.name] = a.body ?? '';
+      artifactDocs[a.name] = { id: a.id, title: a.title, docId: a.docId };
+    }
+    // {{approvals.<nodeId>.decision|comment}} = latest decision on each gate
+    const approvals: Record<string, unknown> = {};
+    for (const a of await store.listApprovals(db, run.id)) {
+      if (a.status !== 'approved' && a.status !== 'rejected') continue;
+      approvals[a.nodeId] = { decision: a.status === 'approved' ? 'approve' : 'reject', status: a.status, comment: a.comment, decidedBy: a.decidedBy, decidedAt: a.decidedAt };
+    }
+    const [rejection] = await db<{ nodeId: string; comment: string | null; decidedBy: Id | null; decidedAt: string }[]>`
+      SELECT node_id, comment, decided_by, decided_at FROM workflow_approvals
+      WHERE run_id = ${run.id} AND status = 'rejected' ORDER BY decided_at DESC LIMIT 1`;
+    const context = run.context ?? {};
+    return {
+      lastRejection: rejection ?? null,
+      ...context,
+      context,
+      task: context['task'] ?? null,
+      run: { id: run.id, status: run.status, startedAt: run.startedAt, taskId: run.taskId, projectId: run.projectId, orgId: run.orgId },
+      workflow: { id: run.workflowId, name: workflowName, version: run.workflowVersion },
+      inputs: { ...context, ...(context['inputs'] && typeof context['inputs'] === 'object' && !Array.isArray(context['inputs']) ? (context['inputs'] as JsonObject) : {}) },
+      steps,
+      nodes: steps,
+      artifacts,
+      artifactDocs,
+      approvals,
+      now: now(),
+    };
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // start
+  // -------------------------------------------------------------------------------------------
+
+  async startRun(input: StartRunInput): Promise<WorkflowRunView> {
+    const def = await store.getDefinition(this.#ctx.db, input.workflowId);
+    if (!def || def.orgId !== input.orgId) throw notFound('Nie znaleziono workflow');
+    if (def.archivedAt) throw conflict('Workflow jest zarchiwizowany');
+    const graph = await this.graphFor(def.id, def.version);
+    const issues = validateGraph(graph);
+    if (hasErrors(issues)) {
+      throw badRequest(`Workflow zawiera błędy: ${issues.filter((i) => i.level === 'error').map((i) => i.message).join('; ')}`);
+    }
+
+    const context: JsonObject = { ...(input.context ?? {}) };
+    let projectId = input.projectId ?? def.projectId ?? null;
+    const taskId = input.taskId ?? null;
+    if (taskId) {
+      const task = await this.#ctx.services.optional('tasks')?.getTask(taskId).catch(() => null);
+      if (task) {
+        if (task.orgId !== input.orgId) throw forbidden('Zadanie należy do innej organizacji');
+        context['task'] = taskSummary(task);
+        projectId = projectId ?? task.projectId;
+      }
+    }
+    if (projectId) {
+      const project = await this.#ctx.identity.getProject(projectId);
+      if (!project || project.orgId !== input.orgId) throw badRequest('Nieprawidłowy projekt');
+      context['project'] = { id: project.id, name: project.name, slug: project.slug, settings: project.settings as JsonObject };
+    }
+    const provided = { ...context, ...(context['inputs'] && typeof context['inputs'] === 'object' && !Array.isArray(context['inputs']) ? (context['inputs'] as JsonObject) : {}) };
+    const missingInputs = startInputs(graph).filter((i) => i.required && (provided[i.key] === undefined || provided[i.key] === null || provided[i.key] === ''));
+    if (missingInputs.length) throw badRequest(`Brak wymaganych danych wejściowych: ${missingInputs.map((i) => i.label).join(', ')}`);
+    const actingUserId = await this.#resolveActingUser(input, def.createdBy, context);
+
+    const run = await this.#ctx.db.begin(async (tx) => {
+      const row = await store.insertRun(tx, {
+        workflowId: def.id,
+        workflowVersion: def.version,
+        orgId: input.orgId,
+        projectId,
+        taskId,
+        context,
+        startedBy: input.startedBy,
+        actingUserId,
+      });
+      await store.insertSteps(
+        tx,
+        row.id,
+        graph.nodes.map((n) => ({ nodeId: n.id, nodeKind: n.kind, attempt: 1 })),
+      );
+      return row;
+    });
+    await this.#ctx.audit({ orgId: input.orgId, actor: input.startedBy, action: 'workflow.run.started', target: run.id, data: { workflowId: def.id, version: def.version } });
+    if (taskId) void this.#track(this.#linkRunToTask(taskId, run.id));
+    await this.#emit(run, { steps: [], run: true }, def.name);
+    await this.#track(this.#withLock(run.id, () => this.#advanceLocked(run.id)));
+    return (await this.view(run.id, def.name))!;
+  }
+
+  async #resolveActingUser(input: StartRunInput, createdBy: Id | null, context: JsonObject): Promise<Id | null> {
+    if (input.startedBy.kind === 'user') return input.startedBy.id;
+    const fromCtx = typeof context['actingUserId'] === 'string' ? context['actingUserId'] : null;
+    const members = await this.#ctx.identity.listMembers(input.orgId);
+    const ids = new Set(members.map((m) => m.userId));
+    if (fromCtx && ids.has(fromCtx)) return fromCtx;
+    if (createdBy && ids.has(createdBy)) return createdBy;
+    return members.find((m) => m.role === 'owner')?.userId ?? null;
+  }
+
+  async #linkRunToTask(taskId: Id, runId: Id): Promise<void> {
+    const tasks = this.#ctx.services.optional('tasks');
+    if (!tasks) return;
+    try {
+      const task = await tasks.getTask(taskId);
+      if (!task || task.links.some((l) => l.kind === 'workflow_run' && l.runId === runId)) return;
+      await tasks.updateTask(taskId, { links: [...task.links, { kind: 'workflow_run', runId }] }, { kind: 'system' });
+    } catch (err) {
+      this.#ctx.log.warn({ err, taskId, runId }, 'linking run to task failed');
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // scheduling
+  // -------------------------------------------------------------------------------------------
+
+  /** Re-evaluate a run (start ready nodes, skip dead paths, detect completion). */
+  advance(runId: Id): Promise<void> {
+    return this.#track(this.#withLock(runId, () => this.#advanceLocked(runId)));
+  }
+
+  async #advanceLocked(runId: Id): Promise<void> {
+    if (this.#closed) return;
+    const result = await this.#ctx.db.begin(async (tx) => {
+      const run = await store.getRunRow(tx, runId, { forUpdate: true });
+      if (!run || TERMINAL.has(run.status)) return null;
+      const graph = await this.graphFor(run.workflowId, run.workflowVersion);
+      const idx = indexGraph(graph);
+      const latest = await store.latestSteps(tx, runId);
+      const byNode = new Map(latest.map((s) => [s.nodeId, s]));
+      const runtime = new Map<string, NodeRuntime>(latest.map((s) => [s.nodeId, { status: s.status, attempt: s.attempt }]));
+      const p = plan(idx, runtime, run.state.edges);
+      const changed: StepRow[] = [];
+      for (const nodeId of p.skip) {
+        const st = byNode.get(nodeId);
+        if (!st) continue;
+        const upd = await store.updateStep(tx, st.id, { status: 'skipped', finished: true });
+        changed.push(upd);
+        runtime.set(nodeId, { status: 'skipped', attempt: st.attempt });
+      }
+      const edges: EdgeStateMap = { ...run.state.edges, ...p.edgeUpdates };
+      const workflowName = await this.#workflowName(run.workflowId);
+      const toStart: { step: StepRow; node: WorkflowNode; input: JsonObject; scope: Record<string, unknown> }[] = [];
+      if (p.start.length) {
+        const scopeBase = await this.buildScope(tx, run, [...byNode.values()], idx, workflowName);
+        for (const nodeId of p.start) {
+          const st = byNode.get(nodeId);
+          const node = idx.nodes.get(nodeId);
+          if (!st || !node) continue;
+          const scope = { ...scopeBase, prev: this.#previousOutput(idx, nodeId, edges, byNode) };
+          const rendered = renderInput(node, scope);
+          const notes = [
+            ...rendered.missing.map((m) => `Brak wartości zmiennej {{${m}}}`),
+            ...rendered.errors.map((e) => `Błąd szablonu ${e}`),
+          ];
+          const upd = await store.updateStep(tx, st.id, {
+            status: 'running',
+            input: rendered.input,
+            started: true,
+            ...(notes.length ? { appendLog: notes.map((n) => `[${clock()}] ${n}\n`).join('') } : {}),
+          });
+          changed.push(upd);
+          runtime.set(nodeId, { status: 'running', attempt: st.attempt });
+          toStart.push({ step: upd, node, input: rendered.input, scope });
+        }
+      }
+      const derived = deriveRunStatus(runtime);
+      let updatedRun: RunRow;
+      let runChanged = false;
+      if (derived === 'idle') {
+        // nothing running, blocked or ready → finished (no end node reached, but no failure either)
+        updatedRun = await store.updateRun(tx, runId, { status: 'succeeded', edges, finished: true });
+        runChanged = true;
+      } else {
+        const status = derived === 'running' ? 'running' : 'blocked';
+        updatedRun = await store.updateRun(tx, runId, { status, edges });
+        runChanged = status !== run.status;
+      }
+      return { run: updatedRun, changed, toStart, runChanged, workflowName, idx };
+    });
+    if (!result) return;
+    await this.#emit(result.run, { steps: result.changed, run: result.runChanged }, result.workflowName);
+    for (const item of result.toStart) this.#launch(result.run, result.workflowName, result.idx, item.node, item.step, item.input, item.scope);
+  }
+
+  #previousOutput(idx: GraphIndex, nodeId: string, edges: EdgeStateMap, byNode: Map<string, StepRow>): JsonObject | null {
+    let best: StepRow | null = null;
+    for (const e of idx.incoming.get(nodeId) ?? []) {
+      if (edges[e.id] !== 'taken') continue;
+      const src = byNode.get(e.source);
+      if (src && (!best || (src.finishedAt ?? '') > (best.finishedAt ?? ''))) best = src;
+    }
+    return best?.output ?? null;
+  }
+
+  #launch(run: RunRow, workflowName: string, idx: GraphIndex, node: WorkflowNode, step: StepRow, input: JsonObject, scope: Record<string, unknown>): void {
+    const controller = new AbortController();
+    const active: ActiveStep = { runId: run.id, controller, cancelHooks: [] };
+    this.#active.set(step.id, active);
+    const ec: ExecContext = {
+      ctx: this.#ctx,
+      run,
+      workflowName,
+      idx,
+      node,
+      step,
+      input,
+      scope,
+      signal: controller.signal,
+      log: (line) => this.#log(run.id, step.id, line),
+      setMeta: async (meta) => {
+        await store.updateStep(this.#ctx.db, step.id, { meta });
+      },
+      onCancel: (fn) => {
+        if (controller.signal.aborted) void Promise.resolve(fn()).catch(() => {});
+        else active.cancelHooks.push(fn);
+      },
+      saveArtifact: (a) => this.saveArtifact({ runId: run.id, stepId: step.id, nodeId: node.id, ...a, author: { kind: 'system' } }),
+    };
+    const exec = EXECUTORS[node.kind];
+    const job = (async () => {
+      let outcome: StepOutcome;
+      try {
+        outcome = await exec(ec);
+      } catch (err) {
+        this.#ctx.log.warn({ err, runId: run.id, nodeId: node.id }, 'workflow step failed');
+        outcome = { status: 'failed', error: errMsg(err) };
+      }
+      this.#active.delete(step.id);
+      if (controller.signal.aborted && this.#closed) return; // shutdown: recovered on next start
+      await this.completeStep(step.id, outcome);
+    })();
+    this.#executors.add(job);
+    void job.finally(() => this.#executors.delete(job)).catch(() => {});
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // logs
+  // -------------------------------------------------------------------------------------------
+
+  #log(runId: Id, stepId: Id, line: string): void {
+    const text = `[${clock()}] ${line.replace(/\s+$/, '')}\n`;
+    const buf = this.#logBuffers.get(stepId);
+    if (buf) {
+      buf.text += text;
+      return;
+    }
+    const entry = { runId, text, timer: null as ReturnType<typeof setTimeout> | null };
+    entry.timer = setTimeout(() => void this.#track(this.#flushLog(stepId)), LOG_FLUSH_MS);
+    this.#logBuffers.set(stepId, entry);
+  }
+
+  /** Take buffered log text for a step (used when its final update is written). */
+  #takeLog(stepId: Id): string {
+    const buf = this.#logBuffers.get(stepId);
+    if (!buf) return '';
+    if (buf.timer) clearTimeout(buf.timer);
+    this.#logBuffers.delete(stepId);
+    return buf.text;
+  }
+
+  async #flushLog(stepId: Id): Promise<void> {
+    const buf = this.#logBuffers.get(stepId);
+    if (!buf) return;
+    const text = this.#takeLog(stepId);
+    if (!text) return;
+    const step = await store.updateStep(this.#ctx.db, stepId, { appendLog: text });
+    await this.#ctx.bus.emit('workflow.step.updated', { runId: buf.runId, step: store.toStep(step) }, { audience: { topic: `workflow.run:${buf.runId}` } });
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // completion
+  // -------------------------------------------------------------------------------------------
+
+  /** Report the outcome of a step (executors, approvals, human tasks). Stale reports are ignored. */
+  async completeStep(stepId: Id, outcome: StepOutcome): Promise<void> {
+    const step = await store.getStep(this.#ctx.db, stepId);
+    if (!step) return;
+    await this.#track(this.#withLock(step.runId, () => this.#completeLocked(stepId, outcome)));
+  }
+
+  async #completeLocked(stepId: Id, outcome: StepOutcome): Promise<void> {
+    const toAbort: Id[] = [];
+    const result = await this.#ctx.db.begin(async (tx) => {
+      const step0 = await store.getStep(tx, stepId);
+      if (!step0) return null;
+      const run = await store.getRunRow(tx, step0.runId, { forUpdate: true });
+      if (!run) return null;
+      const step = (await store.getStep(tx, stepId))!;
+      const latest = await store.latestSteps(tx, run.id);
+      const isCurrent = latest.some((s) => s.id === step.id);
+      if (!isCurrent || (step.status !== 'running' && step.status !== 'blocked')) return null; // stale
+      const log = this.#takeLog(stepId) + (outcome.log ? `[${clock()}] ${outcome.log}\n` : '');
+      const changed: StepRow[] = [];
+
+      if (TERMINAL.has(run.status)) {
+        // run already finished (cancelled while this step was running): record the outcome only
+        const upd = await store.updateStep(tx, stepId, {
+          status: outcome.status === 'blocked' ? 'failed' : outcome.status,
+          ...(outcome.status === 'failed' ? { error: outcome.error } : outcome.status === 'blocked' ? { error: 'Przebieg zakończony' } : {}),
+          ...('output' in outcome && outcome.output ? { output: outcome.output } : {}),
+          ...(log ? { appendLog: log } : {}),
+          finished: true,
+        });
+        return { run, changed: [upd], runChanged: false, advance: false };
+      }
+
+      const graph = await this.graphFor(run.workflowId, run.workflowVersion);
+      const idx = indexGraph(graph);
+      const node = idx.nodes.get(step.nodeId);
+
+      if (outcome.status === 'blocked') {
+        const upd = await store.updateStep(tx, stepId, {
+          status: 'blocked',
+          ...(outcome.output ? { output: outcome.output } : {}),
+          ...(outcome.meta ? { meta: outcome.meta } : {}),
+          ...(log ? { appendLog: log } : {}),
+        });
+        changed.push(upd);
+        const runtime = new Map<string, NodeRuntime>(latest.map((s) => [s.nodeId, { status: s.id === stepId ? 'blocked' : s.status, attempt: s.attempt }]));
+        const status = deriveRunStatus(runtime) === 'running' ? 'running' : 'blocked';
+        const updatedRun = status !== run.status ? await store.updateRun(tx, run.id, { status }) : run;
+        return { run: updatedRun, changed, runChanged: status !== run.status, advance: false };
+      }
+
+      if (outcome.status === 'failed') {
+        const upd = await store.updateStep(tx, stepId, {
+          status: 'failed',
+          error: outcome.error,
+          ...(outcome.output ? { output: outcome.output } : {}),
+          ...(log ? { appendLog: log } : {}),
+          finished: true,
+        });
+        changed.push(upd);
+        changed.push(...(await this.#interruptActive(tx, run.id, latest, stepId, 'Przerwano — przebieg zakończył się błędem', toAbort)));
+        const updatedRun = await store.updateRun(tx, run.id, {
+          status: 'failed',
+          error: `${node?.label || step.nodeId}: ${outcome.error}`,
+          finished: true,
+        });
+        return { run: updatedRun, changed, runChanged: true, advance: false };
+      }
+
+      // succeeded
+      const upd = await store.updateStep(tx, stepId, {
+        status: 'succeeded',
+        output: outcome.output,
+        error: null,
+        ...(log ? { appendLog: log } : {}),
+        finished: true,
+      });
+      changed.push(upd);
+      let context = run.context;
+      if (outcome.contextPatch) context = { ...context, ...outcome.contextPatch };
+
+      if (node?.kind === 'end') {
+        changed.push(...(await this.#interruptActive(tx, run.id, latest, stepId, 'Przebieg zakończony w innym węźle', toAbort, 'skipped')));
+        const end = outcome.output['outcome'] === 'failed' ? 'failed' : outcome.output['outcome'] === 'cancelled' ? 'cancelled' : 'succeeded';
+        const message = typeof outcome.output['message'] === 'string' ? outcome.output['message'] : null;
+        const updatedRun = await store.updateRun(tx, run.id, {
+          status: end,
+          error: end !== 'succeeded' ? message || `Zakończono w węźle „${node.label || node.id}”` : null,
+          context,
+          finished: true,
+        });
+        return { run: updatedRun, changed, runChanged: true, advance: false };
+      }
+
+      // decide outgoing edges
+      const latestNow = latest.map((s) => (s.id === stepId ? upd : s));
+      const workflowName = await this.#workflowName(run.workflowId);
+      const scope = await this.buildScope(tx, { ...run, context }, latestNow, idx, workflowName);
+      const out = outcome.output as Record<string, unknown>;
+      const ev = evaluateEdges(idx, step.nodeId, { ...scope, output: out, decision: out['decision'], result: out['result'], comment: out['comment'] });
+      let edges: EdgeStateMap = { ...run.state.edges, ...ev.states };
+      if (ev.errors.length) {
+        const s2 = await store.updateStep(tx, stepId, { appendLog: ev.errors.map((e) => `[${clock()}] ${e}\n`).join('') });
+        changed[changed.length - 1] = s2;
+      }
+
+      if (ev.loops.length) {
+        const body = new Set<string>();
+        for (const id of ev.loops) for (const n of loopBody(idx, id)) body.add(n);
+        const maxIterations = Number(idx.nodes.get(step.nodeId)?.config['maxIterations'] ?? DEFAULT_MAX_ITERATIONS) || DEFAULT_MAX_ITERATIONS;
+        const tooMany = latestNow.filter((s) => body.has(s.nodeId) && s.attempt >= maxIterations);
+        if (tooMany.length) {
+          const updatedRun = await store.updateRun(tx, run.id, {
+            status: 'failed',
+            error: `Przekroczono limit powtórzeń pętli (${maxIterations})`,
+            context,
+            edges,
+            finished: true,
+          });
+          changed.push(...(await this.#interruptActive(tx, run.id, latestNow, stepId, 'Przerwano — limit powtórzeń', toAbort)));
+          return { run: updatedRun, changed, runChanged: true, advance: false };
+        }
+        // stop whatever is still running inside the loop body, then reset it to fresh attempts
+        const inBody = latestNow.filter((s) => body.has(s.nodeId));
+        changed.push(
+          ...(await this.#interruptActive(tx, run.id, inBody, stepId, 'Przerwano — powrót w pętli', toAbort, 'skipped')),
+        );
+        const cleared = new Set(edgesFrom(idx, body));
+        edges = Object.fromEntries(Object.entries(edges).filter(([id]) => !cleared.has(id)));
+        const fresh = await store.insertSteps(
+          tx,
+          run.id,
+          inBody.filter((s) => s.status !== 'pending').map((s) => ({ nodeId: s.nodeId, nodeKind: s.nodeKind, attempt: s.attempt + 1 })),
+        );
+        changed.push(...fresh);
+        const backTo = ev.loops.map((id) => idx.nodes.get(idx.graph.edges.find((e) => e.id === id)?.target ?? '')?.label).filter(Boolean);
+        const s3 = await store.updateStep(tx, stepId, { appendLog: `[${clock()}] Powrót do: ${backTo.join(', ')}\n` });
+        changed.push(s3);
+      }
+      const updatedRun = await store.updateRun(tx, run.id, { edges, context });
+      return { run: updatedRun, changed, runChanged: outcome.contextPatch !== undefined, advance: true };
+    });
+    if (!result) return;
+    for (const id of toAbort) await this.#abortStep(id);
+    await this.#emit(result.run, { steps: result.changed, run: result.runChanged });
+    if (result.advance) await this.#advanceLocked(result.run.id);
+  }
+
+  /** Mark running/blocked steps (except `exceptId`) as interrupted; returns changed rows. */
+  async #interruptActive(
+    tx: Queryable,
+    runId: Id,
+    steps: StepRow[],
+    exceptId: Id | null,
+    reason: string,
+    toAbort: Id[],
+    status: 'failed' | 'skipped' = 'failed',
+  ): Promise<StepRow[]> {
+    const out: StepRow[] = [];
+    const ids: Id[] = [];
+    for (const s of steps) {
+      if (s.id === exceptId || (s.status !== 'running' && s.status !== 'blocked')) continue;
+      const log = this.#takeLog(s.id);
+      out.push(await store.updateStep(tx, s.id, { status, error: reason, appendLog: `${log}[${clock()}] ${reason}\n`, finished: true }));
+      ids.push(s.id);
+      toAbort.push(s.id);
+    }
+    if (ids.length) await store.cancelPendingApprovals(tx, runId, ids);
+    return out;
+  }
+
+  async #abortStep(stepId: Id): Promise<void> {
+    const a = this.#active.get(stepId);
+    if (!a) return;
+    this.#active.delete(stepId);
+    a.controller.abort();
+    for (const fn of a.cancelHooks) await Promise.resolve(fn()).catch((err: unknown) => this.#ctx.log.warn({ err, stepId }, 'cancel hook failed'));
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // approvals & manual completion
+  // -------------------------------------------------------------------------------------------
+
+  async approveGate(input: { runId: Id; nodeId: string; decision: 'approve' | 'reject'; comment?: string; actingUserId: Id }): Promise<WorkflowRunView> {
+    const comment = input.comment?.trim() || null;
+    const decided = await this.#track(
+      this.#withLock(input.runId, async () => {
+        const res = await this.#ctx.db.begin(async (tx) => {
+          const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
+          if (!run) throw notFound('Nie znaleziono przebiegu');
+          if (TERMINAL.has(run.status)) throw conflict('Przebieg jest już zakończony');
+          const latest = await store.latestSteps(tx, run.id);
+          const step = latest.find((s) => s.nodeId === input.nodeId);
+          if (!step || step.nodeKind !== 'approval') throw notFound('Nie znaleziono bramki akceptacji');
+          if (step.status !== 'running' && step.status !== 'blocked') throw conflict('Ta bramka nie czeka na decyzję');
+          const approval = await store.getApprovalForStep(tx, step.id, { forUpdate: true });
+          if (!approval || approval.status !== 'pending') throw conflict('Ta bramka nie czeka na decyzję');
+          const role = await this.#ctx.auth.getOrgRole(input.actingUserId, run.orgId);
+          if (!role) throw forbidden('Brak dostępu do tego przebiegu');
+          const isApprover = approval.approverIds.includes(input.actingUserId);
+          if (!isApprover && role === 'member') throw forbidden('Nie jesteś osobą zatwierdzającą tę bramkę');
+          if (approval.decisions.some((d) => d.userId === input.actingUserId)) throw conflict('Już podjęto decyzję w tej bramce');
+          if (input.decision === 'reject' && !comment) throw badRequest('Podaj powód odrzucenia');
+          if (input.decision === 'approve' && approval.requiredArtifacts.length) {
+            const have = new Set((await store.listArtifacts(tx, run.id)).map((a) => a.name));
+            const missing = approval.requiredArtifacts.filter((n) => !have.has(n));
+            if (missing.length) throw badRequest(`Brak wymaganych artefaktów: ${missing.join(', ')}`);
+          }
+          const at = now();
+          const decisions: ApprovalDecisionEntry[] = [...approval.decisions, { userId: input.actingUserId, decision: input.decision, comment, at }];
+          const graph = await this.graphFor(run.workflowId, run.workflowVersion);
+          const idx = indexGraph(graph);
+          const node = idx.nodes.get(step.nodeId);
+          // 'all' mode: wait for every approver unless someone rejects (admins override)
+          const approvedBy = new Set(decisions.filter((d) => d.decision === 'approve').map((d) => d.userId));
+          const needed = approval.mode === 'all' ? approval.approverIds.length : Math.min(approval.minApprovals ?? 1, approval.approverIds.length);
+          const approvedCount = approval.approverIds.filter((id) => approvedBy.has(id)).length;
+          const waiting = input.decision === 'approve' && isApprover && approvedCount < needed;
+          if (waiting) {
+            await store.updateApproval(tx, approval.id, { decisions });
+            const upd = await store.updateStep(tx, step.id, {
+              appendLog: `[${clock()}] Zatwierdzenie (${approvedCount}/${needed})${comment ? `: ${comment}` : ''}\n`,
+            });
+            return { run, step: upd, final: null as StepOutcome | null };
+          }
+          await store.updateApproval(tx, approval.id, {
+            status: input.decision === 'approve' ? 'approved' : 'rejected',
+            decisions,
+            decidedBy: input.actingUserId,
+            comment,
+            decided: true,
+          });
+          const user = await this.#ctx.identity.getUser(input.actingUserId);
+          const output: JsonObject = {
+            decision: input.decision,
+            comment,
+            decidedBy: input.actingUserId,
+            decidedByName: user?.name ?? null,
+            decidedAt: at,
+            decisions: decisions as unknown as JsonObject[string],
+          };
+          const verb = input.decision === 'approve' ? 'Zatwierdzone' : 'Odrzucone';
+          const logLine = `${verb} przez ${user?.name ?? input.actingUserId}${comment ? `: ${comment}` : ''}`;
+          let final: StepOutcome;
+          if (input.decision === 'approve') final = { status: 'succeeded', output, log: logLine };
+          else {
+            const cfg = node?.config['onReject'];
+            const canRoute = rejectPathExists(idx, step.nodeId);
+            const route = cfg === 'fail' ? false : canRoute;
+            final = route ? { status: 'succeeded', output, log: logLine } : { status: 'failed', error: `Odrzucone${comment ? `: ${comment}` : ''}`, output, log: logLine };
+          }
+          return { run, step, final };
+        });
+        if (res.final) {
+          await this.#completeLocked(res.step.id, res.final);
+        } else {
+          await this.#emit(res.run, { steps: [res.step], run: false });
+        }
+        return res;
+      }),
+    );
+    await this.#ctx.bus.emit(
+      'workflow.approval.decided',
+      { runId: input.runId, nodeId: input.nodeId, decision: input.decision, userId: input.actingUserId, ...(comment ? { comment } : {}) },
+      { audience: [{ topic: `workflow.run:${input.runId}` }, { org: decided.run.orgId }] },
+    );
+    await this.#ctx.audit({
+      orgId: decided.run.orgId,
+      actor: { kind: 'user', id: input.actingUserId },
+      action: `workflow.approval.${input.decision}`,
+      target: input.runId,
+      data: { nodeId: input.nodeId, ...(comment ? { comment } : {}) },
+    });
+    return (await this.view(input.runId))!;
+  }
+
+  /** Manually finish a blocked human_task (or mark it failed). */
+  async completeHumanTask(input: { runId: Id; nodeId: string; actingUserId: Id; comment?: string; failed?: boolean }): Promise<WorkflowRunView> {
+    const latest = await store.latestSteps(this.#ctx.db, input.runId);
+    const step = latest.find((s) => s.nodeId === input.nodeId);
+    if (!step || step.nodeKind !== 'human_task') throw notFound('Nie znaleziono zadania w przebiegu');
+    if (step.status !== 'blocked' && step.status !== 'running') throw conflict('Ten krok nie czeka na wykonanie');
+    const user = await this.#ctx.identity.getUser(input.actingUserId);
+    const comment = input.comment?.trim() || null;
+    const output: JsonObject = { ...(step.output ?? {}), completedBy: input.actingUserId, completedByName: user?.name ?? null, comment };
+    await this.#track(
+      this.#withLock(input.runId, () =>
+        this.#completeLocked(
+          step.id,
+          input.failed
+            ? { status: 'failed', error: comment ? `Nie wykonano: ${comment}` : 'Oznaczono jako niewykonane', output }
+            : { status: 'succeeded', output, log: `Oznaczono jako wykonane przez ${user?.name ?? input.actingUserId}${comment ? `: ${comment}` : ''}` },
+        ),
+      ),
+    );
+    return (await this.view(input.runId))!;
+  }
+
+  /** Bus hook: a task linked to a blocked human_task changed. */
+  async onTaskChanged(task: Task): Promise<void> {
+    const rows = await this.#ctx.db<StepRow[]>`
+      SELECT * FROM workflow_steps WHERE status = 'blocked' AND node_kind = 'human_task' AND meta->>'taskId' = ${task.id}`;
+    for (const step of rows) {
+      const run = await store.getRunRow(this.#ctx.db, step.runId);
+      if (!run) continue;
+      const graph = await this.graphFor(run.workflowId, run.workflowVersion);
+      const node = indexGraph(graph).nodes.get(step.nodeId);
+      const doneStatuses = Array.isArray(node?.config['doneStatuses']) ? (node.config['doneStatuses'] as unknown[]).map(String) : ['done'];
+      if (!doneStatuses.includes(String(task.status))) continue;
+      await this.completeStep(step.id, {
+        status: 'succeeded',
+        output: { ...(step.output ?? {}), taskId: task.id, taskStatus: String(task.status) },
+        log: `Zadanie #${task.number} zakończone (${task.status})`,
+      });
+    }
+  }
+
+  async onTaskDeleted(taskId: Id): Promise<void> {
+    const rows = await this.#ctx.db<StepRow[]>`
+      SELECT * FROM workflow_steps WHERE status = 'blocked' AND node_kind = 'human_task' AND meta->>'taskId' = ${taskId}`;
+    for (const step of rows) await this.completeStep(step.id, { status: 'failed', error: 'Powiązane zadanie zostało usunięte' });
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // artifacts
+  // -------------------------------------------------------------------------------------------
+
+  async saveArtifact(input: {
+    runId: Id;
+    stepId: Id | null;
+    nodeId: string | null;
+    name: string;
+    title: string;
+    body: string;
+    author: Actor;
+    docType?: KnowledgeDocType;
+  }): Promise<WorkflowArtifact> {
+    const run = await store.getRunRow(this.#ctx.db, input.runId);
+    if (!run) throw notFound('Nie znaleziono przebiegu');
+    const knowledge = this.#ctx.services.optional('knowledge');
+    let docId: Id | null = null;
+    if (knowledge) {
+      try {
+        const doc = await knowledge.write({
+          scope: run.projectId ? { kind: 'project', orgId: run.orgId, projectId: run.projectId } : { kind: 'org', orgId: run.orgId },
+          type: input.docType ?? 'artifact',
+          title: input.title,
+          body: input.body,
+          tags: ['workflow', 'artifact', `artifact:${input.name}`],
+          author: input.author,
+        });
+        docId = doc.id;
+      } catch (err) {
+        this.#ctx.log.warn({ err, runId: input.runId }, 'saving artifact to knowledge failed; keeping it inline');
+      }
+    }
+    const artifact = await store.insertArtifact(this.#ctx.db, {
+      runId: input.runId,
+      stepId: input.stepId,
+      nodeId: input.nodeId,
+      name: input.name,
+      title: input.title,
+      docId,
+      // kept even when stored in knowledge: {{artifacts.<name>}} renders the content
+      body: input.body,
+      createdBy: input.author,
+    });
+    await this.#ctx.bus.emit('workflow.artifact.created', { runId: input.runId, artifact }, { audience: { topic: `workflow.run:${input.runId}` } });
+    if (docId && run.taskId) void this.#track(this.#linkDocToTask(run.taskId, docId));
+    return artifact;
+  }
+
+  async #linkDocToTask(taskId: Id, docId: Id): Promise<void> {
+    const tasks = this.#ctx.services.optional('tasks');
+    if (!tasks) return;
+    try {
+      const task = await tasks.getTask(taskId);
+      if (!task || task.links.some((l) => l.kind === 'knowledge' && l.docId === docId)) return;
+      await tasks.updateTask(taskId, { links: [...task.links, { kind: 'knowledge', docId }] }, { kind: 'system' });
+    } catch (err) {
+      this.#ctx.log.warn({ err, taskId, docId }, 'linking artifact to task failed');
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // cancel / retry / recovery
+  // -------------------------------------------------------------------------------------------
+
+  async cancelRun(input: { runId: Id; actingUserId: Id | null; reason?: string }): Promise<WorkflowRunView> {
+    const toAbort: Id[] = [];
+    await this.#track(
+      this.#withLock(input.runId, async () => {
+        const res = await this.#ctx.db.begin(async (tx) => {
+          const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
+          if (!run) throw notFound('Nie znaleziono przebiegu');
+          if (TERMINAL.has(run.status)) throw conflict('Przebieg jest już zakończony');
+          const latest = await store.latestSteps(tx, run.id);
+          const reason = input.reason?.trim() || 'Anulowano';
+          const changed = await this.#interruptActive(tx, run.id, latest, null, reason, toAbort);
+          await store.cancelPendingApprovals(tx, run.id);
+          const updated = await store.updateRun(tx, run.id, { status: 'cancelled', error: reason, finished: true });
+          return { run: updated, changed };
+        });
+        for (const id of toAbort) await this.#abortStep(id);
+        await this.#emit(res.run, { steps: res.changed, run: true });
+        await this.#ctx.audit({
+          orgId: res.run.orgId,
+          actor: input.actingUserId ? { kind: 'user', id: input.actingUserId } : { kind: 'system' },
+          action: 'workflow.run.cancelled',
+          target: input.runId,
+        });
+      }),
+    );
+    return (await this.view(input.runId))!;
+  }
+
+  /** Retry a failed / cancelled run: failed steps get a fresh attempt and the run continues. */
+  async retryRun(input: { runId: Id; actingUserId: Id }): Promise<WorkflowRunView> {
+    await this.#track(
+      this.#withLock(input.runId, async () => {
+        const res = await this.#ctx.db.begin(async (tx) => {
+          const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
+          if (!run) throw notFound('Nie znaleziono przebiegu');
+          if (run.status !== 'failed' && run.status !== 'cancelled') throw conflict('Ponowić można tylko przebieg zakończony błędem lub anulowany');
+          const latest = await store.latestSteps(tx, run.id);
+          const failed = latest.filter((s) => s.status === 'failed');
+          const fresh = await store.insertSteps(
+            tx,
+            run.id,
+            failed.map((s) => ({ nodeId: s.nodeId, nodeKind: s.nodeKind, attempt: s.attempt + 1, log: `[${clock()}] Ponowienie\n` })),
+          );
+          const updated = await store.updateRun(tx, run.id, { status: 'running', error: null, finished: null });
+          return { run: updated, changed: fresh };
+        });
+        await this.#emit(res.run, { steps: res.changed, run: true });
+        await this.#ctx.audit({ orgId: res.run.orgId, actor: { kind: 'user', id: input.actingUserId }, action: 'workflow.run.retried', target: input.runId });
+        await this.#advanceLocked(input.runId);
+      }),
+    );
+    return (await this.view(input.runId))!;
+  }
+
+  /**
+   * Resume runs after a restart: steps that were `running` when the process died are re-queued
+   * (agent steps whose agent run already succeeded are completed with its result), blocked human
+   * tasks are re-checked, then every active run is advanced.
+   */
+  async recover(): Promise<number> {
+    const ids = await store.activeRunIds(this.#ctx.db);
+    for (const runId of ids) {
+      await this.#track(
+        this.#withLock(runId, async () => {
+          const latest = await store.latestSteps(this.#ctx.db, runId);
+          const run = await store.getRunRow(this.#ctx.db, runId);
+          if (!run) return;
+          const requeue: StepRow[] = [];
+          const completions: { step: StepRow; outcome: StepOutcome }[] = [];
+          for (const st of latest) {
+            if (st.status !== 'running' || this.#active.has(st.id)) continue;
+            if (st.nodeKind === 'agent' && typeof st.meta['agentRunId'] === 'string') {
+              const agentRun = await this.#ctx.services.optional('agents')?.getRun(st.meta['agentRunId']).catch(() => null);
+              if (agentRun?.status === 'succeeded') {
+                completions.push({
+                  step: st,
+                  outcome: { status: 'succeeded', output: { result: agentRun.result ?? '', agentRunId: agentRun.id, agentId: agentRun.agentId }, log: 'Wynik agenta odzyskany po restarcie' },
+                });
+                continue;
+              }
+            }
+            if (st.nodeKind === 'approval' && typeof st.meta['approvalId'] === 'string') {
+              // approval row exists → the gate was opened, just mark it blocked
+              completions.push({ step: st, outcome: { status: 'blocked', log: 'Bramka wznowiona po restarcie' } });
+              continue;
+            }
+            requeue.push(st);
+          }
+          for (const c of completions) await this.#completeLocked(c.step.id, c.outcome);
+          if (requeue.length) {
+            const changed = await this.#ctx.db.begin(async (tx) => {
+              const out: StepRow[] = [];
+              for (const st of requeue) {
+                out.push(await store.updateStep(tx, st.id, { status: 'failed', error: 'Przerwano przez restart serwera', finished: true }));
+              }
+              out.push(
+                ...(await store.insertSteps(
+                  tx,
+                  runId,
+                  requeue.map((st) => ({ nodeId: st.nodeId, nodeKind: st.nodeKind, attempt: st.attempt + 1, log: `[${clock()}] Wznowiono po restarcie serwera\n` })),
+                )),
+              );
+              return out;
+            });
+            await this.#emit(run, { steps: changed, run: false });
+          }
+          await this.#advanceLocked(runId);
+        }),
+      );
+      // blocked human tasks whose task finished while we were down
+      const blocked = (await store.latestSteps(this.#ctx.db, runId)).filter((s) => s.status === 'blocked' && s.nodeKind === 'human_task' && typeof s.meta['taskId'] === 'string');
+      for (const st of blocked) {
+        const task = await this.#ctx.services.optional('tasks')?.getTask(st.meta['taskId'] as string).catch(() => null);
+        if (task) await this.onTaskChanged(task);
+      }
+    }
+    return ids.length;
+  }
+}

@@ -1,0 +1,303 @@
+import type { AgentRunContext, AgentRunEvent, AgentStatus, Id, IsoDate, KnowledgeScopeRef, RunStatus, TokenUsage } from '@hive/contracts';
+import type { Db, Queryable } from '../../sdk.ts';
+import { slugify } from '../../sdk.ts';
+import { viewerStatus } from './status.ts';
+import type { AgentApproval, AgentDetails, AgentInputParsed, AgentRunDetails, ApprovalStatus, PersistedRunEvent } from './types.ts';
+
+/** Database access for the agents module (rows come back camelCased; timestamps are ISO strings). */
+
+interface AgentRow {
+  id: Id;
+  orgId: Id;
+  slug: string;
+  name: string;
+  avatar: string | null;
+  role: string;
+  description: string;
+  persona: string;
+  traits: string[];
+  instructions: string;
+  model: string;
+  provider: string;
+  skills: string[];
+  apps: string[];
+  permissions: AgentDetails['permissions'];
+  knowledgeScope: KnowledgeScopeRef;
+  runnerTarget: string;
+  authorId: Id | null;
+  version: string;
+  source: AgentDetails['source'];
+  sourceSlug: string | null;
+  status: AgentStatus;
+  statusReason: string | null;
+  statusRunId: Id | null;
+  turn: number;
+  lastRunAt: IsoDate | null;
+  archivedAt: IsoDate | null;
+  createdAt: IsoDate;
+  updatedAt: IsoDate;
+  seenTurn?: number | null;
+}
+
+function toAgent(row: AgentRow, forViewer: boolean): AgentDetails {
+  const { seenTurn, ...rest } = row;
+  return { ...rest, status: forViewer ? viewerStatus(row.status, row.turn, seenTurn) : row.status };
+}
+
+export async function listAgents(db: Queryable, orgId: Id, viewerId?: Id, opts: { includeArchived?: boolean } = {}): Promise<AgentDetails[]> {
+  const rows = viewerId
+    ? await db<AgentRow[]>`
+        SELECT a.*, s.seen_turn FROM agents a
+        LEFT JOIN agent_seen s ON s.agent_id = a.id AND s.user_id = ${viewerId}
+        WHERE a.org_id = ${orgId} ${opts.includeArchived ? db`` : db`AND a.archived_at IS NULL`}
+        ORDER BY lower(a.name)`
+    : await db<AgentRow[]>`
+        SELECT a.* FROM agents a WHERE a.org_id = ${orgId} ${opts.includeArchived ? db`` : db`AND a.archived_at IS NULL`}
+        ORDER BY lower(a.name)`;
+  return rows.map((r) => toAgent(r, viewerId !== undefined));
+}
+
+export async function getAgent(db: Queryable, agentId: Id, viewerId?: Id): Promise<AgentDetails | null> {
+  const [row] = viewerId
+    ? await db<AgentRow[]>`
+        SELECT a.*, s.seen_turn FROM agents a
+        LEFT JOIN agent_seen s ON s.agent_id = a.id AND s.user_id = ${viewerId}
+        WHERE a.id = ${agentId}`
+    : await db<AgentRow[]>`SELECT * FROM agents WHERE id = ${agentId}`;
+  return row ? toAgent(row, viewerId !== undefined) : null;
+}
+
+export async function getAgentBySlug(db: Queryable, orgId: Id, slug: string): Promise<AgentDetails | null> {
+  const [row] = await db<AgentRow[]>`SELECT * FROM agents WHERE org_id = ${orgId} AND slug = ${slug}`;
+  return row ? toAgent(row, false) : null;
+}
+
+/** Unique slug in the org: base, base-2, base-3 … */
+export async function uniqueSlug(db: Queryable, orgId: Id, wanted: string, excludeId?: Id): Promise<string> {
+  const base = (slugify(wanted) || 'agent').slice(0, 56);
+  const rows = await db<{ slug: string }[]>`
+    SELECT slug FROM agents WHERE org_id = ${orgId} AND (slug = ${base} OR slug LIKE ${`${base}-%`})
+    ${excludeId ? db`AND id <> ${excludeId}` : db``}`;
+  const taken = new Set(rows.map((r) => r.slug));
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
+}
+
+export interface InsertAgentExtra {
+  authorId: Id | null;
+  source: AgentDetails['source'];
+  sourceSlug?: string | null;
+  version?: string;
+}
+
+export async function insertAgent(db: Db, orgId: Id, input: AgentInputParsed, extra: InsertAgentExtra): Promise<AgentDetails> {
+  const slug = input.slug ?? (await uniqueSlug(db, orgId, input.name));
+  const [row] = await db<AgentRow[]>`
+    INSERT INTO agents (org_id, slug, name, avatar, role, description, persona, traits, instructions, model, provider, skills, apps,
+                        permissions, knowledge_scope, runner_target, author_id, version, source, source_slug)
+    VALUES (${orgId}, ${slug}, ${input.name}, ${input.avatar ?? null}, ${input.role}, ${input.description}, ${input.persona},
+            ${input.traits}, ${input.instructions}, ${input.model}, ${input.provider}, ${input.skills}, ${input.apps},
+            ${input.permissions}, ${db.json(input.knowledgeScope)}, ${input.runnerTarget}, ${extra.authorId},
+            ${extra.version ?? '1.0.0'}, ${extra.source}, ${extra.sourceSlug ?? null})
+    RETURNING *`;
+  return toAgent(row!, false);
+}
+
+const PATCHABLE = [
+  'name',
+  'avatar',
+  'role',
+  'description',
+  'persona',
+  'traits',
+  'instructions',
+  'model',
+  'provider',
+  'skills',
+  'apps',
+  'permissions',
+  'knowledgeScope',
+  'runnerTarget',
+  'version',
+  'sourceSlug',
+  'source',
+  'archivedAt',
+] as const;
+export type AgentRowPatch = Partial<Pick<AgentRow, (typeof PATCHABLE)[number]>>;
+
+export async function updateAgentRow(db: Db, agentId: Id, patch: AgentRowPatch): Promise<AgentDetails | null> {
+  const values: Record<string, unknown> = {};
+  for (const key of PATCHABLE) {
+    const v = patch[key];
+    if (v === undefined) continue;
+    values[key] = key === 'knowledgeScope' ? db.json(v as never) : v;
+  }
+  if (Object.keys(values).length === 0) return getAgent(db, agentId);
+  const [row] = await db<AgentRow[]>`UPDATE agents SET ${db(values)} WHERE id = ${agentId} RETURNING *`;
+  return row ? toAgent(row, false) : null;
+}
+
+export async function markSeen(db: Queryable, agentId: Id, userId: Id): Promise<void> {
+  await db`
+    INSERT INTO agent_seen (agent_id, user_id, seen_turn)
+    SELECT id, ${userId}, turn FROM agents WHERE id = ${agentId}
+    ON CONFLICT (agent_id, user_id) DO UPDATE SET seen_turn = EXCLUDED.seen_turn, seen_at = now()`;
+}
+
+export async function setAgentStatus(
+  db: Queryable,
+  agentId: Id,
+  input: { status: AgentStatus; reason?: string | null; runId?: Id | null; finishedTurn?: boolean },
+): Promise<{ status: AgentStatus; turn: number; orgId: Id } | null> {
+  const [row] = await db<{ status: AgentStatus; turn: number; orgId: Id }[]>`
+    UPDATE agents SET status = ${input.status}, status_reason = ${input.reason ?? null}, status_run_id = ${input.runId ?? null},
+      turn = turn + ${input.finishedTurn ? 1 : 0},
+      last_run_at = CASE WHEN ${input.finishedTurn ?? false} THEN now() ELSE last_run_at END
+    WHERE id = ${agentId}
+    RETURNING status, turn, org_id`;
+  return row ?? null;
+}
+
+// ---- runs ----------------------------------------------------------------------------------------
+
+interface RunRow {
+  id: Id;
+  agentId: Id;
+  orgId: Id;
+  actingUserId: Id;
+  status: RunStatus;
+  prompt: string;
+  context: AgentRunContext;
+  provider: string;
+  model: string | null;
+  runner: string;
+  cwd: string | null;
+  providerSessionId: string | null;
+  result: string | null;
+  error: string | null;
+  usage: TokenUsage | null;
+  eventCount: number;
+  startedAt: IsoDate;
+  finishedAt: IsoDate | null;
+}
+
+function toRun(row: RunRow): AgentRunDetails {
+  const { providerSessionId: _s, ...rest } = row;
+  return rest;
+}
+
+export async function insertRun(
+  db: Queryable,
+  input: { agentId: Id; orgId: Id; actingUserId: Id; prompt: string; context: AgentRunContext; provider: string; model: string | null; runner: string },
+): Promise<AgentRunDetails> {
+  const [row] = await db<RunRow[]>`
+    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, prompt, context, provider, model, runner)
+    VALUES (${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.prompt}, ${db.json(input.context as never)}, ${input.provider}, ${input.model}, ${input.runner})
+    RETURNING *`;
+  return toRun(row!);
+}
+
+export async function updateRun(
+  db: Queryable,
+  runId: Id,
+  patch: Partial<{ status: RunStatus; cwd: string; providerSessionId: string | null; result: string | null; error: string | null; usage: TokenUsage | null; finished: boolean; eventCount: number }>,
+): Promise<void> {
+  const values: Record<string, unknown> = {};
+  if (patch.status) values['status'] = patch.status;
+  if (patch.cwd !== undefined) values['cwd'] = patch.cwd;
+  if (patch.providerSessionId !== undefined) values['providerSessionId'] = patch.providerSessionId;
+  if (patch.result !== undefined) values['result'] = patch.result;
+  if (patch.error !== undefined) values['error'] = patch.error;
+  if (patch.usage !== undefined) values['usage'] = patch.usage === null ? null : db.json(patch.usage as never);
+  if (patch.eventCount !== undefined) values['eventCount'] = patch.eventCount;
+  const hasValues = Object.keys(values).length > 0;
+  if (!hasValues && !patch.finished) return;
+  if (!hasValues) await db`UPDATE agent_runs SET finished_at = now() WHERE id = ${runId}`;
+  else await db`UPDATE agent_runs SET ${db(values)} ${patch.finished ? db`, finished_at = now()` : db``} WHERE id = ${runId}`;
+}
+
+export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
+  const [row] = await db<RunRow[]>`SELECT * FROM agent_runs WHERE id = ${runId}`;
+  return row ? toRun(row) : null;
+}
+
+export async function listRuns(db: Queryable, filter: { agentId?: Id; orgId?: Id; actingUserId?: Id; limit?: number; before?: IsoDate }): Promise<AgentRunDetails[]> {
+  const rows = await db<RunRow[]>`
+    SELECT * FROM agent_runs WHERE true
+    ${filter.agentId ? db`AND agent_id = ${filter.agentId}` : db``}
+    ${filter.orgId ? db`AND org_id = ${filter.orgId}` : db``}
+    ${filter.actingUserId ? db`AND acting_user_id = ${filter.actingUserId}` : db``}
+    ${filter.before ? db`AND started_at < ${filter.before}` : db``}
+    ORDER BY started_at DESC LIMIT ${Math.min(filter.limit ?? 30, 200)}`;
+  return rows.map(toRun);
+}
+
+/** Provider session id of the latest finished run of this conversation (for resuming). */
+export async function findConversationSession(db: Queryable, agentId: Id, userId: Id, key: string): Promise<string | null> {
+  const [row] = await db<{ providerSessionId: string | null }[]>`
+    SELECT provider_session_id FROM agent_runs
+    WHERE agent_id = ${agentId} AND acting_user_id = ${userId} AND context ? 'conversationKey' AND context ->> 'conversationKey' = ${key}
+      AND provider_session_id IS NOT NULL
+    ORDER BY started_at DESC LIMIT 1`;
+  return row?.providerSessionId ?? null;
+}
+
+export async function activeRunStatuses(db: Queryable, agentId: Id): Promise<RunStatus[]> {
+  const rows = await db<{ status: RunStatus }[]>`SELECT status FROM agent_runs WHERE agent_id = ${agentId} AND status IN ('queued', 'running', 'blocked')`;
+  return rows.map((r) => r.status);
+}
+
+export async function insertRunEvent(db: Queryable, runId: Id, seq: number, event: AgentRunEvent): Promise<void> {
+  await db`INSERT INTO agent_run_events (run_id, seq, type, data) VALUES (${runId}, ${seq}, ${event.type}, ${db.json(event as never)})`;
+}
+
+export async function listRunEvents(db: Queryable, runId: Id, afterSeq = -1): Promise<PersistedRunEvent[]> {
+  return db<PersistedRunEvent[]>`SELECT seq, type, data, created_at FROM agent_run_events WHERE run_id = ${runId} AND seq > ${afterSeq} ORDER BY seq`;
+}
+
+/** Runs left active by a previous server process: mark failed, cancel approvals, reset agents. */
+export async function recoverInterruptedRuns(db: Db): Promise<number> {
+  return db.begin(async (tx) => {
+    const runs = await tx<{ id: Id; agentId: Id }[]>`
+      UPDATE agent_runs SET status = 'failed', error = 'Przebieg przerwany przez restart serwera', finished_at = now()
+      WHERE status IN ('queued', 'running', 'blocked') RETURNING id, agent_id`;
+    await tx`UPDATE agent_approvals SET status = 'cancelled', decided_at = now() WHERE status = 'pending'`;
+    await tx`UPDATE agents SET status = 'done', status_reason = 'interrupted', turn = turn + 1 WHERE status IN ('working', 'blocked')`;
+    return runs.length;
+  });
+}
+
+// ---- approvals -------------------------------------------------------------------------------------
+
+export async function insertApproval(
+  db: Queryable,
+  input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'>,
+): Promise<AgentApproval> {
+  const [row] = await db<AgentApproval[]>`
+    INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, detail, tool, input)
+    VALUES (${input.runId}, ${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.kind}, ${input.title}, ${input.detail},
+            ${input.tool}, ${input.input === undefined ? null : db.json(input.input as never)})
+    RETURNING *`;
+  return row!;
+}
+
+export async function getApproval(db: Queryable, id: Id): Promise<AgentApproval | null> {
+  const [row] = await db<AgentApproval[]>`SELECT * FROM agent_approvals WHERE id = ${id}`;
+  return row ?? null;
+}
+
+export async function decideApprovalRow(db: Queryable, id: Id, input: { status: ApprovalStatus; decidedBy: Id | null; comment: string | null }): Promise<AgentApproval | null> {
+  const [row] = await db<AgentApproval[]>`
+    UPDATE agent_approvals SET status = ${input.status}, decided_by = ${input.decidedBy}, comment = ${input.comment}, decided_at = now()
+    WHERE id = ${id} AND status = 'pending' RETURNING *`;
+  return row ?? null;
+}
+
+export async function listApprovals(db: Queryable, filter: { orgId: Id; actingUserId?: Id; runId?: Id; status?: ApprovalStatus }): Promise<AgentApproval[]> {
+  return db<AgentApproval[]>`
+    SELECT * FROM agent_approvals WHERE org_id = ${filter.orgId}
+    ${filter.actingUserId ? db`AND acting_user_id = ${filter.actingUserId}` : db``}
+    ${filter.runId ? db`AND run_id = ${filter.runId}` : db``}
+    ${filter.status ? db`AND status = ${filter.status}` : db``}
+    ORDER BY created_at DESC LIMIT 100`;
+}

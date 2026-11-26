@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "technical-planning",
+  "name": "Planowanie techniczne i ADR",
+  "version": "1.0.0",
+  "description": "Plan techniczny z PRD: kroki pionowe z weryfikacją, mapowanie wymagań na testy, migracje expand→contract, wdrożenie z planem wycofania i decyzje ADR.",
+  "author": "Hive",
+  "icon": "🗺️",
+  "category": "engineering",
+  "tags": [
+    "planowanie",
+    "architektura",
+    "adr"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

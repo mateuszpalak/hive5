@@ -1,0 +1,1003 @@
+import {
+  roleAtLeast,
+  type Actor,
+  type Audience,
+  type Channel,
+  type ChannelKind,
+  type ChannelSummary as ContractChannelSummary,
+  type ChatService,
+  type Id,
+  type JsonObject,
+  type Mention,
+  type MemberKind,
+  type Message,
+  type OrgRole,
+  type PostMessageInput,
+  type Reaction,
+  type Transcript,
+} from '@hive/contracts';
+import type { ModuleContext, Queryable } from '../../sdk.ts';
+import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import { findPlainHandles, parseMentions, previewText, resolvePlainMentions } from './mentions.ts';
+import { renderTranscript } from './transcript.ts';
+import type {
+  ChannelMemberInfo,
+  ChannelMemberRole,
+  ChannelRow,
+  ChannelSummary,
+  DirectoryAgent,
+  DirectoryUser,
+  MemberRow,
+  SearchHit,
+} from './types.ts';
+
+export const MAX_BODY = 20_000;
+export const DEFAULT_CHANNEL_NAME = 'ogólny';
+const CHANNEL_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u;
+
+const CHANNEL_COLS = 'c.id, c.org_id, c.project_id, c.kind, c.name, c.topic, c.dm_key, c.is_default, c.created_by, c.created_at, c.updated_at, c.archived_at';
+
+/** Reactions aggregated per emoji, ordered by first use. */
+const REACTIONS_SQL = `COALESCE((
+  SELECT jsonb_agg(jsonb_build_object('emoji', r.emoji, 'userIds', r.user_ids) ORDER BY r.first_at)
+  FROM (SELECT emoji, jsonb_agg(user_id ORDER BY created_at) AS user_ids, min(created_at) AS first_at
+        FROM chat_reactions WHERE message_id = m.id GROUP BY emoji) r
+), '[]'::jsonb) AS reactions`;
+
+const MESSAGE_COLS = `m.id, m.channel_id, m.thread_id, m.author_kind, m.author_id, m.body, m.mentions, m.attachments,
+  m.metadata, m.reply_count, m.last_reply_at, m.edited_at, m.deleted_at, m.created_at, ${REACTIONS_SQL}`;
+
+interface MessageRow {
+  id: Id;
+  channelId: Id;
+  threadId: Id | null;
+  authorKind: 'user' | 'agent' | 'system';
+  authorId: Id | null;
+  body: string;
+  mentions: Mention[];
+  attachments: Message['attachments'];
+  metadata: JsonObject;
+  replyCount: number;
+  lastReplyAt: string | null;
+  editedAt: string | null;
+  deletedAt: string | null;
+  createdAt: string;
+  reactions: Reaction[];
+}
+
+export type ChatMessage = Message & { lastReplyAt: string | null };
+
+export function toMessage(r: MessageRow): ChatMessage {
+  const author: Actor =
+    r.authorKind === 'system' ? { kind: 'system' } : { kind: r.authorKind, id: r.authorId ?? '00000000-0000-0000-0000-000000000000' };
+  return {
+    id: r.id,
+    channelId: r.channelId,
+    threadId: r.threadId,
+    author,
+    body: r.body,
+    mentions: r.mentions ?? [],
+    reactions: r.reactions ?? [],
+    attachments: r.attachments ?? [],
+    replyCount: r.replyCount,
+    lastReplyAt: r.lastReplyAt,
+    metadata: r.metadata ?? {},
+    editedAt: r.editedAt,
+    deletedAt: r.deletedAt,
+    createdAt: r.createdAt,
+  };
+}
+
+function toChannel(r: ChannelRow): Channel {
+  return {
+    id: r.id,
+    orgId: r.orgId,
+    projectId: r.projectId,
+    kind: r.kind,
+    name: r.name,
+    topic: r.topic,
+    createdBy: r.createdBy,
+    createdAt: r.createdAt,
+    archivedAt: r.archivedAt,
+  };
+}
+
+export function dmKey(members: Mention[]): string {
+  return [...new Set(members.map((m) => `${m.kind}:${m.id.toLowerCase()}`))].sort().join(',');
+}
+
+/** "Nowy Kanał!" → "nowy-kanał" (letters incl. Polish, digits, - and _). */
+export function normalizeChannelName(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .replace(/^#+/, '')
+    .replace(/\s+/g, '-')
+    .replace(/[^\p{L}\p{N}_-]/gu, '')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[-_]+|[-_]+$/g, '')
+    .slice(0, 80);
+}
+
+export interface Access {
+  channel: ChannelRow;
+  member: MemberRow | null;
+  orgRole: OrgRole | null;
+  canRead: boolean;
+  /** may post (members; public channels auto-join) */
+  canWrite: boolean;
+  /** may rename/archive/manage members */
+  canManage: boolean;
+}
+
+const isUniqueViolation = (err: unknown) => (err as { code?: string } | null)?.code === '23505';
+
+/**
+ * Core chat logic (channels, membership, messages, reactions, unread, search). Agent dispatch
+ * lives in agent-runner.ts; HTTP in routes.ts.
+ */
+export class Chat implements ChatService {
+  readonly #ctx: ModuleContext;
+  #agentDirCache = new Map<Id, { at: number; agents: DirectoryAgent[] }>();
+
+  constructor(ctx: ModuleContext) {
+    this.#ctx = ctx;
+  }
+
+  get db() {
+    return this.#ctx.db;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // audiences
+  // ------------------------------------------------------------------------------------------
+
+  /** Members (resolver) + non-member viewers of public channels (topic `channel:<id>`). */
+  audience(channel: Pick<Channel, 'id'>): Audience {
+    return [{ channel: channel.id }, { topic: `channel:${channel.id}` }];
+  }
+
+  channelEventAudience(channel: Pick<Channel, 'id' | 'kind' | 'orgId'>): Audience {
+    return channel.kind === 'public' ? [{ org: channel.orgId }, { topic: `channel:${channel.id}` }] : this.audience(channel);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // lookups
+  // ------------------------------------------------------------------------------------------
+
+  async getChannelRow(channelId: Id, db: Queryable = this.db): Promise<ChannelRow | null> {
+    if (!isUuid(channelId)) return null;
+    const [row] = await db.unsafe<ChannelRow[]>(`SELECT ${CHANNEL_COLS} FROM chat_channels c WHERE c.id = $1`, [channelId]);
+    return row ?? null;
+  }
+
+  async getChannel(channelId: Id): Promise<Channel | null> {
+    const row = await this.getChannelRow(channelId);
+    return row ? toChannel(row) : null;
+  }
+
+  async getMessage(messageId: Id, db: Queryable = this.db): Promise<ChatMessage | null> {
+    if (!isUuid(messageId)) return null;
+    const [row] = await db.unsafe<MessageRow[]>(`SELECT ${MESSAGE_COLS} FROM chat_messages m WHERE m.id = $1`, [messageId]);
+    return row ? toMessage(row) : null;
+  }
+
+  async getMember(channelId: Id, kind: MemberKind, id: Id, db: Queryable = this.db): Promise<MemberRow | null> {
+    const [row] = await db<MemberRow[]>`
+      SELECT channel_id, member_kind, member_id, role, last_read_at, joined_at FROM chat_channel_members
+      WHERE channel_id = ${channelId} AND member_kind = ${kind} AND member_id = ${id}`;
+    return row ?? null;
+  }
+
+  async getChannelUserIds(channelId: Id): Promise<Id[]> {
+    if (!isUuid(channelId)) return [];
+    const rows = await this.db<{ memberId: Id }[]>`
+      SELECT member_id FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = 'user'`;
+    return rows.map((r) => r.memberId);
+  }
+
+  async access(userId: Id, channelId: Id): Promise<Access> {
+    const channel = await this.getChannelRow(channelId);
+    if (!channel) throw notFound('Nie znaleziono kanału');
+    const [orgRole, member] = await Promise.all([
+      this.#ctx.auth.getOrgRole(userId, channel.orgId),
+      this.getMember(channel.id, 'user', userId),
+    ]);
+    const inOrg = orgRole !== null;
+    const canRead = inOrg && (channel.kind === 'public' || member !== null);
+    const archived = channel.archivedAt !== null;
+    const canWrite = canRead && !archived && (member !== null || channel.kind === 'public');
+    const canManage =
+      canRead && (channel.kind === 'public' || channel.kind === 'private') && (member?.role === 'owner' || roleAtLeast(orgRole!, 'admin'));
+    return { channel, member, orgRole, canRead, canWrite, canManage };
+  }
+
+  async requireRead(userId: Id, channelId: Id): Promise<Access> {
+    const a = await this.access(userId, channelId);
+    // don't leak the existence of private channels
+    if (!a.canRead) throw a.orgRole ? notFound('Nie znaleziono kanału') : forbidden('Brak dostępu do kanału');
+    return a;
+  }
+
+  async canRead(userId: Id, channelId: Id): Promise<boolean> {
+    try {
+      return (await this.access(userId, channelId)).canRead;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Public and private (non-DM, not archived) channels of the org — for pickers in other modules. */
+  async listChannels(orgId: Id): Promise<ContractChannelSummary[]> {
+    if (!isUuid(orgId)) return [];
+    return this.db<ContractChannelSummary[]>`
+      SELECT id, name, kind, project_id FROM chat_channels
+      WHERE org_id = ${orgId} AND kind IN ('public', 'private') AND archived_at IS NULL
+      ORDER BY lower(name)`;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // directory (names of users and agents)
+  // ------------------------------------------------------------------------------------------
+
+  async listUsers(orgId: Id): Promise<DirectoryUser[]> {
+    const members = await this.#ctx.identity.listMembers(orgId);
+    return members.map((m) => ({ id: m.user.id, name: m.user.name, email: m.user.email, avatarUrl: m.user.avatarUrl }));
+  }
+
+  /** Org agents via the agents service (cached 15 s); empty when the module is not loaded. */
+  async listAgents(orgId: Id, { fresh = false }: { fresh?: boolean } = {}): Promise<DirectoryAgent[]> {
+    const cached = this.#agentDirCache.get(orgId);
+    if (!fresh && cached && Date.now() - cached.at < 15_000) return cached.agents;
+    const agents = this.#ctx.services.optional('agents');
+    if (!agents) return [];
+    try {
+      const list = await agents.listAgents(orgId);
+      const out = list.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status }));
+      this.#agentDirCache.set(orgId, { at: Date.now(), agents: out });
+      return out;
+    } catch (err) {
+      this.#ctx.log.warn({ err }, 'agents.listAgents failed');
+      return cached?.agents ?? [];
+    }
+  }
+
+  async agentInOrg(agentId: Id, orgId: Id): Promise<boolean> {
+    const agents = this.#ctx.services.optional('agents');
+    if (!agents) return false;
+    try {
+      const a = await agents.getAgent(agentId);
+      return a !== null && a.orgId === orgId;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Display names for authors / members. Unknown → generic labels. */
+  async nameResolver(orgId: Id, actors: (Actor | Mention)[]): Promise<(a: Actor | Mention) => string> {
+    const userIds = [...new Set(actors.filter((a) => a.kind === 'user').map((a) => a.id!))];
+    const users = new Map<Id, string>();
+    if (userIds.length) {
+      const rows = await this.db<{ id: Id; name: string }[]>`SELECT id, name FROM users WHERE id = ANY(${userIds}::uuid[])`;
+      for (const r of rows) users.set(r.id, r.name);
+    }
+    const agents = new Map<Id, string>();
+    if (actors.some((a) => a.kind === 'agent')) for (const a of await this.listAgents(orgId)) agents.set(a.id, a.name);
+    return (a) => {
+      if (a.kind === 'system') return 'Hive';
+      if (a.kind === 'user') return users.get(a.id!) ?? 'Użytkownik';
+      return agents.get(a.id!) ?? 'Agent';
+    };
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // channels
+  // ------------------------------------------------------------------------------------------
+
+  /** Make sure the org has a default channel and the user is in every default channel. */
+  async ensureDefaults(orgId: Id, userId: Id): Promise<void> {
+    await this.db.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-defaults:${orgId}`}))`;
+      const [existing] = await tx<{ id: Id }[]>`
+        SELECT id FROM chat_channels WHERE org_id = ${orgId} AND is_default AND archived_at IS NULL LIMIT 1`;
+      if (!existing) {
+        const [byName] = await tx<{ id: Id }[]>`
+          SELECT id FROM chat_channels WHERE org_id = ${orgId} AND kind IN ('public','private') AND lower(name) = ${DEFAULT_CHANNEL_NAME} AND archived_at IS NULL`;
+        if (byName) await tx`UPDATE chat_channels SET is_default = true, kind = 'public' WHERE id = ${byName.id}`;
+        else
+          await tx`
+            INSERT INTO chat_channels (org_id, kind, name, topic, is_default, created_by)
+            VALUES (${orgId}, 'public', ${DEFAULT_CHANNEL_NAME}, 'Ogólne rozmowy całego zespołu', true, ${userId})`;
+      }
+      await tx`
+        INSERT INTO chat_channel_members (channel_id, member_kind, member_id, last_read_at)
+        SELECT c.id, 'user', ${userId}, now() FROM chat_channels c
+        WHERE c.org_id = ${orgId} AND c.is_default AND c.archived_at IS NULL
+        ON CONFLICT DO NOTHING`;
+    });
+  }
+
+  async createChannel(input: {
+    orgId: Id;
+    userId: Id;
+    name: string;
+    kind: 'public' | 'private';
+    topic?: string;
+    projectId?: Id | null;
+    members?: Mention[];
+  }): Promise<ChannelSummary> {
+    const name = normalizeChannelName(input.name);
+    if (!CHANNEL_NAME_RE.test(name)) throw badRequest('Nazwa kanału może zawierać litery, cyfry, „-” i „_”');
+    if (input.projectId) {
+      const project = await this.#ctx.identity.getProject(input.projectId);
+      if (!project || project.orgId !== input.orgId) throw badRequest('Nieznany projekt');
+    }
+    const extra = await this.validateMembers(input.orgId, input.members ?? []);
+    let channel: ChannelRow;
+    try {
+      channel = await this.db.begin(async (tx) => {
+        const [row] = await tx.unsafe<ChannelRow[]>(
+          `INSERT INTO chat_channels (org_id, project_id, kind, name, topic, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING ${CHANNEL_COLS.replace(/c\./g, '')}`,
+          [input.orgId, input.projectId ?? null, input.kind, name, (input.topic ?? '').trim().slice(0, 250), input.userId],
+        );
+        await tx`
+          INSERT INTO chat_channel_members (channel_id, member_kind, member_id, role, last_read_at)
+          VALUES (${row!.id}, 'user', ${input.userId}, 'owner', now())`;
+        for (const m of extra) {
+          if (m.kind === 'user' && m.id === input.userId) continue;
+          await tx`
+            INSERT INTO chat_channel_members (channel_id, member_kind, member_id) VALUES (${row!.id}, ${m.kind}, ${m.id})
+            ON CONFLICT DO NOTHING`;
+        }
+        return row!;
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw badRequest(`Kanał #${name} już istnieje`);
+      throw err;
+    }
+    await this.#ctx.audit({ orgId: input.orgId, actor: { kind: 'user', id: input.userId }, action: 'chat.channel.create', target: `channel:${channel.id}`, data: { name, kind: input.kind } });
+    await this.#ctx.bus.emit('chat.channel.created', { channel: toChannel(channel) }, { audience: this.channelEventAudience(channel) });
+    return (await this.summaryFor(input.userId, channel.id))!;
+  }
+
+  async updateChannel(userId: Id, channelId: Id, patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null }): Promise<ChannelSummary> {
+    const a = await this.requireRead(userId, channelId);
+    if (!a.canManage) throw forbidden('Nie możesz zarządzać tym kanałem');
+    const sets: Record<string, unknown> = {};
+    if (patch.name !== undefined) {
+      const name = normalizeChannelName(patch.name);
+      if (!CHANNEL_NAME_RE.test(name)) throw badRequest('Nazwa kanału może zawierać litery, cyfry, „-” i „_”');
+      sets['name'] = name;
+    }
+    if (patch.topic !== undefined) sets['topic'] = patch.topic.trim().slice(0, 250);
+    if (patch.archived !== undefined) {
+      if (patch.archived && a.channel.isDefault) throw badRequest('Nie można zarchiwizować kanału domyślnego');
+      sets['archivedAt'] = patch.archived ? new Date().toISOString() : null;
+    }
+    if (patch.projectId !== undefined) {
+      if (patch.projectId) {
+        const p = await this.#ctx.identity.getProject(patch.projectId);
+        if (!p || p.orgId !== a.channel.orgId) throw badRequest('Nieznany projekt');
+      }
+      sets['projectId'] = patch.projectId;
+    }
+    if (Object.keys(sets).length) {
+      try {
+        await this.db`UPDATE chat_channels SET ${this.db(sets as Record<string, string>)} WHERE id = ${channelId}`;
+      } catch (err) {
+        if (isUniqueViolation(err)) throw badRequest(`Kanał #${String(sets['name'])} już istnieje`);
+        throw err;
+      }
+      const row = (await this.getChannelRow(channelId))!;
+      await this.#ctx.audit({ orgId: row.orgId, actor: { kind: 'user', id: userId }, action: 'chat.channel.update', target: `channel:${row.id}`, data: { fields: Object.keys(sets) } });
+      await this.#ctx.bus.emit('chat.channel.updated', { channel: toChannel(row) }, { audience: this.channelEventAudience(row) });
+    }
+    return (await this.summaryFor(userId, channelId))!;
+  }
+
+  /** Channels the user is a member of (sidebar), with unread / mention counts. */
+  async listMyChannels(userId: Id, orgId: Id): Promise<ChannelSummary[]> {
+    const rows = await this.db.unsafe<(ChannelRow & SummaryExtra)[]>(
+      `${SUMMARY_SELECT} FROM chat_channel_members cm JOIN chat_channels c ON c.id = cm.channel_id
+       WHERE cm.member_kind = 'user' AND cm.member_id = $1 AND c.org_id = $2 AND c.archived_at IS NULL
+       ORDER BY c.kind, lower(c.name)`,
+      [userId, orgId],
+    );
+    return this.#withDmMembers(rows.map(toSummary));
+  }
+
+  /** Public channels (and private ones the user belongs to) for the browse dialog. */
+  async browseChannels(userId: Id, orgId: Id, opts: { query?: string; includeArchived?: boolean } = {}): Promise<ChannelSummary[]> {
+    const q = opts.query?.trim() ?? '';
+    const rows = await this.db.unsafe<(ChannelRow & SummaryExtra)[]>(
+      `${SUMMARY_SELECT} FROM chat_channels c
+       LEFT JOIN chat_channel_members cm ON cm.channel_id = c.id AND cm.member_kind = 'user' AND cm.member_id = $1
+       WHERE c.org_id = $2 AND (c.kind = 'public' OR (c.kind = 'private' AND cm.member_id IS NOT NULL))
+         AND ($3::boolean OR c.archived_at IS NULL)
+         AND ($4 = '' OR hive_unaccent(c.name) ILIKE '%' || hive_unaccent($4) || '%' OR hive_unaccent(c.topic) ILIKE '%' || hive_unaccent($4) || '%')
+       ORDER BY c.archived_at NULLS FIRST, lower(c.name) LIMIT 200`,
+      [userId, orgId, opts.includeArchived ?? false, q],
+    );
+    return rows.map(toSummary);
+  }
+
+  async summaryFor(userId: Id, channelId: Id): Promise<ChannelSummary | null> {
+    const rows = await this.db.unsafe<(ChannelRow & SummaryExtra)[]>(
+      `${SUMMARY_SELECT} FROM chat_channels c
+       LEFT JOIN chat_channel_members cm ON cm.channel_id = c.id AND cm.member_kind = 'user' AND cm.member_id = $1
+       WHERE c.id = $2`,
+      [userId, channelId],
+    );
+    const [s] = await this.#withDmMembers(rows.map(toSummary));
+    return s ?? null;
+  }
+
+  async #withDmMembers(list: ChannelSummary[]): Promise<ChannelSummary[]> {
+    const dmIds = list.filter((c) => c.kind === 'dm' || c.kind === 'group_dm').map((c) => c.id);
+    if (!dmIds.length) return list;
+    const rows = await this.db<{ channelId: Id; memberKind: MemberKind; memberId: Id }[]>`
+      SELECT channel_id, member_kind, member_id FROM chat_channel_members WHERE channel_id = ANY(${dmIds}::uuid[]) ORDER BY joined_at`;
+    const by = new Map<Id, Mention[]>();
+    for (const r of rows) {
+      const arr = by.get(r.channelId) ?? [];
+      arr.push({ kind: r.memberKind, id: r.memberId });
+      by.set(r.channelId, arr);
+    }
+    return list.map((c) => (by.has(c.id) ? { ...c, members: by.get(c.id)! } : c));
+  }
+
+  async unreadFor(userId: Id, channelId: Id): Promise<{ unread: number; mentions: number }> {
+    const s = await this.summaryFor(userId, channelId);
+    return { unread: s?.unread ?? 0, mentions: s?.mentions ?? 0 };
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // membership
+  // ------------------------------------------------------------------------------------------
+
+  /** Drop unknown users/agents and members of other orgs. */
+  async validateMembers(orgId: Id, members: Mention[]): Promise<Mention[]> {
+    const out: Mention[] = [];
+    const seen = new Set<string>();
+    const userIds = members.filter((m) => m.kind === 'user').map((m) => m.id);
+    const orgUsers = new Set(userIds.length ? (await this.#ctx.identity.orgMemberIds(orgId)) : []);
+    for (const m of members) {
+      const key = `${m.kind}:${m.id}`;
+      if (seen.has(key) || !isUuid(m.id)) continue;
+      seen.add(key);
+      if (m.kind === 'user') {
+        if (!orgUsers.has(m.id)) throw badRequest('Użytkownik nie należy do organizacji');
+        out.push(m);
+      } else {
+        if (!(await this.agentInOrg(m.id, orgId))) throw badRequest('Nieznany agent');
+        out.push(m);
+      }
+    }
+    return out;
+  }
+
+  async addMembers(channelId: Id, members: Mention[], actor: Actor, opts: { validated?: boolean } = {}): Promise<void> {
+    const channel = await this.getChannelRow(channelId);
+    if (!channel) throw notFound('Nie znaleziono kanału');
+    const valid = opts.validated ? members : await this.validateMembers(channel.orgId, members);
+    for (const m of valid) {
+      const [row] = await this.db<MemberRow[]>`
+        INSERT INTO chat_channel_members (channel_id, member_kind, member_id, last_read_at)
+        VALUES (${channelId}, ${m.kind}, ${m.id}, now())
+        ON CONFLICT DO NOTHING
+        RETURNING channel_id, member_kind, member_id, role, last_read_at, joined_at`;
+      if (!row) continue;
+      await this.#ctx.bus.emit(
+        'chat.channel.member.added',
+        { member: { channelId, memberKind: row.memberKind, memberId: row.memberId, lastReadAt: row.lastReadAt, joinedAt: row.joinedAt } },
+        { audience: [...asArray(this.audience(channel)), ...(m.kind === 'user' ? [{ users: [m.id] }] : [])] },
+      );
+    }
+    if (valid.length && actor.kind !== 'system')
+      await this.#ctx.audit({ orgId: channel.orgId, actor, action: 'chat.channel.members.add', target: `channel:${channelId}`, data: { members: valid as never } });
+  }
+
+  async addMembersAs(userId: Id, channelId: Id, members: Mention[]): Promise<void> {
+    const a = await this.requireRead(userId, channelId);
+    if (a.channel.kind === 'dm' || a.channel.kind === 'group_dm') throw badRequest('Do rozmowy prywatnej nie można dodawać osób — utwórz nową rozmowę');
+    if (a.channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
+    // any member may invite to a public channel; private channels: members too (chat-app-like), managers always
+    if (!a.member && !a.canManage) throw forbidden('Tylko członkowie kanału mogą zapraszać');
+    await this.addMembers(channelId, members, { kind: 'user', id: userId });
+  }
+
+  async removeMember(userId: Id, channelId: Id, target: Mention): Promise<void> {
+    const a = await this.requireRead(userId, channelId);
+    const self = target.kind === 'user' && target.id === userId;
+    if (a.channel.kind === 'dm') throw badRequest('Nie można opuścić rozmowy 1:1');
+    if (!self && !a.canManage) throw forbidden('Nie możesz usuwać członków tego kanału');
+    if (a.channel.isDefault && target.kind === 'user') throw badRequest('Kanału domyślnego nie można opuścić');
+    const res = await this.db`
+      DELETE FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = ${target.kind} AND member_id = ${target.id}`;
+    if (res.count === 0) return;
+    await this.#ctx.audit({ orgId: a.channel.orgId, actor: { kind: 'user', id: userId }, action: self ? 'chat.channel.leave' : 'chat.channel.members.remove', target: `channel:${channelId}`, data: { member: target as never } });
+    await this.#ctx.bus.emit(
+      'chat.channel.member.removed',
+      { channelId, memberKind: target.kind, memberId: target.id },
+      { audience: [...asArray(this.audience(a.channel)), ...(target.kind === 'user' ? [{ users: [target.id] }] : [])] },
+    );
+  }
+
+  async join(userId: Id, channelId: Id): Promise<ChannelSummary> {
+    const a = await this.requireRead(userId, channelId);
+    if (a.channel.kind !== 'public') throw forbidden('Do kanału prywatnego trzeba zostać zaproszonym');
+    if (a.channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
+    if (!a.member) await this.addMembers(channelId, [{ kind: 'user', id: userId }], { kind: 'user', id: userId }, { validated: true });
+    return (await this.summaryFor(userId, channelId))!;
+  }
+
+  async listMembers(userId: Id, channelId: Id): Promise<ChannelMemberInfo[]> {
+    const a = await this.requireRead(userId, channelId);
+    const rows = await this.db<MemberRow[]>`
+      SELECT channel_id, member_kind, member_id, role, last_read_at, joined_at FROM chat_channel_members
+      WHERE channel_id = ${channelId} ORDER BY member_kind DESC, joined_at`;
+    const users = new Map<Id, { name: string; avatarUrl: string | null }>();
+    const uids = rows.filter((r) => r.memberKind === 'user').map((r) => r.memberId);
+    if (uids.length) {
+      for (const u of await this.db<{ id: Id; name: string; avatarUrl: string | null }[]>`
+        SELECT id, name, avatar_url FROM users WHERE id = ANY(${uids}::uuid[])`)
+        users.set(u.id, u);
+    }
+    const agents = new Map((await this.listAgents(a.channel.orgId)).map((x) => [x.id, x]));
+    return rows.map((r) => {
+      const u = r.memberKind === 'user' ? users.get(r.memberId) : undefined;
+      const ag = r.memberKind === 'agent' ? agents.get(r.memberId) : undefined;
+      return {
+        kind: r.memberKind,
+        id: r.memberId,
+        name: u?.name ?? ag?.name ?? (r.memberKind === 'agent' ? 'Agent' : 'Użytkownik'),
+        avatarUrl: u?.avatarUrl ?? ag?.avatar ?? null,
+        role: r.role as ChannelMemberRole,
+        joinedAt: r.joinedAt,
+      };
+    });
+  }
+
+  async ensureDirectChannel(input: { orgId: Id; members: Mention[]; createdBy?: Id }): Promise<{ channelId: Id }> {
+    const members = dedupeMentions(input.members);
+    if (members.length < 2) throw badRequest('Rozmowa wymaga co najmniej dwóch uczestników');
+    if (members.length > 9) throw badRequest('Rozmowa grupowa może mieć najwyżej 9 uczestników');
+    if (!members.some((m) => m.kind === 'user')) throw badRequest('Rozmowa wymaga co najmniej jednej osoby');
+    const key = dmKey(members);
+    const [found] = await this.db<{ id: Id }[]>`SELECT id FROM chat_channels WHERE org_id = ${input.orgId} AND dm_key = ${key}`;
+    if (found) return { channelId: found.id };
+    const kind: ChannelKind = members.length === 2 ? 'dm' : 'group_dm';
+    const creator = input.createdBy ?? members.find((m) => m.kind === 'user')!.id;
+    let created: ChannelRow | null = null;
+    try {
+      created = await this.db.begin(async (tx) => {
+        const [row] = await tx.unsafe<ChannelRow[]>(
+          `INSERT INTO chat_channels (org_id, kind, dm_key, created_by) VALUES ($1, $2, $3, $4)
+           RETURNING ${CHANNEL_COLS.replace(/c\./g, '')}`,
+          [input.orgId, kind, key, creator],
+        );
+        for (const m of members)
+          await tx`INSERT INTO chat_channel_members (channel_id, member_kind, member_id, last_read_at)
+                   VALUES (${row!.id}, ${m.kind}, ${m.id}, ${m.kind === 'user' && m.id === creator ? new Date().toISOString() : null})`;
+        return row!;
+      });
+    } catch (err) {
+      if (!isUniqueViolation(err)) throw err;
+      const [again] = await this.db<{ id: Id }[]>`SELECT id FROM chat_channels WHERE org_id = ${input.orgId} AND dm_key = ${key}`;
+      if (again) return { channelId: again.id };
+      throw err;
+    }
+    await this.#ctx.bus.emit('chat.channel.created', { channel: toChannel(created) }, { audience: this.audience(created) });
+    return { channelId: created.id };
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // messages
+  // ------------------------------------------------------------------------------------------
+
+  async listMessages(channelId: Id, opts: { before?: string; after?: string; limit?: number } = {}): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
+    const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+    if (opts.after) {
+      const rows = await this.db.unsafe<MessageRow[]>(
+        `SELECT ${MESSAGE_COLS} FROM chat_messages m
+         WHERE m.channel_id = $1 AND m.thread_id IS NULL AND (m.deleted_at IS NULL OR m.reply_count > 0) AND m.created_at > $2
+         ORDER BY m.created_at ASC LIMIT $3`,
+        [channelId, opts.after, limit + 1],
+      );
+      return { messages: rows.slice(0, limit).map(toMessage), hasMore: rows.length > limit };
+    }
+    const rows = await this.db.unsafe<MessageRow[]>(
+      `SELECT ${MESSAGE_COLS} FROM chat_messages m
+       WHERE m.channel_id = $1 AND m.thread_id IS NULL AND (m.deleted_at IS NULL OR m.reply_count > 0)
+         AND ($2::timestamptz IS NULL OR m.created_at < $2::timestamptz)
+       ORDER BY m.created_at DESC LIMIT $3`,
+      [channelId, opts.before ?? null, limit + 1],
+    );
+    return { messages: rows.slice(0, limit).map(toMessage).reverse(), hasMore: rows.length > limit };
+  }
+
+  async getThread(rootId: Id): Promise<{ root: ChatMessage; replies: ChatMessage[] } | null> {
+    const root = await this.getMessage(rootId);
+    if (!root) return null;
+    const realRoot = root.threadId ? await this.getMessage(root.threadId) : root;
+    if (!realRoot) return null;
+    const rows = await this.db.unsafe<MessageRow[]>(
+      `SELECT ${MESSAGE_COLS} FROM chat_messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL ORDER BY m.created_at`,
+      [realRoot.id],
+    );
+    return { root: realRoot, replies: rows.map(toMessage) };
+  }
+
+  /** Plain `@handle` → mention markup (agent slugs, then e-mail local parts of org users). */
+  async resolveHandles(orgId: Id, body: string): Promise<string> {
+    const handles = findPlainHandles(body);
+    if (!handles.length) return body;
+    const dir = new Map<string, { kind: MemberKind; id: Id; name: string }>();
+    for (const u of await this.listUsers(orgId)) {
+      const local = u.email.split('@')[0]?.toLowerCase();
+      if (local && handles.includes(local)) dir.set(local, { kind: 'user', id: u.id, name: u.name });
+    }
+    for (const a of await this.listAgents(orgId)) {
+      if (handles.includes(a.slug.toLowerCase())) dir.set(a.slug.toLowerCase(), { kind: 'agent', id: a.id, name: a.name });
+    }
+    return resolvePlainMentions(body, dir);
+  }
+
+  /** Keep only mentions of org users and org agents. */
+  async filterMentions(orgId: Id, mentions: Mention[]): Promise<Mention[]> {
+    if (!mentions.length) return mentions;
+    const users = new Set(await this.#ctx.identity.orgMemberIds(orgId));
+    const out: Mention[] = [];
+    let agentIds: Set<Id> | null = null;
+    for (const m of mentions) {
+      if (m.kind === 'user') {
+        if (users.has(m.id)) out.push(m);
+      } else {
+        agentIds ??= new Set((await this.listAgents(orgId)).map((a) => a.id));
+        if (agentIds.has(m.id) || (await this.agentInOrg(m.id, orgId))) out.push(m);
+      }
+    }
+    return out;
+  }
+
+  async postMessage(input: PostMessageInput): Promise<Message> {
+    return this.createMessage(input);
+  }
+
+  async createMessage(input: PostMessageInput): Promise<ChatMessage> {
+    const channel = await this.getChannelRow(input.channelId);
+    if (!channel) throw notFound('Nie znaleziono kanału');
+    if (channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
+    const rawBody = input.body ?? '';
+    const isPlaceholder = input.metadata?.['streaming'] === true;
+    if (!rawBody.trim() && !isPlaceholder) throw badRequest('Wiadomość nie może być pusta');
+    if (rawBody.length > MAX_BODY) throw badRequest(`Wiadomość jest za długa (max ${MAX_BODY} znaków)`);
+
+    const author = input.author;
+    if (author.kind === 'user') {
+      const member = await this.getMember(channel.id, 'user', author.id);
+      if (!member) {
+        if (channel.kind !== 'public' || !(await this.#ctx.auth.getOrgRole(author.id, channel.orgId)))
+          throw forbidden('Nie jesteś członkiem tego kanału');
+        await this.addMembers(channel.id, [{ kind: 'user', id: author.id }], author, { validated: true });
+      }
+    } else if (author.kind === 'agent') {
+      const member = await this.getMember(channel.id, 'agent', author.id);
+      if (!member) await this.addMembers(channel.id, [{ kind: 'agent', id: author.id }], { kind: 'system' }, { validated: true });
+    }
+
+    let threadId: Id | null = null;
+    if (input.threadId) {
+      const parent = await this.getMessage(input.threadId);
+      if (!parent || parent.channelId !== channel.id) throw badRequest('Nieznany wątek');
+      threadId = parent.threadId ?? parent.id;
+    }
+
+    const body = isPlaceholder ? rawBody : await this.resolveHandles(channel.orgId, rawBody);
+    const mentions = await this.filterMentions(channel.orgId, parseMentions(body));
+
+    const message = await this.db.begin(async (tx) => {
+      const [row] = await tx<{ id: Id }[]>`
+        INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, author_id, body, mentions, metadata)
+        VALUES (${channel.orgId}, ${channel.id}, ${threadId}, ${author.kind}, ${author.id ?? null}, ${body},
+                ${tx.json(mentions as never)}, ${tx.json((input.metadata ?? {}) as never)})
+        RETURNING id`;
+      if (threadId) {
+        await tx`
+          UPDATE chat_messages SET
+            reply_count = (SELECT count(*)::int FROM chat_messages r WHERE r.thread_id = ${threadId} AND r.deleted_at IS NULL),
+            last_reply_at = clock_timestamp()
+          WHERE id = ${threadId}`;
+      }
+      const msg = (await this.getMessage(row!.id, tx))!;
+      if (author.kind === 'user') {
+        await tx`
+          UPDATE chat_channel_members SET last_read_at = GREATEST(coalesce(last_read_at, '-infinity'), ${msg.createdAt}::timestamptz)
+          WHERE channel_id = ${channel.id} AND member_kind = 'user' AND member_id = ${author.id}`;
+      }
+      return msg;
+    });
+
+    await this.#ctx.bus.emit('chat.message.created', { message }, { audience: this.audience(channel) });
+    if (threadId) {
+      const root = await this.getMessage(threadId);
+      if (root) await this.#ctx.bus.emit('chat.message.updated', { message: root }, { audience: this.audience(channel) });
+    }
+    if (!isPlaceholder) await this.notify(channel, message, mentions);
+    return message;
+  }
+
+  /** Mention + DM notifications (respecting user notification settings). */
+  async notify(channel: ChannelRow, message: Message, mentions: Mention[], opts: { dms?: boolean } = {}): Promise<void> {
+    const authorId = message.author.kind === 'user' ? message.author.id : null;
+    const name = (await this.nameResolver(channel.orgId, [message.author]))(message.author);
+    const link = `/chat/${channel.id}?${message.threadId ? `thread=${message.threadId}&` : ''}message=${message.id}`;
+    const body = previewText(message.body);
+    const targets = new Map<Id, 'mention' | 'dm'>();
+    for (const m of mentions) if (m.kind === 'user' && m.id !== authorId) targets.set(m.id, 'mention');
+    if ((channel.kind === 'dm' || channel.kind === 'group_dm') && opts.dms !== false) {
+      for (const uid of await this.getChannelUserIds(channel.id)) if (uid !== authorId && !targets.has(uid)) targets.set(uid, 'dm');
+    }
+    for (const [uid, kind] of targets) {
+      // replies of agents in a DM: the unread badge is enough while the user is actively online
+      if (kind === 'dm' && message.author.kind === 'agent' && this.#ctx.presence.status(uid) === 'online') continue;
+      if (kind === 'mention' && channel.kind === 'private' && !(await this.getMember(channel.id, 'user', uid))) continue;
+      const settings = await this.#ctx.identity.getSettings(uid);
+      if (kind === 'mention' && settings.notifications?.mentions === false) continue;
+      if (kind === 'dm' && settings.notifications?.dms === false) continue;
+      const where = channel.kind === 'dm' || channel.kind === 'group_dm' ? 'wiadomości prywatnej' : `#${channel.name}`;
+      await this.#ctx.bus.emit(
+        'notification',
+        {
+          notification: {
+            id: crypto.randomUUID(),
+            kind,
+            title: kind === 'mention' ? `${name} wspomina o Tobie w ${where}` : `${name} pisze do Ciebie`,
+            body,
+            link,
+            createdAt: message.createdAt,
+          },
+        },
+        { audience: { users: [uid] } },
+      );
+    }
+  }
+
+  /** Replace the body of a message (agent streaming finalize) — internal, no permission checks. */
+  async finalizeMessage(messageId: Id, body: string, metadata: JsonObject): Promise<ChatMessage | null> {
+    const existing = await this.getMessage(messageId);
+    if (!existing) return null;
+    const channel = (await this.getChannelRow(existing.channelId))!;
+    const resolved = await this.resolveHandles(channel.orgId, body.slice(0, MAX_BODY));
+    const mentions = await this.filterMentions(channel.orgId, parseMentions(resolved));
+    await this.db`
+      UPDATE chat_messages SET body = ${resolved}, mentions = ${this.db.json(mentions as never)},
+        metadata = metadata || ${this.db.json(metadata as never)}
+      WHERE id = ${messageId} AND deleted_at IS NULL`;
+    const message = (await this.getMessage(messageId))!;
+    await this.#ctx.bus.emit('chat.message.updated', { message }, { audience: this.audience(channel) });
+    await this.notify(channel, message, mentions);
+    return message;
+  }
+
+  async editMessage(userId: Id, messageId: Id, body: string): Promise<ChatMessage> {
+    const existing = await this.getMessage(messageId);
+    if (!existing || existing.deletedAt) throw notFound('Nie znaleziono wiadomości');
+    const a = await this.requireRead(userId, existing.channelId);
+    if (existing.author.kind !== 'user' || existing.author.id !== userId) throw forbidden('Możesz edytować tylko własne wiadomości');
+    if (a.channel.archivedAt) throw badRequest('Kanał jest zarchiwizowany');
+    if (!body.trim()) throw badRequest('Wiadomość nie może być pusta');
+    if (body.length > MAX_BODY) throw badRequest(`Wiadomość jest za długa (max ${MAX_BODY} znaków)`);
+    const resolved = await this.resolveHandles(a.channel.orgId, body);
+    const mentions = await this.filterMentions(a.channel.orgId, parseMentions(resolved));
+    await this.db`
+      UPDATE chat_messages SET body = ${resolved}, mentions = ${this.db.json(mentions as never)}, edited_at = now()
+      WHERE id = ${messageId}`;
+    const message = (await this.getMessage(messageId))!;
+    await this.#ctx.bus.emit('chat.message.updated', { message }, { audience: this.audience(a.channel) });
+    const before = new Set(existing.mentions.map((m) => `${m.kind}:${m.id}`));
+    const added = mentions.filter((m) => !before.has(`${m.kind}:${m.id}`));
+    if (added.length) await this.notify(a.channel, message, added, { dms: false });
+    return message;
+  }
+
+  async deleteMessage(userId: Id, messageId: Id): Promise<void> {
+    const existing = await this.getMessage(messageId);
+    if (!existing || existing.deletedAt) throw notFound('Nie znaleziono wiadomości');
+    const a = await this.requireRead(userId, existing.channelId);
+    const own = existing.author.kind === 'user' && existing.author.id === userId;
+    const moderator = roleAtLeast(a.orgRole!, 'admin') || (existing.author.kind !== 'user' && (a.canManage || a.member !== null));
+    if (!own && !moderator) throw forbidden('Nie możesz usunąć tej wiadomości');
+    await this.db.begin(async (tx) => {
+      await tx`UPDATE chat_messages SET deleted_at = now(), body = '', mentions = '[]'::jsonb, attachments = '[]'::jsonb WHERE id = ${messageId}`;
+      await tx`DELETE FROM chat_reactions WHERE message_id = ${messageId}`;
+      if (existing.threadId)
+        await tx`UPDATE chat_messages SET reply_count = (SELECT count(*)::int FROM chat_messages r WHERE r.thread_id = ${existing.threadId} AND r.deleted_at IS NULL)
+                 WHERE id = ${existing.threadId}`;
+    });
+    await this.#ctx.audit({ orgId: a.channel.orgId, actor: { kind: 'user', id: userId }, action: 'chat.message.delete', target: `message:${messageId}`, data: { own } });
+    await this.#ctx.bus.emit('chat.message.deleted', { channelId: existing.channelId, messageId, threadId: existing.threadId }, { audience: this.audience(a.channel) });
+    if (existing.threadId) {
+      const root = await this.getMessage(existing.threadId);
+      if (root) await this.#ctx.bus.emit('chat.message.updated', { message: root }, { audience: this.audience(a.channel) });
+    }
+  }
+
+  async toggleReaction(userId: Id, messageId: Id, emoji: string): Promise<Reaction[]> {
+    const msg = await this.getMessage(messageId);
+    if (!msg || msg.deletedAt) throw notFound('Nie znaleziono wiadomości');
+    const a = await this.requireRead(userId, msg.channelId);
+    if (!a.canWrite) throw forbidden('Nie możesz reagować w tym kanale');
+    const e = emoji.trim();
+    if (!e || e.length > 64 || /\s/.test(e)) throw badRequest('Nieprawidłowa reakcja');
+    const removed = await this.db`DELETE FROM chat_reactions WHERE message_id = ${messageId} AND user_id = ${userId} AND emoji = ${e}`;
+    if (removed.count === 0) {
+      const [stat] = await this.db<{ n: number }[]>`SELECT count(DISTINCT emoji)::int AS n FROM chat_reactions WHERE message_id = ${messageId}`;
+      if ((stat?.n ?? 0) >= 30) throw badRequest('Za dużo różnych reakcji');
+      await this.db`INSERT INTO chat_reactions (message_id, user_id, emoji) VALUES (${messageId}, ${userId}, ${e}) ON CONFLICT DO NOTHING`;
+    }
+    const reactions = (await this.getMessage(messageId))!.reactions;
+    await this.#ctx.bus.emit('chat.reaction.changed', { channelId: msg.channelId, messageId, reactions }, { audience: this.audience(a.channel) });
+    return reactions;
+  }
+
+  async markRead(userId: Id, channelId: Id, at?: string): Promise<{ unread: number; mentions: number; lastReadAt: string | null }> {
+    const a = await this.requireRead(userId, channelId);
+    if (!a.member) return { unread: 0, mentions: 0, lastReadAt: null };
+    const [row] = await this.db<{ lastReadAt: string | null }[]>`
+      UPDATE chat_channel_members SET last_read_at = GREATEST(coalesce(last_read_at, '-infinity'), coalesce(${at ?? null}::timestamptz, now()))
+      WHERE channel_id = ${channelId} AND member_kind = 'user' AND member_id = ${userId}
+      RETURNING last_read_at`;
+    const counts = await this.unreadFor(userId, channelId);
+    await this.#ctx.bus.emit('chat.unread.changed', { channelId, ...counts }, { audience: { users: [userId] } });
+    return { ...counts, lastReadAt: row?.lastReadAt ?? null };
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // search & transcripts
+  // ------------------------------------------------------------------------------------------
+
+  async search(userId: Id, orgId: Id, query: string, opts: { channelId?: Id; limit?: number } = {}): Promise<SearchHit[]> {
+    const q = query.trim();
+    if (!q) return [];
+    const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
+    const prefix = prefixTsQuery(q);
+    const rows = await this.db.unsafe<(MessageRow & { cName: string; cKind: ChannelKind; snippet: string; rank: number })[]>(
+      `WITH q AS (SELECT CASE WHEN $6::text IS NULL THEN websearch_to_tsquery('hive', $3) ELSE to_tsquery('hive', $6::text) END AS tsq)
+       SELECT ${MESSAGE_COLS}, c.name AS c_name, c.kind AS c_kind,
+              ts_headline('hive', m.body, q.tsq, 'StartSel=<mark>, StopSel=</mark>, MaxFragments=2, MaxWords=24, MinWords=8') AS snippet,
+              ts_rank(m.search, q.tsq) AS rank
+       FROM chat_messages m
+       JOIN chat_channels c ON c.id = m.channel_id
+       LEFT JOIN chat_channel_members cm ON cm.channel_id = c.id AND cm.member_kind = 'user' AND cm.member_id = $1
+       CROSS JOIN q
+       WHERE m.org_id = $2 AND m.deleted_at IS NULL AND m.search @@ q.tsq
+         AND (c.kind = 'public' OR cm.member_id IS NOT NULL)
+         AND ($4::uuid IS NULL OR m.channel_id = $4::uuid)
+       ORDER BY rank DESC, m.created_at DESC
+       LIMIT $5`,
+      [userId, orgId, q, opts.channelId ?? null, limit, prefix],
+    );
+    return rows.map((r) => ({
+      message: toMessage(r),
+      channel: { id: r.channelId, name: r.cName, kind: r.cKind },
+      snippet: stripMarkupInSnippet(r.snippet),
+      rank: Number(r.rank),
+    }));
+  }
+
+  async getThreadTranscript(input: { messageId: Id; includeThread?: boolean }): Promise<Transcript> {
+    const message = await this.getMessage(input.messageId);
+    if (!message) throw notFound('Nie znaleziono wiadomości');
+    const channel = (await this.getChannelRow(message.channelId))!;
+    let messages: Message[] = [message];
+    let threadId: Id | null = message.threadId;
+    if (input.includeThread !== false && (message.threadId || message.replyCount > 0)) {
+      const thread = await this.getThread(message.threadId ?? message.id);
+      if (thread) {
+        messages = [thread.root, ...thread.replies];
+        threadId = thread.root.id;
+      }
+    }
+    const nameOf = await this.nameResolver(channel.orgId, messages.map((m) => m.author));
+    const channelName = channel.kind === 'public' || channel.kind === 'private' ? `#${channel.name}` : 'wiadomości prywatnej';
+    return { channelId: channel.id, threadId, messages, markdown: renderTranscript(messages, { nameOf, channelName }) };
+  }
+
+  /** Last `limit` messages of a channel (top level) or a whole thread — agent context. */
+  async recentContext(channelId: Id, threadId: Id | null, limit = 30): Promise<Message[]> {
+    if (threadId) {
+      const t = await this.getThread(threadId);
+      return t ? [t.root, ...t.replies].slice(-limit) : [];
+    }
+    return (await this.listMessages(channelId, { limit })).messages.filter((m) => !m.deletedAt);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+
+interface SummaryExtra {
+  isMember: boolean;
+  myRole: ChannelMemberRole | null;
+  lastReadAt: string | null;
+  unread: number;
+  mentions: number;
+  lastMessageAt: string | null;
+  memberCount: number;
+}
+
+/** expects aliases c (channel) and cm (my membership, may be NULL via LEFT JOIN) and $1 = user id */
+const SUMMARY_SELECT = `SELECT ${CHANNEL_COLS},
+  (cm.member_id IS NOT NULL) AS is_member,
+  cm.role AS my_role,
+  cm.last_read_at,
+  CASE WHEN cm.member_id IS NULL THEN 0 ELSE (
+    SELECT count(*)::int FROM chat_messages m
+    WHERE m.channel_id = c.id AND m.thread_id IS NULL AND m.deleted_at IS NULL
+      AND m.created_at > coalesce(cm.last_read_at, '-infinity')
+      AND NOT (m.author_kind = 'user' AND m.author_id = $1::uuid)
+      AND NOT (m.metadata @> '{"streaming": true}'::jsonb)
+  ) END AS unread,
+  CASE WHEN cm.member_id IS NULL THEN 0 ELSE (
+    SELECT count(*)::int FROM chat_messages m
+    WHERE m.channel_id = c.id AND m.deleted_at IS NULL
+      AND m.created_at > coalesce(cm.last_read_at, '-infinity')
+      AND m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $1::text))
+  ) END AS mentions,
+  (SELECT max(m.created_at) FROM chat_messages m WHERE m.channel_id = c.id AND m.deleted_at IS NULL) AS last_message_at,
+  (SELECT count(*)::int FROM chat_channel_members x WHERE x.channel_id = c.id) AS member_count`;
+
+function toSummary(r: ChannelRow & SummaryExtra): ChannelSummary {
+  return {
+    ...toChannel(r),
+    isDefault: r.isDefault,
+    isMember: r.isMember,
+    myRole: r.myRole,
+    lastReadAt: r.lastReadAt,
+    unread: r.unread,
+    mentions: r.mentions,
+    lastMessageAt: r.lastMessageAt,
+    memberCount: r.memberCount,
+  };
+}
+
+function dedupeMentions(list: Mention[]): Mention[] {
+  const seen = new Set<string>();
+  return list.filter((m) => {
+    const k = `${m.kind}:${m.id.toLowerCase()}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+function asArray(a: Audience) {
+  return Array.isArray(a) ? a : [a];
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function isUuid(v: string): boolean {
+  return UUID_RE.test(v);
+}
+
+/**
+ * Plain queries ("wdroz plan") become prefix queries (`wdroz:* & plan:*`) so partial words and
+ * Polish inflections match; queries using web-search syntax (quotes, OR, -exclusion) return null
+ * and go through websearch_to_tsquery.
+ */
+export function prefixTsQuery(q: string): string | null {
+  if (/["]|\bOR\b|(^|\s)-\S/.test(q)) return null;
+  const words = q
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}_]/gu, ''))
+    .filter(Boolean)
+    .slice(0, 12);
+  return words.length ? words.map((w) => `${w}:*`).join(' & ') : null;
+}
+
+/** ts_headline keeps the raw markup; show "@Name" instead of "@[Name](user:…)". */
+function stripMarkupInSnippet(s: string): string {
+  return s.replace(/@\[([^\]\n]{1,120})\]\((?:user|agent):[0-9a-f-]{36}\)/gi, '@$1');
+}

@@ -1,0 +1,129 @@
+import type { ReactNode } from 'react';
+import { Activity, CalendarClock, CheckCircle2, CircleDashed, Clock, Loader2, MinusCircle, Webhook, XCircle } from 'lucide-react';
+import { Badge, Input, Select, cn, toast } from '@/ui';
+import { RUN_STATUS } from './logic';
+import type { RunStatus, TriggerKind } from './types';
+
+export function TriggerIcon({ kind, className }: { kind: TriggerKind; className?: string }) {
+  const Icon = kind === 'schedule' ? CalendarClock : kind === 'webhook' ? Webhook : Activity;
+  return <Icon className={cn('size-4 shrink-0', className)} aria-hidden />;
+}
+
+export function RunStatusIcon({ status, className }: { status: RunStatus | null; className?: string }) {
+  if (!status) return <CircleDashed className={cn('size-4 text-subtle', className)} aria-label="Jeszcze nie uruchomiono" />;
+  const map = {
+    running: <Loader2 className={cn('size-4 animate-spin text-info', className)} aria-label={RUN_STATUS.running.label} />,
+    succeeded: <CheckCircle2 className={cn('size-4 text-success', className)} aria-label={RUN_STATUS.succeeded.label} />,
+    failed: <XCircle className={cn('size-4 text-danger', className)} aria-label={RUN_STATUS.failed.label} />,
+    no_changes: <MinusCircle className={cn('size-4 text-subtle', className)} aria-label={RUN_STATUS.no_changes.label} />,
+  } satisfies Record<RunStatus, ReactNode>;
+  return map[status];
+}
+
+export function RunStatusBadge({ status }: { status: RunStatus }) {
+  const s = RUN_STATUS[status];
+  return (
+    <Badge tone={s.tone}>
+      <RunStatusIcon status={status} className="size-3" />
+      {s.label}
+    </Badge>
+  );
+}
+
+export function NextRun({ iso }: { iso: string | null | undefined }) {
+  if (!iso) return null;
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-muted">
+      <Clock className="size-3" aria-hidden />
+      następne {new Date(iso).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+    </span>
+  );
+}
+
+/** Clickable `{{variable}}` chips — copy the token to the clipboard. */
+export function VariableChips({ variables, onInsert }: { variables: string[]; onInsert?: (token: string) => void }) {
+  if (variables.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {variables.map((v) => (
+        <button
+          key={v}
+          type="button"
+          className="rounded-md border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted transition-colors hover:border-accent hover:text-fg"
+          onClick={() => {
+            const token = `{{${v}}}`;
+            if (onInsert) onInsert(token);
+            else void navigator.clipboard?.writeText(token).then(() => toast.success(`Skopiowano ${token}`));
+          }}
+        >
+          {`{{${v}}}`}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Select from a list when the providing module is available, otherwise a plain text input for an
+ * id or `{{template}}` (e.g. while the chat module is not installed).
+ */
+export function EntityPicker({
+  id,
+  value,
+  onChange,
+  items,
+  placeholder,
+  emptyLabel,
+  allowTemplate,
+  extra,
+  invalid,
+}: {
+  id?: string;
+  value: string;
+  onChange: (v: string) => void;
+  items: { id: string; label: string }[] | null;
+  placeholder: string;
+  emptyLabel?: string;
+  allowTemplate?: { value: string; label: string }[];
+  extra?: ReactNode;
+  invalid?: boolean;
+}) {
+  if (items === null) {
+    return <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={`${placeholder} (ID lub {{zmienna}})`} aria-invalid={invalid || undefined} className="font-mono text-xs" />;
+  }
+  const known = items.some((i) => i.id === value) || allowTemplate?.some((t) => t.value === value) || value === '';
+  return (
+    <div className="flex gap-2">
+      <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined}>
+        <option value="">{emptyLabel ?? placeholder}</option>
+        {allowTemplate?.map((t) => (
+          <option key={t.value} value={t.value}>
+            {t.label}
+          </option>
+        ))}
+        {items.map((i) => (
+          <option key={i.id} value={i.id}>
+            {i.label}
+          </option>
+        ))}
+        {!known && <option value={value}>{value}</option>}
+      </Select>
+      {extra}
+    </div>
+  );
+}
+
+export function Section({ title, description, children, actions }: { title: ReactNode; description?: ReactNode; children: ReactNode; actions?: ReactNode }) {
+  return (
+    <section className="rounded-xl border border-border bg-surface">
+      <header className="flex flex-wrap items-start gap-3 border-b border-border px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold">{title}</h2>
+          {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+        </div>
+        {actions}
+      </header>
+      <div className="space-y-4 p-4">{children}</div>
+    </section>
+  );
+}

@@ -1,0 +1,250 @@
+import { z } from 'zod';
+import type { Actor, KnowledgeScope } from '@hive/contracts';
+import type { ModuleContext } from '../../sdk.ts';
+import { forbidden, notFound } from '../../sdk.ts';
+import { MCP_TOOLS } from './mcp.ts';
+import { MAX_BODY, MAX_MEMORY, MAX_TITLE, type Knowledge } from './service.ts';
+import { ALL_DOC_TYPES, SCOPE_KINDS } from './types.ts';
+
+const uuid = z.string().uuid();
+const docType = z.enum(ALL_DOC_TYPES);
+const scopeKind = z.enum(SCOPE_KINDS);
+const csv = <T extends z.ZodType>(item: T) =>
+  z.preprocess(
+    (v) => (typeof v === 'string' && v ? v.split(',').map((s) => s.trim()).filter(Boolean) : undefined),
+    z.array(item).optional(),
+  );
+
+/** Scope as sent by the UI; org id comes from the request, the user scope is always "me". */
+export const scopeInputSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('org') }),
+  z.object({ kind: z.literal('project'), projectId: uuid }),
+  z.object({ kind: z.literal('user') }),
+  z.object({ kind: z.literal('agent'), agentId: uuid }),
+]);
+export type ScopeInput = z.infer<typeof scopeInputSchema>;
+
+export function toKnowledgeScope(input: ScopeInput, orgId: string, userId: string): KnowledgeScope {
+  switch (input.kind) {
+    case 'org':
+      return { kind: 'org', orgId };
+    case 'project':
+      return { kind: 'project', orgId, projectId: input.projectId };
+    case 'user':
+      return { kind: 'user', orgId, userId };
+    case 'agent':
+      return { kind: 'agent', orgId, agentId: input.agentId };
+  }
+}
+
+const tagsSchema = z.array(z.string().max(60)).max(50);
+
+const createDocSchema = z.object({
+  scope: scopeInputSchema,
+  type: docType.default('note'),
+  title: z.string().trim().min(1).max(MAX_TITLE),
+  body: z.string().max(MAX_BODY).default(''),
+  tags: tagsSchema.default([]),
+  links: z.array(uuid).max(200).default([]),
+  message: z.string().max(500).optional(),
+});
+
+const updateDocSchema = z.object({
+  scope: scopeInputSchema.optional(),
+  type: docType.optional(),
+  title: z.string().trim().min(1).max(MAX_TITLE).optional(),
+  body: z.string().max(MAX_BODY).optional(),
+  tags: tagsSchema.optional(),
+  links: z.array(uuid).max(200).optional(),
+  expectedVersion: z.number().int().positive().optional(),
+  message: z.string().max(500).optional(),
+});
+
+const memoryOwnerQuery = z.object({ agentId: uuid.optional() });
+
+export function registerRoutes(ctx: ModuleContext, k: Knowledge): void {
+  const { app, auth } = ctx;
+  const member = { preHandler: auth.requireOrgRole('member') };
+  const userOnly = { preHandler: auth.requireUser };
+  const me = (req: Parameters<typeof auth.user>[0]): Actor => ({ kind: 'user', id: auth.user(req).id });
+  const idParam = (req: { params: unknown }) => z.object({ id: uuid }).parse(req.params).id;
+
+  // ---- documents ---------------------------------------------------------------------------------
+
+  app.get('/docs', member, async (req) => {
+    const q = z
+      .object({
+        scope: scopeKind.optional(),
+        projectId: uuid.optional(),
+        ownerId: uuid.optional(),
+        type: docType.optional(),
+        tag: z.string().max(60).optional(),
+        limit: z.coerce.number().int().min(1).max(1000).optional(),
+      })
+      .parse(req.query);
+    const docs = await k.listDocs({ orgId: auth.org(req).id, viewer: me(req), ...strip(q) });
+    return { docs };
+  });
+
+  app.get('/search', member, async (req) => {
+    const q = z
+      .object({
+        q: z.string().max(500).default(''),
+        scopes: csv(scopeKind),
+        types: csv(docType),
+        projectId: uuid.optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+      })
+      .parse(req.query);
+    const hits = await k.search({
+      orgId: auth.org(req).id,
+      viewer: me(req),
+      query: q.q,
+      ...(q.scopes ? { scopes: q.scopes } : {}),
+      ...(q.types ? { types: q.types } : {}),
+      ...(q.projectId ? { projectId: q.projectId } : {}),
+      ...(q.limit ? { limit: q.limit } : {}),
+    });
+    return { hits };
+  });
+
+  app.get('/tree', member, async (req) => ({ counts: await k.treeCounts(auth.org(req).id, me(req)) }));
+
+  app.get('/tags', member, async (req) => ({ tags: await k.tags(auth.org(req).id, me(req)) }));
+
+  app.post('/docs', member, async (req, reply) => {
+    const body = createDocSchema.parse(req.body);
+    const user = auth.user(req);
+    const doc = await k.write({
+      scope: toKnowledgeScope(body.scope, auth.org(req).id, user.id),
+      type: body.type,
+      title: body.title,
+      body: body.body,
+      tags: body.tags,
+      links: body.links,
+      author: { kind: 'user', id: user.id },
+      ...(body.message ? { message: body.message } : {}),
+    });
+    return reply.status(201).send({ doc });
+  });
+
+  app.get('/docs/:id', userOnly, async (req) => k.docDetail(idParam(req), me(req)));
+
+  app.patch('/docs/:id', userOnly, async (req) => {
+    const id = idParam(req);
+    const body = updateDocSchema.parse(req.body);
+    const user = auth.user(req);
+    const existing = await k.readDoc({ docId: id, viewer: me(req) });
+    if (!existing) throw notFound('Dokument nie istnieje');
+    const scope = body.scope ? toKnowledgeScope(body.scope, existing.scope.orgId, user.id) : existing.scope;
+    const doc = await k.write({
+      id,
+      scope,
+      type: body.type ?? existing.type,
+      title: body.title ?? existing.title,
+      body: body.body ?? existing.body,
+      tags: body.tags ?? existing.tags,
+      links: body.links ?? existing.links,
+      author: { kind: 'user', id: user.id },
+      ...(body.expectedVersion !== undefined ? { expectedVersion: body.expectedVersion } : {}),
+      ...(body.message ? { message: body.message } : {}),
+    });
+    return { doc };
+  });
+
+  app.delete('/docs/:id', userOnly, async (req) => {
+    await k.deleteDoc({ docId: idParam(req), actor: me(req) });
+    return { ok: true };
+  });
+
+  app.get('/docs/:id/versions', userOnly, async (req) => ({ versions: await k.versions(idParam(req), me(req)) }));
+
+  app.post('/docs/:id/versions/:version/restore', userOnly, async (req) => {
+    const { id, version } = z.object({ id: uuid, version: z.coerce.number().int().positive() }).parse(req.params);
+    return { doc: await k.restoreVersion(id, version, me(req)) };
+  });
+
+  // ---- memories ----------------------------------------------------------------------------------
+
+  app.get('/memories', member, async (req) => {
+    const q = z
+      .object({ q: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), agentId: uuid.optional() })
+      .parse(req.query);
+    const org = auth.org(req);
+    const owner = q.agentId ? ({ kind: 'agent', id: q.agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
+    const viewer = await k.resolveViewer(me(req), org.id);
+    if (!k.canAccessMemories(owner, viewer, 'read')) throw notFound();
+    const memories = await k.recall({ orgId: org.id, owner, ...(q.q ? { query: q.q } : {}), limit: q.limit ?? 200 });
+    return { memories };
+  });
+
+  app.post('/memories', member, async (req, reply) => {
+    const body = z.object({ content: z.string().trim().min(1).max(MAX_MEMORY), tags: tagsSchema.default([]) }).parse(req.body);
+    const { agentId } = memoryOwnerQuery.parse(req.query);
+    const org = auth.org(req);
+    const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
+    const viewer = await k.resolveViewer(me(req), org.id);
+    if (!k.canAccessMemories(owner, viewer, 'write')) throw forbidden('Brak uprawnień do tej pamięci');
+    const memory = await k.remember({ orgId: org.id, owner, content: body.content, tags: body.tags });
+    return reply.status(201).send({ memory });
+  });
+
+  app.patch('/memories/:id', member, async (req) => {
+    const id = idParam(req);
+    const body = z.object({ content: z.string().trim().min(1).max(MAX_MEMORY).optional(), tags: tagsSchema.optional() }).parse(req.body);
+    const { agentId } = memoryOwnerQuery.parse(req.query);
+    const org = auth.org(req);
+    const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
+    const viewer = await k.resolveViewer(me(req), org.id);
+    if (!k.canAccessMemories(owner, viewer, 'write')) throw notFound();
+    const memory = await k.updateMemory({ orgId: org.id, owner, memoryId: id, ...strip(body) });
+    if (!memory) throw notFound('Wpis nie istnieje');
+    return { memory };
+  });
+
+  app.delete('/memories/:id', member, async (req) => {
+    const id = idParam(req);
+    const { agentId } = memoryOwnerQuery.parse(req.query);
+    const org = auth.org(req);
+    const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
+    const viewer = await k.resolveViewer(me(req), org.id);
+    if (!k.canAccessMemories(owner, viewer, 'write')) throw notFound();
+    if (!(await k.forget({ orgId: org.id, owner, memoryId: id }))) throw notFound('Wpis nie istnieje');
+    return { ok: true };
+  });
+
+  // ---- rules / guidelines ------------------------------------------------------------------------
+
+  app.get('/projects/:projectId/rules', member, async (req) => {
+    const { projectId } = z.object({ projectId: uuid }).parse(req.params);
+    const viewer = await k.resolveViewer(me(req), auth.org(req).id);
+    return k.rulesOverview(projectId, viewer);
+  });
+
+  app.put('/projects/:projectId/rules/disabled', member, async (req) => {
+    const { projectId } = z.object({ projectId: uuid }).parse(req.params);
+    const { ids } = z.object({ ids: z.array(uuid).max(500) }).parse(req.body);
+    const viewer = await k.resolveViewer(me(req), auth.org(req).id);
+    return { disabled: await k.setDisabledGuidelines(projectId, ids, viewer) };
+  });
+
+  /** exactly what agents get injected (preview) */
+  app.get('/guidelines', member, async (req) => {
+    const { projectId } = z.object({ projectId: uuid.optional() }).parse(req.query);
+    return k.guidelinesFor(projectId ?? null, auth.org(req).id);
+  });
+
+  // ---- MCP info ----------------------------------------------------------------------------------
+
+  app.get('/mcp-info', member, async () => ({
+    url: `${ctx.config.baseUrl.replace(/\/+$/, '')}/mcp`,
+    serverName: 'hive',
+    tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description })),
+  }));
+}
+
+/** drop undefined values (exactOptionalPropertyTypes friendly) */
+function strip<T extends Record<string, unknown>>(obj: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as never;
+}
+

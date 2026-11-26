@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "bug-triage",
+  "name": "Triaż błędów",
+  "version": "1.0.0",
+  "description": "Triaż zgłoszeń z Sentry i od użytkowników: wpływ, ważność P0–P3, duplikaty, reprodukcja, właściciel i decyzja, czy poprawiać teraz.",
+  "author": "Hive",
+  "icon": "🐞",
+  "category": "quality",
+  "tags": [
+    "bug",
+    "sentry",
+    "triaż"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

@@ -1,12 +1,15 @@
 # Web module: `tasks`
 
-**Owner:** the `tasks` module agent. `module.tsx` (currently a stub) default-exports
-`defineWebModule({ id: 'tasks', routes, navItems, sidebarSections, settingsPanels, Provider, Background })`
-and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
+Kanban board (`/tasks`, `/tasks/$taskId` opens the task drawer), owned by the tasks module agent.
 
-- UI kit: `@/ui` (Button, Input, Dialog, Menu, Avatar, Badge, StatusDot, Tabs, Markdown, EmptyState, toast …).
-- Shell API: `@/shell` (`useSession`, `api`, `useWsEvent`, `useWsTopic`, `usePresence`, `useTyping`,
-  `SidebarHeading/SidebarItem`, `platform`, `ComingSoon`).
-- Native features ONLY via `platform` (`openExternal`, `notify`, `setBadge` …) — never import `@tauri-apps/*`.
-- Query keys start with `['tasks', …]`. Polish UI text. Must work at phone width.
-- Scope & server contract: `apps/server/src/modules/tasks/README.md`.
+- `TasksPage.tsx` (lazy) — project picker, filters (assignee / label / source / text), Linear sync indicator,
+  board + drawer, dialogs.
+- `Board.tsx` — `@dnd-kit` multi-column sortable board (mouse + touch sensors; "Przenieś do" menu on every card
+  for keyboard/touch users), optimistic moves (`logic.ts`).
+- `TaskDrawer.tsx` — editable properties, description (Markdown), conversation transcript, agent runs, links,
+  comments and activity; "Przypisz agentowi" / "Uruchom workflow".
+- `dialogs.tsx` — create task, columns editor, assign agent, run workflow.
+- `api.ts` — TanStack Query hooks (`['tasks', …]` keys) and WS invalidation (`useTasksRealtime`).
+- `types.ts` — wire types + `HiveEventMap` augmentation for the `task.*` events added by the server module.
+
+Workflow run links point to `/workflows/runs/<runId>`; chat links to `/chat/<channelId>?message=<id>`.

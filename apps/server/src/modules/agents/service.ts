@@ -1,0 +1,128 @@
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
+import { agentManifestSchema } from '@hive/plugin-sdk';
+import type { AgentRunHandle, Id } from '@hive/contracts';
+import type { ModuleContext } from '../../sdk.ts';
+import { badRequest, notFound } from '../../sdk.ts';
+import type { ProvidersServiceImpl } from './providers.ts';
+import * as repo from './repo.ts';
+import type { RunManager } from './runner.ts';
+import { agentInputSchema, agentPatchSchema, type AgentDetails, type AgentInput, type AgentInputParsed, type AgentPatch, type AgentsServiceImpl } from './types.ts';
+
+export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager; providers: ProvidersServiceImpl }): AgentsServiceImpl & {
+  archiveAgent(agentId: Id): Promise<void>;
+  archiveMarketplaceAgents(orgId: Id, slug: string): Promise<number>;
+} {
+  const { runs, providers } = deps;
+
+  async function validate(orgId: Id, input: Partial<AgentInputParsed>): Promise<void> {
+    if (input.provider) {
+      const info = (await providers.info()).find((p) => p.id === input.provider);
+      if (!info) throw badRequest(`Nieznany provider „${input.provider}”`);
+      if (!info.available) throw badRequest(`Provider „${info.name}” będzie dostępny wkrótce`);
+      if (input.model && info.models.length && !info.models.some((m) => m.id === input.model) && !/^claude-[a-z0-9.-]+$/.test(input.model)) {
+        throw badRequest(`Model „${input.model}” nie jest dostępny w providerze ${info.name}`);
+      }
+    }
+    if (input.knowledgeScope?.kind === 'project') {
+      const project = await ctx.identity.getProject(input.knowledgeScope.projectId);
+      if (!project || project.orgId !== orgId) throw badRequest('Projekt zakresu wiedzy nie należy do organizacji');
+    }
+  }
+
+  async function emitAgent(type: 'agent.created' | 'agent.updated', agent: AgentDetails): Promise<void> {
+    await ctx.bus.emit(type, { agent }, { audience: { org: agent.orgId } });
+  }
+
+  const service = {
+    async runAgent(agentId: Id, options: Parameters<AgentsServiceImpl['runAgent']>[1]): Promise<AgentRunHandle> {
+      return runs.start(agentId, options);
+    },
+    getAgent: (agentId: Id) => repo.getAgent(ctx.db, agentId),
+    getAgentDetails: (agentId: Id, viewerId?: Id) => repo.getAgent(ctx.db, agentId, viewerId),
+    getAgentBySlug: (orgId: Id, slug: string) => repo.getAgentBySlug(ctx.db, orgId, slug),
+    listAgents: (orgId: Id) => repo.listAgents(ctx.db, orgId),
+    getRun: (runId: Id) => repo.getRun(ctx.db, runId),
+    getHandle: (runId: Id) => runs.get(runId),
+    async cancelRun(runId: Id, reason?: string) {
+      await runs.cancel(runId, reason);
+    },
+
+    async createAgent(orgId: Id, rawInput: AgentInput, actingUserId: Id | null, source?: { source: AgentDetails['source']; sourceSlug?: string | null; version?: string }) {
+      const input = agentInputSchema.parse(rawInput);
+      await validate(orgId, input);
+      if (input.slug && (await repo.getAgentBySlug(ctx.db, orgId, input.slug))) input.slug = await repo.uniqueSlug(ctx.db, orgId, input.slug);
+      const agent = await repo.insertAgent(ctx.db, orgId, input, {
+        authorId: actingUserId,
+        source: source?.source ?? 'custom',
+        sourceSlug: source?.sourceSlug ?? null,
+        ...(source?.version ? { version: source.version } : {}),
+      });
+      await emitAgent('agent.created', agent);
+      await ctx.audit({ orgId, actor: actingUserId ? { kind: 'user', id: actingUserId } : { kind: 'system' }, action: 'agent.created', target: agent.id, data: { name: agent.name } });
+      return agent;
+    },
+
+    async updateAgent(agentId: Id, rawPatch: AgentPatch) {
+      const patch = agentPatchSchema.parse(rawPatch);
+      const existing = await repo.getAgent(ctx.db, agentId);
+      if (!existing || existing.archivedAt) throw notFound('Nie znaleziono agenta');
+      await validate(existing.orgId, { ...patch, provider: patch.provider ?? existing.provider, model: patch.model ?? (patch.provider ? undefined : existing.model) });
+      const updated = await repo.updateAgentRow(ctx.db, agentId, patch);
+      if (!updated) throw notFound('Nie znaleziono agenta');
+      await emitAgent('agent.updated', updated);
+      return updated;
+    },
+
+    async archiveAgent(agentId: Id) {
+      const existing = await repo.getAgent(ctx.db, agentId);
+      if (!existing || existing.archivedAt) throw notFound('Nie znaleziono agenta');
+      for (const run of await repo.listRuns(ctx.db, { agentId, limit: 200 })) if (run.finishedAt === null) await runs.cancel(run.id, 'Agent został usunięty');
+      await ctx.db`UPDATE agents SET archived_at = now(), slug = left(slug, 40) || '-usuniety-' || substr(id::text, 1, 8) WHERE id = ${agentId}`;
+      await ctx.bus.emit('agent.deleted', { agentId, orgId: existing.orgId }, { audience: { org: existing.orgId } });
+    },
+
+    async archiveMarketplaceAgents(orgId: Id, slug: string) {
+      const rows = await ctx.db<{ id: Id }[]>`SELECT id FROM agents WHERE org_id = ${orgId} AND source = 'marketplace' AND source_slug = ${slug} AND archived_at IS NULL`;
+      for (const r of rows) await service.archiveAgent(r.id);
+      return rows.length;
+    },
+
+    async installFromManifest(input: { orgId: Id; manifest: Record<string, unknown>; dir?: string | null; actingUserId: Id | null }) {
+      const m = agentManifestSchema.parse(input.manifest);
+      let instructions = m.agent.instructions ?? '';
+      if (!instructions && m.agent.instructionsFile && input.dir) {
+        const file = resolve(input.dir, m.agent.instructionsFile);
+        if (!file.startsWith(resolve(input.dir) + sep)) throw badRequest('instructionsFile poza katalogiem elementu');
+        instructions = existsSync(file) ? await readFile(file, 'utf8') : '';
+      } else if (!instructions && input.dir && existsSync(join(input.dir, 'AGENT.md'))) {
+        instructions = await readFile(join(input.dir, 'AGENT.md'), 'utf8');
+      }
+      const definition: AgentInput = {
+        name: m.name,
+        avatar: m.agent.avatar,
+        role: m.agent.role,
+        description: m.description,
+        persona: m.agent.persona,
+        instructions,
+        model: m.agent.model,
+        provider: m.agent.provider,
+        skills: m.agent.skills,
+        apps: m.agent.apps,
+        permissions: m.agent.permissions,
+      };
+      const [existing] = await ctx.db<{ id: Id }[]>`
+        SELECT id FROM agents WHERE org_id = ${input.orgId} AND source = 'marketplace' AND source_slug = ${m.slug} AND archived_at IS NULL LIMIT 1`;
+      if (existing) {
+        const parsed = agentPatchSchema.parse({ ...definition, version: m.version });
+        const updated = await repo.updateAgentRow(ctx.db, existing.id, parsed);
+        await emitAgent('agent.updated', updated!);
+        return updated!;
+      }
+      const slug = await repo.uniqueSlug(ctx.db, input.orgId, m.slug);
+      return service.createAgent(input.orgId, { ...definition, slug }, input.actingUserId, { source: 'marketplace', sourceSlug: m.slug, version: m.version });
+    },
+  };
+  return service;
+}

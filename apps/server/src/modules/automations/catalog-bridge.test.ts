@@ -1,0 +1,62 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { fromCatalogFile, type CatalogAutomationFile } from './catalog-bridge.ts';
+import { automationInputSchema } from './schemas.ts';
+
+const CATALOG = resolve(import.meta.dirname, '../../../../../catalog/automations');
+const PROJECT = '11111111-1111-4111-8111-111111111111';
+const CHANNEL = '22222222-2222-4222-8222-222222222222';
+
+function catalogFiles(): { slug: string; file: CatalogAutomationFile }[] {
+  if (!existsSync(CATALOG)) return [];
+  const out: { slug: string; file: CatalogAutomationFile }[] = [];
+  for (const slug of readdirSync(CATALOG, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
+    for (const ver of readdirSync(join(CATALOG, slug))) {
+      const path = join(CATALOG, slug, ver, 'automation.json');
+      if (existsSync(path)) out.push({ slug, file: JSON.parse(readFileSync(path, 'utf8')) as CatalogAutomationFile });
+    }
+  }
+  return out;
+}
+
+describe('catalog automations → automations', () => {
+  it('fills settings, converts actions and reports missing required settings', () => {
+    const file: CatalogAutomationFile = {
+      trigger: { kind: 'webhook', source: 'sentry', event: 'issue.created' },
+      settings: [
+        { key: 'projectId', label: 'Projekt', required: true },
+        { key: 'agent', required: false, default: 'bug-triager' },
+      ],
+      actions: [
+        { id: 'task', kind: 'create_task', projectId: '{{settings.projectId}}', title: 'Fix: {{trigger.payload.issue.title}}', assignee: { kind: 'agent', slugOrId: '{{settings.agent}}' }, dedupeKey: 'sentry:{{trigger.payload.issue.id}}' },
+        { kind: 'run_workflow', workflowSlug: 'bugfix-sentry', context: { taskId: '{{actions.task.task.id}}' } },
+        { kind: 'run_agent', agentSlug: 'digest', instruction: 'x', replyTo: { channelId: '{{settings.channel}}' }, noChangesMarker: 'BRAK_ZMIAN' },
+        { kind: 'unknown_kind' },
+      ],
+    };
+    const missing = fromCatalogFile(file, {}, { name: 'S', description: '', slug: 's' });
+    expect(missing.missing).toEqual(['Projekt']);
+    const { input, missing: none } = fromCatalogFile(file, { projectId: PROJECT }, { name: 'Sentry', description: 'd', slug: 'sentry-bugfix' });
+    expect(none).toEqual([]);
+    expect(input.projectId).toBe(PROJECT);
+    expect(input.catalogSlug).toBe('sentry-bugfix');
+    expect(input.actions).toEqual([
+      { id: 'task', kind: 'create_task', projectId: PROJECT, title: 'Fix: {{trigger.payload.issue.title}}', assignee: { kind: 'agent', slugOrId: 'bug-triager' }, dedupeKey: 'sentry:{{trigger.payload.issue.id}}' },
+      { kind: 'run_workflow', workflowId: '', workflowSlug: 'bugfix-sentry', context: { taskId: '{{actions.task.task.id}}' }, taskId: '{{actions.task.task.id}}' },
+      { kind: 'run_agent', agentId: '', agentSlug: 'digest', instruction: 'x', noChangesMarker: 'BRAK_ZMIAN' },
+    ]);
+    expect(automationInputSchema.safeParse(input).success).toBe(true);
+  });
+
+  it('every automation in catalog/ converts to a valid automation', () => {
+    const files = catalogFiles();
+    for (const { slug, file } of files) {
+      const settings = Object.fromEntries((file.settings ?? []).map((s) => [s.key, s.key.toLowerCase().includes('channel') ? CHANNEL : s.key.toLowerCase().includes('project') ? PROJECT : (s.default ?? 'x')]));
+      const { input, missing } = fromCatalogFile(file, settings, { name: slug, description: '', slug });
+      expect(missing, slug).toEqual([]);
+      const parsed = automationInputSchema.safeParse(input);
+      expect(parsed.success, `${slug}: ${JSON.stringify(parsed.error?.issues)}`).toBe(true);
+    }
+  });
+});
