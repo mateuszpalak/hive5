@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workflowRulesFromConfig } from './gate-rules.ts';
 import type { JsonObject, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind } from '@hive/contracts';
 import { checkExpression } from './expression.ts';
 
@@ -14,7 +15,9 @@ import { checkExpression } from './expression.ts';
  * Node `config` per kind (all strings may use `{{variables}}`):
  *   agent:      { agentId? | agentSlug? | remoteAgentId? | remoteAgent? (A2A slug), instruction, model?, runner? (server | my-device | device:<id>), artifact?: { name, title?, docType? }, retries?, timeoutMinutes? }
  *   approval:   { approvers: Id[] | 'project_admins' | 'org_admins' | 'starter', criteria, requiredArtifacts?: string[],
- *                 mode?: 'any' | 'all', onReject?: 'route' | 'fail', title? }
+ *                 mode?: 'any' | 'all', onReject?: 'route' | 'fail', title?,
+ *                 v3 rules card: requiredRoles?: OrgRole[], requiredUsers?: Id[], requiredChecks?: string[],
+ *                 independentReview?: boolean, ciRepo?, ciRef?, ciPullNumber? (default: from the run context) }
  *   condition:  { expression }
  *   action:     { action: 'github.comment' | 'hive.post_message' | …, params: {…}, retries?, artifact? }
  *   human_task: { title?, instruction, assignee?: Actor | 'starter', projectId?, doneStatuses?: string[] }
@@ -372,7 +375,7 @@ export interface ApprovalChange {
 }
 
 /** Gate settings only an admin may change: who approves, how many, against which criteria. */
-const PROTECTED_APPROVAL_FIELDS = ['approvers', 'mode', 'minApprovals', 'criteria', 'requiredArtifacts'] as const;
+const PROTECTED_APPROVAL_FIELDS = ['approvers', 'mode', 'minApprovals', 'criteria', 'requiredArtifacts', 'rules'] as const;
 
 function approvalField(config: Record<string, unknown>, key: (typeof PROTECTED_APPROVAL_FIELDS)[number]): string {
   const v = config[key];
@@ -390,6 +393,17 @@ function approvalField(config: Record<string, unknown>, key: (typeof PROTECTED_A
       return typeof v === 'string' ? v.trim() : '';
     case 'requiredArtifacts':
       return JSON.stringify(Array.isArray(v) ? [...v.map(String)].sort() : []);
+    case 'rules': {
+      // v3 gate rules on the node (PLAN §15.1 p.12) and the commit whose CI they check
+      const rules = workflowRulesFromConfig(config);
+      return JSON.stringify({
+        roles: [...(rules.requiredRoles ?? [])].sort(),
+        users: [...(rules.requiredUserIds ?? [])].sort(),
+        checks: [...(rules.requiredChecks ?? [])].sort(),
+        independent: rules.independentReview === true,
+        ci: [config['ciRepo'] ?? '', config['ciRef'] ?? '', config['ciPullNumber'] ?? ''].map((x) => String(x).trim()),
+      });
+    }
   }
 }
 

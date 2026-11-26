@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { messageAttachmentsBodySchema } from '@hive/contracts';
+import { MAX_CHANNEL_TTL_DAYS, MIN_CHANNEL_TTL_DAYS, messageAttachmentsBodySchema, threadReplyOptionsSchema } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import type { ChatActions } from './actions.ts';
@@ -16,6 +16,8 @@ const createChannelBody = z.object({
   topic: z.string().max(250).default(''),
   projectId: uuid.nullable().optional(),
   members: z.array(mention).max(200).default([]),
+  /** v3: temporary channel (archived after `ttlDays` without activity); null/absent = permanent */
+  ttlDays: z.number().int().min(MIN_CHANNEL_TTL_DAYS).max(MAX_CHANNEL_TTL_DAYS).nullable().optional(),
 });
 
 const updateChannelBody = z.object({
@@ -23,9 +25,10 @@ const updateChannelBody = z.object({
   topic: z.string().max(250).optional(),
   archived: z.boolean().optional(),
   projectId: uuid.nullable().optional(),
+  ttlDays: z.number().int().min(MIN_CHANNEL_TTL_DAYS).max(MAX_CHANNEL_TTL_DAYS).nullable().optional(),
 });
 
-const postMessageBody = messageAttachmentsBodySchema.extend({
+const postMessageBody = messageAttachmentsBodySchema.merge(threadReplyOptionsSchema).extend({
   body: z.string().max(MAX_BODY).default(''),
   threadId: uuid.nullable().optional(),
   /** client-generated id for optimistic UI de-duplication */
@@ -104,7 +107,8 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const org = auth.org(req);
     const user = auth.user(req);
     const body = createChannelBody.parse(req.body);
-    const channel = await chat.createChannel({ orgId: org.id, userId: user.id, ...body });
+    const { ttlDays, ...rest } = body;
+    const channel = await chat.createChannel({ orgId: org.id, userId: user.id, ...rest, ...(ttlDays !== undefined ? { ttlDays } : {}) });
     reply.code(201);
     return { channel };
   });
@@ -123,7 +127,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const { id } = idParam.parse(req.params);
     await loadChannel(user.id, org.id, id);
     const patch = updateChannelBody.parse(req.body);
-    return { channel: await chat.updateChannel(user.id, id, patch) };
+    return { channel: await chat.updateChannel(user.id, id, stripUndefined(patch)) };
   });
 
   app.put('/channels/:id/agent-runner', member, async (req) => {
@@ -227,6 +231,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
         body: body.body,
         threadId: body.threadId ?? null,
         attachmentIds: body.attachmentIds,
+        ...(body.threadId && body.alsoSendToChannel ? { alsoSendToChannel: true } : {}),
         ...(body.clientId ? { metadata: { clientId: body.clientId } } : {}),
       },
     );
@@ -249,7 +254,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     await loadMessage(user.id, org.id, id);
     const thread = await chat.getThread(id);
     if (!thread) throw notFound('Nie znaleziono wątku');
-    return thread;
+    return { ...thread, subscription: await chat.prefs.getThread(user.id, thread.root.id) };
   });
 
   app.get('/messages/:id/transcript', member, async (req) => {
@@ -352,4 +357,8 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const q = z.object({ q: z.string().max(200).default(''), channelId: uuid.optional(), limit: z.coerce.number().int().min(1).max(100).optional() }).parse(req.query);
     return { results: await chat.search(user.id, org.id, q.q, { ...(q.channelId ? { channelId: q.channelId } : {}), ...(q.limit ? { limit: q.limit } : {}) }) };
   });
+}
+
+function stripUndefined<T extends Record<string, unknown>>(o: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
 }

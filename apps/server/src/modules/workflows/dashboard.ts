@@ -1,5 +1,6 @@
 import { roleAtLeast, type DashboardActivityItem, type DashboardContributor, type DashboardDecision, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
+import { cardSummary, waitingFor } from './gate-rules.ts';
 import * as store from './store.ts';
 
 /**
@@ -15,17 +16,28 @@ export function workflowsDashboard(ctx: ModuleContext): DashboardContributor {
       const project = (pid: Id | null) => !q.projectId || pid === q.projectId;
       const admin = roleAtLeast(q.role, 'admin');
       const gates = (await store.listPendingApprovals(db, q.orgId, { userId: q.userId })).filter((g) => project(g.projectId));
-      const decisions: DashboardDecision[] = gates.map((g) => ({
-        key: `workflow_gate:${g.id}`,
-        kind: 'workflow_gate',
-        title: g.title,
-        ...(g.criteria ? { detail: g.criteria.slice(0, 300) } : {}),
-        link: `/workflows/runs/${g.runId}`,
-        createdAt: g.createdAt,
-        projectId: g.projectId,
-        ref: { runId: g.runId, nodeId: g.nodeId },
-        from: g.workflowName,
-      }));
+      const decisions: DashboardDecision[] = gates.map((g) => {
+        // v3 (PLAN §15.1 p.12): the rules card in short — „Reguły: 2 z 4 · czeka na: …”
+        const summary = g.card ? cardSummary(g.card) : null;
+        const waiting = g.card ? waitingFor(g.card) : [];
+        const rules = summary ? `Reguły bramki: ${summary.met} z ${summary.total}${waiting.length ? ` · czeka na: ${waiting.slice(0, 3).join(', ')}${waiting.length > 3 ? '…' : ''}` : ''}` : '';
+        const detail = [g.criteria.slice(0, 240), rules].filter(Boolean).join('\n');
+        return {
+          key: `workflow_gate:${g.id}`,
+          kind: 'workflow_gate',
+          title: g.title,
+          ...(detail ? { detail } : {}),
+          link: `/workflows/runs/${g.runId}`,
+          createdAt: g.createdAt,
+          projectId: g.projectId,
+          ref: {
+            runId: g.runId,
+            nodeId: g.nodeId,
+            ...(summary ? { rulesMet: String(summary.met), rulesTotal: String(summary.total), rulesSatisfied: String(g.card!.satisfied) } : {}),
+          },
+          from: g.workflowName,
+        };
+      });
 
       const reviews = await db<{ runId: Id; nodeId: string; reason: string | null; requestedAt: string | null; workflowName: string; projectId: Id | null; updatedAt: string }[]>`
         SELECT s.run_id, s.node_id, s.review ->> 'reason' AS reason, s.review ->> 'requestedAt' AS requested_at, w.name AS workflow_name, r.project_id, s.updated_at

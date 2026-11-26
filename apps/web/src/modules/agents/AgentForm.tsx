@@ -1,8 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
 import { Bot, Check, Plug, Search, Sparkles, Trash2 } from 'lucide-react';
-import { useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, ConfirmDialog, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea, toast } from '@/ui';
+import {
+  AGENT_INVOCATION_MODE_LABELS,
+  AGENT_INVOCATION_MODES,
+  DEFAULT_AGENT_GUARDS,
+  DEFAULT_AGENT_INVOCATION_POLICY,
+  type AgentGuardSettings,
+  type AgentInvocationMode,
+  type AgentInvocationPolicy,
+  type OrgMembersResponse,
+} from '@hive/contracts';
+import { api, coreKeys, useSession } from '@/shell';
+import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, EmptyState, Field, Input, PageHeader, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
 import { AVATAR_SUGGESTIONS, PERMISSIONS } from './format';
@@ -26,7 +37,112 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
     permissions: agent?.permissions ?? 'ask_first',
     knowledgeScope: agent?.knowledgeScope ?? { kind: 'org' },
     runnerTarget: agent?.runnerTarget ?? 'server',
+    invocationPolicy: agent?.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY,
+    guards: agent?.guards ?? DEFAULT_AGENT_GUARDS,
   };
+}
+
+const INVOCATION_HELP: Record<AgentInvocationMode, string> = {
+  owner: 'Tylko Ty (właściciel) możesz go wołać w czacie i używać w swoich workflow.',
+  allowlist: 'Ty i wybrane osoby.',
+  channel_members: 'Każdy, kto może pisać w rozmowie, w której pada wzmianka (dotychczasowe zachowanie).',
+  nobody: 'Wzmianki i DM nie uruchamiają agenta. Twoje workflow i automatyzacje nadal działają.',
+};
+
+/** PLAN §15.1 p.3c — „kto może mnie wołać” with the allowlist picker. */
+export function InvocationPolicyField({ value, onChange, ownerId }: { value: AgentInvocationPolicy; onChange: (v: AgentInvocationPolicy) => void; ownerId: string | null }) {
+  const { org } = useSession();
+  const members = useQuery({
+    queryKey: coreKeys.members(org.id),
+    enabled: value.mode === 'allowlist',
+    staleTime: 60_000,
+    queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`),
+  });
+  const selected = new Set(value.allowlist);
+  const toggle = (id: string) => onChange({ ...value, allowlist: selected.has(id) ? value.allowlist.filter((x) => x !== id) : [...value.allowlist, id] });
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-1.5 text-sm font-medium">Kto może mnie wołać</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {AGENT_INVOCATION_MODES.map((mode) => (
+          <label key={mode} className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors', value.mode === mode ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2')}>
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <input type="radio" name="invocation" value={mode} checked={value.mode === mode} onChange={() => onChange({ ...value, mode })} className="accent-[var(--color-accent)]" />
+              {AGENT_INVOCATION_MODE_LABELS[mode]}
+            </span>
+            <span className="text-xs text-muted">{INVOCATION_HELP[mode]}</span>
+          </label>
+        ))}
+      </div>
+      {value.mode === 'allowlist' && (
+        <div className="rounded-lg border border-border p-2">
+          {members.isLoading ? (
+            <Spinner />
+          ) : (
+            <ul className="max-h-56 space-y-0.5 overflow-y-auto scrollbar-thin" aria-label="Osoby, które mogą wołać agenta">
+              {(members.data?.members ?? [])
+                .filter((m) => m.userId !== ownerId)
+                .map((m) => (
+                  <li key={m.userId}>
+                    <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2">
+                      <input type="checkbox" checked={selected.has(m.userId)} onChange={() => toggle(m.userId)} className="accent-[var(--color-accent)]" />
+                      <Avatar name={m.user.name || m.user.email} src={m.user.avatarUrl} size="xs" />
+                      <span className="min-w-0 flex-1 truncate">{m.user.name || m.user.email}</span>
+                    </label>
+                  </li>
+                ))}
+            </ul>
+          )}
+          {value.allowlist.length === 0 && !members.isLoading && <p className="px-2 pt-1 text-xs text-muted">Nikogo nie wybrano — agenta możesz wołać tylko Ty.</p>}
+        </div>
+      )}
+      <p className="text-xs text-muted">W czacie właściciel (i administrator) może napisać do agenta: <code>!stop</code> przerywa bieżący przebieg, <code>!reset</code> zaczyna nową sesję, <code>!off</code> wyłącza agenta, <code>!on</code> włącza go ponownie.</p>
+    </fieldset>
+  );
+}
+
+/** PLAN §15.1 p.4 — guard hooks. */
+export function GuardsField({ value, onChange }: { value: AgentGuardSettings; onChange: (v: AgentGuardSettings) => void }) {
+  const row = (label: string, help: string, control: ReactNode) => (
+    <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{label}</p>
+        <p className="text-xs text-muted">{help}</p>
+      </div>
+      {control}
+    </div>
+  );
+  return (
+    <div className="space-y-3">
+      {row(
+        'Dokańczaj listę TODO',
+        'Gdy agent chce skończyć z niedokończonymi pozycjami TODO, wraca do pracy.',
+        <div className="flex items-center gap-2">
+          {value.todoContinuation.enabled && (
+            <Select
+              value={String(value.todoContinuation.maxPerPrompt)}
+              onChange={(e) => onChange({ ...value, todoContinuation: { ...value.todoContinuation, maxPerPrompt: Number(e.target.value) } })}
+              className="w-auto"
+              aria-label="Ile razy na polecenie"
+            >
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n} value={n}>
+                  maks. {n}×
+                </option>
+              ))}
+            </Select>
+          )}
+          <Switch label="Dokańczaj listę TODO" checked={value.todoContinuation.enabled} onChange={(on) => onChange({ ...value, todoContinuation: { enabled: on, maxPerPrompt: value.todoContinuation.maxPerPrompt || 3 } })} />
+        </div>,
+      )}
+      {row('Zawsze odpowiadaj w czacie', 'Tura wywołana z czatu nie kończy się bez odpowiedzi dla osoby, która wołała agenta.', <Switch label="Zawsze odpowiadaj w czacie" checked={value.replyGuard} onChange={(on) => onChange({ ...value, replyGuard: on })} />)}
+      {row(
+        'Przypominaj zadanie po kompaktowaniu',
+        'Gdy kontekst rozmowy zostanie skompaktowany, agent dostaje ponownie zadanie, kryteria akceptacji i listę TODO.',
+        <Switch label="Przypominaj zadanie po kompaktowaniu" checked={value.reinjectAfterCompact} onChange={(on) => onChange({ ...value, reinjectAfterCompact: on })} />,
+      )}
+    </div>
+  );
 }
 
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
@@ -103,7 +219,7 @@ export function Picker({ options, value, onChange, icon, emptyText, kindLabel }:
 }
 
 export function AgentForm({ agent, onSaved }: { agent?: AgentDetails | null; onSaved: (a: AgentDetails) => void }) {
-  const { projects } = useSession();
+  const { projects, user } = useSession();
   const options = useAgentOptions();
   const devices = useRunnerDevices();
   const save = useSaveAgent(agent?.id);
@@ -279,6 +395,11 @@ export function AgentForm({ agent, onSaved }: { agent?: AgentDetails | null; onS
             )}
           </Field>
         </div>
+      </Section>
+
+      <Section title="Bezpieczniki" description="Kto może uruchamiać agenta i co pilnuje, żeby kończył pracę.">
+        <InvocationPolicyField value={v.invocationPolicy} onChange={(p) => set('invocationPolicy', p)} ownerId={agent ? (agent.ownerId ?? agent.authorId) : user.id} />
+        <GuardsField value={v.guards} onChange={(g) => set('guards', g)} />
       </Section>
 
       <Section title="Skille" description="Instrukcje specjalistyczne (SKILL.md) dostępne dla agenta.">

@@ -2,8 +2,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { KIND_DIRS } from './kinds.ts';
-import type { MarketplaceKind } from '@hive/contracts';
+import { KIND_DIRS, type CatalogKind } from './kinds.ts';
 
 /** apps/server/src/modules/marketplace → repo root */
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
@@ -16,12 +15,12 @@ export interface Fixture {
   root: string;
   catalogDir: string;
   pluginsDir: string;
-  item(kind: MarketplaceKind, slug: string, version: string, manifest?: Record<string, unknown>, files?: Record<string, string>): Promise<string>;
+  item(kind: CatalogKind, slug: string, version: string, manifest?: Record<string, unknown>, files?: Record<string, string>): Promise<string>;
   plugin(slug: string, version: string, manifest: Record<string, unknown>, code: string): Promise<string>;
   cleanup(): Promise<void>;
 }
 
-const defaultFiles = (kind: MarketplaceKind, slug: string): Record<string, string> => {
+const defaultFiles = (kind: CatalogKind, slug: string): Record<string, string> => {
   switch (kind) {
     case 'skill':
       return { 'SKILL.md': `---\nname: ${slug}\ndescription: Skill ${slug} do testów\n---\n\n# ${slug}\n\nTreść.\n` };
@@ -52,7 +51,7 @@ const defaultFiles = (kind: MarketplaceKind, slug: string): Record<string, strin
   }
 };
 
-const kindSection = (kind: MarketplaceKind): Record<string, unknown> => {
+const kindSection = (kind: CatalogKind): Record<string, unknown> => {
   switch (kind) {
     case 'agent':
       return { agent: { role: 'Tester', instructionsFile: 'AGENT.md' } };

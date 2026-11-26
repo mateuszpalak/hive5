@@ -1,6 +1,6 @@
 import semver from 'semver';
 import { z } from 'zod';
-import { MARKETPLACE_KINDS } from '@hive/contracts';
+import { CHANNEL_TEMPLATE_KIND, MARKETPLACE_KINDS, channelTemplateSpecSchema } from '@hive/contracts';
 
 /**
  * Marketplace manifest (`manifest.json`) for every item kind.
@@ -153,6 +153,16 @@ export const providerManifestSchema = z.object({
   }),
 });
 
+/**
+ * v3 (PLAN §15.1 p.10): channel template — catalog/channel-templates/<slug>/<version>/manifest.json
+ * (+ CANVAS.md when `channelTemplate.canvas.entry` is set).
+ */
+export const channelTemplateManifestSchema = z.object({
+  ...baseManifest,
+  kind: z.literal(CHANNEL_TEMPLATE_KIND),
+  channelTemplate: channelTemplateSpecSchema,
+});
+
 export const manifestSchema = z.discriminatedUnion('kind', [
   agentManifestSchema,
   skillManifestSchema,
@@ -161,6 +171,7 @@ export const manifestSchema = z.discriminatedUnion('kind', [
   automationManifestSchema,
   guidelineManifestSchema,
   providerManifestSchema,
+  channelTemplateManifestSchema,
 ]);
 
 export type Manifest = z.infer<typeof manifestSchema>;
@@ -172,6 +183,7 @@ export type WorkflowManifest = z.infer<typeof workflowManifestSchema>;
 export type AutomationManifest = z.infer<typeof automationManifestSchema>;
 export type GuidelineManifest = z.infer<typeof guidelineManifestSchema>;
 export type ProviderManifest = z.infer<typeof providerManifestSchema>;
+export type ChannelTemplateManifest = z.infer<typeof channelTemplateManifestSchema>;
 export type ManifestOf<K extends Manifest['kind']> = Extract<Manifest, { kind: K }>;
 
 // Compile-time check that every marketplace kind has a manifest schema.

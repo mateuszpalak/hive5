@@ -9,7 +9,11 @@ import { chatApi, chatKeys } from '../api';
 import { isDirect } from '../format';
 import { useMentionCandidates } from '../hooks';
 import type { ChannelMemberInfo, ChannelSummary } from '../types';
+import { CHANNEL_NOTIFICATION_LEVEL_LABELS, CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
+import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel } from '../components/NotificationMenu';
+import { afterDaysLabel } from '../ttl';
 import { MemberPicker } from './MemberPicker';
+import { TtlField } from './TtlField';
 
 type Tab = 'about' | 'members';
 
@@ -55,6 +59,8 @@ export function ChannelSettingsDialog({
   const [name, setName] = useState(channel.name);
   const [topic, setTopic] = useState(channel.topic);
   const [projectId, setProjectId] = useState(channel.projectId ?? '');
+  const [ttlDays, setTtlDays] = useState<number | null>(channel.ttlDays ?? null);
+  const setLevel = useSetNotificationLevel(channel);
   const [adding, setAdding] = useState<Mention[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -66,6 +72,7 @@ export function ChannelSettingsDialog({
     setName(channel.name);
     setTopic(channel.topic);
     setProjectId(channel.projectId ?? '');
+    setTtlDays(channel.ttlDays ?? null);
     setShowAdd(false);
     setAdding([]);
     // reset only when (re)opened for a channel — not on every cache update
@@ -84,6 +91,7 @@ export function ChannelSettingsDialog({
         ...(name !== channel.name ? { name } : {}),
         ...(topic !== channel.topic ? { topic } : {}),
         ...((projectId || null) !== channel.projectId ? { projectId: projectId || null } : {}),
+        ...(ttlDays !== (channel.ttlDays ?? null) ? { ttlDays } : {}),
       }),
     onSuccess: () => {
       invalidate();
@@ -127,7 +135,7 @@ export function ChannelSettingsDialog({
     onError: (err) => toast.error('Nie udało się opuścić', { description: (err as Error).message }),
   });
 
-  const dirty = name !== channel.name || topic !== channel.topic || (projectId || null) !== channel.projectId;
+  const dirty = name !== channel.name || topic !== channel.topic || (projectId || null) !== channel.projectId || ttlDays !== (channel.ttlDays ?? null);
   const canInvite = !direct && !channel.archivedAt && (channel.isMember || canManage);
   const canLeave = channel.isMember && !channel.isDefault && channel.kind !== 'dm';
 
@@ -163,6 +171,7 @@ export function ChannelSettingsDialog({
                     )}
                   </Field>
                 )}
+                {!channel.isDefault && (canManage || channel.ttlDays != null) && <TtlField value={ttlDays} onChange={setTtlDays} disabled={!canManage || !!channel.archivedAt} />}
                 {canManage && (
                   <div className="flex justify-end">
                     <Button variant="primary" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>
@@ -172,6 +181,27 @@ export function ChannelSettingsDialog({
                 )}
               </>
             )}
+            {channel.isMember && (
+              <Field label="Moje powiadomienia" help={LEVEL_HINTS[effectiveLevel(channel)]}>
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={effectiveLevel(channel)}
+                    onChange={(e) => {
+                      const level = e.target.value as ChannelNotificationLevel;
+                      setLevel(level === defaultNotificationLevel(channel.kind) ? null : level);
+                    }}
+                  >
+                    {CHANNEL_NOTIFICATION_LEVELS.map((l) => (
+                      <option key={l} value={l}>
+                        {CHANNEL_NOTIFICATION_LEVEL_LABELS[l]}
+                        {l === defaultNotificationLevel(channel.kind) ? ' (domyślnie)' : ''}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            )}
             <div className="space-y-2 rounded-xl border border-border p-3 text-sm">
               <div className="text-muted">
                 {channel.kind === 'public' && 'Kanał publiczny — każdy w organizacji może go znaleźć i dołączyć.'}
@@ -179,6 +209,7 @@ export function ChannelSettingsDialog({
                 {channel.kind === 'dm' && 'Rozmowa prywatna 1:1.'}
                 {channel.kind === 'group_dm' && 'Prywatna rozmowa grupowa.'}
                 {channel.isDefault && ' Do tego kanału należą wszyscy członkowie organizacji.'}
+                {channel.archivedAt && channel.archiveReason === 'ttl' && channel.ttlDays && ` Zarchiwizowany automatycznie ${afterDaysLabel(channel.ttlDays)} bez aktywności.`}
               </div>
               <div className="flex flex-wrap gap-2">
                 {canLeave && (

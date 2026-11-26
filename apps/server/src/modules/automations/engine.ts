@@ -1,3 +1,4 @@
+import { actionProvenance, automationRunProvenance } from './provenance.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Actor, CreateTaskInput, EmitTriggerInput, HiveEventType, Id, Json, JsonObject, Task, TaskSourceKind } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
@@ -337,6 +338,8 @@ export class AutomationEngine {
       triggerKind: opts.triggerKind,
       triggerEvent: opts.triggerEvent,
       payload: opts.payload,
+      // v3 (PLAN §15.1 p.3b): why the run exists, and whether it acts with the owner's authority
+      provenance: automationRunProvenance(automation, opts),
     };
     let run: AutomationRunRecord;
     if (dedupeKey) {
@@ -477,13 +480,17 @@ export class AutomationEngine {
           `${instruction}\n\n<dane_wyzwalacza>\n${payloadText}\n</dane_wyzwalacza>` + NO_CHANGES_HINT;
         const projectId = typeof vars['projectId'] === 'string' && vars['projectId'] ? vars['projectId'] : undefined;
         const taskId = typeof getPath(vars, 'task.id') === 'string' ? (getPath(vars, 'task.id') as string) : undefined;
+        // least privilege for webhook / event / third-person runs: server runner, no owner authority
+        const provenance = actionProvenance(automation.id, run);
+        const runnerTarget = provenance.onBehalfOfOwner ? action.runner : 'server';
         const handle = await agents.runAgent(agentId, {
           prompt,
           actingUserId: automation.ownerId,
-          ...(action.runner ? { runnerTarget: action.runner } : {}),
+          ...(runnerTarget ? { runnerTarget } : {}),
           context: {
             automationId: automation.id,
             automationRunId: run.id,
+            provenance,
             ...(projectId ? { projectId } : {}),
             ...(taskId ? { taskId } : {}),
             ...(action.postToChannelId && isUuid(action.postToChannelId) ? { channelId: action.postToChannelId } : {}),
@@ -535,6 +542,8 @@ export class AutomationEngine {
           taskId: isUuid(taskId) ? taskId : null,
           context,
           startedBy: owner,
+          // the workflow inherits why this run exists (a webhook-triggered workflow has no owner authority)
+          provenance: actionProvenance(automation.id, run),
           // one workflow run per automation run & action, even if the action is retried
           idempotencyKey: `automation:${run.id}:${action.id ?? 'action'}:${workflowId}`,
         });
@@ -563,7 +572,7 @@ export class AutomationEngine {
             source: { kind: sourceKind, ...(external?.id ? { externalId: String(external.id) } : {}), ...(external?.url ? { url: external.url } : {}) },
             context: { automation: { id: automation.id, name: automation.name, runId: run.id }, trigger: (vars['payload'] ?? {}) as Json },
             ...(external?.url ? { links: [{ kind: 'url', url: external.url, title: external.kind === 'sentry' ? 'Sentry' : external.kind === 'github' ? 'GitHub' : 'Źródło' }] } : {}),
-            ...(action.startWorkflowId ? { startWorkflowId: action.startWorkflowId } : {}),
+            ...(action.startWorkflowId ? { startWorkflowId: action.startWorkflowId, startWorkflowProvenance: actionProvenance(automation.id, run) } : {}),
           };
         let task: Task;
         let reused = false;

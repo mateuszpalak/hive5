@@ -1,7 +1,9 @@
 import { CalendarClock, CircleDot, Flag, GitBranch, Hand, Play, ShieldCheck, Webhook, Wrench, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge, Card, Markdown, cn } from '@/ui';
+import { CHANNEL_TEMPLATE_TYPE_LABELS, channelTemplateSpecSchema } from '@hive/contracts';
 import { KIND_META } from './lib';
+import { ttlLabel } from './templates/NewChannelFromTemplate';
 import type { CatalogItemDetail } from './types';
 
 /** Strip YAML frontmatter from SKILL.md. */
@@ -193,6 +195,42 @@ function AgentSummary({ item }: { item: CatalogItemDetail }) {
   );
 }
 
+/** Summary of a channel template: what the channel gets (type, TTL, agents, pins, variables). */
+export function ChannelTemplateSummary({ item }: { item: CatalogItemDetail }) {
+  const parsed = channelTemplateSpecSchema.safeParse(item.manifest['channelTemplate']);
+  if (!parsed.success) return null;
+  const t = parsed.data;
+  const row = (label: string, value: ReactNode) => (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+  return (
+    <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface-2/50 p-3 text-sm sm:grid-cols-3">
+      {row('Typ', CHANNEL_TEMPLATE_TYPE_LABELS[t.type])}
+      {row('Widoczność', t.visibility === 'private' ? 'prywatny' : 'publiczny')}
+      {row('Czas życia', ttlLabel(t.ttlDays))}
+      {row('Nazwa kanału', <code className="font-mono text-xs">{t.namePattern}</code>)}
+      {row('Agenci', t.agents.length ? t.agents.join(', ') : '—')}
+      {row('Przypięte', [...t.workflows, ...t.automations].join(', ') || '—')}
+      {t.variables.length > 0 && (
+        <div className="sm:col-span-3">
+          <dt className="text-xs text-muted">Pola formularza</dt>
+          <dd className="mt-1 flex flex-wrap gap-1">
+            {t.variables.map((v) => (
+              <Badge key={v.key} title={v.help}>
+                {v.label}
+                {v.required ? ' *' : ''}
+              </Badge>
+            ))}
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
 /** "Opis" tab of the detail page. */
 export function ContentView({ item }: { item: CatalogItemDetail }) {
   const content = item.content;
@@ -214,6 +252,21 @@ export function ContentView({ item }: { item: CatalogItemDetail }) {
         <div className="space-y-4">
           <AgentSummary item={item} />
           {content && <Markdown>{content}</Markdown>}
+        </div>
+      );
+    case 'channel-template':
+      return (
+        <div className="space-y-4">
+          <ChannelTemplateSummary item={item} />
+          {content && (
+            <section>
+              <h3 className="mb-2 text-sm font-semibold">Dokument startowy</h3>
+              <p className="mb-2 text-xs text-muted">Zmienne w {'{{nawiasach}}'} zostaną wypełnione przy tworzeniu kanału.</p>
+              <div className="rounded-xl border border-border bg-surface p-4">
+                <Markdown>{content}</Markdown>
+              </div>
+            </section>
+          )}
         </div>
       );
     case 'skill': {

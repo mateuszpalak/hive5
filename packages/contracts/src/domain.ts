@@ -1,3 +1,4 @@
+import type { AgentGuardKind } from './agents-v3.ts';
 /**
  * Shared domain types for Hive5.
  *
@@ -383,6 +384,8 @@ export type AgentRunEvent =
   /** v2: a human correction sent to the run while it works (steer) */
   | { type: 'user_message'; text: string; mode: 'steer'; authorId?: Id; authorName?: string }
   | { type: 'error'; message: string }
+  /** v3 (PLAN §15.1 p.4): a guard hook intervened (TODO continuation, reply guard, re-injection) */
+  | { type: 'guard'; guard: AgentGuardKind; message: string; count?: number }
   | { type: 'done'; result: string | null; status: RunStatus };
 
 export interface ProviderAccountStatus {
@@ -433,6 +436,8 @@ export const MARKETPLACE_KINDS = [
   'automation',
   'guideline',
   'provider',
+  /** v3 (PLAN §15.1 p.10): channel templates — catalog/channel-templates (marketplace migration 301) */
+  'channel-template',
 ] as const;
 export type MarketplaceKind = (typeof MARKETPLACE_KINDS)[number];
 
@@ -530,6 +535,11 @@ export interface CreateTaskInput {
   dueAt?: IsoDate | null;
   /** start this workflow for the task right away */
   startWorkflowId?: Id;
+  /**
+   * v3 (PLAN §15.1 p.3b): why that workflow starts (automations pass their trigger — a task
+   * created by a webhook must not start a workflow with the owner's authority)
+   */
+  startWorkflowProvenance?: RunProvenance;
   /**
    * v2 de-duplication key (automations: "sentry:<issue id>", workflow steps: their idempotency
    * key). Stored on the task; `TasksService.createTaskDeduped` reuses an open task with the same key.
@@ -821,4 +831,11 @@ export interface HiveNotification {
   /** in-app path, e.g. /chat/<channelId>?message=<id> */
   link?: string;
   createdAt: IsoDate;
+  /**
+   * v3 (PLAN §15.1 p.6) delivery hints: the recipient was active in Hive5 within the last 2
+   * minutes on some client (including the receiving one) — clients decide from `activeClientIds`
+   */
+  activeElsewhere?: boolean;
+  /** opaque per-window ids (POST /api/chat/activity) active in that window */
+  activeClientIds?: string[];
 }

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "kind": "channel-template",
+  "slug": "project-home",
+  "name": "Projekt",
+  "version": "1.0.0",
+  "description": "Stały kanał domowy projektu: dokument kanału z celem, ludźmi i agentami, odnośnikami oraz zasadami pracy zespołu.",
+  "author": "Hive5",
+  "icon": "🏠",
+  "category": "general",
+  "tags": ["projekt", "home", "zasady pracy", "onboarding"],
+  "license": "Apache-2.0",
+  "changelog": [{ "version": "1.0.0", "date": "2026-11-26", "notes": "Pierwsza wersja." }],
+  "channelTemplate": {
+    "type": "project",
+    "visibility": "public",
+    "namePattern": "{{name}}",
+    "topic": "Kanał projektu {{name}}: {{mission}}",
+    "variables": [
+      { "key": "name", "label": "Nazwa projektu", "required": true },
+      { "key": "mission", "label": "Po co jest ten projekt?", "required": true, "help": "Jedno zdanie, które zrozumie nowa osoba w zespole." }
+    ],
+    "canvas": { "title": "Projekt {{name}}", "entry": "CANVAS.md" },
+    "agents": [],
+    "workflows": [],
+    "automations": [],
+    "ttlDays": null
+  }
+}

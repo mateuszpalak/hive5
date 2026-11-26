@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { MarketplaceKind } from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import type {
   CatalogItemDetail,
@@ -12,13 +11,14 @@ import type {
   OrgItemKind,
   OrgItemSummary,
   PlanStepView,
+  CatalogKind,
 } from './types';
 
 const BASE = '/api/marketplace';
 
 export const mkKeys = {
   all: (orgId: string) => ['marketplace', orgId] as const,
-  items: (orgId: string, kind?: MarketplaceKind, q?: string) => ['marketplace', orgId, 'items', kind ?? 'all', q ?? ''] as const,
+  items: (orgId: string, kind?: CatalogKind, q?: string) => ['marketplace', orgId, 'items', kind ?? 'all', q ?? ''] as const,
   item: (orgId: string, kind: string, slug: string, version?: string) => ['marketplace', orgId, 'item', kind, slug, version ?? 'latest'] as const,
   plan: (orgId: string, kind: string, slug: string, version?: string) => ['marketplace', orgId, 'plan', kind, slug, version ?? 'latest'] as const,
   installations: (orgId: string) => ['marketplace', orgId, 'installations'] as const,
@@ -28,7 +28,7 @@ export const mkKeys = {
   orgItem: (orgId: string, id: string) => ['marketplace', orgId, 'org-item', id] as const,
 };
 
-export function useItems(kind?: MarketplaceKind, q?: string) {
+export function useItems(kind?: CatalogKind, q?: string) {
   const { org } = useSession();
   return useQuery({
     queryKey: mkKeys.items(org.id, kind, q),
@@ -84,7 +84,7 @@ function useInvalidate() {
 export function useInstall() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { kind: MarketplaceKind; slug: string; version?: string }) => api.post<InstallResult>(`${BASE}/installations`, input),
+    mutationFn: (input: { kind: CatalogKind; slug: string; version?: string }) => api.post<InstallResult>(`${BASE}/installations`, input),
     onSuccess: () => void invalidate(),
   });
 }
@@ -92,7 +92,7 @@ export function useInstall() {
 export function useUpdate() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { kind: MarketplaceKind; slug: string; version?: string }) =>
+    mutationFn: (input: { kind: CatalogKind; slug: string; version?: string }) =>
       api.post<InstallResult>(`${BASE}/installations/${input.kind}/${input.slug}/update`, input.version ? { version: input.version } : {}),
     onSuccess: () => void invalidate(),
   });
@@ -101,8 +101,8 @@ export function useUpdate() {
 export function useUninstall() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { kind: MarketplaceKind; slug: string; force?: boolean }) =>
-      api.delete<{ removed: { kind: MarketplaceKind; slug: string; version: string }[] }>(`${BASE}/installations/${input.kind}/${input.slug}`, {
+    mutationFn: (input: { kind: CatalogKind; slug: string; force?: boolean }) =>
+      api.delete<{ removed: { kind: CatalogKind; slug: string; version: string }[] }>(`${BASE}/installations/${input.kind}/${input.slug}`, {
         query: { force: input.force ? '1' : undefined },
       }),
     onSuccess: () => void invalidate(),
@@ -112,7 +112,7 @@ export function useUninstall() {
 export function usePatchInstallation() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (input: { kind: MarketplaceKind; slug: string; enabled?: boolean; settings?: Record<string, string | number | boolean | null> }) =>
+    mutationFn: (input: { kind: CatalogKind; slug: string; enabled?: boolean; settings?: Record<string, string | number | boolean | null> }) =>
       api.patch<{ installation: InstallationView }>(`${BASE}/installations/${input.kind}/${input.slug}`, {
         ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
         ...(input.settings ? { settings: input.settings } : {}),
@@ -121,7 +121,7 @@ export function usePatchInstallation() {
   });
 }
 
-export function useInstallationSettings(kind: MarketplaceKind, slug: string, enabled: boolean) {
+export function useInstallationSettings(kind: CatalogKind, slug: string, enabled: boolean) {
   const { org } = useSession();
   return useQuery({
     queryKey: mkKeys.settings(org.id, kind, slug),

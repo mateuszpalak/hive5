@@ -1,4 +1,4 @@
-import type { Actor, Id, IsoDate, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowNodeKind, WorkflowRun, WorkflowStep, WorkflowStepStatus } from '@hive/contracts';
+import type { Actor, GateRequirement, GateRuleSet, Id, IsoDate, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowNodeKind, WorkflowRun, WorkflowStep, WorkflowStepStatus } from '@hive/contracts';
 
 /** Client mirrors of the workflows module REST views (apps/server/src/modules/workflows). */
 
@@ -58,6 +58,57 @@ export interface ApprovalDecisionEntry {
   at: IsoDate;
 }
 
+// ---- v3 gate rules card (PLAN §15.1 p.3a, p.12) — mirrors apps/server/src/modules/workflows/gate-rules.ts
+
+export type GateRequirementKind = GateRequirement['kind'] | 'criteria';
+export interface GateCardRequirement extends Omit<GateRequirement, 'kind'> {
+  kind: GateRequirementKind;
+}
+
+export interface GateCard {
+  requirements: GateCardRequirement[];
+  satisfied: boolean;
+  evaluatedAt: IsoDate;
+  countedApproverIds: Id[];
+}
+
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  checkedBy: Id | null;
+  checkedAt: IsoDate | null;
+}
+
+export interface AgentOpinion {
+  agentId: Id;
+  agentName: string;
+  ownerId: Id | null;
+  decision: 'approve' | 'reject';
+  comment: string | null;
+  at: IsoDate;
+}
+
+export interface GateAccess {
+  canDecide: boolean;
+  canApprove: boolean;
+  /** why the viewer cannot decide / approve (Polish, shown as is) */
+  reason: string | null;
+}
+
+export interface GateRulesRow {
+  orgId: Id;
+  projectId: Id | null;
+  rules: GateRuleSet;
+  updatedBy: Id | null;
+  updatedAt: IsoDate;
+}
+
+export interface GateRulesResponse {
+  org: GateRulesRow | null;
+  projects: GateRulesRow[];
+  canEdit: boolean;
+}
+
 export interface Approval {
   id: Id;
   runId: Id;
@@ -76,6 +127,12 @@ export interface Approval {
   comment: string | null;
   createdAt: IsoDate;
   decidedAt: IsoDate | null;
+  /** v3 — absent on gates opened before the rules card existed */
+  checklist?: ChecklistItem[];
+  agentOpinions?: AgentOpinion[];
+  card?: GateCard | null;
+  ciTarget?: { repo: string | null; ref: string | null; pullNumber: number | null } | null;
+  deciderIds?: Id[];
 }
 
 export interface PendingApproval extends Approval {
@@ -104,6 +161,8 @@ export interface RunDetail {
   approvals: Approval[];
   artifacts: Artifact[];
   workflow: { id: Id; name: string; version: number; slug: string } | null;
+  /** v3: per open gate (approval id) — whether the viewer may decide, and why not */
+  gateAccess?: Record<Id, GateAccess>;
 }
 
 export interface CatalogAgent {

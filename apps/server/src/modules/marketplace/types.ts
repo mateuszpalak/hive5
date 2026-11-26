@@ -1,9 +1,13 @@
-import type { Id, Installation, Json, IsoDate, JsonObject, MarketplaceKind, WorkflowGraph } from '@hive/contracts';
-import type { AppContext, AppPlugin, Manifest, ToolDefinition } from '@hive/plugin-sdk';
+import type { Id, Installation, Json, IsoDate, JsonObject, WorkflowGraph } from '@hive/contracts';
+import type { AppContext, AppPlugin, ToolDefinition } from '@hive/plugin-sdk';
+import type { CatalogManifest } from './channel-template.ts';
+import type { CatalogKind } from './kinds.ts';
 import type { PlanAction } from './resolver.ts';
 
 /** Installation as returned by the API: settings without secrets + marketplace metadata. */
-export interface InstallationView extends Installation {
+export interface InstallationView extends Omit<Installation, 'kind'> {
+  /** contract kinds + `channel-template` */
+  kind: CatalogKind;
   source: 'builtin' | 'org';
   sha256: string;
   /** false = installed only as a dependency of something else */
@@ -17,7 +21,7 @@ export interface InstallationView extends Installation {
 }
 
 export interface DependencyView {
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   range: string;
   name: string | null;
@@ -28,7 +32,7 @@ export interface DependencyView {
 }
 
 export interface CatalogItemView {
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   name: string;
   description: string;
@@ -49,7 +53,7 @@ export interface CatalogItemView {
 
 export interface CatalogItemDetail extends CatalogItemView {
   version: string;
-  manifest: Manifest;
+  manifest: CatalogManifest;
   sha256: string;
   /** main content file name (SKILL.md, AGENT.md, workflow.json …) and its text */
   entry: string | null;
@@ -57,7 +61,7 @@ export interface CatalogItemDetail extends CatalogItemView {
   files: { path: string; size: number; content: string | null }[];
   dependencies: DependencyView[];
   /** installed items that depend on this one */
-  dependents: { kind: MarketplaceKind; slug: string; version: string }[];
+  dependents: { kind: CatalogKind; slug: string; version: string }[];
   changelog: { version: string; date?: string; notes: string }[];
   /** changelog entries newer than the installed version */
   changelogSinceInstalled: { version: string; date?: string; notes: string }[];
@@ -65,13 +69,13 @@ export interface CatalogItemDetail extends CatalogItemView {
 }
 
 export interface PlanStepView {
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   name: string;
   version: string;
   action: PlanAction;
   fromVersion: string | null;
-  requiredBy: { kind: MarketplaceKind; slug: string } | null;
+  requiredBy: { kind: CatalogKind; slug: string } | null;
 }
 
 export interface InstallResult {
@@ -80,14 +84,14 @@ export interface InstallResult {
 }
 
 export interface UninstallResult {
-  removed: { kind: MarketplaceKind; slug: string; version: string }[];
+  removed: { kind: CatalogKind; slug: string; version: string }[];
 }
 
 /** User-created item (one version row). */
 export interface OrgItemVersion {
   id: Id;
   orgId: Id;
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   version: string;
   status: 'draft' | 'published';
@@ -103,7 +107,7 @@ export interface OrgItemVersion {
 }
 
 export interface OrgItemSummary {
-  kind: MarketplaceKind;
+  kind: CatalogKind;
   slug: string;
   name: string;
   description: string;
@@ -133,9 +137,9 @@ export interface AppHandle {
 
 declare module '@hive/contracts' {
   interface MarketplaceService {
-    getItem(input: { orgId: Id; kind: MarketplaceKind; slug: string; version?: string }): Promise<CatalogItemDetail | null>;
-    planInstall(input: { orgId: Id; kind: MarketplaceKind; slug: string; version?: string }): Promise<PlanStepView[]>;
-    update(input: { orgId: Id; kind: MarketplaceKind; slug: string; version?: string; actingUserId: Id }): Promise<InstallResult>;
+    getItem(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string }): Promise<CatalogItemDetail | null>;
+    planInstall(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string }): Promise<PlanStepView[]>;
+    update(input: { orgId: Id; kind: CatalogKind; slug: string; version?: string; actingUserId: Id }): Promise<InstallResult>;
     listUpdates(input: { orgId: Id }): Promise<InstallationView[]>;
     /** decrypted settings of an installed app/provider (null when not installed) */
     getAppSettings(input: { orgId: Id; slug: string }): Promise<JsonObject | null>;
@@ -146,9 +150,9 @@ declare module '@hive/contracts' {
     /** run a workflow action node ("github.comment") through the installed app */
     runAppAction(input: { orgId: Id; action: string; input: unknown }): Promise<JsonObject>;
     /** enable / disable an installation (admin action, audited) */
-    setEnabled(input: { orgId: Id; kind: MarketplaceKind; slug: string; enabled: boolean; actingUserId: Id }): Promise<InstallationView>;
+    setEnabled(input: { orgId: Id; kind: CatalogKind; slug: string; enabled: boolean; actingUserId: Id }): Promise<InstallationView>;
     /** merge settings of an installed app/provider; secrets are encrypted, `undefined`/'' clears */
-    updateSettings(input: { orgId: Id; kind: MarketplaceKind; slug: string; patch: Record<string, Json | undefined>; actingUserId: Id }): Promise<InstallationView>;
+    updateSettings(input: { orgId: Id; kind: CatalogKind; slug: string; patch: Record<string, Json | undefined>; actingUserId: Id }): Promise<InstallationView>;
     /** workflow.json of an installed (or catalog) workflow converted to the contracts graph */
     getWorkflowGraph(input: { orgId: Id; slug: string; version?: string }): Promise<WorkflowGraph | null>;
   }

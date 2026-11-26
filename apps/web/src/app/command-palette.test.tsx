@@ -1,0 +1,191 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+const CH_GENERAL = '11111111-1111-4111-8111-111111111111';
+const CH_LODZ = '22222222-2222-4222-8222-222222222222';
+const CH_DM = '33333333-3333-4333-8333-333333333333';
+const CH_NEW = '44444444-4444-4444-8444-444444444444';
+
+const nav = vi.hoisted(() => ({ pathname: '/dashboard', push: vi.fn() }));
+const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+
+vi.mock('@/lib/api', () => ({ api: { get: http.get, post: http.post }, ApiError: class extends Error {} }));
+vi.mock('@tanstack/react-router', () => ({
+  useRouter: () => ({ history: { push: nav.push } }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: nav.pathname, search: {} } }),
+  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+}));
+vi.mock('./modules', () => ({ webModules: [], navItems: [], sidebarSections: [], settingsPanels: [], moduleProviders: [], moduleBackgrounds: [] }));
+vi.mock('./session', () => ({
+  useSession: () => ({
+    user: { id: 'me', name: 'Ja' },
+    org: { id: 'org-1', name: 'Acme', role: 'member' },
+    orgs: [{ id: 'org-1', name: 'Acme', role: 'member' }],
+    projects: [{ id: 'p1', name: 'Sklep', slug: 'sklep' }],
+    project: null,
+    settings: {},
+    hasRole: () => false,
+    setOrg: vi.fn(),
+    setProject: vi.fn(),
+    updateSettings: vi.fn(async () => {}),
+  }),
+}));
+
+import { CommandPaletteHost } from './CommandPalette';
+import { GlobalShortcuts } from './GlobalShortcuts';
+import { loadRecents } from '@/lib/recents';
+
+const channels = [
+  { id: CH_GENERAL, kind: 'public', name: 'ogólny', isDefault: true, unread: 0, mentions: 0, lastMessageAt: null, createdAt: '2026-01-01T00:00:00Z' },
+  { id: CH_LODZ, kind: 'public', name: 'łódź-biuro', unread: 4, mentions: 0, lastMessageAt: null, createdAt: '2026-01-01T00:00:00Z' },
+  { id: CH_DM, kind: 'dm', name: '', unread: 1, mentions: 0, lastMessageAt: '2026-02-01T00:00:00Z', createdAt: '2026-01-01T00:00:00Z', members: [{ kind: 'user', id: 'me' }, { kind: 'user', id: 'u2' }] },
+];
+const directory = {
+  users: [
+    { id: 'me', name: 'Ja', email: 'ja@acme.example', avatarUrl: null },
+    { id: 'u2', name: 'Ala Kowalska', email: 'ala@acme.example', avatarUrl: null },
+  ],
+  agents: [{ id: 'a1', slug: 'reviewer', name: 'Recenzent', avatar: null, role: 'Code review', status: 'idle' }],
+};
+
+beforeAll(() => {
+  // cmdk scrolls the selected item into view
+  Element.prototype.scrollIntoView ??= function scrollIntoView() {};
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  nav.pathname = '/dashboard';
+  http.get.mockImplementation(async (path: string, opts?: { query?: Record<string, unknown> }) => {
+    if (path === '/api/chat/channels') return { channels };
+    if (path === '/api/chat/directory') return directory;
+    if (path === '/api/workflows') return { workflows: [{ id: 'w1', name: 'Wydanie wersji', slug: 'release', description: '' }] };
+    if (path === '/api/knowledge/search') return { hits: [{ doc: { id: 'd1', title: 'Jak wdrażać', tags: [] }, snippet: 'proces <mark>wdrożenia</mark>', rank: 1 }] };
+    if (path.startsWith('/api/tasks/projects/')) return { tasks: opts?.query?.['q'] ? [{ id: 't1', number: 12, title: 'Naprawić wdrożenie' }] : [] };
+    if (path === '/api/chat/search') return { results: [] };
+    throw new Error(`unexpected GET ${path}`);
+  });
+  http.post.mockImplementation(async (path: string) => {
+    if (path === '/api/chat/dms') return { channel: { id: CH_NEW } };
+    return {};
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  http.get.mockReset();
+  http.post.mockReset();
+  nav.push.mockReset();
+});
+
+function renderShell() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <GlobalShortcuts />
+      <CommandPaletteHost />
+    </QueryClientProvider>,
+  );
+}
+
+const press = (key: string, mods: Partial<KeyboardEventInit> = {}, target: EventTarget = window) =>
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...mods }));
+  });
+
+describe('⌘K palette', () => {
+  it('opens with Ctrl+K, finds a channel without Polish diacritics and opens it', async () => {
+    renderShell();
+    press('k', { ctrlKey: true, code: 'KeyK' });
+    const input = await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…');
+    fireEvent.change(input, { target: { value: 'lodz' } });
+    const row = await screen.findByText('łódź-biuro');
+    fireEvent.click(row);
+    expect(nav.push).toHaveBeenCalledWith(`/chat/${CH_LODZ}`);
+    expect(loadRecents('org-1')[0]).toMatchObject({ to: `/chat/${CH_LODZ}`, label: 'łódź-biuro', kind: 'channel' });
+    expect(screen.queryByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…')).toBeNull();
+  });
+
+  it('shows unread conversations and commands with an empty query; DMs use the other person’s name', async () => {
+    renderShell();
+    press('k', { ctrlKey: true });
+    expect(await screen.findByText('Nieprzeczytane')).toBeTruthy();
+    expect(await screen.findByText('Ala Kowalska')).toBeTruthy();
+    expect(screen.getByText('Nowa wiadomość')).toBeTruthy();
+    expect(screen.getByText('Skróty klawiaturowe')).toBeTruthy();
+  });
+
+  it('searches tasks and knowledge on the server', async () => {
+    renderShell();
+    press('k', { ctrlKey: true });
+    fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'wdroż' } });
+    expect(await screen.findByText('Jak wdrażać')).toBeTruthy();
+    expect(await screen.findByText('Naprawić wdrożenie')).toBeTruthy();
+    expect(screen.getByText('SKLE-12 · Sklep')).toBeTruthy();
+    expect(http.get).toHaveBeenCalledWith('/api/knowledge/search', { query: { q: 'wdroż', limit: 6 } });
+    fireEvent.click(screen.getByText('Jak wdrażać'));
+    expect(nav.push).toHaveBeenCalledWith('/knowledge/doc/d1');
+  });
+
+  it('Ctrl+Shift+K starts a new message: pick a person → open the DM', async () => {
+    renderShell();
+    press('K', { ctrlKey: true, shiftKey: true, code: 'KeyK' });
+    const input = await screen.findByPlaceholderText('Do kogo chcesz napisać?');
+    fireEvent.change(input, { target: { value: 'ala' } });
+    fireEvent.click(await screen.findByText('Ala Kowalska'));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith(`/chat/${CH_NEW}`));
+    expect(http.post).toHaveBeenCalledWith('/api/chat/dms', { members: [{ kind: 'user', id: 'u2' }] });
+    expect(screen.queryByText('Ja')).toBeNull(); // never offers a DM with yourself
+  });
+
+  it('Esc closes the palette', async () => {
+    renderShell();
+    press('k', { ctrlKey: true });
+    const input = await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…')).toBeNull();
+  });
+});
+
+describe('global shortcuts', () => {
+  it('Alt+↓ / Alt+↑ jump between unread conversations', async () => {
+    nav.pathname = `/chat/${CH_GENERAL}`;
+    renderShell();
+    await waitFor(() => expect(http.get).toHaveBeenCalledWith('/api/chat/channels'));
+    await act(async () => {});
+    press('ArrowDown', { altKey: true });
+    expect(nav.push).toHaveBeenLastCalledWith(`/chat/${CH_LODZ}`);
+    press('ArrowUp', { altKey: true });
+    expect(nav.push).toHaveBeenLastCalledWith(`/chat/${CH_DM}`);
+  });
+
+  it('Esc marks the open conversation as read (not while typing)', async () => {
+    nav.pathname = `/chat/${CH_LODZ}`;
+    renderShell();
+    await waitFor(() => expect(http.get).toHaveBeenCalledWith('/api/chat/channels'));
+    await act(async () => {});
+    const composer = document.createElement('textarea');
+    composer.value = 'piszę…';
+    document.body.appendChild(composer);
+    press('Escape', {}, composer);
+    expect(http.post).not.toHaveBeenCalled();
+    composer.remove();
+    // the channel list may still be loading under a busy test run — press again until it is
+    await waitFor(
+      () => {
+        press('Escape');
+        expect(http.post).toHaveBeenCalledWith(`/api/chat/channels/${CH_LODZ}/read`, {});
+      },
+      { timeout: 5000 },
+    );
+  });
+
+  it('Ctrl+/ shows the shortcuts help', async () => {
+    renderShell();
+    press('/', { ctrlKey: true, code: 'Slash' });
+    expect(await screen.findByText('Skróty klawiaturowe')).toBeTruthy();
+    expect(screen.getByText('Poprzedni nieprzeczytany kanał')).toBeTruthy();
+    expect(screen.getAllByText('Ctrl').length).toBeGreaterThan(0);
+  });
+});

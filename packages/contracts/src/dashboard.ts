@@ -111,7 +111,7 @@ export interface DashboardData {
   generatedAt: IsoDate;
 }
 
-export type DashboardWidgetId = 'decisions' | 'counters' | 'limits' | 'activity' | 'agents';
+export type DashboardWidgetId = 'decisions' | 'counters' | 'limits' | 'activity' | 'agents' | 'reminders' | 'usage';
 
 export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
   { id: 'decisions', label: 'Wymaga Twojej decyzji' },
@@ -119,6 +119,10 @@ export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
   { id: 'agents', label: 'Agenci pracujący teraz' },
   { id: 'limits', label: 'Moje limity Claude' },
   { id: 'activity', label: 'Ostatnia aktywność' },
+  /** v3 (PLAN §15.1 p.2) */
+  { id: 'reminders', label: 'Przypomnienia' },
+  /** v3 (PLAN §15.1 p.8) */
+  { id: 'usage', label: 'Koszt agentów' },
 ];
 
 /** `UserSettings.dashboard` (stored with PATCH /api/me/settings) */

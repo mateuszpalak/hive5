@@ -1,6 +1,22 @@
-import type { Id, KnowledgeDoc, Task, TaskPriority, Actor, Reaction, Transcript, Mention, RemoteAgentMentionable } from '@hive/contracts';
+import type {
+  Actor,
+  ChannelNotificationLevel,
+  Id,
+  KnowledgeDoc,
+  Mention,
+  Reaction,
+  Reminder,
+  ReminderPreset,
+  ReminderTarget,
+  RemoteAgentMentionable,
+  Task,
+  TaskPriority,
+  ThreadSubscription,
+  ThreadSubscriptionState,
+  Transcript,
+} from '@hive/contracts';
 import { api } from '@/shell';
-import type { ChannelDetails, ChannelMemberInfo, ChannelSummary, ChatMessage, Directory, MessagesPage, SearchHit, TaskOptions, ThreadData } from './types';
+import type { ChannelDetails, ChannelMemberInfo, ChannelSummary, ChatMessage, Directory, MessagesPage, ReminderList, ReminderListStatus, ReminderSummary, SearchHit, TaskOptions, ThreadData } from './types';
 
 const B = '/api/chat';
 
@@ -19,7 +35,14 @@ export const chatKeys = {
   search: (orgId: Id, q: string) => ['chat', 'search', orgId, q] as const,
   taskOptions: (orgId: Id) => ['chat', 'task-options', orgId] as const,
   attachmentConfig: () => ['chat', 'attachments', 'config'] as const,
+  /** v3: reminders (private to me) */
+  reminders: (orgId: Id, status: ReminderListStatus) => ['chat', 'reminders', orgId, status] as const,
+  remindersAll: (orgId: Id) => ['chat', 'reminders', orgId] as const,
+  reminderSummary: (orgId: Id) => ['chat', 'reminders', orgId, 'summary'] as const,
 };
+
+/** when a reminder fires: a preset (resolved by the server in `timeZone`) or an explicit time */
+export type ReminderWhen = { preset: Exclude<ReminderPreset, 'custom'>; timeZone: string } | { remindAt: string };
 
 export const chatApi = {
   directory: () => api.get<Directory>(`${B}/directory`),
@@ -32,11 +55,11 @@ export const chatApi = {
   channels: () => api.get<{ channels: ChannelSummary[] }>(`${B}/channels`).then((r) => r.channels),
   browse: (q: string) => api.get<{ channels: ChannelSummary[] }>(`${B}/channels/browse`, { query: { q } }).then((r) => r.channels),
   channel: (id: Id) => api.get<ChannelDetails>(`${B}/channels/${id}`),
-  createChannel: (body: { name: string; kind: 'public' | 'private'; topic?: string; projectId?: Id | null; members?: Mention[] }) =>
+  createChannel: (body: { name: string; kind: 'public' | 'private'; topic?: string; projectId?: Id | null; members?: Mention[]; ttlDays?: number | null }) =>
     api.post<{ channel: ChannelSummary }>(`${B}/channels`, body).then((r) => r.channel),
   /** where agents run for me in this conversation (PLAN §4a); null = each agent's default */
   setAgentRunner: (id: Id, runner: string | null) => api.put<{ channel: ChannelSummary }>(`${B}/channels/${id}/agent-runner`, { runner }).then((r) => r.channel),
-  updateChannel: (id: Id, patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null }) =>
+  updateChannel: (id: Id, patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null; ttlDays?: number | null }) =>
     api.patch<{ channel: ChannelSummary }>(`${B}/channels/${id}`, patch).then((r) => r.channel),
   join: (id: Id) => api.post<{ channel: ChannelSummary }>(`${B}/channels/${id}/join`).then((r) => r.channel),
   leave: (id: Id) => api.post<void>(`${B}/channels/${id}/leave`),
@@ -46,7 +69,7 @@ export const chatApi = {
   markRead: (id: Id, at?: string) => api.post<{ unread: number; mentions: number; lastReadAt: string | null }>(`${B}/channels/${id}/read`, at ? { at } : {}),
   openDm: (members: Mention[]) => api.post<{ channel: ChannelSummary }>(`${B}/dms`, { members }).then((r) => r.channel),
   messages: (id: Id, before?: string) => api.get<MessagesPage>(`${B}/channels/${id}/messages`, { query: { before, limit: 50 } }),
-  post: (channelId: Id, body: { body: string; threadId?: Id | null; clientId?: string; attachmentIds?: Id[] }) =>
+  post: (channelId: Id, body: { body: string; threadId?: Id | null; clientId?: string; attachmentIds?: Id[]; alsoSendToChannel?: boolean }) =>
     api.post<{ message: ChatMessage }>(`${B}/channels/${channelId}/messages`, body).then((r) => r.message),
   message: (id: Id) => api.get<{ message: ChatMessage }>(`${B}/messages/${id}`).then((r) => r.message),
   thread: (rootId: Id) => api.get<ThreadData>(`${B}/messages/${rootId}/thread`),
@@ -69,4 +92,23 @@ export const chatApi = {
     messageId: Id,
     body: { scope: 'org' | 'project' | 'user'; projectId?: Id; title?: string; note?: string; tags?: string[]; includeThread: boolean },
   ) => api.post<{ doc: KnowledgeDoc }>(`${B}/messages/${messageId}/knowledge`, body).then((r) => r.doc),
+
+  // ---- v3 (PLAN §15.1 p.2, p.5, p.6) ---------------------------------------------------------
+  /** „Przedłuż” — restart the inactivity countdown of a temporary channel */
+  extendChannel: (id: Id, ttlDays?: number) => api.post<{ channel: ChannelSummary }>(`${B}/channels/${id}/extend`, ttlDays ? { ttlDays } : {}).then((r) => r.channel),
+  /** my notification level (null = default for the kind) */
+  setNotificationLevel: (id: Id, level: ChannelNotificationLevel | null) =>
+    api.put<{ channel: ChannelSummary }>(`${B}/channels/${id}/notifications`, { level }).then((r) => r.channel),
+  setThreadSubscription: (messageId: Id, state: ThreadSubscriptionState) =>
+    api.put<{ subscription: ThreadSubscription }>(`${B}/messages/${messageId}/subscription`, { state }).then((r) => r.subscription),
+  reminders: (status: ReminderListStatus) => api.get<ReminderList>(`${B}/reminders`, { query: { status } }),
+  reminderSummary: () => api.get<ReminderSummary>(`${B}/reminders/summary`),
+  createReminder: (body: { target: ReminderTarget; note?: string } & ReminderWhen) => api.post<{ reminder: Reminder }>(`${B}/reminders`, body).then((r) => r.reminder),
+  snoozeReminder: (id: Id, when: ReminderWhen) => api.post<{ reminder: Reminder }>(`${B}/reminders/${id}/snooze`, when).then((r) => r.reminder),
+  completeReminder: (id: Id) => api.post<{ reminder: Reminder }>(`${B}/reminders/${id}/complete`).then((r) => r.reminder),
+  updateReminder: (id: Id, patch: { note?: string; remindAt?: string; status?: 'pending' | 'done' }) =>
+    api.patch<{ reminder: Reminder }>(`${B}/reminders/${id}`, patch).then((r) => r.reminder),
+  deleteReminder: (id: Id) => api.delete<void>(`${B}/reminders/${id}`),
+  /** heartbeat of this client (the server marks notifications `activeElsewhere`) */
+  activity: (clientId: string) => api.post<void>(`${B}/activity`, { clientId }),
 };

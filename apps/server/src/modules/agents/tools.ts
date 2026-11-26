@@ -3,6 +3,7 @@ import type { Actor, AgentRunContext, Id, KnowledgeDoc, KnowledgeScope, Knowledg
 import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-sdk';
 import type { ServiceRegistry } from '../../sdk.ts';
 import type { ApprovalOutcome } from './approvals.ts';
+import { FULL_CAPABILITIES, type RunCapabilities } from './policy.ts';
 import type { AgentDetails } from './types.ts';
 
 /**
@@ -19,7 +20,12 @@ export interface HiveToolsContext {
   runId: Id;
   context: AgentRunContext;
   requestApproval(input: { title: string; detail: string }): Promise<ApprovalOutcome>;
+  /** v3 (PLAN §15.1 p.3b): what the run's provenance allows (default: everything — v2) */
+  capabilities?: RunCapabilities;
 }
+
+const NO_AGENT_MEMORY = 'Ten przebieg nie ma dostępu do pamięci agenta ani jego prywatnej wiedzy — uruchomił go webhook, zdarzenie albo inna osoba niż właściciel agenta.';
+const NO_PERSONAL_MEMORY = 'Ten przebieg nie ma dostępu do osobistej pamięci ani prywatnej wiedzy osoby, na której koncie działa — uruchomił go webhook, zdarzenie albo ktoś inny.';
 
 /** knowledge implementations may expose an access-checked read (duck-typed) */
 type KnowledgeWithRead = KnowledgeService & { readDoc?: (i: { docId: Id; viewer: Actor; actingUserId?: Id }) => Promise<KnowledgeDoc | null> };
@@ -48,6 +54,12 @@ export function canAgentRead(doc: KnowledgeDoc, orgId: Id, agentId: Id, actingUs
 
 export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
   const agentActor: Actor = { kind: 'agent', id: c.agent.id };
+  const caps = c.capabilities ?? FULL_CAPABILITIES;
+  /** knowledge scopes the run may touch */
+  const allowedScopes = (['org', 'project', 'user', 'agent'] as const).filter((k) => (k === 'user' ? caps.personalMemory : k === 'agent' ? caps.agentMemory : true));
+  const scopeRefusal = (kind: 'org' | 'project' | 'user' | 'agent'): string | null =>
+    kind === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : kind === 'agent' && !caps.agentMemory ? NO_AGENT_MEMORY : null;
+  const docAllowed = (doc: KnowledgeDoc): boolean => scopeRefusal(doc.scope.kind as 'org') === null;
   const defaultProjectId = c.context.projectId ?? (c.agent.knowledgeScope.kind === 'project' ? c.agent.knowledgeScope.projectId : undefined);
 
   const scopeFor = (kind: 'org' | 'project' | 'user' | 'agent', projectId?: Id): KnowledgeScope | string => {
@@ -83,18 +95,21 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge) return unavailable('knowledge');
         const projectId = input.projectId ?? defaultProjectId;
+        const restricted = allowedScopes.length < 4;
+        const scopes = input.scopes ? input.scopes.filter((k) => (allowedScopes as readonly string[]).includes(k)) : restricted ? [...allowedScopes] : undefined;
+        if (scopes && scopes.length === 0) return fail(scopeRefusal(input.scopes![0]!) ?? NO_AGENT_MEMORY);
         const search: KnowledgeSearchInput & { actingUserId?: Id } = {
           orgId: c.orgId,
           query: input.query,
           viewer: agentActor,
           actingUserId: c.actingUserId,
           limit: input.limit,
-          ...(input.scopes ? { scopes: input.scopes } : {}),
+          ...(scopes ? { scopes } : {}),
           ...(projectId ? { projectId } : {}),
           ...(input.types ? { types: [...input.types] } : {}),
           ...(input.mode ? { mode: input.mode } : {}),
         };
-        const hits = await knowledge.search(search);
+        const hits = (await knowledge.search(search)).filter((h) => docAllowed(h.doc));
         return ok({
           results: hits.map((h) => ({
             ...docSummary(h.doc),
@@ -115,6 +130,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (!k) return unavailable('knowledge');
         const doc = k.readDoc ? await k.readDoc({ docId: id, viewer: agentActor, actingUserId: c.actingUserId }) : await k.get(id);
         if (!doc || !canAgentRead(doc, c.orgId, c.agent.id, c.actingUserId)) return fail('Nie znaleziono dokumentu albo brak dostępu.');
+        if (!docAllowed(doc)) return fail(scopeRefusal(doc.scope.kind as 'org') ?? 'Brak dostępu.');
         return ok({ ...docSummary(doc), body: doc.body, links: doc.links });
       },
     }),
@@ -133,6 +149,8 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async (input) => {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge) return unavailable('knowledge');
+        const refused = scopeRefusal(input.scope);
+        if (refused) return fail(refused);
         let scope = scopeFor(input.scope, input.projectId);
         if (typeof scope === 'string') {
           if (input.scope !== 'project') return fail(scope);
@@ -165,6 +183,8 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async (input) => {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge) return unavailable('knowledge');
+        const refused = scopeRefusal(input.about);
+        if (refused) return fail(refused);
         const owner = input.about === 'user' ? { kind: 'user' as const, id: c.actingUserId } : { kind: 'agent' as const, id: c.agent.id };
         const item = await knowledge.remember({ orgId: c.orgId, owner, content: input.content, tags: input.tags });
         return ok({ remembered: { id: item.id, about: input.about } });
@@ -183,8 +203,9 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge) return unavailable('knowledge');
         const owners: { kind: 'user' | 'agent'; id: Id }[] = [];
-        if (input.about !== 'agent') owners.push({ kind: 'user', id: c.actingUserId });
-        if (input.about !== 'user') owners.push({ kind: 'agent', id: c.agent.id });
+        if (input.about !== 'agent' && caps.personalMemory) owners.push({ kind: 'user', id: c.actingUserId });
+        if (input.about !== 'user' && caps.agentMemory) owners.push({ kind: 'agent', id: c.agent.id });
+        if (owners.length === 0) return fail(input.about === 'agent' ? NO_AGENT_MEMORY : NO_PERSONAL_MEMORY);
         const items = (
           await Promise.all(owners.map((owner) => knowledge.recall({ orgId: c.orgId, owner, limit: input.limit, ...(input.query ? { query: input.query } : {}) })))
         ).flat();
@@ -282,6 +303,13 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (!chat) return unavailable('chat');
         const channelId = input.channelId ?? c.context.channelId;
         if (!channelId) return fail('Brak kanału — podaj channelId.');
+        // PLAN §15.1 p.3b: without the owner's authority only this conversation and public channels
+        if (!caps.postAnywhere && channelId !== c.context.channelId) {
+          const channel = await chat.getChannel(channelId).catch(() => null);
+          if (!channel || channel.kind !== 'public' || channel.orgId !== c.orgId) {
+            return fail('Ten przebieg może pisać tylko w rozmowie, z której pochodzi zlecenie, i na kanałach publicznych — uruchomił go webhook, zdarzenie albo ktoś inny niż właściciel.');
+          }
+        }
         const threadId = input.threadId ?? (input.channelId ? undefined : c.context.threadId);
         const message = await chat.postMessage({
           channelId,
@@ -310,6 +338,32 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const outcome = await c.requestApproval({ title: input.title, detail: input.detail });
         if (outcome.status === 'cancelled') return fail('Prośba o akceptację została anulowana.');
         return ok({ decision: outcome.approved ? 'approved' : 'rejected', comment: outcome.comment ?? '' });
+      },
+    }),
+    defineTool({
+      name: 'workflow_gate_decide',
+      description:
+        'Zapisz swoją opinię (zatwierdź / odrzuć) na bramce akceptacji workflow. To tylko opinia: liczy się jak decyzja Twojego właściciela i NIGDY nie zastępuje wymaganej akceptacji człowieka — bramka i tak czeka na ludzi.',
+      inputSchema: z.object({
+        runId: z.string().uuid().optional().describe('przebieg workflow (domyślnie ten, w którym działasz)'),
+        nodeId: z.string().min(1).max(200).describe('id węzła bramki (approval)'),
+        decision: z.enum(['approve', 'reject']),
+        comment: z.string().max(4000).optional().describe('uzasadnienie (markdown)'),
+      }),
+      handler: async (input) => {
+        const workflows = c.services.optional('workflows');
+        if (!workflows?.decideGateAsAgent) return unavailable('workflows');
+        const fromContext = c.context['workflowRunId'];
+        const runId = input.runId ?? (typeof fromContext === 'string' ? fromContext : undefined);
+        if (!runId) return fail('Brak przebiegu workflow — podaj runId.');
+        const run = await workflows.getRun(runId).catch(() => null);
+        if (!run || run.orgId !== c.orgId) return fail('Nie znaleziono przebiegu workflow.');
+        try {
+          await workflows.decideGateAsAgent({ runId, nodeId: input.nodeId, agentId: c.agent.id, decision: input.decision, ...(input.comment ? { comment: input.comment } : {}) });
+        } catch (err) {
+          return fail(err instanceof Error ? err.message : String(err));
+        }
+        return ok({ recorded: true, counted: false, note: 'Opinia agenta zapisana — nie liczy się jako akceptacja człowieka.' });
       },
     }),
   ];

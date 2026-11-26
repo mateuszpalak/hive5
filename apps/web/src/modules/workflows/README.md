@@ -13,3 +13,9 @@ lazy chunks (React Flow). Nav badge = pending approvals for me.
 - `RunPage.tsx` — coloured node states (pending/running/blocked/succeeded/failed/skipped), animated
   edges into running steps, step log/output/input, attempts, Approve/Reject with comment, human task
   completion, artifacts, cancel/retry.
+
+v3 (PLAN §15.1 p.3a, 3b, 12): `GateRulesCard.tsx` (rules card on the gate in the run view: each
+requirement with state and source, criteria checkboxes, CI refresh, agent opinions that never count),
+`GateRulesSettings.tsx` (Ustawienia → Reguły bramek, admins: org / project defaults), the gate rules
+section of the approval node editor (`ConfigPanel.tsx`), run provenance in the run header and list
+(`ProvenanceInline`), pure helpers in `gate-logic.ts`.

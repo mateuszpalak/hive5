@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { AnyRoute } from '@tanstack/react-router';
 import type { LucideIcon } from 'lucide-react';
-import type { OrgRole } from '@hive/contracts';
+import type { Id, OrgRole } from '@hive/contracts';
 
 /**
  * Contract between the app shell and a web module (apps/web/src/modules/<name>/module.tsx).
@@ -23,6 +23,43 @@ export interface NavItem {
   order: number;
   /** optional hook returning a badge count (e.g. unread) — must be a React hook-safe function */
   useBadge?: () => number;
+  /**
+   * extra ⌘K palette commands of this section (PLAN §15.1 p.1), e.g.
+   * `{ id: 'tasks.new', label: 'Nowe zadanie', to: '/tasks?new=1' }`
+   */
+  commands?: PaletteCommand[];
+}
+
+/** Context passed to `PaletteCommand.run`. */
+export interface PaletteCommandContext {
+  /** in-app navigation (path with optional query, e.g. `/tasks?new=1`) */
+  navigate(to: string): void;
+  /** close the palette (done automatically after `run` unless it returns `'keep-open'`) */
+  close(): void;
+}
+
+/**
+ * A command in the ⌘K palette. Either `to` (navigate) or `run` (any action) must be set.
+ * Contributed statically via `NavItem.commands` / `WebModule.paletteCommands`, or at runtime with
+ * `usePaletteCommands()` from '@/shell' while a screen is mounted.
+ */
+export interface PaletteCommand {
+  /** unique, namespaced by module: `tasks.new`, `chat.mark-read` */
+  id: string;
+  label: string;
+  /** group heading in the palette (default „Polecenia”) */
+  group?: string;
+  /** secondary text on the right / below */
+  hint?: string;
+  /** extra search terms (synonyms, English names) */
+  keywords?: string[];
+  icon?: LucideIcon;
+  /** shortcut shown next to the command, e.g. `mod+shift+k` (display only) */
+  shortcut?: string;
+  to?: string;
+  run?: (ctx: PaletteCommandContext) => void | 'keep-open' | Promise<void>;
+  /** hide unless the user has at least this org role */
+  minRole?: OrgRole;
 }
 
 export interface SidebarSection {
@@ -42,6 +79,65 @@ export interface SettingsPanel {
   component: ComponentType;
 }
 
+/** Slots of the settings page that modules can put cards into (`WebModule.settingsCards`). */
+export type SettingsCardSlot = 'profile' | 'notifications' | 'app' | 'experimental';
+
+/** A card inside an existing settings tab (instead of a whole new tab like `SettingsPanel`). */
+export interface SettingsCard {
+  id: string;
+  slot: SettingsCardSlot;
+  /** ordering inside the slot; core cards use 0 (first) and 1000 (last) */
+  order: number;
+  minRole?: OrgRole;
+  component: ComponentType;
+}
+
+/** Props of the chat channel slots (`channel.header`, `channel.panel`); never DMs. */
+export interface ChannelSlotProps {
+  channelId: Id;
+  channelName: string;
+  /** the viewer may post (member or public, not archived) */
+  canWrite: boolean;
+  archived: boolean;
+}
+
+/** Props of the task page slot (`task.panel`). */
+export interface TaskSlotProps {
+  taskId: Id;
+  projectId: Id;
+}
+
+/**
+ * Extension points rendered by one module and filled by others (`<ModuleSlot>` from '@/shell'):
+ * - `channel.header` — buttons / chips in a channel header (canvas button, pinned workflows)
+ * - `channel.panel`  — side dock next to the messages (channel canvas)
+ * - `task.panel`     — cards on the task page (gate rules card)
+ */
+export interface ModuleSlotProps {
+  'channel.header': ChannelSlotProps;
+  'channel.panel': ChannelSlotProps;
+  'task.panel': TaskSlotProps;
+}
+export type ModuleSlotName = keyof ModuleSlotProps;
+
+export interface ModuleSlotEntry<K extends ModuleSlotName> {
+  id: string;
+  order: number;
+  component: ComponentType<ModuleSlotProps[K]>;
+}
+
+/** Menus other modules can add entries to (`WebModule.menuItems`). */
+export type ModuleMenuName = 'channel.create';
+
+/** An entry in another module's menu — navigates to `to` (e.g. „Nowy kanał z szablonu”). */
+export interface ModuleMenuItem {
+  id: string;
+  label: string;
+  icon?: LucideIcon;
+  order: number;
+  to: string;
+}
+
 export interface WebModule {
   /** module directory name (chat, agents, tasks …) */
   id: string;
@@ -50,6 +146,14 @@ export interface WebModule {
   navItems?: NavItem[];
   sidebarSections?: SidebarSection[];
   settingsPanels?: SettingsPanel[];
+  /** cards placed in core settings tabs (e.g. notification preferences in „Powiadomienia”) */
+  settingsCards?: SettingsCard[];
+  /** ⌘K palette commands not tied to a nav item */
+  paletteCommands?: PaletteCommand[];
+  /** components placed into other modules' extension points (see `ModuleSlotProps`) */
+  slots?: { [K in ModuleSlotName]?: ModuleSlotEntry<K>[] };
+  /** entries for other modules' menus, e.g. `'channel.create'` in the sidebar „Kanały” menu */
+  menuItems?: { [K in ModuleMenuName]?: ModuleMenuItem[] };
   /** context provider wrapped around the whole authenticated app */
   Provider?: ComponentType<{ children: ReactNode }>;
   /** component mounted once in the authenticated shell (global listeners, e.g. unread badge sync) */

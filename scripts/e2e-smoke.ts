@@ -27,6 +27,16 @@
  *   missing), SMOKE_CLAUDE = path of the Claude CLI for the device (default: the crate's fake
  *   CLI, tests/fake_claude.py; `claude` = the real local Claude Code login — uses 2 real turns).
  *
+ * v3 parts (PLAN §15.1):
+ * - reminders: create → fired (due) with a `reminder` notification — start the server with
+ *   HIVE_CHAT_REMINDER_TICK_MS=1000 (default tick 20 s, the check waits up to 45 s);
+ * - temporary channel archived after its TTL: needs SMOKE_DATABASE_URL (the dev instance's
+ *   database — never production) to shift the channel's last activity 2 days back, and
+ *   HIVE_CHAT_TTL_SWEEP_MS=1000 (skipped without SMOKE_DATABASE_URL);
+ * - thread follow + „Wyślij też na kanał”, agent invocation policy refusal, `!stop`, gate rules
+ *   card (blocked until met, an agent opinion never counts), channel from a template with its
+ *   canvas, canvas conflict (409), inbox items (preview features switched on for the users).
+ *
  * Exit code 0 = all checks passed. Every check prints one line.
  */
 
@@ -440,6 +450,8 @@ async function main(): Promise<void> {
   await semanticPart(ala, bartek);
   await a2aPart(ala, bartek);
   await devicePart(ala);
+  // ---- v3 (PLAN §15.1) ----------------------------------------------------------------------
+  await v3Part(ala, bartek, project);
 
   ala.close();
   bartek.close();
@@ -448,6 +460,236 @@ async function main(): Promise<void> {
 
   console.log(`\n${passed} ok, ${failures} failed`);
   process.exit(failures ? 1 : 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// v3 — PLAN §15.1
+// ---------------------------------------------------------------------------------------------
+
+const mentionOf = (kind: 'user' | 'agent', id: string, name: string) => `@[${name}](${kind}:${id})`;
+
+/** Last agent reply in a channel (finished, not streaming) after `afterId`. */
+async function agentReply(client: Client, channelId: string, agentId: string, sinceIso: string, timeoutMs = 20_000): Promise<Json> {
+  return waitUntil(
+    'agent reply',
+    async () => {
+      const { messages } = await client.get(`/api/chat/channels/${channelId}/messages?limit=50`);
+      return (messages as Json[]).find((m) => m['author']?.kind === 'agent' && m['author']?.id === agentId && m['createdAt'] >= sinceIso && m['metadata']?.streaming !== true && String(m['body'] ?? '').length > 0);
+    },
+    timeoutMs,
+  );
+}
+
+async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void> {
+  // preview features for both people (Skrzynka, Dokument kanału)
+  for (const c of [ala, bartek]) {
+    await c.put('/api/me/features/inbox', { enabled: true });
+    await c.put('/api/me/features/channel-canvas', { enabled: true });
+  }
+
+  // ---- p.2 reminders ----------------------------------------------------------------------
+  await check('v3 reminder: create → fired (due) + notification', async () => {
+    const { channel } = await ala.post('/api/chat/channels', { name: `przyp-${RUN}`, kind: 'public' }, 201);
+    const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: `Sprawdzić deploy (${RUN})` }, 201);
+    const remindAt = new Date(Date.now() + 2500).toISOString();
+    const { reminder } = await ala.post('/api/chat/reminders', { target: { kind: 'message', channelId: channel.id, messageId: message.id, threadId: null }, note: 'po deployu', remindAt }, 201);
+    assert(reminder.status === 'pending', `new reminder is ${reminder.status}`);
+    const fired = await waitUntil(
+      'reminder fired',
+      async () => {
+        const { reminders } = await ala.get('/api/chat/reminders?status=due');
+        return (reminders as Json[]).find((r) => r['id'] === reminder.id);
+      },
+      45_000,
+    );
+    const summary = await ala.get('/api/chat/reminders/summary');
+    assert(summary['due'] >= 1, 'summary.due should count the fired reminder');
+    await ala.waitEvent('notification', (p) => p['notification']?.kind === 'reminder', 10_000);
+    // nobody else sees it
+    await bartek.get(`/api/chat/reminders/${reminder.id}`, 404);
+    pages.push(['reminders', '/chat/reminders']);
+    return `${fired['status']}, due=${summary['due']}`;
+  });
+
+  // ---- p.5 temporary channel --------------------------------------------------------------
+  const dbUrl = env('SMOKE_DATABASE_URL');
+  if (!dbUrl) {
+    ok('v3 temporary channel archive — skipped (no SMOKE_DATABASE_URL)');
+  } else {
+    await check('v3 temporary channel: TTL archive (time-shifted), read-only', async () => {
+      const { channel } = await ala.post('/api/chat/channels', { name: `tmp-${RUN}`, kind: 'public', ttlDays: 1 }, 201);
+      assert(channel.ttlDays === 1 && channel.expiresAt, 'channel has no TTL / expiresAt');
+      await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Ostatnia wiadomość przed ciszą' }, 201);
+      const { default: postgres } = await import('postgres');
+      const sql = postgres(dbUrl, { max: 1, onnotice: () => {} });
+      try {
+        // shift the last activity 2 days back (the instance's clock stays real)
+        const res = await sql`UPDATE chat_channels SET last_activity_at = now() - interval '2 days', created_at = now() - interval '2 days' WHERE id = ${channel.id}`;
+        assert(res.count === 1, 'time shift did not hit the channel');
+      } finally {
+        await sql.end();
+      }
+      const archived = await waitUntil(
+        'channel archived by the TTL sweeper',
+        async () => {
+          const d = await ala.get(`/api/chat/channels/${channel.id}`);
+          const c = (d['channel'] ?? d) as Json;
+          return c['archivedAt'] ? c : null;
+        },
+        30_000,
+      );
+      assert(archived['archiveReason'] === 'ttl', `archive reason ${archived['archiveReason']}`);
+      await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'nie powinno przejść' }, 403);
+      return `archiwum (${archived['archiveReason']})`;
+    });
+  }
+
+  // ---- p.6 thread follow + also send to channel ----------------------------------------------
+  await check('v3 thread: follow, reply also sent to the channel, follower notified', async () => {
+    const { channel } = await ala.post('/api/chat/channels', { name: `watki-${RUN}`, kind: 'public' }, 201);
+    await bartek.post(`/api/chat/channels/${channel.id}/join`);
+    const { message: root } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Plan wydania 3.0' }, 201);
+    const sub = await bartek.put(`/api/chat/messages/${root.id}/subscription`, { state: 'following' });
+    assert((sub['subscription']?.state ?? sub['state']) === 'following', `subscription: ${JSON.stringify(sub).slice(0, 200)}`);
+    const before = bartek.events.length;
+    const { message: reply } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Zamrażamy gałąź w piątek', threadId: root.id, alsoSendToChannel: true }, 201);
+    const { messages } = await bartek.get(`/api/chat/channels/${channel.id}/messages?limit=20`);
+    assert((messages as Json[]).some((m) => m['id'] === reply.id), 'reply with „Wyślij też na kanał” is not in the channel');
+    await waitUntil('thread notification for the follower', async () => bartek.events.slice(before).find((e) => e.type === 'notification' && e.payload['notification']?.kind === 'thread'));
+    return 'obserwowany wątek + kanał';
+  });
+
+  // ---- p.3c / p.3d agent safeguards in chat ----------------------------------------------------
+  let agent: Json | undefined;
+  let agentChannel: Json | undefined;
+  await check('v3 agent invocation policy: a non-owner is refused, the agent stays out of the channel', async () => {
+    agent = (await ala.post('/api/agents', { name: `Strażnik ${RUN}`, permissions: 'read_only', invocationPolicy: { mode: 'owner', allowlist: [] } }, 201))['agent'] as Json;
+    assert(agent['invocationPolicy']?.mode === 'owner', 'policy not stored');
+    agentChannel = (await ala.post('/api/chat/channels', { name: `agent-${RUN}`, kind: 'public' }, 201))['channel'] as Json;
+    await bartek.post(`/api/chat/channels/${agentChannel['id']}/join`);
+    const since = new Date().toISOString();
+    await bartek.post(`/api/chat/channels/${agentChannel['id']}/messages`, { body: `${mentionOf('agent', agent['id'], agent['name'])} pomóż` }, 201);
+    const reply = await agentReply(bartek, agentChannel['id'], agent['id'], since);
+    assert(String(reply['body']).includes('Nie możesz wołać tego agenta'), `unexpected reply: ${String(reply['body']).slice(0, 200)}`);
+    const { members } = await ala.get(`/api/chat/channels/${agentChannel['id']}/members`);
+    assert(!(members as Json[]).some((m) => m['kind'] === 'agent'), 'refused agent was added to the channel');
+    pages.push(['agent', `/agents/${agent['id']}`]);
+    return 'odmowa z polskim komunikatem';
+  });
+
+  if (agent && agentChannel) {
+    await check('v3 owner command !stop (owner acknowledged, others refused)', async () => {
+      const since = new Date().toISOString();
+      await ala.post(`/api/chat/channels/${agentChannel!['id']}/messages`, { body: `${mentionOf('agent', agent!['id'], agent!['name'])} !stop` }, 201);
+      const reply = await agentReply(ala, agentChannel!['id'], agent!['id'], since);
+      assert(/nie ma teraz żadnego przebiegu do zatrzymania|Zatrzymano/.test(String(reply['body'])), `unexpected !stop reply: ${String(reply['body']).slice(0, 200)}`);
+      const since2 = new Date().toISOString();
+      await bartek.post(`/api/chat/channels/${agentChannel!['id']}/messages`, { body: `${mentionOf('agent', agent!['id'], agent!['name'])} !stop` }, 201);
+      const refused = await agentReply(bartek, agentChannel!['id'], agent!['id'], since2);
+      assert(refused['id'] !== reply['id'] && /właściciel|administrator|Nie możesz/i.test(String(refused['body'])), `non-owner !stop: ${String(refused['body']).slice(0, 200)}`);
+      const { runs } = await ala.get(`/api/agents/${agent!['id']}/runs?limit=10`);
+      const last = (runs as Json[])[0];
+      return last ? `przebieg ${last['status']}, przyczyna ${last['provenance']?.kind ?? '?'}` : 'ok';
+    });
+  }
+
+  // ---- p.3a / p.12 gate rules card --------------------------------------------------------------
+  await check('v3 gate rules card: blocked until met, an agent approval does not count as human', async () => {
+    const graph = {
+      nodes: [
+        { id: 'start', kind: 'start', label: 'Start', position: { x: 0, y: 0 }, config: {} },
+        { id: 'gate', kind: 'approval', label: 'Akceptacja wydania', position: { x: 0, y: 100 }, config: { approvers: [ala.user['id'], bartek.user['id']], mode: 'all', criteria: '- Testy przechodzą\n- Changelog uzupełniony' } },
+        { id: 'end', kind: 'end', label: 'Koniec', position: { x: 0, y: 200 }, config: {} },
+      ],
+      edges: [
+        { id: 'e1', source: 'start', target: 'gate' },
+        { id: 'e2', source: 'gate', target: 'end' },
+      ],
+    };
+    const { workflow } = await ala.post('/api/workflows', { name: `Bramka ${RUN}`, graph }, 201);
+    const { run } = await ala.post(`/api/workflows/${workflow.id}/runs`, {}, 201);
+    const gateState = async () => {
+      const d = await ala.get(`/api/workflows/runs/${run.id}`);
+      const approval = (d['approvals'] as Json[]).at(-1)!;
+      return { d, approval, req: (id: string) => (approval['card']?.requirements as Json[] | undefined)?.find((r) => r['id'] === id) };
+    };
+    await waitUntil('gate blocked', async () => (await gateState()).d['run']['status'] === 'blocked');
+    pages.push(['gate', `/workflows/runs/${run.id}`]);
+    // an agent "approves": recorded as an opinion of its owner, never a human approval
+    if (agent) {
+      await ala.post(`/api/workflows/runs/${run.id}/approvals/gate/agent`, { agentId: agent['id'], decision: 'approve', comment: 'Agent: wygląda dobrze' });
+      const s = await gateState();
+      assert(s.d['run']['status'] === 'blocked', 'agent approval passed the gate');
+      assert((s.approval['agentOpinions'] as Json[]).some((o) => o['agentId'] === agent!['id']), 'agent opinion not recorded');
+      assert(s.req('no_agent_substitute')?.['state'] !== 'met' || s.approval['status'] === 'pending', 'agent opinion satisfied a requirement');
+    }
+    // Ala approves confirming only the first criterion → still blocked (Bartek + criterion 2 missing)
+    await ala.post(`/api/workflows/runs/${run.id}/approvals/gate`, { decision: 'approve', checkedCriteria: ['c1'] });
+    let s = await gateState();
+    assert(s.d['run']['status'] === 'blocked' && s.approval['card']?.satisfied === false, 'gate passed with requirements missing');
+    assert(s.req('criteria:c2')?.['state'] === 'pending', `criterion 2: ${JSON.stringify(s.req('criteria:c2'))}`);
+    const met = (s.approval['card'].requirements as Json[]).filter((r) => r['state'] === 'met').length;
+    // Bartek approves (confirms all) → card green → run finishes
+    await bartek.post(`/api/workflows/runs/${run.id}/approvals/gate`, { decision: 'approve' });
+    const done = await waitUntil('gate passed', async () => {
+      const x = await gateState();
+      return x.d['run']['status'] === 'succeeded' ? x : null;
+    });
+    s = done;
+    assert(s.approval['card']?.satisfied === true, 'card not green after all approvals');
+    return `${met}/${(s.approval['card'].requirements as Json[]).length} przed drugą akceptacją, potem zielona`;
+  });
+
+  // ---- p.10 / p.11 channel template + canvas -----------------------------------------------------
+  let tplChannel: Json | undefined;
+  await check('v3 channel from template (Incydent): canvas, TTL, pins', async () => {
+    const { templates } = await ala.get('/api/marketplace/channel-templates');
+    assert((templates as Json[]).some((t) => t['slug'] === 'incident'), 'built-in template „incident” missing');
+    const res = await ala.post('/api/marketplace/channels/from-template', { slug: 'incident', projectId: project['id'], variables: { name: `Płatności ${RUN}`, severity: 'SEV-1' } }, 201);
+    tplChannel = res['channel'] as Json;
+    assert(res['ttlDays'] === 7, `ttlDays ${res['ttlDays']}`);
+    const { canvas } = await ala.get(`/api/canvas/channels/${tplChannel['id']}`);
+    assert(canvas.revision >= 1 && String(canvas.body).includes('Oś czasu'), `canvas: rev ${canvas.revision} ${String(canvas.body).slice(0, 80)}`);
+    assert(String(canvas.title).includes(`Płatności ${RUN}`), `canvas title ${canvas.title}`);
+    const { pins } = await ala.get(`/api/marketplace/channels/${tplChannel['id']}/pins`);
+    pages.push(['template-channel', `/chat/${tplChannel['id']}`], ['templates', '/channels/new']);
+    return `#${tplChannel['name']} · canvas v${canvas.revision} · ${(pins as Json[]).length} przypięte · ${(res['warnings'] as string[]).length} ostrzeżeń`;
+  });
+
+  if (tplChannel) {
+    await check('v3 canvas: concurrent edit → 409 canvas_conflict, history', async () => {
+      const { canvas } = await ala.get(`/api/canvas/channels/${tplChannel!['id']}`);
+      const mine = await ala.put(`/api/canvas/channels/${tplChannel!['id']}`, { body: `${canvas.body}
+- 10:00 Ala: rollback`, expectedRevision: canvas.revision });
+      assert(mine['canvas'].revision === canvas.revision + 1, 'save did not bump the revision');
+      const conflict = await bartek.put(`/api/canvas/channels/${tplChannel!['id']}`, { body: `${canvas.body}
+- 10:01 Bartek: alert`, expectedRevision: canvas.revision }, 409);
+      assert(JSON.stringify(conflict).includes('canvas_conflict'), `409 without canvas_conflict: ${JSON.stringify(conflict).slice(0, 200)}`);
+      const { revisions } = await ala.get(`/api/canvas/channels/${tplChannel!['id']}/revisions`);
+      return `${(revisions as Json[]).length} wersji`;
+    });
+  }
+
+  // ---- p.9 inbox ----------------------------------------------------------------------------------
+  await check('v3 inbox: mention and reminder items with stable conversation ids', async () => {
+    const { channel } = await bartek.post('/api/chat/channels', { name: `skrzynka-${RUN}`, kind: 'public' }, 201);
+    await ala.post(`/api/chat/channels/${channel.id}/join`);
+    const { message } = await bartek.post(`/api/chat/channels/${channel.id}/messages`, { body: `${mentionOf('user', ala.user['id'], ala.name)} zerkniesz na raport? (${RUN})` }, 201);
+    const inbox = await waitUntil('mention in the inbox', async () => {
+      const r = await ala.get('/api/dashboard/inbox?filter=all');
+      return (r['items'] as Json[]).some((i) => i['messageId'] === message.id || String(i['preview'] ?? '').includes(RUN)) ? r : null;
+    });
+    const items = inbox['items'] as Json[];
+    const mention = items.find((i) => i['messageId'] === message.id) ?? items.find((i) => String(i['preview'] ?? '').includes(RUN))!;
+    assert(typeof mention['conversationId'] === 'string' && mention['conversationId'].length > 0, 'item without conversationId');
+    const reminders = await ala.get('/api/dashboard/inbox?filter=reminders');
+    assert((reminders['items'] as Json[]).length >= 1, 'no reminder item in the inbox');
+    await ala.post('/api/dashboard/inbox/state', { items: [{ id: mention['id'], conversationId: mention['conversationId'] }], done: true });
+    const after = await ala.get('/api/dashboard/inbox?filter=all');
+    assert(!(after['items'] as Json[]).some((i) => i['id'] === mention['id']), 'item still listed after „Gotowe”');
+    pages.push(['inbox', '/dashboard?tab=inbox']);
+    return `${items.length} pozycji, ${(reminders['items'] as Json[]).length} przypomnień, nieprzeczytane: ${JSON.stringify(inbox['counts'])}`;
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

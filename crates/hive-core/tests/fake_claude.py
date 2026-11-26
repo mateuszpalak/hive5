@@ -14,11 +14,19 @@ Behaviour is chosen by the user text:
   crash               → exits with code 3 in the middle of the turn
   fixture             → replays tests/fixtures/simple.ndjson (recorded real output)
   env:<NAME>          → replies with the value of an environment variable
+  todo:never          → TodoWrite with an open item that is never finished (Stop hooks object)
+  todo:fix            → TodoWrite with an open item, finished after the first Stop objection
+  silent              → ends the turn without text (reply guard), then answers when told to
+  compact             → runs the SessionStart(compact) hooks and echoes the injected context
+
+Hooks: command hooks of `--settings <file>` (UserPromptSubmit, PostToolUse, Stop, SessionStart)
+are run like the real CLI does (JSON on stdin, JSON answer on stdout).
 """
 
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -71,6 +79,43 @@ def save_turns(n):
 
 
 TURNS = load_turns()
+
+_settings = arg("--settings")
+HOOKS = {}
+if _settings:
+    with open(_settings) as f:
+        HOOKS = json.load(f).get("hooks", {})
+
+
+def run_hooks(event, payload, match=None):
+    """Run the command hooks of an event; returns their parsed JSON answers."""
+    outs = []
+    for m in HOOKS.get(event, []):
+        matcher = m.get("matcher")
+        if matcher and match is not None and not re.fullmatch(matcher, match):
+            continue
+        for h in m.get("hooks", []):
+            data = dict(payload, hook_event_name=event, session_id=SESSION, transcript_path="/dev/null", cwd=os.getcwd())
+            p = subprocess.run(h["command"], shell=True, input=json.dumps(data), capture_output=True, text=True, timeout=30)
+            if p.stdout.strip():
+                outs.append(json.loads(p.stdout))
+    return outs
+
+
+def stop_blocked(last):
+    for o in run_hooks("Stop", {"stop_hook_active": False, "last_assistant_message": last}):
+        if o.get("decision") == "block":
+            return o.get("reason", "")
+    return None
+
+
+def tool_use(name, tool_input):
+    tid = "toolu_" + uuid.uuid4().hex[:8]
+    emit({"type": "assistant", "session_id": SESSION, "parent_tool_use_id": None,
+          "message": {"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": name, "input": tool_input}]}})
+    emit({"type": "user", "session_id": SESSION, "parent_tool_use_id": None,
+          "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": "ok"}]}})
+    run_hooks("PostToolUse", {"tool_name": name, "tool_input": tool_input, "tool_response": {}}, match=name)
 out_lock = threading.Lock()
 
 
@@ -193,6 +238,48 @@ def run_turn(msg):
     text = text_of(msg)
     ack(msg)
     init()
+    run_hooks("UserPromptSubmit", {"prompt": text})
+    if text.startswith("todo:"):
+        mode = text.split(":", 1)[1]
+        tool_use("TodoWrite", {"todos": [{"content": "Krok 1", "status": "completed"}, {"content": "Krok 2", "status": "pending"}]})
+        objections = 0
+        while True:
+            say("Koniec")
+            reason = stop_blocked("Koniec")
+            if reason is None:
+                break
+            objections += 1
+            if objections > 10:
+                break
+            say("Wracam do pracy: " + reason.splitlines()[0])
+            if mode == "fix":
+                tool_use("TodoWrite", {"todos": [{"content": "Krok 1", "status": "completed"}, {"content": "Krok 2", "status": "completed"}]})
+        reply = "Koniec (sprzeciwy: {})".format(objections)
+        say(reply)
+        result(reply)
+        return
+    if text == "silent":
+        objections = 0
+        last = ""
+        while True:
+            reason = stop_blocked(last)
+            if reason is None:
+                break
+            objections += 1
+            if objections > 10:
+                break
+            last = "Odpowiedź po upomnieniu ({})".format(objections)
+            say(last)
+        result(last)
+        return
+    if text == "compact":
+        ctx = []
+        for o in run_hooks("SessionStart", {"source": "compact"}, match="compact"):
+            ctx.append(o.get("hookSpecificOutput", {}).get("additionalContext", ""))
+        reply = "Kontekst: " + " | ".join(ctx)
+        say(reply)
+        result(reply)
+        return
     if text.startswith("slow:"):
         secs = float(text.split(":", 1)[1] or "1")
         say("Pracuję…")

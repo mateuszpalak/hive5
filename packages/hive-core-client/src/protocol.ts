@@ -7,6 +7,7 @@ import type {
   CoreSessionLifecycle,
   CoreSessionStatus,
   IsoDate,
+  RunGuardSpec,
   TokenUsage,
 } from '@hive/contracts';
 
@@ -249,6 +250,11 @@ export interface AgentSessionSpec {
   settingSources?: ('user' | 'project' | 'local')[];
   /** local Claude Code plugin dirs (`--plugin-dir`, e.g. the agent's Hive5 skills); inside the workspace roots */
   pluginDirs?: string[];
+  /**
+   * v3 (PLAN §15.1 p.4): guard hooks — the daemon writes a settings file whose hooks call
+   * `hive-core hook` and passes it with `--settings` (older daemons ignore it)
+   */
+  guards?: RunGuardSpec;
 }
 
 export interface TerminalSessionSpec {

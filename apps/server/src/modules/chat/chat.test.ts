@@ -24,6 +24,8 @@ const AGENT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 let agent: Agent;
 const runs: { agentId: string; options: RunAgentOptions }[] = [];
 let agentScript: (opts: RunAgentOptions) => { events: AgentRunEvent[]; result: AgentRunResult };
+/** the agents module refuses the next call (invocation policy, PLAN §15.1 p.3c) */
+let refuseNext: string | null = null;
 
 function fakeHandle(agentId: string, script: { events: AgentRunEvent[]; result: AgentRunResult }): AgentRunHandle {
   const listeners = new Set<(e: AgentRunEvent) => void>();
@@ -99,6 +101,11 @@ beforeAll(async () => {
     listAgents: async () => [agent],
     getAgentBySlug: async (_o, slug) => (slug === agent.slug ? agent : null),
     runAgent: async (agentId, options) => {
+      if (refuseNext) {
+        const message = refuseNext;
+        refuseNext = null;
+        throw new Error(message);
+      }
       runs.push({ agentId, options });
       return fakeHandle(agentId, agentScript(options));
     },
@@ -358,6 +365,30 @@ describe('agents in chat', () => {
     expect(thread.body.replies.at(-1)!.author).toEqual({ kind: 'agent', id: AGENT_ID });
     const members = await api<{ members: { kind: string; id: string; name: string }[] }>('GET', `/channels/${ch.id}/members`, ala.token);
     expect(members.body.members.find((m) => m.kind === 'agent')).toMatchObject({ id: AGENT_ID, name: 'Code Reviewer' });
+  });
+
+  it('a refused call does not add the agent to the channel (p.3c)', async () => {
+    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'odmowa' })).body.channel;
+    refuseNext = 'Tylko właściciel może wołać tego agenta';
+    const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === ch.id && p.done);
+    await api('POST', `/channels/${ch.id}/messages`, bob.token, { body: '@reviewer pomóż' });
+    const final = await finished;
+    await t.bus.idle();
+    expect(final.text).toContain('Tylko właściciel może wołać tego agenta');
+    const members = await api<{ members: { kind: string }[] }>('GET', `/channels/${ch.id}/members`, ala.token);
+    expect(members.body.members.some((m) => m.kind === 'agent')).toBe(false);
+  });
+
+  it('owner commands (!stop …) do not make the agent a member', async () => {
+    runs.length = 0;
+    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'komendy' })).body.channel;
+    const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === ch.id && p.done);
+    await api('POST', `/channels/${ch.id}/messages`, ala.token, { body: `${mentionMarkup('agent', AGENT_ID, 'Code Reviewer')} !stop` });
+    await finished;
+    await t.bus.idle();
+    expect(runs).toHaveLength(1);
+    const members = await api<{ members: { kind: string }[] }>('GET', `/channels/${ch.id}/members`, ala.token);
+    expect(members.body.members.some((m) => m.kind === 'agent')).toBe(false);
   });
 
   it('reports a failed run in the message', async () => {

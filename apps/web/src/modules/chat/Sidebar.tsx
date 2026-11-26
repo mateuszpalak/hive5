@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Hash, Lock, Plus, Search, Users } from 'lucide-react';
-import { SidebarAddButton, SidebarHeading, SidebarItem, usePresence, useSession } from '@/shell';
+import { BellRing, Hash, Lock, Plus, Search, Users } from 'lucide-react';
+import { moduleMenuItems, SidebarAddButton, SidebarHeading, SidebarItem, usePresence, useSession } from '@/shell';
 import { Avatar, Button, CountBadge, Menu, cn } from '@/ui';
 import { channelTitle, dmPeer, isDirect, sortChannels, sortDirect } from './format';
 import { useChannels, useDirectory, useLookup } from './hooks';
+import { useReminderSummary } from './reminders/hooks';
 import { openChatDialog } from './store';
 import type { ChannelSummary } from './types';
 
@@ -23,6 +24,8 @@ export function ChannelsSection() {
   const { data, isLoading } = useChannels();
   const navigate = useNavigate();
   const active = useActiveChannelId();
+  const reminders = useReminderSummary().data;
+  const onReminders = useRouterState({ select: (s) => s.location.pathname === '/chat/reminders' });
   const channels = useMemo(
     () => sortChannels((data ?? []).filter((c) => !isDirect(c) && (!project || !c.projectId || c.projectId === project.id))),
     [data, project],
@@ -35,6 +38,7 @@ export function ChannelsSection() {
             align="end"
             items={[
               { label: 'Utwórz kanał', icon: <Hash />, onSelect: () => openChatDialog('create-channel') },
+              ...moduleMenuItems('channel.create').map((it) => ({ label: it.label, icon: it.icon ? <it.icon /> : undefined, onSelect: () => void navigate({ to: it.to }) })),
               { label: 'Przeglądaj kanały', icon: <Search />, onSelect: () => openChatDialog('browse-channels') },
             ]}
             trigger={(p) => (
@@ -61,6 +65,14 @@ export function ChannelsSection() {
           />
         ))}
         <SidebarItem icon={<Search />} label="Przeglądaj kanały" muted onClick={() => openChatDialog('browse-channels')} />
+        <SidebarItem
+          active={onReminders}
+          icon={<BellRing />}
+          label={<Label text="Przypomnienia" unread={(reminders?.due ?? 0) > 0 && !onReminders} />}
+          muted={!reminders?.due && !onReminders}
+          trailing={!onReminders ? <CountBadge count={reminders?.due ?? 0} /> : undefined}
+          onClick={() => void navigate({ to: '/chat/reminders' })}
+        />
       </div>
     </div>
   );

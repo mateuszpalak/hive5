@@ -6,8 +6,9 @@ import { platform, useSession, useWsEvent, useWsStatus } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { applyMessage, patchChannel, patchMessage, removeMessage, setReactions } from './cache';
 import { useChatBadge } from './hooks';
+import { bumpActivity } from './ttl';
 import { activeChannel, setAgentActivity } from './store';
-import type { ChannelSummary, ChatMessage } from './types';
+import type { ChannelSummary, ChatMessage, ThreadData } from './types';
 
 /**
  * Mounted once in the authenticated shell: keeps chat caches in sync with WS events, bumps unread
@@ -58,17 +59,22 @@ export function ChatRealtime() {
       void qc.invalidateQueries({ queryKey: channelsKey });
       return;
     }
-    patchChannel(qc, org.id, m.channelId, (c) => ({ ...c, lastMessageAt: m.createdAt }));
+    // temporary channels: people and agents talking restart the countdown (system notices do not)
+    patchChannel(qc, org.id, m.channelId, (c) => {
+      const next = { ...c, lastMessageAt: m.createdAt };
+      return m.author.kind === 'system' ? next : bumpActivity(next, m.createdAt);
+    });
     if (mine) return;
     const visible = activeChannel.get() === m.channelId && platform.isForeground();
     if (visible) {
       scheduleRead(m.channelId);
       return;
     }
-    const mentionsMe = m.mentions.some((x) => x.kind === 'user' && x.id === user.id);
+    // attribution mentions of workflows / automations (`auto`) are not mentions
+    const mentionsMe = m.mentions.some((x) => x.kind === 'user' && x.id === user.id && !x.auto);
     patchChannel(qc, org.id, m.channelId, (c) => ({
       ...c,
-      unread: c.unread + (m.threadId ? 0 : 1),
+      unread: c.unread + (m.threadId && !m.alsoSentToChannel ? 0 : 1),
       mentions: c.mentions + (mentionsMe ? 1 : 0),
     }));
   });
@@ -98,6 +104,20 @@ export function ChatRealtime() {
   useWsEvent('chat.channel.updated', ({ channel }) => refreshChannel(channel.id));
   useWsEvent('chat.channel.member.added', ({ member }) => refreshChannel(member.channelId));
   useWsEvent('chat.channel.member.removed', ({ channelId }) => refreshChannel(channelId));
+  useWsEvent('chat.channel.expired', ({ channelId }) => refreshChannel(channelId));
+  useWsEvent('chat.channel.notifications.changed', ({ channelId, userId, level }) => {
+    if (userId === user.id) patchChannel(qc, org.id, channelId, (c) => ({ ...c, notificationLevel: level }));
+  });
+  useWsEvent('chat.thread.subscription.changed', ({ subscription }) => {
+    if (subscription.userId !== user.id) return;
+    qc.setQueryData<ThreadData>(chatKeys.thread(subscription.threadId), (d) =>
+      d ? { ...d, subscription: { state: subscription.state, explicit: d.subscription?.explicit ?? false } } : d,
+    );
+  });
+  // reminders are private: these events only reach the owner
+  const refreshReminders = () => void qc.invalidateQueries({ queryKey: chatKeys.remindersAll(org.id) });
+  useWsEvent('reminder.changed', refreshReminders);
+  useWsEvent('reminder.fired', refreshReminders);
   useWsEvent('agent.created', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   useWsEvent('agent.updated', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   useWsEvent('org.member.added', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));

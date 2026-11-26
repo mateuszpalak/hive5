@@ -2,11 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Device, Id } from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import type {
+  AgentActivityRow,
   AgentApproval,
   AgentDetails,
   AgentFormValues,
   AgentOptionsResponse,
   AgentRunDetails,
+  AgentUsageResponse,
+  RunUsageResponse,
   ProviderAccountStatus,
   ProviderInfo,
   ProviderLimits,
@@ -26,6 +29,9 @@ export const agentKeys = {
   providers: ['agents', 'providers'] as const,
   providerStatus: (provider: string) => ['agents', 'provider-status', provider] as const,
   providerLimits: (provider: string) => ['agents', 'provider-limits', provider] as const,
+  usage: (agentId: Id, days: number) => ['agents', 'usage', agentId, days] as const,
+  runUsage: (runId: Id) => ['agents', 'run-usage', runId] as const,
+  activity: (runId: Id) => ['agents', 'activity', runId] as const,
 };
 
 export function useAgents() {
@@ -107,7 +113,48 @@ export function toAgentBody(v: AgentFormValues) {
     permissions: v.permissions,
     knowledgeScope: v.knowledgeScope,
     runnerTarget: v.runnerTarget,
+    invocationPolicy: { mode: v.invocationPolicy.mode, allowlist: v.invocationPolicy.mode === 'allowlist' ? v.invocationPolicy.allowlist : [] },
+    guards: v.guards,
   };
+}
+
+/** PLAN §15.1 p.8 — usage of an agent per day and per run (owner and admins; 403 otherwise) */
+export function useAgentUsage(agentId: Id, days: number, enabled: boolean) {
+  return useQuery({
+    queryKey: agentKeys.usage(agentId, days),
+    enabled,
+    staleTime: 30_000,
+    queryFn: () => api.get<AgentUsageResponse>(`/api/agents/${agentId}/usage`, { query: { days } }),
+  });
+}
+
+/** per-turn usage of a run; null when the viewer may not see it */
+export function useRunUsage(runId: Id) {
+  return useQuery({
+    queryKey: agentKeys.runUsage(runId),
+    staleTime: 10_000,
+    queryFn: async () => api.get<RunUsageResponse>(`/api/agents/runs/${runId}/usage`).catch(() => null),
+  });
+}
+
+/** PLAN §15.1 p.13 — readable activity rows of a run */
+export function useRunActivity(runId: Id) {
+  return useQuery({
+    queryKey: agentKeys.activity(runId),
+    queryFn: async () => (await api.get<{ rows: AgentActivityRow[] }>(`/api/agents/runs/${runId}/activity`)).rows,
+  });
+}
+
+/** `!off` / `!on` from the agent page */
+export function useSetAgentDisabled() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { agentId: Id; disabled: boolean }) => (await api.patch<{ agent: AgentDetails }>(`/api/agents/${input.agentId}`, { disabled: input.disabled })).agent,
+    onSuccess: (agent) => {
+      void qc.invalidateQueries({ queryKey: agentKeys.list(agent.orgId) });
+      void qc.invalidateQueries({ queryKey: agentKeys.detail(agent.id) });
+    },
+  });
 }
 
 export function useSaveAgent(agentId?: Id) {

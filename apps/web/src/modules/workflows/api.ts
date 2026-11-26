@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import './types';
-import type { Id, JsonObject, WorkflowGraph } from '@hive/contracts';
+import type { GateRuleSet, Id, JsonObject, WorkflowGraph } from '@hive/contracts';
 import { api, useSession, useWsEvent, useWsTopic } from '@/shell';
-import type { Catalog, GraphIssue, PendingApproval, RunDetail, RunStep, RunView, TaskOption, WorkflowDetail, WorkflowListItem, WorkflowTemplate } from './types';
+import type { Catalog, GateRulesResponse, GateRulesRow, GraphIssue, PendingApproval, RunDetail, RunStep, RunView, TaskOption, WorkflowDetail, WorkflowListItem, WorkflowTemplate } from './types';
 
 const BASE = '/api/workflows';
 
@@ -18,6 +18,7 @@ export const wfKeys = {
   run: (runId: Id) => ['workflows', 'run', runId] as const,
   approvals: (orgId: Id) => ['workflows', 'approvals', orgId] as const,
   tasks: (projectId: Id) => ['workflows', 'tasks', projectId] as const,
+  gateRules: (orgId: Id) => ['workflows', 'gate-rules', orgId] as const,
 };
 
 export interface RunsFilter {
@@ -121,6 +122,7 @@ export function useRunDetail(runId: Id) {
   useWsEvent('workflow.artifact.created', refresh);
   useWsEvent('workflow.review.requested', refresh);
   useWsEvent('workflow.review.decided', refresh);
+  useWsEvent('workflow.gate.rules.changed', refresh);
   return useQuery({ queryKey: key, queryFn: () => api.get<RunDetail>(`${BASE}/runs/${runId}`) });
 }
 
@@ -194,7 +196,43 @@ function useRunAction<TBody>(runId: Id, path: (body: TBody) => string) {
 }
 
 export function useDecideGate(runId: Id) {
-  return useRunAction<{ nodeId: string; decision: 'approve' | 'reject'; comment?: string }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}`);
+  return useRunAction<{ nodeId: string; decision: 'approve' | 'reject'; comment?: string; checkedCriteria?: string[] }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}`);
+}
+
+/** v3: tick / untick a criterion of the gate's checklist. */
+export function useSetGateCriterion(runId: Id) {
+  return useRunAction<{ nodeId: string; itemId: string; checked: boolean }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}/criteria`);
+}
+
+/** v3: re-evaluate the gate's rules card (fresh CI status). */
+export function useRefreshGate(runId: Id) {
+  return useRunAction<{ nodeId: string }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}/rules/refresh`);
+}
+
+// ---- gate rule defaults (Ustawienia → Reguły bramek) --------------------------------------
+
+export function useGateRules() {
+  const { org } = useSession();
+  return useQuery({ queryKey: wfKeys.gateRules(org.id), queryFn: () => api.get<GateRulesResponse>(`${BASE}/gate-rules`) });
+}
+
+export function useSaveGateRules() {
+  const qc = useQueryClient();
+  const { org } = useSession();
+  return useMutation({
+    mutationFn: (input: { projectId: Id | null; rules: GateRuleSet }) =>
+      api.put<{ rules: GateRulesRow }>(input.projectId ? `${BASE}/gate-rules/projects/${input.projectId}` : `${BASE}/gate-rules/org`, { rules: input.rules }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: wfKeys.gateRules(org.id) }),
+  });
+}
+
+export function useDeleteProjectGateRules() {
+  const qc = useQueryClient();
+  const { org } = useSession();
+  return useMutation({
+    mutationFn: (projectId: Id) => api.delete<void>(`${BASE}/gate-rules/projects/${projectId}`),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: wfKeys.gateRules(org.id) }),
+  });
 }
 
 export function useCompleteHumanTask(runId: Id) {
@@ -229,4 +267,5 @@ export function useWorkflowsRealtime(): void {
   useWsEvent('workflow.definition.changed', () => void qc.invalidateQueries({ queryKey: ['workflows', 'list'] }));
   useWsEvent('workflow.approval.requested', () => void qc.invalidateQueries({ queryKey: ['workflows', 'approvals'] }));
   useWsEvent('workflow.approval.decided', () => void qc.invalidateQueries({ queryKey: ['workflows', 'approvals'] }));
+  useWsEvent('workflow.gate.rules.changed', () => void qc.invalidateQueries({ queryKey: ['workflows', 'approvals'] }));
 }

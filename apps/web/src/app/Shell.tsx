@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import { clientId, nativeNotificationAllowed } from '@/lib/activity';
 import { useWsEvent } from '@/lib/hooks';
 import { isLinkOnScreen } from '@/lib/links';
 import { useSyncedTheme } from '@/lib/theme';
@@ -9,6 +10,8 @@ import { moduleBackgrounds } from './modules';
 import { useSession } from './session';
 import { Sidebar } from './Sidebar';
 import { BottomNav, TopNav } from './TopNav';
+import { CommandPaletteHost } from './CommandPalette';
+import { ActivityHeartbeat, GlobalShortcuts, RecentsTracker } from './GlobalShortcuts';
 
 function NotificationBridge() {
   const navigate = useNavigate();
@@ -18,7 +21,8 @@ function NotificationBridge() {
     const foreground = platform.isForeground();
     // already looking at it (e.g. the DM where the message arrived): no toast, no native popup
     if (foreground && isLinkOnScreen(link, pathname)) return;
-    if (!foreground) {
+    // PLAN §15.1 p.6: no native popup while I'm active in Hive5 on another device
+    if (nativeNotificationAllowed(notification, { thisDeviceFocused: foreground, clientId })) {
       void platform.notify({ title: notification.title, body: notification.body, ...(link ? { link } : {}) });
     }
     toast.info(notification.title, {
@@ -54,6 +58,10 @@ export function Shell() {
         <BottomNav />
       </div>
       <NotificationBridge />
+      <GlobalShortcuts />
+      <CommandPaletteHost />
+      <ActivityHeartbeat />
+      <RecentsTracker />
       {moduleBackgrounds.map(({ id, Component }) => (
         <Component key={id} />
       ))}

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Server, ShieldCheck, Sparkles } from 'lucide-react';
+import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { AGENT_INVOCATION_MODE_LABELS, DEFAULT_AGENT_INVOCATION_POLICY, RUN_TRIGGER_LABELS } from '@hive/contracts';
 import { PublishButton, RunnerSelect, runnerLabel, useRunnerDeviceList, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spinner, Textarea, toast } from '@/ui';
-import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useStartRun } from './api';
+import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
+import { AgentUsageCard } from './UsagePanel';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, AgentStatusBadge, RunStatusBadge } from './components';
 import { duration, PERMISSIONS, preview, relativeTime } from './format';
@@ -61,7 +63,15 @@ function RunRow({ run }: { run: AgentRunDetails }) {
           <p className="truncate text-sm font-medium">{preview(run.prompt, 140)}</p>
           <p className="truncate text-xs text-muted">
             {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
-            {run.context.channelId ? ' · z czatu' : run.context.workflowRunId ? ' · z workflow' : run.context.automationId ? ' · z automatyzacji' : ''}
+            {run.provenance
+              ? ` · ${RUN_TRIGGER_LABELS[run.provenance.kind]}${run.context.channelId ? ' (czat)' : ''}`
+              : run.context.channelId
+                ? ' · z czatu'
+                : run.context.workflowRunId
+                  ? ' · z workflow'
+                  : run.context.automationId
+                    ? ' · z automatyzacji'
+                    : ''}
           </p>
         </div>
         <RunnerBadge run={run} />
@@ -175,6 +185,14 @@ function Details({ agent }: { agent: AgentDetails }) {
             <span className="block text-xs text-muted">{PERMISSIONS[agent.permissions].description}</span>
           </dd>
         </div>
+        <div className="flex items-start gap-2">
+          <UserCheck className="mt-0.5 size-4 text-muted" />
+          <dt className="sr-only">Kto może wołać</dt>
+          <dd>
+            <span className="font-medium">Kto może mnie wołać: {AGENT_INVOCATION_MODE_LABELS[(agent.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY).mode].toLowerCase()}</span>
+            <span className="block text-xs text-muted">Właściciel w czacie: !stop, !reset, !off, !on.</span>
+          </dd>
+        </div>
         {agent.skills.length > 0 && (
           <div className="flex flex-wrap items-center gap-1">
             <Sparkles className="mr-1 size-4 text-muted" />
@@ -220,6 +238,16 @@ export function AgentPage() {
   const navigate = useNavigate();
   const { data, isLoading, error } = useAgent(agentId);
   const runs = useAgentRuns(agentId);
+  const { user, hasRole } = useSession();
+  const toggle = useSetAgentDisabled();
+  const setDisabled = (disabled: boolean) =>
+    toggle.mutate(
+      { agentId, disabled },
+      {
+        onSuccess: (a) => toast.success(disabled ? `Wyłączono agenta ${a.name}` : `Włączono agenta ${a.name}`),
+        onError: (err) => toast.error(disabled ? 'Nie udało się wyłączyć agenta' : 'Nie udało się włączyć agenta', { description: (err as Error).message }),
+      },
+    );
   const { data: approvals } = useApprovals();
   const seen = useMarkSeen();
   const agent = data?.agent;
@@ -237,6 +265,7 @@ export function AgentPage() {
 
   const pending = (approvals ?? []).filter((a) => a.agentId === agent.id);
   const list = runs.data ?? data.runs;
+  const canManage = (agent.ownerId ?? agent.authorId) === user.id || hasRole('admin');
 
   return (
     <div className="flex h-full flex-col">
@@ -246,7 +275,12 @@ export function AgentPage() {
           <h1 className="truncate text-lg font-semibold">{agent.name}</h1>
           <p className="truncate text-sm text-muted">{agent.role || 'Agent'}</p>
         </div>
-        <AgentStatusBadge status={agent.status} />
+        {agent.disabledAt ? <Badge tone="danger">Wyłączony</Badge> : <AgentStatusBadge status={agent.status} />}
+        {canManage && !agent.disabledAt && (
+          <Button variant="ghost" icon={<PowerOff className="size-4" />} loading={toggle.isPending} onClick={() => setDisabled(true)} title="Agent przestanie odpowiadać na wzmianki i działać w workflow (jak !off)">
+            <span className="hidden sm:inline">Wyłącz</span>
+          </Button>
+        )}
         <PublishButton
           kind="agent"
           slug={agent.slug}
@@ -258,6 +292,20 @@ export function AgentPage() {
           <span className="hidden sm:inline">Edytuj</span>
         </Button>
       </div>
+      {agent.disabledAt && (
+        <div role="status" className="flex flex-wrap items-center gap-3 border-b border-danger/30 bg-danger-soft/30 px-4 py-2.5 text-sm sm:px-6">
+          <PowerOff className="size-4 shrink-0 text-danger" aria-hidden />
+          <p className="min-w-0 flex-1">
+            Agent jest wyłączony od {relativeTime(agent.disabledAt)}. Nie odpowiada na wzmianki i nie uruchamia się w workflow ani automatyzacjach.
+            {!canManage && ' Włączyć go może właściciel albo administrator.'}
+          </p>
+          {canManage && (
+            <Button size="sm" variant="primary" icon={<Power className="size-3.5" />} loading={toggle.isPending} onClick={() => setDisabled(false)}>
+              Włącz
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-6xl gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-4">
@@ -276,8 +324,9 @@ export function AgentPage() {
               )}
             </Card>
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 space-y-4">
             <Details agent={agent} />
+            <AgentUsageCard agent={agent} />
           </div>
         </div>
       </div>

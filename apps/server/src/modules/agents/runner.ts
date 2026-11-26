@@ -2,8 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { chmod, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  canUseOwnerCommands,
   CORE_LABELS,
   parseRunnerTarget,
+  roleAtLeast,
+  type OrgRole,
   type AgentRunContext,
   type AgentRunEvent,
   type AgentRunHandle,
@@ -20,11 +23,15 @@ import {
   type RunStatus,
   type TokenUsage,
 } from '@hive/contracts';
-import type { CoreApproval, HiveCoreClient } from '@hive/hive-core-client';
+import type { AgentSessionSpec, CoreApproval, HiveCoreClient } from '@hive/hive-core-client';
 import type { ProviderSession, ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, HttpError, notFound, REPO_ROOT } from '../../sdk.ts';
+import { ActivityTracker, type ActivityEvent } from './activity.ts';
 import type { ApprovalCenter, ApprovalOutcome } from './approvals.ts';
+import { buildGuardSpec, guardSettingsOf, type RunGuardSpec } from './guards.ts';
+import { agentOwnerId, capabilitiesFor, decideInvocation, deriveProvenance, invocationPolicyOf, OWNER_COMMAND_HELP, parseOwnerCommand, refusalMessage, type OwnerCommand, type RunCapabilities } from './policy.ts';
+import { UsageRecorder, type TurnUsageInput } from './usage.ts';
 import { loadAppTools } from './apps.ts';
 import { SERVER_SOURCE, type AgentRuntimeMode, type CoreBridge, type CoreRunHandlers } from './core-bridge.ts';
 import { runMcpUrls, type RunTokens, type RunToolSet } from './run-mcp.ts';
@@ -272,6 +279,18 @@ function withSuffix(prompt: string, suffix: string | undefined | null): string {
   return suffix ? `${prompt}\n\n${suffix}` : prompt;
 }
 
+/** The chat message that started a run (PLAN §15.1 p.3: owner commands, provenance). */
+interface ChatTrigger {
+  messageId: Id;
+  authorKind: 'user' | 'agent' | 'system';
+  authorId: Id | null;
+  body: string;
+  /** agent replies carry the run that wrote them (agent → agent chains) */
+  parentRunId: Id | null;
+}
+
+const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+
 /** hive-core turns get this after a daemon restart interrupted them (HIVE-CORE.md §6.6) */
 export const CORE_RECOVERY_PROMPT = 'Hive5 Core został zrestartowany w trakcie Twojej pracy — sprawdź stan katalogu roboczego i dokończ zadanie.';
 
@@ -286,10 +305,16 @@ export class RunManager {
   readonly #deviceRuns = new Set<Id>();
   /** tool sets served by /mcp/run, per run */
   readonly #runTools = new Map<Id, Promise<RunToolSet | null>>();
+  /** PLAN §15.1 p.8: per-turn usage rows */
+  readonly #usage: UsageRecorder;
+  readonly #usageMeta = new Map<Id, Promise<{ input: TurnUsageInput; audience: Id[] } | null>>();
+  /** PLAN §15.1 p.13: readable activity rows, per run (fed in event order) */
+  readonly #activity = new Map<Id, { tracker: ActivityTracker; chain: Promise<void> }>();
   #closing = false;
 
   constructor(deps: RunManagerDeps) {
     this.#d = deps;
+    this.#usage = new UsageRecorder(deps.ctx);
   }
 
   get(runId: Id): LiveRun | null {
@@ -305,11 +330,32 @@ export class RunManager {
     if (this.#closing) throw new HttpError(503, 'shutting_down', 'Serwer jest zamykany');
     const agent = await repo.getAgent(ctx.db, agentId);
     if (!agent || agent.archivedAt) throw notFound('Nie znaleziono agenta');
-    await ctx.auth.assertOrgRole(options.actingUserId, agent.orgId);
+    const callerRole = await ctx.auth.assertOrgRole(options.actingUserId, agent.orgId);
     // PLAN §5a: a handed-off run executes on another member's account (and device)
     const executorId = options.executorUserId ?? options.actingUserId;
     if (executorId !== options.actingUserId) await ctx.auth.assertOrgRole(executorId, agent.orgId);
     const context: AgentRunContext = { ...(options.context ?? {}) };
+    // a run already started with this key (re-attach after a restart) is returned as is
+    const earlyKey = options.idempotencyKey?.trim().slice(0, 300);
+    if (earlyKey) {
+      const existing = await this.#existingRun(agentId, earlyKey);
+      if (existing) return existing;
+    }
+    // PLAN §15.1 p.3: owner chat commands, „kto może mnie wołać”, provenance of the run
+    const chatTrigger = await this.#chatTrigger(context);
+    if (chatTrigger?.authorKind === 'user') {
+      const command = parseOwnerCommand(chatTrigger.body);
+      if (command) return this.#ownerCommand(agent, { ...options, context }, command, callerRole);
+    }
+    await this.#assertInvocation(agent, options.actingUserId, callerRole, context, chatTrigger);
+    const parent = chatTrigger?.parentRunId ? await repo.getRun(ctx.db, chatTrigger.parentRunId).catch(() => null) : null;
+    context.provenance = deriveProvenance({
+      agentOwnerId: agentOwnerId(agent),
+      actingUserId: options.actingUserId,
+      context,
+      chatTrigger,
+      parentProvenance: parent && parent.orgId === agent.orgId ? (parent.provenance ?? null) : null,
+    });
     // runner: per run (option / context) → the agent's default (PLAN §4a)
     const fromContext = typeof context['runnerTarget'] === 'string' && context['runnerTarget'] ? context['runnerTarget'] : null;
     const requested = options.runnerTarget?.trim() || fromContext || agent.runnerTarget || RUNNER_SERVER;
@@ -358,6 +404,7 @@ export class RunManager {
       runner,
       runtime,
       idempotencyKey,
+      provenance: context.provenance,
     });
     if (!run.created) {
       // a concurrent start with the same key won the insert
@@ -395,6 +442,215 @@ export class RunManager {
       h.live.finish({ runId: run.id, status: h.run.status, result: h.run.result ?? null, error: h.run.error ?? null });
     }
     return h.live;
+  }
+
+  // ---- safeguards (PLAN §15.1 p.3) ---------------------------------------------------------------
+
+  /** The chat message behind the run (`context.chatMessageId`, set by the chat module). */
+  async #chatTrigger(context: AgentRunContext): Promise<ChatTrigger | null> {
+    const id = uuidOrNull(context['chatMessageId']);
+    if (!id || !context.channelId) return null;
+    const message = await this.#d.ctx.services
+      .optional('chat')
+      ?.getMessage(id)
+      .catch(() => null);
+    if (!message || message.channelId !== context.channelId) return null;
+    const meta = message.metadata ?? {};
+    return {
+      messageId: message.id,
+      authorKind: message.author.kind,
+      authorId: message.author.kind === 'system' ? null : message.author.id,
+      body: message.body,
+      parentRunId: uuidOrNull(meta['runId']) ?? uuidOrNull(meta['agentRunId']),
+    };
+  }
+
+  /** „Kto może mnie wołać” and `!off` — refused runs never start (the chat shows the reason). */
+  async #assertInvocation(agent: AgentDetails, callerId: Id, role: OrgRole, context: AgentRunContext, trigger: ChatTrigger | null): Promise<void> {
+    const { ctx } = this.#d;
+    const via = uuidOrNull(context['chatMessageId']) && context.channelId ? 'chat' : 'other';
+    let member = false;
+    if (via === 'chat') {
+      member =
+        (await ctx.services
+          .optional('chat')
+          ?.canWrite(callerId, context.channelId!)
+          .catch(() => false)) ?? false;
+    }
+    const decision = decideInvocation({ agent, callerId, callerIsAdmin: roleAtLeast(role, 'admin'), via, callerIsChannelMember: member });
+    if (decision.allowed) return;
+    const ownerId = agentOwnerId(agent);
+    const owner = ownerId ? await ctx.identity.getUser(ownerId).catch(() => null) : null;
+    const message = refusalMessage({ agentName: agent.name, reason: decision.reason, policy: invocationPolicyOf(agent), ownerName: owner ? owner.name || owner.email : null, via });
+    await ctx.audit({
+      orgId: agent.orgId,
+      actor: { kind: 'user', id: callerId },
+      action: 'agent.invocation.refused',
+      target: agent.id,
+      data: { reason: decision.reason, via, ...(trigger ? { messageId: trigger.messageId } : {}), ...(context.workflowRunId ? { workflowRunId: context.workflowRunId } : {}), ...(context.automationId ? { automationId: context.automationId } : {}) },
+    });
+    throw new HttpError(403, decision.reason === 'disabled' ? 'agent_disabled' : 'agent_invocation_denied', message);
+  }
+
+  /**
+   * `!stop` / `!reset` / `!off` / `!on` from the owner (or an admin) in the chat. Executed right
+   * away and recorded as a finished run whose result is the acknowledgement the chat posts.
+   */
+  async #ownerCommand(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, command: OwnerCommand, role: OrgRole): Promise<LiveRun> {
+    const { ctx } = this.#d;
+    const callerId = options.actingUserId;
+    if (!canUseOwnerCommands({ callerId, ownerId: agentOwnerId(agent), callerIsAdmin: roleAtLeast(role, 'admin') })) {
+      throw new HttpError(403, 'owner_command_denied', `Komendę \`!${command}\` może wydać tylko właściciel agenta ${agent.name} albo administrator.`);
+    }
+    const user = await ctx.identity.getUser(callerId).catch(() => null);
+    const who = user ? user.name || user.email : 'właściciel';
+    let reply: string;
+    switch (command) {
+      case 'stop': {
+        const active = await repo.activeRunsOf(ctx.db, agent.id, options.context.channelId ?? null);
+        const here = active.filter((r) => r.channelId === (options.context.channelId ?? null));
+        const targets = here.length ? here : active;
+        let stopped = 0;
+        for (const r of targets) if (await this.cancel(r.id, `Zatrzymane komendą !stop (${who})`).catch(() => false)) stopped++;
+        reply = stopped
+          ? `Zatrzymano ${stopped === 1 ? 'bieżący przebieg' : `przebiegi (${stopped})`} agenta ${agent.name}.`
+          : `${agent.name} nie ma teraz żadnego przebiegu do zatrzymania.`;
+        break;
+      }
+      case 'reset':
+        await repo.updateAgentRow(ctx.db, agent.id, { sessionResetAt: new Date().toISOString() });
+        reply = `Zaczynam od nowa: kolejne rozmowy z ${agent.name} nie będą kontynuować poprzednich sesji.`;
+        break;
+      case 'off': {
+        if (agent.disabledAt) {
+          reply = `${agent.name} jest już wyłączony. Włączysz go komendą \`!on\` albo na stronie agenta.`;
+          break;
+        }
+        const updated = await repo.updateAgentRow(ctx.db, agent.id, { disabledAt: new Date().toISOString(), disabledBy: callerId });
+        if (updated) await ctx.bus.emit('agent.updated', { agent: updated }, { audience: { org: agent.orgId } });
+        reply = `Wyłączono agenta ${agent.name}. Nie odpowie na wzmianki i nie uruchomi się w workflow ani automatyzacjach, dopóki go nie włączysz (\`!on\` albo na stronie agenta).`;
+        break;
+      }
+      case 'on': {
+        if (!agent.disabledAt) {
+          reply = `${agent.name} jest włączony. ${OWNER_COMMAND_HELP}`;
+          break;
+        }
+        const updated = await repo.updateAgentRow(ctx.db, agent.id, { disabledAt: null, disabledBy: null });
+        if (updated) await ctx.bus.emit('agent.updated', { agent: updated }, { audience: { org: agent.orgId } });
+        reply = `Włączono agenta ${agent.name} — znowu odpowiada na wzmianki i działa w workflow.`;
+        break;
+      }
+    }
+    await ctx.audit({ orgId: agent.orgId, actor: { kind: 'user', id: callerId }, action: `agent.command.${command}`, target: agent.id, data: { channelId: options.context.channelId ?? null } });
+    const context: AgentRunContext = {
+      ...options.context,
+      ownerCommand: command,
+      provenance: { kind: 'user', actorId: callerId, ...(options.context['chatMessageId'] ? { sourceId: String(options.context['chatMessageId']) } : {}), onBehalfOfOwner: callerId === agentOwnerId(agent) },
+    };
+    const run = await repo.insertRun(ctx.db, {
+      agentId: agent.id,
+      orgId: agent.orgId,
+      actingUserId: callerId,
+      prompt: `!${command}`,
+      context,
+      provider: agent.provider,
+      model: null,
+      runner: RUNNER_SERVER,
+      runtime: 'sdk',
+      provenance: context.provenance ?? null,
+    });
+    await repo.insertRunEvent(ctx.db, run.id, 0, { type: 'message', text: reply });
+    await repo.insertRunEvent(ctx.db, run.id, 1, { type: 'done', result: reply, status: 'succeeded' });
+    await repo.updateRun(ctx.db, run.id, { status: 'succeeded', result: reply, finished: true, eventCount: 2 });
+    const live = new LiveRun({ runId: run.id, agentId: agent.id, orgId: agent.orgId, actingUserId: callerId });
+    live.finish({ runId: run.id, status: 'succeeded', result: reply, error: null });
+    return live;
+  }
+
+  /** What the run's provenance allows (PLAN §15.1 p.3b). */
+  #caps(options: { actingUserId: Id; context: AgentRunContext }): RunCapabilities {
+    return capabilitiesFor(options.context.provenance, options.actingUserId);
+  }
+
+  /** Guard hooks of the run (PLAN §15.1 p.4). */
+  async #guards(agent: AgentDetails, options: { prompt: string; context: AgentRunContext }): Promise<RunGuardSpec> {
+    const taskId = options.context.taskId;
+    const task = taskId
+      ? await this.#d.ctx.services
+          .optional('tasks')
+          ?.getTask(taskId)
+          .catch(() => null)
+      : null;
+    return buildGuardSpec({
+      settings: guardSettingsOf(agent.guards),
+      context: options.context,
+      prompt: options.prompt,
+      task: task && task.orgId === agent.orgId ? { number: task.number, title: task.title, description: task.description, status: task.status } : null,
+    });
+  }
+
+  /** PLAN §15.1 p.8: one row per provider usage report (serialised per run). */
+  #recordUsage(live: LiveRun, agentId: Id, usage: TokenUsage): void {
+    const { ctx } = this.#d;
+    let meta = this.#usageMeta.get(live.runId);
+    if (!meta) {
+      meta = (async () => {
+        const [run, agent] = await Promise.all([repo.getRun(ctx.db, live.runId), repo.getAgent(ctx.db, agentId)]);
+        if (!run || !agent) return null;
+        const owner = agentOwnerId(agent);
+        return {
+          input: {
+            runId: run.id,
+            agentId,
+            orgId: run.orgId,
+            userId: live.executorUserId,
+            provider: run.provider,
+            model: run.model,
+            trigger: run.provenance?.kind ?? null,
+            workflowRunId: uuidOrNull(run.context.workflowRunId),
+          },
+          audience: [live.executorUserId, run.actingUserId, ...(owner ? [owner] : [])],
+        };
+      })().catch((err: unknown) => {
+        ctx.log.warn({ err, runId: live.runId }, 'usage metadata unavailable');
+        return null;
+      });
+      this.#usageMeta.set(live.runId, meta);
+    }
+    void meta.then((m) => (m ? this.#usage.record(m.input, usage, m.audience) : null));
+  }
+
+  /** PLAN §15.1 p.13: activity rows of the event (live, in place). */
+  #trackActivity(runId: Id, agentId: Id, seq: number, event: AgentRunEvent): void {
+    const entry = this.#activityEntry(runId, 0);
+    entry.chain = entry.chain
+      .then(async () => {
+        const rows = entry.tracker.push(seq, event as ActivityEvent);
+        for (const row of rows) await this.#d.ctx.bus.emit('agent.activity.row', { runId, agentId, row }, { audience: { topic: `agent.run:${runId}` } });
+      })
+      .catch((err: unknown) => this.#d.ctx.log.debug({ err, runId }, 'activity row failed'));
+  }
+
+  /** tracker of a run; a run re-attached after a restart replays its stored events first */
+  #activityEntry(runId: Id, startSeq: number): { tracker: ActivityTracker; chain: Promise<void> } {
+    let entry = this.#activity.get(runId);
+    if (entry) return entry;
+    const tracker = new ActivityTracker(runId);
+    const seeded = entry = {
+      tracker,
+      chain:
+        startSeq > 0
+          ? Promise.all([repo.listRunEvents(this.#d.ctx.db, runId), repo.getRun(this.#d.ctx.db, runId)])
+              .then(([events, run]) => {
+                if (run?.cwd) tracker.setCwd(run.cwd);
+                for (const e of events) tracker.push(e.seq, e.data as ActivityEvent, e.createdAt);
+              })
+              .catch(() => {})
+          : Promise.resolve(),
+    };
+    this.#activity.set(runId, seeded);
+    return seeded;
   }
 
   async cancel(runId: Id, reason?: string): Promise<boolean> {
@@ -495,6 +751,7 @@ export class RunManager {
     let persistChain: Promise<void> = Promise.resolve();
     /** `done` is the last event of a run: late notices (racing the finish) are dropped */
     let closed = false;
+    this.#activityEntry(runId, startSeq);
     const io: RunIO = {
       emit: (event: AgentRunEvent) => {
         if (closed) return;
@@ -503,11 +760,14 @@ export class RunManager {
         if (event.type === 'rate_limit') {
           void this.#d.providers.recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits).catch((err: unknown) => ctx.log.warn({ err, runId }, 'recording pushed limits failed'));
         }
+        // PLAN §15.1 p.8: every usage report is one turn
+        if (event.type === 'usage') this.#recordUsage(live, agent.id, event.usage);
         live.push(event);
         void ctx.bus.emit('agent.run.event', { runId, agentId: agent.id, event }, { audience: { topic: `agent.run:${runId}` } });
         if (event.type === 'text_delta') return;
         const n = seq++;
         persistChain = persistChain.then(() => repo.insertRunEvent(ctx.db, runId, n, event)).catch((err: unknown) => ctx.log.warn({ err, runId }, 'persisting run event failed'));
+        this.#trackActivity(runId, agent.id, n, event);
       },
       setStatus: async (status: RunStatus) => {
         live.status = status;
@@ -543,6 +803,9 @@ export class RunManager {
     const { status, result, error, usage } = out;
     io.emit({ type: 'done', result, status });
     await io.flush();
+    await this.#usageMeta.get(runId)?.catch(() => null);
+    await this.#usage.finish(runId);
+    await this.#activity.get(runId)?.chain;
     if (out.providerSessionId !== undefined) await repo.updateRun(ctx.db, runId, { providerSessionId: out.providerSessionId });
     await repo.updateRun(ctx.db, runId, { status, result, error, usage, finished: true, eventCount: io.seq() });
     live.status = status;
@@ -570,6 +833,8 @@ export class RunManager {
       if (this.#live.get(runId) === live) {
         this.#live.delete(runId);
         this.#ios.delete(runId);
+        this.#activity.delete(runId);
+        this.#usageMeta.delete(runId);
       }
     }, KEEP_FINISHED_MS).unref?.();
   }
@@ -652,6 +917,8 @@ export class RunManager {
       const workspace = await this.#workspace(agent, options);
       if (workspace.note) emit({ type: 'thinking', text: `Workspace: ${workspace.note}` });
       await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd });
+      this.#activity.get(runId)?.tracker.setCwd(workspace.cwd);
+      const caps = this.#caps(options);
 
       const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir });
       const skills = await materializeSkills(workspace.cwd, found);
@@ -667,19 +934,21 @@ export class RunManager {
         actingUserId: options.actingUserId,
         runId,
         context: options.context,
+        capabilities: caps,
         requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
       });
       const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
       for (const u of apps.unavailable) emit({ type: 'thinking', text: `Aplikacja ${u.slug} niedostępna: ${u.reason}` });
-      const tools: ToolDefinition[] = [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...apps.tools];
+      const tools: ToolDefinition[] = [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, caps), ...apps.tools];
       // the Agent SDK session takes text only: images are saved into the workspace (Claude reads them with Read)
       const input = await this.#attachmentInput(runId, options, workspace.cwd, false, emit);
 
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skills, tools));
       const resumeSessionId =
-        typeof options.context['conversationKey'] === 'string'
+        typeof options.context['conversationKey'] === 'string' && caps.resume
           ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
           : null;
+      const guards = await this.#guards(agent, options);
 
       const plugin = await providers.plugin(agent.provider);
       const userCtx = providers.userContext(live.executorUserId, agent.provider, live.abort.signal);
@@ -695,6 +964,7 @@ export class RunManager {
         ...(workspace.env ? { env: workspace.env } : {}),
         requestApproval: async (r) => (await requestApproval({ kind: 'tool', title: r.title, detail: '', tool: r.tool, toolInput: r.input })).approved,
         ...(resumeSessionId ? { resumeSessionId } : {}),
+        guards,
       });
       live.session = session;
       if (live.abort.signal.aborted) throw new RunError(live.cancelReason ?? 'Anulowano');
@@ -746,11 +1016,30 @@ export class RunManager {
       actingUserId: options.actingUserId,
       runId: live.runId,
       context: options.context,
+      capabilities: this.#caps(options),
       requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
     });
     const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
     const context: ToolCallContext = { orgId: agent.orgId, actingUserId: options.actingUserId, agentId: agent.id, runId: live.runId, ...(options.context.projectId ? { projectId: options.context.projectId } : {}) };
-    return { tools: [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...apps.tools], context, unavailable: apps.unavailable };
+    return { tools: [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, this.#caps(options)), ...apps.tools], context, unavailable: apps.unavailable };
+  }
+
+  /** `canvas_get` / `canvas_set` / `canvas_append` when the org has the canvas module (PLAN §15.1 p.11). */
+  #canvasTools(agent: AgentDetails, options: { actingUserId: Id; context: AgentRunContext }, caps: RunCapabilities): ToolDefinition[] {
+    try {
+      return (
+        this.#d.ctx.services.optional('canvas')?.agentTools({
+          orgId: agent.orgId,
+          agentId: agent.id,
+          actingUserId: options.actingUserId,
+          channelId: options.context.channelId ?? null,
+          onlyRunChannelOrPublic: !caps.postAnywhere,
+        }) ?? []
+      );
+    } catch (err) {
+      this.#d.ctx.log.warn({ err, orgId: agent.orgId }, 'canvas tools unavailable');
+      return [];
+    }
   }
 
   /** `list_remote_agents` / `delegate_to_remote_agent` when the org has the a2a module. */
@@ -824,6 +1113,7 @@ export class RunManager {
       const workspace = await this.#workspace(agent, options, { perUser: true });
       if (workspace.note) io.emit({ type: 'thinking', text: `Workspace: ${workspace.note}` });
       await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd });
+      this.#activity.get(runId)?.tracker.setCwd(workspace.cwd);
       // repository-provided Claude Code settings (hooks, permission rules, env) never run
       const stripped = await this.#d.workspaces.neutralizeClaudeSettings(workspace.cwd);
       if (stripped.length) io.emit({ type: 'thinking', text: `Pominięto ustawienia Claude Code z repozytorium: ${stripped.join(', ')}` });
@@ -844,7 +1134,10 @@ export class RunManager {
       const skillHints = skills.map((sk, i) => ({ name: sk.name, description: `${sk.description} (instrukcje: .claude/skills/${found[i]?.slug ?? sk.name}/SKILL.md)` }));
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skillHints, set.tools));
       const resumeSessionId =
-        typeof options.context['conversationKey'] === 'string' ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey']) : null;
+        typeof options.context['conversationKey'] === 'string' && this.#caps(options).resume
+          ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
+          : null;
+      const guards = await this.#guards(agent, options);
       const tokens = this.#d.tokens;
       if (!tokens) throw new Error('run tokens unavailable');
       const token = await tokens.issue(runId);
@@ -900,6 +1193,8 @@ export class RunManager {
           // the agent's Hive5 skills come as a local plugin
           settingSources: [],
           ...(skillsPlugin ? { pluginDirs: [skillsPlugin] } : {}),
+          // guard hooks: the daemon writes them as a --settings file of the session (older daemons ignore the field)
+          guards,
         },
       });
       const entry = this.#coreRuns.get(runId);
@@ -1091,12 +1386,13 @@ export class RunManager {
         actingUserId: options.actingUserId,
         runId: live.runId,
         context: options.context,
+        capabilities: this.#caps(options),
         requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
       });
       const workspace: WorkspaceInfo = { cwd: 'lokalne repozytorium projektu na urządzeniu', kind: 'custom', branch: null };
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], tools));
       const resumeSessionId =
-        typeof options.context['conversationKey'] === 'string'
+        typeof options.context['conversationKey'] === 'string' && this.#caps(options).resume
           ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
           : null;
       const projectId = options.context.projectId ?? null;
@@ -1127,6 +1423,7 @@ export class RunManager {
         systemPromptMode: 'append',
         idempotencyKey: live.runId,
         recoveryPrompt: CORE_RECOVERY_PROMPT,
+        guards: await this.#guards(agent, options),
       };
       await repo.updateRun(ctx.db, live.runId, { runnerJob: job, runtime: 'device' });
       await this.#dispatch(live, agent, io, job, run.runner, options);
@@ -1432,14 +1729,16 @@ export class RunManager {
         return fallback;
       }
     };
+    const caps = this.#caps(options);
     const [user, orgs, project, task, guidelines, userMemories, agentMemories] = await Promise.all([
       ctx.identity.getUser(options.actingUserId),
       safe(() => ctx.identity.listOrgs(options.actingUserId), []),
       projectId ? safe(() => ctx.identity.getProject(projectId), null) : Promise.resolve(null),
       options.context.taskId ? safe(async () => (await ctx.services.optional('tasks')?.getTask(options.context.taskId!)) ?? null, null) : Promise.resolve(null),
       knowledge ? safe(async () => (await knowledge.guidelinesFor(projectId, agent.orgId)).text, '') : Promise.resolve(''),
-      knowledge ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'user', id: options.actingUserId }, limit: 20 }), [] as MemoryItem[]) : Promise.resolve([] as MemoryItem[]),
-      knowledge ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, limit: 20 }), [] as MemoryItem[]) : Promise.resolve([] as MemoryItem[]),
+      // PLAN §15.1 p.3b: owner-only memories stay out of runs without the owner's authority
+      knowledge && caps.personalMemory ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'user', id: options.actingUserId }, limit: 20 }), [] as MemoryItem[]) : Promise.resolve([] as MemoryItem[]),
+      knowledge && caps.agentMemory ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, limit: 20 }), [] as MemoryItem[]) : Promise.resolve([] as MemoryItem[]),
     ]);
     return {
       agent,

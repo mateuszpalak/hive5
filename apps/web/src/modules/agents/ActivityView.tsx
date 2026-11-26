@@ -1,0 +1,137 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  ChevronRight,
+  FilePen,
+  FilePlus,
+  FileX,
+  FlaskConical,
+  Globe,
+  Hand,
+  ListChecks,
+  MessageSquare,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  SquareTerminal,
+  Users,
+  Wrench,
+} from 'lucide-react';
+import { AGENT_ACTIVITY_VERB_LABELS, type AgentActivityRow, type AgentActivityVerb } from '@hive/contracts';
+import { cn, Spinner } from '@/ui';
+import { foldActivity, type ActivityItem } from './activity';
+
+/** PLAN §15.1 p.13 — the run as readable rows „czynność · obiekt · wynik”. */
+
+const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
+  read: BookOpen,
+  searched: Search,
+  edited: FilePen,
+  created: FilePlus,
+  deleted: FileX,
+  ran: SquareTerminal,
+  tested: FlaskConical,
+  fetched: Globe,
+  called: Wrench,
+  delegated: Users,
+  asked: Hand,
+  replied: MessageSquare,
+  thought: Sparkles,
+  guarded: ShieldAlert,
+  failed: AlertTriangle,
+};
+
+/** „Edytował” + „src/pay.ts” + „+12 −3” */
+function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: boolean }) {
+  const Icon = row.object === 'lista zadań' ? ListChecks : ICONS[row.verb] ?? Wrench;
+  const error = row.status === 'error';
+  const diff = row.detail && typeof row.detail.added === 'number' && (row.verb === 'edited' || row.verb === 'created');
+  return (
+    <div
+      className={cn(
+        'flex min-w-0 items-start gap-2 rounded-lg px-3 py-1.5 text-sm',
+        error ? 'border border-danger/40 bg-danger-soft/40 text-danger' : row.status === 'blocked' ? 'border border-warning/40 bg-warning/10' : nested ? '' : 'hover:bg-surface-2',
+      )}
+      data-status={row.status}
+    >
+      <span className="mt-0.5 shrink-0" aria-hidden>
+        {row.status === 'running' ? <Spinner className="size-4" /> : <Icon className={cn('size-4', error ? 'text-danger' : 'text-muted')} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>{AGENT_ACTIVITY_VERB_LABELS[row.verb]}</span>
+        {row.object && (
+          <>
+            {' '}
+            <span className={cn('break-all', row.verb === 'thought' || row.verb === 'replied' || row.verb === 'asked' || row.verb === 'guarded' ? '' : 'font-mono text-[13px]')}>{row.object}</span>
+          </>
+        )}
+        {row.outcome && (
+          <>
+            <span className="text-subtle"> · </span>
+            {diff ? (
+              <span className="font-mono text-[13px]">
+                <span className="text-success">+{row.detail!.added}</span>
+                {typeof row.detail!.removed === 'number' && <span className="text-danger"> −{row.detail!.removed}</span>}
+              </span>
+            ) : (
+              <span className={cn(error ? 'font-medium' : 'text-muted', row.verb === 'thought' || row.verb === 'replied' ? 'line-clamp-2' : '')}>{row.outcome}</span>
+            )}
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function Group({ item }: { item: Extract<ActivityItem, { kind: 'group' }> }) {
+  const [open, setOpen] = useState(false);
+  const Icon = item.collapsedKind === 'search' ? Search : BookOpen;
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm hover:bg-surface-2">
+        {item.running ? <Spinner className="size-4 shrink-0" /> : <Icon className="size-4 shrink-0 text-muted" aria-hidden />}
+        <span className="min-w-0 flex-1 text-muted">
+          <span className="font-medium text-fg">{item.summary}</span>
+          {!open && (
+            <span className="truncate">
+              {' · '}
+              {item.rows
+                .slice(0, 3)
+                .map((r) => r.object)
+                .filter(Boolean)
+                .join(', ')}
+              {item.rows.length > 3 ? ', …' : ''}
+            </span>
+          )}
+        </span>
+        <ChevronRight className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-90')} aria-hidden />
+      </button>
+      {open && (
+        <div className="ml-5 border-l border-border pl-2">
+          {item.rows.map((r) => (
+            <RowLine key={r.id} row={r} nested />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ActivityView({ rows, loading = false }: { rows: readonly AgentActivityRow[]; loading?: boolean }) {
+  const items = useMemo(() => foldActivity(rows), [rows]);
+  const errors = rows.filter((r) => r.status === 'error');
+  if (loading && !rows.length) return <Spinner className="size-5" />;
+  if (!rows.length) return <p className="text-sm text-muted">Agent jeszcze nic nie zrobił.</p>;
+  return (
+    <div className="space-y-1" aria-label="Przebieg pracy agenta">
+      {errors.length > 0 && (
+        <p role="status" className="mb-2 flex items-center gap-2 text-sm font-medium text-danger">
+          <AlertTriangle className="size-4" aria-hidden />
+          {errors.length === 1 ? 'Jeden krok zakończył się błędem' : `Kroki z błędem: ${errors.length}`}
+        </p>
+      )}
+      {items.map((item) => (item.kind === 'group' ? <Group key={item.key} item={item} /> : <RowLine key={item.key} row={item.row} />))}
+    </div>
+  );
+}

@@ -33,7 +33,8 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 18. [Test e2e (smoke)](#test-e2e-smoke)
 19. [Pulpit](#pulpit)
 20. [Limity zespołu i zlecanie wykonania](#limity-zespołu-i-zlecanie-wykonania)
-21. [CI](#ci)
+21. [Nowości v3](#nowości-v3)
+22. [CI](#ci)
 
 ## Wymagania
 
@@ -516,7 +517,11 @@ ręczne → bramka akceptacji → zatwierdzenie), dokument wiedzy (wyszukiwanie 
 semantyczne** (dokument znaleziony po znaczeniu albo poprawny powrót do pełnotekstowego), **A2A**
 (fałszywy agent v0.3 uruchamiany przez skrypt: test, wzmianka w czacie, publikacja karty agenta
 Hive5) i **runner urządzenia** (`hive-core pair` + `hive-core runner`, tura agenta i akceptacja
-narzędzia na urządzeniu).
+narzędzia na urządzeniu). Część **v3** sprawdza: przypomnienie (utworzenie → wywołanie i
+powiadomienie), archiwizację kanału tymczasowego po TTL (z przesunięciem czasu w bazie instancji
+testowej), obserwowanie wątku z „Wyślij też na kanał”, odmowę „Kto może mnie wołać”, `!stop`,
+kartę reguł bramki (zablokowana, dopóki wymagania nie są spełnione; opinia agenta się nie liczy),
+kanał z szablonu „Incydent” z dokumentem, konflikt zapisu dokumentu (409) i pozycje Skrzynki.
 
 ```bash
 # serwer z ALLOW_DEV_LOGIN=1 na ŚWIEŻEJ bazie (pierwszy użytkownik skryptu musi być właścicielem)
@@ -524,7 +529,13 @@ HIVE_URL=http://127.0.0.1:3560 npm run smoke
 npm run smoke -- --screenshots /tmp/hive-shots    # + zrzuty UI (Playwright, systemowy Chrome; jasny/ciemny, desktop/telefon)
 # runner urządzenia z prawdziwym Claude Code (lokalne logowanie, 2 krótkie tury):
 SMOKE_CLAUDE=$(which claude) HIVE_URL=http://127.0.0.1:3571 npm run smoke
+# v3: szybkie przypomnienia i sprzątanie kanałów na instancji testowej + przesunięcie czasu TTL
+#   (serwer: HIVE_CHAT_REMINDER_TICK_MS=1000 HIVE_CHAT_TTL_SWEEP_MS=1000)
+SMOKE_DATABASE_URL=postgres://…/baza_instancji_testowej HIVE_URL=http://127.0.0.1:3571 npm run smoke
 ```
+
+`SMOKE_DATABASE_URL` musi wskazywać bazę **instancji testowej** (nigdy produkcyjnej) — bez niej
+test archiwizacji kanału tymczasowego jest pomijany.
 
 Runner urządzenia używa binarki `crates/hive-core/target/{release,debug}/hive-core`
 (`SMOKE_HIVE_CORE_BIN`; bez niej ta część jest pomijana) i domyślnie fałszywego CLI Claude
@@ -540,6 +551,65 @@ toku/zablokowane/nieudane, agenci pracujący teraz, automatyzacje z błędami, u
 **moje limity Claude** ze skrótem do „Limitów zespołu" i **ostatnia aktywność**. Aktualizuje się na
 żywo (WebSocket); widżety można włączać/wyłączać i zmieniać ich kolejność („Dostosuj"), filtr
 projektu jest zapamiętywany.
+
+## Nowości v3
+
+Pomysły z an Apache-2.0 project (Apache-2.0), PLAN §15.1. Skrzynka i Dokument kanału są funkcjami w podglądzie
+(Ustawienia → Eksperymentalne; organizacja może je wyłączyć), reszta działa od razu.
+
+- **⌘K / Ctrl+K** — przełącznik: kanały, DM, agenci, zadania, workflow, dokumenty wiedzy, strony
+  i polecenia modułów (np. „Nowy kanał z szablonu”, „Przypomnienia”). Wyszukiwanie ignoruje polskie
+  znaki („lodz” znajdzie „Łódź”). **⇧⌘K** nowa wiadomość, **Alt+↑/↓** poprzedni/następny
+  nieprzeczytany kanał, **Esc** oznacza rozmowę jako przeczytaną, **⌘/** lista skrótów.
+- **„Przypomnij mi później”** w menu wiadomości (20 min, 1 h, 3 h, jutro 9:00, przyszły tydzień,
+  własna data) i jako notatka; strona *Czat → Przypomnienia*, powiadomienie o czasie, widżet na
+  pulpicie i zakładka w Skrzynce. Przypomnienia widzi tylko właściciel.
+- **Kanały tymczasowe** — TTL bezczynności (Incydent: 7 dni); licznik „Archiwizacja za …” z
+  przyciskiem „Przedłuż”, po czasie kanał jest archiwizowany (tylko do odczytu, zostaje w
+  wyszukiwarce), przywrócić może właściciel albo administrator.
+- **Ciche powiadomienia** — domyślnie tylko wzmianki, DM, obserwowane wątki i kanały ustawione na
+  „Wszystkie wiadomości”; dzwonek w nagłówku kanału, obserwowanie/wyciszanie wątku, „Wyślij też na
+  kanał”, karta „Kanały” w *Ustawienia → Powiadomienia*. Natywne powiadomienia są wstrzymane, gdy
+  pracujesz w Hive5 na innym urządzeniu.
+- **Bezpieczniki agentów** — „Kto może mnie wołać” (właściciel / lista osób / członkowie kanału /
+  nikt), komendy właściciela `!stop`, `!reset`, `!off` (`!on`), zapis przyczyny każdego
+  uruchomienia; przebiegi z webhooka, zdarzenia albo od innej osoby nie mają uprawnień właściciela
+  (bez jego prywatnej pamięci, piszą tylko w swojej rozmowie i na kanałach publicznych, także w
+  dokumencie kanału). Hooki pilnujące: powrót do pracy przy niedokończonych TODO, „reply guard”,
+  ponowne wstrzyknięcie zadania po kompaktowaniu.
+- **Karta reguł bramki** — wymagania z organizacji, projektu i workflow (min. akceptacji, role,
+  osoby, kryteria, artefakty, checki CI, niezależne review) ze stanem i źródłem; bramka czeka, aż
+  karta będzie zielona. Akceptacja agenta (narzędzie `workflow_gate_decide` albo zapis opinii przez
+  właściciela) to tylko opinia — nigdy nie zastępuje człowieka. Karta jest też na stronie zadania.
+- **Szablony kanałów** (rodzaj marketplace `channel-template`): Incydent, Nowa funkcja, Sprint,
+  Projekt. „Nowy kanał z szablonu” (menu „+” przy Kanałach, ⌘K) tworzy kanał z dokumentem,
+  agentami, przypiętymi workflow i TTL.
+- **Dokument kanału** — jeden markdown na kanał (panel obok rozmowy), historia z przywracaniem,
+  wykrywanie konfliktu (`expectedRevision`), publikacja do wiedzy. Agenci i zewnętrzne narzędzia
+  przez MCP edytują go narzędziami `canvas_get`, `canvas_set`, `canvas_append`.
+- **Koszt i tokeny per tura** — karta „Zużycie i koszt” agenta, tabela tur przebiegu, widżet
+  „Koszt agentów” na pulpicie.
+- **Skrzynka** — zakładka pulpitu (Wszystko, Wzmianki, Wątki, Wymaga decyzji, Aktywność agentów,
+  Przypomnienia, Szkice, Projekt) z odpowiedzią w panelu szczegółów i skrótami j/k/r/e/u/o.
+- **Czytelny przebieg pracy agenta** — wiersze „czynność · obiekt · wynik”, zwinięte odczyty,
+  wyróżnione błędy, przełącznik „Surowy log”.
+
+Nowe zmienne środowiskowe (wszystkie opcjonalne, z bezpiecznymi wartościami domyślnymi):
+`HIVE_CHAT_REMINDER_TICK_MS` (20000), `HIVE_CHAT_TTL_SWEEP_MS` (600000),
+`HIVE_WORKFLOW_GATE_POLL_MS` (60000, 0 wyłącza odświeżanie checków CI).
+
+Znane ograniczenia v3:
+- Interwencje hooków w przebiegach Hive5 Core i na urządzeniach działają (hooki CLI przez
+  `hive-core hook`), ale nie pojawiają się jeszcze jako wiersze aktywności — widać je tylko w
+  przebiegach Agent SDK. Urządzenia potrzebują nowej binarki hive-core (starsze ignorują hooki).
+- Koszt z CLI Claude zapisujemy jako przyrost wartości skumulowanej; jeśli CLI raportuje koszt per
+  tura, kolejne tury wieloturowych przebiegów Hive5 Core będą zaniżone (przebiegi SDK są dokładne).
+- „Szkice” w Skrzynce obejmują tylko odpowiedzi pisane w panelu Skrzynki (zwykły kompozytor czatu
+  nie zapisuje szkiców na serwerze).
+- Niezależne review na bramkach jest domyślnie wyłączone (włącza je organizacja, projekt albo węzeł),
+  żeby nie blokować jednoosobowych organizacji.
+- Wyszukiwanie zadań w ⌘K pyta projekty po kolei (bieżący albo do 8 projektów) — brak jeszcze
+  wyszukiwania zadań w całej organizacji jednym zapytaniem.
 
 ## Limity zespołu i zlecanie wykonania
 

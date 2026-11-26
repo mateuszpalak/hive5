@@ -1,4 +1,4 @@
-import type { Actor, Attachment, Channel, Id, IsoDate, Mention, Message, Reaction, Transcript } from '@hive/contracts';
+import type { Actor, Attachment, Channel, ChannelNotificationLevel, Id, IsoDate, Mention, Message, Reaction, Reminder, ThreadSubscriptionState, Transcript } from '@hive/contracts';
 
 /** Mirrors apps/server/src/modules/chat/types.ts (wire format of /api/chat). */
 export type ChannelMemberRole = 'owner' | 'member';
@@ -15,6 +15,9 @@ export interface ChannelSummary extends Channel {
   /** v2: where agents run for me in this conversation (null = each agent's default runner) */
   agentRunner?: string | null;
   members?: Mention[];
+  /** v3: my effective notification level / whether I chose it */
+  notificationLevel?: ChannelNotificationLevel;
+  notificationLevelExplicit?: boolean;
 }
 
 export interface ChannelMemberInfo {
@@ -57,6 +60,23 @@ export interface MessagesPage {
 export interface ThreadData {
   root: ChatMessage;
   replies: ChatMessage[];
+  /** v3: my follow / mute state of the thread */
+  subscription?: { state: ThreadSubscriptionState; explicit: boolean };
+}
+
+/** v3 (PLAN §15.1 p.2): GET /reminders?status= */
+export type ReminderListStatus = 'active' | 'due' | 'pending' | 'done' | 'all';
+
+export interface ReminderSummary {
+  /** fired, not handled yet */
+  due: number;
+  /** next pending time */
+  next: IsoDate | null;
+}
+
+export interface ReminderList {
+  reminders: Reminder[];
+  summary: ReminderSummary;
 }
 
 export interface SearchHit {

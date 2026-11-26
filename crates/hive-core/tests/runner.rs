@@ -118,6 +118,23 @@ async fn handshake(server: &Server, protocol: u32) -> (Ws, Value) {
     (ws, hello)
 }
 
+/// Hive5 PLAN §15.1 p.4: the job's guard hooks reach the device's Claude Code session.
+#[tokio::test]
+async fn job_guards_install_hooks_on_the_device() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    let run = uuid();
+    let mut j = job(&run, "todo:never", None, "full", server.port);
+    j["guards"] = json!({"todoContinuation": {"enabled": true, "maxPerPrompt": 2}, "replyGuard": false, "reinject": {"enabled": false, "context": ""}});
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let msgs = recv_until(&mut ws, |m| m["t"] == "run.done").await;
+    let done = msgs.last().unwrap();
+    assert_eq!(done["status"], "succeeded");
+    assert_eq!(done["result"], "Koniec (sprzeciwy: 2)");
+}
+
 #[tokio::test]
 async fn v2_run_with_approval_and_ack() {
     let d = TestDaemon::start().await;

@@ -1,0 +1,305 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bell, FileText, FlaskConical, FolderKanban, Hash, KanbanSquare, Keyboard, Lock, MessageSquare, MessageSquareText, Monitor, Moon, Sun, User as UserIcon, Users, Workflow } from 'lucide-react';
+import type { Id, KnowledgeSearchHit, Mention, Task, WorkflowDefinition } from '@hive/contracts';
+import type { PaletteCommand } from '@/module-api';
+import { api } from '@/lib/api';
+import { toast } from '@/ui';
+import { useRegisteredPaletteCommands, openShortcutsHelp } from '@/lib/commands';
+import { GROUP, isDirectKind, type PaletteItem, type UnreadChannelLike } from '@/lib/palette';
+import type { ThemePreference } from '@hive/contracts';
+import { useTheme } from '@/lib/theme';
+import { webModules } from './modules';
+import { useSession } from './session';
+import { allNavItems } from './TopNav';
+
+/**
+ * Data behind the ⌘K palette. Chat data is read through the chat module's query keys
+ * (`['chat','channels',org]`, `['chat','directory',org]`) with the same response shape, so the
+ * palette shares the cache (and live unread counts) with the sidebar instead of fetching twice.
+ */
+
+// --- local shims of the chat module's types (modules can't be imported by the shell) ----------
+
+export interface PaletteChannel extends UnreadChannelLike {
+  isMember?: boolean;
+  members?: Mention[];
+  topic?: string;
+}
+
+export interface PaletteDirectory {
+  users: { id: Id; name: string; email: string; avatarUrl: string | null }[];
+  agents: { id: Id; slug: string; name: string; avatar: string | null; role: string; status: string }[];
+}
+
+interface MessageHit {
+  message: { id: Id; channelId: Id; threadId: Id | null; body: string };
+  channel: { id: Id; name: string; kind: string };
+  snippet: string;
+}
+
+export const chatChannelsKey = (orgId: Id) => ['chat', 'channels', orgId] as const;
+export const chatDirectoryKey = (orgId: Id) => ['chat', 'directory', orgId] as const;
+
+export function useChatChannels(enabled = true) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: chatChannelsKey(org.id),
+    queryFn: () => api.get<{ channels: PaletteChannel[] }>('/api/chat/channels').then((r) => r.channels),
+    staleTime: 30_000,
+    enabled,
+  });
+}
+
+export function useChatDirectory(enabled = true) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: chatDirectoryKey(org.id),
+    queryFn: () => api.get<PaletteDirectory>('/api/chat/directory'),
+    staleTime: 60_000,
+    enabled,
+  });
+}
+
+/**
+ * Mark a conversation as read (Esc, palette command): POST …/read, then clear its counters in the
+ * shared chat cache right away (the server also sends `chat.unread.changed`).
+ */
+export function useMarkChannelRead(): (channelId: Id) => Promise<void> {
+  const qc = useQueryClient();
+  const { org } = useSession();
+  return useCallback(
+    async (channelId: Id) => {
+      const key = chatChannelsKey(org.id);
+      const before = qc.getQueryData<PaletteChannel[]>(key);
+      qc.setQueryData<PaletteChannel[]>(key, (prev) => prev?.map((c) => (c.id === channelId ? { ...c, unread: 0, mentions: 0 } : c)));
+      try {
+        await api.post(`/api/chat/channels/${channelId}/read`, {});
+      } catch (err) {
+        if (before) qc.setQueryData(key, before);
+        toast.error('Nie udało się oznaczyć jako przeczytane', { description: err instanceof Error ? err.message : String(err) });
+      }
+    },
+    [qc, org.id],
+  );
+}
+
+export function dmTitle(c: PaletteChannel, me: Id, dir: PaletteDirectory | undefined): string {
+  if (!isDirectKind(c.kind)) return c.name;
+  const others = (c.members ?? []).filter((m) => !(m.kind === 'user' && m.id === me));
+  if (!others.length) return 'Ty';
+  return others
+    .map((m) => (m.kind === 'user' ? (dir?.users.find((u) => u.id === m.id)?.name ?? 'Nieznany użytkownik') : (dir?.agents.find((a) => a.id === m.id)?.name ?? 'Agent')))
+    .join(', ');
+}
+
+export function taskKeyPrefix(projectSlug: string): string {
+  return projectSlug.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 4) || 'TASK';
+}
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+const THEMES: { id: ThemePreference; label: string; icon: typeof Sun }[] = [
+  { id: 'light', label: 'Jasny motyw', icon: Sun },
+  { id: 'dark', label: 'Ciemny motyw', icon: Moon },
+  { id: 'system', label: 'Motyw systemowy', icon: Monitor },
+];
+
+/** Settings tabs reachable from the palette (core tabs; module tabs come from settingsPanels). */
+export const SETTINGS_PAGES: { tab: string; label: string; keywords: string[]; icon: typeof Sun }[] = [
+  { tab: 'profile', label: 'Ustawienia: profil', keywords: ['konto', 'motyw', 'wygląd'], icon: UserIcon },
+  { tab: 'notifications', label: 'Ustawienia: powiadomienia', keywords: ['dźwięk', 'wyciszenie', 'alerty', 'notifications'], icon: Bell },
+  { tab: 'projects', label: 'Ustawienia: projekty', keywords: ['repozytorium', 'github'], icon: FolderKanban },
+  { tab: 'org', label: 'Ustawienia: organizacja', keywords: ['członkowie', 'role', 'zespół'], icon: Users },
+  { tab: 'experimental', label: 'Ustawienia: funkcje eksperymentalne', keywords: ['podgląd', 'preview', 'beta'], icon: FlaskConical },
+];
+
+export interface PaletteData {
+  items: PaletteItem[];
+  /** remote searches still running for the current query */
+  searching: boolean;
+}
+
+/**
+ * Every item of the palette in `search` mode. Local sources (channels, DMs, agents, people,
+ * workflows, pages, commands) are always present; tasks, knowledge documents and messages come
+ * from the server search endpoints for queries of 2+ characters.
+ */
+export function usePaletteItems(open: boolean, query: string, extraCommands: PaletteItem[]): PaletteData {
+  const { user, org, project, projects, orgs, hasRole, setOrg, setProject, updateSettings } = useSession();
+  const [, setTheme] = useTheme();
+  const channels = useChatChannels(open);
+  const directory = useChatDirectory(open);
+  const workflows = useQuery({
+    queryKey: ['palette', 'workflows', org.id],
+    queryFn: () => api.get<{ workflows: WorkflowDefinition[] }>('/api/workflows').then((r) => r.workflows),
+    staleTime: 60_000,
+    enabled: open,
+  });
+  const registered = useRegisteredPaletteCommands();
+
+  const q = useDebounced(query.trim(), 160);
+  const remoteOn = open && q.length >= 2;
+  const searchProjects = useMemo(() => (project ? [project] : projects.slice(0, 8)), [project, projects]);
+
+  const tasks = useQuery({
+    queryKey: ['palette', 'tasks', org.id, searchProjects.map((p) => p.id).join(','), q],
+    queryFn: async () => {
+      const lists = await Promise.all(
+        searchProjects.map((p) =>
+          api
+            .get<{ tasks: Task[] }>(`/api/tasks/projects/${p.id}/tasks`, { query: { q, limit: 5 } })
+            .then((r) => r.tasks.map((t) => ({ task: t, prefix: taskKeyPrefix(p.slug), projectName: p.name })))
+            .catch(() => []),
+        ),
+      );
+      return lists.flat();
+    },
+    enabled: remoteOn && searchProjects.length > 0,
+    staleTime: 15_000,
+  });
+  const docs = useQuery({
+    queryKey: ['palette', 'docs', org.id, q],
+    queryFn: () => api.get<{ hits: KnowledgeSearchHit[] }>('/api/knowledge/search', { query: { q, limit: 6 } }).then((r) => r.hits),
+    enabled: remoteOn,
+    staleTime: 15_000,
+  });
+  const messages = useQuery({
+    queryKey: ['palette', 'messages', org.id, q],
+    queryFn: () => api.get<{ results: MessageHit[] }>('/api/chat/search', { query: { q, limit: 5 } }).then((r) => r.results),
+    enabled: remoteOn,
+    staleTime: 15_000,
+  });
+
+  const moduleCommands = useMemo<PaletteCommand[]>(
+    () => webModules.flatMap((m) => [...(m.navItems ?? []).flatMap((n) => n.commands ?? []), ...(m.paletteCommands ?? [])]),
+    [],
+  );
+
+  const local = useMemo<PaletteItem[]>(() => {
+    const out: PaletteItem[] = [];
+    const dir = directory.data;
+    for (const c of channels.data ?? []) {
+      if (c.archivedAt) continue;
+      const direct = isDirectKind(c.kind);
+      const unread = direct ? Math.max(c.unread, c.mentions) : c.mentions || c.unread;
+      if (direct) {
+        out.push({ key: `dm:${c.id}`, kind: 'dm', label: dmTitle(c, user.id, dir), group: GROUP.dms, to: `/chat/${c.id}`, icon: c.kind === 'group_dm' ? Users : MessageSquare, unread });
+      } else {
+        out.push({
+          key: `channel:${c.id}`,
+          kind: 'channel',
+          label: c.name,
+          hint: projects.find((p) => p.id === c.projectId)?.name,
+          keywords: c.topic ? [c.topic] : [],
+          group: GROUP.channels,
+          to: `/chat/${c.id}`,
+          icon: c.kind === 'private' ? Lock : Hash,
+          unread,
+        });
+      }
+    }
+    for (const a of dir?.agents ?? []) {
+      out.push({ key: `agent:${a.id}`, kind: 'agent', label: a.name, hint: a.role || undefined, keywords: [a.slug, 'agent'], group: GROUP.agents, to: `/agents/${a.id}`, avatar: { name: a.name, src: a.avatar, kind: 'agent' } });
+    }
+    for (const w of workflows.data ?? []) {
+      out.push({ key: `workflow:${w.id}`, kind: 'workflow', label: w.name, hint: w.description || undefined, keywords: [w.slug], group: GROUP.workflows, to: `/workflows/${w.id}`, icon: Workflow });
+    }
+    for (const n of allNavItems) out.push({ key: `page:${n.to}`, kind: 'page', label: n.label, group: GROUP.pages, to: n.to, icon: n.icon, ...(n.shortLabel ? { keywords: [n.shortLabel] } : {}) });
+    for (const s of SETTINGS_PAGES) out.push({ key: `page:settings:${s.tab}`, kind: 'page', label: s.label, keywords: s.keywords, group: GROUP.pages, to: `/settings?tab=${s.tab}`, icon: s.icon });
+
+    // commands
+    const cmd = (c: PaletteCommand): PaletteItem => ({
+      key: `cmd:${c.id}`,
+      kind: 'command',
+      label: c.label,
+      group: c.group ?? GROUP.commands,
+      ...(c.hint ? { hint: c.hint } : {}),
+      ...(c.keywords ? { keywords: c.keywords } : {}),
+      ...(c.icon ? { icon: c.icon } : {}),
+      ...(c.shortcut ? { shortcut: c.shortcut } : {}),
+      ...(c.to ? { to: c.to } : {}),
+      ...(c.run ? { run: c.run } : {}),
+    });
+    out.push(...extraCommands);
+    out.push(cmd({ id: 'core.shortcuts', label: 'Skróty klawiaturowe', keywords: ['klawiatura', 'pomoc', 'shortcuts'], icon: Keyboard, shortcut: 'mod+/', run: () => openShortcutsHelp() }));
+    for (const t of THEMES) {
+      out.push(cmd({ id: `core.theme.${t.id}`, label: t.label, keywords: ['motyw', 'wygląd', 'theme'], icon: t.icon, run: () => { setTheme(t.id); void updateSettings({ theme: t.id }); } }));
+    }
+    for (const o of orgs) if (o.id !== org.id) out.push(cmd({ id: `core.org.${o.id}`, label: `Przełącz organizację: ${o.name}`, keywords: ['organizacja'], icon: Users, run: () => setOrg(o.id) }));
+    if (project) out.push(cmd({ id: 'core.project.all', label: 'Pokaż wszystkie projekty', keywords: ['projekt'], icon: FolderKanban, run: () => setProject(null) }));
+    for (const p of projects) if (p.id !== project?.id) out.push(cmd({ id: `core.project.${p.id}`, label: `Przełącz projekt: ${p.name}`, keywords: ['projekt', p.slug], icon: FolderKanban, run: () => setProject(p.id) }));
+    for (const c of [...moduleCommands, ...registered]) if (!c.minRole || hasRole(c.minRole)) out.push(cmd(c));
+    return out;
+  }, [channels.data, directory.data, workflows.data, user.id, projects, project, orgs, org.id, moduleCommands, registered, extraCommands, hasRole, setOrg, setProject, setTheme, updateSettings]);
+
+  const remote = useMemo<PaletteItem[]>(() => {
+    if (!remoteOn) return [];
+    const out: PaletteItem[] = [];
+    for (const { task, prefix, projectName } of tasks.data ?? []) {
+      const key = `${prefix}-${task.number}`;
+      out.push({ key: `task:${task.id}`, kind: 'task', label: task.title, hint: `${key} · ${projectName}`, keywords: [key, `#${task.number}`], group: GROUP.tasks, to: `/tasks/${task.id}`, icon: KanbanSquare, serverRanked: true });
+    }
+    for (const h of docs.data ?? []) {
+      out.push({ key: `doc:${h.doc.id}`, kind: 'doc', label: h.doc.title, hint: stripMarks(h.snippet).slice(0, 80) || undefined, keywords: h.doc.tags, group: GROUP.docs, to: `/knowledge/doc/${h.doc.id}`, icon: FileText, serverRanked: true });
+    }
+    const dir = directory.data;
+    for (const h of messages.data ?? []) {
+      const channel = channels.data?.find((c) => c.id === h.channel.id);
+      const where = channel ? (isDirectKind(channel.kind) ? dmTitle(channel, user.id, dir) : `#${channel.name}`) : h.channel.name ? `#${h.channel.name}` : 'rozmowa';
+      const search = new URLSearchParams({ message: h.message.id, ...(h.message.threadId ? { thread: h.message.threadId } : {}) });
+      out.push({ key: `msg:${h.message.id}`, kind: 'message', label: stripMarks(h.snippet) || h.message.body.slice(0, 80), hint: where, group: GROUP.messages, to: `/chat/${h.channel.id}?${search.toString()}`, icon: MessageSquareText, serverRanked: true });
+    }
+    return out;
+  }, [remoteOn, tasks.data, docs.data, messages.data, channels.data, directory.data, user.id]);
+
+  const searching = remoteOn && (q !== query.trim() || tasks.isFetching || docs.isFetching || messages.isFetching);
+  return { items: useMemo(() => [...local, ...remote], [local, remote]), searching };
+}
+
+/** ts_headline snippets come with <mark>…</mark>; the palette shows plain text. */
+export function stripMarks(snippet: string): string {
+  return snippet.replace(/<\/?mark>/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** People and agents to start a conversation with (⇧⌘K). */
+export function useNewMessageItems(open: boolean, onPick: (member: Mention, label: string) => void | Promise<void>): PaletteItem[] {
+  const { user } = useSession();
+  const directory = useChatDirectory(open);
+  return useMemo(() => {
+    const out: PaletteItem[] = [];
+    for (const u of directory.data?.users ?? []) {
+      if (u.id === user.id) continue;
+      out.push({
+        key: `person:${u.id}`,
+        kind: 'person',
+        label: u.name,
+        hint: u.email,
+        keywords: [u.email],
+        group: GROUP.people,
+        avatar: { name: u.name, src: u.avatarUrl, kind: 'user' },
+        run: () => onPick({ kind: 'user', id: u.id }, u.name),
+      });
+    }
+    for (const a of directory.data?.agents ?? []) {
+      out.push({
+        key: `person-agent:${a.id}`,
+        kind: 'agent',
+        label: a.name,
+        hint: a.role || 'Agent',
+        keywords: [a.slug, 'agent'],
+        group: GROUP.agents,
+        avatar: { name: a.name, src: a.avatar, kind: 'agent' },
+        run: () => onPick({ kind: 'agent', id: a.id }, a.name),
+      });
+    }
+    return out;
+  }, [directory.data, user.id, onPick]);
+}

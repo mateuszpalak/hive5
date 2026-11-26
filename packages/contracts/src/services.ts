@@ -39,7 +39,11 @@ import type { TeamService } from './team.ts';
 import type { DashboardService } from './dashboard.ts';
 import type { InboxService } from './inbox.ts';
 import type { FeaturesService } from './features.ts';
-import type { CanvasDocument, CanvasWriteResult } from './canvas.ts';
+import type { CanvasDocument, CanvasRevision, CanvasRevisionSummary, CanvasWriteResult } from './canvas.ts';
+import type { ChatRemindersService } from './reminders.ts';
+import type { AgentsUsageService } from './agents-v3.ts';
+import type { RunProvenance } from './domain.ts';
+import type { CiChecksQuery, CiChecksResult, GateRulesCard } from './gates.ts';
 import type {
   AssignAgentInput,
   ChannelSummary,
@@ -115,6 +119,23 @@ export interface ChatService {
   readAttachment(attachmentId: Id): Promise<{ attachment: StoredAttachment; data: Uint8Array } | null>;
   /** v2: semantic / hybrid message search in channels the user can read */
   searchMessages?(input: { orgId: Id; userId: Id; query: string; mode?: SearchMode; channelId?: Id; limit?: number }): Promise<MessageSearchHit[]>;
+  /** v3 (PLAN §15.1 p.2): the person's reminders */
+  reminders?: ChatRemindersService;
+  /**
+   * v3: create a public/private channel as `userId` (owner) — e.g. from a channel template
+   * (PLAN §15.1 p.10) with an inactivity TTL (p.5). Same validation as POST /api/chat/channels.
+   */
+  createChannel?(input: {
+    orgId: Id;
+    userId: Id;
+    name: string;
+    kind: 'public' | 'private';
+    topic?: string;
+    projectId?: Id | null;
+    members?: Mention[];
+    ttlDays?: number | null;
+    templateSlug?: string | null;
+  }): Promise<Channel>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -182,6 +203,8 @@ export interface AgentsService {
   getRun(runId: Id): Promise<AgentRun | null>;
   /** v2: stop a run (handoff deadlines, executor stopping work on their account) */
   cancelRun?(runId: Id, reason?: string): Promise<void>;
+  /** v3 (PLAN §15.1 p.8): per-turn token use and cost — dashboard and other modules */
+  usage?: AgentsUsageService;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -243,7 +266,7 @@ export interface TasksService {
   /** assign the task to an agent and (optionally) run it with the task as context */
   assignToAgent(taskId: Id, input: AssignAgentInput, actor: Actor): Promise<{ task: Task; runId: Id | null }>;
   /** start a workflow run for the task */
-  runWorkflow(taskId: Id, workflowId: Id, actor: Actor): Promise<{ task: Task; runId: Id }>;
+  runWorkflow(taskId: Id, workflowId: Id, actor: Actor, opts?: { provenance?: RunProvenance }): Promise<{ task: Task; runId: Id }>;
   /** v2: create a task, or return the open task with the same `dedupeKey` (`reused: true`) — race free */
   createTaskDeduped(input: CreateTaskInput & { dedupeKey: string }, actor: Actor): Promise<{ task: Task; reused: boolean }>;
   /** v2: latest task created with the key; `openOnly` skips tasks in a done column */
@@ -263,6 +286,11 @@ export interface StartWorkflowRunInput {
   startedBy: Actor;
   /** v2: a second start with the same key (same org) returns the existing run */
   idempotencyKey?: string;
+  /**
+   * v3 (PLAN §15.1 p.3b): why the run starts. Callers acting for a trigger (automations) pass
+   * it; otherwise it is derived from `startedBy`. It can only lower authority, never raise it.
+   */
+  provenance?: RunProvenance;
 }
 
 export interface WorkflowsService {
@@ -289,6 +317,13 @@ export interface WorkflowsService {
    * handoff); a failed/cancelled run is retried right away so the step runs again.
    */
   handoffStep?(input: { runId: Id; nodeId: string; executorUserId: Id; runnerTarget?: string | null; maxTurns?: number | null; actingUserId: Id }): Promise<WorkflowRun>;
+  /**
+   * v3 (PLAN §15.1 p.3a): an agent's decision on a gate. Recorded as an opinion attributed to the
+   * agent's owner — it never counts toward a required human approval, so it never passes the gate.
+   */
+  decideGateAsAgent?(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string }): Promise<WorkflowRun>;
+  /** v3 (p.12): rules cards of the open gates of runs linked to a task (task / PR context) */
+  gateCardsForTask?(taskId: Id): Promise<{ runId: Id; nodeId: string; title: string; card: GateRulesCard }[]>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -315,6 +350,11 @@ export interface AutomationsService {
    * "Repozytoria projektów", or the project's githubRepo) and the org's token (server-side only).
    */
   githubAccess(orgId: Id, projectId: Id): Promise<{ repo: string | null; token: string | null }>;
+  /**
+   * v3 (PLAN §15.1 p.12): CI status (GitHub check runs + commit statuses) of a commit / PR, read
+   * with the org's GitHub integration. `configured: false` when there is none.
+   */
+  ciChecks?(orgId: Id, query: CiChecksQuery): Promise<CiChecksResult>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -445,6 +485,14 @@ export interface CanvasService {
   get(channelId: Id): Promise<CanvasDocument>;
   /** write with optimistic concurrency; a stale `expectedRevision` returns `{ ok: false, conflict }` */
   set(channelId: Id, input: { body: string; title?: string; expectedRevision: number }, actor: Actor): Promise<CanvasWriteResult>;
+  /** append markdown at the end (or at the end of a section heading) — atomic, no revision needed */
+  append?(channelId: Id, input: { text: string; section?: string | null }, actor: Actor): Promise<CanvasDocument>;
+  /** write an older revision again as a new revision */
+  restore?(channelId: Id, input: { revision: number; expectedRevision: number }, actor: Actor): Promise<CanvasWriteResult>;
+  listRevisions?(channelId: Id, opts?: { before?: number; limit?: number }): Promise<CanvasRevisionSummary[]>;
+  getRevision?(channelId: Id, revision: number): Promise<CanvasRevision | null>;
+  // agentTools(input: CanvasAgentToolsInput): ToolDefinition[] is added by the canvas module
+  // (tool definitions come from @hive/plugin-sdk, which contracts does not depend on)
 }
 
 export type HiveServiceName = keyof HiveServices & string;

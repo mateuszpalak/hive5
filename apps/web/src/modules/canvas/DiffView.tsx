@@ -1,0 +1,35 @@
+import { useMemo } from 'react';
+import { cn } from '@/ui';
+import { collapseRows, diffCounts, lineDiff } from './merge';
+
+/** Line diff of two texts; unchanged stretches are collapsed. */
+export function DiffView({ before, after, className, emptyLabel = 'Brak zmian w treści.' }: { before: string; after: string; className?: string; emptyLabel?: string }) {
+  const rows = useMemo(() => lineDiff(before, after), [before, after]);
+  const counts = diffCounts(rows);
+  const shown = useMemo(() => collapseRows(rows), [rows]);
+  if (counts.added === 0 && counts.removed === 0) return <p className={cn('text-sm text-muted', className)}>{emptyLabel}</p>;
+  return (
+    <div className={cn('overflow-hidden rounded-lg border border-border', className)}>
+      <p className="border-b border-border bg-surface-2 px-3 py-1.5 text-xs text-muted">
+        <span className="text-success">+{counts.added}</span> <span className="text-danger">−{counts.removed}</span> {counts.added + counts.removed === 1 ? 'linia' : 'linii'}
+      </p>
+      <pre className="max-h-[50vh] overflow-auto font-mono text-xs leading-5 scrollbar-thin" aria-label="Różnice">
+        {shown.map((r, i) =>
+          r.kind === 'gap' ? (
+            <div key={i} className="bg-surface-2/60 px-3 text-subtle select-none">
+              ⋯ {r.count} bez zmian
+            </div>
+          ) : (
+            <div key={i} className={cn('px-3 whitespace-pre-wrap', r.kind === 'add' && 'bg-success-soft text-success', r.kind === 'del' && 'bg-danger-soft text-danger line-through decoration-danger/40')}>
+              <span className="mr-2 inline-block w-3 select-none" aria-hidden>
+                {r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ' '}
+              </span>
+              <span className="sr-only">{r.kind === 'add' ? 'dodano: ' : r.kind === 'del' ? 'usunięto: ' : ''}</span>
+              {r.text || ' '}
+            </div>
+          ),
+        )}
+      </pre>
+    </div>
+  );
+}

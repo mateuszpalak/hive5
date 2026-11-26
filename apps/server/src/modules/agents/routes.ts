@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { roleAtLeast, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import { activityFromEvents, type ActivityEvent } from './activity.ts';
 import { createRunAccess } from './access.ts';
+import { agentOwnerId, capabilitiesFor, describeRestrictions } from './policy.ts';
+import { lastDays, runTotals, usageReport } from './usage.ts';
 import type { ApprovalCenter } from './approvals.ts';
 import { pickerOptions } from './catalog.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
@@ -51,7 +54,10 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     return { run, role, user };
   }
 
-  const canEdit = (agent: AgentDetails, userId: Id, role: string) => agent.authorId === userId || roleAtLeast(role as 'member', 'admin');
+  const canEdit = (agent: AgentDetails, userId: Id, role: string) => agent.authorId === userId || agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
+  /** PLAN §15.1 p.8: usage (cost) of an agent is visible to its owner and admins */
+  const canSeeUsage = (agent: AgentDetails, userId: Id, role: string) => agentOwnerId(agent) === userId || roleAtLeast(role as 'member', 'admin');
+  const daysQuery = z.object({ days: z.coerce.number().int().min(1).max(366).default(30) });
 
   // ---- agents ----------------------------------------------------------------------------------
 
@@ -74,8 +80,27 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
 
   app.get('/:agentId', signedIn, async (req) => {
     const { agent, role } = await agentFor(req);
-    const recentRuns = await visibleRuns(auth.user(req).id, role, { agentId: agent.id, limit: 10 });
-    return { agent, runs: recentRuns };
+    const userId = auth.user(req).id;
+    const recentRuns = await visibleRuns(userId, role, { agentId: agent.id, limit: 10 });
+    const usage30d = canSeeUsage(agent, userId, role) ? await service.usage.totals({ orgId: agent.orgId, agentId: agent.id, ...lastDays(30) }) : null;
+    return { agent: { ...agent, usage30d }, runs: recentRuns };
+  });
+
+  /** PLAN §15.1 p.8: usage of the agent per day and per run (owner and admins) */
+  app.get('/:agentId/usage', signedIn, async (req) => {
+    const { agent, role } = await agentFor(req, false);
+    const user = auth.user(req);
+    if (!canSeeUsage(agent, user.id, role)) throw forbidden('Zużycie agenta widzi jego właściciel i administratorzy');
+    const { days } = daysQuery.parse(req.query);
+    const range = lastDays(days);
+    const report = await usageReport(db, { orgId: agent.orgId, agentId: agent.id, ...range }, { topAgents: 1 });
+    const perRun = await db<{ runId: Id; prompt: string; status: string; startedAt: string; trigger: string | null }[]>`
+      SELECT r.id AS run_id, left(r.prompt, 200) AS prompt, r.status, r.started_at, r.provenance ->> 'kind' AS trigger
+      FROM agent_runs r
+      WHERE r.agent_id = ${agent.id} AND EXISTS (SELECT 1 FROM agent_turn_usage u WHERE u.run_id = r.id AND u.created_at >= ${range.from} AND u.created_at < ${range.to})
+      ORDER BY r.started_at DESC LIMIT 50`;
+    const totals = await runTotals(db, perRun.map((r) => r.runId));
+    return { ...report, perRun: perRun.map((r) => ({ ...r, totals: totals.get(r.runId)! })) };
   });
 
   app.patch('/:agentId', signedIn, async (req) => {
@@ -125,6 +150,15 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     return { runs: await visibleRuns(auth.user(req).id, role, { agentId: agent.id, limit: q.limit, ...(q.before ? { before: q.before } : {}) }) };
   });
 
+  /** usage sum: the viewer's own turns, or the org (admins, `scope=org`) — dashboard and settings */
+  app.get('/usage', member, async (req) => {
+    const org = auth.org(req);
+    const q = daysQuery.extend({ scope: z.enum(['mine', 'org']).default('mine') }).parse(req.query);
+    const orgScope = q.scope === 'org' && roleAtLeast(org.role, 'admin');
+    const report = await usageReport(db, { orgId: org.id, ...(orgScope ? {} : { userId: auth.user(req).id }), ...lastDays(q.days) });
+    return { ...report, scope: orgScope ? 'org' : 'mine' };
+  });
+
   app.get('/runs', member, async (req) => {
     const org = auth.org(req);
     const q = z.object({ mine: z.enum(['0', '1']).optional(), limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
@@ -140,7 +174,24 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
       repo.getAgent(db, run.agentId, auth.user(req).id),
       repo.listApprovals(db, { orgId: run.orgId, runId: run.id, status: 'pending' }),
     ]);
-    return { run, agent, events, approvals: pending, live: runs.get(run.id)?.finished === false };
+    const restrictions = describeRestrictions(capabilitiesFor(run.provenance, run.actingUserId));
+    return { run, agent, events, approvals: pending, live: runs.get(run.id)?.finished === false, restrictions };
+  });
+
+  /** PLAN §15.1 p.13: readable activity rows (live updates: `agent.activity.row`) */
+  app.get('/runs/:runId/activity', signedIn, async (req) => {
+    const { run } = await runFor(req);
+    const events = await repo.listRunEvents(db, run.id);
+    return { rows: activityFromEvents(run.id, events.map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })), { cwd: run.cwd }) };
+  });
+
+  /** PLAN §15.1 p.8: per-turn usage of a run — its owner, the payer, the agent owner, admins */
+  app.get('/runs/:runId/usage', signedIn, async (req) => {
+    const { run, role, user } = await runFor(req);
+    const agent = await repo.getAgent(db, run.agentId);
+    const allowed = run.actingUserId === user.id || run.executorUserId === user.id || roleAtLeast(role, 'admin') || (agent !== null && agentOwnerId(agent) === user.id);
+    if (!allowed) throw forbidden('Zużycie przebiegu widzi osoba, która go uruchomiła, właściciel agenta i administratorzy');
+    return service.usage.runUsage(run.id);
   });
 
   app.post('/runs/:runId/cancel', signedIn, async (req) => {

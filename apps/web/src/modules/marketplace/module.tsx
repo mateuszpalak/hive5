@@ -1,9 +1,14 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Store } from 'lucide-react';
-import { defineWebModule } from '@/shell';
+import { LayoutTemplate, Store } from 'lucide-react';
+import { defineWebModule, type ChannelSlotProps } from '@/shell';
+import { ChannelPins } from './templates/ChannelPins';
 import { useUpdatesCount } from './api';
 import { MarketplacePage, validateMarketplaceSearch } from './MarketplacePage';
 import { MarketplaceRealtime } from './Realtime';
+
+function PinsInHeader({ channelId, canWrite }: ChannelSlotProps) {
+  return <ChannelPins channelId={channelId} canEdit={canWrite} className="hidden max-w-[16rem] @3xl:flex" />;
+}
 
 export default defineWebModule({
   id: 'marketplace',
@@ -21,11 +26,22 @@ export default defineWebModule({
     }),
     createRoute({
       getParentRoute: () => parent,
+      path: '/channels/new',
+      component: lazyRouteComponent(() => import('./templates/NewChannelFromTemplate'), 'NewChannelFromTemplatePage'),
+      validateSearch: (s: Record<string, unknown>): { template?: string } => (typeof s['template'] === 'string' && s['template'] ? { template: s['template'] } : {}),
+    }),
+    createRoute({
+      getParentRoute: () => parent,
       path: '/marketplace/edit/$id',
       component: lazyRouteComponent(() => import('./OrgItemEditor'), 'EditOrgItemPage'),
     }),
   ],
   navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount }],
+  slots: { 'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }] },
+  paletteCommands: [
+    { id: 'marketplace.channel-from-template', label: 'Nowy kanał z szablonu', group: 'Czat', icon: LayoutTemplate, keywords: ['szablon', 'incydent', 'sprint', 'template'], to: '/channels/new' },
+  ],
+  menuItems: { 'channel.create': [{ id: 'marketplace.channel-from-template', label: 'Nowy kanał z szablonu', icon: LayoutTemplate, order: 10, to: '/channels/new' }] },
   // app settings live in Settings → „Integracje” (automations module) and on the item page (tab Ustawienia)
   Background: MarketplaceRealtime,
 });

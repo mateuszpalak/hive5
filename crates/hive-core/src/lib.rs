@@ -8,6 +8,7 @@ pub mod client;
 pub mod config;
 pub mod daemon;
 pub mod error;
+pub mod hook;
 pub mod isolation;
 pub mod journal;
 pub mod openrpc;

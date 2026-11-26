@@ -323,6 +323,38 @@ pub struct AgentSessionSpec {
     pub setting_sources: Option<Vec<String>>,
     /// local Claude Code plugin dirs (e.g. the Hive5 skills of an agent), inside the workspace roots
     pub plugin_dirs: Option<Vec<String>>,
+    /// guard hooks (Hive5 PLAN §15.1 p.4): installed as command hooks of a `--settings` file in
+    /// the session's directory (`hive-core hook`)
+    pub guards: Option<GuardSpec>,
+}
+
+/// Guard hooks of an agent session (same wire format as the server's `RunGuardSpec`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuardSpec {
+    /// Stop with unfinished TODOs sends the agent back (max `maxPerPrompt` per prompt)
+    pub todo_continuation: Option<GuardTodo>,
+    /// chat run: the turn cannot end without an answer
+    pub reply_guard: Option<bool>,
+    /// after compaction: task, acceptance criteria and TODO state again
+    pub reinject: Option<GuardReinject>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuardTodo {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub max_per_prompt: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuardReinject {
+    #[serde(default)]
+    pub enabled: bool,
+    pub context: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

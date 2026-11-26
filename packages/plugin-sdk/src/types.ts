@@ -7,6 +7,7 @@ import type {
   ProviderAccountStatus,
   ProviderLimits,
   ProviderLoginStart,
+  RunGuardSpec,
 } from '@hive/contracts';
 import type { Manifest, SettingsField } from './manifest.ts';
 
@@ -87,6 +88,8 @@ export type McpServerSpec =
   | { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> };
 
 export interface ProviderSessionOptions {
+  /** v3 (PLAN §15.1 p.4): guard hooks (plugins/claude ≥ 1.4.0; older plugins ignore it) */
+  guards?: RunGuardSpec;
   cwd: string;
   model?: string;
   systemPrompt: string;

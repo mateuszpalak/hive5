@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-rou
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, Hash, Info, Lock, MessageCircle, Search, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { HandoffButton, platform, RunnerSelect, useSession, useTyping, useWsTopic } from '@/shell';
+import { HandoffButton, ModuleSlot, platform, RunnerSelect, useSession, useTyping, useWsTopic } from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, toast } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
@@ -11,6 +11,8 @@ import { patchChannel } from './cache';
 import { filesFromDataTransfer, hasFiles } from './attachments/files';
 import { Composer, type ComposerHandle } from './components/Composer';
 import { MessageList } from './components/MessageList';
+import { NotificationMenu } from './components/NotificationMenu';
+import { TtlCountdown } from './components/TtlCountdown';
 import { ThreadPanel } from './components/ThreadPanel';
 import { TypingLine } from './components/TypingLine';
 import { ChannelSettingsDialog } from './dialogs/ChannelSettingsDialog';
@@ -20,6 +22,7 @@ import { SearchDialog } from './dialogs/SearchDialog';
 import { channelTitle, dmPeer, isDirect } from './format';
 import { useChannelDetails, useChannels, useChannelSummary, useDirectory, useLookup, useMessages } from './hooks';
 import { activeChannel, lastChannel, rememberChannel } from './store';
+import { afterDaysLabel } from './ttl';
 import type { ChannelSummary, ChatMessage } from './types';
 import { useChatActions, useSendMessage } from './useChatActions';
 
@@ -120,6 +123,16 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const closeThread = () => void navigate({ to: '/chat/$channelId', params: { channelId }, search: {} } as never);
   const { actions, dialogs } = useChatActions({ onReply: openThread });
 
+  const restore = useMutation({
+    mutationFn: () => chatApi.updateChannel(channelId, { archived: false }),
+    onSuccess: (c) => {
+      void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
+      void qc.invalidateQueries({ queryKey: chatKeys.channel(channelId) });
+      toast.success(`Przywrócono #${c.name}`);
+    },
+    onError: (err) => toast.error('Nie udało się przywrócić kanału', { description: (err as Error).message }),
+  });
+
   const join = useMutation({
     mutationFn: () => chatApi.join(channelId),
     onSuccess: () => {
@@ -192,7 +205,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
   return (
     <div className="flex h-full min-h-0">
-      <section className="relative flex min-w-0 flex-1 flex-col bg-surface" aria-label={title} {...dropZone}>
+      <section className="@container relative flex min-w-0 flex-1 flex-col bg-surface" aria-label={title} {...dropZone}>
         {dropping && (
           <div className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-accent bg-surface/85 text-center backdrop-blur-sm">
             <div>
@@ -205,14 +218,17 @@ function ChannelView({ channelId }: { channelId: Id }) {
           <span className="flex shrink-0 items-center">
             <ChannelIcon channel={channel} me={user.id} />
           </span>
-          <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setSettings('about')}>
+          <button type="button" className="min-w-24 flex-1 text-left" onClick={() => setSettings('about')}>
             <h1 className="truncate text-[15px] font-semibold">{title}</h1>
             {(channel.topic || agentPeer) && <p className="truncate text-xs text-muted">{channel.topic || agentPeer?.role}</p>}
           </button>
           <div className="flex shrink-0 items-center gap-1">
+            {!direct && <ModuleSlot name="channel.header" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
+            {!direct && <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="hidden @3xl:flex" />}
+            {isMember && <NotificationMenu channel={channel} />}
             {isMember && !channel.archivedAt && (!direct || agentPeer) && (
               <RunnerSelect
-                className="hidden h-8 w-44 text-xs md:block"
+                className="hidden h-8 w-44 text-xs @4xl:block"
                 aria-label="Gdzie działają agenci w tej rozmowie"
                 value={channel.agentRunner ?? null}
                 defaultLabel="Agenci: domyślny runner"
@@ -224,7 +240,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
                 }
               />
             )}
-            {agentPeer && isMember && <HandoffButton className="hidden md:inline-flex" label="Zleć…" target={{ kind: 'chat', channelId: channel.id, threadId: null, title: `Rozmowa z ${agentPeer.name}` }} agentId={agentPeer.id} needsPrompt />}
+            {agentPeer && isMember && <HandoffButton className="hidden @4xl:inline-flex" label="Zleć…" target={{ kind: 'chat', channelId: channel.id, threadId: null, title: `Rozmowa z ${agentPeer.name}` }} agentId={agentPeer.id} needsPrompt />}
             <Button variant="ghost" size="icon-sm" aria-label="Szukaj" title="Szukaj w wiadomościach" onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>
@@ -239,6 +255,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             </Button>
           </div>
         </header>
+        {!direct && <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="mx-4 mt-2 self-start @3xl:hidden" />}
 
         {messages.isLoading ? (
           <div className="grid flex-1 place-items-center">
@@ -264,8 +281,18 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
         <div className="shrink-0 px-3 pb-3 md:px-5" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
           {channel.archivedAt ? (
-            <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm text-muted">
-              <Archive className="size-4" /> Kanał jest zarchiwizowany — można go tylko czytać.
+            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
+              <span className="flex items-center gap-2">
+                <Archive className="size-4 shrink-0" />
+                {channel.archiveReason === 'ttl' && channel.ttlDays
+                  ? `Kanał został automatycznie zarchiwizowany ${afterDaysLabel(channel.ttlDays)} bez aktywności — można go tylko czytać.`
+                  : 'Kanał jest zarchiwizowany — można go tylko czytać.'}
+              </span>
+              {canManage && !channel.isDefault && (
+                <Button variant="outline" size="sm" loading={restore.isPending} onClick={() => restore.mutate()}>
+                  Przywróć kanał
+                </Button>
+              )}
             </div>
           ) : !isMember && channel.kind === 'public' ? (
             <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm sm:flex-row">
@@ -298,8 +325,11 @@ function ChannelView({ channelId }: { channelId: Id }) {
           canModerate={canModerate}
           highlightId={search.message ?? null}
           onClose={closeThread}
+          alsoSendLabel={channel.archivedAt ? null : direct ? 'Wyślij też do rozmowy' : `Wyślij też na #${channel.name}`}
         />
       )}
+
+      {!direct && <ModuleSlot name="channel.panel" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
 
       <ChannelSettingsDialog open={settings !== null} onClose={() => setSettings(null)} channel={channel} canManage={canManage} initialTab={settings ?? 'about'} />
       <SearchDialog open={searching} onClose={() => setSearching(false)} channelId={channelId} channelLabel={direct ? 'tej rozmowie' : `#${channel.name}`} />

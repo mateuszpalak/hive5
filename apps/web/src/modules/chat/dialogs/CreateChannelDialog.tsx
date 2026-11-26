@@ -9,6 +9,7 @@ import { Button, cn, Dialog, Field, Input, Select, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { useMentionCandidates } from '../hooks';
 import { MemberPicker } from './MemberPicker';
+import { TtlField } from './TtlField';
 
 export function normalizeName(input: string): string {
   return input
@@ -30,16 +31,18 @@ export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose:
   const [kind, setKind] = useState<'public' | 'private'>('public');
   const [projectId, setProjectId] = useState<string>(project?.id ?? '');
   const [members, setMembers] = useState<Mention[]>([]);
+  const [ttlDays, setTtlDays] = useState<number | null>(null);
 
   const reset = () => {
     setName('');
     setTopic('');
     setKind('public');
     setMembers([]);
+    setTtlDays(null);
   };
 
   const create = useMutation({
-    mutationFn: () => chatApi.createChannel({ name, kind, topic, projectId: projectId || null, members }),
+    mutationFn: () => chatApi.createChannel({ name, kind, topic, projectId: projectId || null, members, ...(ttlDays !== null ? { ttlDays } : {}) }),
     onSuccess: (channel) => {
       void qc.invalidateQueries({ queryKey: chatKeys.channels(org.id) });
       toast.success(`Utworzono kanał #${channel.name}`);
@@ -119,6 +122,7 @@ export function CreateChannelDialog({ open, onClose }: { open: boolean; onClose:
             )}
           </Field>
         )}
+        <TtlField value={ttlDays} onChange={setTtlDays} />
         <div className="space-y-1.5">
           <div className="text-sm font-medium">Zaproś od razu (opcjonalnie)</div>
           <MemberPicker candidates={candidates} value={members} onChange={setMembers} />

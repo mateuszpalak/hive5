@@ -1,15 +1,19 @@
 import { DASHBOARD_WIDGETS, type DashboardDecision, type DashboardSettings, type DashboardWidgetId } from '@hive/contracts';
 
+/** Widget ids (incl. v3 `reminders` and `usage`, PLAN §15.1 p.2 and p.8). */
+export type WidgetId = DashboardWidgetId;
+export const WIDGETS: { id: WidgetId; label: string }[] = DASHBOARD_WIDGETS;
+
 /** Widget order + visibility from UserSettings.dashboard (new widgets appear at the end, visible). */
-export function resolveWidgets(settings: DashboardSettings | undefined): { id: DashboardWidgetId; label: string; visible: boolean }[] {
-  const saved = settings?.widgets ?? [];
-  const known = new Map(DASHBOARD_WIDGETS.map((w) => [w.id, w.label]));
-  const out: { id: DashboardWidgetId; label: string; visible: boolean }[] = [];
+export function resolveWidgets(settings: DashboardSettings | undefined): { id: WidgetId; label: string; visible: boolean }[] {
+  const saved = (settings?.widgets ?? []) as { id: WidgetId; visible: boolean }[];
+  const known = new Map(WIDGETS.map((w) => [w.id, w.label]));
+  const out: { id: WidgetId; label: string; visible: boolean }[] = [];
   for (const w of saved) {
     const label = known.get(w.id);
     if (label && !out.some((x) => x.id === w.id)) out.push({ id: w.id, label, visible: w.visible });
   }
-  for (const w of DASHBOARD_WIDGETS) if (!out.some((x) => x.id === w.id)) out.push({ ...w, visible: true });
+  for (const w of WIDGETS) if (!out.some((x) => x.id === w.id)) out.push({ ...w, visible: true });
   return out;
 }
 
@@ -91,4 +95,7 @@ export const DASHBOARD_EVENTS = [
   'chat.message.created',
   'knowledge.doc.changed',
   'agent.provider.limits',
+  'reminder.changed',
+  'reminder.fired',
+  'agent.usage.recorded',
 ] as const;

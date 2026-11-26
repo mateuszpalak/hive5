@@ -37,6 +37,11 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
   const service: WorkflowsService = {
     startRun: (input) => engine.startRun(input),
     approveGate: (input) => engine.approveGate(input),
+    decideGateAsAgent: (input) => engine.decideGateAsAgent(input),
+    async gateCardsForTask(taskId) {
+      const run = (await ctx.db<{ orgId: Id }[]>`SELECT org_id FROM workflow_runs WHERE task_id = ${taskId} LIMIT 1`)[0];
+      return run ? engine.gateCardsForTask(run.orgId, taskId) : [];
+    },
     reviewStep: (input) => engine.reviewStep(input),
     getRun: async (runId) => engine.view(runId),
     cancelRun: (input) => engine.cancelRun(input),

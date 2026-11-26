@@ -70,3 +70,65 @@ keeps device runs for `RUNNER_RESUME_GRACE_MS`; the device's hello lists them an
 Routes added: `GET /api/agents/runtime` → `{ server: 'core' | 'sdk' | 'unavailable' }`. The run
 detail includes `run.runtime`. Migration `202_agents_core_runtime.sql`. The experimental herdr runtime
 was removed (Hive5 Core replaces it).
+
+## v3 (PLAN §15.1 p.3, p.4, p.8, p.13)
+
+Migrations `205_agents_safeguards.sql` (agents: `owner_id`, `invocation_policy`, `disabled_at/by`,
+`guards`, `session_reset_at`; agent_runs: `provenance`) and `206_agents_turn_usage.sql`.
+
+**Owner** = `agents.owner_id` (defaults to the author; admins stand in when there is none). Owner or
+admin edits the agent, its safeguards and sees its usage.
+
+**„Kto może mnie wołać” (p.3c)** — `invocationPolicy {mode, allowlist}` checked in `RunManager.start`
+(`policy.ts` `decideInvocation`) for every run, so chat (@mention, DM, agent → agent chains: the
+human of the chain is the caller), workflow steps, automations, tasks, handoffs, A2A and manual runs
+are all covered. The owner always may. Chat: `owner` / `allowlist` / `channel_members` (caller may
+post in the conversation) / `nobody`. Other triggers of a non-owner: allowed only for
+`channel_members` (the open v2 default) or when allowlisted. A refusal throws `403
+agent_invocation_denied` with a Polish reason — the chat posts it as the agent's reply — and is audited
+(`agent.invocation.refused`).
+
+**Owner commands (p.3d)** — a chat message that is only `!stop` / `!reset` / `!off` / `!on` (mentions
+aside) from the owner or an admin is executed instead of a run and acknowledged in the chat (recorded
+as a finished run with `context.ownerCommand`, audited `agent.command.*`): `!stop` cancels the agent's
+active runs (this conversation first), `!reset` sets `session_reset_at` (conversations are not resumed
+across it), `!off` sets `disabled_at` (every run is refused with `403 agent_disabled` until `!on` or
+`PATCH {disabled: false}`). Others get `403 owner_command_denied`.
+
+**Provenance (p.3b)** — every run stores `provenance {kind, actorId?, sourceId?, onBehalfOfOwner}`
+(`agent_runs.provenance` and `context.provenance`). Callers may pass `context.provenance` (kind / actor
+/ source); `onBehalfOfOwner` is always recomputed and requires the acting user to be the agent's
+owner (a caller can only downgrade it). Without one: chat → `user` / `agent`, workflow → `workflow`,
+automation → `event` (untrusted until the automations module says it was the owner's own schedule),
+others → `user`. **Owner-only capabilities** (`capabilitiesFor`, enforced in `tools.ts` and the prompt):
+
+| capability | without it (webhook, event, someone else's run) |
+|---|---|
+| agent memory + `agent` knowledge scope | not injected into the prompt; `recall`/`remember about=agent`, `search/read/write_knowledge` scope `agent` refuse |
+| personal memory + private (`user`) knowledge of the acting account | kept only when the person started the run themselves; webhook / event / agent-chain runs on the owner's account get neither |
+| `post_message` anywhere the acting user may post | only the run's own conversation and public channels (never private channels / DMs the triggerer cannot see) |
+| resuming earlier conversations (`conversationKey`) | a fresh session |
+
+The run page shows the missing ones (`GET /runs/:id` → `restrictions`).
+
+**Guard hooks (p.4)** — `guards.ts` builds a `RunGuardSpec` per run from `agents.guards`
+(defaults: TODO continuation max 3 per prompt, reply guard, re-injection after compaction): the reply
+guard applies to chat runs only (`context.chatMessageId`); the re-injected context is the prompt, the
+task and its „Kryteria akceptacji” (task description section or `context.acceptanceCriteria`). SDK runs:
+`ProviderSessionOptions.guards` → SDK hooks (`plugins/claude/1.4.0/guards.ts`; guard interventions come
+back as `{type: 'guard'}` run events). hive-core and device runs: `agent.guards` / `RunnerJob.guards` →
+the daemon's `--settings` file with `hive-core hook` command hooks (crates/hive-core `hook.rs`).
+
+**Usage (p.8)** — every `usage` event is one `agent_turn_usage` row (`usage.ts`: tokens per turn, the
+CLI's cumulative `total_cost_usd` turned into per-turn deltas; payer = executor). Routes:
+`GET /:agentId/usage?days=` (owner/admin: totals, per day, per run), `GET /runs/:runId/usage` (acting
+user, executor, agent owner, admins), `GET /usage?days=&scope=mine|org`; `agent.usage30d` on
+`GET /:agentId` (owner/admin, else null); event `agent.usage.recorded` (payer, acting user, owner);
+service `ctx.services.agents.usage` (`report`, `totals`, `runUsage`, `dashboard`); dashboard counters
+`usage {today, last7Days, scope}`.
+
+**Readable activity (p.13)** — `activity.ts` maps run events to `AgentActivityRow`s („Edytował
+src/pay.ts +12 −3”, „Uruchomił testy npm test · 2 błędy”, reads / searches marked `collapsedKind`,
+failures never folded). Live: `agent.activity.row` on topic `agent.run:<runId>` (created `running`,
+updated in place by id); `GET /runs/:runId/activity` replays the stored events (database rows come
+back camelCased — the mapper reads both spellings).

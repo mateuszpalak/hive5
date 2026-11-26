@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, Square, Wrench } from 'lucide-react';
-import type { AgentRunEvent } from '@hive/contracts';
+import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, Square, Wrench } from 'lucide-react';
+import { describeProvenance, type AgentActivityRow, type AgentRunEvent } from '@hive/contracts';
 import { HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
-import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, toast } from '@/ui';
-import { useCancelRun, useMarkSeen, useRun, useRunnerAction, useRunnerDevices } from './api';
+import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
+import { mergeActivity } from './activity';
+import { ActivityView } from './ActivityView';
+import { agentKeys, useCancelRun, useMarkSeen, useRun, useRunActivity, useRunnerAction, useRunnerDevices } from './api';
+import { RunUsageSummary } from './UsagePanel';
+import { useQueryClient } from '@tanstack/react-query';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, RunStatusBadge } from './components';
 import { duration, formatUsage, preview, pretty, relativeTime } from './format';
@@ -105,6 +109,17 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
   }
 }
 
+type RunView = 'activity' | 'raw';
+const VIEW_KEY = 'hive.agents.runView';
+
+function initialView(): RunView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'raw' ? 'raw' : 'activity';
+  } catch {
+    return 'activity';
+  }
+}
+
 export function RunPage() {
   const { runId } = useParams({ strict: false }) as { runId: string };
   const navigate = useNavigate();
@@ -118,13 +133,35 @@ export function RunPage() {
   const markRef = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const qc = useQueryClient();
+  const activity = useRunActivity(runId);
+  const [liveRows, setLiveRows] = useState<ReadonlyMap<string, AgentActivityRow>>(new Map());
+  const [view, setView] = useState<RunView>(initialView);
+  const changeView = (v: RunView) => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* per-viewer convenience only */
+    }
+  };
 
   useWsTopic(`agent.run:${runId}`);
   useWsEvent('agent.run.event', (p) => {
     if (p.runId !== runId) return;
     setLive((l) => [...l, p.event]);
     if (p.event.type === 'done' || p.event.type === 'approval_request' || p.event.type === 'status') void query.refetch();
+    if (p.event.type === 'done') void qc.invalidateQueries({ queryKey: agentKeys.runUsage(runId) });
   });
+  // PLAN §15.1 p.13: rows are created and then updated in place by id
+  useWsEvent('agent.activity.row', (p) => {
+    if (p.runId !== runId) return;
+    setLiveRows((m) => new Map(m).set(p.row.id, p.row));
+  });
+  useWsEvent('agent.usage.recorded', (p) => {
+    if (p.usage.runId === runId) void qc.invalidateQueries({ queryKey: agentKeys.runUsage(runId) });
+  });
+  const rows = useMemo(() => mergeActivity(activity.data ?? [], liveRows), [activity.data, liveRows]);
   useWsEvent('agent.approval.decided', (p) => {
     if (p.approval.runId === runId) void query.refetch();
   });
@@ -153,14 +190,17 @@ export function RunPage() {
   const agentId = data?.agent?.id;
   useEffect(() => {
     if (agentId && !active && data?.agent?.status === 'done') seen.mutate(agentId);
-  const canCancel = active && (run.actingUserId === user.id || run.executorUserId === user.id || hasRole('admin'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentId, active]);
 
   if (query.isLoading) return <div className="grid h-full place-items-center"><Spinner className="size-6" /></div>;
   if (query.error || !data) return <EmptyState className="h-full" title="Nie znaleziono przebiegu" description={(query.error as Error | null)?.message} />;
 
   const { run, agent } = data;
-  const canCancel = active && (run.actingUserId === user.id || hasRole('admin'));
+  // the executor of a handed-off run may stop work on their account too (PLAN §5a)
+  const canCancel = active && (run.actingUserId === user.id || run.executorUserId === user.id || hasRole('admin'));
+  const restrictions = data.restrictions ?? [];
+  const lastTextKey = transcript.items.findLast((i) => i.kind === 'text')?.key ?? null;
   const usage = transcript.usage ?? run.usage;
 
   return (
@@ -177,6 +217,7 @@ export function RunPage() {
             {usage ? ` · ${formatUsage(usage)}` : ''}
           </p>
           <RunWhereBadge run={run} />
+          {run.provenance && <p className="truncate text-xs text-muted">Uruchomione przez: {describeProvenance(run.provenance)}</p>}
           {run.executorUserId && <p className="truncate text-xs text-muted">Zlecone: wykonuje {run.executorUserId === user.id ? 'Ty (na Twoim koncie)' : 'inna osoba z zespołu'}</p>}
         </div>
         <RunStatusBadge status={status} />
@@ -219,6 +260,22 @@ export function RunPage() {
         }}
       >
         <div className="mx-auto w-full max-w-3xl space-y-3 p-4 sm:p-6">
+          {restrictions.length > 0 && (
+            <p className="flex items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted">
+              <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>Przebieg bez uprawnień właściciela agenta: {restrictions.join('; ')}.</span>
+            </p>
+          )}
+          <RunUsageSummary runId={run.id} />
+          <Tabs<RunView>
+            variant="pill"
+            items={[
+              { id: 'activity', label: 'Przebieg pracy' },
+              { id: 'raw', label: 'Surowy log' },
+            ]}
+            value={view}
+            onChange={changeView}
+          />
           <div className="flex items-start gap-3">
             <Avatar name={run.actingUserId === user.id ? user.name : 'Użytkownik'} src={run.actingUserId === user.id ? user.avatarUrl : null} size="sm" />
             <div className="min-w-0 flex-1 rounded-xl bg-accent-soft/40 px-4 py-3">
@@ -226,9 +283,19 @@ export function RunPage() {
             </div>
           </div>
           <div className="space-y-3 pl-0 sm:pl-10">
-            {transcript.items.map((item) => (
-              <Item key={item.key} item={item} pending={pending} approvalsOnTop={status === 'blocked' && data.approvals.length > 0} />
-            ))}
+            {view === 'activity' ? (
+              <>
+                <ActivityView rows={rows} loading={activity.isLoading} />
+                {/* the answer and pending decisions stay visible in the readable view */}
+                {transcript.items
+                  .filter((item) => (item.kind === 'text' && (item.streaming || item.key === lastTextKey)) || (item.kind === 'approval' && pending.has(item.requestId)) || item.kind === 'done')
+                  .map((item) => (
+                    <Item key={item.key} item={item} pending={pending} approvalsOnTop={status === 'blocked' && data.approvals.length > 0} />
+                  ))}
+              </>
+            ) : (
+              transcript.items.map((item) => <Item key={item.key} item={item} pending={pending} approvalsOnTop={status === 'blocked' && data.approvals.length > 0} />)
+            )}
             {active && !transcript.items.some((i) => i.kind === 'text' && i.streaming) && (
               <p className="flex items-center gap-2 text-sm text-muted">
                 <Spinner className="size-4" />

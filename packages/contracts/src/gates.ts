@@ -25,7 +25,9 @@ export type GateRequirementKind =
   /** „brak akceptacji agenta zamiast człowieka” — always enforced, shown for transparency */
   | 'no_agent_substitute'
   /** the approver must not be the author of the work (nor the owner of the authoring agent) */
-  | 'independent_review';
+  | 'independent_review'
+  /** one item of the gate's acceptance-criteria checklist, ticked by a person */
+  | 'criteria';
 
 export interface GateRequirement {
   /** stable id inside the card, e.g. "min_approvals", "role:admin", "user:<id>", "ci:build" */
@@ -65,7 +67,11 @@ export interface GateRuleSet {
   requiredUserIds?: Id[];
   requiredChecks?: string[];
   requiredArtifacts?: string[];
-  /** approver must differ from the author of the work (default true) */
+  /**
+   * approver must differ from the author of the work. Off unless a level (org / project / node)
+   * turns it on — on by default would deadlock single-person orgs where the starter is the only
+   * possible approver.
+   */
   independentReview?: boolean;
 }
 
@@ -110,4 +116,36 @@ export function countedHumanApprovers(approvals: readonly GateApprovalRecord[], 
 /** Agent approvals present on the gate (shown as „nie zastępuje akceptacji człowieka”). */
 export function agentApprovals(approvals: readonly GateApprovalRecord[]): GateApprovalRecord[] {
   return approvals.filter((a) => a.actor.kind === 'agent' && a.decision === 'approve');
+}
+
+// ---------------------------------------------------------------------------------------------
+// CI checks of a commit / PR (AutomationsService.ciChecks — GitHub check runs + statuses)
+// ---------------------------------------------------------------------------------------------
+
+export type CiCheckState = 'success' | 'failure' | 'pending';
+
+export interface CiCheck {
+  name: string;
+  state: CiCheckState;
+  url?: string | null;
+}
+
+export interface CiChecksResult {
+  /** a GitHub integration with a token is configured (and enabled) for the org */
+  configured: boolean;
+  repo: string | null;
+  /** commit SHA that was checked */
+  ref: string | null;
+  checks: CiCheck[];
+  error?: string;
+}
+
+export interface CiChecksQuery {
+  repo?: string;
+  /** commit SHA or branch */
+  ref?: string;
+  /** pull request number — its head commit is checked when no ref is given */
+  pullNumber?: number;
+  /** project whose mapped repository is used when no repo is given */
+  projectId?: Id;
 }

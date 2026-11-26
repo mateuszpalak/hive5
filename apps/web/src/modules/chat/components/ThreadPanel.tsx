@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { useTyping } from '@/shell';
@@ -10,6 +10,7 @@ import type { Directory } from '../types';
 import { Composer } from './Composer';
 import { MessageItem, type MessageActions } from './MessageItem';
 import { MessageList } from './MessageList';
+import { ThreadFollowMenu } from './ThreadFollowMenu';
 import { TypingLine } from './TypingLine';
 
 export interface ThreadPanelProps {
@@ -23,12 +24,22 @@ export interface ThreadPanelProps {
   canModerate: boolean;
   highlightId?: Id | null;
   onClose: () => void;
+  /** v3: label of the „also send” checkbox (null = hidden, e.g. archived) */
+  alsoSendLabel?: string | null;
 }
 
 /** Thread side panel (full-screen sheet on phones). */
-export function ThreadPanel({ channelId, rootId, title, lookup, directory, actions, canWrite, canModerate, highlightId, onClose }: ThreadPanelProps) {
+export function ThreadPanel({ channelId, rootId, title, lookup, directory, actions, canWrite, canModerate, highlightId, onClose, alsoSendLabel = 'Wyślij też na kanał' }: ThreadPanelProps) {
   const thread = useThread(rootId);
-  const send = useSendMessage(channelId, rootId);
+  const [alsoSend, setAlsoSend] = useState(false);
+  const alsoSendId = useId();
+  const sendReply = useSendMessage(channelId, rootId, { alsoSendToChannel: alsoSend });
+  // the checkbox applies to one reply (like a chat app)
+  const send = async (body: string, attachments: Parameters<typeof sendReply>[1]) => {
+    const ok = await sendReply(body, attachments);
+    if (ok) setAlsoSend(false);
+    return ok;
+  };
   const typing = useTyping(channelId, rootId);
   const replies = useMemo(() => thread.data?.replies ?? [], [thread.data]);
   const threadActions = useMemo<MessageActions>(() => {
@@ -46,6 +57,7 @@ export function ThreadPanel({ channelId, rootId, title, lookup, directory, actio
           <h2 className="text-[15px] font-semibold">Wątek</h2>
           <p className="truncate text-xs text-muted">{title}</p>
         </div>
+        {thread.data && <ThreadFollowMenu rootId={thread.data.root.id} state={thread.data.subscription?.state ?? 'none'} />}
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Zamknij wątek">
           <X className="size-4" />
         </Button>
@@ -87,6 +99,12 @@ export function ThreadPanel({ channelId, rootId, title, lookup, directory, actio
           <div className="shrink-0 px-3 pb-3 md:px-4">
             <TypingLine entries={typing} lookup={lookup} />
             <Composer channelId={channelId} threadId={rootId} placeholder="Odpowiedz w wątku…" disabled={!canWrite} onSubmit={send} autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches} compact />
+            {canWrite && alsoSendLabel && (
+              <label htmlFor={alsoSendId} className="mt-1.5 flex cursor-pointer items-center gap-2 px-1 text-xs text-muted select-none">
+                <input id={alsoSendId} type="checkbox" className="size-3.5 accent-accent" checked={alsoSend} onChange={(e) => setAlsoSend(e.target.checked)} />
+                {alsoSendLabel}
+              </label>
+            )}
           </div>
         </>
       )}

@@ -771,6 +771,21 @@ impl Actor {
         for d in spec.plugin_dirs.iter().flatten() {
             args.extend(["--plugin-dir".into(), d.clone()]);
         }
+        // guard hooks (Hive5 PLAN §15.1 p.4): command hooks of a flag settings file — loaded even
+        // with `--setting-sources ""`, so repository settings stay off
+        if let Some(g) = spec.guards.as_ref().filter(|g| crate::hook::active(g)) {
+            let files =
+                crate::hook::HookFiles { config: dir.join("guards.json"), state: dir.join("hooks").join("state.json"), settings: dir.join("settings.json") };
+            let mut cfg = serde_json::to_vec(g).map_err(|e| RpcError::internal(e.to_string()))?;
+            cfg.push(b'\n');
+            write_shared(&files.config, &cfg)?;
+            prepare_hooks_dir(&dir.join("hooks"), plan.uid).map_err(|e| RpcError::spawn_failed("spawn_error", format!("Nie można przygotować hooków: {e}")))?;
+            let mut settings =
+                serde_json::to_vec_pretty(&crate::hook::settings_json(&self.d.self_exe, &files)).map_err(|e| RpcError::internal(e.to_string()))?;
+            settings.push(b'\n');
+            write_shared(&files.settings, &settings)?;
+            args.extend(["--settings".into(), files.settings.to_string_lossy().into_owned()]);
+        }
         args.extend(["--mcp-config".into(), mcp_path.to_string_lossy().into_owned(), "--strict-mcp-config".into()]);
         args.extend(["--permission-prompt-tool".into(), policy::PERMISSION_TOOL.into()]);
         let allowed = policy::allowed_tools(spec.allowed_tools.as_deref().unwrap_or(&[]));
@@ -907,4 +922,20 @@ async fn sleep_until_opt(at: Option<Instant>) {
         Some(t) => tokio::time::sleep_until(t).await,
         None => std::future::pending::<()>().await,
     }
+}
+
+/// `<session dir>/hooks`: the only place the session's hook process writes (its guard state).
+/// With a separate uid the dir belongs to that uid (mode 0700); the config next to it does not.
+fn prepare_hooks_dir(dir: &Path, uid: Option<u32>) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        if let Some(uid) = uid {
+            nix::unistd::chown(dir, Some(nix::unistd::Uid::from_raw(uid)), Some(nix::unistd::Gid::from_raw(uid))).map_err(std::io::Error::from)?;
+        }
+        store::set_mode(dir, 0o700)?;
+    }
+    #[cfg(not(unix))]
+    let _ = uid;
+    Ok(())
 }

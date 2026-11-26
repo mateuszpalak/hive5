@@ -1,5 +1,6 @@
 import type { Automation, AutomationRun, Id, IsoDate, JsonObject } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
+import type { CiChecksQuery, CiChecksResult } from './ci-checks.ts';
 
 /**
  * Local extensions of the shared automation contracts.
@@ -270,4 +271,5 @@ declare module '@hive/contracts' {
   }
 }
 
+export type { CiChecksQuery, CiChecksResult } from '@hive/contracts';
 export type ActionCheckResult = { status: 'found'; output: JsonObject } | { status: 'not_found' } | { status: 'unknown'; reason: string };

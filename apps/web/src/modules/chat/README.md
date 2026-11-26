@@ -19,3 +19,17 @@
 - Dialogi: kanał (nowy / przeglądaj / ustawienia i członkowie), nowa wiadomość, „Utwórz zadanie z rozmowy”,
   „Zapisz do wiedzy”, wyszukiwanie.
 - Testy: `*.test.ts(x)` obok kodu (happy-dom).
+
+## v3 (PLAN §15.1 p.2, p.5, p.6)
+- **Przypomnienia** (`reminders/`): „Przypomnij mi później” w menu wiadomości → `ReminderDialog`
+  (presety w strefie czasowej przeglądarki wysyłane jako `{preset, timeZone}`, własna data, notatka),
+  panel `/chat/reminders` (Do załatwienia / Zaplanowane / Zakończone, odkładanie, zrobione, usuwanie),
+  pozycja „Przypomnienia” z licznikiem zaległych w sekcji Kanały. Realtime: `reminder.changed`,
+  `reminder.fired`.
+- **Kanały tymczasowe** (`ttl.ts`, `components/TtlCountdown.tsx`, `dialogs/TtlField.tsx`): przełącznik
+  w tworzeniu kanału i ustawieniach, licznik „Archiwizacja za …” z „Przedłuż” w nagłówku, przyczyna
+  archiwizacji i „Przywróć kanał” w stopce zarchiwizowanego kanału.
+- **Ciche powiadomienia**: dzwonek w nagłówku (`components/NotificationMenu.tsx`) i pole w
+  ustawieniach kanału, obserwowanie/wyciszanie wątku (`components/ThreadFollowMenu.tsx`),
+  „Wyślij też na kanał” pod polem odpowiedzi w wątku. Heartbeat aktywności (`POST
+  /api/chat/activity`) i wstrzymywanie natywnych powiadomień robi powłoka (`lib/activity.ts`).

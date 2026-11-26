@@ -19,9 +19,10 @@ typed, catalog formats pinned by tests):
 | files | `…/modules/files` | `…/modules/files` (Pliki page) | — | `files` (blob storage, signed URLs, agent run input) |
 | a2a | `…/modules/a2a` | `…/modules/a2a` | 850–869 | `a2a` (remote A2A agents, published agents at `/a2a/…`) |
 | team | `…/modules/team` | `…/modules/team` (Limity zespołu) | 870–879 | `team` (PLAN §5a: limit sharing, handoffs) |
-| dashboard | `…/modules/dashboard` | `…/modules/dashboard` (Pulpit) | — | `dashboard` (PLAN §14: contributors registry, `/api/dashboard`) |
+| dashboard | `…/modules/dashboard` | `…/modules/dashboard` (Pulpit) | 880–889 | `dashboard` (PLAN §14: contributors registry, `/api/dashboard`), `inbox` (v3 Skrzynka) |
+| canvas | `…/modules/canvas` | `…/modules/canvas` | 890–899 | `canvas` (v3: dokument kanału, narzędzia agentów) |
 
-Core owns 000–099; 880–999 are for future modules.
+Core owns 000–099; 880–889 dashboard (v3 Skrzynka), 890–899 canvas, 900–999 are for future modules.
 
 ### Dashboard (PLAN §14)
 
@@ -103,6 +104,52 @@ Plugin SDK: `AppPlugin.actionChecks` (did an action with this idempotency key ha
   declared server-side because tool definitions come from the plugin SDK).
 - workflows → agents: `runAgent({ idempotencyKey })` returns the existing run for the same key
   (`agent_runs.idempotency_key`), so a recovered step re-attaches instead of starting a second run.
+
+### v3 (PLAN §15.1) — kontrakty i połączenia między modułami
+
+Wspólne typy v3 są w `packages/contracts` (bez rozszerzeń przez *declaration merging* w modułach):
+`reminders.ts` (`ChatRemindersService`), `agents-v3.ts` (przyczyna uruchomienia, polityka „kto może
+mnie wołać”, `RunGuardSpec`, `AgentsUsageService`, wiersze aktywności), `gates.ts` (karta reguł,
+rodzaj wymagania `criteria`, `CiChecksQuery/Result`), `canvas.ts` (`CANVAS_MCP_TOOLS` z
+`canvas_append`, `CanvasAgentToolsInput`), `channel-templates.ts`, `inbox.ts`, `chat-v3.ts`,
+`features.ts`. Rodzaj `channel-template` należy do `MARKETPLACE_KINDS`, a jego manifest do
+`manifestSchema` w plugin-sdk. `HiveNotification` ma podpowiedzi dostarczania `activeElsewhere` /
+`activeClientIds`; `AgentRunEvent` ma zdarzenie `guard`; `RunnerJob`, `ProviderSessionOptions` i
+`AgentSessionSpec` (hive-core-client) mają `guards`. Usługi opcjonalne (sprawdzaj `?.`):
+`chat.reminders`, `chat.createChannel`, `agents.usage`, `workflows.decideGateAsAgent`,
+`workflows.gateCardsForTask`, `automations.ciChecks`, `canvas.append/restore/listRevisions/getRevision`
+(`canvas.agentTools` deklaruje moduł canvas, bo definicje narzędzi pochodzą z plugin-sdk).
+
+Połączenia:
+
+- agents → canvas: każdy przebieg dostaje `canvas_get` / `canvas_set` / `canvas_append`
+  (`canvas.agentTools`); przebieg bez uprawnień właściciela (`postAnywhere: false`) widzi tylko
+  dokument swojej rozmowy i kanałów publicznych (`onlyRunChannelOrPublic`).
+- agents → workflows: narzędzie `workflow_gate_decide` zapisuje opinię agenta na bramce
+  (`decideGateAsAgent`) — liczy się jak decyzja właściciela i nigdy nie spełnia wymogu akceptacji
+  człowieka. Właściciel agenta albo admin może zapisać taką opinię przez
+  `POST /api/workflows/runs/:runId/approvals/:nodeId/agent`.
+- knowledge `/mcp`: narzędzia dokumentu kanału dla tokenu użytkownika (dostęp jak w czacie).
+- automations → tasks → workflows: `CreateTaskInput.startWorkflowProvenance` i
+  `TasksService.runWorkflow(…, { provenance })` — workflow uruchomiony przez zadanie z webhooka nie
+  ma uprawnień właściciela.
+- chat → agents: agent zostaje członkiem kanału dopiero, gdy przebieg naprawdę wystartował
+  (odmowa polityki, `!off` i komendy właściciela nie dodają go do kanału); odpowiedź „Wyślij też
+  na kanał” powiadamia także obserwujących wątek.
+- marketplace → chat / canvas / automations: kanał z szablonu przez `chat.createChannel` (TTL,
+  `templateSlug`), dokument startowy przez `canvas.set`, przypięcia automatyzacji przez
+  `automations.listAutomations` (`catalogSlug`).
+- dashboard: Skrzynka i widżety „Przypomnienia” / „Koszt agentów” korzystają z `chat.reminders` i
+  `agents.usage`, a bez nich z własnych zapytań.
+
+W webie moduły nadal importują tylko `@/shell`, `@/ui`, `@hive/contracts` i swój kod. Do
+rozszerzania cudzych ekranów służą **sloty** (`WebModule.slots`, renderowane przez
+`<ModuleSlot name props>` z `@/shell`): `channel.header` (przycisk dokumentu, przypięte workflow),
+`channel.panel` (panel dokumentu obok rozmowy), `task.panel` (karta reguł bramki na stronie
+zadania); **pozycje menu** `WebModule.menuItems['channel.create']` („Nowy kanał z szablonu” w menu
+„+” przy Kanałach, `moduleMenuItems()`); **karty ustawień** `WebModule.settingsCards` (sloty
+`profile`, `notifications`, `app`, `experimental`) i **polecenia ⌘K** (`NavItem.commands`,
+`WebModule.paletteCommands`, `usePaletteCommands()` dla ekranu, który jest zamontowany).
 
 ### Agent sandbox
 
@@ -528,7 +575,12 @@ Feature delivery up to and through the first approval gate, knowledge search + `
 automation run, and the v2 parts: chat attachments, semantic knowledge search (or the full-text
 fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive5 agent card), and a
 device runner (`hive-core pair` + `hive-core runner`, fake or — `SMOKE_CLAUDE=$(which claude)` —
-real Claude Code: one turn + one ask-first approval), the dashboard and a team handoff request.
+real Claude Code: one turn + one ask-first approval), the dashboard and a team handoff request,
+plus v3 (PLAN §15.1): przypomnienie → wywołanie, archiwizacja kanału tymczasowego (przesunięcie
+czasu przez `SMOKE_DATABASE_URL` bazy instancji testowej), obserwowany wątek + „Wyślij też na kanał”,
+odmowa polityki wołania agenta, `!stop`, karta reguł bramki z opinią agenta, kanał z szablonu z
+dokumentem, konflikt dokumentu (409) i Skrzynka. Na instancji testowej ustaw
+`HIVE_CHAT_REMINDER_TICK_MS=1000 HIVE_CHAT_TTL_SWEEP_MS=1000`.
 `--screenshots <dir>` adds Playwright screenshots (system Chrome, light/dark, desktop/phone) and
 fails on page errors or horizontal overflow. The A2A part registers a peer on 127.0.0.1, which the
 outbound SSRF guard blocks unless the server runs with `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1`

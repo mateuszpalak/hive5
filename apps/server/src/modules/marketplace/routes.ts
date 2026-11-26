@@ -1,19 +1,19 @@
 import { z } from 'zod';
 import type { Json } from '@hive/contracts';
-import { MARKETPLACE_KINDS } from '@hive/contracts';
 import { semverSchema, slugSchema } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, notFound } from '../../sdk.ts';
-import { ORG_ITEM_KINDS } from './kinds.ts';
+import { CATALOG_KINDS, ORG_ITEM_KINDS } from './kinds.ts';
 import type { OrgItems } from './org-items.ts';
+import type { TemplateChannels } from './template-channels.ts';
 import type { MarketplaceServiceImpl } from './service.ts';
 import type { InstallationView } from './types.ts';
 
-const kindSchema = z.enum(MARKETPLACE_KINDS);
+const kindSchema = z.enum(CATALOG_KINDS);
 const itemParams = z.object({ kind: kindSchema, slug: slugSchema });
 const orgKindSchema = z.enum(ORG_ITEM_KINDS);
 
-export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceImpl, orgItems: OrgItems): void {
+export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceImpl, orgItems: OrgItems, templates: TemplateChannels): void {
   const { app, auth } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
   const admin = { preHandler: auth.requireOrgRole('admin') };
@@ -27,7 +27,7 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
 
   app.get('/items', member, async (req) => {
     const q = z.object({ kind: kindSchema.optional(), q: z.string().max(200).optional() }).parse(req.query);
-    const items = await service.list({ orgId: auth.org(req).id, ...(q.kind ? { kind: q.kind } : {}), ...(q.q ? { query: q.q } : {}) });
+    const items = await service.listAll({ orgId: auth.org(req).id, ...(q.kind ? { kind: q.kind } : {}), ...(q.q ? { query: q.q } : {}) });
     return { items };
   });
 
@@ -155,5 +155,34 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
     const { kind, slug } = z.object({ kind: orgKindSchema, slug: slugSchema }).parse(req.params);
     await orgItems.deleteItem(auth.org(req).id, actor(req), kind, slug);
     return reply.code(204).send();
+  });
+
+  // ---- channel templates (PLAN §15.1 p.10) ------------------------------------------------------
+
+  app.get('/channel-templates', member, async (req) => ({ templates: await templates.list(auth.org(req).id) }));
+
+  app.get('/channel-templates/:slug', member, async (req) => {
+    const { slug } = z.object({ slug: slugSchema }).parse(req.params);
+    const template = await templates.get(auth.org(req).id, slug);
+    if (!template) throw notFound('Nie znaleziono szablonu kanału');
+    return { template };
+  });
+
+  app.post('/channel-templates/preview', member, async (req) => ({ preview: await templates.preview(auth.org(req).id, auth.user(req), req.body) }));
+
+  app.post('/channels/from-template', member, async (req, reply) => {
+    const result = await templates.create(auth.org(req).id, actor(req), req.body);
+    reply.code(201);
+    return result;
+  });
+
+  app.get('/channels/:channelId/pins', member, async (req) => {
+    const { channelId } = z.object({ channelId: z.string().uuid() }).parse(req.params);
+    return templates.pins(auth.user(req).id, auth.org(req).id, channelId);
+  });
+
+  app.delete('/channels/:channelId/pins/:pinId', member, async (req) => {
+    const { channelId, pinId } = z.object({ channelId: z.string().uuid(), pinId: z.string().uuid() }).parse(req.params);
+    return { pins: await templates.unpin(auth.user(req).id, auth.org(req).id, channelId, pinId) };
   });
 }

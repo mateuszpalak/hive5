@@ -18,6 +18,7 @@ describe('manifest schema', () => {
       automation: { ...base, kind: 'automation' },
       guideline: { ...base, kind: 'guideline' },
       provider: { ...base, kind: 'provider', provider: { models: [{ id: 'sonnet', label: 'Sonnet' }] } },
+      'channel-template': { ...base, kind: 'channel-template', channelTemplate: { type: 'incident', namePattern: 'inc-{{name}}' } },
     };
     for (const kind of MARKETPLACE_KINDS) {
       const m = parseManifest(samples[kind]);

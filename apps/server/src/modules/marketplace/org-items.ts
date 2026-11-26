@@ -1,8 +1,10 @@
 import semver from 'semver';
 import { z } from 'zod';
-import type { Id, JsonObject, OrgRole } from '@hive/contracts';
+import type { Id, Installation, JsonObject, OrgRole } from '@hive/contracts';
 import { roleAtLeast } from '@hive/contracts';
-import { dependencyRefSchema, safeParseManifest, semverSchema, slugSchema, type Manifest } from '@hive/plugin-sdk';
+import { channelTemplateSpecSchema } from '@hive/contracts';
+import { dependencyRefSchema, semverSchema, slugSchema } from '@hive/plugin-sdk';
+import { safeParseCatalogManifest, type CatalogManifest } from './channel-template.ts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound, slugify } from '../../sdk.ts';
 import { validateContent } from './catalog.ts';
@@ -18,6 +20,7 @@ const ENTRY: Record<OrgItemKind, string> = {
   workflow: 'workflow.json',
   automation: 'automation.json',
   agent: 'AGENT.md',
+  'channel-template': 'CANVAS.md',
 };
 
 const deps = z
@@ -41,6 +44,11 @@ const agentFields = z.object({
   avatar: z.string().max(16).nullable().default(null),
 });
 
+/** channel-template spec edited in the UI; the starting canvas is the item's `content` (CANVAS.md) */
+const channelTemplateFields = channelTemplateSpecSchema.omit({ canvas: true }).extend({
+  canvasTitle: z.string().trim().max(200).default(''),
+});
+
 const editable = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000).default(''),
@@ -52,6 +60,7 @@ const editable = {
   dependencies: deps.optional(),
   agent: agentFields.optional(),
   guideline: z.object({ appliesTo: z.array(z.string().trim().min(1).max(40)).max(20).default([]) }).optional(),
+  channelTemplate: channelTemplateFields.optional(),
 };
 
 export const createOrgItemSchema = z.object({
@@ -72,6 +81,7 @@ export const updateOrgItemSchema = z.object({
   dependencies: deps.optional(),
   agent: agentFields.partial().optional(),
   guideline: z.object({ appliesTo: z.array(z.string().trim().min(1).max(40)).max(20) }).optional(),
+  channelTemplate: channelTemplateFields.partial().optional(),
 });
 export type UpdateOrgItemInput = z.input<typeof updateOrgItemSchema>;
 
@@ -94,6 +104,7 @@ interface BuildInput {
   author: string;
   dependencies: z.infer<typeof deps>;
   agent?: z.infer<typeof agentFields>;
+  channelTemplate?: z.infer<typeof channelTemplateFields>;
   appliesTo: string[];
   changelog: { version: string; date?: string; notes: string }[];
 }
@@ -101,7 +112,7 @@ interface BuildInput {
 const uniq = (xs: string[]) => [...new Set(xs)];
 
 /** Build manifest + files of an org item version and validate both. Throws 400 with a Polish message. */
-export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Manifest; raw: JsonObject; files: Record<string, string>; sha256: string }> {
+export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: CatalogManifest; raw: JsonObject; files: Record<string, string>; sha256: string }> {
   const entry = ENTRY[input.kind];
   const files: Record<string, string> = {};
   const d = { skills: [], apps: [], agents: [], guidelines: [], workflows: [], ...input.dependencies } as Required<z.infer<typeof deps>>;
@@ -157,6 +168,14 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ma
       kindSection['automation'] = { entry };
       break;
     }
+    case 'channel-template': {
+      if (!input.channelTemplate) throw badRequest('Szablon kanału wymaga ustawień (channelTemplate)');
+      const { canvasTitle, ...spec } = input.channelTemplate;
+      const hasCanvas = input.content.trim() !== '';
+      if (hasCanvas) files[entry] = input.content.replace(/\r\n?/g, '\n');
+      kindSection['channelTemplate'] = { ...spec, canvas: hasCanvas ? { title: canvasTitle, entry } : null } as unknown as JsonObject;
+      break;
+    }
   }
   const raw: JsonObject = {
     schemaVersion: 1,
@@ -173,7 +192,7 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ma
     dependencies: { skills: d.skills, apps: d.apps, agents: d.agents, guidelines: d.guidelines, ...(d.workflows.length ? { workflows: d.workflows } : {}) },
     ...kindSection,
   };
-  const parsed = safeParseManifest(raw);
+  const parsed = safeParseCatalogManifest(raw);
   if (!parsed.success) throw badRequest(`Niepoprawny manifest: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
   try {
     await validateContent(parsed.data, async (p) => files[p] ?? null);
@@ -181,6 +200,13 @@ export async function buildOrgVersion(input: BuildInput): Promise<{ manifest: Ma
     throw badRequest((err as Error).message);
   }
   return { manifest: parsed.data, raw, files, sha256: hashFiles(files) };
+}
+
+/** editable channel-template fields of a stored manifest */
+function templateFieldsFromManifest(raw: unknown): z.infer<typeof channelTemplateFields> {
+  const spec = channelTemplateSpecSchema.parse(raw ?? {});
+  const { canvas, ...rest } = spec;
+  return { ...rest, canvasTitle: canvas?.title ?? '' };
 }
 
 interface OrgItemRow extends OrgItemVersion {}
@@ -228,6 +254,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       content: e.content,
       dependencies: rawDeps,
       ...(kind === 'agent' ? { agent: agentFields.parse(m['agent'] ?? {}) } : {}),
+      ...(kind === 'channel-template' ? { channelTemplate: templateFieldsFromManifest(m['channelTemplate']) } : {}),
       appliesTo: (m['guideline']?.appliesTo as string[] | undefined) ?? [],
     };
   }
@@ -287,6 +314,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
         author: actor.name,
         dependencies: input.dependencies ?? {},
         ...(input.agent ? { agent: input.agent } : {}),
+        ...(input.channelTemplate ? { channelTemplate: input.channelTemplate } : {}),
         appliesTo: input.guideline?.appliesTo ?? [],
         changelog: [],
       });
@@ -318,6 +346,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
         ...(patch.agent !== undefined && base.agent ? { agent: agentFields.parse({ ...base.agent, ...patch.agent }) } : {}),
         ...(patch.agent !== undefined && !base.agent ? { agent: agentFields.parse(patch.agent) } : {}),
         ...(patch.guideline ? { appliesTo: patch.guideline.appliesTo } : {}),
+        ...(patch.channelTemplate !== undefined ? { channelTemplate: channelTemplateFields.parse({ ...base.channelTemplate, ...patch.channelTemplate }) } : {}),
         version: row.version,
         author: m.author ?? actor.name,
         changelog: m.changelog ?? [],
@@ -346,7 +375,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       await marketplace.materializeOrgVersion(orgId, published);
       await ctx.bus.emit(
         'marketplace.item.published',
-        { orgId, kind: published.kind, slug: published.slug, version: published.version, publishedBy: actor.id },
+        { orgId, kind: published.kind as Installation['kind'], slug: published.slug, version: published.version, publishedBy: actor.id },
         { audience: { org: orgId } },
       );
       await ctx.audit({ orgId, actor: { kind: 'user', id: actor.id }, action: 'marketplace.org_item.publish', target: `${row.kind}:${row.slug}`, data: { version: row.version } });

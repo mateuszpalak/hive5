@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAgentPrompt, ReplyAccumulator } from './agent-runner.ts';
+import { buildAgentPrompt, isOwnerCommand, ReplyAccumulator } from './agent-runner.ts';
 
 describe('ReplyAccumulator', () => {
   it('joins streamed deltas and ignores the duplicate full message', () => {
@@ -42,5 +42,15 @@ describe('buildAgentPrompt', () => {
     expect(p).toContain('<transcript>\n**Ala** (12:00): hej\n</transcript>');
     expect(p).toContain('@Reviewer pomóż');
     expect(p).toContain('(w wątku)');
+  });
+});
+
+describe('isOwnerCommand', () => {
+  it('recognises !stop / !reset / !off / !on addressed to an agent, nothing else', () => {
+    expect(isOwnerCommand('@[Code Reviewer](agent:3f2b1c9a-1111-4111-8111-111111111111) !stop')).toBe(true);
+    expect(isOwnerCommand('@reviewer !on')).toBe(true);
+    expect(isOwnerCommand('!RESET.')).toBe(true);
+    expect(isOwnerCommand('@reviewer !stop i zrób coś innego')).toBe(false);
+    expect(isOwnerCommand('@reviewer zrób to!')).toBe(false);
   });
 });

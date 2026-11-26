@@ -1,4 +1,4 @@
-import type { Actor, Id, JsonObject, KnowledgeDocType, Task, WorkflowGraph, WorkflowNode, WorkflowRun, WorkflowStepReview } from '@hive/contracts';
+import type { Actor, Id, RunProvenance, JsonObject, KnowledgeDocType, Task, WorkflowGraph, WorkflowNode, WorkflowRun, WorkflowStepReview } from '@hive/contracts';
 import { workflowStepIdempotencyKey } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
@@ -6,7 +6,9 @@ import { actionParams, artifactSpec, checkActionEffect, EXECUTORS, extractJsonBl
 import { hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.ts';
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, plan, type NodeRuntime } from './planner.ts';
 import * as store from './store.ts';
-import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow, WorkflowArtifact, WorkflowRunView } from './types.ts';
+import { approversNeeded, cardSummary, excludedAuthors, gateDeciders, waitingFor, type AgentOpinion, type ChecklistItem, type GateCard } from './gate-rules.ts';
+import { CiStatusCache, evaluateStored, gateAuthors, gateEnv, levelsOf, memberMaps, runProvenance, type GateEnv } from './gates.ts';
+import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow, WorkflowApproval, WorkflowArtifact, WorkflowRunView } from './types.ts';
 
 const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
 /** step states that wait for something (an executor, a person) — not settled yet */
@@ -26,6 +28,8 @@ export interface StartRunInput {
   startedBy: Actor;
   /** a second start with the same key (same org) returns the existing run */
   idempotencyKey?: string;
+  /** v3: why the run starts (derived from `startedBy` when absent) */
+  provenance?: RunProvenance;
 }
 
 interface ActiveStep {
@@ -100,9 +104,12 @@ export class WorkflowEngine {
   readonly #graphs = new Map<string, WorkflowGraph>();
   readonly #logBuffers = new Map<Id, { runId: Id; text: string; timer: ReturnType<typeof setTimeout> | null }>();
   #closed = false;
+  readonly #ci: CiStatusCache;
+  #gateTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(ctx: ModuleContext) {
     this.#ctx = ctx;
+    this.#ci = new CiStatusCache(ctx);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -136,6 +143,7 @@ export class WorkflowEngine {
 
   async close(): Promise<void> {
     this.#closed = true;
+    if (this.#gateTimer) clearInterval(this.#gateTimer);
     for (const a of this.#active.values()) a.controller.abort();
     for (const [stepId, buf] of this.#logBuffers) {
       if (buf.timer) clearTimeout(buf.timer);
@@ -179,7 +187,11 @@ export class WorkflowEngine {
     const run = await store.getRunRow(db, runId);
     if (!run) return null;
     const steps = await store.allSteps(db, runId);
-    return store.toRunView(run, steps, workflowName ?? (await this.#workflowName(run.workflowId)));
+    const view = store.toRunView(run, steps, workflowName ?? (await this.#workflowName(run.workflowId)));
+    // v3: rules card of every approval step
+    const cards = new Map((await store.listApprovals(db, runId)).filter((a) => a.card).map((a) => [a.stepId, a.card!]));
+    if (cards.size) view.steps = view.steps.map((st) => (cards.has(st.id) ? { ...st, rules: cards.get(st.id)! } : st));
+    return view;
   }
 
   /** Scope for templates and conditions. */
@@ -267,6 +279,7 @@ export class WorkflowEngine {
     const missingInputs = startInputs(graph).filter((i) => i.required && (provided[i.key] === undefined || provided[i.key] === null || provided[i.key] === ''));
     if (missingInputs.length) throw badRequest(`Brak wymaganych danych wejściowych: ${missingInputs.map((i) => i.label).join(', ')}`);
     const actingUserId = await this.#resolveActingUser(input, def.createdBy, context);
+    const provenance = runProvenance(input, actingUserId);
 
     const run = await this.#ctx.db.begin(async (tx) => {
       const row = await store.insertRun(tx, {
@@ -279,6 +292,7 @@ export class WorkflowEngine {
         startedBy: input.startedBy,
         actingUserId,
         idempotencyKey: key,
+        provenance,
       });
       if (!row) return null; // lost a race against a start with the same key
       await store.insertSteps(
@@ -293,7 +307,7 @@ export class WorkflowEngine {
       if (!existing) throw conflict('Nie udało się uruchomić przebiegu');
       return (await this.view(existing.id))!;
     }
-    await this.#ctx.audit({ orgId: input.orgId, actor: input.startedBy, action: 'workflow.run.started', target: run.id, data: { workflowId: def.id, version: def.version } });
+    await this.#ctx.audit({ orgId: input.orgId, actor: input.startedBy, action: 'workflow.run.started', target: run.id, data: { workflowId: def.id, version: def.version, provenance: provenance as unknown as JsonObject } });
     if (taskId) void this.#track(this.#linkRunToTask(taskId, run.id));
     await this.#emit(run, { steps: [], run: true }, def.name);
     await this.#track(this.#withLock(run.id, () => this.#advanceLocked(run.id)));
@@ -433,6 +447,7 @@ export class WorkflowEngine {
         else active.cancelHooks.push(fn);
       },
       saveArtifact: (a) => this.saveArtifact({ runId: run.id, stepId: step.id, nodeId: node.id, ...a, author: { kind: 'system' } }),
+      refreshGate: (approvalId) => this.#refreshGateById(approvalId),
     };
     const exec = EXECUTORS[node.kind];
     const job = (async () => {
@@ -724,87 +739,147 @@ export class WorkflowEngine {
   }
 
   // -------------------------------------------------------------------------------------------
-  // approvals & manual completion
+  // approvals (gate rules card — PLAN §15.1 p.3a, p.12) & manual completion
   // -------------------------------------------------------------------------------------------
 
-  async approveGate(input: { runId: Id; nodeId: string; decision: 'approve' | 'reject'; comment?: string; actingUserId: Id }): Promise<WorkflowRunView> {
+  /** Run, current approval step and its gate (no locks) — to prefetch the evaluation context. */
+  async #openGate(runId: Id, nodeId: string): Promise<{ run: RunRow; step: StepRow; approval: WorkflowApproval }> {
+    const run = await store.getRunRow(this.#ctx.db, runId);
+    if (!run) throw notFound('Nie znaleziono przebiegu');
+    if (TERMINAL.has(run.status)) throw conflict('Przebieg jest już zakończony');
+    const step = (await store.latestSteps(this.#ctx.db, run.id)).find((s) => s.nodeId === nodeId);
+    if (!step || step.nodeKind !== 'approval') throw notFound('Nie znaleziono bramki akceptacji');
+    const approval = await store.getApprovalForStep(this.#ctx.db, step.id);
+    if (!approval) throw conflict('Ta bramka nie czeka na decyzję');
+    return { run, step, approval };
+  }
+
+  /** Lock-side validation shared by every gate transition. */
+  async #lockGate(tx: Queryable, runId: Id, nodeId: string): Promise<{ run: RunRow; step: StepRow; approval: WorkflowApproval }> {
+    const run = await store.getRunRow(tx, runId, { forUpdate: true });
+    if (!run) throw notFound('Nie znaleziono przebiegu');
+    if (TERMINAL.has(run.status)) throw conflict('Przebieg jest już zakończony');
+    const step = (await store.latestSteps(tx, run.id)).find((s) => s.nodeId === nodeId);
+    if (!step || step.nodeKind !== 'approval') throw notFound('Nie znaleziono bramki akceptacji');
+    if (step.status !== 'running' && step.status !== 'blocked') throw conflict('Ta bramka nie czeka na decyzję');
+    const approval = await store.getApprovalForStep(tx, step.id, { forUpdate: true });
+    if (!approval || approval.status !== 'pending') throw conflict('Ta bramka nie czeka na decyzję');
+    return { run, step, approval };
+  }
+
+  /** Close a gate whose card became green / that was rejected; returns the step outcome. */
+  async #closeGate(
+    tx: Queryable,
+    ctx: { run: RunRow; step: StepRow; approval: WorkflowApproval; decisions: ApprovalDecisionEntry[]; card: GateCard; checklist: ChecklistItem[] },
+    decision: 'approve' | 'reject',
+    deciderId: Id,
+    comment: string | null,
+  ): Promise<StepOutcome> {
+    const at = now();
+    await store.updateApproval(tx, ctx.approval.id, {
+      status: decision === 'approve' ? 'approved' : 'rejected',
+      decisions: ctx.decisions,
+      checklist: ctx.checklist,
+      card: ctx.card,
+      decidedBy: deciderId,
+      comment,
+      decided: true,
+    });
+    const user = await this.#ctx.identity.getUser(deciderId);
+    const output: JsonObject = {
+      decision,
+      comment,
+      decidedBy: deciderId,
+      decidedByName: user?.name ?? null,
+      decidedAt: at,
+      decisions: ctx.decisions as unknown as JsonObject[string],
+      rules: { satisfied: ctx.card.satisfied, ...cardSummary(ctx.card) },
+    };
+    const verb = decision === 'approve' ? 'Zatwierdzone' : 'Odrzucone';
+    const logLine = `${verb} przez ${user?.name ?? deciderId}${comment ? `: ${comment}` : ''}${decision === 'approve' ? ' — karta reguł spełniona' : ''}`;
+    if (decision === 'approve') return { status: 'succeeded', output, log: logLine };
+    const graph = await this.graphFor(ctx.run.workflowId, ctx.run.workflowVersion);
+    const idx = indexGraph(graph);
+    const cfg = idx.nodes.get(ctx.step.nodeId)?.config['onReject'];
+    const route = cfg === 'fail' ? false : rejectPathExists(idx, ctx.step.nodeId);
+    return route ? { status: 'succeeded', output, log: logLine } : { status: 'failed', error: `Odrzucone${comment ? `: ${comment}` : ''}`, output, log: logLine };
+  }
+
+  async #emitCard(run: RunRow, nodeId: string, card: GateCard): Promise<void> {
+    await this.#ctx.bus.emit(
+      'workflow.gate.rules.changed',
+      // the card's `criteria` items extend the contract kinds (see gate-rules.ts)
+      { runId: run.id, nodeId, card },
+      { audience: [{ topic: `workflow.run:${run.id}` }, { org: run.orgId }] },
+    );
+  }
+
+  /**
+   * A person decides on a gate. Every decision is recorded; the gate passes only when its rules
+   * card is green (approvals of the right people, CI, checklist, artifacts …) and any eligible
+   * person's rejection closes it. With independent review the work's authors cannot approve.
+   * `checkedCriteria`: checklist items the approver confirms (omitted = approving confirms all).
+   */
+  async approveGate(input: {
+    runId: Id;
+    nodeId: string;
+    decision: 'approve' | 'reject';
+    comment?: string;
+    actingUserId: Id;
+    checkedCriteria?: string[];
+  }): Promise<WorkflowRunView> {
     const comment = input.comment?.trim() || null;
+    const pre = await this.#openGate(input.runId, input.nodeId);
+    const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci);
+    let emitted: { run: RunRow; card: GateCard } | null = null;
     const decided = await this.#track(
       this.#withLock(input.runId, async () => {
         const res = await this.#ctx.db.begin(async (tx) => {
-          const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
-          if (!run) throw notFound('Nie znaleziono przebiegu');
-          if (TERMINAL.has(run.status)) throw conflict('Przebieg jest już zakończony');
-          const latest = await store.latestSteps(tx, run.id);
-          const step = latest.find((s) => s.nodeId === input.nodeId);
-          if (!step || step.nodeKind !== 'approval') throw notFound('Nie znaleziono bramki akceptacji');
-          if (step.status !== 'running' && step.status !== 'blocked') throw conflict('Ta bramka nie czeka na decyzję');
-          const approval = await store.getApprovalForStep(tx, step.id, { forUpdate: true });
-          if (!approval || approval.status !== 'pending') throw conflict('Ta bramka nie czeka na decyzję');
-          const role = await this.#ctx.auth.getOrgRole(input.actingUserId, run.orgId);
+          const { run, step, approval } = await this.#lockGate(tx, input.runId, input.nodeId);
+          const role = env.members.roles.get(input.actingUserId) ?? (await this.#ctx.auth.getOrgRole(input.actingUserId, run.orgId));
           if (!role) throw forbidden('Brak dostępu do tego przebiegu');
-          const isApprover = approval.approverIds.includes(input.actingUserId);
-          if (!isApprover && role === 'member') throw forbidden('Nie jesteś osobą zatwierdzającą tę bramkę');
+          const levels = levelsOf(approval);
+          if (!gateDeciders({ approverIds: approval.approverIds, levels, roles: env.members.roles }).has(input.actingUserId)) {
+            throw forbidden('Nie jesteś osobą zatwierdzającą tę bramkę');
+          }
           if (approval.decisions.some((d) => d.userId === input.actingUserId)) throw conflict('Już podjęto decyzję w tej bramce');
           if (input.decision === 'reject' && !comment) throw badRequest('Podaj powód odrzucenia');
-          if (input.decision === 'approve' && approval.requiredArtifacts.length) {
-            const have = new Set((await store.listArtifacts(tx, run.id)).map((a) => a.name));
-            const missing = approval.requiredArtifacts.filter((n) => !have.has(n));
-            if (missing.length) throw badRequest(`Brak wymaganych artefaktów: ${missing.join(', ')}`);
+          if (input.decision === 'approve') {
+            const own = env.authors.filter((a) => a.userId === input.actingUserId);
+            if (own.length && excludedAuthors({ levels, authors: env.authors }).has(input.actingUserId)) {
+              throw forbidden('Nie możesz zatwierdzić własnej pracy — ta bramka wymaga niezależnego review. Poproś o akceptację inną osobę.');
+            }
+            if (approval.requiredArtifacts.length) {
+              const have = new Set((await store.listArtifacts(tx, run.id)).map((a) => a.name));
+              const missing = approval.requiredArtifacts.filter((n) => !have.has(n));
+              if (missing.length) throw badRequest(`Brak wymaganych artefaktów: ${missing.join(', ')}`);
+            }
           }
           const at = now();
           const decisions: ApprovalDecisionEntry[] = [...approval.decisions, { userId: input.actingUserId, decision: input.decision, comment, at }];
-          const graph = await this.graphFor(run.workflowId, run.workflowVersion);
-          const idx = indexGraph(graph);
-          const node = idx.nodes.get(step.nodeId);
-          // 'all' mode: wait for every approver unless someone rejects (admins override)
-          const approvedBy = new Set(decisions.filter((d) => d.decision === 'approve').map((d) => d.userId));
-          const needed = approval.mode === 'all' ? approval.approverIds.length : Math.min(approval.minApprovals ?? 1, approval.approverIds.length);
-          const approvedCount = approval.approverIds.filter((id) => approvedBy.has(id)).length;
-          const waiting = input.decision === 'approve' && isApprover && approvedCount < needed;
-          if (waiting) {
-            await store.updateApproval(tx, approval.id, { decisions });
-            const upd = await store.updateStep(tx, step.id, {
-              appendLog: `[${clock()}] Zatwierdzenie (${approvedCount}/${needed})${comment ? `: ${comment}` : ''}\n`,
-            });
-            return { run, step: upd, final: null as StepOutcome | null };
+          const confirm = input.decision === 'approve' ? new Set(input.checkedCriteria ?? approval.checklist.map((c) => c.id)) : new Set<string>();
+          const checklist = approval.checklist.map((c) => (!c.checkedBy && confirm.has(c.id) ? { ...c, checkedBy: input.actingUserId, checkedAt: at } : c));
+          const freshEnv = { ...env, artifacts: new Set((await store.listArtifacts(tx, run.id)).map((a) => a.name)) };
+          const card = evaluateStored(approval, freshEnv, { decisions, checklist });
+          if (input.decision === 'reject' || card.satisfied) {
+            const final = await this.#closeGate(tx, { run, step, approval, decisions, card, checklist }, input.decision, input.actingUserId, comment);
+            return { run, step, final, card };
           }
-          await store.updateApproval(tx, approval.id, {
-            status: input.decision === 'approve' ? 'approved' : 'rejected',
-            decisions,
-            decidedBy: input.actingUserId,
-            comment,
-            decided: true,
+          await store.updateApproval(tx, approval.id, { decisions, checklist, card });
+          const needed = approversNeeded(approval);
+          const fromApprovers = approval.approverIds.filter((id) => card.countedApproverIds.includes(id)).length;
+          const upd = await store.updateStep(tx, step.id, {
+            appendLog: `[${clock()}] Zatwierdzenie (${Math.min(fromApprovers, needed)}/${needed})${comment ? `: ${comment}` : ''} — czeka na: ${waitingFor(card).join(', ')}\n`,
           });
-          const user = await this.#ctx.identity.getUser(input.actingUserId);
-          const output: JsonObject = {
-            decision: input.decision,
-            comment,
-            decidedBy: input.actingUserId,
-            decidedByName: user?.name ?? null,
-            decidedAt: at,
-            decisions: decisions as unknown as JsonObject[string],
-          };
-          const verb = input.decision === 'approve' ? 'Zatwierdzone' : 'Odrzucone';
-          const logLine = `${verb} przez ${user?.name ?? input.actingUserId}${comment ? `: ${comment}` : ''}`;
-          let final: StepOutcome;
-          if (input.decision === 'approve') final = { status: 'succeeded', output, log: logLine };
-          else {
-            const cfg = node?.config['onReject'];
-            const canRoute = rejectPathExists(idx, step.nodeId);
-            const route = cfg === 'fail' ? false : canRoute;
-            final = route ? { status: 'succeeded', output, log: logLine } : { status: 'failed', error: `Odrzucone${comment ? `: ${comment}` : ''}`, output, log: logLine };
-          }
-          return { run, step, final };
+          return { run, step: upd, final: null as StepOutcome | null, card };
         });
-        if (res.final) {
-          await this.#completeLocked(res.step.id, res.final);
-        } else {
-          await this.#emit(res.run, { steps: [res.step], run: false });
-        }
+        if (res.final) await this.#completeLocked(res.step.id, res.final);
+        else await this.#emit(res.run, { steps: [res.step], run: false });
+        emitted = { run: res.run, card: res.card };
         return res;
       }),
     );
+    if (emitted) await this.#emitCard((emitted as { run: RunRow }).run, input.nodeId, (emitted as { card: GateCard }).card);
     await this.#ctx.bus.emit(
       'workflow.approval.decided',
       { runId: input.runId, nodeId: input.nodeId, decision: input.decision, userId: input.actingUserId, ...(comment ? { comment } : {}) },
@@ -815,9 +890,177 @@ export class WorkflowEngine {
       actor: { kind: 'user', id: input.actingUserId },
       action: `workflow.approval.${input.decision}`,
       target: input.runId,
-      data: { nodeId: input.nodeId, ...(comment ? { comment } : {}) },
+      data: { nodeId: input.nodeId, ...(comment ? { comment } : {}), rulesSatisfied: decided.card.satisfied },
     });
     return (await this.view(input.runId))!;
+  }
+
+  /**
+   * PLAN §15.1 p.3a — an agent's decision on a gate. It is recorded as an opinion attributed to the
+   * agent's owner and shown on the rules card, but it never counts toward a required human
+   * approval (and so never passes or rejects the gate).
+   */
+  async decideGateAsAgent(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string }): Promise<WorkflowRunView> {
+    const comment = input.comment?.trim() || null;
+    const pre = await this.#openGate(input.runId, input.nodeId);
+    const agent = await this.#ctx.services.optional('agents')?.getAgent(input.agentId).catch(() => null);
+    if (!agent || agent.orgId !== pre.run.orgId) throw notFound('Nie znaleziono agenta');
+    const ownerId = agent.ownerId ?? agent.authorId ?? null;
+    const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci);
+    const res = await this.#track(
+      this.#withLock(input.runId, async () => {
+        const out = await this.#ctx.db.begin(async (tx) => {
+          const { run, step, approval } = await this.#lockGate(tx, input.runId, input.nodeId);
+          const opinion: AgentOpinion = { agentId: agent.id, agentName: agent.name, ownerId, decision: input.decision, comment, at: now() };
+          const agentOpinions = [...approval.agentOpinions.filter((o) => o.agentId !== agent.id), opinion];
+          const card = evaluateStored(approval, env, { agentOpinions });
+          await store.updateApproval(tx, approval.id, { agentOpinions, card });
+          const owner = ownerId ? (env.members.names.get(ownerId) ?? 'właściciel') : null;
+          const upd = await store.updateStep(tx, step.id, {
+            appendLog: `[${clock()}] Agent ${agent.name} ${input.decision === 'approve' ? 'zatwierdził' : 'odrzucił'}${comment ? `: ${comment}` : ''} — to opinia, nie akceptacja człowieka${owner ? ` (liczy się jak decyzja właściciela: ${owner})` : ''}\n`,
+          });
+          return { run, step: upd, card };
+        });
+        await this.#emit(out.run, { steps: [out.step], run: false });
+        return out;
+      }),
+    );
+    await this.#emitCard(res.run, input.nodeId, res.card);
+    await this.#ctx.audit({
+      orgId: res.run.orgId,
+      actor: { kind: 'agent', id: agent.id },
+      action: `workflow.approval.agent_${input.decision}`,
+      target: input.runId,
+      data: { nodeId: input.nodeId, ownerId, counted: false, ...(comment ? { comment } : {}) },
+    });
+    return (await this.view(input.runId))!;
+  }
+
+  /** Tick / untick an item of the gate's criteria checklist (approvers, required people, admins). */
+  async setGateCriterion(input: { runId: Id; nodeId: string; itemId: string; checked: boolean; actingUserId: Id }): Promise<WorkflowRunView> {
+    const pre = await this.#openGate(input.runId, input.nodeId);
+    const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci);
+    await this.#gateChange(input.runId, input.nodeId, env, (approval) => {
+      if (!gateDeciders({ approverIds: approval.approverIds, levels: levelsOf(approval), roles: env.members.roles }).has(input.actingUserId)) {
+        throw forbidden('Kryteria potwierdza osoba zatwierdzająca tę bramkę');
+      }
+      if (!approval.checklist.some((c) => c.id === input.itemId)) throw notFound('Nie znaleziono kryterium');
+      const at = now();
+      return {
+        checklist: approval.checklist.map((c) => (c.id === input.itemId ? (input.checked ? { ...c, checkedBy: c.checkedBy ?? input.actingUserId, checkedAt: c.checkedAt ?? at } : { ...c, checkedBy: null, checkedAt: null }) : c)),
+      };
+    });
+    return (await this.view(input.runId))!;
+  }
+
+  /** Re-evaluate a gate's card (CI states, artifacts, assignee …); `freshCi` skips the CI cache. */
+  async refreshGate(input: { runId: Id; nodeId: string; freshCi?: boolean }): Promise<WorkflowRunView> {
+    const pre = await this.#openGate(input.runId, input.nodeId);
+    if (pre.approval.status === 'pending') {
+      const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci, { freshCi: input.freshCi ?? false });
+      await this.#gateChange(input.runId, input.nodeId, env, () => ({})).catch((err: unknown) => {
+        // the gate closed meanwhile: nothing to refresh
+        if (!(err instanceof Error && /nie czeka na decyzję|zakończony/.test(err.message))) throw err;
+      });
+    }
+    return (await this.view(input.runId))!;
+  }
+
+  /** Evaluate and store the card of a freshly opened gate (called by the approval executor). */
+  async #refreshGateById(approvalId: Id): Promise<void> {
+    const approval = await store.getApproval(this.#ctx.db, approvalId);
+    if (!approval || approval.status !== 'pending') return;
+    const run = await store.getRunRow(this.#ctx.db, approval.runId);
+    if (!run) return;
+    const env = await gateEnv(this.#ctx, this.#ctx.db, run, approval, this.#ci);
+    const card = evaluateStored(approval, env);
+    await store.updateApproval(this.#ctx.db, approval.id, { card });
+    await this.#emitCard(run, approval.nodeId, card);
+  }
+
+  /**
+   * Apply a change to a pending gate under the run lock, re-evaluate the card and close the gate
+   * when it became green (the last approver's decision then counts as the gate's decision).
+   */
+  async #gateChange(runId: Id, nodeId: string, env: GateEnv, change: (approval: WorkflowApproval) => { checklist?: ChecklistItem[] }): Promise<void> {
+    let emitted: { run: RunRow; card: GateCard; changed: boolean } | null = null;
+    await this.#track(
+      this.#withLock(runId, async () => {
+        const res = await this.#ctx.db.begin(async (tx) => {
+          const { run, step, approval } = await this.#lockGate(tx, runId, nodeId);
+          const patch = change(approval);
+          const checklist = patch.checklist ?? approval.checklist;
+          const freshEnv = { ...env, artifacts: new Set((await store.listArtifacts(tx, run.id)).map((a) => a.name)) };
+          const card = evaluateStored(approval, freshEnv, { checklist });
+          const changed = JSON.stringify(card.requirements) !== JSON.stringify(approval.card?.requirements ?? null);
+          const lastApprover = [...approval.decisions].reverse().find((d) => d.decision === 'approve' && card.countedApproverIds.includes(d.userId));
+          if (card.satisfied && lastApprover) {
+            const final = await this.#closeGate(tx, { run, step, approval, decisions: approval.decisions, card, checklist }, 'approve', lastApprover.userId, lastApprover.comment);
+            return { run, step, final, card, changed: true };
+          }
+          await store.updateApproval(tx, approval.id, { checklist, card });
+          return { run, step, final: null as StepOutcome | null, card, changed };
+        });
+        if (res.final) await this.#completeLocked(res.step.id, res.final);
+        emitted = { run: res.run, card: res.card, changed: res.changed };
+      }),
+    );
+    const e = emitted as { run: RunRow; card: GateCard; changed: boolean } | null;
+    if (e?.changed) await this.#emitCard(e.run, nodeId, e.card);
+  }
+
+  /** Re-check pending gates with CI requirements (GitHub checks change without a decision). */
+  async pollCiGates(): Promise<number> {
+    if (this.#closed) return 0;
+    let n = 0;
+    for (const g of await store.listPendingCiApprovals(this.#ctx.db)) {
+      const approval = await store.getApproval(this.#ctx.db, g.id);
+      const run = approval ? await store.getRunRow(this.#ctx.db, approval.runId) : null;
+      if (!approval || !run || TERMINAL.has(run.status)) continue;
+      try {
+        await this.refreshGate({ runId: run.id, nodeId: approval.nodeId, freshCi: true });
+        n++;
+      } catch (err) {
+        this.#ctx.log.warn({ err, runId: run.id, nodeId: approval.nodeId }, 'gate CI re-check failed');
+      }
+    }
+    return n;
+  }
+
+  startGatePolling(intervalMs: number): void {
+    if (this.#gateTimer || intervalMs <= 0) return;
+    this.#gateTimer = setInterval(() => void this.#track(this.pollCiGates()).catch(() => {}), intervalMs);
+    this.#gateTimer.unref?.();
+  }
+
+  /** Who may decide on a gate and why not (UI explanation for the viewer). */
+  async gateAccess(approval: WorkflowApproval, run: RunRow, userId: Id): Promise<{ canDecide: boolean; canApprove: boolean; reason: string | null }> {
+    if (approval.status !== 'pending') return { canDecide: false, canApprove: false, reason: null };
+    const [members, authors] = await Promise.all([memberMaps(this.#ctx, run.orgId), gateAuthors(this.#ctx, run)]);
+    const levels = levelsOf(approval);
+    if (!gateDeciders({ approverIds: approval.approverIds, levels, roles: members.roles }).has(userId)) {
+      return { canDecide: false, canApprove: false, reason: 'Nie jesteś osobą zatwierdzającą tę bramkę.' };
+    }
+    if (approval.decisions.some((d) => d.userId === userId)) return { canDecide: false, canApprove: false, reason: 'Twoja decyzja jest już zapisana.' };
+    if (excludedAuthors({ levels, authors }).has(userId)) {
+      const why = authors.filter((a) => a.userId === userId).map((a) => (a.reason === 'starter' ? 'uruchomiłeś(-aś) ten przebieg' : 'jesteś przypisany(-a) do zadania'));
+      return { canDecide: true, canApprove: false, reason: `Nie możesz zatwierdzić własnej pracy (${why.join(', ')}) — bramka wymaga niezależnego review. Możesz ją odrzucić.` };
+    }
+    return { canDecide: true, canApprove: true, reason: null };
+  }
+
+  /** Cards of the open gates of runs linked to a task (task / PR context). */
+  async gateCardsForTask(orgId: Id, taskId: Id): Promise<{ runId: Id; nodeId: string; title: string; workflowName: string; card: GateCard }[]> {
+    const gates = await store.listPendingApprovals(this.#ctx.db, orgId, { all: true, taskId });
+    return gates.filter((g) => g.card).map((g) => ({ runId: g.runId, nodeId: g.nodeId, title: g.title, workflowName: g.workflowName, card: g.card! }));
+  }
+
+  /** Cards of the open gates that check a pull request (PR context). */
+  async gateCardsForPullRequest(orgId: Id, repo: string, number: number): Promise<{ runId: Id; nodeId: string; title: string; workflowName: string; card: GateCard }[]> {
+    const gates = await store.listPendingApprovals(this.#ctx.db, orgId, { all: true });
+    return gates
+      .filter((g) => g.card && g.ciTarget?.pullNumber === number && (g.ciTarget.repo ?? '').toLowerCase() === repo.toLowerCase())
+      .map((g) => ({ runId: g.runId, nodeId: g.nodeId, title: g.title, workflowName: g.workflowName, card: g.card! }));
   }
 
   /** Manually finish a blocked human_task (or mark it failed). */
@@ -1044,6 +1287,10 @@ export class WorkflowEngine {
       createdBy: input.author,
     });
     await this.#ctx.bus.emit('workflow.artifact.created', { runId: input.runId, artifact }, { audience: { topic: `workflow.run:${input.runId}` } });
+    // artifact requirements on open gates of the run
+    for (const a of await store.listApprovals(this.#ctx.db, input.runId)) {
+      if (a.status === 'pending' && a.card) void this.#track(this.refreshGate({ runId: input.runId, nodeId: a.nodeId }).catch(() => {}));
+    }
     if (docId && run.taskId) void this.#track(this.#linkDocToTask(run.taskId, docId));
     return artifact;
   }

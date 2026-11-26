@@ -1,8 +1,10 @@
-import type { Actor, Id, JsonObject, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowStep, WorkflowStepStatus } from '@hive/contracts';
+import type { Actor, GateRuleSet, Id, JsonObject, RunProvenance, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowStep, WorkflowStepStatus } from '@hive/contracts';
+import type { AgentOpinion, ChecklistItem, GateCard, GateRuleLevels } from './gate-rules.ts';
 import type { Queryable } from '../../sdk.ts';
 import { slugify } from '../../sdk.ts';
 import type {
   ApprovalDecisionEntry,
+  CiTarget,
   EdgeStateMap,
   RunRow,
   StepRow,
@@ -183,15 +185,16 @@ export async function insertRun(
     startedBy: Actor;
     actingUserId: Id | null;
     idempotencyKey?: string | null;
+    provenance?: RunProvenance | null;
   },
 ): Promise<RunRow | null> {
   // with a key: a concurrent start with the same key loses the race and gets null (→ existing run)
   const [row] = await db<RunRow[]>`
     INSERT INTO workflow_runs (workflow_id, workflow_version, org_id, project_id, task_id, status, context, state,
-                               started_by_kind, started_by_id, acting_user_id, idempotency_key)
+                               started_by_kind, started_by_id, acting_user_id, idempotency_key, provenance)
     VALUES (${input.workflowId}, ${input.workflowVersion}, ${input.orgId}, ${input.projectId}, ${input.taskId}, 'running',
             ${j(db, input.context)}, ${j(db, { edges: {} })}, ${input.startedBy.kind}, ${input.startedBy.id ?? null}, ${input.actingUserId},
-            ${input.idempotencyKey ?? null})
+            ${input.idempotencyKey ?? null}, ${input.provenance ? j(db, input.provenance) : null})
     ON CONFLICT (org_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
     RETURNING *`;
   return row ?? null;
@@ -364,6 +367,7 @@ export function toRunView(row: RunRow, steps: StepRow[], workflowName: string): 
     edgeStates: row.state?.edges ?? {},
     updatedAt: row.updatedAt,
     idempotencyKey: row.idempotencyKey ?? null,
+    provenance: row.provenance ?? null,
   };
 }
 
@@ -384,38 +388,67 @@ export async function insertApproval(
     mode: 'any' | 'all';
     minApprovals?: number | null;
     requiredArtifacts: string[];
+    ruleLevels?: GateRuleLevels | null;
+    checklist?: ChecklistItem[];
+    ciTarget?: CiTarget | null;
+    deciderIds?: Id[];
   },
 ): Promise<WorkflowApproval> {
   const [row] = await db<WorkflowApproval[]>`
-    INSERT INTO workflow_approvals (run_id, step_id, org_id, node_id, title, criteria, approver_ids, mode, min_approvals, required_artifacts)
+    INSERT INTO workflow_approvals (run_id, step_id, org_id, node_id, title, criteria, approver_ids, mode, min_approvals, required_artifacts,
+                                    rule_levels, checklist, ci_target, decider_ids)
     VALUES (${input.runId}, ${input.stepId}, ${input.orgId}, ${input.nodeId}, ${input.title}, ${input.criteria},
-            ${input.approverIds}::uuid[], ${input.mode}, ${input.minApprovals ?? null}, ${j(db, input.requiredArtifacts)})
+            ${input.approverIds}::uuid[], ${input.mode}, ${input.minApprovals ?? null}, ${j(db, input.requiredArtifacts)},
+            ${input.ruleLevels ? j(db, input.ruleLevels) : null}, ${j(db, input.checklist ?? [])}, ${input.ciTarget ? j(db, input.ciTarget) : null},
+            ${input.deciderIds ?? []}::uuid[])
     RETURNING *`;
-  return row!;
+  return normalizeApproval(row!);
+}
+
+/** Defaults for gates opened before v3 (columns added later). */
+function normalizeApproval<T extends WorkflowApproval>(row: T): T {
+  return { ...row, ruleLevels: row.ruleLevels ?? null, checklist: row.checklist ?? [], agentOpinions: row.agentOpinions ?? [], card: row.card ?? null, ciTarget: row.ciTarget ?? null, deciderIds: row.deciderIds ?? [] };
 }
 
 export async function getApprovalForStep(db: Queryable, stepId: Id, opts: { forUpdate?: boolean } = {}): Promise<WorkflowApproval | null> {
   const [row] = opts.forUpdate
     ? await db<WorkflowApproval[]>`SELECT * FROM workflow_approvals WHERE step_id = ${stepId} FOR UPDATE`
     : await db<WorkflowApproval[]>`SELECT * FROM workflow_approvals WHERE step_id = ${stepId}`;
-  return row ?? null;
+  return row ? normalizeApproval(row) : null;
+}
+
+export async function getApproval(db: Queryable, id: Id): Promise<WorkflowApproval | null> {
+  const [row] = await db<WorkflowApproval[]>`SELECT * FROM workflow_approvals WHERE id = ${id}`;
+  return row ? normalizeApproval(row) : null;
 }
 
 export async function updateApproval(
   db: Queryable,
   id: Id,
-  patch: { status?: WorkflowApproval['status']; decisions?: ApprovalDecisionEntry[]; decidedBy?: Id | null; comment?: string | null; decided?: boolean },
+  patch: {
+    status?: WorkflowApproval['status'];
+    decisions?: ApprovalDecisionEntry[];
+    decidedBy?: Id | null;
+    comment?: string | null;
+    decided?: boolean;
+    checklist?: ChecklistItem[];
+    agentOpinions?: AgentOpinion[];
+    card?: GateCard;
+  },
 ): Promise<WorkflowApproval> {
   const [row] = await db<WorkflowApproval[]>`
     UPDATE workflow_approvals SET
       status = coalesce(${patch.status ?? null}, status),
       decisions = ${patch.decisions ? j(db, patch.decisions) : db`decisions`},
+      checklist = ${patch.checklist ? j(db, patch.checklist) : db`checklist`},
+      agent_opinions = ${patch.agentOpinions ? j(db, patch.agentOpinions) : db`agent_opinions`},
+      card = ${patch.card ? j(db, patch.card) : db`card`},
       decided_by = ${patch.decidedBy !== undefined ? patch.decidedBy : db`decided_by`},
       comment = ${patch.comment !== undefined ? patch.comment : db`comment`},
       decided_at = ${patch.decided ? db`now()` : db`decided_at`}
     WHERE id = ${id}
     RETURNING *`;
-  return row!;
+  return normalizeApproval(row!);
 }
 
 export async function cancelPendingApprovals(db: Queryable, runId: Id, stepIds?: Id[]): Promise<void> {
@@ -425,22 +458,75 @@ export async function cancelPendingApprovals(db: Queryable, runId: Id, stepIds?:
 }
 
 export async function listApprovals(db: Queryable, runId: Id): Promise<WorkflowApproval[]> {
-  return db<WorkflowApproval[]>`SELECT * FROM workflow_approvals WHERE run_id = ${runId} ORDER BY created_at`;
+  const rows = await db<WorkflowApproval[]>`SELECT * FROM workflow_approvals WHERE run_id = ${runId} ORDER BY created_at`;
+  return rows.map(normalizeApproval);
 }
 
 export async function listPendingApprovals(
   db: Queryable,
   orgId: Id,
-  opts: { userId?: Id; all?: boolean },
+  opts: { userId?: Id; all?: boolean; taskId?: Id },
 ): Promise<(WorkflowApproval & { workflowName: string; workflowId: Id; taskId: Id | null; projectId: Id | null })[]> {
-  return db`
+  const rows = await db<(WorkflowApproval & { workflowName: string; workflowId: Id; taskId: Id | null; projectId: Id | null })[]>`
     SELECT a.*, w.name AS workflow_name, w.id AS workflow_id, r.task_id, r.project_id
     FROM workflow_approvals a
     JOIN workflow_runs r ON r.id = a.run_id
     JOIN workflows w ON w.id = r.workflow_id
     WHERE a.org_id = ${orgId} AND a.status = 'pending'
-      ${opts.all || !opts.userId ? db`` : db`AND ${opts.userId}::uuid = ANY(a.approver_ids)`}
+      ${opts.all || !opts.userId ? db`` : db`AND (${opts.userId}::uuid = ANY(a.approver_ids) OR ${opts.userId}::uuid = ANY(a.decider_ids))`}
+      ${opts.taskId ? db`AND r.task_id = ${opts.taskId}` : db``}
     ORDER BY a.created_at`;
+  return rows.map(normalizeApproval);
+}
+
+/** Pending gates whose card has CI requirements (re-checked periodically). */
+export async function listPendingCiApprovals(db: Queryable, limit = 200): Promise<{ id: Id; runId: Id; stepId: Id }[]> {
+  return db<{ id: Id; runId: Id; stepId: Id }[]>`
+    SELECT id, run_id, step_id FROM workflow_approvals
+    WHERE status = 'pending' AND card IS NOT NULL AND card -> 'requirements' @> '[{"kind":"ci_check"}]'::jsonb
+    ORDER BY created_at LIMIT ${limit}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// gate rule defaults (org / project)
+// ---------------------------------------------------------------------------------------------
+
+export interface GateRulesRow {
+  orgId: Id;
+  projectId: Id | null;
+  rules: GateRuleSet;
+  updatedBy: Id | null;
+  updatedAt: string;
+}
+
+export async function listGateRules(db: Queryable, orgId: Id): Promise<GateRulesRow[]> {
+  return db<GateRulesRow[]>`
+    SELECT org_id, project_id, rules, updated_by, updated_at FROM workflow_gate_rules WHERE org_id = ${orgId}
+    ORDER BY project_id NULLS FIRST`;
+}
+
+export async function getGateRules(db: Queryable, orgId: Id, projectId: Id | null): Promise<GateRuleSet | null> {
+  const [row] = projectId
+    ? await db<{ rules: GateRuleSet }[]>`SELECT rules FROM workflow_gate_rules WHERE org_id = ${orgId} AND project_id = ${projectId}`
+    : await db<{ rules: GateRuleSet }[]>`SELECT rules FROM workflow_gate_rules WHERE org_id = ${orgId} AND project_id IS NULL`;
+  return row?.rules ?? null;
+}
+
+export async function putGateRules(db: Queryable, input: { orgId: Id; projectId: Id | null; rules: GateRuleSet; userId: Id }): Promise<GateRulesRow> {
+  const [row] = input.projectId
+    ? await db<GateRulesRow[]>`
+        INSERT INTO workflow_gate_rules (org_id, project_id, rules, updated_by) VALUES (${input.orgId}, ${input.projectId}, ${j(db, input.rules)}, ${input.userId})
+        ON CONFLICT (org_id, project_id) WHERE project_id IS NOT NULL DO UPDATE SET rules = excluded.rules, updated_by = excluded.updated_by
+        RETURNING org_id, project_id, rules, updated_by, updated_at`
+    : await db<GateRulesRow[]>`
+        INSERT INTO workflow_gate_rules (org_id, project_id, rules, updated_by) VALUES (${input.orgId}, NULL, ${j(db, input.rules)}, ${input.userId})
+        ON CONFLICT (org_id) WHERE project_id IS NULL DO UPDATE SET rules = excluded.rules, updated_by = excluded.updated_by
+        RETURNING org_id, project_id, rules, updated_by, updated_at`;
+  return row!;
+}
+
+export async function deleteGateRules(db: Queryable, orgId: Id, projectId: Id): Promise<void> {
+  await db`DELETE FROM workflow_gate_rules WHERE org_id = ${orgId} AND project_id = ${projectId}`;
 }
 
 // ---------------------------------------------------------------------------------------------

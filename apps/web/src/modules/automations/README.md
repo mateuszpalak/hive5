@@ -10,3 +10,5 @@ and is auto-registered by `import.meta.glob('./modules/*/module.tsx')`.
 - Native features ONLY via `platform` (`openExternal`, `notify`, `setBadge` …) — never import `@tauri-apps/*`.
 - Query keys start with `['automations', …]`. Polish UI text. Must work at phone width.
 - Scope & server contract: `apps/server/src/modules/automations/README.md`.
+
+v3: run history shows why a run started and whether it acted with the owner's authority (`provenance.ts`).

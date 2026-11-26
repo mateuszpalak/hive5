@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { BookmarkPlus, CircleStop, Copy, ListTodo, MessageSquareReply, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
+import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, ListTodo, MessageSquareReply, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
@@ -22,6 +22,8 @@ export interface MessageActions {
   onCreateTask: (m: ChatMessage) => void;
   onSaveKnowledge: (m: ChatMessage) => void;
   onCopyLink: (m: ChatMessage) => void;
+  /** v3: „Przypomnij mi później” */
+  onRemind?: (m: ChatMessage) => void;
   onCancelAgent: (m: ChatMessage) => void;
   onRetry?: (m: ChatMessage) => void;
 }
@@ -123,6 +125,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
 
   const menu: MenuItem[] = [
     ...(actions.onReply && !inThread ? [{ label: 'Odpowiedz w wątku', icon: <MessageSquareReply />, onSelect: () => actions.onReply!(m) }] : []),
+    ...(actions.onRemind ? [{ label: 'Przypomnij mi później', icon: <AlarmClock />, onSelect: () => actions.onRemind!(m) }] : []),
     { label: 'Utwórz zadanie z rozmowy', icon: <ListTodo />, onSelect: () => actions.onCreateTask(m) },
     { label: 'Zapisz do wiedzy', icon: <BookmarkPlus />, onSelect: () => actions.onSaveKnowledge(m) },
     { label: 'Kopiuj link', icon: <Copy />, onSelect: () => actions.onCopyLink(m) },
@@ -153,6 +156,11 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
           )}
         </div>
         <div className="min-w-0 flex-1">
+          {m.alsoSentToChannel && m.threadId && !inThread && (
+            <button type="button" onClick={() => actions.onReply?.(m)} className="mb-0.5 inline-flex items-center gap-1 text-xs text-subtle hover:text-info">
+              <CornerDownRight className="size-3" /> Odpowiedź w wątku · pokaż wątek
+            </button>
+          )}
           {!compact && (
             <div className="flex items-baseline gap-2">
               <span className="truncate font-semibold text-fg">{name}</span>
@@ -194,6 +202,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               )}
               {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}
               {m.editedAt && <span className="text-[11px] text-subtle">(edytowano)</span>}
+              {m.alsoSentToChannel && inThread && <span className="ml-1 text-[11px] text-subtle">(wysłano też na kanał)</span>}
               {m.failed && (
                 <div className="text-xs text-danger">
                   Nie wysłano.{' '}

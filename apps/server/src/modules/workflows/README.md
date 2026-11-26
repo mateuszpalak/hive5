@@ -121,3 +121,66 @@ Migration `502_workflows_reliability.sql`: `needs_review` status, `workflow_step
 Shared changes to make after the parallel phase (contracts / plugin-sdk are frozen): `AppPlugin.actionChecks`
 and `AppPlugin.pollers` in `@hive/plugin-sdk` (now local shims in the plugins), `reviewStep` required on
 `WorkflowsService`, `RunAgentOptions.idempotencyKey` honoured by the agents module (re-attach).
+
+## v3: gate rules card, agent approvals, run provenance (PLAN §15.1 p.3a, 3b, 12)
+
+Files: `gate-rules.ts` (pure evaluation, merging of rule levels, criteria checklist parsing),
+`gates.ts` (context loading: rule levels, authors, members, CI target/status cache, provenance).
+Migrations `503_workflows_gate_rules.sql` (table `workflow_gate_rules`; on `workflow_approvals`:
+`rule_levels`, `checklist`, `agent_opinions`, `card`, `ci_target`, `decider_ids`) and
+`504_workflows_provenance.sql` (`workflow_runs.provenance`).
+
+**Rule levels.** Org and project defaults (`workflow_gate_rules`, admins only:
+`GET /gate-rules`, `PUT /gate-rules/org`, `PUT|DELETE /gate-rules/projects/:projectId`, web:
+Ustawienia → Reguły bramek) plus the approval node (`requiredRoles`, `requiredUsers`,
+`requiredChecks`, `independentReview`, `ciRepo`/`ciRef`/`ciPullNumber`; protected like the other
+gate fields — a member cannot change them on a saved workflow). Levels only add requirements: the
+highest `minApprovals` wins, lists are unions, independent review is on if any level enables it; a
+requirement's `source` is the most general level that imposes it. A gate snapshots the levels when
+it opens (`rule_levels`), so a running gate keeps its rules.
+
+**Card** (`WorkflowApproval.card`, also `WorkflowStep.rules`, event `workflow.gate.rules.changed`):
+`no_agent_substitute` (always), `approvers` (the node's approvers / mode / minApprovals; an admin who
+is not an approver may override this one only), `min_approvals` (org/project), `role:<role>`,
+`user:<id>`, `independent_review`, `criteria:<cN>` (acceptance criteria written as a list become a
+checklist; free text stays text), `artifact:<name>`, `ci:<check>`. Each has `state` (met / pending /
+failed), `source` and a Polish `detail`. **The gate passes only when every requirement is met**;
+any eligible person's rejection closes it (reject path or failure, as before).
+
+**Decisions.** Deciders = node approvers ∪ required people ∪ holders of required roles ∪ admins
+(`decider_ids` stores the extra people; they get the request too). Every human decision is recorded;
+when the card is not green yet the gate stays blocked (`Zatwierdzenie (1/2) — czeka na: …`) and
+passes later when the missing piece arrives (criteria ticked — `POST /runs/:runId/approvals/:nodeId/criteria
+{itemId, checked}`, CI green — `POST …/rules/refresh` or the 60 s re-check `pollCiGates`
+(`HIVE_WORKFLOW_GATE_POLL_MS`, 0 = off), artifact saved). The approve body may carry
+`checkedCriteria` (omitted = approving confirms every criterion — older clients, dashboard).
+`GET /runs/:runId` returns `gateAccess[approvalId] = { canDecide, canApprove, reason }` so the UI
+explains why the viewer cannot approve.
+
+**Agents (p.3a).** `WorkflowsService.decideGateAsAgent({ runId, nodeId, agentId, decision })`
+records the decision as an *opinion* attributed to the agent's owner (`agent_opinions`). It never
+counts toward any human requirement, so it never passes or rejects a gate. With independent review
+the work's authors — the run initiator and the task assignee (for an agent initiator / assignee: its
+owner) — cannot approve (403 with an explanation) and their earlier approvals do not count.
+
+**CI checks.** Target = node `ciRepo`/`ciRef`/`ciPullNumber` or the run context (GitHub PR payload
+`trigger.pr.headSha`, `trigger.pull_request.head.sha`, `repo`, `sha`, `number` …). Status from
+`automations.ciChecks` (GitHub check runs + commit statuses with the org token; 30 s cache).
+Org/project-level checks apply only to runs with a commit / PR; workflow-level ones always (pending
+„Brak commita…” otherwise). Not configured → pending with an explanation.
+
+**Task / PR context.** `GET /gates?taskId=` or `GET /gates?repo=owner/name&number=N` → cards of
+open gates; `WorkflowsService.gateCardsForTask(taskId)`. The dashboard decision carries
+`ref.rulesMet|rulesTotal|rulesSatisfied` and a short summary in `detail`.
+
+**Provenance (p.3b).** Every run stores `provenance` (`RunProvenance`): REST start → `user`
+(on behalf of the owner), started by an agent → `agent`, system → `event`; callers acting for a
+trigger pass `StartWorkflowRunInput.provenance` (automations). An explicit record never gains
+authority: webhooks and events never act with the owner's authority, a third person's `user`
+run neither. Shown in the run header and the runs list.
+
+**The least-privilege rule.** A run whose provenance has `onBehalfOfOwner: false` still executes on
+the acting user's account, but: every agent step gets `context.provenance = { kind: 'workflow',
+sourceId: runId, onBehalfOfOwner: false }` (the agents module must then drop owner-private knowledge,
+memories, personal integrations and auto-approved tools), and runs on the **server** runner —
+never on the owner's device, whatever the node or a handoff asks for. The step log says so.
