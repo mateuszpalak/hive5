@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 import { inject } from 'vitest';
-import type { AuthTokenResponse } from '@hive/contracts';
+import type { AuthTokenResponse, PreviewFeatureDescriptor } from '@hive/contracts';
 import { buildApp, type HiveApp } from '../src/app.ts';
 import { loadConfig, type HiveConfig } from '../src/core/config.ts';
 import type { GoogleOAuth } from '../src/core/auth/google.ts';
@@ -22,6 +22,8 @@ export interface TestAppOptions {
   google?: GoogleOAuth | null;
   /** alternative modules directory (tests of the module loader) */
   modulesDir?: string;
+  /** preview feature descriptors (default: preview-features.json) */
+  previewFeatures?: PreviewFeatureDescriptor[];
 }
 
 /**
@@ -53,6 +55,7 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
     ...(opts.modules || !opts.modulesDir ? { modules: opts.modules ?? [] } : {}),
     ...(opts.google !== undefined ? { google: opts.google } : {}),
     ...(opts.modulesDir ? { modulesDir: opts.modulesDir } : {}),
+    ...(opts.previewFeatures ? { previewFeatures: opts.previewFeatures } : {}),
   });
   const close = hive.close;
   return {

@@ -54,7 +54,7 @@ RUN npm install -g @anthropic-ai/claude-code --no-audit --no-fund && npm cache c
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3560 HIVE_DATA_DIR=/data HIVE_WEB_DIST=/app/apps/web/dist
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
-COPY package.json tsconfig.base.json ./
+COPY package.json tsconfig.base.json preview-features.json ./
 COPY packages packages
 COPY apps/server apps/server
 COPY plugins plugins

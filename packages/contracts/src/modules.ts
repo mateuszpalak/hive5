@@ -11,6 +11,7 @@ import type {
   RunStatus,
   Task,
 } from './domain.ts';
+import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 
 /**
  * Cross-module wire types, events and service methods that the modules added on top of the base
@@ -35,6 +36,10 @@ export interface AgentDetails extends Agent {
   turn: number;
   lastRunAt: IsoDate | null;
   archivedAt: IsoDate | null;
+  /** v3 (PLAN §15.1 p.4): guard hooks (absent = DEFAULT_AGENT_GUARDS) */
+  guards?: AgentGuardSettings;
+  /** v3 (PLAN §15.1 p.8): usage of the last 30 days (owner and admins only) */
+  usage30d?: UsageTotals | null;
 }
 
 /** where the agent process ran: in-process Agent SDK, the hive-core daemon, or a device runner */

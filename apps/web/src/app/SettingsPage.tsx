@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Download, FolderKanban, KeyRound, MonitorSmartphone, Palette, Pencil, Plus, Trash2, User as UserIcon } from 'lucide-react';
+import { Building2, Download, FlaskConical, FolderKanban, KeyRound, MonitorSmartphone, Palette, Pencil, Plus, Trash2, User as UserIcon } from 'lucide-react';
 import type { ApiTokenInfo, OrgMembersResponse, OrgRole, Project, ProjectsResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { usePresence } from '@/lib/hooks';
@@ -13,6 +13,7 @@ import { useSession } from './session';
 import { CreateProjectDialog } from './Sidebar';
 import { EditProjectDialog } from './EditProjectDialog';
 import { FirstRunPage } from './FirstRunPage';
+import { ExperimentalPanel } from './ExperimentalPanel';
 
 const ROLE_LABEL: Record<OrgRole, string> = { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' };
 
@@ -303,6 +304,7 @@ const CORE_PANELS = [
   { id: 'projects', label: 'Projekty', icon: FolderKanban, component: ProjectsPanel },
   { id: 'tokens', label: 'Tokeny API', icon: KeyRound, component: TokensPanel },
   { id: 'app', label: 'Aplikacja', icon: MonitorSmartphone, component: AppPanel },
+  { id: 'experimental', label: 'Eksperymentalne', icon: FlaskConical, component: ExperimentalPanel },
 ];
 
 /** /settings — core panels + panels contributed by modules (Konta AI, Integracje …). */

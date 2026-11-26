@@ -1,4 +1,5 @@
 import type { Id, IsoDate, OrgRole, ProviderLimits } from './domain.ts';
+import type { UsageTotals } from './agents-v3.ts';
 
 /**
  * PLAN §14 — the dashboard ("co teraz ważne"). Every module contributes what it knows (pending
@@ -54,6 +55,10 @@ export interface DashboardCounters {
   agents: { working: number; blocked: number; items: DashboardAgentItem[] } | null;
   automations: { failing: number; items: DashboardAutomationItem[] } | null;
   devices: { online: number; total: number } | null;
+  /** v3 (PLAN §15.1 p.8): agent token use and cost — the viewer's runs (admins: the org) */
+  usage?: { today: UsageTotals; last7Days: UsageTotals; scope: 'mine' | 'org' } | null;
+  /** v3 (PLAN §15.1 p.2): the viewer's reminders that fired and are not done */
+  reminders?: { due: number; next: IsoDate | null } | null;
 }
 
 export type DashboardActivityKind = 'deploy' | 'workflow_finished' | 'agent_finished' | 'artifact' | 'knowledge' | 'task_done' | 'handoff';

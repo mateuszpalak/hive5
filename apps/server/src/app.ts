@@ -25,6 +25,8 @@ import { PluginRegistry } from './core/plugins.ts';
 import { loadModules, type LoadedModules } from './core/modules.ts';
 import { writeAudit } from './core/audit.ts';
 import { HttpError, ServiceUnavailableError } from './core/errors.ts';
+import { createFeaturesService, loadPreviewFeatures, registerFeatureRoutes } from './core/features.ts';
+import type { PreviewFeatureDescriptor } from '@hive/contracts';
 
 export const VERSION: string = (JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }).version;
 
@@ -42,6 +44,8 @@ export interface BuildOptions {
   modules?: string[];
   modulesDir?: string;
   migrate?: boolean;
+  /** preview feature descriptors (default: preview-features.json at the repo root) */
+  previewFeatures?: PreviewFeatureDescriptor[];
 }
 
 export interface HiveApp {
@@ -87,6 +91,8 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   const identity = new Identity(db, config.orgName);
   const sessions = new SessionStore(db, config.sessionSecret, config.sessionTtlDays);
   const auth = createAuthApi(sessions, identity);
+  const features = createFeaturesService({ db, identity, descriptors: opts.previewFeatures ?? loadPreviewFeatures(undefined, log) });
+  services.provide('features', features);
   const hub = new WsHub(bus, identity, log.child({ component: 'ws' }));
   const plugins = new PluginRegistry({ pluginsDir: config.pluginsDir, dataDir: config.dataDir, baseUrl: config.baseUrl, log: log.child({ component: 'plugins' }) });
   await plugins.scan();
@@ -155,6 +161,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   // ---- core routes -----------------------------------------------------------------------------
   await registerAuthRoutes(app, { config, db, sessions, identity, google, log, version: VERSION });
   await registerCoreRoutes(app, { db, auth, identity, sessions, bus, hub, version: VERSION });
+  await registerFeatureRoutes(app, { db, auth, identity, bus, service: features });
   hub.register(app, (token) => auth.verifyToken(token), { isSessionActive: (id) => sessions.isActive(id) });
   sessions.onRevoked((sessionId) => hub.closeSession(sessionId));
 
