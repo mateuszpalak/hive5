@@ -14,3 +14,4 @@ playwright-report/
 .DS_Store
 crates/*/target/
 apps/desktop/src-tauri/binaries/
+.wrangler/
