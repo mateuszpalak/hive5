@@ -170,6 +170,27 @@ Analiza z 2026-11-26. an Apache-2.0 project to self-hosted workspace ludzi i age
 12. **Karta reguł na bramce i PR-ze**: lista wymagań (min. akceptacji, wymagane role lub osoby, wymagane checki CI, „brak akceptacji agenta zamiast człowieka”), stan każdego i źródło reguły (organizacja, projekt, workflow). Bramka jest zablokowana, dopóki karta nie jest zielona.
 13. **Czytelny przebieg pracy agenta**: wiersze w formacie czynność, obiekt, wynik („Edytował `src/pay.ts` +12 −3”, „Uruchomił testy: 2 błędy”), aktualizowane w miejscu. Błędy wyróżnione, odczyty i wyszukiwania zwinięte, przełącznik „surowy log”.
 
+### Migracje v3 i fundamenty
+Rezerwacja numerów migracji (pliki `NNN_<moduł>_<opis>.sql`, każdy moduł tylko w swoim zakresie):
+
+| Moduł | Numery | Zakres zmian |
+|---|---|---|
+| core | 002 (użyty: `org_feature_flags`), 003–009 | flagi funkcji w podglądzie; rezerwa na zmiany w rdzeniu |
+| chat | 103–109 | TTL i archiwizacja kanałów, poziomy powiadomień, obserwowanie i wyciszanie wątków, „Wyślij też na kanał”, przypomnienia |
+| agents | 205–209 | przyczyna uruchomienia, „kto może mnie wołać”, `!off`, zużycie i koszt per tura, wiersze aktywności |
+| marketplace | 301–304 | rodzaj `channel-template` (CHECK w `installations` i `marketplace_org_items`) |
+| tasks | 402–409 | rezerwa |
+| workflows | 503–509 | przyczyna uruchomienia, karta reguł bramki |
+| automations | 604–609 | przyczyna uruchomienia |
+| dashboard | 880–889 | stan skrzynki (przeczytane, załatwione) |
+| canvas | 890–899 | dokument kanału i jego wersje |
+
+Fundamenty, które już są w repo:
+- Wspólne typy v3 w `packages/contracts`: `reminders.ts`, `chat-v3.ts`, `agents-v3.ts`, `gates.ts`, `canvas.ts`, `channel-templates.ts`, `inbox.ts`, `features.ts` oraz opcjonalne pola v3 w `domain.ts` (np. `provenance`, `invocationPolicy`, `ttlDays`, `notificationLevel`). Rodzaj `channel-template` jest w `MARKETPLACE_KINDS_V3`. Do `MARKETPLACE_KINDS` trafi razem z migracją marketplace 301.
+- Szkielety modułów `canvas` (serwer `/api/canvas` i web), wykrywane automatycznie.
+- Funkcje w podglądzie: `preview-features.json` (Skrzynka `inbox`, Dokument kanału `channel-canvas`), `GET /api/features`, `PUT /api/me/features/:id`, `PUT /api/orgs/:orgId/features/:id` (admin), serwis `features` na serwerze, w webie `useFeature(id)` i `<FeatureGate>`, karta Ustawienia → Eksperymentalne. Pozostałe punkty 15.1 są stabilne, bez flagi.
+- Zależności: `cmdk` (MIT, paleta ⌘K) i `diff` (BSD-3-Clause, porównanie wersji dokumentu i statystyki +/− w aktywności agenta).
+
 ### 15.2 Później
 - Pamięć agenta „core” (notatka wstrzykiwana na start, linki `[[slug]]`, graf z sierotami).
 - Parowanie urządzeń przez QR + SAS.

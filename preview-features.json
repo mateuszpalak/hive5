@@ -1,0 +1,19 @@
+{
+  "$comment": "PLAN §15.1 p.7 — funkcje w podglądzie. Pola: id, name, description, platforms (web|desktop|mobile), default. Schemat: previewFeaturesFileSchema w packages/contracts/src/features.ts.",
+  "features": [
+    {
+      "id": "inbox",
+      "name": "Skrzynka",
+      "description": "Zakładka na pulpicie, która zbiera wzmianki, wątki, decyzje, aktywność agentów, przypomnienia i szkice. Na każdą pozycję odpowiadasz w miejscu, bez przechodzenia do kanału.",
+      "platforms": ["web", "desktop", "mobile"],
+      "default": false
+    },
+    {
+      "id": "channel-canvas",
+      "name": "Dokument kanału",
+      "description": "Wspólny dokument markdown w każdym kanale, z historią wersji i przywracaniem. Agenci mogą go edytować, a gotowy dokument można opublikować w bazie wiedzy.",
+      "platforms": ["web", "desktop"],
+      "default": false
+    }
+  ]
+}

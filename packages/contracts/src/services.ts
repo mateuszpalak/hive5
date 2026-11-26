@@ -37,6 +37,9 @@ import type { FilesService, StoredAttachment } from './attachments.ts';
 import type { MessageSearchHit } from './search.ts';
 import type { TeamService } from './team.ts';
 import type { DashboardService } from './dashboard.ts';
+import type { InboxService } from './inbox.ts';
+import type { FeaturesService } from './features.ts';
+import type { CanvasDocument, CanvasWriteResult } from './canvas.ts';
 import type {
   AssignAgentInput,
   ChannelSummary,
@@ -428,6 +431,20 @@ export interface HiveServices {
   team: TeamService;
   /** v2 — PLAN §14 dashboard: modules register what they contribute; optional */
   dashboard: DashboardService;
+  /** v3 — PLAN §15.1 p.9 inbox (provided by the dashboard module); optional */
+  inbox: InboxService;
+  /** v3 — PLAN §15.1 p.7 preview features (provided by core, always present) */
+  features: FeaturesService;
+  /** v3 — PLAN §15.1 p.11 channel canvas (canvas module); optional */
+  canvas: CanvasService;
+}
+
+/** v3 — channel document used by other modules (chat templates, agent MCP tools). */
+export interface CanvasService {
+  /** the channel's canvas (an empty revision-0 document when never written) */
+  get(channelId: Id): Promise<CanvasDocument>;
+  /** write with optimistic concurrency; a stale `expectedRevision` returns `{ ok: false, conflict }` */
+  set(channelId: Id, input: { body: string; title?: string; expectedRevision: number }, actor: Actor): Promise<CanvasWriteResult>;
 }
 
 export type HiveServiceName = keyof HiveServices & string;

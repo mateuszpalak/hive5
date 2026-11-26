@@ -12,6 +12,7 @@ export { ws } from './lib/ws';
 export { useWsEvent, useWsTopic, useWsStatus, usePresence, useOnlineUsers, useTyping } from './lib/hooks';
 export { queryClient, coreKeys } from './lib/query';
 export { platform } from './platform';
+export { useFeature, useFeatures, FeatureGate, isFeatureOn, featureKeys } from './lib/features';
 export { PublishButton } from './app/PublishDialog';
 export type { PublishPayload } from './lib/publish';
 export { RunnerSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';

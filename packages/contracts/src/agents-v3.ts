@@ -1,0 +1,306 @@
+import { z } from 'zod';
+import {
+  AGENT_INVOCATION_MODES,
+  DEFAULT_AGENT_INVOCATION_POLICY,
+  RUN_TRIGGER_KINDS,
+  type AgentInvocationMode,
+  type AgentInvocationPolicy,
+  type Id,
+  type IsoDate,
+  type RunProvenance,
+  type RunTriggerKind,
+} from './domain.ts';
+
+/**
+ * Agent additions of v3: run provenance and safeguards (PLAN §15.1 p.3), guard hooks (p.4),
+ * per-turn usage and cost (p.8), readable activity rows (p.13).
+ */
+
+// ---------------------------------------------------------------------------------------------
+// Run provenance (p.3b) — shared by agent runs, workflow runs and automation runs
+// ---------------------------------------------------------------------------------------------
+
+export const runProvenanceSchema = z.object({
+  kind: z.enum(RUN_TRIGGER_KINDS),
+  actorId: z.string().uuid().optional(),
+  sourceId: z.string().min(1).max(300).optional(),
+  onBehalfOfOwner: z.boolean(),
+});
+
+export const RUN_TRIGGER_LABELS: Record<RunTriggerKind, string> = {
+  user: 'Osoba',
+  schedule: 'Harmonogram',
+  webhook: 'Webhook',
+  event: 'Zdarzenie',
+  agent: 'Inny agent',
+  workflow: 'Workflow',
+};
+
+/**
+ * Build a provenance record. `onBehalfOfOwner` is derived, never trusted from the caller:
+ * - user: only when the person IS the owner (agent owner / automation owner / workflow starter)
+ * - schedule / workflow: the owner's own trusted trigger → true
+ * - webhook / event: external or third-party input → false
+ * - agent: inherits from the parent run (`parentOnBehalfOfOwner`, default false)
+ */
+export function makeProvenance(
+  kind: RunTriggerKind,
+  opts: { actorId?: Id; sourceId?: string; ownerId?: Id | null; parentOnBehalfOfOwner?: boolean } = {},
+): RunProvenance {
+  let onBehalfOfOwner: boolean;
+  switch (kind) {
+    case 'user':
+      onBehalfOfOwner = Boolean(opts.actorId && opts.ownerId && opts.actorId === opts.ownerId);
+      break;
+    case 'schedule':
+    case 'workflow':
+      onBehalfOfOwner = true;
+      break;
+    case 'webhook':
+    case 'event':
+      onBehalfOfOwner = false;
+      break;
+    case 'agent':
+      onBehalfOfOwner = opts.parentOnBehalfOfOwner ?? false;
+      break;
+  }
+  return {
+    kind,
+    ...(opts.actorId ? { actorId: opts.actorId } : {}),
+    ...(opts.sourceId ? { sourceId: opts.sourceId } : {}),
+    onBehalfOfOwner,
+  };
+}
+
+/** Runs without provenance (recorded before v3) keep their v2 behaviour. */
+export function provenanceHasOwnerAuthority(p: RunProvenance | null | undefined): boolean {
+  return p ? p.onBehalfOfOwner : true;
+}
+
+/** Short Polish description for run lists („Uruchomione przez: Webhook”). */
+export function describeProvenance(p: RunProvenance | null | undefined, names: { actor?: string; source?: string } = {}): string {
+  if (!p) return 'Nieznana przyczyna';
+  const base = RUN_TRIGGER_LABELS[p.kind];
+  const who = names.actor ?? names.source;
+  return who ? `${base}: ${who}` : base;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Invocation policy (p.3c)
+// ---------------------------------------------------------------------------------------------
+
+export const AGENT_INVOCATION_MODE_LABELS: Record<AgentInvocationMode, string> = {
+  owner: 'Tylko właściciel',
+  allowlist: 'Wybrane osoby',
+  channel_members: 'Wszyscy członkowie kanału',
+  nobody: 'Nikt (tylko workflow i automatyzacje)',
+};
+
+export const agentInvocationPolicySchema = z.object({
+  mode: z.enum(AGENT_INVOCATION_MODES),
+  allowlist: z.array(z.string().uuid()).max(500).default([]),
+});
+
+export interface InvocationCheck {
+  policy?: AgentInvocationPolicy | null;
+  ownerId: Id | null;
+  callerId: Id;
+  /** the caller is a member of the channel where the agent was mentioned */
+  callerIsChannelMember: boolean;
+  /** agent is disabled with `!off` */
+  disabled?: boolean;
+}
+
+/** May `callerId` start the agent from chat? The owner always may (unless the agent is off). */
+export function canInvokeAgent(check: InvocationCheck): boolean {
+  if (check.disabled) return false;
+  const policy = check.policy ?? DEFAULT_AGENT_INVOCATION_POLICY;
+  const isOwner = check.ownerId !== null && check.callerId === check.ownerId;
+  switch (policy.mode) {
+    case 'nobody':
+      return false;
+    case 'owner':
+      return isOwner;
+    case 'allowlist':
+      return isOwner || policy.allowlist.includes(check.callerId);
+    case 'channel_members':
+      return isOwner || check.callerIsChannelMember;
+  }
+}
+
+/** Only the owner (or an org admin) may use `!stop`, `!reset`, `!off`. */
+export function canUseOwnerCommands(opts: { callerId: Id; ownerId: Id | null; callerIsAdmin: boolean }): boolean {
+  return opts.callerIsAdmin || (opts.ownerId !== null && opts.callerId === opts.ownerId);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Guard hooks (p.4) — Claude Agent SDK hooks configuration
+// ---------------------------------------------------------------------------------------------
+
+export interface AgentGuardSettings {
+  /** Stop with unfinished TODOs sends the agent back to work (max `maxPerPrompt` times) */
+  todoContinuation: { enabled: boolean; maxPerPrompt: number };
+  /** the turn cannot end without a reply in chat (chat-triggered runs) */
+  replyGuard: boolean;
+  /** after context compaction re-inject task, criteria and TODOs */
+  reinjectAfterCompact: boolean;
+}
+
+export const DEFAULT_AGENT_GUARDS: AgentGuardSettings = {
+  todoContinuation: { enabled: true, maxPerPrompt: 3 },
+  replyGuard: true,
+  reinjectAfterCompact: true,
+};
+
+export const agentGuardSettingsSchema = z.object({
+  todoContinuation: z.object({ enabled: z.boolean(), maxPerPrompt: z.number().int().min(0).max(10) }).default(DEFAULT_AGENT_GUARDS.todoContinuation),
+  replyGuard: z.boolean().default(true),
+  reinjectAfterCompact: z.boolean().default(true),
+});
+
+/** run event emitted when a guard intervened (shown in the activity view) */
+export type AgentGuardKind = 'todo_continuation' | 'reply_guard' | 'compact_reinject';
+
+// ---------------------------------------------------------------------------------------------
+// Per-turn usage and cost (p.8)
+// ---------------------------------------------------------------------------------------------
+
+/** One agent turn's token use and cost (a run has ≥1 turns: steer / guard continuations add more). */
+export interface AgentTurnUsage {
+  id: Id;
+  runId: Id;
+  agentId: Id;
+  orgId: Id;
+  /** whose account paid (executor when handed off, otherwise the acting user) */
+  userId: Id;
+  /** 1-based turn number inside the run */
+  turn: number;
+  provider: string;
+  model: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /** USD reported by the provider (null when unknown — subscription without cost data) */
+  costUsd: number | null;
+  durationMs: number | null;
+  /** trigger kind of the run (aggregations by cause) */
+  trigger: RunTriggerKind | null;
+  workflowRunId: Id | null;
+  createdAt: IsoDate;
+}
+
+export interface UsageTotals {
+  turns: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /** sum of known costs */
+  costUsd: number;
+  /** some turns had no cost data (the sum is a lower bound) */
+  costPartial: boolean;
+}
+
+export const EMPTY_USAGE_TOTALS: UsageTotals = {
+  turns: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  costUsd: 0,
+  costPartial: false,
+};
+
+export function sumUsage(rows: Iterable<Pick<AgentTurnUsage, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens' | 'costUsd'>>): UsageTotals {
+  const t = { ...EMPTY_USAGE_TOTALS };
+  for (const r of rows) {
+    t.turns++;
+    t.inputTokens += r.inputTokens;
+    t.outputTokens += r.outputTokens;
+    t.cacheReadTokens += r.cacheReadTokens;
+    t.cacheWriteTokens += r.cacheWriteTokens;
+    if (r.costUsd === null) t.costPartial = true;
+    else t.costUsd += r.costUsd;
+  }
+  t.costUsd = Math.round(t.costUsd * 1e6) / 1e6;
+  return t;
+}
+
+/** GET usage views (per agent / per run / dashboard sum) */
+export interface UsageReport {
+  totals: UsageTotals;
+  /** per day (UTC, YYYY-MM-DD), oldest first */
+  perDay: { day: string; totals: UsageTotals }[];
+  /** per agent (agent view: one entry; dashboard: top agents) */
+  perAgent: { agentId: Id; name: string; totals: UsageTotals }[];
+  from: IsoDate;
+  to: IsoDate;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Readable agent activity (p.13)
+// ---------------------------------------------------------------------------------------------
+
+export type AgentActivityVerb =
+  | 'read'
+  | 'searched'
+  | 'edited'
+  | 'created'
+  | 'deleted'
+  | 'ran'
+  | 'tested'
+  | 'fetched'
+  | 'called'
+  | 'delegated'
+  | 'asked'
+  | 'replied'
+  | 'thought'
+  | 'guarded'
+  | 'failed';
+
+export const AGENT_ACTIVITY_VERB_LABELS: Record<AgentActivityVerb, string> = {
+  read: 'Przeczytał',
+  searched: 'Wyszukał',
+  edited: 'Edytował',
+  created: 'Utworzył',
+  deleted: 'Usunął',
+  ran: 'Uruchomił',
+  tested: 'Uruchomił testy',
+  fetched: 'Pobrał',
+  called: 'Użył narzędzia',
+  delegated: 'Zlecił',
+  asked: 'Poprosił o zgodę',
+  replied: 'Odpowiedział',
+  thought: 'Przemyślał',
+  guarded: 'Bezpiecznik',
+  failed: 'Błąd',
+};
+
+/** running → ok | error; `blocked` = waiting for a human (approval) */
+export type AgentActivityStatus = 'running' | 'ok' | 'error' | 'blocked';
+
+/**
+ * Rows of the same `collapsedKind` that follow each other are folded into one („Przeczytał 6
+ * plików”). Errors are never collapsed.
+ */
+export type AgentActivityCollapsedKind = 'read' | 'search' | null;
+
+export interface AgentActivityRow {
+  /** stable id (tool_use id or `<runId>:<seq>`) — rows are updated in place */
+  id: string;
+  runId: Id;
+  verb: AgentActivityVerb;
+  /** what was acted on: path, command, URL, tool name … (null for thought / reply) */
+  object: string | null;
+  /** short result: „+12 −3”, „2 błędy”, „14 wyników” */
+  outcome: string | null;
+  status: AgentActivityStatus;
+  collapsedKind: AgentActivityCollapsedKind;
+  /** pointer to the raw events (the „surowy log” toggle) */
+  rawRef: { fromSeq: number; toSeq: number | null; toolUseId?: string };
+  /** structured extras (diff stats, exit code, test counts) */
+  detail?: { added?: number; removed?: number; exitCode?: number; passed?: number; failed?: number; count?: number };
+  startedAt: IsoDate;
+  finishedAt: IsoDate | null;
+}

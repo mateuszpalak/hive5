@@ -34,6 +34,12 @@ import type { Handoff, TeamSettings } from './team.ts';
 import type { EmbeddingIndexStatus } from './search.ts';
 import type { AutomationPollState } from './domain.ts';
 import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
+import type { Reminder } from './reminders.ts';
+import type { ThreadSubscription } from './chat-v3.ts';
+import type { AgentActivityRow, AgentTurnUsage } from './agents-v3.ts';
+import type { CanvasDocument } from './canvas.ts';
+import type { GateRulesCard } from './gates.ts';
+import type { ChannelNotificationLevel } from './domain.ts';
 
 /**
  * Every event that flows through the server bus (and, when it has an audience, over WebSocket to
@@ -146,6 +152,27 @@ export interface HiveEventMap {
   // a2a (v2)
   'a2a.remote_agent.changed': { remoteAgent: RemoteAgent; change: 'created' | 'updated' | 'deleted' };
   'a2a.task.updated': { task: RemoteAgentTask };
+
+  // ---- v3 (PLAN §15.1) ----------------------------------------------------------------------
+  /** reminders are private: always sent to the owner only */
+  'reminder.changed': { reminder: Reminder; change: 'created' | 'updated' | 'deleted' };
+  'reminder.fired': { reminder: Reminder };
+  /** a channel was auto-archived after its TTL (also emits chat.channel.updated) */
+  'chat.channel.expired': { channelId: Id; orgId: Id };
+  /** the viewer's notification level of a channel (sent to that user) */
+  'chat.channel.notifications.changed': { channelId: Id; userId: Id; level: ChannelNotificationLevel };
+  'chat.thread.subscription.changed': { subscription: ThreadSubscription };
+  /** readable activity row created or updated in place (topic `agent.run:<runId>`) */
+  'agent.activity.row': { runId: Id; agentId: Id; row: AgentActivityRow };
+  /** one turn's usage recorded (owner + admins) */
+  'agent.usage.recorded': { usage: AgentTurnUsage };
+  'canvas.updated': { canvas: CanvasDocument };
+  /** the rules card of a gate was re-evaluated */
+  'workflow.gate.rules.changed': { runId: Id; nodeId: string; card: GateRulesCard };
+  /** something in the person's inbox changed — refetch (sent to that user) */
+  'inbox.changed': { userId: Id; conversationId?: string };
+  /** an org server flag of a preview feature changed */
+  'features.changed': { orgId: Id; featureId: string; enabled: boolean };
 }
 
 export type HiveEventType = keyof HiveEventMap & string;
