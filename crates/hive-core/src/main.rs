@@ -270,7 +270,11 @@ fn block_on<F: std::future::Future<Output = i32>>(f: F) -> i32 {
 }
 
 fn hostname() -> String {
-    nix::unistd::gethostname().ok().and_then(|h| h.into_string().ok()).unwrap_or_else(|| "urządzenie".into())
+    #[cfg(unix)]
+    let name = nix::unistd::gethostname().ok().and_then(|h| h.into_string().ok());
+    #[cfg(not(unix))]
+    let name = std::env::var("COMPUTERNAME").ok().filter(|h| !h.is_empty());
+    name.unwrap_or_else(|| "urządzenie".into())
 }
 
 fn daemon(loc: &Loc, o: DaemonOpts) -> i32 {
@@ -456,14 +460,13 @@ async fn client_command(paths: Paths, cmd: Cmd) -> i32 {
 
 /// stdio ⇄ socket bridge (`hive-core connect`).
 async fn bridge(paths: &Paths) -> i32 {
-    let stream = match tokio::net::UnixStream::connect(&paths.socket).await {
+    let (mut r, mut w) = match hive_core::transport::connect(&paths.socket).await {
         Ok(s) => s,
         Err(e) => {
             eprintln!("hive-core: Hive Core nie odpowiada na {}: {e}", paths.socket.display());
             return exit::UNREACHABLE;
         }
     };
-    let (mut r, mut w) = stream.into_split();
     let up = tokio::spawn(async move {
         let mut stdin = tokio::io::stdin();
         let _ = tokio::io::copy(&mut stdin, &mut w).await;

@@ -1,3 +1,4 @@
+import { RunnerSelect } from '@/shell';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Bot, Plus, Trash2, Workflow } from 'lucide-react';
 import type { Actor, Id, Task, TaskPriority } from '@hive/contracts';
@@ -271,6 +272,7 @@ export function AssignAgentDialog({ open, onClose, task }: { open: boolean; onCl
   const [agent, setAgent] = useState<Actor | null>(task.assignee?.kind === 'agent' ? task.assignee : null);
   const [instruction, setInstruction] = useState('');
   const [run, setRun] = useState(true);
+  const [runner, setRunner] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -298,7 +300,9 @@ export function AssignAgentDialog({ open, onClose, task }: { open: boolean; onCl
               icon={<Bot className="size-4" />}
               disabled={!agent}
               loading={assign.isPending}
-              onClick={() => agent?.kind === 'agent' && assign.mutate({ agentId: agent.id, run, ...(instruction.trim() ? { instruction: instruction.trim() } : {}) }, { onSuccess: onClose })}
+              onClick={() =>
+                agent?.kind === 'agent' && assign.mutate({ agentId: agent.id, run, ...(instruction.trim() ? { instruction: instruction.trim() } : {}), ...(run && runner ? { runnerTarget: runner } : {}) }, { onSuccess: onClose })
+              }
             >
               {run ? 'Przypisz i uruchom' : 'Przypisz'}
             </Button>
@@ -322,6 +326,7 @@ export function AssignAgentDialog({ open, onClose, task }: { open: boolean; onCl
             <Switch checked={run} onChange={setRun} label="Uruchom od razu" />
             Uruchom agenta od razu (w imieniu Twojego konta AI)
           </label>
+          {run && <Field label="Gdzie uruchomić">{(p) => <RunnerSelect {...p} value={runner} onChange={setRunner} defaultLabel="Domyślnie (ustawienie agenta)" />}</Field>}
         </div>
       )}
     </Dialog>

@@ -7,6 +7,7 @@ export type TranscriptItem =
   | { kind: 'tool'; key: string; id: string; name: string; input: unknown; output: unknown; isError: boolean; done: boolean }
   | { kind: 'approval'; key: string; requestId: string; title: string; detail: string }
   | { kind: 'error'; key: string; message: string }
+  | { kind: 'steer'; key: string; text: string; author: string | null }
   | { kind: 'done'; key: string; status: RunStatus };
 
 export interface Transcript {
@@ -68,6 +69,10 @@ export function buildTranscript(events: readonly AgentRunEvent[]): Transcript {
       case 'approval_request':
         settleStreaming();
         items.push({ kind: 'approval', key: key(), requestId: ev.requestId, title: ev.title, detail: ev.detail ?? '' });
+        break;
+      case 'user_message':
+        settleStreaming();
+        items.push({ kind: 'steer', key: key(), text: ev.text, author: ev.authorName ?? null });
         break;
       case 'error':
         settleStreaming();

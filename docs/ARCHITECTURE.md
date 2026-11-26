@@ -18,8 +18,47 @@ typed, catalog formats pinned by tests):
 | desktop | `…/modules/desktop` | — | — | Tauri updater endpoint `/api/desktop/updates/…` |
 | files | `…/modules/files` | `…/modules/files` (Pliki page) | — | `files` (blob storage, signed URLs, agent run input) |
 | a2a | `…/modules/a2a` | `…/modules/a2a` | 850–869 | `a2a` (remote A2A agents, published agents at `/a2a/…`) |
+| team | `…/modules/team` | `…/modules/team` (Limity zespołu) | 870–879 | `team` (PLAN §5a: limit sharing, handoffs) |
+| dashboard | `…/modules/dashboard` | `…/modules/dashboard` (Pulpit) | — | `dashboard` (PLAN §14: contributors registry, `/api/dashboard`) |
 
-Core owns 000–099; 870–999 are for future modules.
+Core owns 000–099; 880–999 are for future modules.
+
+### Dashboard (PLAN §14)
+
+`packages/contracts/src/dashboard.ts`: every module registers a `DashboardContributor` in its
+`onReady` (`ctx.services.optional('dashboard')?.register(...)`) that returns what it knows for one
+person and optional project — pending decisions (`workflow_gate`, `workflow_review`, `human_task`,
+`tool_approval`, `handoff`, `mention`, `dm` with the ids the web needs to act), counters (errors
+with a 7-day trend, tasks per status, PRs/tasks in review, workflow runs, agents working, failing
+automations, devices online) and activity. The dashboard module runs them in parallel with a
+timeout (a failing contributor is listed in `unavailable`), adds the person's Claude limits and a
+„Limity zespołu” summary. The web page (first nav item) refreshes on WS events (debounced) and keeps
+widget order/visibility and the project filter in `UserSettings.dashboard`.
+
+### Team limits and handoffs (PLAN §5a)
+
+`packages/contracts/src/team.ts`. `team_settings` (who sees my limits: nobody / selected / org,
+do I accept requests, auto-accept from chosen people above a free-5h threshold, max turns, default
+runner) and `team_handoffs` (requester, executor, agent, prompt/context, source task / run /
+workflow step / chat, estimate, caps, status, run id, usage). Accepting starts
+`agents.runAgent({ actingUserId: requester, executorUserId: executor, runnerTarget, maxTurns })`:
+the run uses the executor's `CLAUDE_CONFIG_DIR`, hive-core uid and devices, while tools, knowledge
+scope and results stay the requester's (`agent_runs.executor_user_id`; tool approvals go to the
+executor, who can also stop the run). Workflow steps are handed off with
+`WorkflowsService.handoffStep` (`context.stepExecutors[nodeId]`, failed runs are retried). Limits
+come from `provider_limit_snapshots` (agents module: pulled by the CLI or pushed by runs'
+`rate_limit` events — also hive-core and device runs). A run that fails on exhausted limits sends
+its requester a proposal with the best candidate. Every step is in the audit log.
+
+### Runner per run (PLAN §4a)
+
+`RunAgentOptions.runnerTarget` overrides the agent's default per run: the agent page run form,
+workflow agent nodes (`config.runner`), automations (`run_agent.runner`), tasks (assign-agent
+`runnerTarget`) and chat — a per-member override per conversation
+(`chat_channel_members.agent_runner`, `PUT /api/chat/channels/:id/agent-runner`). Fixed devices
+are validated when saved (agent, conversation, team settings) and when a run starts. Device shares
+are per person: an agent always runs as some person, so sharing a device with that person covers
+their agents.
 
 ### Runners (PLAN §4a)
 
@@ -472,6 +511,14 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 - Steps with `workspace: 'none'` run in the agent's scratch dir even when the run has a task;
   otherwise a task run uses the git worktree `<HIVE_DATA_DIR>/workspaces/<taskId>`.
 
+## Continuous integration
+
+`.github/workflows/ci.yml`: typecheck + web build + `npm test` against a pgvector Postgres service
+(with `HIVE_CORE_BIN` → the hive-core binary conformance test), `cargo test` + clippy of
+`crates/hive-core`, the root run-as tests (`sudo`), and Hive Core on `windows-latest`. Locally:
+`scripts/core-root-test.sh` (root tests in a container) and `scripts/core-windows-check.sh`
+(Windows type-check in a container).
+
 ## End-to-end smoke test
 
 `scripts/e2e-smoke.ts` (`npm run smoke`, needs `ALLOW_DEV_LOGIN=1` and a fresh database) drives a
@@ -481,8 +528,11 @@ Feature delivery up to and through the first approval gate, knowledge search + `
 automation run, and the v2 parts: chat attachments, semantic knowledge search (or the full-text
 fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive agent card), and a
 device runner (`hive-core pair` + `hive-core runner`, fake or — `SMOKE_CLAUDE=$(which claude)` —
-real Claude Code: one turn + one ask-first approval). `--screenshots <dir>` adds Playwright screenshots (system Chrome, light/dark,
-desktop/phone) and fails on page errors or horizontal overflow.
+real Claude Code: one turn + one ask-first approval), the dashboard and a team handoff request.
+`--screenshots <dir>` adds Playwright screenshots (system Chrome, light/dark, desktop/phone) and
+fails on page errors or horizontal overflow. The A2A part registers a peer on 127.0.0.1, which the
+outbound SSRF guard blocks unless the server runs with `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1`
+(only for such a throwaway test server).
 
 ## Desktop / mobile
 

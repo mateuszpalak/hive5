@@ -135,7 +135,7 @@ export function useDeleteAgent() {
 export function useStartRun(agentId: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { prompt: string; projectId?: Id }) => (await api.post<{ run: AgentRunDetails }>(`/api/agents/${agentId}/runs`, body)).run,
+    mutationFn: async (body: { prompt: string; projectId?: Id; runnerTarget?: string }) => (await api.post<{ run: AgentRunDetails }>(`/api/agents/${agentId}/runs`, body)).run,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: agentKeys.runs(agentId) });
       void qc.invalidateQueries({ queryKey: agentKeys.detail(agentId) });

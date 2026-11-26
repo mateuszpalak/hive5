@@ -71,6 +71,31 @@ export interface LocalCoreSession {
   pendingApprovals: { requestId: string; tool: string; title: string; detail: string | null; createdAt: string }[];
 }
 
+/** text screen of a terminal session (vt100 state) */
+export interface CoreScreen {
+  cols: number;
+  rows: number;
+  lines: string[];
+  cursor: { row: number; col: number; visible: boolean };
+  title?: string | null;
+}
+
+export type AttachMode = 'observe' | 'control';
+
+export interface CoreAttachment {
+  attachmentId: string;
+  session: LocalCoreSession & { terminal?: { cols: number; rows: number; controller: string | null; exitCode: number | null } | null };
+  screen: CoreScreen | null;
+}
+
+/** `terminal.output` notification of one attachment */
+export interface TerminalOutput {
+  attachmentId: string;
+  sessionId: string;
+  outputSeq: number;
+  dataBase64: string;
+}
+
 /** JSON-RPC error forwarded from the daemon */
 export class CoreCallError extends Error {
   override name = 'CoreCallError';
@@ -187,6 +212,53 @@ export class PlatformCore {
 
   deviceInfo(): Promise<LocalDeviceInfo> {
     return this.#cmd('device_info');
+  }
+
+  // ---- terminals and live sessions (docs/HIVE-CORE.md §7) --------------------------------------
+
+  /** start a terminal (the user's shell) in a mapped project directory */
+  async startTerminal(input: { cwd: string; cols: number; rows: number; name?: string }): Promise<LocalCoreSession> {
+    return (await this.#cmd<{ session: LocalCoreSession }>('core_terminal_start', { input })).session;
+  }
+
+  /**
+   * Live attachment: `observe` only watches, `control` may type (one controller at a time —
+   * `force` takes control over from whoever has it; they get `session.detached`).
+   */
+  attach(sessionId: string, mode: AttachMode, force = false): Promise<CoreAttachment> {
+    return this.call<CoreAttachment>('session.attach', { sessionId, mode, force });
+  }
+
+  async detach(attachmentId: string): Promise<void> {
+    await this.call('session.detach', { attachmentId });
+  }
+
+  async terminalInput(sessionId: string, data: string): Promise<void> {
+    await this.call('terminal.input', { sessionId, data });
+  }
+
+  async terminalResize(sessionId: string, cols: number, rows: number): Promise<void> {
+    await this.call('terminal.resize', { sessionId, cols, rows });
+  }
+
+  /** transcript (markdown) of an agent session, or the screen of a terminal */
+  async readTranscript(sessionId: string): Promise<string> {
+    return (await this.call<{ text: string }>('session.read', { sessionId, format: 'transcript' })).text;
+  }
+
+  async killSession(sessionId: string): Promise<void> {
+    await this.call('session.kill', { sessionId });
+  }
+
+  onTerminalOutput(handler: (out: TerminalOutput) => void): Promise<UnlistenFn> {
+    if (!this.available) return Promise.resolve(() => {});
+    return this.#listen('core://terminal-output', handler);
+  }
+
+  /** an attachment ended (another client took control with force, too slow, session exited) */
+  onDetached(handler: (d: { attachmentId: string; sessionId: string; reason: string }) => void): Promise<UnlistenFn> {
+    if (!this.available) return Promise.resolve(() => {});
+    return this.#listen('core://detached', handler);
   }
 
   /** daemon events (CoreEvent) of the local daemon */

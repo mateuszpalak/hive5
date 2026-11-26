@@ -18,7 +18,9 @@
  *   full-text fallback when the model is off / not ready (SMOKE_SEMANTIC_WAIT_MS, default 120 s);
  * - A2A: a fake v0.3 peer served by this script (127.0.0.1, random port) registered as a remote
  *   agent (test message, chat @mention answered in the thread), a Hive agent published with its
- *   Agent Card fetched over HTTP with a personal API token;
+ *   Agent Card fetched over HTTP with a personal API token. The server blocks private targets of
+ *   remote agents (SSRF guard): start the test server with HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1;
+ * - dashboard (PLAN §14) and a team handoff request (PLAN §5a) between two users;
  * - device runner: `hive-core pair` (device code approved through the API), `hive-core runner`
  *   with that token, one agent turn and one ask-first tool approval round trip on the device.
  *   SMOKE_HIVE_CORE_BIN (default crates/hive-core/target/{release,debug}/hive-core; skipped when
@@ -433,6 +435,7 @@ async function main(): Promise<void> {
   });
 
   // ---- v2 ---------------------------------------------------------------------------------
+  await dashboardAndTeamPart(ala, bartek);
   await attachmentsPart(ala, bartek, cezary, project);
   await semanticPart(ala, bartek);
   await a2aPart(ala, bartek);
@@ -445,6 +448,37 @@ async function main(): Promise<void> {
 
   console.log(`\n${passed} ok, ${failures} failed`);
   process.exit(failures ? 1 : 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// PLAN §14 dashboard + §5a team limits / handoffs
+// ---------------------------------------------------------------------------------------------
+
+async function dashboardAndTeamPart(ala: Client, bartek: Client): Promise<void> {
+  await check('dashboard: decisions, counters and activity for the signed-in person', async () => {
+    const d = await ala.get('/api/dashboard');
+    assert(Array.isArray(d['decisions']) && Array.isArray(d['activity']), 'dashboard shape');
+    assert(d['counters'] && 'workflows' in d['counters'] && 'tasks' in d['counters'], 'counters missing');
+    assert(Array.isArray(d['unavailable']) && d['unavailable'].length === 0, `contributors failed: ${JSON.stringify(d['unavailable'])}`);
+    pages.push(['dashboard', '/dashboard'], ['team', '/team']);
+    return `${(d['decisions'] as Json[]).length} decyzji, ${(d['activity'] as Json[]).length} zdarzeń`;
+  });
+
+  await check('team: shared limits, handoff request reaches the executor dashboard, rejected', async () => {
+    await bartek.put('/api/team/settings', { visibility: 'org', acceptsRequests: true });
+    const limits = await ala.get('/api/team/limits');
+    assert((limits['members'] as Json[]).some((m) => m['userId'] === bartek.user['id'] && m['acceptsRequests'] === true), 'Bartek not visible / not accepting');
+    const { agents } = await ala.get('/api/agents');
+    let agent = (agents as Json[])[0];
+    agent ??= (await ala.post('/api/agents', { name: `Smoke ${RUN}`, permissions: 'read_only' }, 201))['agent'];
+    const { handoff } = await ala.post('/api/team/handoffs', { executorId: bartek.user['id'], agentId: agent!['id'], prompt: 'Sprawdź coś (smoke)', source: { kind: 'manual', title: `Smoke ${RUN}` }, estimate: '1 tura' }, 201);
+    assert(handoff['status'] === 'pending', `status ${handoff['status']}`);
+    const dash = await bartek.get('/api/dashboard');
+    assert((dash['decisions'] as Json[]).some((x) => x['kind'] === 'handoff' && x['ref']?.['handoffId'] === handoff['id']), 'handoff not on the executor dashboard');
+    const { handoff: rejected } = await bartek.post(`/api/team/handoffs/${handoff['id']}/decide`, { decision: 'reject', comment: 'smoke' });
+    assert(rejected['status'] === 'rejected', `status ${rejected['status']}`);
+    return 'pending → rejected';
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

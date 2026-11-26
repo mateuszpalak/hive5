@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { CheckCircle2, Copy, Cpu, FolderOpen, Link2, Link2Off, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Copy, Cpu, FileText, FolderOpen, Link2, Link2Off, RefreshCw, Sparkles, SquareTerminal, TriangleAlert } from 'lucide-react';
 import type { Device, PairingStartResponse } from '@hive/contracts';
 import { platform, useSession } from '@/shell';
 import { runnerStateLabel } from '@/platform';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Spinner, StatusDot, Switch, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Markdown, Select, Spinner, StatusDot, Switch, toast } from '@/ui';
 import type { LocalCoreSession } from '@/platform';
 import { pairingApi, runnerKeys, useLocalClaude, useLocalCore, useLocalRunner, useProjects, useRevokeDevice } from './api';
 import { osLabel, pairThisDevice, PairingCancelled } from './pairing';
@@ -425,11 +425,19 @@ function LocalSessions() {
     };
   }, [qc]);
   const list = sessions.data ?? [];
-  if (!list.length) return null;
+  const [terminal, setTerminal] = useState<LocalCoreSession | null>(null);
+  const [transcript, setTranscript] = useState<LocalCoreSession | null>(null);
+  const [starting, setStarting] = useState(false);
   return (
     <div>
-      <p className="mb-1 text-sm font-medium">Sesje na tym urządzeniu</p>
-      <ul className="divide-y divide-border rounded-lg border border-border">
+      <div className="mb-1 flex items-center gap-2">
+        <p className="flex-1 text-sm font-medium">Sesje na tym urządzeniu</p>
+        <Button size="sm" variant="ghost" icon={<SquareTerminal className="size-4" />} onClick={() => setStarting(true)}>
+          Nowy terminal
+        </Button>
+      </div>
+      {list.length === 0 && <p className="text-xs text-muted">Brak aktywnych sesji.</p>}
+      <ul className={list.length ? 'divide-y divide-border rounded-lg border border-border' : 'hidden'}>
         {list.map((s) => {
           const st = SESSION_STATUS[s.status];
           const fromHive = s.labels['hive.source'] === 'runner';
@@ -445,6 +453,15 @@ function LocalSessions() {
                 <button type="button" className="text-xs text-accent hover:underline" onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: s.labels['hive.runId']! } })}>
                   przebieg
                 </button>
+              )}
+              {s.kind === 'terminal' ? (
+                <Button size="sm" variant="ghost" icon={<SquareTerminal className="size-4" />} onClick={() => setTerminal(s)}>
+                  Otwórz
+                </Button>
+              ) : (
+                <Button size="sm" variant="ghost" icon={<FileText className="size-4" />} onClick={() => setTranscript(s)}>
+                  Transkrypt
+                </Button>
               )}
               {!fromHive &&
                 s.pendingApprovals.map((a) => (
@@ -471,6 +488,94 @@ function LocalSessions() {
           );
         })}
       </ul>
+      {terminal && (
+        <Dialog open onClose={() => setTerminal(null)} title={terminal.name ?? 'Terminal'} description={terminal.cwd} size="xl">
+          <div className="h-[60vh]">
+            <Suspense fallback={<Spinner />}>
+              <LazyTerminal sessionId={terminal.id} />
+            </Suspense>
+          </div>
+        </Dialog>
+      )}
+      {transcript && <TranscriptDialog session={transcript} onClose={() => setTranscript(null)} />}
+      {starting && (
+        <NewTerminalDialog
+          onClose={() => setStarting(false)}
+          onStarted={(s) => {
+            setStarting(false);
+            void qc.invalidateQueries({ queryKey: [...runnerKeys.local, 'sessions'] });
+            setTerminal(s);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+const LazyTerminal = lazy(() => import('./TerminalView').then((m) => ({ default: m.TerminalView })));
+
+/** Transcript (markdown) of an agent session kept by the local daemon. */
+function TranscriptDialog({ session, onClose }: { session: LocalCoreSession; onClose: () => void }) {
+  const text = useQuery({ queryKey: [...runnerKeys.local, 'transcript', session.id], queryFn: () => platform.core.readTranscript(session.id) });
+  return (
+    <Dialog open onClose={onClose} title={`Transkrypt: ${session.name ?? 'Agent'}`} description={session.cwd} size="xl">
+      <div className="max-h-[65vh] overflow-y-auto rounded-lg border border-border p-3 text-sm">
+        {text.isLoading ? <Spinner /> : text.error ? <p className="text-danger">{(text.error as Error).message}</p> : <Markdown>{text.data || '_(pusty)_'}</Markdown>}
+      </div>
+    </Dialog>
+  );
+}
+
+/** A terminal in one of the mapped project repositories (the daemon allows only those). */
+function NewTerminalDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (s: LocalCoreSession) => void }) {
+  const runner = useLocalRunner(true);
+  const projects = useProjects();
+  const mapped = Object.entries(runner.data?.projects ?? {});
+  const [cwd, setCwd] = useState(mapped[0]?.[1] ?? '');
+  const [busy, setBusy] = useState(false);
+  const name = (id: string) => projects.data?.find((p) => p.id === id)?.name ?? id;
+  const start = async () => {
+    setBusy(true);
+    try {
+      onStarted(await platform.core.startTerminal({ cwd, cols: 100, rows: 30, name: 'Terminal' }));
+    } catch (err) {
+      toast.error('Nie udało się uruchomić terminala', { description: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Nowy terminal"
+      description="Terminal z Twoją powłoką w lokalnym repozytorium projektu."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Anuluj
+          </Button>
+          <Button variant="primary" disabled={!cwd} loading={busy} onClick={() => void start()}>
+            Uruchom
+          </Button>
+        </>
+      }
+    >
+      {mapped.length === 0 ? (
+        <p className="text-sm text-muted">Najpierw przypisz lokalne repozytorium do projektu (sekcja „Projekty” wyżej).</p>
+      ) : (
+        <Field label="Katalog">
+          {(p) => (
+            <Select {...p} value={cwd} onChange={(e) => setCwd(e.target.value)}>
+              {mapped.map(([id, path]) => (
+                <option key={id} value={path}>
+                  {name(id)} — {path}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+    </Dialog>
   );
 }

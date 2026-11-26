@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Bot, ExternalLink, History, Link2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Trash2, Workflow, X } from 'lucide-react';
 import type { Task } from '@hive/contracts';
-import { platform, useSession } from '@/shell';
+import { HandoffButton, platform, useSession } from '@/shell';
 import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { useCommentMutations, useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
@@ -143,6 +143,8 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
             <Button variant="outline" size="sm" icon={<Bot className="size-4" />} onClick={() => setAgentOpen(true)}>
               Przypisz agentowi
             </Button>
+            {/* PLAN §5a: run it on the account of a teammate with free Claude limits */}
+            <HandoffButton variant="outline" target={{ kind: 'task', id: task.id, title: `#${task.number} ${task.title}` }} agentId={task.assignee?.kind === 'agent' ? task.assignee.id : null} />
             <Button variant="outline" size="sm" icon={<Workflow className="size-4" />} onClick={() => setWorkflowOpen(true)}>
               Uruchom workflow
             </Button>

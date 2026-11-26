@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { Bot, ChevronRight, Pencil, Play, Plug, ShieldCheck, Sparkles } from 'lucide-react';
-import { PublishButton, useSession } from '@/shell';
+import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Server, ShieldCheck, Sparkles } from 'lucide-react';
+import { PublishButton, RunnerSelect, runnerLabel, useRunnerDeviceList, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spinner, Textarea, toast } from '@/ui';
 import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useStartRun } from './api';
 import { ApprovalCard } from './ApprovalCard';
@@ -33,6 +33,25 @@ export function agentPublishPayload(agent: AgentDetails): PublishPayload {
   };
 }
 
+/** where a run executed: device runs vs server runs (Hive Core / in-process) */
+function RunnerBadge({ run }: { run: AgentRunDetails }) {
+  const devices = useRunnerDeviceList();
+  if (run.runner.startsWith('device:')) {
+    return (
+      <Badge tone="info" title={runnerLabel(run.runner, devices.data ?? [])}>
+        <Laptop className="mr-1 inline size-3" />
+        urządzenie
+      </Badge>
+    );
+  }
+  return (
+    <Badge tone="neutral" title={run.runtime === 'core' ? 'Serwer Hive (Hive Core)' : 'Serwer Hive'}>
+      <Server className="mr-1 inline size-3" />
+      serwer
+    </Badge>
+  );
+}
+
 function RunRow({ run }: { run: AgentRunDetails }) {
   const navigate = useNavigate();
   return (
@@ -45,6 +64,7 @@ function RunRow({ run }: { run: AgentRunDetails }) {
             {run.context.channelId ? ' · z czatu' : run.context.workflowRunId ? ' · z workflow' : run.context.automationId ? ' · z automatyzacji' : ''}
           </p>
         </div>
+        <RunnerBadge run={run} />
         <RunStatusBadge status={run.status} />
         <ChevronRight className="size-4 shrink-0 text-subtle" />
       </button>
@@ -58,10 +78,11 @@ function StartRun({ agent }: { agent: AgentDetails }) {
   const start = useStartRun(agent.id);
   const [prompt, setPrompt] = useState('');
   const [projectId, setProjectId] = useState<string>(project?.id ?? '');
+  const [runner, setRunner] = useState<string | null>(null);
   const submit = () => {
     if (!prompt.trim()) return;
     start.mutate(
-      { prompt: prompt.trim(), ...(projectId ? { projectId } : {}) },
+      { prompt: prompt.trim(), ...(projectId ? { projectId } : {}), ...(runner ? { runnerTarget: runner } : {}) },
       {
         onSuccess: (run) => {
           setPrompt('');
@@ -103,6 +124,7 @@ function StartRun({ agent }: { agent: AgentDetails }) {
               </option>
             ))}
           </Select>
+          <RunnerSelect value={runner} onChange={setRunner} defaultLabel={`Domyślnie: ${runnerLabel(agent.runnerTarget)}`} className="w-auto max-w-full min-w-40 flex-1 sm:flex-none" aria-label="Gdzie uruchomić" />
           <span className="hidden text-xs text-subtle sm:inline">
             <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd>
           </span>
@@ -117,6 +139,7 @@ function StartRun({ agent }: { agent: AgentDetails }) {
 
 function Details({ agent }: { agent: AgentDetails }) {
   const [showInstructions, setShowInstructions] = useState(false);
+  const devices = useRunnerDeviceList();
   return (
     <Card>
       <CardHeader title="Profil agenta" />
@@ -135,6 +158,14 @@ function Details({ agent }: { agent: AgentDetails }) {
           <dt className="sr-only">Model</dt>
           <dd>
             {agent.provider} · {agent.model}
+          </dd>
+        </div>
+        <div className="flex items-start gap-2">
+          {agent.runnerTarget === 'server' ? <Server className="mt-0.5 size-4 text-muted" /> : <Laptop className="mt-0.5 size-4 text-muted" />}
+          <dt className="sr-only">Gdzie działa</dt>
+          <dd>
+            <span className="font-medium">{runnerLabel(agent.runnerTarget, devices.data ?? [])}</span>
+            <span className="block text-xs text-muted">{agent.runnerTarget === 'server' ? 'Działa na serwerze, także po zamknięciu laptopa.' : 'Działa lokalnie na urządzeniu; gdy jest offline, przebieg czeka.'}</span>
           </dd>
         </div>
         <div className="flex items-start gap-2">

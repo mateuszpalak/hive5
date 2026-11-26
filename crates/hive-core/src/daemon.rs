@@ -914,6 +914,7 @@ impl Daemon {
             // never trust the persisted plan / env: derive them from the start options + config
             let roots = self.workspace_roots();
             let kind = info.kind;
+            #[cfg(unix)]
             let lifecycle = info.lifecycle;
             private.env.retain(|k, _| !isolation::is_denied_env(k));
             match isolation::plan(&self.caps, &self.cfg, private.isolation.as_ref(), &roots, kind == SessionKind::Agent, |k| self.uids.uid_for(k)) {

@@ -34,6 +34,8 @@ export const chatApi = {
   channel: (id: Id) => api.get<ChannelDetails>(`${B}/channels/${id}`),
   createChannel: (body: { name: string; kind: 'public' | 'private'; topic?: string; projectId?: Id | null; members?: Mention[] }) =>
     api.post<{ channel: ChannelSummary }>(`${B}/channels`, body).then((r) => r.channel),
+  /** where agents run for me in this conversation (PLAN §4a); null = each agent's default */
+  setAgentRunner: (id: Id, runner: string | null) => api.put<{ channel: ChannelSummary }>(`${B}/channels/${id}/agent-runner`, { runner }).then((r) => r.channel),
   updateChannel: (id: Id, patch: { name?: string; topic?: string; archived?: boolean; projectId?: Id | null }) =>
     api.patch<{ channel: ChannelSummary }>(`${B}/channels/${id}`, patch).then((r) => r.channel),
   join: (id: Id) => api.post<{ channel: ChannelSummary }>(`${B}/channels/${id}/join`).then((r) => r.channel),

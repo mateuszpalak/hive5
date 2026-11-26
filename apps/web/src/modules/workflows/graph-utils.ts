@@ -362,6 +362,25 @@ export function labelPosition(source: Point, target: Point, placement: LabelPlac
   return { x: p.x + n.x * placement.shift, y: p.y + n.y * placement.shift };
 }
 
+/**
+ * Edges going back up (a rejected gate → the work node above it) would be drawn right on top of
+ * the forward edge: route them around the right side of the nodes instead, label on the side.
+ * null = a normal (downward) edge.
+ */
+export function loopBackPath(source: Point, target: Point): { path: string; label: Point } | null {
+  if (target.y >= source.y - 10) return null;
+  const side = Math.max(source.x, target.x) + 150; // half a node card (240/2) + margin
+  const down = source.y + 36;
+  const up = target.y - 36;
+  const path = [
+    `M ${source.x},${source.y}`,
+    `C ${source.x},${down} ${side},${down} ${side},${source.y}`,
+    `L ${side},${target.y}`,
+    `C ${side},${up} ${target.x},${up} ${target.x},${target.y}`,
+  ].join(' ');
+  return { path, label: { x: side, y: (source.y + target.y) / 2 } };
+}
+
 export function rectsOverlap(a: Rect, b: Rect, pad = 0): boolean {
   return a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
 }

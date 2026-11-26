@@ -1,3 +1,4 @@
+import { RunnerSelect } from '@/shell';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Lock, Trash2, X } from 'lucide-react';
 import type { Json, JsonObject, WorkflowNodeKind } from '@hive/contracts';
@@ -168,6 +169,11 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
             {(p) => <Input {...p} type="number" min={0} value={num(config['timeoutMinutes'])} onChange={(e) => set('timeoutMinutes', e.target.value === '' ? undefined : Number(e.target.value))} />}
           </Field>
         </div>
+        {!remote && (
+          <Field label="Gdzie działa agent" help="Nadpisuje domyślny runner agenta dla tego kroku. „Moje urządzenie” = urządzenie osoby uruchamiającej przebieg.">
+            {(p) => <RunnerSelect {...p} value={str(config['runner']) || null} defaultLabel="Domyślnie (ustawienie agenta)" onChange={(v) => set('runner', v ?? undefined)} />}
+          </Field>
+        )}
       </Section>
     </>
   );

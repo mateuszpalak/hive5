@@ -44,6 +44,11 @@ pub fn default_socket(env: &PathEnv, state_dir: &Path, state_overridden: bool) -
     if let Some(s) = env.get("HIVE_CORE_SOCKET") {
         return PathBuf::from(s);
     }
+    // Windows: a per-user named pipe — same name as `defaultSocketPath()` (TS) and the desktop app
+    if cfg!(windows) && !state_overridden && env.get("HIVE_CORE_STATE_DIR").is_none() {
+        let user = env.get("USERNAME").unwrap_or("user");
+        return PathBuf::from(format!(r"\\.\pipe\hive-core-{user}"));
+    }
     if cfg!(target_os = "linux") && !state_overridden && env.get("HIVE_CORE_STATE_DIR").is_none() {
         if let Some(rt) = env.get("XDG_RUNTIME_DIR") {
             return PathBuf::from(rt).join("hive-core/hive-core.sock");
@@ -146,6 +151,7 @@ pub fn check_socket_path(path: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn env(pairs: &[(&str, &str)]) -> PathEnv {
         PathEnv { vars: pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), home: PathBuf::from("/home/u") }
     }

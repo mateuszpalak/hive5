@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-rou
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, Hash, Info, Lock, MessageCircle, Search, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { platform, useSession, useTyping, useWsTopic } from '@/shell';
+import { HandoffButton, platform, RunnerSelect, useSession, useTyping, useWsTopic } from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, toast } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
@@ -210,6 +210,21 @@ function ChannelView({ channelId }: { channelId: Id }) {
             {(channel.topic || agentPeer) && <p className="truncate text-xs text-muted">{channel.topic || agentPeer?.role}</p>}
           </button>
           <div className="flex shrink-0 items-center gap-1">
+            {isMember && !channel.archivedAt && (!direct || agentPeer) && (
+              <RunnerSelect
+                className="hidden h-8 w-44 text-xs md:block"
+                aria-label="Gdzie działają agenci w tej rozmowie"
+                value={channel.agentRunner ?? null}
+                defaultLabel="Agenci: domyślny runner"
+                onChange={(runner) =>
+                  void chatApi
+                    .setAgentRunner(channel.id, runner)
+                    .then((c) => patchChannel(qc, org.id, channel.id, (x) => ({ ...x, agentRunner: c.agentRunner ?? null })))
+                    .catch((err: Error) => toast.error('Nie udało się zapisać', { description: err.message }))
+                }
+              />
+            )}
+            {agentPeer && isMember && <HandoffButton className="hidden md:inline-flex" label="Zleć…" target={{ kind: 'chat', channelId: channel.id, threadId: null, title: `Rozmowa z ${agentPeer.name}` }} agentId={agentPeer.id} needsPrompt />}
             <Button variant="ghost" size="icon-sm" aria-label="Szukaj" title="Szukaj w wiadomościach" onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>

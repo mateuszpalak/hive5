@@ -77,15 +77,8 @@ function main(): number {
   const args = process.argv.slice(2);
   const command = args[0];
   const finalArgs = [...args];
-  // hive-core has no Windows transport (named pipe) yet: Windows builds are client-only
-  let windowsTarget = process.platform === 'win32';
-  try {
-    windowsTarget = targetTriple(args).includes('windows');
-  } catch {
-    /* no rustc: decided by the host platform */
-  }
-  if (windowsTarget && (command === 'dev' || command === 'build')) console.warn('[tauri] Windows: Hive Core sidecar is not available yet — building without it');
-  const wantsSidecar = (command === 'dev' || command === 'build') && process.env['HIVE_DESKTOP_SIDECAR'] !== '0' && !windowsTarget;
+  // every desktop platform ships the Hive Core sidecar (Windows: named-pipe transport)
+  const wantsSidecar = (command === 'dev' || command === 'build') && process.env['HIVE_DESKTOP_SIDECAR'] !== '0';
   if (wantsSidecar && !args.includes(sidecarConfig)) {
     try {
       const triple = targetTriple(args);

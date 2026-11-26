@@ -1,3 +1,4 @@
+#![cfg(unix)] // daemon end-to-end tests use unix sockets and a POSIX fake CLI
 #![allow(clippy::result_large_err)]
 //! Terminal sessions: PTY, vt100 screen, attachments, controller semantics, exit.
 

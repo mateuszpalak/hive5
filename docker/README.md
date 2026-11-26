@@ -44,8 +44,14 @@ installation that still uses the old default password:
 ```bash
 docker/rotate-postgres-password.sh          # generates POSTGRES_PASSWORD into .env, ALTER USER in the running
                                             # hive-postgres, updates DATABASE_URL/TEST_DATABASE_URL for 127.0.0.1:5442
-sg docker -c 'docker compose up -d --build' # recreate the containers with the new DATABASE_URL
+sg docker -c 'docker compose up -d --build' # recreate the containers with the new password
 ```
+
+hive-server never gets a `DATABASE_URL` with the password in its process environment
+(readable through `/proc/<pid>/environ` by anything running as `node`): compose sets
+`DATABASE_URL=""`, `HIVE_DATABASE_HOST=hive-postgres:5432` and `POSTGRES_PASSWORD=""`, and the
+server assembles the URL from the password in the mounted secrets file (`/run/secrets/hive-env`).
+In production it refuses to start with the default (`hive`) or a short (< 16) password.
 
 The data volume is untouched (`POSTGRES_PASSWORD` of the image only applies when a volume is
 initialised). `--rotate` generates a new password later. The password is never printed and only

@@ -1,8 +1,8 @@
 # Hive
 
-Wieloosobowa aplikacja dla zespołu ludzi i agentów AI: czat (kanały, DM, wątki), agenci Claude,
-zadania (kanban + Linear), workflow z bramkami akceptacji, automatyzacje, wiedza (second brain + MCP)
-i marketplace. Centralny serwer (Docker na minipc) + klient desktop (Tauri 2; w przyszłości
+Wieloosobowa aplikacja dla zespołu ludzi i agentów AI: pulpit „co teraz ważne", czat (kanały, DM,
+wątki), agenci Claude, wspólne limity Claude i zlecanie pracy w zespole, zadania (kanban + Linear),
+workflow z bramkami akceptacji, automatyzacje, wiedza (second brain + MCP) i marketplace. Centralny serwer (Docker na minipc) + klient desktop (Tauri 2; w przyszłości
 iOS/Android z tego samego UI). UI działa też w przeglądarce.
 
 - Specyfikacja produktu: [`docs/PLAN.md`](docs/PLAN.md)
@@ -31,6 +31,9 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 16. [A2A — agenci innych systemów](#a2a--agenci-innych-systemów)
 17. [Agenci zewnętrzni przez MCP](#agenci-zewnętrzni-przez-mcp)
 18. [Test e2e (smoke)](#test-e2e-smoke)
+19. [Pulpit](#pulpit)
+20. [Limity zespołu i zlecanie wykonania](#limity-zespołu-i-zlecanie-wykonania)
+21. [CI](#ci)
 
 ## Wymagania
 
@@ -45,8 +48,14 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 npm ci
 npm run db:up                 # postgres (pgvector/pg17) na 127.0.0.1:5442
 cp .env.example .env          # ustaw SESSION_SECRET; ALLOW_DEV_LOGIN=1 do pracy lokalnej
-npm run dev                   # API :3560 + UI (Vite) :5173 → http://127.0.0.1:5173
+npm run core:build            # (opcjonalnie) Hive Core — `npm run dev` uruchomi go sam
+npm run dev                   # API :3560 + UI (Vite) :5173 + Hive Core (data/core) → http://127.0.0.1:5173
 ```
+
+`npm run dev` startuje też daemon Hive Core (stan `data/core`, gniazdo
+`data/core/run/hive-core.sock`), jeśli binarka jest zbudowana — przebiegi agentów idą wtedy tą samą
+ścieżką co w produkcji. Bez binarki (albo z `HIVE_DEV_CORE=0`) agenci działają w procesie serwera
+(Agent SDK).
 
 Z `ALLOW_DEV_LOGIN=1` ekran logowania ma formularz „logowanie testowe" (dowolny e-mail, bez hasła).
 Pierwsza zalogowana osoba zostaje właścicielem organizacji, kolejne — członkami.
@@ -56,7 +65,7 @@ Pierwsza zalogowana osoba zostaje właścicielem organizacji, kolejne — człon
 
 | skrypt | co robi |
 |---|---|
-| `npm run dev` | serwer (watch) + Vite |
+| `npm run dev` | serwer (watch) + Vite + Hive Core (gdy zbudowany) |
 | `npm run build` | build UI (`apps/web/dist`, serwowany przez serwer w produkcji) |
 | `npm run typecheck` | TypeScript we wszystkich workspace'ach + pluginy |
 | `npm test` | vitest: serwer (prawdziwy Postgres, osobna baza na plik testów), web (happy-dom), pakiety, pluginy |
@@ -85,7 +94,8 @@ $EDITOR .env
 
 #    POSTGRES_PASSWORD: dla istniejącej instalacji wygeneruj i zastosuj hasło bazy (dane zostają):
 docker/rotate-postgres-password.sh     # ALTER USER przez stdin, aktualizuje DATABASE_URL/TEST_DATABASE_URL w .env
-#    (bez POSTGRES_PASSWORD compose używa starego domyślnego hasła `hive`; port bazy jest tylko na 127.0.0.1)
+#    (bez POSTGRES_PASSWORD compose się nie uruchomi; w produkcji serwer odmawia startu z domyślnym
+#    albo krótkim hasłem — sesje agentów dzielą sieć kontenera, hasło bazy jest jedyną barierą)
 
 # 2. budowa i start (migracje wykonują się przy starcie serwera)
 sg docker -c 'docker compose -p hive up -d --build'
@@ -355,6 +365,12 @@ połączeniu. Protokół: JSON-RPC 2.0 po unix sockecie (schemat OpenRPC:
   limitach użytkownika.
 - CLI: `hive-core server start|status|stop`, `hive-core ls`, `hive-core run "…"`,
   `hive-core attach <sesja>`, `hive-core approve`, `hive-core pair`, `hive-core runner`.
+- **Windows:** transport po nazwanym potoku (`\\.\pipe\hive-core-<użytkownik>`, dostęp tylko dla
+  właściciela, bez klientów zdalnych), terminale przez ConPTY; aplikacja desktop dla Windows ma
+  sidecar jak macOS/Linux.
+- **Terminale i podgląd sesji (desktop):** Ustawienia → Urządzenia → To urządzenie → „Sesje na tym
+  urządzeniu": „Nowy terminal" (w zmapowanym repozytorium), podgląd na żywo, „Steruj" i „Przejmij
+  sterowanie" (wymuszone), transkrypt sesji agenta.
 
 ```bash
 npm run core:build && crates/hive-core/target/release/hive-core --version
@@ -366,9 +382,17 @@ npm run core:test
 - **Hive Core na serwerze**: sesja agenta działa jako osobny użytkownik systemowy (uid z puli
   20000–29999 per użytkownik Hive), z `no_new_privs`, bez sekretów serwera w środowisku, z dostępem
   tylko do swojego workspace'u i swojego katalogu logowania Claude (`/data` nie da się listować).
-  Daemon przekazuje sesji jej katalogi bez podążania za dowiązaniami symbolicznymi. Sandbox
-  bubblewrap (`HIVE_CORE_SANDBOX=auto|bwrap`) działa tylko tam, gdzie są nieuprzywilejowane
-  przestrzenie nazw użytkownika — w Dockerze zwykle nie, wtedy daemon to wykrywa i działa bez niego.
+  Daemon przekazuje sesji jej katalogi bez podążania za dowiązaniami symbolicznymi; daemon
+  działający jako root nigdy nie uruchamia procesu jako root (terminale serwerowe są wyłączone),
+  stanu sesji, do którego mógłby sięgnąć uid sesji, nie traktuje jako zaufanego, a `claude`
+  wybiera z własnego `PATH`. Sandbox bubblewrap (`HIVE_CORE_SANDBOX=auto|bwrap`) działa tylko tam,
+  gdzie są nieuprzywilejowane przestrzenie nazw użytkownika — w Dockerze nie (produkcja:
+  `HIVE_CORE_SANDBOX=none`); dlatego hasło bazy jest obowiązkowe i generowane.
+- **Zdalni agenci A2A** łączą się tylko z adresami publicznymi (bez loopback, sieci prywatnych,
+  link-local, CGNAT/Tailscale), przekierowania poza origin karty są blokowane, a dane logowania idą
+  wyłącznie do originu karty. Wyjątki: `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
+- **Parametry odpytywania** automatyzacji widzą tylko niejawne ustawienia integracji (bez tokenów),
+  a błędy odpytywania są czyszczone z wartości sekretów, zanim trafią do bazy i do organizacji.
 - **Sandbox systemu plików** (plugin `claude` 1.1.0+, runtime Agent SDK): narzędzia Read/Glob/Grep/LS/Edit/Write działają
   wyłącznie w katalogu roboczym przebiegu; dane innych użytkowników (`HIVE_DATA_DIR/users`), kod
   serwera, `.env`, plik sekretów i `/proc` są zablokowane w każdym trybie uprawnień (hook
@@ -393,6 +417,17 @@ Tam też: stan runnera, lokalne logowanie Claude Code (`claude auth login` na ty
 mapowanie **projekt → lokalne repozytorium** (wybór folderu), „Działaj w tle po zamknięciu
 aplikacji", lokalne sesje z akceptacją/odrzuceniem zgód, rozparowanie i lista osób, którym
 udostępniasz urządzenie.
+
+Runner można wybrać per przebieg: w formularzu „Zleć zadanie" agenta, w kroku workflow („Gdzie
+działa agent"), w akcji automatyzacji, przy przypisaniu zadania agentowi i per rozmowa w czacie
+(lista w nagłówku rozmowy — dotyczy agentów odpowiadających Tobie). Udostępnienie urządzenia osobie
+obejmuje jej agentów (przebieg zawsze działa w imieniu osoby).
+
+Parowanie przez kod/link pokazuje adres IP i czas prośby oraz ostrzeżenie o nowym urządzeniu; z
+linku trzeba przepisać kod widoczny na urządzeniu. Urządzenie sparowane w ten sposób dostaje
+przebiegi „Moje urządzenie" dopiero po zaznaczeniu „To mój komputer" (lub przełączeniu na liście
+urządzeń). Na urządzeniu dwa równoległe przebiegi tego samego projektu nie edytują jednej kopii:
+drugi dostaje własny git worktree (`<stan>/worktrees/<przebieg>`).
 
 **Bez aplikacji (serwer, drugi komputer, CI):**
 
@@ -494,3 +529,35 @@ SMOKE_CLAUDE=$(which claude) HIVE_URL=http://127.0.0.1:3571 npm run smoke
 Runner urządzenia używa binarki `crates/hive-core/target/{release,debug}/hive-core`
 (`SMOKE_HIVE_CORE_BIN`; bez niej ta część jest pomijana) i domyślnie fałszywego CLI Claude
 (`crates/hive-core/tests/fake_claude.py`). `SMOKE_A2A=0` / `SMOKE_DEVICE=0` wyłączają części.
+
+## Pulpit
+
+Strona startowa (pierwsza pozycja nawigacji, także na telefonie): **„Wymaga Twojej decyzji"**
+(bramki workflow, zgody narzędzi dla agentów, prośby o wykonanie, zadania z workflow, wzmianki i DM
+bez odpowiedzi — z „Zatwierdź/Odrzuć/Przyjmij/Otwórz" wprost z pulpitu), **liczniki** (błędy Sentry
+z trendem 7 dni, zadania moje/zespołu per status, PR-y i zadania czekające na review, workflow w
+toku/zablokowane/nieudane, agenci pracujący teraz, automatyzacje z błędami, urządzenia online),
+**moje limity Claude** ze skrótem do „Limitów zespołu" i **ostatnia aktywność**. Aktualizuje się na
+żywo (WebSocket); widżety można włączać/wyłączać i zmieniać ich kolejność („Dostosuj"), filtr
+projektu jest zapamiętywany.
+
+## Limity zespołu i zlecanie wykonania
+
+Ustawienia → **Limity zespołu**: komu pokazujesz swoje limity Claude (nikomu / wybranym / całej
+organizacji), czy przyjmujesz zlecenia, gdzie je domyślnie wykonujesz oraz **„Automatycznie
+przyjmuj zlecenia od…"** (wybrane osoby, gdy masz co najmniej X% wolnego okna 5 h, z limitem tur).
+Strona **/team** pokazuje osoby, które udostępniają Ci limity (okna 5 h / 7 dni, reset, urządzenia
+online, czy przyjmują zlecenia), prośby do Ciebie i Twoje zlecenia.
+
+**„Zleć wykonanie…"** jest przy zadaniu, przebiegu agenta (np. gdy nie ruszył przez wyczerpany
+limit — Hive sam to proponuje), kroku workflow i rozmowie z agentem: wybierasz osobę (sugestia: ta
+z największym wolnym limitem), szacowany zakres i limity tur/czasu. Wykonawca dostaje powiadomienie
+i DM, przyjmuje (wybierając serwer lub urządzenie) albo odrzuca. Praca wykonuje się na **jego**
+koncie Claude (przebieg ma `executorUserId`), wynik wraca do zlecającego; wykonawca widzi przebieg,
+decyduje o zgodach narzędzi i może go przerwać. Kto, komu, kiedy i ile zużyto — w dzienniku audytu.
+
+## CI
+
+`.github/workflows/ci.yml`: typecheck, build UI, `npm test` (Postgres z pgvector), test zgodności
+z binarką hive-core, `cargo test` + clippy, testy izolacji uid z daemonem jako root oraz Hive Core na
+Windows. Lokalnie: `scripts/core-root-test.sh` i `scripts/core-windows-check.sh` (w kontenerze).

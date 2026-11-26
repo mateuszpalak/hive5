@@ -14,3 +14,6 @@ export { queryClient, coreKeys } from './lib/query';
 export { platform } from './platform';
 export { PublishButton } from './app/PublishDialog';
 export type { PublishPayload } from './lib/publish';
+export { RunnerSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
+export { HandoffButton, HandoffDialog, LimitBar, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
+export type { AttachMode, CoreScreen, LocalCoreSession } from './platform';
