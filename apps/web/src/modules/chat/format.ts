@@ -115,6 +115,8 @@ export function buildRows(messages: ChatMessage[], opts: { unreadFromId?: Id | n
       prev.author.kind === m.author.kind &&
       prev.author.id === m.author.id &&
       !prev.deletedAt &&
+      // a reply also sent to the channel is its own group (else it reads as the previous message's next line)
+      (prev.threadId ?? null) === (m.threadId ?? null) &&
       Date.parse(m.createdAt) - Date.parse(prev.createdAt) < GROUP_MS;
     rows.push({ type: 'message', key: m.id, message: m, compact });
     prev = m;

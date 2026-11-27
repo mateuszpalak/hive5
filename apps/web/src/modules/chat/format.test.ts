@@ -67,6 +67,17 @@ describe('buildRows', () => {
     ]);
   });
 
+  it('starts a new group for a thread reply also sent to the channel', () => {
+    const list = [
+      msg('root', 'x', '2026-11-26T10:00:00'),
+      msg('r1', 'x', '2026-11-26T10:01:00', { threadId: 'root', alsoSentToChannel: true }),
+      msg('r2', 'x', '2026-11-26T10:02:00', { threadId: 'root', alsoSentToChannel: true }),
+      msg('next', 'x', '2026-11-26T10:03:00'),
+    ];
+    const rows = buildRows(list, { now: new Date('2026-11-26T12:00:00') });
+    expect(rows.flatMap((r) => (r.type === 'message' ? [`${r.message.id}${r.compact ? '*' : ''}`] : []))).toEqual(['root', 'r1', 'r2*', 'next']);
+  });
+
   it('never marks my own messages as new', () => {
     expect(firstUnreadId([msg('a', ME, '2026-11-26T09:00:00')], ME, '2026-11-26T08:00:00')).toBeNull();
     expect(firstUnreadId([msg('a', 'x', '2026-11-26T09:00:00')], ME, null)).toBeNull();

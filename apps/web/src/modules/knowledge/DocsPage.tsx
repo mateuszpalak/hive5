@@ -61,8 +61,7 @@ export function DocsPage() {
         description="Notatki, wymagania, decyzje i zasady — wspólne dla ludzi i agentów."
         actions={
           <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/knowledge/new', search: newDocSearch as never })}>
-            <span className="hidden sm:inline">Nowy dokument</span>
-            <span className="sm:hidden">Nowy</span>
+            Nowy dokument
           </Button>
         }
       />

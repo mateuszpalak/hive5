@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Archive, Hash, Info, Lock, MessageCircle, Search, Users } from 'lucide-react';
+import { Archive, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Server, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { HandoffButton, ModuleSlot, platform, RunnerSelect, useSession, useTyping, useWsTopic } from '@/shell';
-import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, resolveAgentAvatar, toast } from '@/ui';
+import { HandoffDialog, ModuleSlot, platform, useSession, useTyping, useWsTopic } from '@/shell';
+import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { patchChannel } from './cache';
@@ -75,7 +75,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const messages = useMessages(channelId);
   const typing = useTyping(channelId);
   const send = useSendMessage(channelId);
-  const [settings, setSettings] = useState<null | 'about' | 'members'>(null);
+  const [settings, setSettings] = useState<null | 'about' | 'members' | 'runner'>(null);
+  const [handoff, setHandoff] = useState(false);
   const [searching, setSearching] = useState(false);
   const composerRef = useRef<ComposerHandle>(null);
   const [dropping, setDropping] = useState(false);
@@ -167,6 +168,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
   const placeholder = direct ? `Napisz do ${title}` : `Napisz na #${channel.name}`;
   const canAttach = canWrite && isMember && !channel.archivedAt;
+  // where the agents of this conversation run — lives in the details dialog, not the header
+  const showRunner = isMember && !channel.archivedAt && (!direct || Boolean(agentPeer));
   // files dropped anywhere on the conversation go to the composer
   const dropZone = canAttach
     ? {
@@ -189,19 +192,21 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
   // a brand-new conversation gets a warm, illustrated welcome instead of the plain header
   const agentArt = agentPeer ? resolveAgentAvatar(agentPeer.avatar, agentPeer.slug).image : null;
+  // same look as <EmptyState>, but its heading sits under the page <h1>, so it is an <h2>
   const welcome = (
-    <EmptyState
-      className="flex-1 py-10"
-      illustration={agentArt?.startsWith('/mascots/') ? agentArt : ILLUSTRATIONS.bee}
-      title={agentPeer ? `Cześć, tu ${agentPeer.name}!` : direct ? `To początek rozmowy z ${title}` : `Cisza w #${channel.name}`}
-      description={
-        agentPeer
-          ? `${agentPeer.role ? `${agentPeer.role.replace(/[.!?]?$/, '.')} ` : ''}Napisz, czego potrzebujesz — odpowiem na każdą wiadomość.`
-          : direct
-            ? 'Przywitaj się — dobra współpraca zaczyna się od „cześć”.'
-            : `${channel.topic ? `${channel.topic.replace(/[.!?]?$/, '.')} ` : ''}Napisz pierwszą wiadomość albo zawołaj @agenta — chętnie pomoże.`
-      }
-    />
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
+      <PlushArt src={agentArt?.startsWith('/mascots/') ? agentArt : ILLUSTRATIONS.bee} className="mb-1" />
+      <div className="space-y-1">
+        <h2 className="text-base font-semibold text-balance">{agentPeer ? `Cześć, tu ${agentPeer.name}!` : direct ? `To początek rozmowy z ${title}` : `Cisza w #${channel.name}`}</h2>
+        <p className="mx-auto max-w-sm text-sm text-pretty text-muted">
+          {agentPeer
+            ? `${agentPeer.role ? `${agentPeer.role.replace(/[.!?]?$/, '.')} ` : ''}Napisz, czego potrzebujesz — odpowiem na każdą wiadomość.`
+            : direct
+              ? 'Przywitaj się — dobra współpraca zaczyna się od „cześć”.'
+              : `${channel.topic ? `${channel.topic.replace(/[.!?]?$/, '.')} ` : ''}Napisz pierwszą wiadomość albo zawołaj @agenta — chętnie pomoże.`}
+        </p>
+      </div>
+    </div>
   );
   const intro = (
     <div className="px-5 pt-8 pb-4">
@@ -240,38 +245,27 @@ function ChannelView({ channelId }: { channelId: Id }) {
           </button>
           <div className="flex shrink-0 items-center gap-1">
             {!direct && <ModuleSlot name="channel.header" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
-            {!direct && <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="hidden @3xl:flex" />}
             {isMember && <NotificationMenu channel={channel} />}
-            {isMember && !channel.archivedAt && (!direct || agentPeer) && (
-              <RunnerSelect
-                className="hidden h-8 w-44 text-xs @4xl:block"
-                aria-label="Gdzie działają agenci w tej rozmowie"
-                value={channel.agentRunner ?? null}
-                defaultLabel="Agenci: domyślny runner"
-                onChange={(runner) =>
-                  void chatApi
-                    .setAgentRunner(channel.id, runner)
-                    .then((c) => patchChannel(qc, org.id, channel.id, (x) => ({ ...x, agentRunner: c.agentRunner ?? null })))
-                    .catch((err: Error) => toast.error('Nie udało się zapisać', { description: err.message }))
-                }
-              />
-            )}
-            {agentPeer && isMember && <HandoffButton className="hidden @4xl:inline-flex" label="Zleć…" target={{ kind: 'chat', channelId: channel.id, threadId: null, title: `Rozmowa z ${agentPeer.name}` }} agentId={agentPeer.id} needsPrompt />}
-            <Button variant="ghost" size="icon-sm" aria-label="Szukaj" title="Szukaj w wiadomościach" onClick={() => setSearching(true)}>
+            <Button variant="ghost" size="icon-sm" aria-label="Szukaj w wiadomościach" title="Szukaj w wiadomościach" onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>
-            {!direct && (
-              <Button variant="ghost" size="sm" aria-label="Członkowie" title="Członkowie" onClick={() => setSettings('members')} className="gap-1 px-2">
-                <Users className="size-4" />
-                <span className="text-xs">{channel.memberCount}</span>
-              </Button>
-            )}
-            <Button variant="ghost" size="icon-sm" aria-label="Szczegóły" title="Szczegóły" onClick={() => setSettings('about')}>
-              <Info className="size-4" />
-            </Button>
+            <Menu
+              align="end"
+              items={[
+                { label: direct ? 'Szczegóły rozmowy' : 'Szczegóły kanału', icon: <Info />, onSelect: () => setSettings('about') },
+                ...(!direct ? [{ label: 'Członkowie', icon: <Users />, hint: channel.memberCount, onSelect: () => setSettings('members') } satisfies MenuItem] : []),
+                ...(showRunner ? [{ label: 'Gdzie pracują agenci…', icon: <Server />, onSelect: () => setSettings('runner') } satisfies MenuItem] : []),
+                ...(agentPeer && isMember ? [{ label: 'Zleć wykonanie…', icon: <Forward />, onSelect: () => setHandoff(true) } satisfies MenuItem] : []),
+              ]}
+              trigger={(p) => (
+                <Button {...p} variant="ghost" size="icon-sm" aria-label="Więcej opcji rozmowy" title="Więcej">
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              )}
+            />
           </div>
         </header>
-        {!direct && <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="mx-4 mt-2 self-start @3xl:hidden" />}
+        {!direct && <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="mx-4 mt-2 self-start" />}
 
         {messages.isLoading ? (
           <div className="grid flex-1 place-items-center">
@@ -347,7 +341,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
       {!direct && <ModuleSlot name="channel.panel" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
 
-      <ChannelSettingsDialog open={settings !== null} onClose={() => setSettings(null)} channel={channel} canManage={canManage} initialTab={settings ?? 'about'} />
+      <ChannelSettingsDialog open={settings !== null} onClose={() => setSettings(null)} channel={channel} canManage={canManage} showRunner={showRunner} initialTab={settings ?? 'about'} />
+      {handoff && agentPeer && <HandoffDialog target={{ kind: 'chat', channelId: channel.id, threadId: null, title: `Rozmowa z ${agentPeer.name}` }} agentId={agentPeer.id} needsPrompt onClose={() => setHandoff(false)} />}
       <SearchDialog open={searching} onClose={() => setSearching(false)} channelId={channelId} channelLabel={direct ? 'tej rozmowie' : `#${channel.name}`} />
       <CreateTaskDialog message={dialogs.taskFor} channel={channel} onClose={() => dialogs.setTaskFor(null)} />
       <SaveKnowledgeDialog message={dialogs.knowledgeFor} channel={channel} onClose={() => dialogs.setKnowledgeFor(null)} />

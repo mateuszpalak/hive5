@@ -82,12 +82,26 @@ export interface MentionCandidate {
   avatar: string | null;
 }
 
-const KIND_ORDER: Record<MentionCandidate['kind'], number> = { agent: 0, remote: 1, user: 2 };
+/** people first, then the team's agents, then remote (A2A) agents — also the display groups */
+const KIND_ORDER: Record<MentionCandidate['kind'], number> = { user: 0, agent: 1, remote: 2 };
+export const MENTION_GROUP_LABEL: Record<MentionCandidate['kind'], string> = { user: 'Osoby', agent: 'Agenci', remote: 'Agenci A2A' };
 
-/** Rank candidates: name/hint prefix > word prefix > substring. */
+const byGroup = (a: MentionCandidate, b: MentionCandidate) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.name.localeCompare(b.name, 'pl');
+
+/**
+ * Candidates for "@query", grouped people → agents → remote agents (the composer shows a heading
+ * per group). The best `limit` matches are picked by rank (name/hint prefix > word prefix >
+ * substring); with an empty query people get at least half the slots so a large agent roster
+ * can't hide them.
+ */
 export function filterCandidates(all: MentionCandidate[], query: string, limit = 8): MentionCandidate[] {
   const q = fold(query.trim());
-  if (!q) return all.slice(0, limit);
+  if (!q) {
+    const people = all.filter((c) => c.kind === 'user').sort(byGroup);
+    const others = all.filter((c) => c.kind !== 'user').sort(byGroup);
+    const takePeople = Math.min(people.length, Math.max(Math.ceil(limit / 2), limit - others.length));
+    return [...people.slice(0, takePeople), ...others.slice(0, limit - takePeople)];
+  }
   const scored: { c: MentionCandidate; score: number }[] = [];
   for (const c of all) {
     const name = fold(c.name);
@@ -99,9 +113,10 @@ export function filterCandidates(all: MentionCandidate[], query: string, limit =
     if (score > 0) scored.push({ c, score });
   }
   return scored
-    .sort((a, b) => b.score - a.score || (a.c.kind === b.c.kind ? a.c.name.localeCompare(b.c.name, 'pl') : KIND_ORDER[a.c.kind] - KIND_ORDER[b.c.kind]))
+    .sort((a, b) => b.score - a.score || byGroup(a.c, b.c))
     .slice(0, limit)
-    .map((s) => s.c);
+    .map((s) => s.c)
+    .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]); // stable: rank order within a group
 }
 
 /** Insert a picked mention in place of the active "@query". */
