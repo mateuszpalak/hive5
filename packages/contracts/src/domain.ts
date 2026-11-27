@@ -99,10 +99,28 @@ export interface UserSettings {
   currentOrgId?: Id;
   currentProjectId?: Id;
   notifications?: { mentions?: boolean; dms?: boolean; approvals?: boolean };
+  /** PLQ-411: the bee-buzz notification sound (absent fields = defaults, see NOTIFICATION_SOUND_DEFAULTS) */
+  notificationSound?: NotificationSoundSettings;
   /** v3 (PLAN §15.1 p.7): per-user preview feature toggles (feature id → on/off); absent = default */
   previewFeatures?: Record<string, boolean>;
   [key: string]: unknown;
 }
+
+/** When the notification sound plays — off for plain channel messages, threads, tasks and status updates. */
+export interface NotificationSoundSettings {
+  /** master switch */
+  enabled?: boolean;
+  /** 0…1 */
+  volume?: number;
+  /** someone @mentioned me */
+  mentions?: boolean;
+  /** a message in my DM (a person, or an agent replying) */
+  dms?: boolean;
+  /** a decision waiting for me: workflow gate / manual review, agent tool approval, handoff request */
+  decisions?: boolean;
+}
+
+export const NOTIFICATION_SOUND_DEFAULTS: Required<NotificationSoundSettings> = { enabled: true, volume: 0.6, mentions: true, dms: true, decisions: true };
 
 export interface Me {
   user: User;

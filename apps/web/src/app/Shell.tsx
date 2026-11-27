@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import type { HiveNotification } from '@hive/contracts';
 import { clientId, nativeNotificationAllowed } from '@/lib/activity';
 import { useWsEvent } from '@/lib/hooks';
 import { isLinkOnScreen } from '@/lib/links';
+import { buzz, shouldBuzz, soundPrefs } from '@/lib/notification-sound';
+import { installAudioUnlock } from '@/lib/sounds';
 import { useSyncedTheme } from '@/lib/theme';
 import { platform } from '@/platform';
 import { toast } from '@/ui';
@@ -17,14 +20,24 @@ import { ActivityHeartbeat, GlobalShortcuts, RecentsTracker } from './GlobalShor
 function NotificationBridge() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { settings } = useSession();
+  useEffect(() => installAudioUnlock(), []);
+  /** PLQ-411: the bee buzz for mentions, DMs and decisions (throttled; silent when on screen) */
+  const maybeBuzz = (notification: HiveNotification, foreground: boolean): boolean => {
+    const prefs = soundPrefs(settings);
+    const nativeAllowed = nativeNotificationAllowed(notification, { thisDeviceFocused: false, clientId });
+    return shouldBuzz(notification, { prefs, foreground, pathname, nativeAllowed }) && buzz(prefs.volume);
+  };
+  useWsEvent('notification.quiet', ({ notification }) => void maybeBuzz(notification, platform.isForeground()));
   useWsEvent('notification', ({ notification }) => {
     const link = notification.link;
     const foreground = platform.isForeground();
     // already looking at it (e.g. the DM where the message arrived): no toast, no native popup
     if (foreground && isLinkOnScreen(link, pathname)) return;
+    const buzzed = maybeBuzz(notification, foreground);
     // PLAN §15.1 p.6: no native popup while I'm active in Hive5 on another device
     if (nativeNotificationAllowed(notification, { thisDeviceFocused: foreground, clientId })) {
-      void platform.notify({ title: notification.title, body: notification.body, ...(link ? { link } : {}) });
+      void platform.notify({ title: notification.title, body: notification.body, ...(link ? { link } : {}), ...(buzzed ? { silent: true } : {}) });
     }
     toast.info(notification.title, {
       description: notification.body,

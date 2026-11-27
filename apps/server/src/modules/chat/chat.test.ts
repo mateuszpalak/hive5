@@ -350,6 +350,26 @@ describe('agents in chat', () => {
     expect(reply.metadata).toMatchObject({ streaming: false, status: 'succeeded' });
   });
 
+  it('an agent reply in a DM while I am online is a quiet notification (sound only, PLQ-411)', async () => {
+    const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', ala.token, { members: [{ kind: 'agent', id: AGENT_ID }] })).body.channel;
+    const seen: { type: string; kind: string; link?: string }[] = [];
+    const offs = (['notification', 'notification.quiet'] as const).map((type) =>
+      t.bus.on(type, (p) => void seen.push({ type, kind: p.notification.kind, ...(p.notification.link ? { link: p.notification.link } : {}) })),
+    );
+    const status = vi.spyOn(t.hub, 'status').mockImplementation((uid) => (uid === ala.id ? 'online' : 'offline'));
+    try {
+      const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === dm.id && p.done);
+      await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'Hej' });
+      await finished;
+      await t.bus.idle();
+    } finally {
+      status.mockRestore();
+      offs.forEach((off) => off());
+    }
+    const mine = seen.filter((s) => s.link?.startsWith(`/chat/${dm.id}`));
+    expect(mine).toEqual([expect.objectContaining({ type: 'notification.quiet', kind: 'dm' })]);
+  });
+
   it('runs on @mention in a channel, adds the agent and replies in the thread', async () => {
     runs.length = 0;
     const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'z-agentem' })).body.channel;

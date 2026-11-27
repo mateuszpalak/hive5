@@ -72,6 +72,10 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
   useWsEvent('project.created', () => void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) }));
   useWsEvent('project.updated', () => void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) }));
   useWsEvent('org.member.updated', () => void qc.invalidateQueries({ queryKey: coreKeys.me }));
+  // settings changed in another tab / on another device (e.g. the notification sound)
+  useWsEvent('user.settings.changed', ({ userId, settings }) => {
+    if (userId === me.user.id) qc.setQueryData<Me | null>(coreKeys.me, (prev) => (prev ? { ...prev, settings } : prev));
+  });
   useWsEvent('user.profile.changed', ({ user }) => {
     if (user.id === me.user.id) qc.setQueryData<Me | null>(coreKeys.me, (prev) => (prev ? { ...prev, user } : prev));
     void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) });

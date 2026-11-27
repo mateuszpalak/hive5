@@ -67,6 +67,8 @@ export interface NotifyOptions {
   body?: string;
   /** in-app path opened when the notification is clicked (desktop: focuses the window) */
   link?: string;
+  /** no OS sound (the app plays its own notification sound, PLQ-411) */
+  silent?: boolean;
 }
 
 export type AuthCallback = { code: string } | { error: string };
@@ -292,6 +294,8 @@ class Platform {
         this.#notifyGranted = granted;
       }
       if (!this.#notifyGranted) return;
+      // no `sound` → the native notification is silent on macOS/Windows; the app's own bee buzz
+      // (lib/notification-sound) is the only sound, never two at once
       n.sendNotification({ title: opts.title, ...(opts.body ? { body: opts.body } : {}), ...(opts.link ? { extra: { link: opts.link } } : {}) });
       if (opts.link) {
         this.#lastNative = { link: opts.link, at: Date.now() };
@@ -302,7 +306,7 @@ class Platform {
     if (typeof Notification === 'undefined') return;
     if (Notification.permission === 'default') await Notification.requestPermission();
     if (Notification.permission !== 'granted') return;
-    const notification = new Notification(opts.title, { body: opts.body ?? '', icon: '/favicon.svg' });
+    const notification = new Notification(opts.title, { body: opts.body ?? '', icon: '/favicon.svg', ...(opts.silent ? { silent: true } : {}) });
     if (opts.link) {
       const link = opts.link;
       notification.onclick = () => {
