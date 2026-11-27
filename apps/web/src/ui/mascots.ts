@@ -20,7 +20,7 @@ export const CATALOG_MASCOTS: Readonly<Record<string, string>> = {
 };
 
 /** Slugs that already have dedicated art in `public/mascots/<slug>.webp`. Add a slug here when its file lands. */
-export const MASCOT_ART: ReadonlySet<string> = new Set<string>([]);
+export const MASCOT_ART: ReadonlySet<string> = new Set<string>(['bug-triager', 'code-reviewer', 'implementer', 'product-discovery', 'qa-tester', 'team-digest', 'tech-planner']);
 
 const BY_EMOJI = new Map(Object.entries(CATALOG_MASCOTS).map(([slug, emoji]) => [stripVs(emoji), slug]));
 
