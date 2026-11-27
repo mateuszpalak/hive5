@@ -8,7 +8,7 @@ import { openChatDialog } from './store';
 import { RemindersPage } from './reminders/RemindersPage';
 import { ChatDialogs } from './dialogs/ChatDialogs';
 import { useChatBadge } from './hooks';
-import { ChannelsSection, DirectMessagesSection, UnreadSection } from './Sidebar';
+import { ChannelsSection, DirectMessagesSection, UnreadSection, useChatSidebarCounts } from './Sidebar';
 
 function ChatBackground() {
   return (
@@ -35,10 +35,12 @@ export default defineWebModule({
   // desktop: the sidebar's Nieprzeczytane / Kanały / Wiadomości sections are the chat navigation
   navItems: [{ to: '/chat', label: 'Czat', icon: MessageSquare, order: 10, useBadge: useChatBadge, sidebar: false }],
   sidebarSections: [
-    { id: 'chat.unread', order: 5, component: UnreadSection },
+    // the sidebar filter switch: „Nieprzeczytane” narrows to each filter itself (and is the whole list under Nieprzeczytane / Wzmianki)
+    { id: 'chat.unread', order: 5, component: UnreadSection, filters: ['all', 'unread', 'mentions', 'dm', 'agents'] },
     { id: 'chat.channels', order: 10, component: ChannelsSection },
-    { id: 'chat.dms', order: 20, component: DirectMessagesSection },
+    { id: 'chat.dms', order: 20, component: DirectMessagesSection, filters: ['all', 'dm', 'agents'] },
   ],
+  useSidebarCounts: useChatSidebarCounts,
   settingsCards: [{ id: 'chat.notifications', slot: 'notifications', order: 10, component: NotificationSettingsCard }],
   paletteCommands: [
     { id: 'chat.create-channel', label: 'Utwórz kanał', group: 'Czat', icon: Hash, keywords: ['nowy kanał', 'channel'], run: () => openChatDialog('create-channel') },
