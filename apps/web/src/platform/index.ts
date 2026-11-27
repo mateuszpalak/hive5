@@ -94,6 +94,18 @@ export interface LocalDeviceBinding {
 
 const DEVICE_KEY = 'runner.device';
 
+/** load of this computer (desktop app, `host_metrics` in src-tauri/src/host_metrics.rs) */
+export interface HostMetrics {
+  /** average over all cores, 0..100 */
+  cpuPercent: number;
+  cpuCount: number;
+  /** bytes */
+  memoryUsed: number;
+  memoryTotal: number;
+  /** null = no battery (desktop computer) or unknown */
+  battery: { percent: number; plugged: boolean; charging: boolean } | null;
+}
+
 class Platform {
   readonly kind: PlatformKind = detectKind();
   /** local Hive5 Core daemon (desktop only — `core.available`) */
@@ -373,6 +385,28 @@ class Platform {
       /* not supported on this OS */
     }
     if (this.kind === 'desktop') await invoke('set_unread', { count: n }).catch(() => {});
+  }
+
+  /** CPU / RAM / battery of this computer are readable (desktop app only) */
+  get hostMetricsAvailable(): boolean {
+    return this.kind === 'desktop';
+  }
+
+  /** current load of this computer; rejects outside the desktop app */
+  async hostMetrics(): Promise<HostMetrics> {
+    if (!this.hostMetricsAvailable) throw new Error('Obciążenie komputera jest dostępne tylko w aplikacji desktop Hive5');
+    return invoke<HostMetrics>('host_metrics');
+  }
+
+  /** version of the native app (null in the browser) */
+  async appVersion(): Promise<string | null> {
+    if (!this.isNative) return null;
+    try {
+      const { getVersion } = await import('@tauri-apps/api/app');
+      return await getVersion();
+    } catch {
+      return null;
+    }
   }
 
   /** Is the app window visible and focused (to skip notifications while the user is looking)? */
