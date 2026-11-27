@@ -34,6 +34,11 @@ export const VERSION: string = (JSON.parse(readFileSync(join(REPO_ROOT, 'package
 export const TAURI_ORIGINS = ['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'];
 /** Vite dev server origins (the Tauri window loads them in `desktop:dev`); allowed outside production. */
 export const DEV_ORIGINS = ['http://127.0.0.1:5173', 'http://localhost:5173'];
+/**
+ * Methods allowed cross-origin. @fastify/cors defaults to GET,HEAD,POST, which made every PUT/PATCH/DELETE
+ * from the desktop app fail its preflight (the webview reports that as a network error).
+ */
+export const CORS_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 export interface BuildOptions {
   config: HiveConfig;
@@ -114,6 +119,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   await app.register(cookie, { secret: config.sessionSecret });
   await app.register(cors, {
     credentials: true,
+    methods: CORS_METHODS,
     origin: (origin, cb) => {
       if (!origin) return cb(null, true);
       const allowed =
