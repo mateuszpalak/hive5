@@ -126,7 +126,7 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
     async archiveAgent(agentId: Id) {
       const existing = await repo.getAgent(ctx.db, agentId);
       if (!existing || existing.archivedAt) throw notFound('Nie znaleziono agenta');
-      for (const run of await repo.listRuns(ctx.db, { agentId, limit: 200 })) if (run.finishedAt === null) await runs.cancel(run.id, 'Agent został usunięty');
+      for (const run of await repo.listRuns(ctx.db, { agentId, limit: 200, includeOwnerCommands: true })) if (run.finishedAt === null) await runs.cancel(run.id, 'Agent został usunięty');
       await ctx.db`UPDATE agents SET archived_at = now(), slug = left(slug, 40) || '-usuniety-' || substr(id::text, 1, 8) WHERE id = ${agentId}`;
       await ctx.bus.emit('agent.deleted', { agentId, orgId: existing.orgId }, { audience: { org: existing.orgId } });
     },

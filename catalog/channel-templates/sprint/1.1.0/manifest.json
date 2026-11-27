@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "kind": "channel-template",
+  "slug": "sprint",
+  "name": "Sprint",
+  "version": "1.1.0",
+  "description": "Kanał sprintu z planem w dokumencie kanału: cel, zobowiązania, ryzyka, codzienne notatki i retrospektywa. Archiwizuje się po 30 dniach bez aktywności.",
+  "author": "Hive5",
+  "icon": "🏃",
+  "category": "delivery",
+  "tags": [
+    "sprint",
+    "scrum",
+    "plan",
+    "retrospektywa"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.1.0",
+      "date": "2026-11-27",
+      "notes": "Początek i koniec jako pola daty (początek domyślnie: dziś w strefie czasowej osoby tworzącej kanał), notatka startowa z datą początku sprintu, temat bez pustych fragmentów."
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "Pierwsza wersja."
+    }
+  ],
+  "channelTemplate": {
+    "type": "sprint",
+    "visibility": "public",
+    "namePattern": "sprint-{{number}}",
+    "topic": "Sprint {{number}} ({{start}} – {{end}}): {{goal}}",
+    "variables": [
+      {
+        "key": "number",
+        "label": "Numer lub nazwa sprintu",
+        "required": true,
+        "help": "Np. „42” albo „2026-w48”."
+      },
+      {
+        "key": "start",
+        "label": "Początek",
+        "required": false,
+        "type": "date",
+        "default": "{{date}}",
+        "help": "Pierwszy dzień sprintu. Domyślnie: dziś."
+      },
+      {
+        "key": "end",
+        "label": "Koniec",
+        "required": false,
+        "type": "date",
+        "help": "Ostatni dzień sprintu. Puste: do ustalenia."
+      },
+      {
+        "key": "goal",
+        "label": "Cel sprintu",
+        "required": true,
+        "help": "Jedno zdanie, np. „Klienci płacą BLIK-iem”."
+      }
+    ],
+    "canvas": {
+      "title": "Plan sprintu {{number}}",
+      "entry": "CANVAS.md"
+    },
+    "agents": [],
+    "workflows": [],
+    "automations": [],
+    "ttlDays": 30
+  }
+}

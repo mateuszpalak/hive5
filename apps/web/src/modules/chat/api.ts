@@ -26,7 +26,7 @@ export const chatKeys = {
   directory: (orgId: Id) => ['chat', 'directory', orgId] as const,
   remoteAgents: (orgId: Id) => ['chat', 'remote-agents', orgId] as const,
   channels: (orgId: Id) => ['chat', 'channels', orgId] as const,
-  browse: (orgId: Id, q: string) => ['chat', 'browse', orgId, q] as const,
+  browse: (orgId: Id, q: string, archived = false) => ['chat', 'browse', orgId, q, archived ? 'archived' : 'active'] as const,
   channel: (channelId: Id) => ['chat', 'channel', channelId] as const,
   members: (channelId: Id) => ['chat', 'members', channelId] as const,
   messages: (channelId: Id) => ['chat', 'messages', channelId] as const,
@@ -53,7 +53,7 @@ export const chatApi = {
       .then((r) => r.remoteAgents)
       .catch(() => [] as RemoteAgentMentionable[]),
   channels: () => api.get<{ channels: ChannelSummary[] }>(`${B}/channels`).then((r) => r.channels),
-  browse: (q: string) => api.get<{ channels: ChannelSummary[] }>(`${B}/channels/browse`, { query: { q } }).then((r) => r.channels),
+  browse: (q: string, archived = false) => api.get<{ channels: ChannelSummary[] }>(`${B}/channels/browse`, { query: { q, ...(archived ? { archived: '1' } : {}) } }).then((r) => r.channels),
   channel: (id: Id) => api.get<ChannelDetails>(`${B}/channels/${id}`),
   createChannel: (body: { name: string; kind: 'public' | 'private'; topic?: string; projectId?: Id | null; members?: Mention[]; ttlDays?: number | null }) =>
     api.post<{ channel: ChannelSummary }>(`${B}/channels`, body).then((r) => r.channel),

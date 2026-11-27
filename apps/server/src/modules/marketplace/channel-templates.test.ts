@@ -15,7 +15,7 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { dependenciesOf, loadCatalog } from './catalog.ts';
 import { BUILTIN_TEMPLATE_VARIABLES, channelTemplateManifestSchema, channelTemplateProblems, parseCatalogManifest } from './channel-template.ts';
 import { planInstall } from './resolver.ts';
-import { channelNameFrom, formVariables, renderTemplate, type ChannelTemplateView, type CreateFromTemplateResult } from './template-channels.ts';
+import { channelNameFrom, formVariables, localDate, renderTemplate, tidyLine, type ChannelTemplateView, type CreateFromTemplateResult } from './template-channels.ts';
 import { createFixture, REPO_ROOT, type Fixture } from './test-fixtures.ts';
 import type { CatalogItemView, InstallationView } from './types.ts';
 import './types.ts';
@@ -68,6 +68,36 @@ describe('channel template helpers', () => {
     });
     expect(renderTemplate(s, '', { variables: {}, creator: 'Ala', project: null }).missing).toEqual(['name']);
     expect(renderTemplate(s, '', { variables: { name: 'x' }, creator: 'Ala', project: 'Sklep', nameOverride: 'Mój Kanał' }).channelName).toBe('moj-kanal');
+  });
+});
+
+describe('template rendering details', () => {
+  it('{{date}} is today in the creator’s time zone; defaults may use it', () => {
+    // 23:30 UTC on 26 Nov is already 27 Nov in Warsaw
+    const now = new Date(Date.UTC(2026, 10, 26, 23, 30));
+    expect(localDate(now, 'Europe/Warsaw')).toBe('2026-11-27');
+    expect(localDate(now, 'America/New_York')).toBe('2026-11-26');
+    expect(localDate(now, 'Nie/Istnieje')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const s = spec({ namePattern: 'sprint-{{n}}', variables: [{ key: 'n', label: 'N', required: true }, { key: 'start', label: 'Początek', type: 'date', default: '{{date}}' }], canvas: { title: 'x', body: '- {{start}} — start' } });
+    expect(renderTemplate(s, s.canvas!.body!, { variables: { n: '4' }, creator: 'Ala', project: null, now, timeZone: 'Europe/Warsaw' }).canvas!.body).toBe('- 2026-11-27 — start');
+    expect(renderTemplate(s, s.canvas!.body!, { variables: { n: '4', start: '2026-11-30' }, creator: 'Ala', project: null, now }).canvas!.body).toBe('- 2026-11-30 — start');
+  });
+
+  it('leaves empty variables out of the topic and marks them in the document', () => {
+    const s = spec({
+      namePattern: 'sprint-{{n}}',
+      topic: 'Sprint {{n}} ({{start}} – {{end}}): {{goal}}',
+      variables: [{ key: 'n', label: 'N', required: true }, { key: 'start', label: 'P' }, { key: 'end', label: 'K' }, { key: 'goal', label: 'Cel', required: true }],
+      canvas: { title: 'Plan {{n}}', body: '**Termin:** {{start}} – {{end}}' },
+    });
+    const r = (variables: Record<string, string>) => renderTemplate(s, s.canvas!.body!, { variables, creator: 'Ala', project: null });
+    expect(r({ n: '4' }).topic).toBe('Sprint 4');
+    expect(r({ n: '4', start: '2026-11-30' }).topic).toBe('Sprint 4 (od 2026-11-30)');
+    expect(r({ n: '4', end: '2026-12-11', goal: 'BLIK' }).topic).toBe('Sprint 4 (do 2026-12-11): BLIK');
+    expect(r({ n: '4', start: '2026-11-30', end: '2026-12-11', goal: 'BLIK' }).topic).toBe('Sprint 4 (2026-11-30 – 2026-12-11): BLIK');
+    expect(r({ n: '4' }).canvas!.body).toBe('**Termin:** do ustalenia – do ustalenia');
+    expect(tidyLine('Incydent SEV-2: Awaria · koordynuje ')).toBe('Incydent SEV-2: Awaria · koordynuje');
+    expect(tidyLine('Kanał projektu X: ')).toBe('Kanał projektu X');
   });
 });
 

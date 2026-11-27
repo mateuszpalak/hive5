@@ -389,17 +389,19 @@ export function InboxDetail({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-wrap items-start gap-2 border-b border-border p-4">
-        <Button size="icon-sm" variant="ghost" aria-label="Wróć do listy" className="lg:hidden" onClick={onBack}>
-          <ArrowLeft className="size-4" />
-        </Button>
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <Badge tone={item.needsAction ? 'warning' : 'info'}>{KIND_LABEL[item.kind]}</Badge>
-            {item.from && <span>{item.from.name}</span>}
-            <span>· {relativeTime(item.at)}</span>
-          </p>
-          <h2 className="mt-1 text-base font-semibold break-words">{item.title}</h2>
+      <header className="flex flex-col gap-2 border-b border-border p-4">
+        <div className="flex items-start gap-2">
+          <Button size="icon-sm" variant="ghost" aria-label="Wróć do listy" className="lg:hidden" onClick={onBack}>
+            <ArrowLeft className="size-4" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+              <Badge tone={item.needsAction ? 'warning' : 'info'}>{KIND_LABEL[item.kind]}</Badge>
+              {item.from && <span>{item.from.name}</span>}
+              <span className="whitespace-nowrap">· {relativeTime(item.at)}</span>
+            </p>
+            <h2 className="mt-1 text-base font-semibold break-words">{item.title}</h2>
+          </div>
         </div>
         <div className="flex flex-wrap gap-1">
           {reminderId ? (
@@ -470,7 +472,11 @@ function Conversation({ item, channelId, threadId, replyRef }: { item: InboxItem
     if (m?.channelId === channelId) void qc.invalidateQueries({ queryKey: key });
   });
   const endRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => endRef.current?.scrollIntoView?.({ block: 'end' }), [conv.data?.messages.length]);
+  // Block body on purpose: Chromium's scrollIntoView returns a Promise, and an effect must never
+  // return anything but a cleanup function (React would call the Promise as `destroy`).
+  useEffect(() => {
+    endRef.current?.scrollIntoView?.({ block: 'end' });
+  }, [conv.data?.messages.length]);
 
   if (conv.isLoading)
     return (
@@ -585,12 +591,13 @@ export function ReplyComposer({
 
   return (
     <form
-      className="flex items-end gap-2 border-t border-border p-3"
+      className="border-t border-border p-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
+      <div className="flex items-end gap-2">
       <Textarea
         ref={replyRef}
         aria-label={threadId ? 'Odpowiedz w wątku' : 'Napisz wiadomość'}
@@ -605,7 +612,8 @@ export function ReplyComposer({
           timer.current = setTimeout(() => saveDraft(text), DRAFT_DEBOUNCE_MS);
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+          // same as the chat composer: Enter sends, Shift+Enter adds a new line
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             submit();
           } else if (e.key === 'Escape') {
@@ -616,6 +624,8 @@ export function ReplyComposer({
       <Button type="submit" variant="primary" size="icon" aria-label="Wyślij" loading={send.isPending} disabled={!body.trim()}>
         <Send className="size-4" />
       </Button>
+      </div>
+      <p className="mt-1 text-xs text-muted">Enter wysyła, Shift+Enter dodaje nową linię.</p>
     </form>
   );
 }

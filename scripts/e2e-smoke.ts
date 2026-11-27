@@ -1063,6 +1063,24 @@ async function screenshots(dir: string, email: string, project: Json): Promise<v
           if (overflow) errors.push(`${name} ${scheme}/${viewport.tag}: horizontal overflow`);
           await page.screenshot({ path: `${dir}/${name}-${viewport.tag}-${scheme}.png` });
         }
+        // Skrzynka: open an item (its conversation scrolls into view) and click every filter tab —
+        // Chromium's scrollIntoView returns a Promise, which once crashed the view on a re-render
+        if (pages.some(([n]) => n === 'inbox')) {
+          await page.goto(`${BASE}/dashboard?tab=inbox`, { waitUntil: 'networkidle' });
+          const first = page.locator('[role="listbox"] [role="option"] button').first();
+          if (await first.count()) await first.click();
+          await page.waitForTimeout(300);
+          for (const label of ['Wzmianki', 'Wątki', 'Wymaga decyzji', 'Aktywność agentów', 'Przypomnienia', 'Szkice', 'Projekt', 'Wszystko']) {
+            const tab = page.getByRole('tab', { name: new RegExp(`^${label}`) }).first();
+            if (!(await tab.count())) continue;
+            await tab.click();
+            await page.waitForTimeout(250);
+            if (await page.getByText('Something went wrong').count()) {
+              errors.push(`inbox tab „${label}” ${scheme}/${viewport.tag}: error screen`);
+              break;
+            }
+          }
+        }
         await context.close();
       }
     }

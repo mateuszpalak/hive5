@@ -11,7 +11,7 @@ import { RunUsageSummary } from './UsagePanel';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, RunStatusBadge } from './components';
-import { duration, formatUsage, preview, pretty, relativeTime } from './format';
+import { duration, formatUsage, preview, pretty, relativeTime, runTitle } from './format';
 import { RunWhereBadge, SteerBox } from './RunWhere';
 import { buildTranscript, mergeEvents, splitToolName, type TranscriptItem } from './transcript';
 import type { AgentApproval } from './types';
@@ -223,7 +223,7 @@ export function RunPage() {
         <RunStatusBadge status={status} />
         {/* PLAN §5a: work that did not run (e.g. exhausted limits) can go to someone with free limits */}
         {!active && run.actingUserId === user.id && !run.executorUserId && (status === 'failed' || status === 'cancelled') && (
-          <HandoffButton target={{ kind: 'run', id: run.id, title: preview(run.prompt, 80) }} agentId={run.agentId} variant={new URLSearchParams(window.location.search).has('handoff') ? 'primary' : 'ghost'} />
+          <HandoffButton target={{ kind: 'run', id: run.id, title: runTitle(run, 80) }} agentId={run.agentId} variant={new URLSearchParams(window.location.search).has('handoff') ? 'primary' : 'ghost'} />
         )}
         {canCancel && (
           <Button

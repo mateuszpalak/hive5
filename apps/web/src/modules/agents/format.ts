@@ -95,6 +95,12 @@ export function formatUsage(u: TokenUsage | null): string {
 }
 
 /** Short preview of a tool input / output for the transcript. */
+/** List title of a run: its `context.runTitle` (e.g. „Wzmianka w #kanał: …”), else the prompt. */
+export function runTitle(run: { prompt: string; context?: { runTitle?: unknown } | null }, max = 140): string {
+  const t = run.context?.runTitle;
+  return preview(typeof t === 'string' && t.trim() ? t : run.prompt, max);
+}
+
 export function preview(value: unknown, max = 160): string {
   if (value === null || value === undefined) return '';
   const text = typeof value === 'string' ? value : JSON.stringify(value);

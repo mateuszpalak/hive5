@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ShieldCheck } from 'lucide-react';
+import { GitPullRequest, ShieldCheck } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { api, useSession, useWsEvent, type TaskSlotProps } from '@/shell';
 import { GateRulesCard } from './GateRulesCard';
@@ -13,6 +13,8 @@ export interface TaskGateCard {
   title: string;
   workflowName: string;
   card: GateCard;
+  /** the GitHub pull request whose CI the gate checks */
+  pullRequest?: { repo: string; number: number };
 }
 
 export function useTaskGateCards(taskId: Id) {
@@ -32,7 +34,8 @@ export function useTaskGateCards(taskId: Id) {
 
 /**
  * Task page slot (`task.panel`, PLAN §15.1 p.12): the rules card of every open gate of the task's
- * workflow runs — the gate stays blocked until its card is green. Nothing when there is none.
+ * workflow runs and — for a task linked to a GitHub pull request — of every gate that checks that
+ * PR. The gate stays blocked until its card is green. Nothing when there is none.
  */
 export function TaskGateRules({ taskId }: TaskSlotProps) {
   const q = useTaskGateCards(taskId);
@@ -48,6 +51,16 @@ export function TaskGateRules({ taskId }: TaskSlotProps) {
           <Link to="/workflows/runs/$runId" params={{ runId: g.runId }} className="block truncate text-sm font-medium text-accent-hover hover:underline dark:text-accent">
             {g.workflowName} · {g.title}
           </Link>
+          {g.pullRequest && (
+            <a
+              href={`https://github.com/${g.pullRequest.repo}/pull/${g.pullRequest.number}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg hover:underline"
+            >
+              <GitPullRequest className="size-3.5" /> PR {g.pullRequest.repo}#{g.pullRequest.number}
+            </a>
+          )}
           <GateRulesCard card={g.card} status="pending" compact />
         </div>
       ))}

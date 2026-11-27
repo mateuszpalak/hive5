@@ -354,12 +354,15 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const workflows = c.services.optional('workflows');
         if (!workflows?.decideGateAsAgent) return unavailable('workflows');
         const fromContext = c.context['workflowRunId'];
-        const runId = input.runId ?? (typeof fromContext === 'string' ? fromContext : undefined);
+        const ownRun = typeof fromContext === 'string' ? fromContext : undefined;
+        const runId = input.runId ?? ownRun;
         if (!runId) return fail('Brak przebiegu workflow — podaj runId.');
+        // only the gate of the workflow run the agent works in — other gates need the owner's authority
+        if (runId !== ownRun && !caps.ownerAuthority) return fail('Opinię możesz zapisać tylko na bramce przebiegu workflow, w którym działasz.');
         const run = await workflows.getRun(runId).catch(() => null);
         if (!run || run.orgId !== c.orgId) return fail('Nie znaleziono przebiegu workflow.');
         try {
-          await workflows.decideGateAsAgent({ runId, nodeId: input.nodeId, agentId: c.agent.id, decision: input.decision, ...(input.comment ? { comment: input.comment } : {}) });
+          await workflows.decideGateAsAgent({ runId, nodeId: input.nodeId, agentId: c.agent.id, decision: input.decision, onBehalfOfOwner: caps.ownerAuthority, ...(input.comment ? { comment: input.comment } : {}) });
         } catch (err) {
           return fail(err instanceof Error ? err.message : String(err));
         }

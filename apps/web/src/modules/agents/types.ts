@@ -45,7 +45,8 @@ export interface RunDetailResponse {
 
 /** GET /api/agents/:id/usage — per day and per run (owner and admins) */
 export interface AgentUsageResponse extends UsageReport {
-  perRun: { runId: string; prompt: string; status: string; startedAt: string; trigger: string | null; totals: UsageTotals }[];
+  /** `private`: a run the viewer may not open — cost only, the prompt is withheld */
+  perRun: { runId: string; prompt: string; status: string; startedAt: string; trigger: string | null; private?: boolean; totals: UsageTotals }[];
 }
 
 /** GET /api/agents/runs/:id/usage */

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, FileText, FlaskConical } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type Id } from '@hive/contracts';
-import { useFeature } from '@/shell';
+import { useFeature, useFeatureState } from '@/shell';
 import { Button, EmptyState, cn } from '@/ui';
 import { useCanvas } from './api';
 import { ChannelCanvas } from './ChannelCanvas';
@@ -66,6 +66,8 @@ export function ChannelCanvasDock({ channelId, channelName }: { channelId: Id; c
 export function CanvasPage() {
   const { channelId } = useParams({ strict: false }) as { channelId: string };
   const enabled = useFeature(PREVIEW_FEATURE_IDS.canvas);
+  const state = useFeatureState(PREVIEW_FEATURE_IDS.canvas);
+  const orgOff = state ? !state.orgEnabled : false;
   // the page replaces the side panel
   useEffect(() => {
     if (canvasPanel.isOpen(channelId)) canvasPanel.set(null);
@@ -76,11 +78,13 @@ export function CanvasPage() {
         className="h-full"
         icon={<FlaskConical />}
         title="Dokument kanału jest funkcją w podglądzie"
-        description="Włącz go w Ustawienia → Eksperymentalne."
+        description={orgOff ? 'Administrator wyłączył dokument kanału w tej organizacji.' : 'Włącz go w Ustawienia → Eksperymentalne.'}
         action={
-          <Link to="/settings" className="text-sm text-info hover:underline">
-            Przejdź do ustawień
-          </Link>
+          orgOff ? undefined : (
+            <Link to="/settings" className="text-sm text-info hover:underline">
+              Przejdź do ustawień
+            </Link>
+          )
         }
       />
     );

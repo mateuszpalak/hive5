@@ -46,6 +46,11 @@ export function isFeatureOn(features: readonly PreviewFeatureState[], id: string
   return features.find((f) => f.id === id)?.enabled ?? false;
 }
 
+/** Full state of one preview feature (undefined while loading / for unknown ids). */
+export function useFeatureState(id: string): PreviewFeatureState | undefined {
+  return useFeatures().features.find((f) => f.id === id);
+}
+
 /** Is the preview feature `id` on for me here? */
 export function useFeature(id: string): boolean {
   return isFeatureOn(useFeatures().features, id);

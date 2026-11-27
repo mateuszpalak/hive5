@@ -7,7 +7,7 @@ import { hasErrors, indexGraph, validateGraph, type GraphIndex } from './graph.t
 import { deriveRunStatus, edgesFrom, evaluateEdges, loopBody, plan, type NodeRuntime } from './planner.ts';
 import * as store from './store.ts';
 import { approversNeeded, cardSummary, excludedAuthors, gateDeciders, waitingFor, type AgentOpinion, type ChecklistItem, type GateCard } from './gate-rules.ts';
-import { CiStatusCache, evaluateStored, gateAuthors, gateEnv, levelsOf, memberMaps, runProvenance, type GateEnv } from './gates.ts';
+import { CiStatusCache, TRUSTED_CI_KEY, ciTargetOfTask, evaluateStored, gateAuthors, gateEnv, levelsOf, memberMaps, pullRequestOfTask, resolveCiTarget, runProvenance, type GateEnv } from './gates.ts';
 import type { ApprovalDecisionEntry, EdgeStateMap, RunRow, StepOutcome, StepRow, WorkflowApproval, WorkflowArtifact, WorkflowRunView } from './types.ts';
 
 const TERMINAL = new Set<WorkflowRun['status']>(['succeeded', 'failed', 'cancelled']);
@@ -30,6 +30,17 @@ export interface StartRunInput {
   idempotencyKey?: string;
   /** v3: why the run starts (derived from `startedBy` when absent) */
   provenance?: RunProvenance;
+}
+
+/** A gate's rules card as shown in the task panel / PR context. */
+export interface GateCardEntry {
+  runId: Id;
+  nodeId: string;
+  title: string;
+  workflowName: string;
+  card: GateCard;
+  /** the pull request whose CI the gate checks */
+  pullRequest?: { repo: string; number: number };
 }
 
 interface ActiveStep {
@@ -260,16 +271,37 @@ export class WorkflowEngine {
     }
 
     const context: JsonObject = { ...(input.context ?? {}) };
+    // server-derived keys: never taken from the caller's context
+    delete context['task'];
+    delete context['project'];
+    delete context[TRUSTED_CI_KEY];
+    // The run's project decides which project gate rules apply (PLAN §15.1 p.12), so it must be
+    // the project of the linked task and of a project-bound workflow — a starter cannot pick a
+    // project without rules for work of a project with rules.
+    if (input.projectId && def.projectId && input.projectId !== def.projectId) throw badRequest('Ten workflow jest przypisany do innego projektu');
     let projectId = input.projectId ?? def.projectId ?? null;
     const taskId = input.taskId ?? null;
+    let linkedTask: Task | null = null;
     if (taskId) {
-      const task = await this.#ctx.services.optional('tasks')?.getTask(taskId).catch(() => null);
+      const tasks = this.#ctx.services.optional('tasks');
+      const task = tasks ? await tasks.getTask(taskId).catch(() => null) : null;
+      if (tasks && !task) throw badRequest('Nie znaleziono zadania');
       if (task) {
         if (task.orgId !== input.orgId) throw forbidden('Zadanie należy do innej organizacji');
+        if (task.projectId && projectId && projectId !== task.projectId) {
+          throw badRequest(def.projectId && !input.projectId ? 'Ten workflow jest przypisany do innego projektu niż zadanie' : 'Projekt przebiegu musi być projektem zadania');
+        }
         context['task'] = taskSummary(task);
         projectId = projectId ?? task.projectId;
+        linkedTask = task;
       }
     }
+    // CI target of gates from trusted sources only: a verified integration payload (webhook
+    // provenance, which only server modules such as automations can pass) or the task's linked PR.
+    // Free-form start context (a manual start, a manual automation run) never points CI checks.
+    const fromWebhook = input.provenance?.kind === 'webhook' ? resolveCiTarget({}, (input.context ?? {}) as JsonObject, { triggerOnly: true }) : null;
+    const trustedCi = fromWebhook ?? (linkedTask ? ciTargetOfTask(linkedTask) : null);
+    if (trustedCi) context[TRUSTED_CI_KEY] = trustedCi as unknown as JsonObject;
     if (projectId) {
       const project = await this.#ctx.identity.getProject(projectId);
       if (!project || project.orgId !== input.orgId) throw badRequest('Nieprawidłowy projekt');
@@ -900,12 +932,14 @@ export class WorkflowEngine {
    * agent's owner and shown on the rules card, but it never counts toward a required human
    * approval (and so never passes or rejects the gate).
    */
-  async decideGateAsAgent(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string }): Promise<WorkflowRunView> {
+  async decideGateAsAgent(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string; onBehalfOfOwner?: boolean }): Promise<WorkflowRunView> {
     const comment = input.comment?.trim() || null;
     const pre = await this.#openGate(input.runId, input.nodeId);
     const agent = await this.#ctx.services.optional('agents')?.getAgent(input.agentId).catch(() => null);
     if (!agent || agent.orgId !== pre.run.orgId) throw notFound('Nie znaleziono agenta');
-    const ownerId = agent.ownerId ?? agent.authorId ?? null;
+    // an opinion from a run without the owner's authority (webhook, someone else's workflow…) is
+    // the agent's alone — it is not presented as the owner's decision
+    const ownerId = input.onBehalfOfOwner === false ? null : (agent.ownerId ?? agent.authorId ?? null);
     const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci);
     const res = await this.#track(
       this.#withLock(input.runId, async () => {
@@ -1049,18 +1083,29 @@ export class WorkflowEngine {
     return { canDecide: true, canApprove: true, reason: null };
   }
 
-  /** Cards of the open gates of runs linked to a task (task / PR context). */
-  async gateCardsForTask(orgId: Id, taskId: Id): Promise<{ runId: Id; nodeId: string; title: string; workflowName: string; card: GateCard }[]> {
+  /**
+   * Cards of the open gates of a task: gates of runs linked to the task and — when the task is
+   * linked to a GitHub pull request (its source URL) — gates that check that PR.
+   */
+  async gateCardsForTask(orgId: Id, taskId: Id): Promise<GateCardEntry[]> {
     const gates = await store.listPendingApprovals(this.#ctx.db, orgId, { all: true, taskId });
-    return gates.filter((g) => g.card).map((g) => ({ runId: g.runId, nodeId: g.nodeId, title: g.title, workflowName: g.workflowName, card: g.card! }));
+    const out: GateCardEntry[] = gates.filter((g) => g.card).map((g) => ({ runId: g.runId, nodeId: g.nodeId, title: g.title, workflowName: g.workflowName, card: g.card!, ...(g.ciTarget?.pullNumber && g.ciTarget.repo ? { pullRequest: { repo: g.ciTarget.repo, number: g.ciTarget.pullNumber } } : {}) }));
+    const task = await this.#ctx.services.optional('tasks')?.getTask(taskId).catch(() => null);
+    const pr = task && task.orgId === orgId ? pullRequestOfTask(task) : null;
+    if (pr) {
+      for (const g of await this.gateCardsForPullRequest(orgId, pr.repo, pr.number)) {
+        if (!out.some((x) => x.runId === g.runId && x.nodeId === g.nodeId)) out.push(g);
+      }
+    }
+    return out;
   }
 
   /** Cards of the open gates that check a pull request (PR context). */
-  async gateCardsForPullRequest(orgId: Id, repo: string, number: number): Promise<{ runId: Id; nodeId: string; title: string; workflowName: string; card: GateCard }[]> {
+  async gateCardsForPullRequest(orgId: Id, repo: string, number: number): Promise<GateCardEntry[]> {
     const gates = await store.listPendingApprovals(this.#ctx.db, orgId, { all: true });
     return gates
       .filter((g) => g.card && g.ciTarget?.pullNumber === number && (g.ciTarget.repo ?? '').toLowerCase() === repo.toLowerCase())
-      .map((g) => ({ runId: g.runId, nodeId: g.nodeId, title: g.title, workflowName: g.workflowName, card: g.card! }));
+      .map((g) => ({ runId: g.runId, nodeId: g.nodeId, title: g.title, workflowName: g.workflowName, card: g.card!, pullRequest: { repo: g.ciTarget!.repo!, number } }));
   }
 
   /** Manually finish a blocked human_task (or mark it failed). */

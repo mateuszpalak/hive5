@@ -305,6 +305,15 @@ export class Chat implements ChatService {
     }
   }
 
+  /** Channel owner or org admin (rename, archive, members, publishing the channel document). */
+  async canManage(userId: Id, channelId: Id): Promise<boolean> {
+    try {
+      return (await this.access(userId, channelId)).canManage;
+    } catch {
+      return false;
+    }
+  }
+
   /** Public and private (non-DM, not archived) channels of the org — for pickers in other modules. */
   async listChannels(orgId: Id): Promise<ContractChannelSummary[]> {
     if (!isUuid(orgId)) return [];

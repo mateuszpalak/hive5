@@ -150,7 +150,9 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
         userId: user.id,
       }))
     ) {
-      throw notFound('Skrzynka jest wyłączona. Włączysz ją w Ustawienia → Eksperymentalne.');
+      // the org flag wins over the person's toggle: tell the two cases apart
+      const orgOn = await features.isOrgEnabled(PREVIEW_FEATURE_IDS.inbox, org.id).catch(() => true);
+      throw notFound(orgOn ? 'Skrzynka jest wyłączona. Włączysz ją w Ustawienia → Eksperymentalne.' : 'Administrator wyłączył Skrzynkę w tej organizacji.');
     }
     return { orgId: org.id, userId: user.id, role: org.role };
   }

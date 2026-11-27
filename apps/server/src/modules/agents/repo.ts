@@ -328,9 +328,11 @@ export async function waitingRunsFor(db: Queryable, input: { deviceId: Id; owner
   return rows.map((r) => r.id);
 }
 
-export async function listRuns(db: Queryable, filter: { agentId?: Id; orgId?: Id; actingUserId?: Id; limit?: number; before?: IsoDate }): Promise<AgentRunDetails[]> {
+/** Runs that only acknowledge an owner chat command (`!off`, …) are left out unless asked for: they are not work. */
+export async function listRuns(db: Queryable, filter: { agentId?: Id; orgId?: Id; actingUserId?: Id; limit?: number; before?: IsoDate; includeOwnerCommands?: boolean }): Promise<AgentRunDetails[]> {
   const rows = await db<RunRow[]>`
     SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE true
+    ${filter.includeOwnerCommands ? db`` : db`AND NOT (context ? 'ownerCommand')`}
     ${filter.agentId ? db`AND agent_id = ${filter.agentId}` : db``}
     ${filter.orgId ? db`AND org_id = ${filter.orgId}` : db``}
     ${filter.actingUserId ? db`AND acting_user_id = ${filter.actingUserId}` : db``}

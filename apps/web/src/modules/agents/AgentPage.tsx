@@ -8,7 +8,7 @@ import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled,
 import { AgentUsageCard } from './UsagePanel';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, AgentStatusBadge, RunStatusBadge } from './components';
-import { duration, PERMISSIONS, preview, relativeTime } from './format';
+import { duration, PERMISSIONS, relativeTime, runTitle } from './format';
 import type { AgentDetails, AgentRunDetails } from './types';
 import type { PublishPayload } from '@/shell';
 
@@ -60,7 +60,7 @@ function RunRow({ run }: { run: AgentRunDetails }) {
     <li>
       <button type="button" onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: run.id } })} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{preview(run.prompt, 140)}</p>
+          <p className="truncate text-sm font-medium">{runTitle(run)}</p>
           <p className="truncate text-xs text-muted">
             {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
             {run.provenance

@@ -76,6 +76,14 @@ export function buildAgentPrompt(input: {
   ].join('\n');
 }
 
+/** Title of a chat-started run for lists: the person's message, not the wrapper prompt. */
+export function chatRunTitle(channel: { kind: string; name: string }, body: string): string {
+  const text = stripMentionMarkup(body).replace(/\s+/g, ' ').trim();
+  const where = channel.kind === 'public' || channel.kind === 'private' ? `Wzmianka w #${channel.name}` : 'Wiadomość prywatna';
+  const short = text.length > 160 ? `${text.slice(0, 159)}…` : text;
+  return short ? `${where}: ${short}` : `${where} (załączniki)`;
+}
+
 interface ActiveRun {
   handle: AgentRunHandle | null;
   messageId: Id;
@@ -211,6 +219,7 @@ export class AgentRunner {
           ...(channel.projectId ? { projectId: channel.projectId } : {}),
           transcript,
           chatMessageId: trigger.id,
+          runTitle: chatRunTitle(channel, trigger.body),
         },
       });
       active.handle = handle;

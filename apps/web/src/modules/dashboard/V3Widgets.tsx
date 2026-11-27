@@ -5,7 +5,7 @@ import type { Reminder } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
 import { Button, Card, CardHeader, Spinner, toast } from '@/ui';
 import { SnoozeMenu } from './InboxView';
-import { dueLabel, formatCost, formatTokens } from './inbox-logic';
+import { dueLabel, formatCost, formatTokens, turnsLabel } from './inbox-logic';
 import type { DashboardUsageResponse, RemindersWidgetResponse } from './types';
 
 /** „Przypomnienia” (PLAN §15.1 p.2) and „Koszt agentów” (p.8) dashboard widgets. */
@@ -136,7 +136,8 @@ export function UsageWidget() {
                 </p>
                 <p className="mt-1 text-xl font-semibold">{formatCost(t.costUsd, t.costPartial)}</p>
                 <p className="text-xs text-muted">
-                  {formatTokens(t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens)} wej. · {formatTokens(t.outputTokens)} wyj. · tur: {t.turns}
+                  wejście / wyjście {formatTokens(t.inputTokens)} / {formatTokens(t.outputTokens)}
+                  {t.cacheReadTokens + t.cacheWriteTokens > 0 ? ` · pamięć podręczna ${formatTokens(t.cacheReadTokens + t.cacheWriteTokens)}` : ''} · {turnsLabel(t.turns)}
                 </p>
               </div>
             ))}

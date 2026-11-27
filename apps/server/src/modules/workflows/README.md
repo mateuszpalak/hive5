@@ -157,21 +157,36 @@ passes later when the missing piece arrives (criteria ticked — `POST /runs/:ru
 `GET /runs/:runId` returns `gateAccess[approvalId] = { canDecide, canApprove, reason }` so the UI
 explains why the viewer cannot approve.
 
-**Agents (p.3a).** `WorkflowsService.decideGateAsAgent({ runId, nodeId, agentId, decision })`
-records the decision as an *opinion* attributed to the agent's owner (`agent_opinions`). It never
+**Agents (p.3a).** `WorkflowsService.decideGateAsAgent({ runId, nodeId, agentId, decision, onBehalfOfOwner? })`
+records the decision as an *opinion* attributed to the agent's owner (`agent_opinions`); from a run
+without the owner's authority (`onBehalfOfOwner: false`) it is the agent's alone (no „w imieniu”).
+The agent tool `workflow_gate_decide` only reaches the gate of the run the agent works in, other
+gates need the owner's authority. It never
 counts toward any human requirement, so it never passes or rejects a gate. With independent review
 the work's authors — the run initiator and the task assignee (for an agent initiator / assignee: its
 owner) — cannot approve (403 with an explanation) and their earlier approvals do not count.
 
-**CI checks.** Target = node `ciRepo`/`ciRef`/`ciPullNumber` or the run context (GitHub PR payload
-`trigger.pr.headSha`, `trigger.pull_request.head.sha`, `repo`, `sha`, `number` …). Status from
-`automations.ciChecks` (GitHub check runs + commit statuses with the org token; 30 s cache).
-Org/project-level checks apply only to runs with a commit / PR; workflow-level ones always (pending
-„Brak commita…” otherwise). Not configured → pending with an explanation.
+**CI checks.** Target from trusted sources only: node `ciRepo`/`ciRef`/`ciPullNumber` (the workflow
+author's config), else the target the engine stored at start in `context.ciTarget` — a verified
+webhook payload (`provenance.kind = webhook`, passed by automations: `trigger.pr.headSha`,
+`trigger.pull_request.head.sha`, `repo`, `sha`, `number` …) or the GitHub pull request the task is
+linked to (`task.source.url` = `https://github.com/<owner>/<repo>/pull/<n>`). Free-form start
+context (a manual start, a manual automation run) never points the checks, and a `ciTarget` in it
+is dropped. Status from `automations.ciChecks` (GitHub check runs + commit statuses with the org
+token; 30 s cache). An org/project-level check without a trusted target stays **pending** („Brak
+commita lub pull requesta…”) — an admin's approval waives it; workflow-level ones are pending too.
+Not configured → pending with an explanation.
 
-**Task / PR context.** `GET /gates?taskId=` or `GET /gates?repo=owner/name&number=N` → cards of
-open gates; `WorkflowsService.gateCardsForTask(taskId)`. The dashboard decision carries
-`ref.rulesMet|rulesTotal|rulesSatisfied` and a short summary in `detail`.
+**Run project.** The run's project decides which project rules apply, so it is fixed: with a task
+it is the task's project (an explicit different `projectId` → 400), a project-bound workflow runs
+only in its project (400 otherwise).
+
+**Task / PR context.** `GET /gates?taskId=` → cards of open gates of the task's runs and, for a task
+linked to a GitHub PR, of every open gate checking that PR (`pullRequest: { repo, number }`);
+`GET /gates?repo=owner/name&number=N` → gates checking a PR. The web shows them in the task panel
+(„Bramki akceptacji”, with a link to the PR). The card is not posted to GitHub (no check run or PR
+comment yet). The dashboard decision carries `ref.rulesMet|rulesTotal|rulesSatisfied` and a short
+summary in `detail`.
 
 **Provenance (p.3b).** Every run stores `provenance` (`RunProvenance`): REST start → `user`
 (on behalf of the owner), started by an agent → `agent`, system → `event`; callers acting for a

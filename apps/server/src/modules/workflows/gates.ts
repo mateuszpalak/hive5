@@ -1,4 +1,4 @@
-import type { Actor, GateRuleSet, Id, JsonObject, OrgRole, RunProvenance, StartWorkflowRunInput } from '@hive/contracts';
+import type { Actor, GateRuleSet, Id, JsonObject, OrgRole, RunProvenance, StartWorkflowRunInput, Task } from '@hive/contracts';
 import { makeProvenance, roleAtLeast, runProvenanceSchema } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import {
@@ -137,27 +137,63 @@ const int = (v: unknown): number | null => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
+/** Run-context key of the CI target the engine derived from trusted sources at start. */
+export const TRUSTED_CI_KEY = 'ciTarget';
+
 /**
- * Commit / PR whose checks the gate requires: node config `ciRepo` / `ciRef` / `ciPullNumber`
- * (templates already rendered), else the run context — a GitHub pull request payload
- * (`trigger.pr`, `trigger.pull_request`, `pr`, …) or `repo` + `sha` / `headSha` / `number`.
+ * Commit / PR whose checks the gate requires. Trusted sources only:
+ * 1. node config `ciRepo` / `ciRef` / `ciPullNumber` (written by the workflow author, templates
+ *    already rendered);
+ * 2. the target the engine stored at start under {@link TRUSTED_CI_KEY} (a verified webhook payload
+ *    or the task's linked pull request).
+ * Free-form start context (`repo`, `sha`, `pr.*` posted by whoever started the run) is ignored —
+ * the work's author must not point the required checks at some other green commit.
+ *
+ * With `triggerOnly` it reads a GitHub payload under `context.trigger` (`pr`, `pull_request`,
+ * `repo`, `sha`, …) — the engine uses it for webhook-triggered starts.
  */
-export function resolveCiTarget(input: Record<string, unknown>, context: JsonObject): CiTarget | null {
-  const roots: unknown[] = [context['trigger'], context, context['inputs']];
-  const pick = (...paths: string[][]): unknown => {
-    for (const root of roots) {
+export function resolveCiTarget(input: Record<string, unknown>, context: JsonObject, opts: { triggerOnly?: boolean } = {}): CiTarget | null {
+  if (opts.triggerOnly) {
+    const root = context['trigger'];
+    const pick = (...paths: string[][]): unknown => {
       for (const p of paths) {
         const v = path(root, p);
         if (v !== undefined && v !== null && v !== '') return v;
       }
-    }
-    return undefined;
-  };
-  const repo = str(input['ciRepo']) ?? str(pick(['repo'], ['repository', 'full_name'], ['pr', 'repo']));
-  const ref = str(input['ciRef']) ?? str(pick(['pr', 'headSha'], ['pull_request', 'head', 'sha'], ['headSha'], ['sha'], ['commit']));
-  const pullNumber = int(input['ciPullNumber']) ?? int(pick(['pr', 'number'], ['pull_request', 'number'], ['number'], ['pullNumber']));
+      return undefined;
+    };
+    const repo = str(pick(['repo'], ['repository', 'full_name'], ['pr', 'repo']));
+    const ref = str(pick(['pr', 'headSha'], ['pull_request', 'head', 'sha'], ['headSha'], ['sha'], ['after'], ['commit']));
+    const pullNumber = int(pick(['pr', 'number'], ['pull_request', 'number'], ['number'], ['pullNumber']));
+    return ref || pullNumber ? { repo, ref, pullNumber } : null;
+  }
+  const stored = context[TRUSTED_CI_KEY];
+  const trusted = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : null;
+  const cfgRepo = str(input['ciRepo']);
+  const cfgRef = str(input['ciRef']);
+  const cfgPull = int(input['ciPullNumber']);
+  if (cfgRef || cfgPull) return { repo: cfgRepo ?? str(trusted?.['repo']), ref: cfgRef, pullNumber: cfgPull };
+  if (!trusted) return null;
+  const ref = str(trusted['ref']);
+  const pullNumber = int(trusted['pullNumber']);
   if (!ref && !pullNumber) return null;
-  return { repo, ref, pullNumber };
+  return { repo: cfgRepo ?? str(trusted['repo']), ref, pullNumber };
+}
+
+const PR_URL_RE = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i;
+
+/** GitHub pull request a task is linked to (its source URL), if any. */
+export function pullRequestOfTask(task: Pick<Task, 'source'>): { repo: string; number: number; url: string } | null {
+  const url = task.source?.url;
+  const m = url ? PR_URL_RE.exec(url.trim()) : null;
+  if (!m) return null;
+  const number = Number(m[2]);
+  return Number.isInteger(number) && number > 0 ? { repo: m[1]!, number, url: url!.trim() } : null;
+}
+
+export function ciTargetOfTask(task: Pick<Task, 'source'>): CiTarget | null {
+  const pr = pullRequestOfTask(task);
+  return pr ? { repo: pr.repo, ref: null, pullNumber: pr.number } : null;
 }
 
 export interface CiCheckResultRaw {

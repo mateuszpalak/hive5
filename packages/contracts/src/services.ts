@@ -111,6 +111,8 @@ export interface ChatService {
   canRead(userId: Id, channelId: Id): Promise<boolean>;
   /** can this user post in the channel (readable, not archived, member or public)? */
   canWrite(userId: Id, channelId: Id): Promise<boolean>;
+  /** v3: channel owner or org admin (rename, archive, members, publishing the channel document) */
+  canManage?(userId: Id, channelId: Id): Promise<boolean>;
   /** public and private (non-DM) channels of the org, for pickers */
   listChannels(orgId: Id): Promise<ChannelSummary[]>;
   /** v2: stored attachment (metadata) — null when unknown */
@@ -321,7 +323,15 @@ export interface WorkflowsService {
    * v3 (PLAN §15.1 p.3a): an agent's decision on a gate. Recorded as an opinion attributed to the
    * agent's owner — it never counts toward a required human approval, so it never passes the gate.
    */
-  decideGateAsAgent?(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string }): Promise<WorkflowRun>;
+  decideGateAsAgent?(input: {
+    runId: Id;
+    nodeId: string;
+    agentId: Id;
+    decision: 'approve' | 'reject';
+    comment?: string;
+    /** false: the opinion comes from a run without the owner's authority — not attributed to the owner (default true) */
+    onBehalfOfOwner?: boolean;
+  }): Promise<WorkflowRun>;
   /** v3 (p.12): rules cards of the open gates of runs linked to a task (task / PR context) */
   gateCardsForTask?(taskId: Id): Promise<{ runId: Id; nodeId: string; title: string; card: GateRulesCard }[]>;
 }

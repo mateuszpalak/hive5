@@ -300,7 +300,7 @@ export interface AgentActivityRow {
   /** pointer to the raw events (the „surowy log” toggle) */
   rawRef: { fromSeq: number; toSeq: number | null; toolUseId?: string };
   /** structured extras (diff stats, exit code, test counts) */
-  detail?: { added?: number; removed?: number; exitCode?: number; passed?: number; failed?: number; count?: number };
+  detail?: { added?: number; removed?: number; exitCode?: number; passed?: number; failed?: number; count?: number; /** `asked`: the tool row the permission request is about (shown right before it) */ forRowId?: string };
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
 }

@@ -22,7 +22,7 @@ liczony jest jak dla innych rodzajów (wszystkie pliki poza manifest.json).
 | `visibility` | `public` albo `private` |
 | `namePattern` | wzorzec nazwy kanału, np. `inc-{{date}}-{{name}}` (po wypełnieniu zamieniany na slug) |
 | `topic` | temat kanału (może używać zmiennych) |
-| `variables` | pola formularza: `key`, `label`, `required`, `default`, `help` |
+| `variables` | pola formularza: `key`, `label`, `required`, `default` (może używać zmiennych wbudowanych, np. `{{date}}`), `help`, `type` (`text` albo `date` — pole daty) |
 | `canvas` | `{ title, entry }` albo `{ title, body }`; `null` = bez dokumentu |
 | `agents` | slugi agentów dodawanych do kanału |
 | `workflows`, `automations` | slugi przypinane w nagłówku kanału |
@@ -32,7 +32,7 @@ Agenci, workflow i automatyzacje z szablonu są jego zależnościami: instalacja
 je w organizacji.
 
 Zmienne wbudowane (nie trzeba ich deklarować): `{{name}}` (temat kanału wpisany w formularzu),
-`{{date}}` (dzisiejsza data, RRRR-MM-DD), `{{owner}}` / `{{creator}}` (kto tworzy kanał),
+`{{date}}` (dzisiejsza data, RRRR-MM-DD, w strefie czasowej osoby tworzącej kanał), `{{owner}}` / `{{creator}}` (kto tworzy kanał),
 `{{project}}` (wybrany projekt), `{{channel}}` (ostateczna nazwa kanału — tylko w temacie
 i dokumencie). Nieznana zmienna jest błędem walidacji katalogu.
 
@@ -40,3 +40,7 @@ Wbudowane szablony: **Incydent** (`incident`, TTL 7 dni, Bug Triager, workflow �
 **Nowa funkcja** (`feature`, Product Discovery + Tech Planner, workflow „Feature delivery”, PRD),
 **Sprint** (`sprint`, plan sprintu, TTL 30 dni), **Projekt** (`project-home`, kanał domowy
 projektu z zasadami pracy).
+
+Puste zmienne opcjonalne: w nazwie i temacie kanału są pomijane razem z pustymi nawiasami
+i separatorami (`Sprint 4 (2026-11-30 – )` → `Sprint 4 (od 2026-11-30)`), a w dokumencie
+startowym pojawiają się jako „do ustalenia”.

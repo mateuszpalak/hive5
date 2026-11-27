@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   CHANNEL_TEMPLATE_KIND,
+  PREVIEW_FEATURE_IDS,
   createChannelFromTemplateBodySchema,
   renderTemplateVariables,
   roleAtLeast,
@@ -121,38 +122,69 @@ export function formVariables(spec: ChannelTemplateSpec, canvasText: string): Te
   return declared;
 }
 
-function localDate(now: Date): string {
+/** YYYY-MM-DD of `now` in `timeZone` (an invalid / missing zone → the server's local date). */
+export function localDate(now: Date, timeZone?: string): string {
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+      const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+      const s = `${get('year')}-${get('month')}-${get('day')}`;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    } catch {
+      // unknown zone: fall through
+    }
+  }
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
+/** Placeholder of an empty optional variable inside the channel document. */
+export const EMPTY_VALUE_TEXT = 'do ustalenia';
+
+/**
+ * A one-line text with empty variables left out: `Sprint 4 (2026-11-30 – ): ` → `Sprint 4 (od
+ * 2026-11-30)`; empty brackets, dangling separators and a trailing colon go away.
+ */
+export function tidyLine(text: string): string {
+  let s = text.replace(/\s+/g, ' ');
+  s = s.replace(/\(\s*[–-]?\s*\)/g, '');
+  s = s.replace(/\(\s*([^()]*?\S)\s*[–-]\s*\)/g, '(od $1)');
+  s = s.replace(/\(\s*[–-]\s*([^()]*?\S)\s*\)/g, '(do $1)');
+  s = s.replace(/\s+([:,)])/g, '$1').replace(/\(\s+/g, '(');
+  s = s.replace(/(?:\s*[:·,–-])+\s*$/u, '').replace(/^\s*(?:[:·,–-]\s*)+/u, '');
+  s = s.replace(/\s*·\s*(?=·|$)/g, '');
+  return s.replace(/\s{2,}/g, ' ').trim();
+}
+
 /** Pure rendering of a template for given inputs (used by preview and create). */
 export function renderTemplate(
   spec: ChannelTemplateSpec,
   canvasText: string,
-  input: { variables: Record<string, string>; creator: string; project: string | null; now?: Date; nameOverride?: string },
+  input: { variables: Record<string, string>; creator: string; project: string | null; now?: Date; timeZone?: string; nameOverride?: string },
 ): RenderedTemplate {
   const fields = formVariables(spec, canvasText);
-  const vars: Record<string, string> = {};
-  for (const f of fields) {
-    const given = input.variables[f.key]?.trim();
-    vars[f.key] = given || f.default || '';
-  }
-  const missing = fields.filter((f) => f.required && !vars[f.key]).map((f) => f.key);
-  const base: Record<string, string> = {
-    date: localDate(input.now ?? new Date()),
+  const builtins: Record<string, string> = {
+    date: localDate(input.now ?? new Date(), input.timeZone),
     owner: input.creator,
     creator: input.creator,
     project: input.project ?? '—',
-    ...vars,
   };
-  // empty variables render as empty text (the form already reported required ones)
+  const vars: Record<string, string> = {};
+  for (const f of fields) {
+    const given = input.variables[f.key]?.trim();
+    // defaults may use the built-ins („{{date}}” = today of the creator)
+    vars[f.key] = given || (f.default ? renderTemplateVariables(f.default, builtins).trim() : '');
+  }
+  const missing = fields.filter((f) => f.required && !vars[f.key]).map((f) => f.key);
+  const base: Record<string, string> = { ...builtins, ...vars };
+  // empty variables: left out of the name and the topic, „do ustalenia” in the document
   const channelName = input.nameOverride?.trim() ? channelNameFrom(input.nameOverride) : channelNameFrom(renderTemplateVariables(spec.namePattern, base));
   const all = { ...base, channel: channelName };
-  const topic = renderTemplateVariables(spec.topic, all).trim().slice(0, 250);
-  const canvas = spec.canvas ? { title: renderTemplateVariables(spec.canvas.title, all).trim().slice(0, 200), body: renderTemplateVariables(canvasText, all) } : null;
+  const topic = tidyLine(renderTemplateVariables(spec.topic, all)).slice(0, 250);
+  const inDoc = { ...all, ...Object.fromEntries(fields.filter((f) => !vars[f.key]).map((f) => [f.key, EMPTY_VALUE_TEXT])) };
+  const canvas = spec.canvas ? { title: tidyLine(renderTemplateVariables(spec.canvas.title, all)).slice(0, 200), body: renderTemplateVariables(canvasText, inDoc) } : null;
   return { channelName, topic, canvas, missing };
 }
 
@@ -283,6 +315,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
         variables: input.variables,
         creator: user.name,
         project: project?.orgId === orgId ? project.name : null,
+        ...(input.timeZone ? { timeZone: input.timeZone } : {}),
         ...(input.name ? { nameOverride: input.name } : {}),
       });
     },
@@ -315,7 +348,8 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       const project = input.projectId ? await ctx.identity.getProject(input.projectId).catch(() => null) : null;
       if (input.projectId && project?.orgId !== orgId) throw badRequest('Nieznany projekt');
       const canvasText = await canvasTextOf(manifest, installed.dir);
-      const rendered = renderTemplate(spec, canvasText, { variables: input.variables, creator: user.name, project: project?.name ?? null, ...(input.name ? { nameOverride: input.name } : {}) });
+      const tz = input.timeZone ? { timeZone: input.timeZone } : {};
+      const rendered = renderTemplate(spec, canvasText, { variables: input.variables, creator: user.name, project: project?.name ?? null, ...tz, ...(input.name ? { nameOverride: input.name } : {}) });
       if (rendered.missing.length) {
         const labels = formVariables(spec, canvasText).filter((v) => rendered.missing.includes(v.key)).map((v) => v.label);
         throw badRequest(`Uzupełnij: ${labels.join(', ')}`, { missing: rendered.missing });
@@ -334,7 +368,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       let final = rendered;
       let created: { id: Id; name: string } | null = null;
       for (let attempt = 0; !created; attempt++) {
-        final = name === rendered.channelName ? rendered : renderTemplate(spec, canvasText, { variables: input.variables, creator: user.name, project: project?.name ?? null, nameOverride: name });
+        final = name === rendered.channelName ? rendered : renderTemplate(spec, canvasText, { variables: input.variables, creator: user.name, project: project?.name ?? null, ...tz, nameOverride: name });
         try {
           created = await chat.createChannel({
             orgId,
@@ -367,7 +401,10 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       if (final.canvas) {
         const canvasSvc = ctx.services.optional('canvas');
         if (!canvasSvc) warnings.push('Dokument kanału nie jest dostępny na tym serwerze — pominięto dokument startowy');
-        else {
+        else if (!(await (ctx.services.optional('features')?.isOrgEnabled(PREVIEW_FEATURE_IDS.canvas, orgId) ?? Promise.resolve(true)).catch(() => false))) {
+          // the preview feature is switched off for the org: REST, agent and MCP tools refuse it too
+          warnings.push('Dokument kanału jest wyłączony w tej organizacji — pominięto dokument startowy');
+        } else {
           const res = await canvasSvc.set(channelId, { body: final.canvas.body, title: final.canvas.title || `#${name}`, expectedRevision: 0 }, { kind: 'user', id: user.id }).catch((err: unknown) => {
             ctx.log.warn({ err, channelId }, 'template canvas failed');
             return null;
