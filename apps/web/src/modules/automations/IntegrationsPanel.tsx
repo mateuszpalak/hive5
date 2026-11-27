@@ -2,14 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowUpRight, Check, Copy, Plug, Plus, Store, Trash2, TriangleAlert, Wrench, X } from 'lucide-react';
 import type { Json, JsonObject } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { slotEntries, useSession } from '@/shell';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Select, Spinner, Switch, cn, toast } from '@/ui';
 import { useIntegrations, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
 import { buildSettingsPatch, MAPPINGS, mappingRows, type MappingRow } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
-// same logo tiles as the Marketplace cards (one brand source for the whole app)
-import { ItemIcon } from '../marketplace/components';
 
 const SETUP: Record<string, string[]> = {
   github: [
@@ -23,6 +21,17 @@ const SETUP: Record<string, string[]> = {
     'Uprawnienia: Issue & Event — Read & Write. Skopiuj token i Client Secret do pól obok.',
   ],
 };
+
+/** The marketplace's own logo (slot `catalog.icon`), so Integracje and the Marketplace always match. */
+function IntegrationMark({ integration }: { integration: IntegrationSummary }) {
+  const Logo = slotEntries('catalog.icon')[0]?.component;
+  if (Logo) return <Logo kind="app" slug={integration.slug} icon={integration.icon} />;
+  return (
+    <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-surface-2 text-muted" aria-hidden>
+      <Plug className="size-6" />
+    </span>
+  );
+}
 
 /** link to the Marketplace „Aplikacje” category, where integrations are installed */
 function MarketplaceAppsLink({ className }: { className?: string }) {
@@ -120,7 +129,7 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
-        <ItemIcon kind="app" icon={i.icon} slug={i.slug} />
+        <IntegrationMark integration={i} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold">{i.name}</h3>

@@ -11,7 +11,7 @@ function PinsInHeader({ channelId, canWrite }: ChannelSlotProps) {
   return <ChannelPins channelId={channelId} canEdit={canWrite} className="hidden max-w-[16rem] @3xl:flex" />;
 }
 
-/** The same logo as on marketplace cards, for other modules (Settings → Konta AI). */
+/** The same logo as on marketplace cards, for other modules (Settings → Konta AI, Integracje). */
 function CatalogIcon({ kind, slug, icon, size = 'md' }: CatalogIconSlotProps) {
   return <ItemIcon kind={kind} slug={slug} icon={icon} size={size} />;
 }
