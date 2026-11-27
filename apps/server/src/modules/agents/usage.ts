@@ -205,7 +205,7 @@ export function dayKeys(from: Date, to: Date): string[] {
 }
 
 export async function usageReport(db: Queryable, f: UsageFilter, opts: { topAgents?: number } = {}): Promise<UsageReport> {
-  const [totals, days, agents] = await Promise.all([
+  const [totals, days, agents, users] = await Promise.all([
     usageTotals(db, f),
     db<(TotalsRow & { day: string })[]>`
       SELECT to_char(date_trunc('day', u.created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day, ${db.unsafe(TOTALS_SQL)}
@@ -214,12 +214,17 @@ export async function usageReport(db: Queryable, f: UsageFilter, opts: { topAgen
       SELECT u.agent_id, a.name, ${db.unsafe(TOTALS_SQL)}
       FROM agent_turn_usage u JOIN agents a ON a.id = u.agent_id WHERE ${where(db, f)}
       GROUP BY u.agent_id, a.name ORDER BY sum(coalesce(u.cost_usd, 0)) DESC, sum(u.input_tokens + u.output_tokens) DESC LIMIT ${opts.topAgents ?? 10}`,
+    db<(TotalsRow & { userId: Id; name: string })[]>`
+      SELECT u.user_id, coalesce(nullif(p.name, ''), p.email, '') AS name, ${db.unsafe(TOTALS_SQL)}
+      FROM agent_turn_usage u LEFT JOIN users p ON p.id = u.user_id WHERE ${where(db, f)}
+      GROUP BY u.user_id, p.name, p.email ORDER BY sum(coalesce(u.cost_usd, 0)) DESC, sum(u.input_tokens + u.output_tokens) DESC LIMIT 50`,
   ]);
   const byDay = new Map(days.map((d) => [d.day, toTotals(d)]));
   return {
     totals,
     perDay: dayKeys(f.from, f.to).map((day) => ({ day, totals: byDay.get(day) ?? { ...EMPTY_USAGE_TOTALS } })),
     perAgent: agents.map((a) => ({ agentId: a.agentId, name: a.name, totals: toTotals(a) })),
+    perUser: users.map((u) => ({ userId: u.userId, name: u.name, totals: toTotals(u) })),
     from: f.from.toISOString(),
     to: f.to.toISOString(),
   };

@@ -109,7 +109,7 @@ others → `user`. **Owner-only capabilities** (`capabilitiesFor`, enforced in `
 
 | capability | without it (webhook, event, someone else's run) |
 |---|---|
-| agent memory + `agent` knowledge scope | not injected into the prompt; `recall`/`remember about=agent`, `search/read/write_knowledge` scope `agent` refuse |
+| agent memory + `agent` knowledge scope (PLQ-414: shared by everyone who calls the agent themselves, not only the owner) | not injected into the prompt; `recall`/`remember about=agent`, `search/read/write_knowledge` scope `agent` refuse |
 | personal memory + private (`user`) knowledge of the acting account | kept only when the person started the run themselves; webhook / event / agent-chain runs on the owner's account get neither |
 | `post_message` anywhere the acting user may post | only the run's own conversation and public channels (never private channels / DMs the triggerer cannot see) |
 | resuming earlier conversations (`conversationKey`) | a fresh session |
@@ -129,7 +129,8 @@ back as `{type: 'guard'}` run events). hive-core and device runs: `agent.guards`
 the daemon's `--settings` file with `hive-core hook` command hooks (crates/hive-core `hook.rs`).
 
 **Usage (p.8)** — every `usage` event is one `agent_turn_usage` row (`usage.ts`: tokens per turn, the
-CLI's cumulative `total_cost_usd` turned into per-turn deltas; payer = executor). Routes:
+CLI's cumulative `total_cost_usd` turned into per-turn deltas; payer = executor, see
+`resolveRunPayer` / PLQ-414 in docs/ARCHITECTURE.md; reports carry `perUser` — per payer). Routes:
 `GET /:agentId/usage?days=` (owner/admin: totals, per day, per run), `GET /runs/:runId/usage` (acting
 user, executor, agent owner, admins), `GET /usage?days=&scope=mine|org`; `agent.usage30d` on
 `GET /:agentId` (owner/admin, else null); event `agent.usage.recorded` (payer, acting user, owner);

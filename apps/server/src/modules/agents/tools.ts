@@ -241,7 +241,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'remember',
-      description: 'Zapamiętaj trwały fakt: o użytkowniku, w imieniu którego działasz (about=user, np. preferencje), albo własny wniosek na przyszłość (about=agent).',
+      description: 'Zapamiętaj trwały fakt: o użytkowniku, w imieniu którego działasz (about=user, np. preferencje), albo własny wniosek na przyszłość (about=agent — wspólna pamięć agenta, widoczna dla całego zespołu, który z Tobą rozmawia; nie zapisuj tam prywatnych spraw z rozmowy prywatnej).',
       // internal memory only — no external side effects, so it never needs an approval
       readOnly: true,
       inputSchema: z.object({

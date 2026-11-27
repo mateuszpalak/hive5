@@ -80,8 +80,8 @@ describe('owner commands and invocation policy (pure)', () => {
     expect(capabilitiesFor(null, OWNER)).toMatchObject({ ownerAuthority: true, agentMemory: true, personalMemory: true });
     // the owner themselves
     expect(capabilitiesFor({ kind: 'user', actorId: OWNER, onBehalfOfOwner: true }, OWNER)).toMatchObject({ agentMemory: true, personalMemory: true, postAnywhere: true });
-    // another person: their own memory, never the agent's
-    expect(capabilitiesFor({ kind: 'user', actorId: OTHER, onBehalfOfOwner: false }, OTHER)).toEqual({ ownerAuthority: false, agentMemory: false, personalMemory: true, postAnywhere: true, resume: true, autoApproveTools: true });
+    // another person who calls the agent themselves: their own memory and the agent's shared one (PLQ-414)
+    expect(capabilitiesFor({ kind: 'user', actorId: OTHER, onBehalfOfOwner: false }, OTHER)).toEqual({ ownerAuthority: false, agentMemory: true, personalMemory: true, postAnywhere: true, resume: true, autoApproveTools: true });
     // a webhook on the owner's account: nothing owner-only
     expect(capabilitiesFor({ kind: 'webhook', sourceId: 'x', onBehalfOfOwner: false }, OWNER)).toEqual({ ownerAuthority: false, agentMemory: false, personalMemory: false, postAnywhere: false, resume: false, autoApproveTools: false });
   });
@@ -396,7 +396,7 @@ describe('owner commands in the chat', () => {
 });
 
 describe('provenance and owner-only capabilities', () => {
-  it('stores the cause of every run and keeps owner-only memory out of untrusted runs', async () => {
+  it('stores the cause of every run and keeps the agent memory out of untrusted runs', async () => {
     const agent = await createAgent(jan.token);
     const own = await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: jan.user.id });
     await own.done;
@@ -417,12 +417,13 @@ describe('provenance and owner-only capabilities', () => {
     expect(prompt).not.toContain('Notatka agenta właściciela');
     expect(prompt).not.toContain('Prywatne: hasło do Wi-Fi');
 
-    // another person: their own memory, not the agent's
+    // PLQ-414 „shared agent”: another person who calls the agent gets their own memory AND the
+    // agent's shared memory (one agent, one memory for the team) — never the owner's personal one
     const ch = channel('public', [jan.user.id, ewa.user.id]);
     await (await chatRun(agent.id, ch, ewa.user.id, 'hej')).done;
     const third = fakeState().sessions.at(-1)!.systemPrompt;
     expect(third).toContain('Prywatne: hasło do Wi-Fi');
-    expect(third).not.toContain('Notatka agenta właściciela');
+    expect(third).toContain('Notatka agenta właściciela');
   });
 
   it('a webhook run cannot post to private channels of the owner', async () => {

@@ -72,6 +72,7 @@ function RunRow({ run }: { run: AgentRunDetails }) {
                   : run.context.automationId
                     ? ' · z automatyzacji'
                     : ''}
+            {run.payer?.name ? ` · na limicie: ${run.payer.name}` : ''}
           </p>
         </div>
         <RunnerBadge run={run} />

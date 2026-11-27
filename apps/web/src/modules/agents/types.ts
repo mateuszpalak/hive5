@@ -5,6 +5,7 @@ import type {
   AgentGuardSettings,
   AgentInvocationPolicy,
   AgentTurnUsage,
+  RunPayer,
   AgentDetails,
   AgentRunDetails,
   PersistedRunEvent,
@@ -46,7 +47,7 @@ export interface RunDetailResponse {
 /** GET /api/agents/:id/usage — per day and per run (owner and admins) */
 export interface AgentUsageResponse extends UsageReport {
   /** `private`: a run the viewer may not open — cost only, the prompt is withheld */
-  perRun: { runId: string; prompt: string; status: string; startedAt: string; trigger: string | null; private?: boolean; totals: UsageTotals }[];
+  perRun: { runId: string; prompt: string; status: string; startedAt: string; trigger: string | null; private?: boolean; payer?: RunPayer; totals: UsageTotals }[];
 }
 
 /** GET /api/agents/runs/:id/usage */

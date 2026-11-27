@@ -193,8 +193,11 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
  * What a run may use. Owner-only capabilities need `onBehalfOfOwner`; runs triggered by a webhook,
  * an internal event or another person never get them:
  *
- * - `agentMemory` — the agent's own memory and its `agent` knowledge scope (written in the owner's
- *   runs: may hold the owner's private context): not injected into the prompt, `recall`/`remember`
+ * - `agentMemory` — the agent's own memory and its `agent` knowledge scope. PLQ-414 („shared
+ *   agent”): one agent has one long-term memory for the whole team — every person who calls the
+ *   agent themselves (chat, task, manual run, their own workflow) reads and adds to it, not only
+ *   the owner. Untrusted triggers (webhook, event, agent chain without the owner's authority,
+ *   someone else's automation) still get none: not injected into the prompt, `recall`/`remember`
  *   `about=agent` and `search_knowledge`/`read_knowledge`/`write_knowledge` with scope `agent` refuse.
  * - `personalMemory` — the acting user's personal memory and private (`user`) knowledge. A person
  *   who starts the agent themselves keeps their own; a run acting on the owner's account because
@@ -232,7 +235,7 @@ export function capabilitiesFor(provenance: RunProvenance | null | undefined, ac
   // compares the run's real actor (never rewritten): a third person's run is not self-triggered
   const selfTriggered = !untrusted && provenance.actorId === actingUserId;
   const personal = ownerAuthority || selfTriggered;
-  return { ownerAuthority, agentMemory: ownerAuthority, personalMemory: personal, postAnywhere: personal, resume: personal, autoApproveTools: personal };
+  return { ownerAuthority, agentMemory: personal, personalMemory: personal, postAnywhere: personal, resume: personal, autoApproveTools: personal };
 }
 
 /** Permission mode the run really gets: „full” needs `autoApproveTools`, else „ask_first”. */
