@@ -10,6 +10,8 @@ mod auth_listener;
 #[cfg(desktop)]
 mod core;
 #[cfg(desktop)]
+mod host_metrics;
+#[cfg(desktop)]
 mod secure;
 #[cfg(desktop)]
 mod tray;
@@ -286,6 +288,15 @@ fn check_repo_path(path: String) -> Result<(), String> {
     }
 }
 
+/// CPU, RAM and battery of this computer for the status bar (polled while the window is visible).
+#[tauri::command]
+async fn host_metrics() -> Result<serde_json::Value, String> {
+    #[cfg(desktop)]
+    return serde_json::to_value(host_metrics::read().await?).map_err(|e| e.to_string());
+    #[cfg(mobile)]
+    Err(NO_CORE.to_string())
+}
+
 /// Name and OS of this computer (prefills the device name when pairing).
 #[tauri::command]
 fn device_info() -> serde_json::Value {
@@ -350,7 +361,8 @@ pub fn run() {
             claude_status,
             pick_folder,
             check_repo_path,
-            device_info
+            device_info,
+            host_metrics
         ])
         .setup(|app| {
             #[cfg(desktop)]
