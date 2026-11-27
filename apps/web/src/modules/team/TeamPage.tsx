@@ -153,7 +153,7 @@ function Window({ label, w }: { label: string; w: { usedPercent: number | null; 
         <span>{w?.usedPercent == null ? '—' : `${Math.round(w.usedPercent)}%`}</span>
       </div>
       <LimitBar value={free} />
-      <div className="truncate text-[11px] text-muted">{resetIn(w?.resetsAt)}</div>
+      <div className="truncate text-xs text-muted">{resetIn(w?.resetsAt)}</div>
     </div>
   );
 }

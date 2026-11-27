@@ -16,7 +16,7 @@ function useActive(to: string): boolean {
 
 function Badge({ item }: { item: NavItem }) {
   const count = item.useBadge?.() ?? 0;
-  return <CountBadge count={count} className="h-4 min-w-4 px-1 text-[10px]" />;
+  return <CountBadge count={count} className="h-[18px] min-w-[18px] px-1" />;
 }
 
 function SidebarNavLink({ item }: { item: NavItem }) {
@@ -70,7 +70,7 @@ function BottomNavLink({ item }: { item: NavItem }) {
   const active = useActive(item.to);
   const Icon = item.icon;
   return (
-    <Link to={item.to} className={cn('relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-[11px]', active ? 'text-accent' : 'text-muted')}>
+    <Link to={item.to} className={cn('relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-xs', active ? 'font-medium text-accent-hover' : 'text-muted')}>
       <Icon className="size-5" />
       <span className="max-w-full truncate">{item.shortLabel ?? item.label}</span>
       {item.useBadge && (
@@ -117,7 +117,7 @@ function MoreLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
   const active = useActive(item.to);
   const Icon = item.icon;
   return (
-    <Link to={item.to} onClick={onNavigate} className={cn('relative flex flex-col items-center gap-1 rounded-xl px-2 py-3 text-xs', active ? 'bg-surface-2 text-accent' : 'text-fg hover:bg-surface-2')}>
+    <Link to={item.to} onClick={onNavigate} className={cn('relative flex flex-col items-center gap-1 rounded-xl px-2 py-3 text-xs', active ? 'bg-surface-2 font-medium text-accent-hover' : 'text-fg hover:bg-surface-2')}>
       <Icon className="size-5" />
       <span className="max-w-full truncate">{item.label}</span>
       {item.useBadge && (
@@ -146,7 +146,7 @@ export function BottomNav() {
           <button
             type="button"
             aria-expanded={open}
-            className={cn('relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-[11px]', moreActive || open ? 'text-accent' : 'text-muted')}
+            className={cn('relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-xs', moreActive || open ? 'font-medium text-accent-hover' : 'text-muted')}
             onClick={() => setOpen((v) => !v)}
           >
             <Ellipsis className="size-5" />

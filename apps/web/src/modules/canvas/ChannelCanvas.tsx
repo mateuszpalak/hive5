@@ -213,7 +213,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
             <BookOpenCheck className="size-3" />
             W wiedzy
           </Badge>
-          <Link to="/knowledge/doc/$docId" params={{ docId: canvas.publishedDocId }} className="text-info hover:underline">
+          <Link to="/knowledge/doc/$docId" params={{ docId: canvas.publishedDocId }} className="text-link">
             Otwórz opublikowany dokument
           </Link>
           {publishedStale && <span>· są zmiany od publikacji</span>}

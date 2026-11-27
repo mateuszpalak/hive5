@@ -9,7 +9,7 @@ const components: Components = {
     <a
       {...rest}
       href={href}
-      className="text-info underline-offset-2 hover:underline"
+      className="text-link"
       onClick={(e) => {
         if (!href || href.startsWith('/') || href.startsWith('#')) return;
         e.preventDefault();

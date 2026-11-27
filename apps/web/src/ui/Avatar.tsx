@@ -5,10 +5,10 @@ import { StatusDot } from './Badge';
 import { isImageAvatar, resolveAgentAvatar } from './mascots';
 
 type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-const sizes: Record<Size, string> = { xs: 'size-5 text-[9px]', sm: 'size-7 text-[11px]', md: 'size-9 text-sm', lg: 'size-12 text-base', xl: 'size-16 text-xl' };
+const sizes: Record<Size, string> = { xs: 'size-5 text-[11px]', sm: 'size-7 text-xs', md: 'size-9 text-sm', lg: 'size-12 text-base', xl: 'size-16 text-xl' };
 const EMOJI: Record<Size, string> = { xs: 'text-[11px]', sm: 'text-[15px]', md: 'text-lg', lg: 'text-2xl', xl: 'text-[2rem]' };
 /** the role emoji riding along with the placeholder bee („prop” badge) */
-const PROP: Record<Size, string | null> = { xs: null, sm: null, md: 'size-4 text-[9px]', lg: 'size-5 text-[11px]', xl: 'size-6 text-sm' };
+const PROP: Record<Size, string | null> = { xs: null, sm: null, md: 'size-[18px] text-[11px]', lg: 'size-6 text-[13px]', xl: 'size-7 text-base' };
 /** brand-harmonious tones defined in styles.css (.avatar-tone-N sets --av-bg/--av-fg for light and dark) */
 const TONES = 8;
 
@@ -21,6 +21,12 @@ export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
   return ((parts[0]![0] ?? '') + (parts.length > 1 ? (parts.at(-1)![0] ?? '') : '')).toUpperCase();
+}
+
+/** what fits legibly in the tile: one letter at xs (20 px tile, 11 px type), two from sm up */
+function monogram(name: string, size: Size): string {
+  const v = initials(name);
+  return size === 'xs' ? v.slice(0, 1) : v;
 }
 
 export function avatarTone(seed: string): number {
@@ -71,7 +77,7 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, cl
           ) : emoji ? (
             <span className={cn('leading-none drop-shadow-[0_1px_0_rgb(255_255_255/0.6)] select-none dark:drop-shadow-none', EMOJI[size])}>{emoji}</span>
           ) : (
-            initials(name)
+            monogram(name, size)
           )}
         </span>
         {prop && (
@@ -91,8 +97,8 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, cl
       {src && !isEmoji && src !== broken ? (
         <img src={src} alt={name} referrerPolicy="no-referrer" onError={() => setBroken(src)} className={cn(sizes[size], shape, 'object-cover')} />
       ) : (
-        <span className={cn(sizes[size], shape, 'inline-flex items-center justify-center font-semibold tracking-tight select-none', isEmoji ? 'bg-surface-3' : colorFor(name))} aria-label={name}>
-          {isEmoji ? src : initials(name)}
+        <span className={cn(sizes[size], shape, 'inline-flex items-center justify-center font-semibold tracking-tight select-none', isEmoji ? 'bg-surface-3' : colorFor(name))} role="img" aria-label={name} title={size === 'xs' ? name : undefined}>
+          {isEmoji ? src : monogram(name, size)}
         </span>
       )}
       {dot}

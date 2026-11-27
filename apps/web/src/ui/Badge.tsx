@@ -54,7 +54,7 @@ export function Badge({ tone = 'neutral', dot, className, children, ...rest }: B
 export function CountBadge({ count, className }: { count: number; className?: string }) {
   if (count <= 0) return null;
   return (
-    <span className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-fg tabular-nums shadow-sm', className)}>
+    <span className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs leading-none font-semibold text-accent-fg tabular-nums shadow-sm', className)}>
       {count > 99 ? '99+' : count}
     </span>
   );
