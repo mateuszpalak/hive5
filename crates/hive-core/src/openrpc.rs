@@ -275,6 +275,34 @@ fn schemas() -> Value {
         "EventType": event_types,
         "Event": event,
         "RunnerInfo": runner_info,
+        "HerdrSettings": obj(&[("export", s("boolean")), ("import", s("boolean"))], &["export", "import"]),
+        "HerdrStatus": obj(
+            &[
+                ("settings", r("HerdrSettings")),
+                ("available", s("boolean")),
+                ("endpoints", json!({"type": "array", "items": obj(&[("name", s("string")), ("socket", s("string")), ("default", s("boolean"))], &["name", "socket", "default"])})),
+                ("exported", s("integer")),
+                ("imported", s("integer")),
+                ("lastError", nullable(s("string"))),
+            ],
+            &["settings", "available", "endpoints", "exported", "imported", "lastError"],
+        ),
+        "LocalSession": obj(
+            &[
+                ("id", s("string")),
+                ("source", enum_of(&["herdr"])),
+                ("herdrSession", s("string")),
+                ("paneId", s("string")),
+                ("workspaceId", s("string")),
+                ("tabId", s("string")),
+                ("agent", nullable(s("string"))),
+                ("title", nullable(s("string"))),
+                ("status", enum_of(&["idle", "working", "blocked", "done", "unknown"])),
+                ("cwd", nullable(s("string"))),
+                ("focused", s("boolean")),
+            ],
+            &["id", "source", "herdrSession", "paneId", "workspaceId", "tabId", "agent", "title", "status", "cwd", "focused"],
+        ),
         "DaemonInfo": daemon_info,
     })
 }
@@ -492,6 +520,28 @@ pub fn document() -> Value {
             "Stop the runner (forget = drop token and mapping).",
             vec![param("forget", s("boolean"), false)],
             obj(&[("runner", r("RunnerInfo"))], &["runner"]),
+            &[],
+        ),
+        method("herdr.status", "herdr integration state (§17): opt-in, reachable herdr servers, exported / imported counts.", vec![], obj(&[("herdr", r("HerdrStatus"))], &["herdr"]), &[]),
+        method(
+            "herdr.sessions",
+            "Agent panes of the user's herdr servers (import must be on).",
+            vec![],
+            obj(&[("available", s("boolean")), ("sessions", json!({"type": "array", "items": r("LocalSession")})), ("error", nullable(s("string")))], &["available", "sessions", "error"]),
+            &[],
+        ),
+        method(
+            "herdr.read",
+            "Recent text of an imported herdr pane (pane.read).",
+            vec![param("sessionId", s("string"), true), param("lines", s("integer"), false)],
+            obj(&[("text", s("string"))], &["text"]),
+            &["InvalidState"],
+        ),
+        method(
+            "herdr.configure",
+            "Turn the export (Hive5 → herdr) / import (herdr → Hive5) on or off on this device (runner.json; the server's device setting replaces it on connect).",
+            vec![param("export", s("boolean"), false), param("import", s("boolean"), false)],
+            obj(&[("herdr", r("HerdrStatus"))], &["herdr"]),
             &[],
         ),
     ];

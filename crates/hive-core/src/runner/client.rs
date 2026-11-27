@@ -111,6 +111,8 @@ struct Runner {
     pending_text: HashMap<String, (String, Instant)>,
     start_tx: mpsc::UnboundedSender<StartDone>,
     dirty: bool,
+    /// the server takes `local.sessions` (herdr import, §17)
+    local_sessions: bool,
 }
 
 pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Receiver<bool>, conn: Connection) {
@@ -145,6 +147,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         pending_text: HashMap::new(),
         start_tx,
         dirty: false,
+        local_sessions: false,
     };
     r.update_active();
     let mut backoff = Duration::from_secs(1);
@@ -275,6 +278,7 @@ impl Runner {
         };
         let server_proto = hello.get("protocol").and_then(Value::as_u64).unwrap_or(1) as u32;
         self.protocol = server_proto.clamp(1, RUNNER_PROTOCOL);
+        self.local_sessions = self.protocol >= 2 && hello.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x == "local_sessions"));
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -287,7 +291,7 @@ impl Runner {
         if self.protocol >= 2 {
             let active: Vec<Value> = self.runs.runs.values().map(|r| json!({"runId": r.run_id, "lastSeq": r.seq, "finished": r.finished})).collect();
             mine["protocol"] = json!(RUNNER_PROTOCOL);
-            mine["features"] = json!(["seq", "resume", "approvals", "steer", "attachments", "mcp"]);
+            mine["features"] = json!(["seq", "resume", "approvals", "steer", "attachments", "mcp", "local_sessions"]);
             mine["activeRuns"] = json!(active);
             mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
         } else {
@@ -299,6 +303,9 @@ impl Runner {
         }
         self.send(mine);
         self.shared.set_state("online", None);
+        let mut herdr_rx = self.d.herdr.subscribe();
+        herdr_rx.mark_unchanged();
+        self.send_local_sessions();
         let mut ping = tokio::time::interval(PING_EVERY);
         ping.tick().await;
         let outcome = loop {
@@ -324,6 +331,7 @@ impl Runner {
                 Some(done) = start_rx.recv() => self.on_start_done(done),
                 _ = sleep_opt(flush_at) => self.flush_due_text(),
                 _ = ping.tick() => self.send(json!({"t": "ping"})),
+                Ok(()) = herdr_rx.changed() => self.send_local_sessions(),
                 _ = stop.changed() => {
                     if *stop.borrow() {
                         let _ = tx.send(Message::Close(None));
@@ -337,6 +345,15 @@ impl Runner {
         drop(tx);
         let _ = tokio::time::timeout(Duration::from_secs(2), writer).await;
         outcome
+    }
+
+    /// herdr sessions of this computer → server (snapshot, §17)
+    fn send_local_sessions(&self) {
+        if !self.local_sessions {
+            return;
+        }
+        let snap = self.d.herdr.snapshot();
+        self.send(json!({"t": "local.sessions", "source": "herdr", "available": snap.available, "sessions": snap.sessions, "error": snap.error}));
     }
 
     fn send(&self, msg: Value) {
@@ -583,6 +600,37 @@ impl Runner {
                 } else {
                     self.abandon(&run_id).await;
                 }
+            }
+            "device.settings" => {
+                if let Some(h) = v.get("herdr").and_then(|h| serde_json::from_value::<crate::herdr::HerdrSettings>(h.clone()).ok()) {
+                    let mut cfg = RunnerConfig::load(&self.d.paths);
+                    if cfg.herdr != h {
+                        cfg.herdr = h;
+                        if let Err(e) = cfg.save(&self.d.paths) {
+                            tracing::warn!(error = %e, "runner: saving device settings failed");
+                        }
+                    }
+                    self.cfg.herdr = h;
+                    self.d.refresh_herdr_settings();
+                }
+            }
+            "local.read" => {
+                let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
+                let session_id = v.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string();
+                let lines = v.get("lines").and_then(Value::as_u64).map(|l| l.min(400) as u32);
+                if request_id.is_empty() || request_id.len() > 100 {
+                    return;
+                }
+                let (d, tx) = (self.d.clone(), self.ws_tx.clone());
+                tokio::spawn(async move {
+                    let msg = match d.herdr.read(&crate::herdr::HerdrEnv::from_process(), &session_id, lines).await {
+                        Ok(text) => json!({"t": "local.read.result", "requestId": request_id, "text": crate::util::truncate_chars(&text, 200_000)}),
+                        Err(e) => json!({"t": "local.read.result", "requestId": request_id, "error": e}),
+                    };
+                    if let Some(tx) = tx {
+                        let _ = tx.send(Message::Text(msg.to_string().into()));
+                    }
+                });
             }
             "hello" | "pong" => {}
             "error" => tracing::warn!(code = ?v.get("code"), message = ?v.get("message"), "runner: server error"),

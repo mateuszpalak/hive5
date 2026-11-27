@@ -350,6 +350,7 @@ async fn serve_daemon(args: DaemonArgs, cfg: Config, ready: Option<Ready>) -> i3
     let info = json!({"pid": std::process::id(), "version": VERSION, "protocol": PROTOCOL_VERSION, "socket": args.paths.socket, "startedAt": d.started_at, "daemonId": d.daemon_id});
     let _ = store::write_json_atomic(&args.paths.daemon_json(), &info, 0o600);
     crate::runner::start_if_enabled(&d);
+    tokio::spawn(crate::herdr::run(d.clone()));
     tracing::info!(version = VERSION, socket = %args.paths.socket.display(), state = %args.paths.state.display(), "hive-core daemon ready");
     #[cfg(unix)]
     let notified = if let Some(fd) = ready {

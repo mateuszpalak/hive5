@@ -235,6 +235,41 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             let p: P = parse(params)?;
             json!({"runner": crate::runner::disable(d, p.forget.unwrap_or(false)).await?})
         }
+        "herdr.status" => json!({"herdr": d.herdr.status()}),
+        "herdr.sessions" => serde_json::to_value(d.herdr.snapshot()).unwrap_or(Value::Null),
+        "herdr.read" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct P {
+                session_id: String,
+                lines: Option<u32>,
+            }
+            let p: P = parse(params)?;
+            let text = d
+                .herdr
+                .read(&crate::herdr::HerdrEnv::from_process(), &p.session_id, p.lines)
+                .await
+                .map_err(|e| RpcError::invalid_state("herdr_unavailable", e))?;
+            json!({"text": text})
+        }
+        "herdr.configure" => {
+            #[derive(Deserialize, Default)]
+            struct P {
+                export: Option<bool>,
+                import: Option<bool>,
+            }
+            let p: P = parse(params)?;
+            let mut cfg = crate::runner::RunnerConfig::load(&d.paths);
+            if let Some(e) = p.export {
+                cfg.herdr.export = e;
+            }
+            if let Some(i) = p.import {
+                cfg.herdr.import = i;
+            }
+            cfg.save(&d.paths).map_err(|e| RpcError::internal(e.to_string()))?;
+            d.refresh_herdr_settings();
+            json!({"herdr": d.herdr.status()})
+        }
         other => return Err(RpcError::method_not_found(other)),
     };
     Ok(Some(v))
@@ -265,4 +300,8 @@ pub const METHODS: &[&str] = &[
     "runner.status",
     "runner.configure",
     "runner.disable",
+    "herdr.status",
+    "herdr.sessions",
+    "herdr.read",
+    "herdr.configure",
 ];

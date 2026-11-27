@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Laptop, Plus, Share2, Trash2 } from 'lucide-react';
 import type { Device } from '@hive/contracts';
 import { platform, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusDot, toast } from '@/ui';
-import { detectOs, useDecidePairing, useDevices, useMembers, usePairing, useRegisterDevice, useRevokeDevice, useSetMyDevice, useShareDevice } from './api';
+import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusDot, Switch, toast } from '@/ui';
+import { detectOs, useDecidePairing, useDevices, useMembers, usePairing, useRegisterDevice, useRevokeDevice, useSetHerdr, useSetMyDevice, useShareDevice } from './api';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { ThisDeviceCard } from './ThisDevice';
 
@@ -86,6 +86,7 @@ export function DevicesPanel() {
                       {[d.os || null, d.runnerVersion ? `runner ${d.runnerVersion}` : null, `ostatnio online: ${ago(d.lastSeenAt)}`].filter(Boolean).join(' · ')}
                     </p>
                     {mine && d.sharedWith.length > 0 && <p className="truncate text-xs text-muted">Udostępnione: {d.sharedWith.map(memberName).join(', ')}</p>}
+                    {mine && <HerdrToggles device={d} />}
                   </div>
                   {mine && (
                     <Button
@@ -148,6 +149,41 @@ export function DevicesPanel() {
         description="Token urządzenia przestanie działać, a połączenie zostanie zamknięte. Przebiegi czekające na to urządzenie możesz przenieść na serwer."
         confirmLabel="Usuń"
       />
+    </div>
+  );
+}
+
+/**
+ * herdr (terminal workspace for coding agents) on this device, both directions opt-in. Off means
+ * nothing changes on the device; without herdr installed the switches simply have no effect.
+ */
+function HerdrToggles({ device }: { device: Device }) {
+  const setHerdr = useSetHerdr();
+  const current = device.herdr ?? { export: false, import: false };
+  const save = (next: typeof current) =>
+    setHerdr.mutate(
+      { id: device.id, herdr: next },
+      {
+        onSuccess: () => toast.success(next.export || next.import ? 'Zapisano — urządzenie zastosuje to w ciągu kilku sekund' : 'Wyłączono integrację z herdr'),
+        onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),
+      },
+    );
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs" aria-label="Integracja z herdr">
+      <label className="flex items-center gap-2">
+        <Switch checked={current.export} disabled={setHerdr.isPending} onChange={(v) => save({ ...current, export: v })} label="Pokaż sesje w herdr" />
+        <span>
+          Pokaż sesje w herdr
+          <span className="block text-muted">Agenci Hive5 z tego urządzenia jako karty w herdr</span>
+        </span>
+      </label>
+      <label className="flex items-center gap-2">
+        <Switch checked={current.import} disabled={setHerdr.isPending} onChange={(v) => save({ ...current, import: v })} label="Pokaż sesje z herdr" />
+        <span>
+          Pokaż sesje z herdr
+          <span className="block text-muted">Agenci uruchomieni w herdr widoczni na Pulpicie (tylko dla Ciebie)</span>
+        </span>
+      </label>
     </div>
   );
 }
