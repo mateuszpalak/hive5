@@ -12,6 +12,7 @@ import { Sidebar } from './Sidebar';
 import { BottomNav, TopNav } from './TopNav';
 import { CommandPaletteHost } from './CommandPalette';
 import { ProfileCardHost } from './profile/ProfileCardHost';
+import { StatusBar } from './status-bar/StatusBar';
 import { ActivityHeartbeat, GlobalShortcuts, RecentsTracker } from './GlobalShortcuts';
 
 function NotificationBridge() {
@@ -66,6 +67,7 @@ export function Shell() {
         <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
           <Outlet />
         </main>
+        <StatusBar />
         <BottomNav />
       </div>
       <NotificationBridge />

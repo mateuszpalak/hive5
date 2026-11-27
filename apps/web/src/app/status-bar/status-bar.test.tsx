@@ -1,0 +1,229 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { DashboardData, ProviderLimits } from '@hive/contracts';
+import { agentsSummary, announcements, barLimits, batteryTone, connectionState, formatGb, loadTone, memoryPercent, syncingRepos, worstLevel } from './format';
+import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible } from './settings';
+
+const NOW = Date.parse('2026-11-27T10:00:00Z');
+const limits = (five: number | null, week: number | null): ProviderLimits => ({
+  provider: 'claude',
+  fetchedAt: '2026-11-27T09:59:00Z',
+  stale: false,
+  windows: [
+    { id: 'seven_day_opus', label: 'Tydzień (Opus)', usedPercent: 10, resetsAt: null },
+    { id: 'five_hour', label: 'Sesja 5 h', usedPercent: five, resetsAt: '2026-11-27T12:30:00Z' },
+    { id: 'seven_day', label: 'Tydzień', usedPercent: week, resetsAt: '2026-12-01T09:00:00Z' },
+  ],
+});
+
+describe('status bar settings', () => {
+  it('everything is on by default and toggles are kept per item', () => {
+    expect(resolveStatusBar(readStatusBar({}))).toEqual({ visible: true, items: { limits: true, host: true, agents: true, connection: true } });
+    const s = withItem(withVisible({}, true), 'host', false);
+    expect(resolveStatusBar(s).items.host).toBe(false);
+    expect(resolveStatusBar(withVisible(s, false)).visible).toBe(false);
+    expect(readStatusBar({ statusBar: 'garbage' })).toEqual({});
+  });
+
+  it('computer load is offered only in the desktop app', () => {
+    expect(availableItems(false).map((i) => i.id)).toEqual(['limits', 'agents', 'connection']);
+    expect(availableItems(true).map((i) => i.id)).toContain('host');
+  });
+});
+
+describe('status bar formatting', () => {
+  it('picks the 5-hour and weekly windows and uses the dashboard thresholds', () => {
+    const bar = barLimits(limits(28, 85), NOW);
+    expect(bar.map((l) => [l.short, l.left, l.level])).toEqual([
+      ['5 h', 72, 'plenty'],
+      ['Tydzień', 15, 'critical'],
+    ]);
+    expect(bar[0]!.description).toBe('Sesja 5 h: zostało 72%, wystarczy, odnowi się za 2 h 30 min (dziś ' + new Date('2026-11-27T12:30:00Z').toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) + ')');
+    expect(worstLevel(bar.map((l) => l.level))).toBe('critical');
+    expect(barLimits(limits(null, 60), NOW)[0]!.level).toBe('unknown');
+    expect(barLimits(null)).toEqual([]);
+  });
+
+  it('counts decisions without messages', () => {
+    const data = {
+      counters: { agents: { working: 2, blocked: 1, items: [] } },
+      decisions: [{ kind: 'tool_approval' }, { kind: 'mention' }, { kind: 'workflow_gate' }, { kind: 'dm' }],
+    } as unknown as DashboardData;
+    expect(agentsSummary(data)).toEqual({ working: 2, blocked: 1, decisions: 2 });
+    expect(agentsSummary(undefined)).toBeNull();
+  });
+
+  it('computer load tones and units', () => {
+    expect([loadTone(40), loadTone(80), loadTone(95)]).toEqual(['ok', 'high', 'critical']);
+    expect(batteryTone({ percent: 8, plugged: false, charging: false })).toBe('critical');
+    expect(batteryTone({ percent: 8, plugged: true, charging: true })).toBe('ok');
+    expect(batteryTone({ percent: 18, plugged: false, charging: false })).toBe('high');
+    expect(memoryPercent({ memoryUsed: 12 * 1024 ** 3, memoryTotal: 16 * 1024 ** 3 })).toBe(75);
+    expect(formatGb(12.4 * 1024 ** 3)).toBe('12,4 GB');
+  });
+
+  it('connection and code sync', () => {
+    expect(connectionState('open')).toBe('online');
+    expect(connectionState('open', false)).toBe('offline');
+    expect(connectionState('connecting')).toBe('connecting');
+    const a = syncingRepos(new Map(), { projectId: 'p1', projectName: 'Hive', status: 'syncing' });
+    expect([...a.values()]).toEqual(['Hive']);
+    expect(syncingRepos(a, { projectId: 'p1', projectName: 'Hive', status: 'ready' }).size).toBe(0);
+  });
+
+  it('announces only changes that matter', () => {
+    const base = { connection: 'online' as const, limits: { five_hour: 'plenty' as const }, battery: 'ok' as const };
+    expect(announcements(base, base)).toEqual([]);
+    expect(announcements(base, { ...base, connection: 'offline' })).toEqual(['Utracono połączenie z serwerem Hive5']);
+    expect(announcements({ ...base, connection: 'offline' }, base)).toEqual(['Połączenie z serwerem Hive5 przywrócone']);
+    expect(announcements(base, { ...base, limits: { five_hour: 'critical' } }, { five_hour: 'Sesja 5 h' })).toEqual(['Sesja 5 h: zostało mniej niż 20%']);
+    // first reading is not news
+    expect(announcements({ connection: null, limits: {}, battery: null }, { ...base, limits: { five_hour: 'critical' } })).toEqual([]);
+    expect(announcements(base, { ...base, battery: 'high' })).toEqual(['Niski poziom baterii']);
+  });
+});
+
+// ---- the bar ---------------------------------------------------------------------------------------
+
+const h = vi.hoisted(() => ({
+  settings: {} as Record<string, unknown>,
+  updateSettings: vi.fn(async (_patch: Record<string, unknown>) => {}),
+  push: vi.fn(),
+  desktop: false,
+  hostMetrics: vi.fn(),
+  dashboard: null as unknown,
+}));
+
+vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push: h.push } }) }));
+vi.mock('../session', () => ({ useSession: () => ({ user: { id: 'me' }, org: { id: 'org-1' }, settings: h.settings, updateSettings: h.updateSettings }) }));
+vi.mock('@/lib/features', () => ({ useFeature: () => true }));
+vi.mock('@/lib/hooks', () => ({ useWsStatus: () => 'open', useWsEvent: () => {} }));
+vi.mock('@/lib/ws', () => ({ ws: { on: () => () => {} } }));
+vi.mock('@/lib/api', () => ({
+  api: {
+    get: vi.fn(async (path: string) => (path === '/api/health' ? { ok: true, version: '1.4.0' } : h.dashboard)),
+  },
+}));
+vi.mock('@/platform', () => ({
+  platform: {
+    get hostMetricsAvailable() {
+      return h.desktop;
+    },
+    get isNative() {
+      return h.desktop;
+    },
+    hostMetrics: h.hostMetrics,
+    appVersion: async () => (h.desktop ? '0.1.0' : null),
+  },
+}));
+
+import { StatusBar } from './StatusBar';
+import { StatusBarSettingsCard } from './StatusBarSettingsCard';
+
+function renderWith(ui: React.ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+}
+
+const dashboard = (): DashboardData =>
+  ({
+    decisions: [{ kind: 'tool_approval', key: 'a' }, { kind: 'mention', key: 'b' }],
+    counters: { agents: { working: 3, blocked: 1, items: [] }, devices: { online: 1, total: 2 } },
+    activity: [],
+    limits: limits(28, 85),
+    teamLimits: null,
+    unavailable: [],
+    generatedAt: '2026-11-27T10:00:00Z',
+  }) as unknown as DashboardData;
+
+describe('<StatusBar>', () => {
+  beforeEach(() => {
+    h.settings = {};
+    h.desktop = false;
+    h.dashboard = dashboard();
+    h.updateSettings.mockClear();
+    h.push.mockClear();
+    h.hostMetrics.mockReset();
+  });
+  afterEach(cleanup);
+
+  it('shows limits, agents, decisions and connection in the browser (no computer load)', async () => {
+    renderWith(<StatusBar />);
+    const bar = screen.getByRole('contentinfo', { name: 'Pasek stanu' });
+    const limitsLink = await within(bar).findByRole('link', { name: /^Limity Claude\. Sesja 5 h: zostało 72%/ });
+    expect(limitsLink.getAttribute('href')).toBe('/settings?tab=ai-accounts');
+    expect(limitsLink.querySelector('[data-limit-level="critical"]')?.textContent).toContain('15%');
+    expect(within(bar).getByRole('link', { name: /Agenci: 3 agenci pracują, 1 czeka na Ciebie/ })).toBeTruthy();
+    const decisions = within(bar).getByRole('link', { name: '1 decyzja czeka na Ciebie' });
+    expect(decisions.getAttribute('href')).toBe('/dashboard?tab=inbox');
+    expect(await within(bar).findByText('v1.4.0')).toBeTruthy();
+    expect(within(bar).getByRole('link', { name: /Połączenie\. Serwer: połączono/ })).toBeTruthy();
+    expect(bar.querySelector('[data-status-item="host"]')).toBeNull();
+    expect(h.hostMetrics).not.toHaveBeenCalled();
+
+    fireEvent.click(limitsLink);
+    expect(h.push).toHaveBeenCalledWith('/settings?tab=ai-accounts');
+  });
+
+  it('desktop: shows CPU, RAM and battery from the platform bridge', async () => {
+    h.desktop = true;
+    h.hostMetrics.mockResolvedValue({ cpuPercent: 23.4, cpuCount: 10, memoryUsed: 12 * 1024 ** 3, memoryTotal: 16 * 1024 ** 3, battery: { percent: 15, plugged: false, charging: false } });
+    renderWith(<StatusBar />);
+    const host = await screen.findByRole('link', { name: /^Obciążenie komputera\. Procesor: 23% \(10 rdzeni\)\. Pamięć: 12,0 GB z 16,0 GB \(75%\)\. Bateria 15%, praca na baterii/ });
+    expect(host.textContent).toContain('23%');
+    expect(host.textContent).toContain('75%');
+    expect(host.textContent).toContain('15%');
+  });
+
+  it('hides switched-off items and the whole bar', async () => {
+    h.settings = { statusBar: { items: { limits: false, agents: false } } };
+    renderWith(<StatusBar />);
+    await screen.findByText('v1.4.0');
+    expect(screen.queryByRole('link', { name: /^Limity Claude/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Agenci/ })).toBeNull();
+    cleanup();
+    h.settings = { statusBar: { hidden: true } };
+    renderWith(<StatusBar />);
+    expect(screen.queryByRole('contentinfo')).toBeNull();
+  });
+
+  it('right click opens a menu that toggles items', async () => {
+    renderWith(<StatusBar />);
+    const bar = screen.getByRole('contentinfo', { name: 'Pasek stanu' });
+    fireEvent.contextMenu(bar, { clientX: 300, clientY: 700 });
+    const menu = screen.getByRole('menu', { name: 'Pasek stanu' });
+    const agents = within(menu).getByRole('menuitemcheckbox', { name: 'Agenci i przebiegi' });
+    expect(agents.getAttribute('aria-checked')).toBe('true');
+    expect(within(menu).queryByRole('menuitemcheckbox', { name: 'Obciążenie komputera' })).toBeNull();
+    fireEvent.click(agents);
+    expect(h.updateSettings).toHaveBeenCalledWith({ statusBar: { items: { agents: false } } });
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Ukryj pasek stanu' }));
+    expect(h.updateSettings).toHaveBeenLastCalledWith({ statusBar: { hidden: true } });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
+});
+
+describe('<StatusBarSettingsCard>', () => {
+  afterEach(cleanup);
+
+  it('switches the bar and each item', () => {
+    h.settings = { statusBar: { items: { connection: false } } };
+    h.desktop = true;
+    renderWith(<StatusBarSettingsCard />);
+    expect(screen.getByRole('switch', { name: 'Pokazuj pasek stanu' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('switch', { name: 'Połączenie i synchronizacja' }).getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByRole('switch', { name: 'Obciążenie komputera' }));
+    expect(h.updateSettings).toHaveBeenLastCalledWith({ statusBar: { items: { connection: false, host: false } } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Pokazuj pasek stanu' }));
+    expect(h.updateSettings).toHaveBeenLastCalledWith({ statusBar: { items: { connection: false }, hidden: true } });
+  });
+
+  it('browser: no computer-load switch, with a note why', () => {
+    h.settings = {};
+    h.desktop = false;
+    renderWith(<StatusBarSettingsCard />);
+    expect(screen.queryByRole('switch', { name: 'Obciążenie komputera' })).toBeNull();
+    expect(screen.getByText(/pokazuje tylko aplikacja desktop Hive5/)).toBeTruthy();
+  });
+});
