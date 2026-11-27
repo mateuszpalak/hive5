@@ -120,13 +120,13 @@ export function AgentOpinions({ opinions, memberName }: { opinions: AgentOpinion
           <li key={o.agentId} className="text-sm">
             <span className="font-medium">{o.agentName}</span>{' '}
             <span className={o.decision === 'approve' ? 'text-success' : 'text-danger'}>{o.decision === 'approve' ? 'zatwierdził' : 'odrzucił'}</span>
-            {o.ownerId && <span className="text-xs text-muted"> · liczy się jak decyzja właściciela: {memberName(o.ownerId)}</span>}
+            {o.ownerId && <span className="text-xs text-muted"> · w imieniu właściciela: {memberName(o.ownerId)}</span>}
             {o.comment && <p className="mt-0.5 whitespace-pre-wrap text-muted">„{o.comment}”</p>}
           </li>
         ))}
       </ul>
       <p className="mt-1.5 text-xs text-muted">
-        Akceptacja agenta nigdy nie spełnia wymaganej akceptacji człowieka. Nie jest też niezależnym review pracy właściciela agenta.
+To tylko opinia, zapisana w imieniu właściciela agenta — nie jest jego głosem, nigdy nie spełnia wymaganej akceptacji człowieka i nie jest niezależnym review jego pracy.
       </p>
     </div>
   );

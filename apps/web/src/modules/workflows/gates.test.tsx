@@ -84,7 +84,7 @@ describe('GateRulesCard', () => {
   it('explains that agent opinions do not replace a human', () => {
     render(<AgentOpinions opinions={[{ agentId: 'a1', agentName: 'Reviewer', ownerId: 'u1', decision: 'approve', comment: 'LGTM', at: '2026-11-26T10:00:00.000Z' }]} memberName={() => 'Bob'} />);
     expect(screen.getByText('Opinie agentów (nie zastępują akceptacji człowieka)')).toBeTruthy();
-    expect(screen.getByText(/liczy się jak decyzja właściciela: Bob/)).toBeTruthy();
+    expect(screen.getByText(/w imieniu właściciela: Bob/)).toBeTruthy();
     expect(screen.getByText(/nigdy nie spełnia wymaganej akceptacji człowieka/)).toBeTruthy();
   });
 });

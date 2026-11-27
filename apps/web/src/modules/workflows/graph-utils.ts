@@ -86,8 +86,29 @@ export function edgeKind(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: Work
   return 'expression';
 }
 
+/**
+ * English edge labels shipped by early catalog workflows (feature-delivery, bugfix-sentry 1.0.0),
+ * shown in Polish like the rest of the diagram. Labels people typed themselves stay as they are.
+ */
+const LEGACY_EDGE_LABELS: Readonly<Record<string, string>> = {
+  approve: 'Akceptacja',
+  approved: 'Zatwierdzono',
+  reject: 'Odrzucono',
+  rejected: 'Odrzucono',
+  'request changes': 'Do poprawy',
+  'changes requested': 'Do poprawy',
+  passed: 'Zaliczone',
+  pass: 'Zaliczone',
+  failed: 'Niezaliczone',
+  fail: 'Niezaliczone',
+  yes: 'Tak',
+  no: 'Nie',
+  tak: 'Tak',
+  nie: 'Nie',
+};
+
 export function edgeLabel(edge: WorkflowEdge, sourceKind: WorkflowNodeKind | undefined): string | undefined {
-  if (edge.label) return edge.label;
+  if (edge.label) return LEGACY_EDGE_LABELS[edge.label.trim().toLowerCase()] ?? edge.label;
   switch (edgeKind(edge, sourceKind)) {
     case 'approve':
       return sourceKind === 'approval' ? 'Zatwierdzono' : undefined;
