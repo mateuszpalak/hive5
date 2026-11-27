@@ -70,8 +70,8 @@ export function WorkflowSteps({ json }: { json: string }) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{n.data.label}</span>
                 <Badge>{meta.label}</Badge>
-                {typeof n.data['agentSlug'] === 'string' && <Badge tone="info">{n.data['agentSlug']}</Badge>}
-                {typeof n.data['action'] === 'string' && <Badge tone="info">{n.data['action']}</Badge>}
+                {typeof n.data['agentSlug'] === 'string' && <Badge>{n.data['agentSlug']}</Badge>}
+                {typeof n.data['action'] === 'string' && <Badge>{n.data['action']}</Badge>}
               </div>
               {n.type === 'approval' && (
                 <p className="mt-1 text-sm text-muted">
@@ -127,8 +127,8 @@ export function AutomationSummary({ json }: { json: string }) {
               <span className="text-sm font-medium">
                 {i + 1}. {ACTION_LABEL[act.kind] ?? act.kind}
               </span>
-              {typeof act['agentSlug'] === 'string' && <Badge tone="info">{act['agentSlug']}</Badge>}
-              {typeof act['workflowSlug'] === 'string' && <Badge tone="info">{act['workflowSlug']}</Badge>}
+              {typeof act['agentSlug'] === 'string' && <Badge>{act['agentSlug']}</Badge>}
+              {typeof act['workflowSlug'] === 'string' && <Badge>{act['workflowSlug']}</Badge>}
             </div>
             {typeof act['title'] === 'string' && <p className="mt-1 text-sm text-muted">{act['title']}</p>}
             {typeof act['instruction'] === 'string' && <p className="mt-1 line-clamp-3 text-sm text-muted">{act['instruction']}</p>}

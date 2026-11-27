@@ -38,8 +38,8 @@ const components: Components = {
   input: ({ type, checked }) =>
     type === 'checkbox' ? <input type="checkbox" checked={Boolean(checked)} disabled readOnly className="mr-1.5 size-3.5 align-[-2px] accent-accent" aria-label={checked ? 'Zrobione' : 'Do zrobienia'} /> : null,
   ol: ({ children }) => <ol className="my-1 list-decimal pl-5">{children}</ol>,
-  h1: ({ children }) => <h1 className="mt-3 mb-1 text-xl font-semibold">{children}</h1>,
-  h2: ({ children }) => <h2 className="mt-3 mb-1 text-lg font-semibold">{children}</h2>,
+  h1: ({ children }) => <h1 className="mt-3 mb-1 font-sans text-xl font-semibold tracking-normal">{children}</h1>,
+  h2: ({ children }) => <h2 className="mt-3 mb-1 font-sans text-lg font-semibold tracking-normal">{children}</h2>,
   h3: ({ children }) => <h3 className="mt-2 mb-1 font-semibold">{children}</h3>,
   p: ({ children }) => <p className="my-1 leading-relaxed">{children}</p>,
   hr: () => <hr className="my-3 border-border" />,

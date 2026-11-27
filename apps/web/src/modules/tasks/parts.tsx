@@ -31,7 +31,7 @@ export function LinearGlyph({ className }: { className?: string }) {
 export function SourceBadge({ kind, className }: { kind: TaskSourceKind; className?: string }) {
   if (kind === 'hive') return null;
   return (
-    <Badge tone="info" className={cn('gap-1', className)} title={`Źródło: ${SOURCE_LABEL[kind]}`}>
+    <Badge className={cn('gap-1', className)} title={`Źródło: ${SOURCE_LABEL[kind]}`}>
       {kind === 'linear' && <LinearGlyph />}
       {SOURCE_LABEL[kind]}
     </Badge>

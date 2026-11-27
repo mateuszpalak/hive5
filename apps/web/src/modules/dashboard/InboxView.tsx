@@ -396,7 +396,7 @@ export function InboxDetail({
           </Button>
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-              <Badge tone={item.needsAction ? 'warning' : 'info'}>{KIND_LABEL[item.kind]}</Badge>
+              <Badge tone={item.needsAction ? 'warning' : 'neutral'}>{KIND_LABEL[item.kind]}</Badge>
               {item.from && <span>{item.from.name}</span>}
               <span className="whitespace-nowrap">· {relativeTime(item.at)}</span>
             </p>

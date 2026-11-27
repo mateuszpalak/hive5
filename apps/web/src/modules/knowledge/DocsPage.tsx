@@ -198,7 +198,7 @@ function DocRow({ doc, snippet, onTag, badges }: { doc: DocSummary; snippet: Rea
         <TypeBadge type={doc.type} />
         <ScopeBadge scope={doc.scope} />
         {doc.source === 'marketplace' && (
-          <Badge tone="info">
+          <Badge>
             <Store className="size-3" /> Marketplace
           </Badge>
         )}

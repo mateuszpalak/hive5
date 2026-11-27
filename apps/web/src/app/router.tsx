@@ -22,4 +22,4 @@ const moduleRoutes = webModules.flatMap((m) => m.routes?.(rootRoute) ?? []);
 
 export const routeTree = rootRoute.addChildren([indexRoute, homeRoute, settingsRoute, ...moduleRoutes]);
 
-export const router = createRouter({ routeTree, defaultPreload: 'intent', scrollRestoration: true });
+export const router = createRouter({ routeTree, defaultPreload: 'intent', scrollRestoration: true, defaultViewTransition: true });

@@ -41,7 +41,7 @@ function AgentCard({ agent }: { agent: AgentDetails }) {
           {PERMISSIONS[agent.permissions].label}
         </span>
         {agent.skills.length > 0 && <span>{agent.skills.length} skill(i)</span>}
-        {agent.source === 'marketplace' && <Badge tone="accent">Marketplace</Badge>}
+        {agent.source === 'marketplace' && <Badge>Marketplace</Badge>}
         <span className="ml-auto">{agent.lastRunAt ? `ostatnio ${relativeTime(agent.lastRunAt)}` : 'jeszcze nie pracował'}</span>
       </div>
     </button>

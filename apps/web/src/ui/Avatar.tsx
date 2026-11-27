@@ -3,7 +3,8 @@ import { cn } from './cn';
 import { StatusDot } from './Badge';
 
 const sizes = { xs: 'size-5 text-[9px]', sm: 'size-7 text-[11px]', md: 'size-9 text-sm', lg: 'size-12 text-base', xl: 'size-16 text-xl' } as const;
-const PALETTE = ['bg-rose-500', 'bg-orange-500', 'bg-amber-500', 'bg-lime-600', 'bg-emerald-600', 'bg-teal-600', 'bg-sky-600', 'bg-indigo-500', 'bg-violet-500', 'bg-fuchsia-600'];
+/** brand-harmonious tones defined in styles.css (.avatar-tone-N sets --av-bg/--av-fg for light and dark) */
+const TONES = 8;
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -11,10 +12,14 @@ export function initials(name: string): string {
   return ((parts[0]![0] ?? '') + (parts.length > 1 ? (parts.at(-1)![0] ?? '') : '')).toUpperCase();
 }
 
-function colorFor(seed: string): string {
+export function avatarTone(seed: string): number {
   let h = 0;
   for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return PALETTE[h % PALETTE.length]!;
+  return h % TONES;
+}
+
+function colorFor(seed: string): string {
+  return `avatar-tone-${avatarTone(seed)} bg-(--av-bg) text-(--av-fg) ring-1 ring-inset ring-black/5 dark:ring-white/5`;
 }
 
 export interface AvatarProps {
@@ -35,7 +40,7 @@ export function Avatar({ name, src, size = 'md', kind = 'user', status, classNam
       {src && !isEmoji ? (
         <img src={src} alt={name} referrerPolicy="no-referrer" className={cn(sizes[size], shape, 'object-cover')} />
       ) : (
-        <span className={cn(sizes[size], shape, 'inline-flex items-center justify-center font-semibold text-white', isEmoji ? 'bg-surface-3' : colorFor(name))} aria-label={name}>
+        <span className={cn(sizes[size], shape, 'inline-flex items-center justify-center font-semibold tracking-tight select-none', isEmoji ? 'bg-surface-3' : colorFor(name))} aria-label={name}>
           {isEmoji ? src : initials(name)}
         </span>
       )}

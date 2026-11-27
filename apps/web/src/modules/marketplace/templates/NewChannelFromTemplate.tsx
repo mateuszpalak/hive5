@@ -115,7 +115,7 @@ function TemplatePicker({ templates, onPick, onCancel }: { templates: ChannelTem
                       {t.agents.map((a) => a.name).join(', ')}
                     </Badge>
                   )}
-                  {t.installedVersion === null && <Badge tone="info">{isAdmin ? 'Zainstaluje się przy tworzeniu' : 'Niezainstalowany'}</Badge>}
+                  {t.installedVersion === null && <Badge>{isAdmin ? 'Zainstaluje się przy tworzeniu' : 'Niezainstalowany'}</Badge>}
                   {t.installedVersion !== null && !t.enabled && <Badge tone="danger">Wyłączony</Badge>}
                 </span>
               </button>

@@ -52,7 +52,7 @@ export function Shell() {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <TopNav onOpenSidebar={() => setDrawer(true)} />
-        <main className="min-h-0 flex-1 overflow-auto">
+        <main className="min-h-0 flex-1 overflow-auto bg-honeycomb [view-transition-name:hive-page]">
           <Outlet />
         </main>
         <BottomNav />

@@ -40,7 +40,7 @@ function RunnerBadge({ run }: { run: AgentRunDetails }) {
   const devices = useRunnerDeviceList();
   if (run.runner.startsWith('device:')) {
     return (
-      <Badge tone="info" title={runnerLabel(run.runner, devices.data ?? [])}>
+      <Badge title={runnerLabel(run.runner, devices.data ?? [])}>
         <Laptop className="mr-1 inline size-3" />
         urządzenie
       </Badge>
@@ -197,7 +197,7 @@ function Details({ agent }: { agent: AgentDetails }) {
           <div className="flex flex-wrap items-center gap-1">
             <Sparkles className="mr-1 size-4 text-muted" />
             {agent.skills.map((s) => (
-              <Badge key={s} tone="accent">
+              <Badge key={s}>
                 {s}
               </Badge>
             ))}
@@ -207,7 +207,7 @@ function Details({ agent }: { agent: AgentDetails }) {
           <div className="flex flex-wrap items-center gap-1">
             <Plug className="mr-1 size-4 text-muted" />
             {agent.apps.map((s) => (
-              <Badge key={s} tone="info">
+              <Badge key={s}>
                 {s}
               </Badge>
             ))}

@@ -62,7 +62,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 animate-fade-in bg-black/50 backdrop-blur-[2px]" onClick={persistent ? undefined : onClose} aria-hidden />
+      <div className="absolute inset-0 animate-fade-in bg-overlay backdrop-blur-[3px]" onClick={persistent ? undefined : onClose} aria-hidden />
       <div
         ref={panel}
         role="dialog"
@@ -71,13 +71,13 @@ export function Dialog({ open, onClose, title, description, children, footer, si
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
         className={cn(
-          'relative flex max-h-[92dvh] w-full animate-pop-in flex-col rounded-t-2xl border border-border bg-surface shadow-pop sm:rounded-2xl',
+          'relative flex max-h-[92dvh] w-full animate-pop-in flex-col rounded-t-2xl border border-border bg-surface bg-(image:--surface-sheen) shadow-pop sm:rounded-2xl',
           widths[size],
         )}
       >
         <header className="flex items-start gap-3 px-5 pt-5 pb-3">
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-base font-semibold">
+            <h2 id={titleId} className="font-display text-lg leading-snug font-bold">
               {title}
             </h2>
             {description && (

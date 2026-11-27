@@ -36,7 +36,7 @@ export function Tabs<T extends string>({ items, value, onChange, className, vari
               'flex shrink-0 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors [&>svg]:size-4',
               variant === 'underline'
                 ? cn('-mb-px border-b-2 px-3 py-2', selected ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg')
-                : cn('rounded-lg px-3 py-1.5', selected ? 'bg-surface-3 text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'),
+                : cn('rounded-lg px-3 py-1.5', selected ? 'bg-surface text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:bg-surface-2 hover:text-fg'),
             )}
           >
             {it.icon}
