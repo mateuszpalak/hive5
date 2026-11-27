@@ -54,7 +54,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
   const visibleRuns = async (userId: Id, role: Parameters<typeof access.filter>[2], filter: Parameters<typeof repo.listRuns>[1]) => {
     const limit = filter.limit ?? 30;
     const rows = await repo.listRuns(db, { ...filter, limit: Math.min(limit * 4, 200) });
-    return (await access.filter(userId, rows, role)).slice(0, limit);
+    return repo.withPayers(db, (await access.filter(userId, rows, role)).slice(0, limit));
   };
 
   /** Load an agent and check the caller belongs to its org. */
@@ -128,7 +128,9 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     // the owner sees the cost of every run, but the prompt only of runs they may open (a manual
     // run or a DM of another member with the agent stays private to that member)
     const readable = new Set((await access.filter(user.id, rows, role)).map((r) => r.runId));
-    const perRun = rows.map(({ orgId: _o, actingUserId: _a, executorUserId: _e, context: _c, ...r }) => ({
+    // PLQ-414: whose limit paid for each run (cost is visible to the owner / admins anyway)
+    const paid = await repo.withPayers(db, rows);
+    const perRun = paid.map(({ orgId: _o, actingUserId: _a, executorUserId: _e, context: _c, ...r }) => ({
       ...r,
       prompt: readable.has(r.runId) ? r.prompt : '',
       private: !readable.has(r.runId),
@@ -220,7 +222,8 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
       repo.listApprovals(db, { orgId: run.orgId, runId: run.id, status: 'pending' }),
     ]);
     const restrictions = describeRestrictions(capabilitiesFor(run.provenance, run.actingUserId));
-    return { run, agent, events, approvals: pending, live: runs.get(run.id)?.finished === false, restrictions };
+    const [withPayer] = await repo.withPayers(db, [run]);
+    return { run: withPayer, agent, events, approvals: pending, live: runs.get(run.id)?.finished === false, restrictions };
   });
 
   /** PLAN §15.1 p.13: readable activity rows (live updates: `agent.activity.row`) */
@@ -230,12 +233,20 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     return { rows: activityFromEvents(run.id, events.map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })), { cwd: run.cwd }) };
   });
 
-  /** PLAN §15.1 p.8: per-turn usage of a run — its owner, the payer, the agent owner, admins */
+  /**
+   * PLAN §15.1 p.8: per-turn usage of a run — its owner, the payer, the agent owner, admins. Usage
+   * and cost only (no content), so it does not need read access to the run (PLQ-414: admins see
+   * the cost of other people's private DM runs, not what was said there).
+   */
   app.get('/runs/:runId/usage', signedIn, async (req) => {
-    const { run, role, user } = await runFor(req);
+    const { runId } = idParam('runId').parse(req.params) as { runId: Id };
+    const user = auth.user(req);
+    const run = await repo.getRun(db, runId);
+    const role = run ? await auth.getOrgRole(user.id, run.orgId) : null;
+    if (!run || !role) throw notFound('Nie znaleziono przebiegu');
     const agent = await repo.getAgent(db, run.agentId);
     const allowed = run.actingUserId === user.id || run.executorUserId === user.id || roleAtLeast(role, 'admin') || (agent !== null && agentOwnerId(agent) === user.id);
-    if (!allowed) throw forbidden('Zużycie przebiegu widzi osoba, która go uruchomiła, właściciel agenta i administratorzy');
+    if (!allowed) throw notFound('Nie znaleziono przebiegu');
     return service.usage.runUsage(run.id);
   });
 

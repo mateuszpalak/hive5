@@ -1,3 +1,4 @@
+import type { RunPayer } from './payer.ts';
 import type { AgentGuardKind } from './agents-v3.ts';
 /**
  * Shared domain types for Hive5.
@@ -432,6 +433,8 @@ export interface AgentRun {
   finishedAt: IsoDate | null;
   /** v3: why the run started (absent for runs recorded before v3) */
   provenance?: RunProvenance | null;
+  /** PLQ-414: whose Claude limit pays for the run („na limicie: …”) — filled by the API */
+  payer?: RunPayer;
 }
 
 export type AgentRunEvent =
@@ -878,7 +881,14 @@ export interface MemoryItem {
   content: string;
   tags: string[];
   createdAt: IsoDate;
+  /**
+   * PLQ-414 — agent memories: `team` = shared with everyone who calls the agent, `owner` = private
+   * to the agent's owner (all memories written before PLQ-414). User memories are always `owner`.
+   */
+  visibility?: MemoryVisibility;
 }
+
+export type MemoryVisibility = 'owner' | 'team';
 
 // ---------------------------------------------------------------------------------------------
 // Notifications (rendered as toast in web and as a native notification on desktop/mobile)

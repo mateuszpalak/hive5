@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, ListTodo, MessageSquareReply, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
+import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListTodo, MessageSquareReply, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { ProfileTrigger, useSession } from '@/shell';
+import { HandoffButton, ProfileTrigger, useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
@@ -88,6 +88,49 @@ function StreamingIndicator({ messageId }: { messageId: Id }) {
   );
 }
 
+/** PLQ-414: whose Claude limit an agent message used (the payer, or the executor of a handoff answer) */
+export function messagePayerId(m: Pick<ChatMessage, 'author' | 'metadata'>): Id | null {
+  if (m.author.kind !== 'agent') return null;
+  const md = m.metadata ?? {};
+  for (const key of ['payerId', 'executorId'] as const) {
+    const v = md[key];
+    if (typeof v === 'string' && v) return v;
+  }
+  return null;
+}
+
+function PayerLabel({ payerId, lookup, me }: { payerId: Id; lookup: NameLookup; me: Id }) {
+  const who = payerId === me ? 'Twoim' : lookup.userName(payerId);
+  return (
+    <span className="min-w-0 truncate text-xs text-subtle" title="Agent jest wspólny dla zespołu, a każdą odpowiedź opłaca limit Claude osoby, która go wywołała">
+      {payerId === me ? `na ${who} limicie` : `na limicie: ${who}`}
+    </span>
+  );
+}
+
+/**
+ * PLQ-414: the agent did not run — the caller has no Claude account or no limit left. There is no
+ * fallback to another account: the caller may hand the turn to someone with free limits.
+ */
+function PayerBlocked({ m, payerId, lookup, me }: { m: ChatMessage; payerId: Id | null; lookup: NameLookup; me: Id }) {
+  const reason = m.metadata?.['payerBlocked'];
+  const runId = m.metadata?.['runId'];
+  if ((reason !== 'limit' && reason !== 'no_account') || typeof runId !== 'string') return null;
+  const mine = payerId === me;
+  const what = reason === 'limit' ? 'limit Claude się wyczerpał' : 'brak połączonego konta Claude';
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+      <Gauge className="size-4 shrink-0 text-warning" aria-hidden />
+      <span className="min-w-0 flex-1 text-fg">
+        {mine
+          ? `Nie ruszyło na Twoim koncie (${what}). Zleć odpowiedź komuś z wolnym limitem — zobaczysz ją tutaj.`
+          : `Nie ruszyło na koncie osoby, która wywołała agenta (${payerId ? lookup.userName(payerId) : 'nieznana osoba'}: ${what}). Może ona zlecić wykonanie komuś z wolnym limitem.`}
+      </span>
+      {mine && <HandoffButton size="sm" variant="outline" target={{ kind: 'run', id: runId, title: `Odpowiedź agenta ${lookup.actorName(m.author)}` }} agentId={m.author.id ?? null} />}
+    </div>
+  );
+}
+
 export const MessageItem = memo(function MessageItem({ message: m, compact, lookup, directory, actions, canWrite, canModerate, highlighted, inThread, threadRootPreview = null }: MessageItemProps) {
   const { user } = useSession();
   const [editing, setEditing] = useState(false);
@@ -97,6 +140,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const system = m.author.kind === 'system';
   const name = lookup.actorName(m.author);
   const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
+  const payerId = messagePayerId(m);
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
 
   if (m.deletedAt) {
@@ -177,6 +221,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               <time className="shrink-0 text-xs text-subtle" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>
                 {timeLabel(m.createdAt)}
               </time>
+              {payerId && !m.metadata?.['payerBlocked'] && <PayerLabel payerId={payerId} lookup={lookup} me={user.id} />}
             </div>
           )}
           {editing ? (
@@ -210,6 +255,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
                 </div>
               )}
               {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}
+              {!streaming && <PayerBlocked m={m} payerId={payerId} lookup={lookup} me={user.id} />}
               {m.editedAt && <span className="text-[11px] text-subtle">(edytowano)</span>}
               {m.alsoSentToChannel && inThread && <span className="ml-1 text-[11px] text-subtle">(wysłano też na kanał)</span>}
               {m.failed && (

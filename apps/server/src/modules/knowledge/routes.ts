@@ -174,6 +174,17 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
 
   // ---- memories ----------------------------------------------------------------------------------
 
+  /**
+   * PLQ-414: owner-only memories of an agent (written before the memory became shared) are visible
+   * and editable only by the agent's owner (its author when no owner is set); everyone else sees
+   * the memories shared with the team.
+   */
+  async function agentOwnerSees(owner: { kind: 'user' | 'agent'; id: string }, userId: string): Promise<boolean> {
+    if (owner.kind !== 'agent') return true;
+    const agent = await ctx.services.optional('agents')?.getAgent(owner.id).catch(() => null);
+    return Boolean(agent && (agent.ownerId ?? agent.authorId) === userId);
+  }
+
   app.get('/memories', member, async (req) => {
     const q = z
       .object({ q: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), agentId: uuid.optional() })
@@ -183,14 +194,17 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const owner = q.agentId ? ({ kind: 'agent', id: q.agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
     if (!k.canAccessMemories(owner, viewer, 'read')) throw notFound();
-    return k.recallDetailed({
+    const isOwner = await agentOwnerSees(owner, auth.user(req).id);
+    const result = await k.recallDetailed({
       orgId: org.id,
       owner,
+      ...(isOwner ? {} : { sharedOnly: true }),
       ...(q.q ? { query: q.q } : {}),
       limit: q.limit ?? 200,
       ...(q.mode ? { mode: q.mode } : {}),
       ...(q.minScore !== undefined ? { minScore: q.minScore } : {}),
     });
+    return { ...result, canShare: owner.kind === 'agent' && isOwner };
   });
 
   app.post('/memories', member, async (req, reply) => {
@@ -199,20 +213,26 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
-    if (!k.canAccessMemories(owner, viewer, 'write')) throw forbidden('Brak uprawnień do tej pamięci');
+    if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && (await agentOwnerSees(owner, auth.user(req).id)))) throw forbidden('Brak uprawnień do tej pamięci');
     const memory = await k.remember({ orgId: org.id, owner, content: body.content, tags: body.tags });
     return reply.status(201).send({ memory });
   });
 
   app.patch('/memories/:id', member, async (req) => {
     const id = idParam(req);
-    const body = z.object({ content: z.string().trim().min(1).max(MAX_MEMORY).optional(), tags: tagsSchema.optional() }).parse(req.body);
+    const body = z
+      .object({ content: z.string().trim().min(1).max(MAX_MEMORY).optional(), tags: tagsSchema.optional(), visibility: z.literal('team').optional() })
+      .parse(req.body);
     const { agentId } = memoryOwnerQuery.parse(req.query);
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
-    if (!k.canAccessMemories(owner, viewer, 'write')) throw notFound();
-    const memory = await k.updateMemory({ orgId: org.id, owner, memoryId: id, ...strip(body) });
+    const isOwner = await agentOwnerSees(owner, auth.user(req).id);
+    // the agent's owner manages its memory too (PLQ-414), not only admins
+    if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
+    // „Udostępnij zespołowi”: only the agent's owner shares an owner-only memory (PLQ-414)
+    if (body.visibility && (owner.kind !== 'agent' || !isOwner)) throw forbidden('Pamięć agenta może udostępnić zespołowi tylko właściciel agenta');
+    const memory = await k.updateMemory({ orgId: org.id, owner, memoryId: id, ...strip(body), ...(isOwner ? {} : { sharedOnly: true }) });
     if (!memory) throw notFound('Wpis nie istnieje');
     return { memory };
   });
@@ -223,8 +243,10 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
-    if (!k.canAccessMemories(owner, viewer, 'write')) throw notFound();
-    if (!(await k.forget({ orgId: org.id, owner, memoryId: id }))) throw notFound('Wpis nie istnieje');
+    const isOwner = await agentOwnerSees(owner, auth.user(req).id);
+    // the agent's owner manages its memory too (PLQ-414), not only admins
+    if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
+    if (!(await k.forget({ orgId: org.id, owner, memoryId: id, ...(isOwner ? {} : { sharedOnly: true }) }))) throw notFound('Wpis nie istnieje');
     return { ok: true };
   });
 

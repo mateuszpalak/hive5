@@ -73,6 +73,8 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
       await store.updateRun(ctx.db, run.id, { context: { ...run.context, stepExecutors: executors } });
       await ctx.audit({ orgId: run.orgId, actor: { kind: 'user', id: input.actingUserId }, action: 'workflow.step.handed_off', target: run.id, data: { nodeId: input.nodeId, executorUserId: input.executorUserId } });
       if (run.status === 'failed' || run.status === 'cancelled') return engine.retryRun({ runId: run.id, actingUserId: input.actingUserId });
+      // PLQ-414: the step waits because its payer had no account / limit → start it on the executor
+      await engine.resumePayerBlockedStep({ runId: run.id, nodeId: input.nodeId, actingUserId: input.actingUserId });
       return (await engine.view(run.id))!;
     },
   };

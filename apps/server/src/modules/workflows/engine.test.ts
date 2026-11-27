@@ -98,7 +98,7 @@ beforeAll(async () => {
   const p = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Hive5' } });
   projectId = (p.json() as { project: { id: Id } }).project.id;
   agents.add(agentFixture(orgId, 'writer', 'Pisarz'), (opts) => ({ result: `Dokument dla: ${opts.prompt.split('\n')[0]}` }));
-  agents.add(agentFixture(orgId, 'broken'), () => ({ error: 'Limit wyczerpany' }));
+  agents.add(agentFixture(orgId, 'broken'), () => ({ error: 'Narzędzie zwróciło błąd' }));
 });
 
 afterAll(() => t.close());
@@ -441,22 +441,48 @@ describe('engine', () => {
     expect(current(run)['work']).toMatchObject({ status: 'succeeded', attempt: 2, output: expect.objectContaining({ result: 'udało się' }) });
   });
 
-  it('passes the step runner and re-runs a handed-off step on the executor account', async () => {
+  it('passes the step runner; a step blocked on the payer waits and runs on the executor after a handoff', async () => {
     const limited = agents.add(agentFixture(orgId, 'limited'), (_o, call) => (call === 0 ? { error: 'Wyczerpano limit użycia konta Claude' } : { result: 'zrobione' }));
     const id = await createWorkflow({
-      nodes: [n('start', 'start'), n('work', 'agent', { agentId: limited.id, instruction: 'x', runner: 'my-device' }, 'Praca'), n('end', 'end')],
+      nodes: [n('start', 'start'), n('work', 'agent', { agentId: limited.id, instruction: 'x', runner: 'my-device', retries: 2 }, 'Praca'), n('end', 'end')],
       edges: [e('start', 'work'), e('work', 'end')],
     });
     const r = await start(id);
-    let run = await waitFor(r.id, settled);
-    expect(run.status).toBe('failed');
+    // PLQ-414: no fallback and no retries on the same exhausted account — the step waits
+    let run = await waitFor(r.id, (x) => x.status === 'blocked');
+    expect(current(run)['work']).toMatchObject({ status: 'blocked', output: expect.objectContaining({ payerBlocked: 'limit', payerId: owner.id }) });
+    expect(agents.callsFor('limited')).toHaveLength(1);
     expect(agents.callsFor('limited')[0]!.options.runnerTarget).toBe('my-device');
-    // accepted handoff (team module) → the failed run is retried with the executor
+    // accepted handoff (team module) → the waiting step starts again with the executor
     await t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'work', executorUserId: member.id, runnerTarget: 'server', maxTurns: 4, actingUserId: owner.id });
     run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');
     expect(agents.callsFor('limited')[1]!.options).toMatchObject({ executorUserId: member.id, runnerTarget: 'server', maxTurns: 4, actingUserId: owner.id });
     await expect(t.services.workflows.handoffStep!({ runId: r.id, nodeId: 'start', executorUserId: member.id, actingUserId: owner.id })).rejects.toThrow(/krok agenta/);
+  });
+
+  it('PLQ-414: event / schedule starts act on (and pay from) the workflow author, never the org owner', async () => {
+    agents.add(agentFixture(orgId, 'author-pays'), () => ({ result: 'ok' }));
+    const graph = { nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'author-pays', instruction: 'x' }, 'Praca'), n('end', 'end')], edges: [e('start', 'work'), e('work', 'end')] };
+    // the member (not the org owner) is the author
+    const created = await t.app.inject({ method: 'POST', url: '/api/workflows', headers: t.bearer(member.token), payload: { name: 'Autor płaci', graph } });
+    expect(created.statusCode, created.body).toBe(201);
+    const workflowId = (created.json() as { workflow: { id: Id } }).workflow.id;
+
+    const byEvent = await t.services.workflows.startRun({ workflowId, orgId, startedBy: { kind: 'system' }, context: {} });
+    expect((await waitFor(byEvent.id, settled)).status).toBe('succeeded');
+    expect(agents.callsFor('author-pays').at(-1)!.options.actingUserId).toBe(member.id);
+
+    // the org owner's automation on a schedule: the author still pays, without anyone's owner authority
+    const bySchedule = await t.services.workflows.startRun({ workflowId, orgId, startedBy: { kind: 'user', id: owner.id }, provenance: { kind: 'schedule', sourceId: 'automation-1', onBehalfOfOwner: true }, context: {} });
+    const run = await waitFor(bySchedule.id, settled);
+    expect(run.status).toBe('succeeded');
+    expect(run.provenance?.onBehalfOfOwner).toBe(false);
+    expect(agents.callsFor('author-pays').at(-1)!.options).toMatchObject({ actingUserId: member.id, runnerTarget: 'server' });
+
+    // started by hand: the person who started it
+    await waitFor((await start(workflowId)).id, settled);
+    expect(agents.callsFor('author-pays').at(-1)!.options.actingUserId).toBe(owner.id);
   });
 
   it('rejects an invalid step runner', () => {
