@@ -53,9 +53,10 @@ export function applyMessage(qc: QueryClient, message: ChatMessage): void {
   if (message.threadId) {
     qc.setQueryData<ThreadData>(chatKeys.thread(message.threadId), (d) => (d ? { ...d, replies: upsertInList(d.replies, message) } : d));
     // v3 „Wyślij też na kanał”: the reply is also part of the channel timeline
-    if (message.alsoSentToChannel) qc.setQueryData<MessagesData>(chatKeys.messages(message.channelId), (d) => upsertInPages(d, message));
+    if (message.alsoSentToChannel) qc.setQueryData<MessagesData>(chatKeys.messages(message.channelId, message.conversationId), (d) => upsertInPages(d, message));
   } else {
-    qc.setQueryData<MessagesData>(chatKeys.messages(message.channelId), (d) => upsertInPages(d, message));
+    // PLQ-407: only the timeline of the message's tab
+    qc.setQueryData<MessagesData>(chatKeys.messages(message.channelId, message.conversationId), (d) => upsertInPages(d, message));
     qc.setQueryData<ThreadData>(chatKeys.thread(message.id), (d) => (d ? { ...d, root: { ...d.root, ...message } } : d));
   }
 }
@@ -63,7 +64,8 @@ export function applyMessage(qc: QueryClient, message: ChatMessage): void {
 /** Patch a message in place (streaming text, reactions) wherever it is cached. */
 export function patchMessage(qc: QueryClient, channelId: Id, messageId: Id, patch: (m: ChatMessage) => ChatMessage): void {
   const fn = (m: ChatMessage) => (m.id === messageId ? patch(m) : m);
-  qc.setQueryData<MessagesData>(chatKeys.messages(channelId), (d) => mapPages(d, fn));
+  // every tab of the channel (events carry the channel only)
+  qc.setQueriesData<MessagesData>({ queryKey: chatKeys.messagesAll(channelId) }, (d) => mapPages(d, fn));
   for (const [key, data] of qc.getQueriesData<ThreadData>({ queryKey: ['chat', 'thread'] })) {
     if (data && (data.root.id === messageId || data.replies.some((r) => r.id === messageId))) qc.setQueryData(key, mapThread(data, fn));
   }
@@ -71,10 +73,10 @@ export function patchMessage(qc: QueryClient, channelId: Id, messageId: Id, patc
 
 export function removeMessage(qc: QueryClient, channelId: Id, messageId: Id, threadId: Id | null): void {
   const drop = (m: ChatMessage) => (m.id === messageId ? (m.replyCount > 0 ? { ...m, deletedAt: new Date().toISOString(), body: '', reactions: [] } : null) : m);
-  qc.setQueryData<MessagesData>(chatKeys.messages(channelId), (d) => mapPages(d, drop));
+  qc.setQueriesData<MessagesData>({ queryKey: chatKeys.messagesAll(channelId) }, (d) => mapPages(d, drop));
   if (threadId) qc.setQueryData<ThreadData>(chatKeys.thread(threadId), (d) => mapThread(d, (m) => (m.id === messageId ? null : m)));
   // a reply also sent to the channel disappears from the channel too
-  if (threadId) qc.setQueryData<MessagesData>(chatKeys.messages(channelId), (d) => mapPages(d, (m) => (m.id === messageId && m.threadId ? null : m)));
+  if (threadId) qc.setQueriesData<MessagesData>({ queryKey: chatKeys.messagesAll(channelId) }, (d) => mapPages(d, (m) => (m.id === messageId && m.threadId ? null : m)));
   qc.setQueryData<ThreadData>(chatKeys.thread(messageId), (d) => (d ? { ...d, root: { ...d.root, deletedAt: new Date().toISOString(), body: '' } } : d));
 }
 
