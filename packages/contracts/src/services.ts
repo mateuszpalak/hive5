@@ -34,7 +34,7 @@ import type {
 import type { Runner, RunnerOrphanHandler } from './runners.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
-import type { MessageSearchHit } from './search.ts';
+import type { CodeFileContent, CodeSearchResult, MessageSearchHit } from './search.ts';
 import type { TeamService } from './team.ts';
 import type { DashboardService } from './dashboard.ts';
 import type { InboxService } from './inbox.ts';
@@ -417,6 +417,38 @@ export interface KnowledgeService {
   recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number; mode?: SearchMode }): Promise<MemoryItem[]>;
   /** org + project guidelines merged into one markdown block for agent instructions */
   guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }>;
+  /**
+   * Code index (Wiedza → Kod): search the indexed files of the repositories connected to the
+   * org's projects (only projects where an admin switched code indexing on).
+   */
+  searchCode?(input: CodeSearchInput): Promise<CodeSearchResult>;
+  /** Lines of an indexed file at the indexed commit (null when the file is not in the index). */
+  readCode?(input: CodeReadInput): Promise<CodeFileContent | null>;
+}
+
+export interface CodeSearchInput {
+  orgId: Id;
+  query: string;
+  viewer: Actor;
+  actingUserId?: Id;
+  projectId?: Id;
+  /** language id as shown in the index (ts, python, go, rust, …) */
+  language?: string;
+  /** only files under this path (e.g. "apps/server/") */
+  pathPrefix?: string;
+  limit?: number;
+  mode?: SearchMode;
+}
+
+export interface CodeReadInput {
+  orgId: Id;
+  viewer: Actor;
+  actingUserId?: Id;
+  projectId: Id;
+  path: string;
+  /** 1-based, inclusive; default: the whole file (at most 400 lines are returned) */
+  startLine?: number;
+  endLine?: number;
 }
 
 // ---------------------------------------------------------------------------------------------

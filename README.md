@@ -477,6 +477,55 @@ Wiedza ma wyszukiwanie **hybrydowe**: pełnotekstowe (Postgres) + wektorowe (lok
 - W wyszukiwarce dokumentów: tryb domyślny / hybrydowe / słowa kluczowe / znaczeniowe; trafienia
   mają znaczniki „słowa" / „znaczenie" i trafność.
 
+### Co jest indeksowane (i co nie)
+
+| źródło | w Wiedzy? |
+|---|---|
+| dokumenty, zasady, pamięć | tak — słowa kluczowe + znaczenie |
+| kod repozytorium projektu | **tylko po włączeniu** w **Wiedza → Kod** (administrator, per projekt) — samo podłączenie repozytorium w Ustawienia → Projekty niczego nie indeksuje |
+| wiadomości i załączniki czatu | nie — mają osobne wyszukiwanie w czacie; „Zapisz do wiedzy" robi z rozmowy dokument |
+| lokalne kopie repo na urządzeniach (hive-core) | nie — indeksowana jest gałąź pobrana przez serwer |
+
+## Indeksowanie kodu (Wiedza → Kod)
+
+Repozytorium podłączone do projektu (`githubRepo`, `repoUrl`, `repoPath` albo mapowanie w
+Integracje → GitHub — tak samo jak dla agentów) może być przeszukiwane w Wiedzy. Administrator włącza
+to **osobno dla każdego projektu**; zaindeksowany kod widzą wszyscy członkowie i agenci organizacji
+(jak dokumenty projektów), także osoby bez dostępu do repozytorium na GitHubie.
+
+- Serwer pobiera **tylko ostatni commit** gałęzi (`defaultBranch` projektu albo domyślna gałąź repo)
+  do płytkiej, gołej kopii `<HIVE_DATA_DIR>/code-index/<projekt>.git` (prywatne repo GitHub: token z
+  Integracje → GitHub, tylko w zmiennych środowiskowych gita). `repoPath` jest czytany w miejscu.
+  Nic nie jest checkoutowane — pliki czytane są z drzewa commita (`ls-tree` / `cat-file`), więc to, co
+  wyklucza `.gitignore`, nigdy tu nie trafia.
+- Pomijane: zależności i build (`node_modules`, `vendor`, `dist`, `target`, …), pliki lock, `*.min.js`,
+  mapy, pliki binarne / nie-UTF-8, zminifikowane, nieobsługiwane rozszerzenia (obrazy itd.) i większe
+  niż limit. UI pokazuje, ile plików i dlaczego pominięto.
+- Pliki są dzielone na fragmenty na granicach deklaracji (funkcje, klasy, metody dużych klas,
+  nagłówki markdown; komentarze i dekoratory zostają z deklaracją), z zakresem linii i symbolem.
+  Wyszukiwanie: pełnotekstowe (identyfikatory także po częściach camelCase/snake_case, ścieżki) +
+  znaczeniowe tym samym lokalnym modelem co dokumenty (gdy włączone) — fuzja RRF.
+- Aktualizacja: co `HIVE_CODE_INDEX_INTERVAL_MIN` (domyślnie 15) serwer porównuje head gałęzi
+  (`ls-remote`) z zaindeksowanym commitem; także po scaleniu PR (zdarzenie integracji GitHub) i
+  przyciskiem „Synchronizuj". Re-indeksowanie jest **przyrostowe** (po SHA blobów) — niezmienione pliki
+  i ich wektory zostają. Wyłączenie usuwa kod z indeksu i kopię repozytorium.
+- Agenci: narzędzia `search_code` / `read_code` (także w serwerze MCP). `read_code` czyta tylko pliki,
+  które są w indeksie, w wersji zaindeksowanego commita.
+
+Zasoby (pomiar na repozytorium Hive5: ~950 plików / 6,5 MB tekstu, MacBook Air M-series):
+synchronizacja + podział na fragmenty ~3 s (5,3 tys. fragmentów, płytka kopia ≈ rozmiar repo bez historii);
+wektory liczone w tle po dokumentach i pamięci, ~8–10 fragmentów/s na 2 wątkach (`HIVE_EMBEDDING_THREADS`)
+— ok. 10 min dla takiego repo, potem tylko zmienione pliki. W Postgresie: ~1,5 KB wektora + tekst
+fragmentu na fragment (~45 MB dla przykładu powyżej, z indeksami HNSW i GIN).
+
+| zmienna | domyślnie | |
+|---|---|---|
+| `HIVE_CODE_INDEX` | `on` | `off` wyłącza indeksowanie kodu na całym serwerze |
+| `HIVE_CODE_INDEX_MAX_FILE_KB` | `256` | większe pliki są pomijane |
+| `HIVE_CODE_INDEX_MAX_FILES` | `5000` | plików na repozytorium |
+| `HIVE_CODE_INDEX_MAX_TOTAL_MB` | `40` | tekstu na repozytorium |
+| `HIVE_CODE_INDEX_INTERVAL_MIN` | `15` | sprawdzanie nowych commitów (`0` = tylko na żądanie / po scaleniu PR) |
+
 ## A2A — agenci innych systemów
 
 Hive5 mówi protokołem **Agent2Agent** (A2A v1.0, zgodnie wstecz z v0.3) w obie strony —

@@ -19,6 +19,7 @@ import { HEADLINE_OPTIONS, cleanSnippet, excerpt, mergeLinks, normalizeTags, pre
 import { toActor, toDoc, toScope, type Row } from './mapping.ts';
 import type { SemanticIndex, SemanticUnavailable } from './semantic/index.ts';
 import { fuseRrf } from './semantic/rrf.ts';
+import { createCodeIndex } from './code/index.ts';
 import { ALL_DOC_TYPES, type DocRow, type DocSummary, type DocVersion, type KnowledgeServiceImpl, type ScopeKind } from './types.ts';
 
 export const MAX_TITLE = 300;
@@ -267,6 +268,8 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
   }
 
   // ---- service -----------------------------------------------------------------------------------
+
+  const code = createCodeIndex(ctx, semantic, resolveViewer);
 
   const service = {
     resolveViewer,
@@ -788,6 +791,11 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         WHERE d.org_id = ${orgId} AND ${visibleSql(db, vis)}
         GROUP BY 1, 2, 3, 4`;
     },
+
+    /** Code index (Wiedza → Kod): repositories connected to projects */
+    code,
+    searchCode: code.search,
+    readCode: code.read,
   };
 
   return service satisfies KnowledgeServiceImpl;

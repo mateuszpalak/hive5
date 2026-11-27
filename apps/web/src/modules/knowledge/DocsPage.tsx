@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { BookOpen, Brain, Building2, ChevronRight, FolderKanban, Library, ListFilter, Lock, Plus, Search, Store } from 'lucide-react';
+import { BookOpen, Brain, Building2, ChevronRight, Code2, FolderKanban, Library, ListFilter, Lock, Plus, Search, Store } from 'lucide-react';
 import type { KnowledgeDocType } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, Input, Spinner, cn } from '@/ui';
-import { useDocs, useSearch, useTags, useTree } from './api';
+import { useCodeIndex, useCodeSearch, useDocs, useSearch, useTags, useTree } from './api';
+import { CodeHitRow } from './code';
 import { Highlight, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
 import { SCOPE_LABEL, TYPE_SHORT, timeAgo } from './labels';
 import { MatchBadges, SearchModeNote, SearchModeSelect, parseMode } from './semantic';
@@ -81,7 +82,10 @@ export function DocsPage() {
           </div>
           <div className="px-4 py-3 sm:px-6">
             {searching ? (
-              <SearchResults result={search.data} loading={search.isLoading} />
+              <>
+                <SearchResults result={search.data} loading={search.isLoading} />
+                <CodeTeaser q={filters.q ?? ''} mode={filters.mode} />
+              </>
             ) : (
               <DocList docs={docs.data} loading={docs.isLoading} onTag={(tag) => setFilters({ ...filters, tag })} />
             )}
@@ -185,6 +189,48 @@ export function SearchResults({ result, loading }: { result: SearchResponse | un
         ))}
       </ul>
     </>
+  );
+}
+
+/** Below document hits: the best matches in indexed code, or a note that code is not searched. */
+function CodeTeaser({ q, mode }: { q: string; mode: DocFilters['mode'] }) {
+  const overview = useCodeIndex();
+  const indexed = overview.data?.repos.some((r) => r.enabled && r.files > 0) ?? false;
+  const code = useCodeSearch({ q, mode, limit: 3 }, indexed);
+  if (!overview.data) return null;
+  if (!indexed) {
+    const connected = overview.data.repos.some((r) => r.source);
+    if (!connected) return null;
+    return (
+      <p className="mt-4 flex items-center gap-2 text-xs text-muted">
+        <Code2 className="size-3.5 shrink-0" />
+        <span>
+          Kod podłączonych repozytoriów nie jest przeszukiwany.{' '}
+          <Link to="/knowledge/code" className="font-medium text-fg underline-offset-2 hover:underline">
+            Sprawdź Wiedza → Kod
+          </Link>
+        </span>
+      </p>
+    );
+  }
+  const hits = code.data?.hits ?? [];
+  if (code.isLoading || hits.length === 0) return null;
+  return (
+    <section className="mt-6">
+      <div className="mb-2 flex items-baseline justify-between gap-2 px-1">
+        <h2 className="text-xs font-semibold tracking-wide text-subtle uppercase">W kodzie</h2>
+        <Link to="/knowledge/code" search={{ q, ...(mode ? { mode } : {}) } as never} className="text-xs font-medium text-muted hover:text-fg">
+          Wszystkie wyniki w kodzie →
+        </Link>
+      </div>
+      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+        {hits.map((h) => (
+          <li key={h.id}>
+            <CodeHitRow hit={h} query={q} compact />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
