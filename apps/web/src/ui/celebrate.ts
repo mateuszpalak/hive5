@@ -1,20 +1,42 @@
 /**
  * A small, rare moment of joy: a plush bee flies across the screen leaving a trail of pollen.
  * Pure DOM + Web Animations, pointer-events: none (never blocks), skipped under prefers-reduced-motion,
- * and rate-limited so it stays special.
+ * and rate-limited per moment so it stays special.
+ *
+ * It only flies for moments that really finish something — never for a single click:
+ * - `gate-opened` — an approval gate actually passed (status → approved), not merely a vote recorded;
+ * - `run-succeeded` — a workflow run reached „Zakończony”;
+ * - `task-column-cleared` — the last open task of a board column / project went to done
+ *   (for the tasks board; the caller decides when a column is really cleared).
+ * A call without `kind` does nothing unless `force` is set (previews, tests).
  */
 
 const BEE = '/splash/bee.webp';
 const WINGS = '/splash/wings.svg';
 const BEE_RATIO = 540 / 480; // bee.webp height / width
-const COOLDOWN_MS = 45_000;
 const FLIGHT_MS = 2600;
 
-let lastAt = -Infinity;
+export type CelebrationKind = 'gate-opened' | 'run-succeeded' | 'task-column-cleared';
+
+/** Per-moment cooldowns: one kind never silences another, but none repeats within its window. */
+export const CELEBRATION_COOLDOWN_MS: Readonly<Record<CelebrationKind, number>> = {
+  'gate-opened': 30_000,
+  'run-succeeded': 30_000,
+  'task-column-cleared': 120_000,
+};
+
+const lastAt = new Map<CelebrationKind | 'forced', number>();
 
 export interface CelebrateOptions {
+  /** which moment is being celebrated (required for the bee to fly, unless `force`) */
+  kind?: CelebrationKind;
   /** ignore the cooldown (tests, previews) */
   force?: boolean;
+}
+
+/** test helper: forget every cooldown */
+export function resetCelebrations(): void {
+  lastAt.clear();
 }
 
 function reducedMotion(): boolean {
@@ -25,11 +47,14 @@ function reducedMotion(): boolean {
 export function celebrate(opts: CelebrateOptions = {}): boolean {
   if (typeof document === 'undefined' || !document.body) return false;
   if (reducedMotion() || document.visibilityState === 'hidden') return false;
+  if (!opts.kind && !opts.force) return false;
   const now = performance.now();
-  if (!opts.force && now - lastAt < COOLDOWN_MS) return false;
+  if (!opts.force && opts.kind && now - (lastAt.get(opts.kind) ?? -Infinity) < CELEBRATION_COOLDOWN_MS[opts.kind]) return false;
+  // two moments landing together (a gate opens and the run finishes) fly one bee, not two
+  if (!opts.force && document.querySelector('[data-celebrate]')) return false;
   const probe = document.createElement('div');
   if (typeof probe.animate !== 'function') return false;
-  lastAt = now;
+  lastAt.set(opts.kind ?? 'forced', now);
 
   const W = window.innerWidth;
   const H = window.innerHeight;
