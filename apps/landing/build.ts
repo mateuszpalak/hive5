@@ -2,15 +2,15 @@
  * Builds the Hive5 landing page.
  *   node apps/landing/build.ts            -> apps/landing/dist (Cloudflare Pages output, with functions/ next to it)
  *   node apps/landing/build.ts --preview <file>  -> one self-contained fragment (no <html>/<head> wrapper) for previews
- * src/page.html holds the content; placeholders: {{icon:<simple-icons slug>}}, {{glyph:<name>}}, {{asset:bee}}.
+ * src/page.html holds the content; placeholders: {{icon:<logo key from apps/web/src/modules/marketplace/logos/data.ts>}}, {{glyph:<name>}}, {{asset:bee}}.
  */
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { siClaude, siGithub, siLinear, siSentry } from 'simple-icons';
+import { LOGOS } from '../web/src/modules/marketplace/logos/data.ts';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const icons: Record<string, { path: string; title: string }> = { claude: siClaude, github: siGithub, linear: siLinear, sentry: siSentry };
+const icons: Record<string, { title: string; viewBox: string; paths: { d: string }[] }> = LOGOS;
 
 const cell = (inner: string) =>
   `<svg viewBox="0 0 40 44" aria-hidden="true"><path d="M20 2l18 13-6.9 21H8.9L2 15z" fill="var(--comb)" stroke="var(--honey-ink)" stroke-width="1.5" stroke-linejoin="round"/><g transform="translate(11 11)" fill="none" stroke="var(--fg)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
@@ -29,7 +29,7 @@ function render(): string {
     .replace(/\{\{icon:([a-z]+)\}\}/g, (_, k: string) => {
       const i = icons[k];
       if (!i) throw new Error(`unknown icon ${k}`);
-      return `<svg viewBox="0 0 24 24" role="img" aria-label="${i.title}"><path d="${i.path}"/></svg>`;
+      return `<svg viewBox="${i.viewBox}" role="img" aria-label="${i.title}">${i.paths.map((p) => `<path d="${p.d}"/>`).join('')}</svg>`;
     })
     .replace(/\{\{glyph:([a-z]+)\}\}/g, (_, k: string) => {
       const g = glyphs[k];
