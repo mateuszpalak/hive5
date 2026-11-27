@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateRemoteAgentBody, RemoteAgent, RemoteAgentTask } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
 import type { AdvertisedSkill, ExposedAgentView, ExposuresResponse, RemoteAgentsResponse, RemoteAgentTestResponse } from './types';
@@ -21,19 +21,57 @@ export function useExposures() {
   return useQuery({ queryKey: a2aKeys.exposures(org.id), queryFn: async () => (await api.get<ExposuresResponse>('/api/a2a/exposures')).agents, staleTime: 30_000 });
 }
 
+const setExposureKey = ['a2a', 'set-exposure'] as const;
+
+export interface SetExposureInput {
+  agentId: string;
+  enabled?: boolean;
+  cardPublic?: boolean;
+  skills?: AdvertisedSkill[] | null;
+}
+
+/**
+ * Publish / unpublish an agent (and its card visibility). The switch flips immediately; on error only
+ * that agent's row is rolled back, so a parallel save of another agent is not undone.
+ */
 export function useSetExposure() {
   const { org } = useSession();
   const qc = useQueryClient();
+  const key = a2aKeys.exposures(org.id);
+  const patchRow = (agentId: string, patch: Partial<ExposedAgentView>) =>
+    qc.setQueryData<ExposedAgentView[]>(key, (prev) => prev?.map((a) => (a.agentId === agentId ? { ...a, ...patch } : a)));
   return useMutation({
-    mutationFn: (input: { agentId: string; enabled?: boolean; cardPublic?: boolean; skills?: AdvertisedSkill[] | null }) => {
+    mutationKey: setExposureKey,
+    mutationFn: (input: SetExposureInput) => {
       const { agentId, ...body } = input;
       return api.put<{ agent: ExposedAgentView }>(`/api/a2a/exposures/${agentId}`, body);
     },
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<ExposedAgentView[]>(key)?.find((a) => a.agentId === input.agentId);
+      patchRow(input.agentId, {
+        ...(input.enabled !== undefined ? { published: input.enabled } : {}),
+        ...(input.cardPublic !== undefined ? { cardPublic: input.cardPublic } : {}),
+      });
+      return { before };
+    },
+    onError: (_err, input, context) => {
+      if (context?.before) patchRow(input.agentId, { published: context.before.published, cardPublic: context.before.cardPublic });
+    },
     onSuccess: ({ agent }) => {
-      qc.setQueryData<ExposedAgentView[]>(a2aKeys.exposures(org.id), (prev) => prev?.map((a) => (a.agentId === agent.agentId ? agent : a)));
+      patchRow(agent.agentId, agent);
       void qc.invalidateQueries({ queryKey: a2aKeys.card(agent.agentId) });
     },
   });
+}
+
+/** Ids of agents whose exposure is being saved right now (per-row saving state). */
+export function useSavingExposures(): Set<string> {
+  const ids = useMutationState({
+    filters: { mutationKey: setExposureKey, status: 'pending' },
+    select: (m) => (m.state.variables as SetExposureInput | undefined)?.agentId ?? '',
+  });
+  return new Set(ids);
 }
 
 export function useCardPreview(agentId: string | null) {
