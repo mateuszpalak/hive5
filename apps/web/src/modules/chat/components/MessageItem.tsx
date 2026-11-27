@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, ListTodo, MessageSquareReply, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { ProfileTrigger, useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
@@ -150,7 +150,9 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               {timeLabel(m.createdAt)}
             </span>
           ) : (
-            <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" />
+            <ProfileTrigger target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }} name={name} pointerOnly className="block rounded-[inherit] transition-[filter] hover:brightness-95">
+              <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" />
+            </ProfileTrigger>
           )}
         </div>
         <div className="min-w-0 flex-1">
@@ -168,7 +170,9 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
           )}
           {!compact && (
             <div className="flex items-baseline gap-2">
-              <span className="truncate font-semibold text-fg">{name}</span>
+              <ProfileTrigger target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }} name={name} labelled className="min-w-0 truncate font-semibold text-fg underline-offset-2 hover:underline">
+                {name}
+              </ProfileTrigger>
               {m.author.kind === 'agent' && <span className="rounded bg-info-soft px-1 text-[10px] font-semibold tracking-wide text-info uppercase">agent</span>}
               <time className="shrink-0 text-xs text-subtle" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>
                 {timeLabel(m.createdAt)}

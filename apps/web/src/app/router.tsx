@@ -3,6 +3,7 @@ import { webModules, navItems } from './modules';
 import { AppGate } from './App';
 import { HomePage, NotFoundPage } from './pages';
 import { SettingsPage } from './SettingsPage';
+import { PersonPage } from './profile/PersonPage';
 
 const rootRoute = createRootRoute({ component: AppGate, notFoundComponent: NotFoundPage });
 
@@ -18,9 +19,11 @@ const indexRoute = createRoute({
 const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/home', component: HomePage });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsPage });
 
+const personRoute = createRoute({ getParentRoute: () => rootRoute, path: '/people/$userId', component: PersonPage });
+
 const moduleRoutes = webModules.flatMap((m) => m.routes?.(rootRoute) ?? []);
 
-export const routeTree = rootRoute.addChildren([indexRoute, homeRoute, settingsRoute, ...moduleRoutes]);
+export const routeTree = rootRoute.addChildren([indexRoute, homeRoute, settingsRoute, personRoute, ...moduleRoutes]);
 
 // The router starts a view transition per navigation but never observes its `ready` promise, so a
 // transition skipped by a quicker next navigation surfaced as an unhandled AbortError. Swallow only that.

@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, LogOut, UserMinus, UserPlus } from 'lucide-react';
 import type { Mention } from '@hive/contracts';
-import { RunnerSelect, usePresence, useSession } from '@/shell';
+import { ProfileTrigger, RunnerSelect, usePresence, useSession } from '@/shell';
 import { Avatar, Badge, Button, ConfirmDialog, Dialog, Field, Input, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { patchChannel } from '../cache';
@@ -24,13 +24,15 @@ function MemberRow({ m, canRemove, onRemove, isMe }: { m: ChannelMemberInfo; can
   const presence = usePresence(m.kind === 'user' ? m.id : null);
   return (
     <li className="flex items-center gap-3 px-3 py-2">
-      <Avatar name={m.name} src={m.avatarUrl} size="sm" kind={m.kind} {...(m.kind === 'user' ? { status: presence } : {})} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">
-          {m.name} {isMe && <span className="font-normal text-subtle">(Ty)</span>}
+      <ProfileTrigger target={{ kind: m.kind, id: m.id }} name={m.name} labelled className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 hover:bg-surface-2">
+        <Avatar name={m.name} src={m.avatarUrl} size="sm" kind={m.kind} {...(m.kind === 'user' ? { status: presence } : {})} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">
+            {m.name} {isMe && <span className="font-normal text-subtle">(Ty)</span>}
+          </span>
+          <span className="block text-xs text-subtle">{m.kind === 'agent' ? 'Agent' : m.role === 'owner' ? 'Właściciel kanału' : 'Członek'}</span>
         </span>
-        <span className="text-xs text-subtle">{m.kind === 'agent' ? 'Agent' : m.role === 'owner' ? 'Właściciel kanału' : 'Członek'}</span>
-      </span>
+      </ProfileTrigger>
       {m.kind === 'agent' && <Badge>agent</Badge>}
       {canRemove && (
         <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Usuń ${m.name}`} title="Usuń z kanału">

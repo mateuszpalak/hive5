@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-rou
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Server, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { HandoffDialog, ModuleSlot, platform, useSession, useTyping, useWsTopic } from '@/shell';
+import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, useSession, useTyping, useWsTopic } from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
@@ -236,9 +236,15 @@ function ChannelView({ channelId }: { channelId: Id }) {
           </div>
         )}
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 md:px-5">
-          <span className="flex shrink-0 items-center">
-            <ChannelIcon channel={channel} me={user.id} />
-          </span>
+          {peer ? (
+            <ProfileTrigger target={peer} name={title} className="flex shrink-0 items-center rounded-full transition-[filter] hover:brightness-95">
+              <ChannelIcon channel={channel} me={user.id} />
+            </ProfileTrigger>
+          ) : (
+            <span className="flex shrink-0 items-center">
+              <ChannelIcon channel={channel} me={user.id} />
+            </span>
+          )}
           <button type="button" className="min-w-24 flex-1 text-left" onClick={() => setSettings('about')}>
             <h1 className="truncate text-[15px] font-semibold">{title}</h1>
             {(channel.topic || agentPeer) && <p className="truncate text-xs text-muted">{channel.topic || agentPeer?.role}</p>}

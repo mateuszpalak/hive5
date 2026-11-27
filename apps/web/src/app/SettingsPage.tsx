@@ -18,6 +18,8 @@ import { CreateProjectDialog } from './Sidebar';
 import { EditProjectDialog } from './EditProjectDialog';
 import { FirstRunPage } from './FirstRunPage';
 import { ExperimentalPanel } from './ExperimentalPanel';
+import { OwnProfileCard } from './profile/OwnProfileCard';
+import { ProfileTrigger } from './profile/ProfileTrigger';
 
 const ROLE_LABEL: Record<OrgRole, string> = { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' };
 
@@ -42,7 +44,7 @@ const SECTION_HINT: Record<string, string> = {
 };
 
 function ProfilePanel() {
-  const { user, org, projects, hasRole, updateSettings } = useSession();
+  const { org, projects, hasRole, updateSettings } = useSession();
   const [theme, setTheme] = useTheme();
   const openSection = useContext(OpenSection);
   const panels = settingsPanelDefs(hasRole);
@@ -51,18 +53,13 @@ function ProfilePanel() {
   const meta: Record<string, string | undefined> = { projects: projects.length ? `${projects.length} ${projectWord}` : undefined };
   return (
     <div className="space-y-4">
+      <OwnProfileCard />
       <Card>
-        <div className="flex flex-wrap items-center gap-4 p-4">
-          <Avatar name={user.name} src={user.avatarUrl} size="lg" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-medium">{user.name}</p>
-            <p className="truncate text-sm text-muted">{user.email}</p>
-          </div>
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           <Badge tone={org.role === 'owner' ? 'accent' : 'neutral'}>
             {ROLE_LABEL[org.role]} · {org.name}
           </Badge>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3">
+          <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden />
           <span id="theme-label" className="text-sm font-medium">
             Motyw
           </span>
@@ -87,7 +84,6 @@ function ProfilePanel() {
               </button>
             ))}
           </div>
-          <span className="text-xs text-subtle">Imię, e-mail i zdjęcie pochodzą z konta Google.</span>
         </div>
       </Card>
       {sections.length > 0 && (
@@ -125,11 +121,13 @@ function MemberRow({ m, canEdit, isOwner }: { m: OrgMembersResponse['members'][n
   });
   return (
     <li className="flex items-center gap-3 px-4 py-2.5">
-      <Avatar name={m.user.name} src={m.user.avatarUrl} size="sm" status={presence} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{m.user.name}</p>
-        <p className="truncate text-xs text-muted">{m.user.email}</p>
-      </div>
+      <ProfileTrigger target={{ kind: 'user', id: m.userId }} name={m.user.name} labelled className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-0.5 -m-0.5 hover:bg-surface-2">
+        <Avatar name={m.user.name} src={m.user.avatarUrl} size="sm" status={presence} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{m.user.name}</span>
+          <span className="block truncate text-xs text-muted">{[m.user.title, m.user.email].filter(Boolean).join(' · ')}</span>
+        </span>
+      </ProfileTrigger>
       {canEdit && (isOwner || m.role !== 'owner') ? (
         <Select value={m.role} onChange={(e) => change.mutate(e.target.value as OrgRole)} className="w-40" disabled={change.isPending}>
           <option value="member">{ROLE_LABEL.member}</option>

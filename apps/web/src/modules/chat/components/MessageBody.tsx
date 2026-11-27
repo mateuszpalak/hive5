@@ -2,7 +2,7 @@ import { memo, useMemo } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useNavigate } from '@tanstack/react-router';
-import { platform, useSession } from '@/shell';
+import { platform, ProfileTrigger, useSession } from '@/shell';
 import { cn } from '@/ui';
 import { markupToMarkdownLinks } from '../mentions';
 
@@ -23,14 +23,19 @@ export const MessageBody = memo(function MessageBody({ body, className }: { body
         if (href?.startsWith('mention:')) {
           const [, kind, id] = href.split(':');
           const me = kind === 'user' && id === user.id;
+          const pill = cn(
+            'rounded px-1 py-px font-medium',
+            me ? 'bg-accent-soft text-accent-hover dark:bg-accent/20 dark:text-accent' : kind === 'agent' ? 'bg-info-soft text-info' : 'bg-surface-3 text-fg',
+          );
+          if ((kind === 'user' || kind === 'agent') && id) {
+            return (
+              <ProfileTrigger target={{ kind, id }} name={String(children)} labelled className={cn(pill, 'inline align-baseline hover:underline')}>
+                <span data-mention={kind}>{children}</span>
+              </ProfileTrigger>
+            );
+          }
           return (
-            <span
-              className={cn(
-                'rounded px-1 py-px font-medium',
-                me ? 'bg-accent-soft text-accent-hover dark:bg-accent/20 dark:text-accent' : kind === 'agent' ? 'bg-info-soft text-info' : 'bg-surface-3 text-fg',
-              )}
-              data-mention={kind}
-            >
+            <span className={pill} data-mention={kind}>
               {children}
             </span>
           );
