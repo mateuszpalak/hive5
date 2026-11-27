@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bug, Check, Copy, GitPullRequest, Plug, Plus, Trash2, Wrench, X } from 'lucide-react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { ArrowUpRight, Check, Copy, Plug, Plus, Store, Trash2, TriangleAlert, Wrench, X } from 'lucide-react';
 import type { Json, JsonObject } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { DeliveryBadge, DeliveryPanel } from './DeliveryPanel';
@@ -7,8 +8,8 @@ import { Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, Select, S
 import { useIntegrations, useRemoveIntegration, useSaveIntegration, useTestIntegration } from './api';
 import { buildSettingsPatch, MAPPINGS, mappingRows, type MappingRow } from './integration-logic';
 import type { IntegrationField, IntegrationSummary } from './types';
-
-const ICONS: Record<string, typeof Plug> = { github: GitPullRequest, sentry: Bug };
+// same logo tiles as the Marketplace cards (one brand source for the whole app)
+import { ItemIcon } from '../marketplace/components';
 
 const SETUP: Record<string, string[]> = {
   github: [
@@ -23,11 +24,26 @@ const SETUP: Record<string, string[]> = {
   ],
 };
 
-/** Ustawienia → Integracje: GitHub, Sentry (and any other app plugin found on the server). */
+/** link to the Marketplace „Aplikacje” category, where integrations are installed */
+function MarketplaceAppsLink({ className }: { className?: string }) {
+  return (
+    <Link to="/marketplace" search={{ tab: 'app' } as never} className={cn('inline-flex shrink-0 items-center gap-1 text-sm font-medium text-link hover:text-link-hover hover:underline', className)}>
+      Więcej integracji w Marketplace
+      <ArrowUpRight className="size-3.5" aria-hidden />
+    </Link>
+  );
+}
+
+/**
+ * Ustawienia → Integracje: apps installed in this org (the server lists only installed ones).
+ * Installed apps whose plugin is missing stay listed with a „Niedostępna” state, so their
+ * settings are not hidden; everything else is installed from the Marketplace.
+ */
 export function IntegrationsPanel() {
   const { hasRole } = useSession();
   const isAdmin = hasRole('admin');
   const integrations = useIntegrations();
+  const navigate = useNavigate();
   if (integrations.isLoading) {
     return (
       <div className="flex justify-center py-12">
@@ -36,13 +52,30 @@ export function IntegrationsPanel() {
     );
   }
   if (integrations.isError) return <EmptyState icon={<Plug />} title="Nie udało się wczytać integracji" description={(integrations.error as Error).message} />;
-  const list = integrations.data ?? [];
-  if (list.length === 0) return <EmptyState icon={<Plug />} title="Brak integracji" description="Na serwerze nie ma pluginów aplikacji (plugins/<slug>)." />;
+  // available first, then by name — an unavailable leftover should not push working ones down
+  const list = [...(integrations.data ?? [])].sort((a, b) => Number(b.available) - Number(a.available) || a.name.localeCompare(b.name, 'pl'));
+  if (list.length === 0) {
+    return (
+      <EmptyState
+        icon={<Plug />}
+        title="Brak zainstalowanych integracji"
+        description="Zainstaluj aplikację (GitHub, Sentry, Linear …) z Marketplace — pojawi się tutaj do skonfigurowania."
+        action={
+          <Button variant="outline" size="sm" icon={<Store className="size-4" />} onClick={() => void navigate({ to: '/marketplace', search: { tab: 'app' } as never })}>
+            Przeglądaj integracje w Marketplace
+          </Button>
+        }
+      />
+    );
+  }
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">
-        Integracje dostarczają agentom narzędzia (np. pobranie diffu PR, stacktrace błędu), akcje workflow i webhooki, które uruchamiają automatyzacje.
-      </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <p className="max-w-prose text-sm text-muted">
+          Zainstalowane integracje dostarczają agentom narzędzia (np. pobranie diffu PR, stacktrace błędu), akcje workflow i webhooki, które uruchamiają automatyzacje.
+        </p>
+        <MarketplaceAppsLink />
+      </div>
       {list.map((i) => (
         <IntegrationCard key={i.slug} integration={i} canEdit={isAdmin} />
       ))}
@@ -61,7 +94,6 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
   const [rows, setRows] = useState<MappingRow[]>(() => mappingRows(i.slug, i.settings));
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [copied, setCopied] = useState(false);
-  const Icon = ICONS[i.slug] ?? Plug;
 
   // reset local edits when the server state changes (after save / WS refresh)
   useEffect(() => {
@@ -88,9 +120,7 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2">
-          <Icon className="size-5" aria-hidden />
-        </span>
+        <ItemIcon kind="app" icon={i.icon} slug={i.slug} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold">{i.name}</h3>
@@ -105,7 +135,28 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
         )}
       </div>
 
-      {!canEdit ? (
+      {!i.available ? (
+        // settings stay stored server-side; nothing here can be saved or tested without the plugin
+        <div className="space-y-3 p-4">
+          <div className="flex gap-2.5 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-sm" role="status">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            <p className="text-muted">
+              <span className="font-medium text-fg">Aplikacja jest zainstalowana, ale jej plugin nie jest dostępny na tym serwerze.</span> Agenci nie dostają jej narzędzi, a webhooki i odpytywanie nie działają. Ustawienia są zachowane i wrócą po przywróceniu aplikacji — zaktualizuj lub zainstaluj ją ponownie w{' '}
+              <Link to={`/marketplace/item/app/${i.slug}`} className="font-medium text-link hover:text-link-hover hover:underline">
+                Marketplace
+              </Link>
+              .
+            </p>
+          </div>
+          {canEdit && i.enabled && (
+            <div className="flex justify-end">
+              <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirmRemove(true)}>
+                Odłącz
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : !canEdit ? (
         <p className="p-4 text-sm text-muted">Ustawienia integracji może zmieniać administrator organizacji.</p>
       ) : (
         <form

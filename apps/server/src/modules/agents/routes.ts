@@ -98,7 +98,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
 
   app.get('/options', member, async (req) => {
     const org = auth.org(req);
-    const [skills, apps, providerList] = await Promise.all([pickerOptions(ctx, org.id, 'skill'), pickerOptions(ctx, org.id, 'app'), providers.info()]);
+    const [skills, apps, providerList] = await Promise.all([pickerOptions(ctx, org.id, 'skill'), pickerOptions(ctx, org.id, 'app'), providers.infoForOrg(org.id)]);
     return { skills, apps, providers: providerList };
   });
 
@@ -308,7 +308,8 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
 
   // ---- providers (Settings → Konta AI) ---------------------------------------------------------
 
-  app.get('/providers', signedIn, async () => ({ providers: await providers.info() }));
+  /** org scoped: Konta AI lists only providers installed in the org's marketplace (plus connected leftovers) */
+  app.get('/providers', member, async (req) => ({ providers: await providers.infoForOrg(auth.org(req).id) }));
 
   app.get('/providers/:provider/status', signedIn, async (req) => {
     const { provider } = providerParam.parse(req.params);

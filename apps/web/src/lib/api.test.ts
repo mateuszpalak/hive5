@@ -33,6 +33,25 @@ describe('api client', () => {
 
   it('reports network failures in Polish', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('failed'))));
-    await expect(api.get('/api/me')).rejects.toMatchObject({ code: 'network', status: 0 });
+    await expect(api.get('/api/me')).rejects.toMatchObject({ code: 'network', status: 0, message: 'Brak połączenia z serwerem Hive5' });
+  });
+
+  it('does not report "no connection" when the server answers but the request was blocked', async () => {
+    // a failed CORS preflight rejects fetch just like an outage, but the health check still gets through
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? Promise.reject(new TypeError('Failed to fetch')) : new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const err = (await api.put('/api/team/settings', { maxConcurrentRuns: 3 }).catch((e: unknown) => e)) as ApiError;
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.code).toBe('blocked');
+    expect(err.message).not.toContain('Brak połączenia');
+    expect(err.message).toContain('PUT /api/team/settings');
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/health');
+  });
+
+  it('surfaces the server error message for PUT requests', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'forbidden', message: 'Tylko administrator' } }), { status: 403 })));
+    await expect(api.put('/api/team/settings', {})).rejects.toMatchObject({ status: 403, code: 'forbidden', message: 'Tylko administrator' });
   });
 });

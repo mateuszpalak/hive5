@@ -65,7 +65,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts: Re
     });
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err;
-    throw new ApiError(0, 'network', 'Brak połączenia z serwerem Hive5');
+    throw await networkError(method, path);
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -76,6 +76,29 @@ async function request<T>(method: string, path: string, body?: unknown, opts: Re
     throw new ApiError(res.status, err?.code ?? 'http_error', err?.message ?? `Błąd ${res.status}`, err?.details);
   }
   return data as T;
+}
+
+const HEALTH_PATH = '/api/health';
+
+/**
+ * fetch() rejects without a response both when the server is unreachable and when the webview
+ * blocks the request (e.g. a failed CORS preflight for PUT/PATCH/DELETE in the desktop app).
+ * A quick health check tells the two apart, so a reachable server isn't reported as "no connection".
+ */
+async function networkError(method: string, path: string): Promise<ApiError> {
+  const offline = new ApiError(0, 'network', 'Brak połączenia z serwerem Hive5');
+  if (path === HEALTH_PATH) return offline;
+  try {
+    const res = await fetch(apiUrl(HEALTH_PATH), { method: 'GET', credentials: 'omit', signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return offline;
+  } catch {
+    return offline;
+  }
+  return new ApiError(
+    0,
+    'blocked',
+    `Serwer Hive5 odpowiada, ale żądanie ${method} ${path.split('?')[0]} zostało zablokowane. Sprawdź, czy serwer jest zaktualizowany.`,
+  );
 }
 
 function safeJson(text: string): unknown {

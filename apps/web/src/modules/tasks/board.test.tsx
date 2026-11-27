@@ -63,4 +63,20 @@ describe('Board', () => {
     expect(onMove).toHaveBeenCalledWith({ taskId: 't1', status: 'done', index: 1 });
     expect(onOpen).toHaveBeenCalledTimes(1); // menu clicks do not open the card
   });
+
+  it('keeps empty lanes passive on an empty board, actionable once the board has tasks', () => {
+    const onAdd = vi.fn();
+    render(<Board columns={columns} tasks={[]} allTasks={[]} keyPrefix="WEB" onOpen={vi.fn()} onMove={vi.fn()} onAdd={onAdd} />);
+    // the page header owns "Nowe zadanie"; lanes only keep their small column "+"
+    expect(screen.queryByRole('button', { name: /^(Dodaj zadanie|Pusto — dodaj zadanie)$/ })).toBeNull();
+    expect(screen.getByText('Tu wylądują skończone zadania')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj zadanie do „Do zrobienia”' }));
+    expect(onAdd).toHaveBeenCalledWith('todo');
+    cleanup();
+
+    const done = mk(1, { status: 'done' });
+    render(<Board columns={columns} tasks={[done]} allTasks={[done]} keyPrefix="WEB" onOpen={vi.fn()} onMove={vi.fn()} onAdd={onAdd} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pusto — dodaj zadanie' }));
+    expect(onAdd).toHaveBeenLastCalledWith('todo');
+  });
 });

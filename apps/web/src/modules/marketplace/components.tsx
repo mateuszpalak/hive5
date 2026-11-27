@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router';
 import { ArrowUpCircle, CheckCircle2, ChevronLeft, ChevronRight, Clock, Users } from 'lucide-react';
 import { Avatar, Badge, cn } from '@/ui';
-import { BrandGlyph, findBrand } from './brands';
+import { BrandTile, findItemBrand } from './brands';
 import { isEmojiIcon, KIND_META } from './lib';
 import type { CatalogItemView, CatalogKind } from './types';
 
@@ -10,16 +10,10 @@ export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: C
   const Icon = KIND_META[kind].icon;
   // agents are plush bee mascots (see ui/mascots.ts), a touch larger than the other kinds' glyph tiles
   if (kind === 'agent') return <Avatar kind="agent" name="" src={icon} slug={slug ?? null} size={({ sm: 'md', md: 'lg', lg: 'xl' } as const)[size]} {...(className ? { className } : {})} />;
+  const brand = findItemBrand(kind, slug, icon);
+  if (brand) return <BrandTile brand={brand} size={size} {...(className ? { className } : {})} />;
   const box = { sm: 'size-8 rounded-lg text-base', md: 'size-11 rounded-xl text-xl', lg: 'size-14 rounded-2xl text-3xl' }[size];
   const svg = { sm: '[&>svg]:size-4', md: '[&>svg]:size-6', lg: '[&>svg]:size-8' }[size];
-  const brand = isEmojiIcon(icon) ? null : findBrand(icon, kind === 'app' || kind === 'provider' ? slug : null);
-  if (brand) {
-    return (
-      <span aria-hidden className={cn('grid shrink-0 place-items-center border border-black/10 shadow-sm dark:border-white/10', box, svg, className)} style={{ backgroundColor: `#${brand.hex}` }}>
-        <BrandGlyph brand={brand} />
-      </span>
-    );
-  }
   return (
     <span aria-hidden className={cn('grid shrink-0 place-items-center border border-border bg-surface-2 text-muted', box, svg, className)}>
       {isEmojiIcon(icon) ? <span className="leading-none">{icon}</span> : <Icon />}

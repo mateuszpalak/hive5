@@ -40,8 +40,8 @@ function fakeMarketplace() {
       return [];
     },
     async uninstall() {},
-    async getInstalled() {
-      return [];
+    async getInstalled({ orgId }: { orgId: string }) {
+      return [...installs.entries()].filter(([k]) => k.startsWith(`${orgId}:`)).map(([k, i]) => ({ kind: 'app', slug: k.slice(orgId.length + 1), version: i.version, enabled: i.enabled }));
     },
   };
   return { service, installs, calls };
@@ -183,5 +183,23 @@ describe('integrations through the marketplace', () => {
     expect(res.statusCode).toBe(204);
     expect(mp.installs.get(`${orgId}:github`)!.enabled).toBe(false);
     expect(await t.services.automations.appTools(orgId, ['github'])).toEqual([]);
+  });
+
+  it('lists only installed apps; disconnected and unavailable ones stay listed', async () => {
+    const list = async () => (await t.app.inject({ method: 'GET', url: '/api/automations/integrations', headers: headers() })).json<{ integrations: IntegrationSummary[] }>().integrations;
+    // github is installed (disconnected above); sentry / linear plugins exist but were never installed
+    expect((await list()).map((i) => [i.slug, i.available, i.enabled])).toEqual([['github', true, false]]);
+
+    // an installed app whose plugin is gone from this server keeps its card, marked unavailable
+    mp.installs.set(`${orgId}:jira`, { enabled: true, version: '1.0.0', settings: {} });
+    try {
+      expect((await list()).map((i) => [i.slug, i.available, i.enabled])).toEqual([
+        ['github', true, false],
+        ['jira', false, true],
+      ]);
+      expect((await list()).find((i) => i.slug === 'jira')).toMatchObject({ name: 'Jira', version: '1.0.0', configured: false });
+    } finally {
+      mp.installs.delete(`${orgId}:jira`);
+    }
   });
 });
