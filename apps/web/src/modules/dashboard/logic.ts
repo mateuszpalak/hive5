@@ -5,7 +5,7 @@ export type WidgetId = DashboardWidgetId;
 export const WIDGETS: { id: WidgetId; label: string }[] = DASHBOARD_WIDGETS;
 
 /** Widget order + visibility from UserSettings.dashboard (new widgets appear at the end, visible). */
-export function resolveWidgets(settings: DashboardSettings | undefined): { id: WidgetId; label: string; visible: boolean }[] {
+export function resolveWidgets(settings: DashboardSettings | undefined): ResolvedWidget[] {
   const saved = (settings?.widgets ?? []) as { id: WidgetId; visible: boolean }[];
   const known = new Map(WIDGETS.map((w) => [w.id, w.label]));
   const out: { id: WidgetId; label: string; visible: boolean }[] = [];
@@ -23,6 +23,70 @@ export function moveWidget<T>(list: T[], index: number, delta: -1 | 1): T[] {
   const copy = [...list];
   [copy[index], copy[j]] = [copy[j]!, copy[index]!];
   return copy;
+}
+
+export type ResolvedWidget = { id: WidgetId; label: string; visible: boolean };
+export type WidgetSpan = 'full' | 'half';
+
+/** Natural width on the two-column (lg) grid: the decision hero and the counters strip need the full row. */
+export const WIDGET_SPAN: Record<WidgetId, WidgetSpan> = {
+  decisions: 'full',
+  counters: 'full',
+  agents: 'half',
+  limits: 'half',
+  activity: 'half',
+  reminders: 'half',
+  usage: 'half',
+};
+
+/**
+ * Actual width of each visible widget, in order. Half-width widgets pair up left to right; one left alone in
+ * its row (followed by a full-width widget or the end) stretches to the full row instead of leaving a hole.
+ * DOM order stays visual order (no `grid-auto-flow: dense`), so dragging and reading order always agree.
+ */
+export function widgetSpans(ids: readonly WidgetId[]): WidgetSpan[] {
+  const out: WidgetSpan[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    if (WIDGET_SPAN[ids[i]!] === 'full') {
+      out.push('full');
+      continue;
+    }
+    const next = ids[i + 1];
+    if (next !== undefined && WIDGET_SPAN[next] === 'half') {
+      out.push('half', 'half');
+      i++;
+    } else out.push('full');
+  }
+  return out;
+}
+
+/** Moves `id` one visible slot earlier / later (hidden widgets keep their place in the saved order). */
+export function moveVisibleWidget<T extends { id: string; visible: boolean }>(list: T[], id: string, delta: -1 | 1): T[] {
+  const from = list.findIndex((w) => w.id === id);
+  if (from < 0) return list;
+  let to = from + delta;
+  while (to >= 0 && to < list.length && !list[to]!.visible) to += delta;
+  if (to < 0 || to >= list.length) return list;
+  return reorderWidget(list, id, list[to]!.id);
+}
+
+/** Drag & drop: puts `activeId` where `overId` is now (the rest shift by one). */
+export function reorderWidget<T extends { id: string }>(list: T[], activeId: string, overId: string): T[] {
+  const from = list.findIndex((w) => w.id === activeId);
+  const to = list.findIndex((w) => w.id === overId);
+  if (from < 0 || to < 0 || from === to) return list;
+  const copy = [...list];
+  const [item] = copy.splice(from, 1);
+  copy.splice(to, 0, item!);
+  return copy;
+}
+
+/** Screen-reader text after a move: „Agenci: pozycja 3 z 5.” (counts visible widgets only). */
+export function positionLabel(list: { id: string; label: string; visible: boolean }[], id: string): string {
+  const visible = list.filter((w) => w.visible);
+  const i = visible.findIndex((w) => w.id === id);
+  const w = list.find((x) => x.id === id);
+  return w && i >= 0 ? `${w.label}: pozycja ${i + 1} z ${visible.length}.` : '';
 }
 
 export type DecisionAction = { id: 'approve' | 'reject' | 'accept' | 'decline' | 'complete'; label: string; tone: 'primary' | 'ghost' };
