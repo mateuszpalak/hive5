@@ -142,7 +142,7 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// follow a session live (terminal: screen + output; --control to type, Ctrl-] detaches)
+    /// follow a session live (terminal: screen + output; agent: transcript; --control to type, Ctrl-] / Ctrl-D detaches)
     Attach {
         id: String,
         #[arg(long)]
@@ -211,6 +211,35 @@ enum Cmd {
     },
     /// print the OpenRPC document
     Schema,
+    /// herdr integration (Hive5 sessions in herdr, herdr sessions in Hive5)
+    #[command(subcommand)]
+    Herdr(HerdrCmd),
+}
+
+#[derive(Subcommand)]
+enum HerdrCmd {
+    /// opt-in, reachable herdr servers, counts
+    Status,
+    /// agent sessions running in herdr
+    Ls {
+        #[arg(long)]
+        json: bool,
+    },
+    /// recent text of a herdr session (id from `hive-core herdr ls`)
+    Read {
+        id: String,
+        #[arg(long)]
+        lines: Option<u32>,
+    },
+    /// turn the directions on/off on this device (the server's device setting replaces it on connect)
+    Set {
+        /// show Hive5 sessions in herdr
+        #[arg(long, value_parser = ["on", "off"])]
+        export: Option<String>,
+        /// show herdr sessions in Hive5
+        #[arg(long, value_parser = ["on", "off"])]
+        import: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -460,6 +489,7 @@ async fn client_command(paths: Paths, cmd: Cmd) -> i32 {
             .await
             .map(|_| ()),
         Cmd::Ack { id } => c.call("session.ack", json!({"sessionId": id})).await.map(|_| ()),
+        Cmd::Herdr(h) => herdr_command(&mut c, h).await,
         _ => Ok(()),
     };
     match r {
@@ -643,61 +673,169 @@ impl Drop for RawMode {
     }
 }
 
+/// What `attach` follows to report the session's state to herdr.
+struct Tracked {
+    status: String,
+    /// pending approvals (request id, title), oldest first
+    approvals: Vec<(String, String)>,
+}
+
+impl Tracked {
+    fn from_session(s: &Value) -> Self {
+        let approvals = s["pendingApprovals"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|a| (a["requestId"].as_str().unwrap_or("").to_string(), a["title"].as_str().unwrap_or("").to_string()))
+            .collect();
+        Self { status: s["status"].as_str().unwrap_or("idle").to_string(), approvals }
+    }
+
+    /// apply one event; true when what herdr shows may have changed
+    fn apply(&mut self, ev: &Value) -> bool {
+        let d = &ev["data"];
+        match ev["type"].as_str().unwrap_or("") {
+            "session.status" => {
+                let s = d["status"].as_str().unwrap_or("idle").to_string();
+                let changed = s != self.status;
+                self.status = s;
+                changed
+            }
+            "approval.requested" => {
+                let a = &d["approval"];
+                self.approvals.push((a["requestId"].as_str().unwrap_or("").to_string(), a["title"].as_str().unwrap_or("").to_string()));
+                true
+            }
+            "approval.resolved" => {
+                let rid = d["requestId"].as_str().unwrap_or("");
+                self.approvals.retain(|(r, _)| r != rid);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn message(&self) -> Option<&str> {
+        if self.status == "blocked" {
+            self.approvals.first().map(|(_, t)| t.as_str())
+        } else {
+            None
+        }
+    }
+}
+
+enum Input {
+    Bytes(Vec<u8>),
+    Line(String),
+    Eof,
+}
+
+/// `hive-core attach`: follow a session live. Terminal: screen + output (`--control` types,
+/// Ctrl-] detaches). Agent: transcript; with `--control` typed lines go to the agent and
+/// `/t` `/n` answer the oldest approval. Inside herdr (`HERDR_ENV=1`) the session's state is
+/// reported to the pane (docs/HIVE-CORE.md §17).
 async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
     use base64::Engine;
     use std::io::Write;
-    let r = match c.call("session.attach", json!({"sessionId": id, "mode": if control { "control" } else { "observe" }, "force": force})).await {
-        Ok(v) => v,
+    let reporter = hive_core::herdr::Reporter::from_env();
+    let mode = |control: bool| json!({"sessionId": id, "mode": if control { "control" } else { "observe" }, "force": force});
+    let (r, control) = match c.call("session.attach", mode(control)).await {
+        Ok(v) => (v, control),
+        // someone else controls the terminal (e.g. the web UI): watch instead of failing the pane
+        Err(ClientError::Rpc(e)) if control && !force && e.reason == "not_controller" => match c.call("session.attach", mode(false)).await {
+            Ok(v) => {
+                eprintln!("[podgląd — terminal kontroluje inny klient; hive-core attach {id} --control --force przejmie go]");
+                (v, false)
+            }
+            Err(e) => return fail(e),
+        },
         Err(e) => return fail(e),
     };
     let attachment = r["attachmentId"].as_str().unwrap_or("").to_string();
     let is_terminal = r["session"]["kind"] == "terminal";
-    if !is_terminal {
-        // agents: follow events
-        let sub = match c.call("events.subscribe", json!({"sessionIds": [id]})).await {
-            Ok(v) => v["subscriptionId"].as_str().unwrap_or("").to_string(),
-            Err(e) => return fail(e),
-        };
-        let mut streamed = false;
-        loop {
-            let Ok(n) = c.next_notification().await else { return exit::OK };
-            if n["method"] == "event" && n["params"]["subscriptionId"] == sub.as_str() {
-                print_agent_event(&n["params"]["event"], &mut streamed);
-            }
-            if n["method"] == "session.detached" {
-                return exit::OK;
-            }
+    let mut tracked = Tracked::from_session(&r["session"]);
+    let report = |t: &Tracked| {
+        if let Some(rep) = &reporter {
+            rep.spawn(rep.report_args(id, &t.status, t.message(), hive_core::herdr::next_seq()));
         }
-    }
+    };
+    report(&tracked);
+    let filter = if is_terminal {
+        json!({"sessionIds": [id], "types": ["session.status", "session.exited", "session.removed", "approval.requested", "approval.resolved"]})
+    } else {
+        json!({"sessionIds": [id]})
+    };
+    let sub = match c.call("events.subscribe", filter).await {
+        Ok(v) => v["subscriptionId"].as_str().unwrap_or("").to_string(),
+        Err(e) => return fail(e),
+    };
     let mut out = std::io::stdout();
-    let _ = out.write_all(b"\x1b[2J\x1b[H");
-    for (i, l) in r["screen"]["lines"].as_array().cloned().unwrap_or_default().iter().enumerate() {
-        if i > 0 {
-            let _ = out.write_all(b"\r\n");
+    if is_terminal {
+        let _ = out.write_all(b"\x1b[2J\x1b[H");
+        for (i, l) in r["screen"]["lines"].as_array().cloned().unwrap_or_default().iter().enumerate() {
+            if i > 0 {
+                let _ = out.write_all(b"\r\n");
+            }
+            let _ = out.write_all(l.as_str().unwrap_or("").as_bytes());
         }
-        let _ = out.write_all(l.as_str().unwrap_or("").as_bytes());
+        let _ = out.flush();
+    } else {
+        let name = r["session"]["name"].as_str().unwrap_or("");
+        eprintln!("Sesja Hive5 {id}{}", if name.is_empty() { String::new() } else { format!(" · {name}") });
+        let transcript = c.call("session.read", json!({"sessionId": id, "format": "transcript"})).await.ok();
+        if let Some(t) = transcript.as_ref().and_then(|t| t["text"].as_str()).filter(|t| !t.trim().is_empty()) {
+            println!("{}", t.trim_end());
+        }
+        if control {
+            eprintln!("Napisz wiadomość i Enter, aby wysłać ją agentowi · /t zezwól · /n odmów · /stop przerwij turę · Ctrl-D odłącz");
+        }
+        for (rid, title) in &tracked.approvals {
+            eprintln!("⏸ Prośba o zgodę [{rid}]: {title}");
+        }
     }
-    let _ = out.flush();
     #[cfg(unix)]
-    let _raw = control.then(RawMode::enable);
-    let (in_tx, mut in_rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+    let _raw = (control && is_terminal).then(RawMode::enable);
+    let (in_tx, mut in_rx) = tokio::sync::mpsc::unbounded_channel::<Input>();
     if control {
         std::thread::spawn(move || {
-            use std::io::Read;
-            let mut buf = [0u8; 1024];
-            let mut stdin = std::io::stdin();
-            while let Ok(n) = stdin.read(&mut buf) {
-                if n == 0 || in_tx.send(buf[..n].to_vec()).is_err() {
-                    break;
+            use std::io::{BufRead, Read};
+            if is_terminal {
+                let mut buf = [0u8; 1024];
+                let mut stdin = std::io::stdin();
+                while let Ok(n) = stdin.read(&mut buf) {
+                    if n == 0 || in_tx.send(Input::Bytes(buf[..n].to_vec())).is_err() {
+                        break;
+                    }
+                }
+            } else {
+                for line in std::io::stdin().lock().lines() {
+                    let Ok(line) = line else { break };
+                    if in_tx.send(Input::Line(line)).is_err() {
+                        return;
+                    }
                 }
             }
+            let _ = in_tx.send(Input::Eof);
         });
     }
+    let mut streamed = false;
     loop {
         tokio::select! {
             n = c.next_notification() => {
                 let Ok(n) = n else { break };
                 match n["method"].as_str() {
+                    Some("event") if n["params"]["subscriptionId"] == sub.as_str() => {
+                        let ev = &n["params"]["event"];
+                        if !is_terminal {
+                            print_agent_event(ev, &mut streamed);
+                        }
+                        if tracked.apply(ev) {
+                            report(&tracked);
+                        }
+                        if !is_terminal && matches!(ev["type"].as_str(), Some("session.exited" | "session.removed")) {
+                            break;
+                        }
+                    }
                     Some("terminal.output") if n["params"]["attachmentId"] == attachment.as_str() => {
                         if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(n["params"]["dataBase64"].as_str().unwrap_or("")) {
                             let _ = out.write_all(&bytes);
@@ -708,18 +846,100 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
                     _ => {}
                 }
             }
-            Some(bytes) = in_rx.recv() => {
-                if bytes.contains(&0x1d) {
-                    break; // Ctrl-]
+            Some(input) = in_rx.recv() => match input {
+                Input::Bytes(bytes) => {
+                    if bytes.contains(&0x1d) {
+                        break; // Ctrl-]
+                    }
+                    let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+                    if c.call("terminal.input", json!({"sessionId": id, "dataBase64": data})).await.is_err() {
+                        break;
+                    }
                 }
-                let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
-                if c.call("terminal.input", json!({"sessionId": id, "dataBase64": data})).await.is_err() {
-                    break;
+                Input::Line(line) => {
+                    if let Err(e) = agent_input(c, id, &tracked, line.trim()).await {
+                        eprintln!("hive-core: {e}");
+                    }
                 }
+                Input::Eof => break,
             }
         }
     }
     let _ = c.call("session.detach", json!({"attachmentId": attachment})).await;
+    if let Some(rep) = &reporter {
+        rep.run_blocking(rep.release_args(hive_core::herdr::next_seq()));
+    }
     eprintln!("\r\n[odłączono]");
     exit::OK
+}
+
+/// one typed line of an agent attach (`--control`)
+async fn agent_input(c: &mut Client, id: &str, t: &Tracked, line: &str) -> Result<(), ClientError> {
+    let decide = |decision: &str| t.approvals.first().map(|(rid, _)| json!({"sessionId": id, "requestId": rid, "decision": decision, "decidedBy": "herdr"}));
+    match line {
+        "" => {}
+        "/t" | "/tak" | "/n" | "/nie" => match decide(if line.starts_with("/t") { "allow" } else { "deny" }) {
+            Some(p) => {
+                c.call("session.approve", p).await?;
+            }
+            None => eprintln!("Brak próśb o zgodę."),
+        },
+        "/stop" => {
+            c.call("session.interrupt", json!({"sessionId": id, "reason": "przerwano w terminalu"})).await?;
+        }
+        text => {
+            let r = c.call("session.send", json!({"sessionId": id, "text": text, "mode": "steer"})).await?;
+            if r["queued"].as_bool() == Some(true) {
+                eprintln!("W kolejce.");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `hive-core herdr …`
+async fn herdr_command(c: &mut Client, cmd: HerdrCmd) -> Result<(), ClientError> {
+    match cmd {
+        HerdrCmd::Status => print_json(&c.call("herdr.status", json!({})).await?),
+        HerdrCmd::Ls { json } => {
+            let v = c.call("herdr.sessions", json!({})).await?;
+            if json {
+                print_json(&v);
+                return Ok(());
+            }
+            let sessions = v["sessions"].as_array().cloned().unwrap_or_default();
+            if sessions.is_empty() {
+                let why = if v["available"] == true {
+                    "Brak sesji agentów w herdr."
+                } else {
+                    "herdr nie działa albo import jest wyłączony (hive-core herdr set --import on)."
+                };
+                println!("{why}");
+            }
+            for s in sessions {
+                println!(
+                    "{:<28} {:<8} {:<10} {}",
+                    s["id"].as_str().unwrap_or(""),
+                    s["status"].as_str().unwrap_or(""),
+                    s["agent"].as_str().unwrap_or("—"),
+                    s["title"].as_str().or_else(|| s["cwd"].as_str()).unwrap_or("")
+                );
+            }
+        }
+        HerdrCmd::Read { id, lines } => {
+            let v = c.call("herdr.read", json!({"sessionId": id, "lines": lines})).await?;
+            println!("{}", v["text"].as_str().unwrap_or(""));
+        }
+        HerdrCmd::Set { export, import } => {
+            let mut p = json!({});
+            if let Some(e) = export {
+                p["export"] = json!(e == "on");
+            }
+            if let Some(i) = import {
+                p["import"] = json!(i == "on");
+            }
+            print_json(&c.call("herdr.configure", p).await?);
+        }
+    }
+    Ok(())
 }

@@ -5,7 +5,9 @@ import {
   RUNNER_RESUME_GRACE_MS,
   runnerClientMessageSchema,
   type AgentRunEvent,
+  type DeviceHerdrSettings,
   type Id,
+  type LocalSession,
   type Runner,
   type RunnerClientMessage,
   type RunnerExecution,
@@ -29,7 +31,25 @@ const ACK_AFTER_MS = 1000;
 const MAX_QUEUED = 200;
 
 /** Features this server implements for protocol v2. */
-export const SERVER_RUNNER_FEATURES: RunnerFeature[] = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp'];
+export const SERVER_RUNNER_FEATURES: RunnerFeature[] = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'local_sessions'];
+
+/** how long a `local.read` waits for the device */
+const LOCAL_READ_TIMEOUT_MS = 8000;
+
+/** what a device last reported about its herdr sessions (memory only: it is live state) */
+export interface DeviceLocalState {
+  available: boolean;
+  error: string | null;
+  sessions: LocalSession[];
+  updatedAt: string;
+}
+
+interface PendingRead {
+  deviceId: Id;
+  resolve: (text: string) => void;
+  reject: (err: Error) => void;
+  timer: NodeJS.Timeout;
+}
 
 /**
  * Sink of a device run. Besides events and the final result it may answer tool approvals the
@@ -84,15 +104,20 @@ export type OrphanHandler = RunnerOrphanHandler;
 export class RunnerHub {
   readonly #connections = new Map<Id, Connection>();
   readonly #runs = new Map<Id, DeviceRun>();
+  readonly #local = new Map<Id, DeviceLocalState>();
+  readonly #reads = new Map<string, PendingRead>();
+  #readSeq = 0;
   readonly #log: Logger;
   readonly #onStatus: (deviceId: Id, online: boolean) => void;
+  readonly #onLocalSessions: (deviceId: Id) => void;
   readonly #graceMs: number;
   #orphanHandler: OrphanHandler | null = null;
   #heartbeat: NodeJS.Timeout | null = null;
 
-  constructor(opts: { log: Logger; onStatus: (deviceId: Id, online: boolean) => void; graceMs?: number }) {
+  constructor(opts: { log: Logger; onStatus: (deviceId: Id, online: boolean) => void; onLocalSessions?: (deviceId: Id) => void; graceMs?: number }) {
     this.#log = opts.log;
     this.#onStatus = opts.onStatus;
+    this.#onLocalSessions = opts.onLocalSessions ?? (() => {});
     this.#graceMs = opts.graceMs ?? RUNNER_RESUME_GRACE_MS;
     this.#heartbeat = setInterval(() => {
       for (const conn of this.#connections.values()) {
@@ -126,6 +151,44 @@ export class RunnerHub {
   /** negotiated protocol of a connected device (null = offline) */
   protocolOf(deviceId: Id): number | null {
     return this.#connections.get(deviceId)?.protocol ?? null;
+  }
+
+  /** herdr sessions the device reported last (null = nothing reported / offline) */
+  localSessions(deviceId: Id): DeviceLocalState | null {
+    return this.#local.get(deviceId) ?? null;
+  }
+
+  /** does the connected device understand `device.settings` / `local.*` */
+  supportsLocalSessions(deviceId: Id): boolean {
+    return this.#connections.get(deviceId)?.features.has('local_sessions') ?? false;
+  }
+
+  /** push the device's opt-ins (no-op for offline devices and runners without the feature) */
+  sendSettings(deviceId: Id, herdr: DeviceHerdrSettings): boolean {
+    const conn = this.#connections.get(deviceId);
+    if (!conn || !conn.features.has('local_sessions')) return false;
+    return this.#send(conn, { t: 'device.settings', herdr });
+  }
+
+  /** recent text of a local session, read on the device */
+  readLocal(deviceId: Id, sessionId: string, lines?: number): Promise<string> {
+    const conn = this.#connections.get(deviceId);
+    if (!conn) return Promise.reject(new Error('Urządzenie jest offline'));
+    if (!conn.features.has('local_sessions')) return Promise.reject(new Error('Urządzenie ma starszą wersję hive-core — zaktualizuj aplikację'));
+    const requestId = `lr_${++this.#readSeq}`;
+    return new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#reads.delete(requestId);
+        reject(new Error('Urządzenie nie odpowiedziało'));
+      }, LOCAL_READ_TIMEOUT_MS);
+      timer.unref?.();
+      this.#reads.set(requestId, { deviceId, resolve, reject, timer });
+      if (!this.#send(conn, { t: 'local.read', requestId, sessionId, ...(lines ? { lines } : {}) })) {
+        clearTimeout(timer);
+        this.#reads.delete(requestId);
+        reject(new Error('Nie udało się wysłać prośby do urządzenia'));
+      }
+    });
   }
 
   activeRunIds(deviceId?: Id): Id[] {
@@ -175,6 +238,23 @@ export class RunnerHub {
         return;
       case 'run.accepted':
         return;
+      case 'local.sessions': {
+        if (!conn.features.has('local_sessions')) return;
+        const prev = this.#local.get(conn.deviceId);
+        const next: DeviceLocalState = { available: msg.available, error: msg.error ?? null, sessions: msg.sessions, updatedAt: new Date().toISOString() };
+        this.#local.set(conn.deviceId, next);
+        if (!prev || JSON.stringify({ ...prev, updatedAt: '' }) !== JSON.stringify({ ...next, updatedAt: '' })) this.#onLocalSessions(conn.deviceId);
+        return;
+      }
+      case 'local.read.result': {
+        const pending = this.#reads.get(msg.requestId);
+        if (!pending || pending.deviceId !== conn.deviceId) return;
+        this.#reads.delete(msg.requestId);
+        clearTimeout(pending.timer);
+        if (msg.error !== undefined || msg.text === undefined) pending.reject(new Error(msg.error ?? 'Urządzenie nie zwróciło treści'));
+        else pending.resolve(msg.text);
+        return;
+      }
       case 'run.rejected': {
         const run = this.#own(conn, msg.runId);
         if (!run) return;
@@ -332,6 +412,13 @@ export class RunnerHub {
       }, this.#graceMs);
       run.graceTimer.unref?.();
     }
+    for (const [id, pending] of [...this.#reads]) {
+      if (pending.deviceId !== conn.deviceId) continue;
+      this.#reads.delete(id);
+      clearTimeout(pending.timer);
+      pending.reject(new Error('Urządzenie rozłączyło się'));
+    }
+    if (this.#local.delete(conn.deviceId)) this.#onLocalSessions(conn.deviceId);
     this.#onStatus(conn.deviceId, false);
   }
 
@@ -399,6 +486,8 @@ export class RunnerHub {
 
   close(): void {
     if (this.#heartbeat) clearInterval(this.#heartbeat);
+    for (const pending of this.#reads.values()) clearTimeout(pending.timer);
+    this.#reads.clear();
     for (const run of this.#runs.values()) {
       if (run.ackTimer) clearTimeout(run.ackTimer);
       if (run.graceTimer) clearTimeout(run.graceTimer);

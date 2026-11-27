@@ -11,8 +11,9 @@ clients over **JSON-RPC 2.0 on a per-user unix socket**. The same binary is
   `docker/hive-entrypoint.sh`, so runs survive hive-server restarts — §11.1).
 
 It borrows ideas — not code — from `~/refs/herdr-core` (Apache-2.0): persistent terminals, an
-NDJSON JSON-RPC socket, an OpenRPC schema, seq-numbered events, status model. **We do not
-integrate with herdr.** `~/refs/a noncommercial project` is PolyForm Noncommercial: ideas only.
+NDJSON JSON-RPC socket, an OpenRPC schema, seq-numbered events, status model. hive-core does not
+depend on herdr; the **optional, opt-in herdr integration** (§17) shows Hive5 sessions in the
+user's herdr and herdr's agent sessions in Hive5. `~/refs/a noncommercial project` is PolyForm Noncommercial: ideas only.
 
 This document is normative. The TypeScript mirror of the protocol is
 `packages/hive-core-client/src/protocol.ts`; the machine-readable schema is
@@ -22,7 +23,8 @@ This document is normative. The TypeScript mirror of the protocol is
 Contents: §1 components · §2 binary, paths, socket · §3 wire protocol · §4 sessions, status,
 events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 persistence & recovery ·
 §9 isolation · §10 runner mode (`/ws/runner` v2) · §11 server integration · §12 desktop sidecar ·
-§13 security summary · §14 testing · §15 workstreams & file ownership · §16 limits / later.
+§13 security summary · §14 testing · §15 workstreams & file ownership · §16 limits / later ·
+§17 herdr integration.
 
 ---
 
@@ -82,7 +84,8 @@ hive-core connect [--socket S]                 # stdio ⇄ socket NDJSON bridge 
 hive-core runner  --server URL (--device-token T | --token-file F) [--name N] [--state-dir D]
 hive-core pair    --server URL [--name N]      # headless device pairing (§10.2), stores the token
 hive-core mcp-permission --socket PATH         # stdio MCP server for --permission-prompt-tool (§6.4)
-hive-core status | ls | read <id> | attach <id> | kill <id> | approve <id> <req> allow|deny
+hive-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
+hive-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
 hive-core schema                               # prints the OpenRPC document
 hive-core --version                            # "hive-core 0.2.0 (protocol 1)"
 ```
@@ -264,6 +267,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `terminal.resize {sessionId, cols, rows}` | resize the PTY (controller) |
 | `events.subscribe` / `events.unsubscribe` | §4.4 |
 | `runner.status` / `runner.configure` / `runner.disable` | runner mode config (§10.1) |
+| `herdr.status` / `herdr.sessions` / `herdr.read {sessionId, lines?}` / `herdr.configure {export?, import?}` | herdr integration (§17) |
 
 Method calls are cheap and idempotent where possible (`ack`, `detach`, `kill` of an exited
 session return the current state).
@@ -477,9 +481,13 @@ restart) never affect sessions. A daemon *upgrade* drains first (`server.stop {d
   "env": { "allow": ["GH_TOKEN"], "set": { "GIT_TERMINAL_PROMPT": "0" } },
   "isolation": { "runAs": { "enabled": false, "uidRange": [20000, 29999], "sharedGid": 1000,
                             "configRoots": ["/data/users"] },
-                 "sandbox": "none", "required": false }
+                 "sandbox": "none", "required": false },
+  "herdr": { "export": false, "import": false }
 }
 ```
+
+`herdr` enables the herdr integration locally (§17); a paired device normally gets it from the
+server (`runner.json` → `herdr`). Either one turns a direction on.
 
 Desktop default: `workspaceRoots` = the mapped project paths + `<state>/scratch`; server default
 as above.
@@ -624,6 +632,8 @@ keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
 | `run.approval.decision {runId, requestId, decision, message}` | `session.approve {decidedBy:'hive-server'}` |
 | `run.ack {runId, seq}` | drop outbox entries ≤ seq |
 | `run.resume {runId, action, lastSeq}` | `resume`: resend outbox entries with seq > lastSeq; `abandon`: kill the session, drop the outbox |
+| `device.settings {herdr: {export, import}}` (feature `local_sessions`) | store in `runner.json` → `herdr`, apply (§17) |
+| `local.read {requestId, sessionId, lines?}` (feature `local_sessions`) | `local.read.result {requestId, text \| error}` — recent text of a herdr pane (§17) |
 
 | session event | device → server |
 |---|---|
@@ -837,3 +847,120 @@ implemented.
 - Codex / other providers: `session.start` gets `agent.provider` later; v1 of the daemon speaks
   Claude Code only (`job.provider !== 'claude'` → `run.rejected {unsupported}`).
 - Multi-machine sessions (herdr "machines") are out of scope — devices talk to the server only.
+- herdr integration gaps (what herdr would need) are listed in §17.6.
+
+---
+
+## 17. herdr integration (opt-in per device, both directions)
+
+[herdr](https://herdr.dev) is a terminal workspace manager for coding agents (Rust, Apache-2.0,
+`github.com/herdrdev/herdr`, researched at 0.9.5 / API protocol 22): a background server with
+workspaces → tabs → panes (PTYs it owns), named sessions (`herdr session list|attach`), remote
+attach over SSH, and per-pane agent state `idle | working | blocked | done | unknown` — detected
+from the screen, or **reported by an integration** (`herdr pane report-agent`). PLQ-415: a user who
+starts agents in Hive5 wants to see them in herdr, and the other way round. Hive5 stays the source
+of truth for its runs (approvals, history, transcripts); herdr is another window on them.
+
+### 17.1 What herdr offers (and what we use)
+
+| herdr surface | used for |
+|---|---|
+| API socket `${XDG_CONFIG_HOME:-~/.config}/herdr/herdr.sock`, named sessions `…/sessions/<name>/herdr.sock`, `HERDR_SOCKET_PATH` override; NDJSON `{id, method, params}` → `{id, result}` / `{id, error: {code, message}}` | everything below (`crates/hive-core/src/herdr.rs`, one short connection per call) |
+| `workspace.list` / `workspace.create {label, cwd, focus}` | the „Hive5" workspace for exported sessions |
+| `layout.apply {workspace_id \| tab_id, tab_label, focus, root: {type: "pane", label, cwd, command: argv, env}}` | open a tab whose pane runs `hive-core attach <id> --control` (the only API that starts a pane on an argv) |
+| pane env `HERDR_ENV=1`, `HERDR_PANE_ID`, `HERDR_BIN_PATH`, `HERDR_SOCKET_PATH` + `herdr pane report-agent <pane> --source --agent --state --seq [--message] [--agent-session-id] [-- resume argv]`, `pane release-agent` | state of an exported session in herdr's sidebar / `herdr agent list` / notifications (herdr's documented „Add Herdr support to your agent" protocol) |
+| `agent.list` → `AgentInfo {pane_id, workspace_id, tab_id, agent, display_agent, title, terminal_title_stripped, cwd, foreground_cwd, agent_status, agent_session {source, value}, focused}` | import of herdr's agent sessions |
+| `pane.read {pane_id, source: "recent", lines, strip_ansi}` → `{read: {text}}` | what Hive5 shows when you open an imported session |
+| `herdr agent attach <pane>` | the hint Hive5 shows for answering an imported agent in a terminal |
+
+Not used: `events.subscribe` (polling every 2 s keeps the daemon stateless towards herdr; the
+event stream disconnects slow consumers and needs a resync anyway), `session.snapshot`, plugins,
+remote machines.
+
+### 17.2 Opt-in
+
+Two switches per device in Ustawienia → Urządzenia (owner only): **„Pokaż sesje w herdr"**
+(`export`) and **„Pokaż sesje z herdr"** (`import`). Stored on the server (`runner_devices.herdr_export
+/ herdr_import`, migration 803, `PATCH /api/runners/devices/:id {herdr}`), pushed to the device as
+`device.settings` after every hello and on change, persisted by the device in `runner.json` →
+`herdr`. A device without the server (or for testing) can enable it in `config.json` → `herdr` or
+with `hive-core herdr set --export on --import on` (written to `runner.json`; the server's setting
+replaces it on the next connect). Both off (the default): the herdr loop only sleeps — nothing is
+discovered, no socket is opened. On but herdr absent: no tabs, no sessions, `herdr.status` says why.
+Runner feature `local_sessions` (both hellos) gates every new message, so older servers and
+runners never see them.
+
+### 17.3 Hive5 → herdr (export)
+
+- Every 2 s (`herdr::run`), the daemon lists its live sessions (agents and terminals, not exited;
+  a session labelled `hive.herdr=off` is skipped) and, for each one not exported yet, opens a tab
+  in the default herdr session's „Hive5" workspace (created with `focus: false` on first use; its
+  initial shell tab is replaced by the first session's tab). Nothing steals focus.
+- The tab's pane runs `<absolute hive-core> attach <sessionId> --control` with
+  `HIVE_CORE_SOCKET` / `HIVE_CORE_STATE_DIR` of the daemon. `attach`:
+  - **terminal** sessions: the live PTY (screen snapshot + output); typing goes to the PTY when no
+    other client controls it, otherwise it falls back to watching (`--force` takes over);
+  - **agent** sessions (`claude -p --input-format stream-json` has no TTY): the transcript so far,
+    then the live stream; a typed line is sent to the agent (`session.send`, steer), `/t` / `/n`
+    allow / deny the oldest pending approval (`decidedBy: "herdr"`), `/stop` interrupts the turn,
+    Ctrl-D detaches. Approvals answered here are the same approvals the web UI shows.
+- Inside herdr (`HERDR_ENV=1`), `attach` reports the session's state on every change with
+  `"$HERDR_BIN_PATH" pane report-agent "$HERDR_PANE_ID" --source hive5 --agent Hive5
+  --state <working|blocked|idle> --seq <ms> --agent-session-id <sessionId>` (`blocked` carries the
+  approval title as `--message`; Hive5 `done`/`error`/`idle` → `idle`, herdr derives its own `done`),
+  fire-and-forget; on exit `pane release-agent` (with the highest seq). When `hive-core` is on PATH
+  the report also carries the resume argv `-- hive-core attach <id> --control`, so a herdr restart
+  reopens the pane (herdr requires a bare command name there).
+- Export happens once per session per daemon lifetime: closing the tab in herdr is respected.
+  After a daemon restart, panes whose `agent_session` is `{source: "hive5", value: <sessionId>}`
+  count as exported (no duplicates).
+- Runner sessions live as long as their run (§10.3 kills the session after `run.done`), so their
+  tab ends with the run: `attach` exits on `session.exited` and releases the pane.
+
+### 17.4 herdr → Hive5 (import)
+
+- Every 2 s the daemon discovers herdr sockets (default + named sessions), calls `agent.list` on
+  each and maps every agent pane (not our own exports) to a `LocalSession` (contracts):
+  `id = herdr:<session>:<pane_id>`, agent, title, cwd, status (herdr's), focused. A changed snapshot
+  goes to the server as `local.sessions {source: "herdr", available, sessions, error}` (≤ 200).
+- The server keeps the last snapshot per device **in memory** (it is live state; cleared when the
+  device disconnects), emits `runner.local_sessions.changed` to the device owner, and serves
+  `GET /api/runners/local-sessions` (the caller's own devices with the import on — a device shared
+  with someone shares runs, not its owner's terminal) and
+  `GET /api/runners/local-sessions/:deviceId/screen?sessionId=&lines=` (owner only, only ids the
+  device reported) → `local.read` to the device → `pane.read` in herdr (8 s timeout).
+- Web: Pulpit → „Agenci pracujący teraz" shows a **„W herdr · tylko podgląd"** section (hidden
+  until a device has the import on): title, agent, folder, state; opening one shows the pane's
+  recent text (refreshing every 5 s while it works) and the command to answer in herdr
+  (`herdr [--session <name>] agent attach <pane>`). Read-only by design: Hive5 neither runs nor
+  approves for herdr's agents.
+- Locally: `hive-core herdr ls` / `herdr read <id>` / `herdr.sessions` (RPC) without the server.
+
+### 17.5 Security
+
+- herdr's socket has filesystem permissions only (same user). hive-core talks to it as that user;
+  nothing from herdr is executed. Imported text is shown as text.
+- Exported panes run `hive-core attach` against the daemon socket (same rules as any local client,
+  §2.4). Approving from herdr is the same as approving from the CLI.
+- Imported sessions (titles, folders, screen text) reach the server only with the owner's explicit
+  „Pokaż sesje z herdr" and are visible only to the owner.
+
+### 17.6 Gaps — what herdr would need
+
+- **No external / virtual panes**: herdr shows only PTYs it owns, so an exported session is a pane
+  running our attach client, not a native herdr entry; closing the pane hides the session in
+  herdr (it keeps running in Hive5). An API to register a session with a custom attach command
+  would make this native.
+- **Agent sessions have no TTY**: herdr's screen detection cannot read them, so state comes only
+  from our reports, and typing goes through the attach client's line editor, not Claude Code's
+  TUI.
+- **Resume after a herdr restart** needs `hive-core` on PATH (herdr accepts only a bare command
+  name as resume argv); the desktop sidecar is inside the app bundle, so its panes are not
+  restored — the next export pass does not reopen them either (they count as exported until the
+  daemon restarts).
+- **`done` / „seen"** is per herdr client; Hive5's `session.ack` is not linked to herdr's seen state
+  (no API to mark a pane seen from outside besides `pane focus`, which also moves focus).
+- **Import is polling** (2 s); `events.subscribe` would give instant updates but needs a resync on
+  `events_lost`.
+- **Windows**: herdr's named pipe is not supported by `herdr.rs` (unix sockets only).
+- **Remote herdr machines** (`herdr machine`) are not discovered; only the device's own herdr.

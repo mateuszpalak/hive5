@@ -1257,6 +1257,142 @@
         }
       },
       "errors": []
+    },
+    {
+      "name": "herdr.status",
+      "summary": "herdr integration state (§17): opt-in, reachable herdr servers, exported / imported counts.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "herdr": {
+              "$ref": "#/components/schemas/HerdrStatus"
+            }
+          },
+          "required": [
+            "herdr"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "herdr.sessions",
+      "summary": "Agent panes of the user's herdr servers (import must be on).",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/LocalSession"
+              }
+            },
+            "error": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "available",
+            "sessions",
+            "error"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "herdr.read",
+      "summary": "Recent text of an imported herdr pane (pane.read).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "lines",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    },
+    {
+      "name": "herdr.configure",
+      "summary": "Turn the export (Hive5 → herdr) / import (herdr → Hive5) on or off on this device (runner.json; the server's device setting replaces it on connect).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "export",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "import",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "herdr": {
+              "$ref": "#/components/schemas/HerdrStatus"
+            }
+          },
+          "required": [
+            "herdr"
+          ]
+        }
+      },
+      "errors": []
     }
   ],
   "components": {
@@ -2090,6 +2226,160 @@
           "connectedAt",
           "activeRuns",
           "projects"
+        ]
+      },
+      "HerdrSettings": {
+        "type": "object",
+        "properties": {
+          "export": {
+            "type": "boolean"
+          },
+          "import": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "export",
+          "import"
+        ]
+      },
+      "HerdrStatus": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/HerdrSettings"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "socket": {
+                  "type": "string"
+                },
+                "default": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "socket",
+                "default"
+              ]
+            }
+          },
+          "exported": {
+            "type": "integer"
+          },
+          "imported": {
+            "type": "integer"
+          },
+          "lastError": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "settings",
+          "available",
+          "endpoints",
+          "exported",
+          "imported",
+          "lastError"
+        ]
+      },
+      "LocalSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "herdr"
+            ]
+          },
+          "herdrSession": {
+            "type": "string"
+          },
+          "paneId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          },
+          "agent": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "working",
+              "blocked",
+              "done",
+              "unknown"
+            ]
+          },
+          "cwd": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "focused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "herdrSession",
+          "paneId",
+          "workspaceId",
+          "tabId",
+          "agent",
+          "title",
+          "status",
+          "cwd",
+          "focused"
         ]
       },
       "DaemonInfo": {

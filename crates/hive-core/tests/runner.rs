@@ -344,3 +344,53 @@ async fn unauthorized_close_and_cli_runner() {
     assert_eq!(r["runner"]["server"], Value::Null);
     assert!(!d.state.join("runner.token").exists());
 }
+
+/// herdr (docs/HIVE-CORE.md §17): a server announcing `local_sessions` gets the device's herdr
+/// snapshot after the hello; `device.settings` turns the integration on and is persisted;
+/// `local.read` answers with an error while the import is off.
+#[tokio::test]
+async fn local_sessions_and_device_settings() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let mut c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "local_sessions"]})).await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("local_sessions")));
+    let snap = recv(&mut ws).await;
+    assert_eq!(snap, json!({"t": "local.sessions", "source": "herdr", "available": false, "sessions": [], "error": null}));
+
+    send(&mut ws, json!({"t": "local.read", "requestId": "rq1", "sessionId": "herdr:default:w1:p1"})).await;
+    let r = recv(&mut ws).await;
+    assert_eq!(r["t"], "local.read.result");
+    assert_eq!(r["requestId"], "rq1");
+    assert!(r["error"].as_str().unwrap().contains("wyłączone"));
+
+    send(&mut ws, json!({"t": "device.settings", "herdr": {"export": true, "import": true}})).await;
+    let mut st = Value::Null;
+    for _ in 0..100 {
+        st = c.call("herdr.status", json!({})).await.unwrap();
+        if st["herdr"]["settings"]["import"] == true {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert_eq!(st["herdr"]["settings"], json!({"export": true, "import": true}));
+    let saved: Value = serde_json::from_slice(&std::fs::read(d.state.join("runner.json")).unwrap()).unwrap();
+    assert_eq!(saved["herdr"], json!({"export": true, "import": true}));
+}
+
+/// Servers without `local_sessions` never get the new messages.
+#[tokio::test]
+async fn no_local_sessions_for_older_servers() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = handshake(&server, 2).await;
+    send(&mut ws, json!({"t": "ping", "id": "x"})).await;
+    let next = tokio::time::timeout(Duration::from_millis(800), ws.next()).await;
+    if let Ok(Some(Ok(Message::Text(t)))) = next {
+        let v: Value = serde_json::from_str(&t).unwrap();
+        assert_ne!(v["t"], "local.sessions", "{v}");
+    }
+}

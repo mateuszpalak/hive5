@@ -68,6 +68,8 @@ pub struct Config {
     pub allow_uids: Vec<u32>,
     pub env: EnvConfig,
     pub isolation: IsolationConfig,
+    /// herdr integration enabled locally (§17; the server's device setting is in runner.json)
+    pub herdr: crate::herdr::HerdrSettings,
 }
 
 impl Default for Config {
@@ -83,6 +85,7 @@ impl Default for Config {
             allow_uids: Vec::new(),
             env: EnvConfig::default(),
             isolation: IsolationConfig::default(),
+            herdr: crate::herdr::HerdrSettings::default(),
         }
     }
 }
