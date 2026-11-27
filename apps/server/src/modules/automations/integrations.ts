@@ -165,6 +165,17 @@ export class Integrations {
     return { enabled: row.enabled, settings: { ...row.settings, ...this.#secrets(row) }, source: 'automations', version: null, updatedAt: row.updatedAt };
   }
 
+  /** name/description/icon of an installed app whose plugin is not on this server */
+  async #installedMeta(orgId: Id, slug: string): Promise<{ name?: string | undefined; description?: string | undefined; icon?: string | null | undefined }> {
+    try {
+      const manifest = (await this.#marketplace()?.getInstalledItem({ orgId, kind: 'app', slug }))?.manifest;
+      const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+      return manifest ? { name: str(manifest['name']), description: str(manifest['description']), icon: str(manifest['icon']) ?? null } : {};
+    } catch {
+      return {};
+    }
+  }
+
   #fields(plugin: AppPlugin | null, manifest: AppManifest | undefined): SettingsField[] {
     return plugin?.settingsFields ?? manifest?.app.settings ?? [];
   }
@@ -180,13 +191,14 @@ export class Integrations {
     const publicSettings: JsonObject = {};
     for (const [k, v] of Object.entries(raw?.settings ?? {})) if (!secretKeys.has(k)) publicSettings[k] = v;
     const delivery = await this.delivery(orgId, slug, plugin, raw?.settings ?? {}, secretKeys);
+    const meta = app ? { name: app.manifest.name, description: app.manifest.description, icon: app.manifest.icon ?? null } : await this.#installedMeta(orgId, slug);
     return {
       delivery,
       slug,
-      name: app?.manifest.name ?? slug,
-      description: app?.manifest.description ?? '',
+      name: meta.name ?? slug.charAt(0).toUpperCase() + slug.slice(1),
+      description: meta.description ?? '',
       version: raw?.version ?? app?.version ?? null,
-      icon: app?.manifest.icon ?? null,
+      icon: meta.icon ?? null,
       available: !!plugin,
       configured,
       enabled: raw?.enabled ?? false,
@@ -256,8 +268,38 @@ export class Integrations {
     return this.summary(orgId, slug);
   }
 
+  /**
+   * Integrations of the org (Ustawienia → Integracje): apps installed from the Marketplace, plus
+   * settings saved without it (no marketplace module, or legacy rows holding their own secrets).
+   * Apps that merely exist in plugins/ are not listed — they are installed from the Marketplace.
+   * An installed app whose plugin is missing stays listed (`available: false`) so its config is
+   * not silently hidden.
+   */
   async list(orgId: Id): Promise<IntegrationSummary[]> {
-    return Promise.all(this.availableApps().map((a) => this.summary(orgId, a.slug)));
+    const slugs = new Set<string>();
+    const installed = new Map<string, { enabled: boolean; version: string }>();
+    const marketplace = this.#marketplace();
+    if (marketplace) {
+      try {
+        for (const i of await marketplace.getInstalled({ orgId, kind: 'app' })) {
+          slugs.add(i.slug);
+          installed.set(i.slug, { enabled: i.enabled, version: i.version });
+        }
+      } catch (err) {
+        this.#ctx.log.warn({ err, orgId }, 'marketplace installations unavailable');
+      }
+    }
+    const rows = await this.#ctx.db<{ slug: string; hasSecrets: boolean }[]>`
+      SELECT slug, secrets IS NOT NULL AS has_secrets FROM automation_integrations WHERE org_id = ${orgId}`;
+    for (const r of rows) if (!marketplace || r.hasSecrets) slugs.add(r.slug);
+    return Promise.all(
+      [...slugs].sort().map(async (slug) => {
+        const summary = await this.summary(orgId, slug);
+        // the marketplace cannot resolve an item whose plugin is gone; the installation row still knows its state
+        const inst = installed.get(slug);
+        return inst && !summary.available ? { ...summary, enabled: inst.enabled, version: summary.version ?? inst.version } : summary;
+      }),
+    );
   }
 
   /**
