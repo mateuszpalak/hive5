@@ -20,6 +20,7 @@ import { FirstRunPage } from './FirstRunPage';
 import { ExperimentalPanel } from './ExperimentalPanel';
 import { OwnProfileCard } from './profile/OwnProfileCard';
 import { ProfileTrigger } from './profile/ProfileTrigger';
+import { StatusBarSettingsCard } from './status-bar/StatusBarSettingsCard';
 
 const ROLE_LABEL: Record<OrgRole, string> = { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' };
 
@@ -323,31 +324,34 @@ function AppPanel() {
   }
   if (changing) return <FirstRunPage initial={platform.serverUrl()} onDone={() => window.location.reload()} />;
   return (
-    <Card>
-      <CardHeader title="Aplikacja" description={platform.isNative ? 'Ustawienia aplikacji Hive5 na tym urządzeniu.' : 'Hive5 działa w przeglądarce.'} />
-      <div className="space-y-4 p-4">
-        {platform.isNative ? (
-          <>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">Serwer</p>
-                <p className="truncate text-sm text-muted">{platform.serverUrl()}</p>
+    <div className="space-y-4">
+      <Card>
+        <CardHeader title="Aplikacja" description={platform.isNative ? 'Ustawienia aplikacji Hive5 na tym urządzeniu.' : 'Hive5 działa w przeglądarce.'} />
+        <div className="space-y-4 p-4">
+          {platform.isNative ? (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">Serwer</p>
+                  <p className="truncate text-sm text-muted">{platform.serverUrl()}</p>
+                </div>
+                <Button variant="outline" onClick={() => setChanging(true)}>
+                  Zmień serwer
+                </Button>
               </div>
-              <Button variant="outline" onClick={() => setChanging(true)}>
-                Zmień serwer
-              </Button>
-            </div>
-            {platform.kind === 'desktop' && (
-              <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
-                Sprawdź aktualizacje
-              </Button>
-            )}
-          </>
-        ) : (
-          <p className="text-sm text-muted">Zainstaluj aplikację desktopową Hive5, aby dostawać powiadomienia systemowe i licznik nieprzeczytanych.</p>
-        )}
-      </div>
-    </Card>
+              {platform.kind === 'desktop' && (
+                <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
+                  Sprawdź aktualizacje
+                </Button>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-muted">Zainstaluj aplikację desktopową Hive5, aby dostawać powiadomienia systemowe i licznik nieprzeczytanych.</p>
+          )}
+        </div>
+      </Card>
+      <StatusBarSettingsCard />
+    </div>
   );
 }
 
