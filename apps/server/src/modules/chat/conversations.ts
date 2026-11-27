@@ -1,0 +1,266 @@
+import type { ChatConversation, ChatConversationSummary, Id, IsoDate } from '@hive/contracts';
+import type { ModuleContext, Queryable } from '../../sdk.ts';
+import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import { MENTION_RE } from './mentions.ts';
+import type { Access, Chat } from './service.ts';
+
+/**
+ * PLQ-407: tabs of a private conversation (DM / group DM). Every tab is a separate conversation
+ * with its own history; the main tab („Główna”) is the channel itself — its messages have no
+ * `conversation_id`. Title and archive are shared by everybody in the DM; the read position and
+ * „closed” (hidden) tabs are per person.
+ */
+
+export const MAX_CONVERSATIONS_PER_CHANNEL = 500;
+export const MAX_CONVERSATION_TITLE = 80;
+const AUTO_TITLE_MAX = 48;
+
+const CONVERSATION_COLS = 'cv.id, cv.channel_id, cv.title, cv.title_source, cv.created_by, cv.created_at, cv.last_message_at, cv.archived_at';
+
+interface ConversationRow {
+  id: Id;
+  channelId: Id;
+  title: string;
+  titleSource: 'auto' | 'manual';
+  createdBy: Id;
+  createdAt: IsoDate;
+  lastMessageAt: IsoDate | null;
+  archivedAt: IsoDate | null;
+}
+
+interface SummaryRow extends ConversationRow {
+  hidden: boolean;
+  lastReadAt: IsoDate | null;
+  unread: number;
+  mentions: number;
+}
+
+export function toConversation(r: ConversationRow): ChatConversation {
+  return {
+    id: r.id,
+    channelId: r.channelId,
+    title: r.title,
+    titleSource: r.titleSource,
+    createdBy: r.createdBy,
+    createdAt: r.createdAt,
+    lastMessageAt: r.lastMessageAt,
+    archivedAt: r.archivedAt,
+  };
+}
+
+/**
+ * Title of a conversation from its first message — a plain heuristic, no model call: the first
+ * line with text, mention markup as `@Name`, markdown decoration and links dropped, cut on a word
+ * boundary. '' when nothing readable is left (e.g. only attachments).
+ */
+export function autoTitle(body: string): string {
+  const text = body
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(MENTION_RE, (_all, name: string) => `@${name}`)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .split('\n')
+    .map((l) => l.replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, '').replace(/[*_`~]+/g, '').replace(/\s+/g, ' ').trim())
+    .find((l) => /[\p{L}\p{N}]/u.test(l));
+  if (!text) return '';
+  if (text.length <= AUTO_TITLE_MAX) return text.replace(/[\s.,;:!?-]+$/u, '') || text;
+  const cut = text.slice(0, AUTO_TITLE_MAX);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > AUTO_TITLE_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/u, '')}…`;
+}
+
+export function isDirectKind(kind: string): boolean {
+  return kind === 'dm' || kind === 'group_dm';
+}
+
+/** unread / mention counters of messages in `where` for user $1 read up to `readAt` (SQL expr) */
+const unreadSql = (where: string, readAt: string) => `
+  (SELECT count(*)::int FROM chat_messages m
+   WHERE ${where} AND (m.thread_id IS NULL OR m.also_sent_to_channel) AND m.deleted_at IS NULL
+     AND m.created_at > coalesce(${readAt}, '-infinity')
+     AND NOT (m.author_kind = 'user' AND m.author_id = $1::uuid)
+     AND NOT (m.metadata @> '{"streaming": true}'::jsonb)) AS unread,
+  (SELECT count(*)::int FROM chat_messages m
+   WHERE ${where} AND m.deleted_at IS NULL
+     AND m.created_at > coalesce(${readAt}, '-infinity')
+     AND m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $1::text))
+     AND NOT m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $1::text, 'auto', true))) AS mentions`;
+
+export interface ConversationList {
+  /** the main tab („Główna”): messages without a conversation */
+  main: { unread: number; mentions: number; lastMessageAt: IsoDate | null; lastReadAt: IsoDate | null };
+  /** every tab of the conversation (also archived and closed ones), oldest first */
+  conversations: ChatConversationSummary[];
+}
+
+export class ChatConversations {
+  readonly #ctx: ModuleContext;
+  readonly #chat: Chat;
+
+  constructor(ctx: ModuleContext, chat: Chat) {
+    this.#ctx = ctx;
+    this.#chat = chat;
+  }
+
+  get #db() {
+    return this.#ctx.db;
+  }
+
+  async get(conversationId: Id, db: Queryable = this.#db): Promise<ChatConversation | null> {
+    if (!isUuidLike(conversationId)) return null;
+    const [row] = await db.unsafe<ConversationRow[]>(`SELECT ${CONVERSATION_COLS} FROM chat_conversations cv WHERE cv.id = $1`, [conversationId]);
+    return row ? toConversation(row) : null;
+  }
+
+  /** A DM / group DM the user may read (tabs exist only there). */
+  async #requireDirect(userId: Id, channelId: Id): Promise<Access> {
+    const a = await this.#chat.requireRead(userId, channelId);
+    if (!isDirectKind(a.channel.kind)) throw badRequest('Karty rozmów są dostępne tylko w wiadomościach prywatnych');
+    return a;
+  }
+
+  async list(userId: Id, channelId: Id): Promise<ConversationList> {
+    const a = await this.#requireDirect(userId, channelId);
+    const [main] = await this.#db.unsafe<{ unread: number; mentions: number; lastMessageAt: IsoDate | null; lastReadAt: IsoDate | null }[]>(
+      `SELECT ${unreadSql('m.channel_id = $2 AND m.conversation_id IS NULL', 'cm.last_read_at')},
+         (SELECT max(m.created_at) FROM chat_messages m WHERE m.channel_id = $2 AND m.conversation_id IS NULL AND m.deleted_at IS NULL) AS last_message_at,
+         cm.last_read_at
+       FROM (SELECT 1) one
+       LEFT JOIN chat_channel_members cm ON cm.channel_id = $2 AND cm.member_kind = 'user' AND cm.member_id = $1`,
+      [userId, channelId],
+    );
+    const rows = await this.#db.unsafe<SummaryRow[]>(
+      `SELECT ${CONVERSATION_COLS}, (ccm.hidden_at IS NOT NULL) AS hidden, ccm.last_read_at,
+         ${unreadSql('m.conversation_id = cv.id', 'ccm.last_read_at')}
+       FROM chat_conversations cv
+       LEFT JOIN chat_conversation_members ccm ON ccm.conversation_id = cv.id AND ccm.user_id = $1
+       WHERE cv.channel_id = $2
+       ORDER BY cv.created_at, cv.id`,
+      [userId, channelId],
+    );
+    const member = a.member !== null;
+    return {
+      main: { unread: member ? (main?.unread ?? 0) : 0, mentions: member ? (main?.mentions ?? 0) : 0, lastMessageAt: main?.lastMessageAt ?? null, lastReadAt: main?.lastReadAt ?? null },
+      conversations: rows.map((r) => ({ ...toConversation(r), hidden: r.hidden, lastReadAt: r.lastReadAt, unread: member ? r.unread : 0, mentions: member ? r.mentions : 0 })),
+    };
+  }
+
+  async summary(userId: Id, conversationId: Id): Promise<ChatConversationSummary> {
+    const conversation = await this.get(conversationId);
+    if (!conversation) throw notFound('Nie znaleziono rozmowy');
+    const { conversations } = await this.list(userId, conversation.channelId);
+    return conversations.find((c) => c.id === conversationId)!;
+  }
+
+  /** „+” — a new, empty tab. The title comes from the first message unless one is given. */
+  async create(userId: Id, channelId: Id, input: { title?: string } = {}): Promise<ChatConversationSummary> {
+    const a = await this.#requireDirect(userId, channelId);
+    if (!a.member || !a.canWrite) throw forbidden(a.channel.archivedAt ? 'Rozmowa jest zarchiwizowana' : 'Nie jesteś uczestnikiem tej rozmowy');
+    const title = cleanTitle(input.title ?? '');
+    const row = await this.#db.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-conversations:${channelId}`}))`;
+      const [count] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM chat_conversations WHERE channel_id = ${channelId}`;
+      if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(`Ta rozmowa ma już ${MAX_CONVERSATIONS_PER_CHANNEL} kart — zarchiwizowane też się liczą`);
+      const [created] = await tx.unsafe<ConversationRow[]>(
+        `INSERT INTO chat_conversations (org_id, channel_id, title, title_source, created_by) VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, channel_id, title, title_source, created_by, created_at, last_message_at, archived_at`,
+        [a.channel.orgId, channelId, title, title ? 'manual' : 'auto', userId],
+      );
+      await tx`INSERT INTO chat_conversation_members (conversation_id, user_id, last_read_at) VALUES (${created!.id}, ${userId}, now())`;
+      return created!;
+    });
+    const conversation = toConversation(row);
+    await this.#ctx.bus.emit('chat.conversation.created', { conversation }, { audience: this.#chat.audience(a.channel) });
+    return { ...conversation, hidden: false, lastReadAt: null, unread: 0, mentions: 0 };
+  }
+
+  /**
+   * Rename / archive / reopen (shared — anyone in the DM who may write) and close / show the tab
+   * for myself (`hidden`). Reopening from „Archiwalne” is `{archived: false, hidden: false}`.
+   */
+  async update(userId: Id, conversationId: Id, patch: { title?: string; archived?: boolean; hidden?: boolean }): Promise<ChatConversationSummary> {
+    const conversation = await this.get(conversationId);
+    if (!conversation) throw notFound('Nie znaleziono rozmowy');
+    const a = await this.#requireDirect(userId, conversation.channelId);
+    if (!a.member) throw forbidden('Nie jesteś uczestnikiem tej rozmowy');
+    const shared = patch.title !== undefined || patch.archived !== undefined;
+    if (shared && !a.canWrite) throw forbidden('Rozmowa jest zarchiwizowana');
+    const sets: Record<string, unknown> = {};
+    if (patch.title !== undefined) {
+      const title = cleanTitle(patch.title);
+      // an emptied title goes back to the automatic one (taken from the first message)
+      sets['title'] = title || (await this.#firstMessageTitle(conversationId));
+      sets['titleSource'] = title ? 'manual' : 'auto';
+    }
+    if (patch.archived !== undefined && patch.archived !== (conversation.archivedAt !== null)) {
+      sets['archivedAt'] = patch.archived ? new Date().toISOString() : null;
+    }
+    if (Object.keys(sets).length) {
+      await this.#db`UPDATE chat_conversations SET ${this.#db(sets as Record<string, string>)} WHERE id = ${conversationId}`;
+      await this.#ctx.audit({ orgId: a.channel.orgId, actor: { kind: 'user', id: userId }, action: 'chat.conversation.update', target: `conversation:${conversationId}`, data: { fields: Object.keys(sets) } });
+    }
+    // archiving closes the tab for me too; reopening brings it back
+    const hidden = patch.hidden ?? (patch.archived === true ? true : patch.archived === false ? false : undefined);
+    if (hidden !== undefined) {
+      await this.#db`
+        INSERT INTO chat_conversation_members (conversation_id, user_id, hidden_at) VALUES (${conversationId}, ${userId}, ${hidden ? new Date().toISOString() : null})
+        ON CONFLICT (conversation_id, user_id) DO UPDATE SET hidden_at = EXCLUDED.hidden_at`;
+    }
+    const updated = (await this.get(conversationId))!;
+    if (Object.keys(sets).length) await this.#ctx.bus.emit('chat.conversation.updated', { conversation: updated }, { audience: this.#chat.audience(a.channel) });
+    else if (hidden !== undefined) await this.#ctx.bus.emit('chat.conversation.updated', { conversation: updated }, { audience: { users: [userId] } });
+    return this.summary(userId, conversationId);
+  }
+
+  async #firstMessageTitle(conversationId: Id): Promise<string> {
+    const [first] = await this.#db<{ body: string }[]>`
+      SELECT body FROM chat_messages WHERE conversation_id = ${conversationId} AND author_kind = 'user' AND thread_id IS NULL AND deleted_at IS NULL
+      ORDER BY created_at LIMIT 1`;
+    return first ? autoTitle(first.body) : '';
+  }
+
+  /** Read position of my tab (`POST /channels/:id/read {conversationId}`). */
+  async markRead(userId: Id, conversationId: Id, at: string | null, db: Queryable = this.#db): Promise<void> {
+    await db`
+      INSERT INTO chat_conversation_members (conversation_id, user_id, last_read_at) VALUES (${conversationId}, ${userId}, coalesce(${at}::timestamptz, now()))
+      ON CONFLICT (conversation_id, user_id) DO UPDATE
+        SET last_read_at = GREATEST(coalesce(chat_conversation_members.last_read_at, '-infinity'), EXCLUDED.last_read_at)`;
+  }
+
+  /**
+   * Bookkeeping of a new message in a tab (inside the message transaction): activity time, the
+   * tab reopens for everyone who closed it, the author has read it, and the first message of a
+   * person names an untitled tab. Returns the conversation when its shared fields changed.
+   */
+  async onMessage(
+    tx: Queryable,
+    input: { conversationId: Id; authorUserId: Id | null; body: string; createdAt: string; topLevel: boolean; placeholder: boolean },
+  ): Promise<{ changed: ChatConversation | null; reopenedFor: Id[] }> {
+    if (input.placeholder) return { changed: null, reopenedFor: [] };
+    let changed = false;
+    await tx`UPDATE chat_conversations SET last_message_at = GREATEST(coalesce(last_message_at, '-infinity'), ${input.createdAt}::timestamptz) WHERE id = ${input.conversationId}`;
+    const reopened = await tx<{ userId: Id }[]>`
+      UPDATE chat_conversation_members SET hidden_at = NULL WHERE conversation_id = ${input.conversationId} AND hidden_at IS NOT NULL RETURNING user_id`;
+    if (input.authorUserId) {
+      await this.markRead(input.authorUserId, input.conversationId, input.createdAt, tx);
+      if (input.topLevel) {
+        const title = autoTitle(input.body);
+        if (title) {
+          const res = await tx`UPDATE chat_conversations SET title = ${title} WHERE id = ${input.conversationId} AND title_source = 'auto' AND title = ''`;
+          changed = res.count > 0;
+        }
+      }
+    }
+    const conversation = changed ? await this.get(input.conversationId, tx) : null;
+    return { changed: conversation, reopenedFor: reopened.map((r) => r.userId) };
+  }
+}
+
+function cleanTitle(input: string): string {
+  return input.replace(/\s+/g, ' ').trim().slice(0, MAX_CONVERSATION_TITLE);
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isUuidLike(v: string): boolean {
+  return UUID_RE.test(v);
+}

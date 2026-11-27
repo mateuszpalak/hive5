@@ -34,7 +34,7 @@ export interface PaletteDirectory {
 }
 
 interface MessageHit {
-  message: { id: Id; channelId: Id; threadId: Id | null; body: string };
+  message: { id: Id; channelId: Id; threadId: Id | null; body: string; conversationId?: Id | null };
   channel: { id: Id; name: string; kind: string };
   snippet: string;
 }
@@ -75,7 +75,8 @@ export function useMarkChannelRead(): (channelId: Id) => Promise<void> {
       const before = qc.getQueryData<PaletteChannel[]>(key);
       qc.setQueryData<PaletteChannel[]>(key, (prev) => prev?.map((c) => (c.id === channelId ? { ...c, unread: 0, mentions: 0 } : c)));
       try {
-        await api.post(`/api/chat/channels/${channelId}/read`, {});
+        // DMs with tabs (PLQ-407): the badge counts every tab, so all of them are marked read
+        await api.post(`/api/chat/channels/${channelId}/read`, { allTabs: true });
       } catch (err) {
         if (before) qc.setQueryData(key, before);
         toast.error('Nie udało się oznaczyć jako przeczytane', { description: err instanceof Error ? err.message : String(err) });
@@ -255,7 +256,7 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
     for (const h of messages.data ?? []) {
       const channel = channels.data?.find((c) => c.id === h.channel.id);
       const where = channel ? (isDirectKind(channel.kind) ? dmTitle(channel, user.id, dir) : `#${channel.name}`) : h.channel.name ? `#${h.channel.name}` : 'rozmowa';
-      const search = new URLSearchParams({ message: h.message.id, ...(h.message.threadId ? { thread: h.message.threadId } : {}) });
+      const search = new URLSearchParams({ message: h.message.id, ...(h.message.threadId ? { thread: h.message.threadId } : {}), ...(h.message.conversationId ? { c: h.message.conversationId } : {}) });
       out.push({ key: `msg:${h.message.id}`, kind: 'message', label: stripMarks(h.snippet) || markdownToPlain(h.message.body).slice(0, 80), hint: where, group: GROUP.messages, to: `/chat/${h.channel.id}?${search.toString()}`, icon: MessageSquareText, serverRanked: true });
     }
     return out;
