@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionRequest, decisionActions, moveWidget, resolveWidgets } from './logic';
+import { actionRequest, countersHealth, decisionActions, moveWidget, plural, resolveWidgets } from './logic';
 
 describe('dashboard widgets', () => {
   it('keeps saved order and visibility, appends new widgets', () => {
@@ -19,5 +19,19 @@ describe('dashboard widgets', () => {
     expect(actionRequest({ kind: 'handoff', ref: { handoffId: 'h' } }, 'decline')).toEqual({ path: '/api/team/handoffs/h/decide', body: { decision: 'reject' } });
     expect(actionRequest({ kind: 'human_task', ref: { runId: 'r', nodeId: 'n' } }, 'complete')?.path).toBe('/api/workflows/runs/r/steps/n/complete');
     expect(actionRequest({ kind: 'dm', ref: {} }, 'approve')).toBeNull();
+  });
+
+  it('pluralizes in Polish', () => {
+    expect([1, 2, 4, 5, 12, 22, 25].map((n) => plural(n, 'błąd', 'błędy', 'błędów'))).toEqual(['błąd', 'błędy', 'błędy', 'błędów', 'błędów', 'błędy', 'błędów']);
+  });
+
+  it('summarizes counter health: calm when nothing needs attention', () => {
+    expect(countersHealth({ errors: { open: 0, perDay: [0, 0] }, workflows: { running: 2, blocked: 0, failed: 0 }, automations: { failing: 0, items: [] } })).toEqual({ tone: 'ok', issues: [] });
+    const warn = countersHealth({ workflows: { running: 0, blocked: 2, failed: 0 } });
+    expect(warn.tone).toBe('warning');
+    expect(warn.issues[0]!.label).toBe('2 zablokowane workflow');
+    const bad = countersHealth({ errors: { open: 5, perDay: [] }, agents: { working: 0, blocked: 1, items: [] } });
+    expect(bad.tone).toBe('danger');
+    expect(bad.issues.map((i) => i.label)).toEqual(['5 błędów do naprawy', '1 agent czeka na człowieka']);
   });
 });

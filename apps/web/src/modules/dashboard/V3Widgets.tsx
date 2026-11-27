@@ -147,9 +147,10 @@ export function UsageWidget() {
               <span
                 key={x.day}
                 title={`${x.day}: ${formatCost(x.totals.costUsd, x.totals.costPartial)}`}
-                className="flex-1 rounded-sm bg-accent/60"
+                className={`flex-1 rounded-sm ${x.totals.costUsd > 0 ? 'bg-accent/60' : 'bg-border'}`}
                 style={{
-                  height: `${Math.max(6, (x.totals.costUsd / maxDay) * 100)}%`,
+                  // a zero day is a thin neutral baseline (all-zero weeks used to look like a dashed amber line)
+                  height: x.totals.costUsd > 0 ? `${Math.max(6, (x.totals.costUsd / maxDay) * 100)}%` : '2px',
                 }}
               />
             ))}

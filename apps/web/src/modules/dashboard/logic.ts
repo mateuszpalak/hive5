@@ -1,4 +1,4 @@
-import { DASHBOARD_WIDGETS, type DashboardDecision, type DashboardSettings, type DashboardWidgetId } from '@hive/contracts';
+import { DASHBOARD_WIDGETS, type DashboardCounters, type DashboardDecision, type DashboardSettings, type DashboardWidgetId } from '@hive/contracts';
 
 /** Widget ids (incl. v3 `reminders` and `usage`, PLAN §15.1 p.2 and p.8). */
 export type WidgetId = DashboardWidgetId;
@@ -99,3 +99,27 @@ export const DASHBOARD_EVENTS = [
   'reminder.fired',
   'agent.usage.recorded',
 ] as const;
+
+/** Polish plural: 1 błąd · 2–4 błędy · 5+ (and 12–14) błędów. */
+export function plural(n: number, one: string, few: string, many: string): string {
+  if (n === 1) return one;
+  const d = n % 10;
+  const dd = n % 100;
+  return d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many;
+}
+
+export type HealthTone = 'ok' | 'warning' | 'danger';
+export type HealthIssue = { key: string; label: string; to: string; tone: Exclude<HealthTone, 'ok'> };
+
+/** What in the counters needs attention (errors, blocked / failed workflows, failing automations, agents waiting). */
+export function countersHealth(c: Partial<DashboardCounters>): { tone: HealthTone; issues: HealthIssue[] } {
+  const issues: HealthIssue[] = [];
+  const n = (v: number, one: string, few: string, many: string) => `${v} ${plural(v, one, few, many)}`;
+  if (c.errors?.open) issues.push({ key: 'errors', label: n(c.errors.open, 'błąd do naprawy', 'błędy do naprawy', 'błędów do naprawy'), to: '/tasks', tone: 'danger' });
+  if (c.automations?.failing) issues.push({ key: 'automations', label: n(c.automations.failing, 'automatyzacja z błędem', 'automatyzacje z błędami', 'automatyzacji z błędami'), to: '/automations', tone: 'danger' });
+  if (c.workflows?.blocked) issues.push({ key: 'wf-blocked', label: n(c.workflows.blocked, 'zablokowany workflow', 'zablokowane workflow', 'zablokowanych workflow'), to: '/workflows', tone: 'warning' });
+  if (c.workflows?.failed) issues.push({ key: 'wf-failed', label: n(c.workflows.failed, 'nieudany workflow (7 dni)', 'nieudane workflow (7 dni)', 'nieudanych workflow (7 dni)'), to: '/workflows', tone: 'warning' });
+  if (c.agents?.blocked) issues.push({ key: 'agents', label: n(c.agents.blocked, 'agent czeka na człowieka', 'agenci czekają na człowieka', 'agentów czeka na człowieka'), to: '/agents', tone: 'warning' });
+  const tone: HealthTone = issues.some((i) => i.tone === 'danger') ? 'danger' : issues.length ? 'warning' : 'ok';
+  return { tone, issues };
+}
