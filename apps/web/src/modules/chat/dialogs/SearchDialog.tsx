@@ -72,7 +72,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
                       void navigate({
                         to: '/chat/$channelId',
                         params: { channelId: hit.channel.id },
-                        search: { message: m.id, ...(m.threadId ? { thread: m.threadId } : {}) },
+                        search: { message: m.id, ...(m.threadId ? { thread: m.threadId } : {}), ...(m.conversationId ? { c: m.conversationId } : {}) },
                       } as never);
                     }}
                   >

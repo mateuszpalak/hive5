@@ -29,6 +29,10 @@ export const OTHER_SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'save', keys: 'mod+s', label: 'Zapisz (dokument wiedzy, workflow)', group: 'Ogólne' },
   { id: 'submit', keys: 'mod+enter', label: 'Wyślij komentarz lub formularz', group: 'Ogólne' },
   { id: 'close', keys: 'escape', label: 'Zamknij okno lub panel', group: 'Ogólne' },
+  // PLQ-407: tabs of private conversations (⌘T / ⌘W / ⌘1–9 belong to the browser)
+  { id: 'tab-new', keys: 'mod+alt+t', label: 'Nowa rozmowa w wiadomości prywatnej (karta)', group: 'Czat' },
+  { id: 'tab-close', keys: 'mod+alt+w', label: 'Zamknij kartę rozmowy', group: 'Czat' },
+  { id: 'tab-switch', keys: 'mod+alt+1', label: 'Przejdź do karty rozmowy 1–9 (1 = Główna)', group: 'Czat' },
 ];
 
 export function detectMac(nav: Pick<Navigator, 'platform' | 'userAgent'> | undefined = typeof navigator === 'undefined' ? undefined : navigator): boolean {
@@ -51,7 +55,15 @@ function parse(keys: string): ParsedShortcut {
 }
 
 /** key names → KeyboardEvent.code, so layouts with other letters still match */
-const CODE_OF: Record<string, string> = { k: 'KeyK', '/': 'Slash', s: 'KeyS' };
+const CODE_OF: Record<string, string> = {
+  k: 'KeyK',
+  '/': 'Slash',
+  s: 'KeyS',
+  // ⌥ changes the typed character on macOS (⌥T = †), so tab shortcuts match the physical key
+  t: 'KeyT',
+  w: 'KeyW',
+  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), `Digit${i + 1}`])),
+};
 
 type KeyLike = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>;
 

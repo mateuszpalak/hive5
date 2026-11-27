@@ -26,14 +26,16 @@ export interface ThreadPanelProps {
   onClose: () => void;
   /** v3: label of the „also send” checkbox (null = hidden, e.g. archived) */
   alsoSendLabel?: string | null;
+  /** PLQ-407: tab of the DM the thread lives in */
+  conversationId?: Id | null;
 }
 
 /** Thread side panel (full-screen sheet on phones). */
-export function ThreadPanel({ channelId, rootId, title, lookup, directory, actions, canWrite, canModerate, highlightId, onClose, alsoSendLabel = 'Wyślij też na kanał' }: ThreadPanelProps) {
+export function ThreadPanel({ channelId, rootId, title, lookup, directory, actions, canWrite, canModerate, highlightId, onClose, alsoSendLabel = 'Wyślij też na kanał', conversationId = null }: ThreadPanelProps) {
   const thread = useThread(rootId);
   const [alsoSend, setAlsoSend] = useState(false);
   const alsoSendId = useId();
-  const sendReply = useSendMessage(channelId, rootId, { alsoSendToChannel: alsoSend });
+  const sendReply = useSendMessage(channelId, rootId, { alsoSendToChannel: alsoSend, conversationId });
   // the checkbox applies to one reply (like a chat app)
   const send = async (body: string, attachments: Parameters<typeof sendReply>[1]) => {
     const ok = await sendReply(body, attachments);
