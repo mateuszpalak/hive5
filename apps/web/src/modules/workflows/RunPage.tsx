@@ -1,23 +1,29 @@
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from '@tanstack/react-router';
-import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useNodesState } from '@xyflow/react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow } from '@xyflow/react';
 import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { HandoffButton, useSession } from '@/shell';
-import { Badge, Button, Card, celebrate, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
-import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useDecideGate, useRefreshGate, useRetryRun, useReviewStep, useRunDetail, useSetGateCriterion } from './api';
-import { approveBlockReason, AUTHORITY_TEXT, hasCiRequirement, provenanceView } from './gate-logic';
-import { AgentOpinions, GateRulesCard } from './GateRulesCard';
+import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
+import { celebrate } from '@/ui/celebrate';
+import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useReviewStep, useRunDetail } from './api';
+import { celebrationFor, celebrationSnapshot, type CelebrationSnapshot } from './gate-decision';
+import { AUTHORITY_TEXT, provenanceView } from './gate-logic';
+import { GateDecisionCard } from './GateDecision';
 import { defaultEdgeOptions, edgeTypes } from './FlowEdge';
 import { nodeTypes } from './FlowNode';
 import { graphToFlow, latestSteps, type HiveFlowNode } from './graph-utils';
-import { formatDateTime, formatDuration, NODE_KIND_META, STEP_STATUS_META } from './meta';
+import { formatDateTime, formatDuration, localizeLog, NODE_KIND_META, STEP_STATUS_META } from './meta';
 import { RunStatusBadge } from './RunsList';
-import type { Approval, Artifact, Catalog, RunDetail, RunStep } from './types';
+import type { Artifact, Catalog, RunDetail, RunStep } from './types';
+
+/** Node text is 14px (12px secondary); below this zoom it gets too small to read, so the first view stops here. */
+export const READABLE_ZOOM = 0.9;
 
 export function RunPage() {
   const { runId } = useParams({ strict: false }) as { runId: string };
+  const search = useSearch({ strict: false }) as { gate?: string };
   const q = useRunDetail(runId);
   const catalog = useCatalog();
   if (q.isLoading) return <FullPageSpinner />;
@@ -26,9 +32,67 @@ export function RunPage() {
   }
   return (
     <ReactFlowProvider>
-      <RunView detail={q.data} catalog={catalog.data} />
+      <RunView detail={q.data} catalog={catalog.data} initialNode={search.gate} />
     </ReactFlowProvider>
   );
+}
+
+/** Settings places named in server messages („… w Ustawieniach → Konta AI”) as real links. */
+const SETTINGS_LINKS: { pattern: RegExp; tab: string; label: string }[] = [{ pattern: /Ustawieni(?:ach|a)\s*→\s*Konta AI/, tab: 'ai-accounts', label: 'Ustawienia → Konta AI' }];
+
+export function withSettingsLinks(text: string): ReactNode {
+  for (const l of SETTINGS_LINKS) {
+    const m = l.pattern.exec(text);
+    if (!m) continue;
+    return (
+      <>
+        {text.slice(0, m.index)}
+        <Link to="/settings" search={{ tab: l.tab } as never} className="font-medium underline underline-offset-2 hover:no-underline">
+          {l.label}
+        </Link>
+        {withSettingsLinks(text.slice(m.index + m[0].length))}
+      </>
+    );
+  }
+  return text;
+}
+
+/** Fly the bee when the run is watched passing a gate or finishing — not on load, not per vote. */
+function useRunCelebrations(detail: RunDetail) {
+  const prev = useRef<{ runId: string; snap: CelebrationSnapshot } | null>(null);
+  useEffect(() => {
+    const snap = celebrationSnapshot(detail);
+    const before = prev.current?.runId === detail.run.id ? prev.current.snap : null;
+    const kind = celebrationFor(before, snap);
+    if (kind) celebrate({ kind });
+    prev.current = { runId: detail.run.id, snap };
+  }, [detail]);
+}
+
+/**
+ * First view of the diagram: fit the whole graph when it stays readable; on big graphs (or a
+ * phone) zoom to a readable size around the node that needs attention instead.
+ */
+function ReadableFit({ focus }: { focus: string | null }) {
+  const flow = useReactFlow<HiveFlowNode>();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    const id = requestAnimationFrame(() => {
+      const nodes = flow.getNodes();
+      if (!nodes.length || !nodes.every((n) => n.measured?.width)) return;
+      done.current = true;
+      void flow.fitView({ padding: 0.2, maxZoom: 1.1 }).then(() => {
+        if (flow.getZoom() >= READABLE_ZOOM) return;
+        const target = nodes.find((n) => n.id === focus) ?? nodes.find((n) => n.data.kind === 'start') ?? nodes[0]!;
+        const w = target.measured?.width ?? 240;
+        const h = target.measured?.height ?? 80;
+        void flow.setCenter(target.position.x + w / 2, target.position.y + h / 2, { zoom: READABLE_ZOOM });
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  });
+  return null;
 }
 
 function pickFocus(detail: RunDetail): string | null {
@@ -41,7 +105,7 @@ function pickFocus(detail: RunDetail): string | null {
   return null;
 }
 
-function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | undefined }) {
+function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog: Catalog | undefined; initialNode?: string | undefined }) {
   const { run, graph } = detail;
   const latest = useMemo(() => latestSteps(run.steps), [run.steps]);
   const names = useMemo(() => {
@@ -57,7 +121,8 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
     return m;
   }, [catalog]);
   const computed = useMemo(() => graphToFlow(graph, { steps: latest, edgeStates: run.edgeStates, agentNames: names }), [graph, latest, run.edgeStates, names]);
-  const [selected, setSelected] = useState<string | null>(() => pickFocus(detail));
+  const [selected, setSelected] = useState<string | null>(() => (initialNode && graph.nodes.some((n) => n.id === initialNode) ? initialNode : pickFocus(detail)));
+  useRunCelebrations(detail);
   const [nodes, setNodes, onNodesChange] = useNodesState<HiveFlowNode>(computed.nodes);
   useEffect(() => {
     setNodes((prev) => computed.nodes.map((n) => ({ ...n, selected: n.id === selected, ...(prev.find((p) => p.id === n.id)?.measured ? { measured: prev.find((p) => p.id === n.id)!.measured! } : {}) })));
@@ -130,7 +195,7 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
       {run.error && (
         <div className="flex items-start gap-2 border-b border-border bg-danger-soft px-4 py-2 text-sm text-danger">
           <XCircle className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 break-words">{run.error}</span>
+          <span className="min-w-0 break-words">{withSettingsLinks(run.error)}</span>
         </div>
       )}
       {pending.length > 0 && (
@@ -146,8 +211,8 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
       )}
 
       {toReview.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm" role="status">
-          <SearchCheck className="size-4 text-warning" />
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-(--wf-review)/10 px-4 py-2 text-sm" role="status">
+          <SearchCheck className="size-4 text-(--wf-review)" />
           <span className="font-medium">Sprawdź ręcznie:</span>
           {toReview.map((st) => (
             <button key={st.id} type="button" onClick={() => setSelected(st.nodeId)} className="rounded-md bg-surface px-2 py-0.5 text-sm font-medium ring-1 ring-border hover:ring-accent">
@@ -182,6 +247,7 @@ function RunView({ detail, catalog }: { detail: RunDetail; catalog: Catalog | un
           >
             <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
             <Controls showInteractive={false} position="bottom-left" />
+            <ReadableFit focus={selected} />
           </ReactFlow>
           </div>
         </div>
@@ -235,12 +301,16 @@ export const LEGEND_STATUSES: RunStep['status'][] = ['pending', 'running', 'bloc
 export function Legend() {
   return (
     <div aria-label="Legenda statusów" className="flex shrink-0 gap-x-3 overflow-x-auto border-b border-border bg-surface px-4 py-1.5 text-[11px] whitespace-nowrap text-muted scrollbar-thin sm:flex-wrap sm:gap-y-1 sm:overflow-visible">
-      {LEGEND_STATUSES.map((s) => (
-        <span key={s} className="inline-flex items-center gap-1">
-          <span className={cn('size-2 rounded-full', STEP_STATUS_META[s].dot.replace('animate-pulse', ''))} />
-          {STEP_STATUS_META[s].label}
-        </span>
-      ))}
+      {LEGEND_STATUSES.map((s) => {
+        const m = STEP_STATUS_META[s];
+        const StatusIcon = m.icon;
+        return (
+          <span key={s} className="inline-flex items-center gap-1">
+            <StatusIcon className={cn('size-3.5', m.text)} aria-hidden />
+            {m.label}
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -295,6 +365,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
   const output = step?.output ?? null;
   const result = output && typeof output['result'] === 'string' ? output['result'] : null;
   const isCurrent = step?.id === attempts[0]?.id;
+  const errorShownAbove = !!step?.error && !!detail.run.error?.includes(step.error);
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-3">
@@ -334,10 +405,18 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
           </div>
         </dl>
       )}
-      {step?.error && <div className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{step.error}</div>}
+      {step?.error &&
+        (errorShownAbove ? (
+          <p className="flex items-center gap-1.5 text-sm text-danger">
+            <XCircle className="size-4 shrink-0" aria-hidden />
+            Ten krok zatrzymał przebieg — przyczyna jest na górze strony.
+          </p>
+        ) : (
+          <div className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{withSettingsLinks(step.error)}</div>
+        ))}
 
       {step && isCurrent && step.status === 'needs_review' && detail.run.status !== 'cancelled' && <ReviewBox runId={detail.run.id} nodeId={nodeId} step={step} run={detail.run} />}
-      {node.kind === 'approval' && approval && <ApprovalBox detail={detail} approval={approval} catalog={catalog} canDecide={isCurrent && approval.status === 'pending'} />}
+      {node.kind === 'approval' && approval && <GateDecisionCard detail={detail} approval={approval} catalog={catalog} current={isCurrent} />}
       {(node.kind === 'agent' || node.kind === 'action') && step && isCurrent && step.status === 'failed' && detail.run.status !== 'cancelled' && detail.run.status !== 'succeeded' && (
         <ManualResultBox runId={detail.run.id} nodeId={nodeId} hasArtifact={Boolean(node.config['artifact'])} />
       )}
@@ -374,153 +453,21 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
           </div>
         </details>
       )}
-      <section className="space-y-1.5">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">Log</h4>
-        {step?.log ? (
-          <pre ref={logRef} className="max-h-72 overflow-y-auto rounded-lg bg-sidebar p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words text-sidebar-fg scrollbar-thin">
-            {step.log}
+      {step?.log ? (
+        // a failed step's log mostly repeats the cause shown above — keep it one click away
+        <details className="group" open={!step.error}>
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">Log{step.error ? ` (${step.log.trim().split('\n').length})` : ''}</summary>
+          <pre ref={logRef} className="mt-1.5 max-h-72 overflow-y-auto rounded-lg bg-sidebar p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words text-sidebar-fg scrollbar-thin">
+            {localizeLog(step.log, step.startedAt ?? detail.run.startedAt)}
           </pre>
-        ) : (
-          <p className="text-sm text-muted">{step?.status === 'pending' ? 'Krok jeszcze się nie rozpoczął.' : 'Brak wpisów.'}</p>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function ApprovalBox({ detail, approval, catalog, canDecide }: { detail: RunDetail; approval: Approval; catalog: Catalog | undefined; canDecide: boolean }) {
-  const { user, hasRole } = useSession();
-  const decide = useDecideGate(detail.run.id);
-  const tick = useSetGateCriterion(detail.run.id);
-  const refresh = useRefreshGate(detail.run.id);
-  const [comment, setComment] = useState('');
-  const [rejecting, setRejecting] = useState(false);
-  const memberName = (id: Id) => catalog?.members.find((m) => m.id === id)?.name ?? 'Użytkownik';
-  const have = new Set(detail.artifacts.map((a) => a.name));
-  const missing = approval.requiredArtifacts.filter((a) => !have.has(a));
-  const isApprover = approval.approverIds.includes(user.id) || (approval.deciderIds ?? []).includes(user.id);
-  // v3: the server tells whether (and why not) the viewer may decide — fallback for older servers
-  const access = detail.gateAccess?.[approval.id];
-  const mayDecide = canDecide && (access ? access.canDecide : (isApprover || hasRole('admin')) && !approval.decisions.some((d) => d.userId === user.id));
-  const blockReason = approveBlockReason({ access, missingArtifacts: missing });
-  const checklist = approval.checklist ?? [];
-  const submit = async (decision: 'approve' | 'reject') => {
-    try {
-      await decide.mutateAsync({
-        nodeId: approval.nodeId,
-        decision,
-        ...(comment.trim() ? { comment: comment.trim() } : {}),
-        // approving confirms the criteria ticked on the card (others stay open)
-        ...(decision === 'approve' && checklist.length ? { checkedCriteria: checklist.filter((c) => c.checkedBy).map((c) => c.id) } : {}),
-      });
-      toast.success(decision === 'approve' ? 'Decyzja zapisana' : 'Odrzucono', { description: approval.title });
-      if (decision === 'approve') celebrate();
-      setComment('');
-      setRejecting(false);
-    } catch (err) {
-      toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message });
-    }
-  };
-  const onTick = (itemId: string, checked: boolean) =>
-    void tick.mutateAsync({ nodeId: approval.nodeId, itemId, checked }).catch((err: Error) => toast.error('Nie udało się zapisać kryterium', { description: err.message }));
-  return (
-    <Card className="space-y-3 p-3">
-      <div className="flex items-center gap-2">
-        <ShieldCheck className="size-4 text-warning" />
-        <span className="font-medium">{approval.title}</span>
-        <Badge tone={approval.status === 'approved' ? 'success' : approval.status === 'rejected' ? 'danger' : approval.status === 'pending' ? 'warning' : 'neutral'} className="ml-auto">
-          {approval.status === 'approved' ? 'Zatwierdzona' : approval.status === 'rejected' ? 'Odrzucona' : approval.status === 'pending' ? 'Oczekuje' : 'Zamknięta'}
-        </Badge>
-      </div>
-      {approval.criteria && checklist.length === 0 && (
-        <div>
-          <div className="text-xs font-semibold text-subtle">Kryteria akceptacji</div>
-          <p className="mt-1 whitespace-pre-wrap text-sm">{approval.criteria}</p>
-        </div>
-      )}
-      {approval.card ? (
-        <GateRulesCard
-          card={approval.card}
-          status={approval.status}
-          checklist={checklist}
-          canTick={mayDecide}
-          onTick={onTick}
-          ticking={tick.isPending}
-          {...(hasCiRequirement(approval.card) ? { onRefresh: () => void refresh.mutateAsync({ nodeId: approval.nodeId }).catch((err: Error) => toast.error('Nie udało się odświeżyć', { description: err.message })), refreshing: refresh.isPending } : {})}
-        />
+        </details>
       ) : (
-        approval.requiredArtifacts.length > 0 && (
-          <div>
-            <div className="text-xs font-semibold text-subtle">Wymagane artefakty</div>
-            <ul className="mt-1 space-y-1">
-              {approval.requiredArtifacts.map((a) => (
-                <li key={a} className="flex items-center gap-1.5 text-sm">
-                  {have.has(a) ? <CheckCircle2 className="size-4 text-success" /> : <XCircle className="size-4 text-danger" />}
-                  <span className="font-mono text-[13px]">{a}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )
+        <section className="space-y-1.5">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">Log</h4>
+          <p className="text-sm text-muted">{step?.status === 'pending' ? 'Krok jeszcze się nie rozpoczął.' : 'Brak wpisów.'}</p>
+        </section>
       )}
-      <div className="text-xs text-muted">
-        Zatwierdzają: {approval.approverIds.map(memberName).join(', ') || '—'}
-        {approval.mode === 'all' ? ' (wszyscy)' : approval.minApprovals && approval.minApprovals > 1 ? ` (wymagane ${approval.minApprovals})` : ''}
-        {(approval.deciderIds ?? []).length > 0 && <> · decydować mogą też: {(approval.deciderIds ?? []).map(memberName).join(', ')}</>}
-      </div>
-      <AgentOpinions opinions={approval.agentOpinions ?? []} memberName={memberName} />
-      {approval.decisions.length > 0 && (
-        <ul className="space-y-1.5 border-t border-border pt-2">
-          {approval.decisions.map((d, i) => (
-            <li key={i} className="text-sm">
-              <span className={cn('font-medium', d.decision === 'approve' ? 'text-success' : 'text-danger')}>{d.decision === 'approve' ? 'Zatwierdził(a)' : 'Odrzucił(a)'}</span> {memberName(d.userId)}{' '}
-              <span className="text-xs text-subtle">{formatDateTime(d.at)}</span>
-              {approval.card && d.decision === 'approve' && approval.status === 'pending' && !approval.card.countedApproverIds.includes(d.userId) && (
-                <span className="ml-1 text-xs text-warning">(nie liczy się — autor pracy przy niezależnym review)</span>
-              )}
-              {d.comment && <p className="mt-0.5 whitespace-pre-wrap text-muted">„{d.comment}”</p>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {mayDecide && (
-        <div className="space-y-2 border-t border-border pt-3">
-          <Textarea
-            aria-label="Komentarz"
-            rows={rejecting ? 3 : 2}
-            placeholder={rejecting ? 'Co trzeba poprawić? (wymagane)' : 'Komentarz (opcjonalnie)'}
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-          />
-          {blockReason && <p className="text-xs text-danger">{blockReason}</p>}
-          {!blockReason && approval.card && !approval.card.satisfied && (
-            <p className="text-xs text-muted">Twoja akceptacja zostanie zapisana. Bramka przepuści przebieg, gdy wszystkie wymagania na karcie będą spełnione.</p>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            {rejecting ? (
-              <>
-                <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>
-                  Wróć
-                </Button>
-                <Button size="sm" variant="danger" disabled={!comment.trim()} loading={decide.isPending} onClick={() => void submit('reject')}>
-                  Odrzuć
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button size="sm" variant="outline" icon={<XCircle className="size-4" />} onClick={() => setRejecting(true)}>
-                  Odrzuć…
-                </Button>
-                <Button size="sm" variant="primary" icon={<CheckCircle2 className="size-4" />} disabled={!!blockReason} loading={decide.isPending} onClick={() => void submit('approve')}>
-                  Zatwierdź
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-      {canDecide && !mayDecide && approval.status === 'pending' && <p className="text-xs text-muted">{access?.reason ?? 'Nie jesteś osobą zatwierdzającą tę bramkę.'}</p>}
-    </Card>
+    </div>
   );
 }
 
@@ -545,9 +492,9 @@ export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: str
     }
   };
   return (
-    <Card className="space-y-3 border-status-blocked p-3" data-testid="review-box">
+    <Card className="space-y-3 border-(--wf-review)/60 p-3" data-testid="review-box">
       <div className="flex items-center gap-2">
-        <SearchCheck className="size-4 text-warning" />
+        <SearchCheck className="size-4 text-(--wf-review)" />
         <span className="font-medium">Sprawdź ręcznie</span>
       </div>
       {step.review?.reason && <p className="text-sm whitespace-pre-wrap">{step.review.reason}</p>}
