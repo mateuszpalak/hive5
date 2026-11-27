@@ -67,6 +67,8 @@ export interface NotifyOptions {
   body?: string;
   /** in-app path opened when the notification is clicked (desktop: focuses the window) */
   link?: string;
+  /** no OS sound (the app plays its own notification sound, PLQ-411) */
+  silent?: boolean;
 }
 
 export type AuthCallback = { code: string } | { error: string };
@@ -93,6 +95,18 @@ export interface LocalDeviceBinding {
 }
 
 const DEVICE_KEY = 'runner.device';
+
+/** load of this computer (desktop app, `host_metrics` in src-tauri/src/host_metrics.rs) */
+export interface HostMetrics {
+  /** average over all cores, 0..100 */
+  cpuPercent: number;
+  cpuCount: number;
+  /** bytes */
+  memoryUsed: number;
+  memoryTotal: number;
+  /** null = no battery (desktop computer) or unknown */
+  battery: { percent: number; plugged: boolean; charging: boolean } | null;
+}
 
 class Platform {
   readonly kind: PlatformKind = detectKind();
@@ -292,6 +306,8 @@ class Platform {
         this.#notifyGranted = granted;
       }
       if (!this.#notifyGranted) return;
+      // no `sound` → the native notification is silent on macOS/Windows; the app's own bee buzz
+      // (lib/notification-sound) is the only sound, never two at once
       n.sendNotification({ title: opts.title, ...(opts.body ? { body: opts.body } : {}), ...(opts.link ? { extra: { link: opts.link } } : {}) });
       if (opts.link) {
         this.#lastNative = { link: opts.link, at: Date.now() };
@@ -302,7 +318,7 @@ class Platform {
     if (typeof Notification === 'undefined') return;
     if (Notification.permission === 'default') await Notification.requestPermission();
     if (Notification.permission !== 'granted') return;
-    const notification = new Notification(opts.title, { body: opts.body ?? '', icon: '/favicon.svg' });
+    const notification = new Notification(opts.title, { body: opts.body ?? '', icon: '/favicon.svg', ...(opts.silent ? { silent: true } : {}) });
     if (opts.link) {
       const link = opts.link;
       notification.onclick = () => {
@@ -388,6 +404,28 @@ class Platform {
       /* not supported on this OS */
     }
     if (this.kind === 'desktop') await invoke('set_unread', { count: n }).catch(() => {});
+  }
+
+  /** CPU / RAM / battery of this computer are readable (desktop app only) */
+  get hostMetricsAvailable(): boolean {
+    return this.kind === 'desktop';
+  }
+
+  /** current load of this computer; rejects outside the desktop app */
+  async hostMetrics(): Promise<HostMetrics> {
+    if (!this.hostMetricsAvailable) throw new Error('Obciążenie komputera jest dostępne tylko w aplikacji desktop Hive5');
+    return invoke<HostMetrics>('host_metrics');
+  }
+
+  /** version of the native app (null in the browser) */
+  async appVersion(): Promise<string | null> {
+    if (!this.isNative) return null;
+    try {
+      const { getVersion } = await import('@tauri-apps/api/app');
+      return await getVersion();
+    } catch {
+      return null;
+    }
   }
 
   /** Is the app window visible and focused (to skip notifications while the user is looking)? */

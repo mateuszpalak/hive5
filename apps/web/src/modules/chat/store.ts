@@ -22,6 +22,9 @@ function createStore<T>(initial: T) {
 /** Channel currently on screen (unread counters are not bumped for it while the window is focused). */
 export const activeChannel = createStore<Id | null>(null);
 
+/** PLQ-407: tab of the channel on screen (null = the main tab) — read marks go to that tab only. */
+export const activeConversation = createStore<Id | null>(null);
+
 /** What a streaming agent is doing (tool name) per placeholder message id. */
 export const agentActivity = createStore<ReadonlyMap<Id, string>>(new Map());
 
@@ -49,6 +52,26 @@ export function rememberChannel(orgId: Id, channelId: Id): void {
 export function lastChannel(orgId: Id): Id | null {
   try {
     return localStorage.getItem(`${LAST_KEY}.${orgId}`);
+  } catch {
+    return null;
+  }
+}
+
+const TAB_KEY = 'hive.chat.lastTab';
+
+/** PLQ-407: the tab I had open in a DM (reopened when I come back to it). */
+export function rememberTab(channelId: Id, conversationId: Id | null): void {
+  try {
+    if (conversationId) localStorage.setItem(`${TAB_KEY}.${channelId}`, conversationId);
+    else localStorage.removeItem(`${TAB_KEY}.${channelId}`);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function lastTab(channelId: Id): Id | null {
+  try {
+    return localStorage.getItem(`${TAB_KEY}.${channelId}`);
   } catch {
     return null;
   }

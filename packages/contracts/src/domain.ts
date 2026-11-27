@@ -99,10 +99,28 @@ export interface UserSettings {
   currentOrgId?: Id;
   currentProjectId?: Id;
   notifications?: { mentions?: boolean; dms?: boolean; approvals?: boolean };
+  /** PLQ-411: the bee-buzz notification sound (absent fields = defaults, see NOTIFICATION_SOUND_DEFAULTS) */
+  notificationSound?: NotificationSoundSettings;
   /** v3 (PLAN §15.1 p.7): per-user preview feature toggles (feature id → on/off); absent = default */
   previewFeatures?: Record<string, boolean>;
   [key: string]: unknown;
 }
+
+/** When the notification sound plays — off for plain channel messages, threads, tasks and status updates. */
+export interface NotificationSoundSettings {
+  /** master switch */
+  enabled?: boolean;
+  /** 0…1 */
+  volume?: number;
+  /** someone @mentioned me */
+  mentions?: boolean;
+  /** a message in my DM (a person, or an agent replying) */
+  dms?: boolean;
+  /** a decision waiting for me: workflow gate / manual review, agent tool approval, handoff request */
+  decisions?: boolean;
+}
+
+export const NOTIFICATION_SOUND_DEFAULTS: Required<NotificationSoundSettings> = { enabled: true, volume: 0.6, mentions: true, dms: true, decisions: true };
 
 export interface Me {
   user: User;
@@ -231,6 +249,35 @@ export interface Message {
   createdAt: IsoDate;
   /** v3: thread reply that was also posted to the channel („Wyślij też na kanał”) */
   alsoSentToChannel?: boolean;
+  /**
+   * PLQ-407: the tab of a private conversation the message belongs to (absent / null = the main
+   * tab „Główna”). Thread replies share the conversation of their root.
+   */
+  conversationId?: Id | null;
+}
+
+/** PLQ-407: one tab of a DM / group DM — a separate conversation with its own history. */
+export interface ChatConversation {
+  id: Id;
+  channelId: Id;
+  /** '' until the first message names it */
+  title: string;
+  /** 'auto' = taken from the first message (may still change once), 'manual' = renamed by someone */
+  titleSource: 'auto' | 'manual';
+  createdBy: Id;
+  createdAt: IsoDate;
+  lastMessageAt: IsoDate | null;
+  /** archived conversations are read-only and listed under „Archiwalne” */
+  archivedAt: IsoDate | null;
+}
+
+/** A conversation tab as one person sees it. */
+export interface ChatConversationSummary extends ChatConversation {
+  /** I closed the tab (it reopens on a new message) */
+  hidden: boolean;
+  lastReadAt: IsoDate | null;
+  unread: number;
+  mentions: number;
 }
 
 export interface Transcript {

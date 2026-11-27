@@ -12,6 +12,8 @@ import { activeMentionQuery, filterCandidates, insertMention, MENTION_GROUP_LABE
 export interface ComposerProps {
   channelId: Id;
   threadId?: Id | null;
+  /** PLQ-407: tab of a DM — drafts are kept per tab */
+  conversationId?: Id | null;
   placeholder?: string;
   disabled?: boolean;
   /** edit mode: start with this text/mentions, Esc cancels */
@@ -35,8 +37,8 @@ const DRAFTS = new Map<string, { text: string; mentions: PickedMention[] }>();
 const TYPING_EVERY_MS = 2500;
 
 /** Message composer: autosizing textarea, Enter to send, @mention autocomplete, typing signal, drafts per conversation, file attachments (button, paste, drag & drop). */
-export function Composer({ channelId, threadId = null, placeholder, disabled, initial, onCancel, onSubmit, autoFocus, submitLabel, compact, ref: handleRef }: ComposerProps) {
-  const draftKey = initial ? null : `${channelId}:${threadId ?? ''}`;
+export function Composer({ channelId, threadId = null, conversationId = null, placeholder, disabled, initial, onCancel, onSubmit, autoFocus, submitLabel, compact, ref: handleRef }: ComposerProps) {
+  const draftKey = initial ? null : `${channelId}:${threadId ?? ''}${conversationId && !threadId ? `:${conversationId}` : ''}`;
   const draft = draftKey ? DRAFTS.get(draftKey) : undefined;
   const [text, setText] = useState(initial?.text ?? draft?.text ?? '');
   const [picked, setPicked] = useState<PickedMention[]>(initial?.mentions ?? draft?.mentions ?? []);
@@ -79,7 +81,7 @@ export function Composer({ channelId, threadId = null, placeholder, disabled, in
     const el = ref.current;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
-  }, [autoFocus, channelId, threadId]);
+  }, [autoFocus, channelId, threadId, conversationId]);
 
   const choose = (c: MentionCandidate) => {
     const el = ref.current;

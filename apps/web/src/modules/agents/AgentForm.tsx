@@ -218,16 +218,16 @@ export function Picker({ options, value, onChange, icon, emptyText, kindLabel }:
   );
 }
 
-export function AgentForm({ agent, onSaved }: { agent?: AgentDetails | null; onSaved: (a: AgentDetails) => void }) {
+export function AgentForm({ agent, initial, onSaved }: { agent?: AgentDetails | null; /** pre-filled values for a new agent (e.g. from a template) */ initial?: AgentFormValues; onSaved: (a: AgentDetails) => void }) {
   const { projects, user } = useSession();
   const options = useAgentOptions();
   const devices = useRunnerDevices();
   const save = useSaveAgent(agent?.id);
-  const [v, setV] = useState<AgentFormValues>(() => defaultValues(agent));
+  const [v, setV] = useState<AgentFormValues>(() => (agent ? defaultValues(agent) : (initial ?? defaultValues())));
   const [nameError, setNameError] = useState<string | null>(null);
   // reset only when switching agents (status updates refetch the agent and must not wipe edits)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => setV(defaultValues(agent)), [agent?.id]);
+  useEffect(() => setV(agent ? defaultValues(agent) : (initial ?? defaultValues())), [agent?.id]);
   const set = <K extends keyof AgentFormValues>(key: K, value: AgentFormValues[K]) => setV((prev) => ({ ...prev, [key]: value }));
 
   const providers = options.data?.providers ?? [];

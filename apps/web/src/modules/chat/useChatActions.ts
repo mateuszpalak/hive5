@@ -9,15 +9,26 @@ import type { MessageActions } from './components/MessageItem';
 import { openReminderDialog } from './reminders/hooks';
 import type { ChatMessage, ThreadData } from './types';
 
+/** Deep link of a message: channel, DM tab (`c`, PLQ-407), thread, message. */
+export function messageLink(m: Pick<ChatMessage, 'id' | 'channelId' | 'threadId' | 'conversationId'>): string {
+  const q = new URLSearchParams();
+  if (m.conversationId) q.set('c', m.conversationId);
+  if (m.threadId) q.set('thread', m.threadId);
+  q.set('message', m.id);
+  return `/chat/${m.channelId}?${q.toString()}`;
+}
+
 function newClientId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 /** Optimistic send into a channel or a thread. Returns false when sending failed (keeps the text). */
-export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: { alsoSendToChannel?: boolean } = {}) {
+export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: { alsoSendToChannel?: boolean; conversationId?: Id | null } = {}) {
   const qc = useQueryClient();
   const { user } = useSession();
   const alsoSend = threadId !== null && opts.alsoSendToChannel === true;
+  // PLQ-407: tab of a DM (thread replies follow their root on the server anyway)
+  const conversationId = opts.conversationId ?? null;
   return useCallback(
     async (body: string, attachments: Attachment[] = []): Promise<boolean> => {
       const clientId = newClientId();
@@ -37,6 +48,7 @@ export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: 
         createdAt: new Date().toISOString(),
         pending: true,
         ...(alsoSend ? { alsoSentToChannel: true } : {}),
+        ...(conversationId ? { conversationId } : {}),
       };
       applyMessage(qc, optimistic);
       try {
@@ -46,6 +58,7 @@ export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: 
           clientId,
           ...(attachments.length ? { attachmentIds: attachments.map((a) => a.id) } : {}),
           ...(alsoSend ? { alsoSendToChannel: true } : {}),
+          ...(conversationId && !threadId ? { conversationId } : {}),
         });
         applyMessage(qc, message);
         return true;
@@ -56,14 +69,14 @@ export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: 
         return false;
       }
     },
-    [qc, channelId, threadId, user.id, alsoSend],
+    [qc, channelId, threadId, user.id, alsoSend, conversationId],
   );
 }
 
 function removeOptimistic(qc: ReturnType<typeof useQueryClient>, channelId: Id, threadId: Id | null, id: Id) {
   if (threadId) qc.setQueryData<ThreadData>(chatKeys.thread(threadId), (d) => (d ? { ...d, replies: d.replies.filter((m) => m.id !== id) } : d));
   // channel timeline (also holds optimistic „Wyślij też na kanał” replies)
-  qc.setQueryData<MessagesData>(chatKeys.messages(channelId), (d) =>
+  qc.setQueriesData<MessagesData>({ queryKey: chatKeys.messagesAll(channelId) }, (d) =>
     d ? { ...d, pages: d.pages.map((p) => ({ ...p, messages: p.messages.filter((m) => m.id !== id) })) } : d,
   );
 }
@@ -116,7 +129,7 @@ export function useChatActions(opts: { onReply: (m: ChatMessage) => void }): { a
       onCreateTask: (m) => setTaskFor(m),
       onSaveKnowledge: (m) => setKnowledgeFor(m),
       onCopyLink: (m) => {
-        const path = `/chat/${m.channelId}?${m.threadId ? `thread=${m.threadId}&` : ''}message=${m.id}`;
+        const path = messageLink(m);
         const url = platform.isNative ? path : `${window.location.origin}${path}`;
         void navigator.clipboard
           ?.writeText(url)

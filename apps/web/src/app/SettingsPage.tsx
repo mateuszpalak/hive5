@@ -13,7 +13,7 @@ import type { SettingsCardSlot } from '@/module-api';
 import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, PageHeader, Select, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
 import { settingsPanels } from './modules';
 import { settingsCardsFor } from './settings-cards';
-import { DeviceNotificationsCard, NotificationKindsCard } from './NotificationsSettings';
+import { DeviceNotificationsCard, NotificationKindsCard, NotificationSoundCard } from './NotificationsSettings';
 import { useSession } from './session';
 import { CreateProjectDialog } from './Sidebar';
 import { EditProjectDialog } from './EditProjectDialog';
@@ -21,6 +21,7 @@ import { FirstRunPage } from './FirstRunPage';
 import { ExperimentalPanel } from './ExperimentalPanel';
 import { OwnProfileCard } from './profile/OwnProfileCard';
 import { ProfileTrigger } from './profile/ProfileTrigger';
+import { StatusBarSettingsCard } from './status-bar/StatusBarSettingsCard';
 
 const ROLE_LABEL: Record<OrgRole, string> = { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' };
 
@@ -325,40 +326,43 @@ function AppPanel() {
   }
   if (changing) return <FirstRunPage initial={platform.serverUrl()} onDone={() => window.location.reload()} />;
   return (
-    <Card>
-      <CardHeader title="Aplikacja" description={platform.isNative ? 'Ustawienia aplikacji Hive5 na tym urządzeniu.' : 'Hive5 działa w przeglądarce.'} />
-      <div className="space-y-4 p-4">
-        {platform.isNative ? (
-          <>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">Serwer</p>
-                <p className="truncate text-sm text-muted">{platform.serverUrl()}</p>
-              </div>
-              <Button variant="outline" onClick={() => setChanging(true)}>
-                Zmień serwer
-              </Button>
-            </div>
-            {platform.kind === 'desktop' && (
-              <>
-                <div className="flex items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">Dźwięk ekranu powitalnego</p>
-                    <p className="text-sm text-muted">Brzęczenie pszczół przy uruchamianiu aplikacji.</p>
-                  </div>
-                  <Switch checked={splashSound} label={`Dźwięk ekranu powitalnego: ${splashSound ? 'wyłącz' : 'włącz'}`} onChange={setSplashSound} />
+    <div className="space-y-4">
+      <Card>
+        <CardHeader title="Aplikacja" description={platform.isNative ? 'Ustawienia aplikacji Hive5 na tym urządzeniu.' : 'Hive5 działa w przeglądarce.'} />
+        <div className="space-y-4 p-4">
+          {platform.isNative ? (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">Serwer</p>
+                  <p className="truncate text-sm text-muted">{platform.serverUrl()}</p>
                 </div>
-                <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
-                  Sprawdź aktualizacje
+                <Button variant="outline" onClick={() => setChanging(true)}>
+                  Zmień serwer
                 </Button>
-              </>
-            )}
-          </>
-        ) : (
-          <p className="text-sm text-muted">Zainstaluj aplikację desktopową Hive5, aby dostawać powiadomienia systemowe i licznik nieprzeczytanych.</p>
-        )}
-      </div>
-    </Card>
+              </div>
+              {platform.kind === 'desktop' && (
+                <>
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium">Dźwięk ekranu powitalnego</p>
+                      <p className="text-sm text-muted">Brzęczenie pszczół przy uruchamianiu aplikacji.</p>
+                    </div>
+                    <Switch checked={splashSound} label={`Dźwięk ekranu powitalnego: ${splashSound ? 'wyłącz' : 'włącz'}`} onChange={setSplashSound} />
+                  </div>
+                  <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
+                    Sprawdź aktualizacje
+                  </Button>
+                </>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-muted">Zainstaluj aplikację desktopową Hive5, aby dostawać powiadomienia systemowe i licznik nieprzeczytanych.</p>
+          )}
+        </div>
+      </Card>
+      <StatusBarSettingsCard />
+    </div>
   );
 }
 
@@ -409,6 +413,7 @@ function NotificationsPanel() {
   return (
     <div className="space-y-4">
       <NotificationKindsCard />
+      <NotificationSoundCard />
       {/* module cards: per-channel levels, muted threads, reminders … */}
       <SlotCards slot="notifications" maxOrder={1000} />
       <DeviceNotificationsCard />
