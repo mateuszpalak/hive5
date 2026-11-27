@@ -1,12 +1,8 @@
 /* Workflows-local tokens and motion (kept out of styles.css). */
 :root {
   /* „Do przeglądu” — violet, so it never reads as the amber „Czeka na człowieka” */
-  --wf-review: #6d3fd6;
+  --wf-review: var(--color-status-review);
 }
-.dark {
-  --wf-review: #b39cfb;
-}
-
 /* „Ul ożywa przy pracy”: a plush bee hovering by a node an agent is working on */
 @keyframes wf-bee-hover {
   0%,

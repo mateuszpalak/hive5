@@ -95,7 +95,7 @@
    */
   --color-status-working: #2f6fdb;
   --color-status-blocked: #d97706;
-  --color-status-review: #a8568f;
+  --color-status-review: #6d3fd6;
   --color-status-done: #16a34a;
   --color-status-idle: #a8a196;
 
@@ -167,7 +167,7 @@
   --color-overlay: rgb(0 0 0 / 0.6);
   --color-status-working: #5b8ff0;
   --color-status-blocked: #f5a524;
-  --color-status-review: #e08fc0;
+  --color-status-review: #b39cfb;
   --color-status-idle: #6f695f;
   --shadow-raised: 0 1px 0 rgb(255 255 255 / 0.035) inset, 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-lifted: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 14px 30px -12px rgb(0 0 0 / 0.75), 0 2px 6px rgb(0 0 0 / 0.35);
