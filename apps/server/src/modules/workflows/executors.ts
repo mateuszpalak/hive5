@@ -1,5 +1,5 @@
 import type { Actor, AgentRunEvent, CreateTaskInput, Id, JsonObject, KnowledgeDocType, MarketplaceService, RunProvenance, Task, TasksService, WorkflowNode } from '@hive/contracts';
-import { describeProvenance, provenanceHasOwnerAuthority } from '@hive/contracts';
+import { describeProvenance, payerBlockReason, provenanceHasOwnerAuthority } from '@hive/contracts';
 import type { AppContext, AppPlugin } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { createPluginKv } from '../../sdk.ts';
@@ -204,7 +204,10 @@ async function remoteAgentStep(ec: ExecContext, ref: { id: string; slug: string 
   if (!remote || remote.orgId !== ec.run.orgId) return { status: 'failed', error: `Nie znaleziono zdalnego agenta ${ref.slug || ref.id}` };
   if (!remote.enabled) return { status: 'failed', error: `Zdalny agent ${remote.name} jest wyłączony` };
   const actingUserId = ec.run.actingUserId;
-  if (!actingUserId) return { status: 'failed', error: 'Brak użytkownika, w imieniu którego ma działać agent' };
+  if (!actingUserId) {
+    // PLQ-414: an event / schedule start pays from the workflow author — never from the org owner
+    return { status: 'failed', error: 'Brak osoby, na której limicie ma działać agent: autor workflow nie należy już do organizacji. Uruchom workflow ręcznie albo zmień autora.' };
+  }
   ec.log(`Wysyłam zadanie do zdalnego agenta ${remote.name} (A2A)`);
   let lastUpdate = '';
   const task = await a2a.send({
@@ -342,6 +345,15 @@ export const agentExecutor: Executor = async (ec) => {
     }
     lastError = res.error ?? `Agent zakończył pracę ze statusem ${res.status}`;
     if (res.status === 'cancelled') break;
+    // PLQ-414: the payer has no account / no limit left — no fallback, no retries on the same
+    // account: the step waits for „Zleć wykonanie…” (WorkflowsService.handoffStep resumes it)
+    const blocked = res.status === 'failed' ? payerBlockReason(res.error) : null;
+    if (blocked) {
+      const payerId = handedOff?.executorUserId ?? actingUserId;
+      ec.log(`Krok czeka: ${blocked === 'limit' ? 'wyczerpany limit Claude' : 'brak połączonego konta Claude'} osoby, na której limicie działa workflow — zleć wykonanie komuś z wolnym limitem`);
+      const info: JsonObject = { payerBlocked: blocked, payerId, agentRunId: res.runId, agentId: agent.id, error: lastError };
+      return { status: 'blocked', output: info, meta: info };
+    }
   }
   return { status: 'failed', error: lastError };
 };

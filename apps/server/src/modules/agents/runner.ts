@@ -790,6 +790,15 @@ export class RunManager {
     const run = await repo.getRun(this.#d.ctx.db, live.runId);
     const io = this.#io(live, agent);
     this.#ios.set(live.runId, io);
+    // PLQ-414: the payer's limit is known to be used up — fail fast (the chat / run page / workflow
+    // step offer „Zleć wykonanie…”) instead of falling back to anybody else's account. Same rule on
+    // the server (Agent SDK, Hive5 Core) and on the payer's own device (runner).
+    const exhausted = await this.#payerExhausted(live, agent);
+    if (exhausted) {
+      io.emit({ type: 'error', message: exhausted });
+      await this.#finalize(live, agent, io, { status: 'failed', result: null, error: exhausted, usage: null }, options);
+      return;
+    }
     if (run && run.runner.startsWith('device:')) return this.#executeOnDevice(live, agent, options, io);
     return this.#executeOnServer(live, agent, options, io);
   }
@@ -825,7 +834,15 @@ export class RunManager {
       if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
     }
     await this.refreshAgentStatus(agent.id, { runId, finishedTurn: true, reason: status === 'succeeded' ? null : status });
-    await ctx.bus.emit('agent.run.finished', { runId, agentId: agent.id, status, result, error }, { audience: { org: agent.orgId } });
+    // PLQ-414: the result of a run from a private conversation (DM) reaches only its people, not the org
+    const channelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
+    const channel = channelId ? await ctx.services.optional('chat')?.getChannel(channelId).catch(() => null) : null;
+    const direct = channel?.kind === 'dm' || channel?.kind === 'group_dm';
+    await ctx.bus.emit(
+      'agent.run.finished',
+      { runId, agentId: agent.id, status, result, error },
+      { audience: direct ? { users: [...new Set([live.actingUserId, live.executorUserId])] } : { org: agent.orgId } },
+    );
     live.finish({ runId, status, result, error });
 
     const fromChat = Boolean(options.context.channelId) || Boolean(options.context.workflowRunId);
@@ -846,14 +863,6 @@ export class RunManager {
 
   /** Server runner: hive-core when available (or required), else the in-process Agent SDK. */
   async #executeOnServer(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
-    // PLQ-414: the payer's limit is known to be used up — fail fast (the chat / run page offer
-    // „Zleć wykonanie…”) instead of falling back to anybody else's account
-    const exhausted = await this.#payerExhausted(live, agent);
-    if (exhausted) {
-      io.emit({ type: 'error', message: exhausted });
-      await this.#finalize(live, agent, io, { status: 'failed', result: null, error: exhausted, usage: null }, options);
-      return;
-    }
     const mode = this.#d.runtime ?? 'sdk';
     if (mode !== 'sdk' && this.#d.core && !options.cwd) {
       const client = await this.#d.core.ready();
@@ -1764,7 +1773,10 @@ export class RunManager {
       knowledge ? safe(async () => (await knowledge.guidelinesFor(projectId, agent.orgId)).text, '') : Promise.resolve(''),
       // PLAN §15.1 p.3b: owner-only memories stay out of runs without the owner's authority
       knowledge && caps.personalMemory ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'user', id: options.actingUserId }, limit: 20 }), [] as MemoryItem[]) : Promise.resolve([] as MemoryItem[]),
-      knowledge && caps.agentMemory ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, limit: 20 }), [] as MemoryItem[]) : Promise.resolve([] as MemoryItem[]),
+      // PLQ-414: the owner's runs see every agent memory, everyone else only the shared ones
+      knowledge && caps.agentMemory
+        ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, limit: 20, ...(caps.agentPrivateMemory ? {} : { sharedOnly: true }) }), [] as MemoryItem[])
+        : Promise.resolve([] as MemoryItem[]),
     ]);
     return {
       agent,

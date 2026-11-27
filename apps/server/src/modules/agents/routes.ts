@@ -233,12 +233,20 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     return { rows: activityFromEvents(run.id, events.map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })), { cwd: run.cwd }) };
   });
 
-  /** PLAN §15.1 p.8: per-turn usage of a run — its owner, the payer, the agent owner, admins */
+  /**
+   * PLAN §15.1 p.8: per-turn usage of a run — its owner, the payer, the agent owner, admins. Usage
+   * and cost only (no content), so it does not need read access to the run (PLQ-414: admins see
+   * the cost of other people's private DM runs, not what was said there).
+   */
   app.get('/runs/:runId/usage', signedIn, async (req) => {
-    const { run, role, user } = await runFor(req);
+    const { runId } = idParam('runId').parse(req.params) as { runId: Id };
+    const user = auth.user(req);
+    const run = await repo.getRun(db, runId);
+    const role = run ? await auth.getOrgRole(user.id, run.orgId) : null;
+    if (!run || !role) throw notFound('Nie znaleziono przebiegu');
     const agent = await repo.getAgent(db, run.agentId);
     const allowed = run.actingUserId === user.id || run.executorUserId === user.id || roleAtLeast(role, 'admin') || (agent !== null && agentOwnerId(agent) === user.id);
-    if (!allowed) throw forbidden('Zużycie przebiegu widzi osoba, która go uruchomiła, właściciel agenta i administratorzy');
+    if (!allowed) throw notFound('Nie znaleziono przebiegu');
     return service.usage.runUsage(run.id);
   });
 

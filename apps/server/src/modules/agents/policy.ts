@@ -193,12 +193,14 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
  * What a run may use. Owner-only capabilities need `onBehalfOfOwner`; runs triggered by a webhook,
  * an internal event or another person never get them:
  *
- * - `agentMemory` — the agent's own memory and its `agent` knowledge scope. PLQ-414 („shared
- *   agent”): one agent has one long-term memory for the whole team — every person who calls the
- *   agent themselves (chat, task, manual run, their own workflow) reads and adds to it, not only
- *   the owner. Untrusted triggers (webhook, event, agent chain without the owner's authority,
- *   someone else's automation) still get none: not injected into the prompt, `recall`/`remember`
- *   `about=agent` and `search_knowledge`/`read_knowledge`/`write_knowledge` with scope `agent` refuse.
+ * - `agentMemory` — the agent's memory shared with the team (PLQ-414 „shared agent”): every
+ *   person who calls the agent themselves (chat, task, manual run, their own workflow) reads the
+ *   memories marked `team` and adds new ones (always `team`). Untrusted triggers (webhook, event,
+ *   agent chain without the owner's authority, someone else's automation) get none: not injected
+ *   into the prompt, `recall`/`remember about=agent` refuse.
+ * - `agentPrivateMemory` — owner-only: the agent memories written before PLQ-414 (`owner`
+ *   visibility, until the owner shares them) and the agent's `agent` knowledge scope
+ *   (`search_knowledge`/`read_knowledge`/`write_knowledge` with scope `agent` refuse without it).
  * - `personalMemory` — the acting user's personal memory and private (`user`) knowledge. A person
  *   who starts the agent themselves keeps their own; a run acting on the owner's account because
  *   of a webhook / event / someone else's workflow does not get the owner's.
@@ -217,13 +219,14 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
 export interface RunCapabilities {
   ownerAuthority: boolean;
   agentMemory: boolean;
+  agentPrivateMemory: boolean;
   personalMemory: boolean;
   postAnywhere: boolean;
   resume: boolean;
   autoApproveTools: boolean;
 }
 
-export const FULL_CAPABILITIES: RunCapabilities = { ownerAuthority: true, agentMemory: true, personalMemory: true, postAnywhere: true, resume: true, autoApproveTools: true };
+export const FULL_CAPABILITIES: RunCapabilities = { ownerAuthority: true, agentMemory: true, agentPrivateMemory: true, personalMemory: true, postAnywhere: true, resume: true, autoApproveTools: true };
 
 export function capabilitiesFor(provenance: RunProvenance | null | undefined, actingUserId: Id): RunCapabilities {
   if (!provenance) return FULL_CAPABILITIES;
@@ -235,7 +238,7 @@ export function capabilitiesFor(provenance: RunProvenance | null | undefined, ac
   // compares the run's real actor (never rewritten): a third person's run is not self-triggered
   const selfTriggered = !untrusted && provenance.actorId === actingUserId;
   const personal = ownerAuthority || selfTriggered;
-  return { ownerAuthority, agentMemory: personal, personalMemory: personal, postAnywhere: personal, resume: personal, autoApproveTools: personal };
+  return { ownerAuthority, agentMemory: personal, agentPrivateMemory: ownerAuthority, personalMemory: personal, postAnywhere: personal, resume: personal, autoApproveTools: personal };
 }
 
 /** Permission mode the run really gets: „full” needs `autoApproveTools`, else „ask_first”. */
@@ -247,6 +250,7 @@ export function effectivePermissionMode(mode: AgentPermissionMode, caps: Pick<Ru
 export function describeRestrictions(c: RunCapabilities): string[] {
   const out: string[] = [];
   if (!c.agentMemory) out.push('bez pamięci agenta i jego prywatnej wiedzy');
+  else if (!c.agentPrivateMemory) out.push('tylko pamięć agenta udostępniona zespołowi (bez prywatnych wpisów właściciela)');
   if (!c.personalMemory) out.push('bez osobistej pamięci i prywatnej wiedzy właściciela konta');
   if (!c.postAnywhere) out.push('wiadomości tylko w tej rozmowie i na kanałach publicznych');
   if (!c.resume) out.push('bez wznawiania wcześniejszych rozmów');

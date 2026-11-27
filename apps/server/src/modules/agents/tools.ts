@@ -56,9 +56,13 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
   const agentActor: Actor = { kind: 'agent', id: c.agent.id };
   const caps = c.capabilities ?? FULL_CAPABILITIES;
   /** knowledge scopes the run may touch */
-  const allowedScopes = (['org', 'project', 'user', 'agent'] as const).filter((k) => (k === 'user' ? caps.personalMemory : k === 'agent' ? caps.agentMemory : true));
+  // the `agent` knowledge scope stays owner-only (PLQ-414): it was never shared with callers
+  const allowedScopes = (['org', 'project', 'user', 'agent'] as const).filter((k) => (k === 'user' ? caps.personalMemory : k === 'agent' ? caps.agentPrivateMemory : true));
   const scopeRefusal = (kind: 'org' | 'project' | 'user' | 'agent'): string | null =>
-    kind === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : kind === 'agent' && !caps.agentMemory ? NO_AGENT_MEMORY : null;
+    kind === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : kind === 'agent' && !caps.agentPrivateMemory ? NO_AGENT_MEMORY : null;
+  /** remember / recall about=agent: the shared agent memory (PLQ-414) */
+  const memoryRefusal = (about: 'user' | 'agent'): string | null =>
+    about === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : about === 'agent' && !caps.agentMemory ? NO_AGENT_MEMORY : null;
   const docAllowed = (doc: KnowledgeDoc): boolean => scopeRefusal(doc.scope.kind as 'org') === null;
   const defaultProjectId = c.context.projectId ?? (c.agent.knowledgeScope.kind === 'project' ? c.agent.knowledgeScope.projectId : undefined);
 
@@ -252,7 +256,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       handler: async (input) => {
         const knowledge = c.services.optional('knowledge');
         if (!knowledge) return unavailable('knowledge');
-        const refused = scopeRefusal(input.about);
+        const refused = memoryRefusal(input.about);
         if (refused) return fail(refused);
         const owner = input.about === 'user' ? { kind: 'user' as const, id: c.actingUserId } : { kind: 'agent' as const, id: c.agent.id };
         const item = await knowledge.remember({ orgId: c.orgId, owner, content: input.content, tags: input.tags });
@@ -275,8 +279,14 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (input.about !== 'agent' && caps.personalMemory) owners.push({ kind: 'user', id: c.actingUserId });
         if (input.about !== 'user' && caps.agentMemory) owners.push({ kind: 'agent', id: c.agent.id });
         if (owners.length === 0) return fail(input.about === 'agent' ? NO_AGENT_MEMORY : NO_PERSONAL_MEMORY);
+        // someone other than the owner reads only the memories shared with the team (PLQ-414)
+        const sharedOnly = !caps.agentPrivateMemory;
         const items = (
-          await Promise.all(owners.map((owner) => knowledge.recall({ orgId: c.orgId, owner, limit: input.limit, ...(input.query ? { query: input.query } : {}) })))
+          await Promise.all(
+            owners.map((owner) =>
+              knowledge.recall({ orgId: c.orgId, owner, limit: input.limit, ...(input.query ? { query: input.query } : {}), ...(owner.kind === 'agent' && sharedOnly ? { sharedOnly } : {}) }),
+            ),
+          )
         ).flat();
         return ok({ memories: items.map((m) => ({ id: m.id, about: m.owner.kind, content: m.content, tags: m.tags, createdAt: m.createdAt })) });
       },

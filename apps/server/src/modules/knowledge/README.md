@@ -25,6 +25,9 @@ Wiedza — „second brain” organizacji (PLAN §10). Owner: knowledge module. 
   behalf (`actingUserId`); agent docs — the agent and org members (read). Guidelines in org/project
   scope: admins only, never agents. Marketplace-sourced docs are read-only.
 - **Memories** (`knowledge_memories`): `remember/recall/forget` per user and per agent, full-text.
+  PLQ-414 (migration 703): `visibility` — new agent memories are `team` (shared with everyone who
+  calls the agent), memories from before are `owner` (the agent's owner only, until shared);
+  `recall({ sharedOnly })` for runs of other people. User memories are always `owner`.
 - **Guidelines**: installed marketplace guidelines (`marketplace.getInstalled({kind:'guideline'})`)
   are materialized as read-only org guideline docs (`source='marketplace'`), synced on
   `marketplace.installed|updated|uninstalled`, on startup and lazily in `guidelinesFor`. Projects
@@ -56,8 +59,8 @@ into instructions.
 | GET/PATCH/DELETE | `/docs/:id` | detail with links, backlinks, `canEdit/canDelete`; PATCH takes `expectedVersion` |
 | GET | `/docs/:id/versions` | full snapshots, newest first |
 | POST | `/docs/:id/versions/:v/restore` | saves the old content as a new version |
-| GET/POST | `/memories[?agentId&q&mode&minScore]` | own memories (or an agent's: read for members, write for admins); GET → `{ memories, mode, fallback }` |
-| PATCH/DELETE | `/memories/:id[?agentId]` | |
+| GET/POST | `/memories[?agentId&q&mode&minScore]` | own memories (or an agent's: read for members, write for admins and the agent's owner; owner-only agent memories only for the owner); GET → `{ memories, mode, fallback, canShare }` |
+| PATCH/DELETE | `/memories/:id[?agentId]` | PATCH `{ visibility: 'team' }` = „Udostępnij zespołowi” (the agent's owner only) |
 | GET | `/projects/:projectId/rules` | org guidelines (+enabled), project rules, merged text, `canManage` |
 | PUT | `/projects/:projectId/rules/disabled` | `{ ids }` (admin) |
 | GET | `/guidelines?projectId` | exactly what agents get |

@@ -80,6 +80,7 @@ const fakeChat = {
     return { id: crypto.randomUUID(), channelId: input.channelId, threadId: input.threadId ?? null };
   },
   ensureDirectChannel: async () => ({ channelId: crypto.randomUUID() }),
+  getChannelUserIds: async (id: string) => channels.get(id)?.members ?? [],
 } as unknown as ChatService;
 
 function channel(kind: Channel['kind'], members: string[]): Channel & { members: string[] } {
@@ -120,7 +121,7 @@ const runOf = async (runId: string, token = ala.token) => {
 
 beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
-  t = await createTestApp({ modules: ['agents', 'team'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  t = await createTestApp({ modules: ['agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
   t.services.provide('chat', fakeChat);
   ala = await t.login('ala@payer.test', 'Ala');
   bartek = await t.login('bartek@payer.test', 'Bartek');
@@ -135,10 +136,18 @@ afterAll(async () => {
   await rm(pluginsDir, { recursive: true, force: true });
 });
 
-beforeEach(() => {
+const limitsAt = (usedPercent: number) => ({
+  provider: 'claude',
+  windows: [{ id: 'five_hour', label: '5 godzin', usedPercent, resetsAt: new Date(Date.now() + 3_600_000).toISOString() }],
+  fetchedAt: new Date().toISOString(),
+  stale: false,
+});
+
+beforeEach(async () => {
   fakeState().connected = true;
   fakeState().sessions.length = 0;
   posted.length = 0;
+  await t.services.get('providers').recordLimits(bartek.user.id, 'claude', limitsAt(10));
 });
 
 describe('shared agent, the caller pays (server)', () => {
@@ -207,5 +216,50 @@ describe('shared agent, the caller pays (server)', () => {
     const done = await h.done;
     expect(done.status).toBe('failed');
     expect(payerBlockReason(done.error)).toBe('no_account');
+  });
+
+  it('the up-front limit check also blocks a run on the payer’s own device (no fallback to the server)', async () => {
+    const reg = await api<{ device: { id: string } }>('POST', '/api/runners/devices', bartek.token, { name: 'Laptop Bartka', os: 'linux' });
+    expect(reg.status).toBe(201);
+    await t.services.get('providers').recordLimits(bartek.user.id, 'claude', limitsAt(100));
+    const h = await agents().runAgent(agentId, { prompt: 'hej', actingUserId: bartek.user.id, runnerTarget: 'my-device' });
+    const done = await h.done;
+    // blocked at once — not left waiting for the device, not moved to the server
+    expect(done.status).toBe('failed');
+    expect(payerBlockReason(done.error)).toBe('limit');
+    expect(fakeState().sessions).toHaveLength(0);
+    const run = await runOf(h.runId, bartek.token);
+    expect(run.runner).toBe(`device:${reg.body.device.id}`);
+    expect(run.status).toBe('failed');
+  });
+});
+
+describe('admins and private conversations (PLQ-414)', () => {
+  it('admins see usage and cost of other people’s DM runs, never their content', async () => {
+    const dm = channel('dm', [bartek.user.id]);
+    const inDm = await chatTurn(dm, bartek.user.id, 'usage');
+    expect((await inDm.done).status).toBe('succeeded');
+    await t.bus.idle();
+    // Ala is the org owner (admin): no prompt / transcript / activity of Bartek's DM
+    expect((await api('GET', `/api/agents/runs/${inDm.runId}`, ala.token)).status).toBe(404);
+    expect((await api('GET', `/api/agents/runs/${inDm.runId}/activity`, ala.token)).status).toBe(404);
+    expect((await api<{ runs: { id: string }[] }>('GET', `/api/agents/${agentId}/runs`, ala.token)).body.runs.map((r) => r.id)).not.toContain(inDm.runId);
+    // …but usage and cost stay visible to her
+    const usage = await api<{ totals: { turns: number } }>('GET', `/api/agents/runs/${inDm.runId}/usage`, ala.token);
+    expect(usage.status).toBe(200);
+    expect(usage.body.totals.turns).toBeGreaterThan(0);
+    const report = (await api<UsageReport & { perRun: { runId: string; prompt: string; private: boolean; payer?: { userId: string } }[] }>('GET', `/api/agents/${agentId}/usage?days=1`, ala.token)).body;
+    expect(report.perRun.find((r) => r.runId === inDm.runId)).toMatchObject({ prompt: '', private: true, payer: { userId: bartek.user.id } });
+    expect(report.perUser.some((u) => u.userId === bartek.user.id)).toBe(true);
+    // Bartek himself sees everything; another member nothing
+    expect((await api('GET', `/api/agents/runs/${inDm.runId}`, bartek.token)).status).toBe(200);
+    expect((await api('GET', `/api/agents/runs/${inDm.runId}`, cezary.token)).status).toBe(404);
+    expect((await api('GET', `/api/agents/runs/${inDm.runId}/usage`, cezary.token)).status).toBe(404);
+
+    // channel runs stay readable for admins, also of a private channel she is not in
+    const priv = channel('private', [bartek.user.id]);
+    const inChannel = await chatTurn(priv, bartek.user.id, 'hej');
+    await inChannel.done;
+    expect((await api('GET', `/api/agents/runs/${inChannel.runId}`, ala.token)).status).toBe(200);
   });
 });
