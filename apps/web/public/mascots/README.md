@@ -19,14 +19,14 @@ requests files that are not there.
 
 | File | Status | Agent (catalog) | Role prop |
 | --- | --- | --- | --- |
-| `default.webp` | placeholder in place (the splash bee + wings, 512×512) | shared fallback, 🐝 | none |
-| `bug-triager.webp` | **needed** | Bug Triager 🐞 | a magnifier held over a tiny felt ladybug, a little first-aid cross patch on the bee |
-| `code-reviewer.webp` | **needed** | Code Reviewer 🔍 | round reading glasses and a big felt magnifying glass, a small checklist card |
-| `implementer.webp` | **needed** | Implementer 🛠️ | a yellow felt hard hat and a plush wrench / screwdriver |
-| `product-discovery.webp` | **needed** | Product Discovery 🧭 | an explorer hat and a felt compass, a tiny rolled map |
-| `qa-tester.webp` | **needed** | QA Tester 🧪 | lab goggles on the forehead and a felt test tube with a glowing drop |
-| `team-digest.webp` | **needed** | Kronikarz (team-digest) ☀️ | a newsboy cap and a small felt newspaper / scroll, a morning sun badge |
-| `tech-planner.webp` | **needed** | Tech Planner 🗺️ | a blueprint roll under the arm and a pencil behind an antenna |
+| `default.webp` | in place (the splash bee + wings, 512×512) | shared fallback, 🐝 | none |
+| `bug-triager.webp` | in place (256×256) | Bug Triager 🐞 | a magnifier held over a tiny felt ladybug, a little first-aid cross patch on the bee |
+| `code-reviewer.webp` | in place (256×256) | Code Reviewer 🔍 | round reading glasses and a big felt magnifying glass, a small checklist card |
+| `implementer.webp` | in place (256×256) | Implementer 🛠️ | a yellow felt hard hat and a plush wrench / screwdriver |
+| `product-discovery.webp` | in place (256×256) | Product Discovery 🧭 | an explorer hat and a felt compass, a tiny rolled map |
+| `qa-tester.webp` | in place (256×256) | QA Tester 🧪 | lab goggles on the forehead and a felt test tube with a glowing drop |
+| `team-digest.webp` | in place (256×256) | Kronikarz (team-digest) ☀️ | a newsboy cap and a small felt newspaper / scroll, a morning sun badge |
+| `tech-planner.webp` | in place (256×256) | Tech Planner 🗺️ | a blueprint roll under the arm and a pencil behind an antenna |
 
 ## Art brief (every file)
 

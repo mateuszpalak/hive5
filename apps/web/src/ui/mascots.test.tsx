@@ -10,11 +10,22 @@ describe('resolveAgentAvatar', () => {
     expect(resolveAgentAvatar('https://x.test/a.png', 'code-reviewer')).toEqual({ image: 'https://x.test/a.png', emoji: null, mascot: null });
   });
 
-  it('gives catalog agents the placeholder bee with their emoji as a prop', () => {
-    expect(resolveAgentAvatar('🔍', 'code-reviewer')).toEqual({ image: DEFAULT_MASCOT, emoji: '🔍', mascot: 'code-reviewer' });
+  it('gives catalog agents their own plush mascot', () => {
+    expect(resolveAgentAvatar('🔍', 'code-reviewer')).toEqual({ image: '/mascots/code-reviewer.webp', emoji: null, mascot: 'code-reviewer' });
     // lists without a slug still match by the catalog emoji (variation selector or not)
-    expect(resolveAgentAvatar('🛠', null).mascot).toBe('implementer');
-    expect(resolveAgentAvatar(null, 'team-digest')).toEqual({ image: DEFAULT_MASCOT, emoji: '☀️', mascot: 'team-digest' });
+    expect(resolveAgentAvatar('🛠', null)).toEqual({ image: '/mascots/implementer.webp', emoji: null, mascot: 'implementer' });
+    expect(resolveAgentAvatar(null, 'team-digest')).toEqual({ image: '/mascots/team-digest.webp', emoji: null, mascot: 'team-digest' });
+  });
+
+  it('every catalog agent has art on disk', async () => {
+    const { existsSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { CATALOG_MASCOTS, MASCOT_ART } = await import('./mascots');
+    const dir = join(import.meta.dirname, '../../public/mascots');
+    for (const slug of Object.keys(CATALOG_MASCOTS)) {
+      expect(MASCOT_ART.has(slug)).toBe(true);
+      expect(existsSync(join(dir, `${slug}.webp`)), slug).toBe(true);
+    }
   });
 
   it('leaves a custom emoji alone, and 🐝 is the plush bee itself', () => {
@@ -25,11 +36,16 @@ describe('resolveAgentAvatar', () => {
 });
 
 describe('Avatar (agent)', () => {
-  it('renders the mascot with the role emoji badge', () => {
+  it('renders the dedicated mascot without an emoji badge', () => {
     const { container } = render(<Avatar kind="agent" name="Code Reviewer" src="🔍" size="lg" />);
     expect(screen.getByRole('img', { name: 'Code Reviewer' })).toBeTruthy();
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('/mascots/code-reviewer.webp');
+    expect(screen.queryByText('🔍')).toBeNull();
+  });
+
+  it('🐝 shows the shared plush bee', () => {
+    const { container } = render(<Avatar kind="agent" name="Pszczoła" src="🐝" />);
     expect(container.querySelector('img')?.getAttribute('src')).toBe(DEFAULT_MASCOT);
-    expect(screen.getByText('🔍')).toBeTruthy();
   });
 
   it('renders a custom emoji on the plush tile', () => {
