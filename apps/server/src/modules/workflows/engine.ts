@@ -725,7 +725,8 @@ export class WorkflowEngine {
         {
           notification: {
             id: crypto.randomUUID(),
-            kind: 'workflow',
+            // a decision waiting for the reviewer (like a gate): plays the notification sound (PLQ-411)
+            kind: 'approval',
             title: `Sprawdź ręcznie: ${review.title}`,
             body: `${workflowName} — ${review.reason.slice(0, 200)}`,
             link: `/workflows/runs/${run.id}`,

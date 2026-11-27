@@ -1041,8 +1041,9 @@ export class Chat implements ChatService {
       const asMessage = isThreadReply ? asThread : shouldNotify({ ...base, isThreadReply: false }) || asThread;
       if (!asMessage) continue;
       const kind: HiveNotification['kind'] = isMention ? 'mention' : isThreadReply || (asThread && threadState === 'following') ? 'thread' : direct ? 'dm' : 'system';
-      // replies of agents in a DM: the unread badge is enough while the user is actively online
-      if (kind === 'dm' && message.author.kind === 'agent' && this.#ctx.presence.status(uid) === 'online') continue;
+      // replies of agents in a DM: the unread badge is enough while the user is actively online — no
+      // popup or toast, only the (client-side) notification sound
+      const quiet = kind === 'dm' && message.author.kind === 'agent' && this.#ctx.presence.status(uid) === 'online';
       const settings = await this.#ctx.identity.getSettings(uid);
       if (kind === 'mention' && settings.notifications?.mentions === false) continue;
       if (kind === 'dm' && settings.notifications?.dms === false) continue;
@@ -1064,7 +1065,7 @@ export class Chat implements ChatService {
         createdAt: message.createdAt,
         ...this.activity.hints(uid),
       };
-      await this.#ctx.bus.emit('notification', { notification }, { audience: { users: [uid] } });
+      await this.#ctx.bus.emit(quiet ? 'notification.quiet' : 'notification', { notification }, { audience: { users: [uid] } });
     }
   }
 
