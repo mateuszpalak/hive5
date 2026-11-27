@@ -8,7 +8,7 @@ import { openChatDialog } from './store';
 import { RemindersPage } from './reminders/RemindersPage';
 import { ChatDialogs } from './dialogs/ChatDialogs';
 import { useChatBadge } from './hooks';
-import { ChannelsSection, DirectMessagesSection } from './Sidebar';
+import { ChannelsSection, DirectMessagesSection, UnreadSection } from './Sidebar';
 
 function ChatBackground() {
   return (
@@ -34,6 +34,7 @@ export default defineWebModule({
   ],
   navItems: [{ to: '/chat', label: 'Czat', icon: MessageSquare, order: 10, useBadge: useChatBadge }],
   sidebarSections: [
+    { id: 'chat.unread', order: 5, component: UnreadSection },
     { id: 'chat.channels', order: 10, component: ChannelsSection },
     { id: 'chat.dms', order: 20, component: DirectMessagesSection },
   ],

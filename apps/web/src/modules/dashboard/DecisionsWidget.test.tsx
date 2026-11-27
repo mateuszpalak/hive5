@@ -1,0 +1,110 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { DashboardActivityItem, DashboardCounters, DashboardData, DashboardDecision } from '@hive/contracts';
+
+const post = vi.fn();
+const push = vi.fn();
+vi.mock('@/shell', () => ({ api: { post: (...a: unknown[]) => post(...a) } }));
+vi.mock('@tanstack/react-router', () => ({
+  useRouter: () => ({ history: { push } }),
+  Link: ({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) => (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  ),
+}));
+
+import { DecisionsWidget } from './DecisionsWidget';
+import { CountersWidget } from './CountersWidget';
+
+const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+afterEach(() => {
+  cleanup();
+  post.mockReset();
+  push.mockReset();
+});
+
+const now = new Date().toISOString();
+const decision = (kind: DashboardDecision['kind'], title: string, ref: Record<string, string> = {}): DashboardDecision => ({ key: `${kind}:${title}`, kind, title, link: `/x/${kind}`, createdAt: now, ref });
+const failedRun: DashboardActivityItem = {
+  key: 'workflow_run:r1',
+  kind: 'workflow_finished',
+  title: 'Feature delivery: błąd',
+  detail: 'Osoba uruchamiająca agenta nie ma połączonego konta Claude — połącz je w Ustawieniach → Konta AI.',
+  link: '/workflows/runs/r1',
+  at: now,
+  status: 'failed',
+};
+
+describe('DecisionsWidget', () => {
+  it('keeps mentions out of the hero and lists them under „Do przeczytania”', () => {
+    const onOpenInbox = vi.fn();
+    wrap(<DecisionsWidget decisions={[decision('mention', 'Bartek wspomina Cię'), decision('workflow_gate', 'Akceptacja wydania', { runId: 'r', nodeId: 'n' })]} activity={[]} onOpenInbox={onOpenInbox} />);
+    const hero = screen.getByRole('region', { name: /Wymaga Twojej decyzji/ });
+    expect(within(hero).getByText('Akceptacja wydania')).toBeTruthy();
+    expect(within(hero).queryByText('Bartek wspomina Cię')).toBeNull();
+    expect(within(hero).getByText(/1 sprawa czeka/)).toBeTruthy();
+    const toRead = screen.getByRole('region', { name: 'Do przeczytania' });
+    expect(within(toRead).getByText('Bartek wspomina Cię')).toBeTruthy();
+    fireEvent.click(within(toRead).getByText('Otwórz Skrzynkę'));
+    expect(onOpenInbox).toHaveBeenCalled();
+  });
+
+  it('is calm when only messages wait', () => {
+    wrap(<DecisionsWidget decisions={[decision('dm', 'Masz chwilę?')]} activity={[]} />);
+    expect(screen.getByText('Nic na Ciebie nie czeka')).toBeTruthy();
+    expect(screen.getByText('Masz chwilę?')).toBeTruthy();
+  });
+
+  it('puts a failed run in the hero with its next step', async () => {
+    post.mockResolvedValue({});
+    wrap(<DecisionsWidget decisions={[]} activity={[failedRun]} />);
+    expect(screen.getByRole('heading', { name: /Coś wymaga naprawy/ })).toBeTruthy();
+    expect(screen.getByText('Feature delivery')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Połącz konto Claude' }));
+    expect(push).toHaveBeenCalledWith('/settings?tab=ai-accounts');
+    fireEvent.click(screen.getByRole('button', { name: /Uruchom ponownie/ }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/workflows/runs/r1/retry', {}));
+  });
+});
+
+const counters = (patch: Partial<DashboardCounters>): DashboardData => ({
+  decisions: [],
+  activity: [],
+  limits: null,
+  teamLimits: null,
+  unavailable: [],
+  generatedAt: now,
+  counters: {
+    errors: { open: 0, perDay: [0, 0, 0, 0, 0, 0, 0] },
+    tasks: { columns: [{ key: 'todo', label: 'Do zrobienia' }], mine: {}, team: { todo: 1 } },
+    reviews: { pullRequests: 0, tasksInReview: 0 },
+    workflows: { running: 0, blocked: 0, failed: 0 },
+    agents: { working: 0, blocked: 0, items: [] },
+    automations: { failing: 0, items: [] },
+    devices: { online: 0, total: 0 },
+    ...patch,
+  },
+});
+
+describe('CountersWidget', () => {
+  it('collapses „nothing here” tiles into one calm line', () => {
+    wrap(<CountersWidget data={counters({})} />);
+    expect(screen.getByText('Wszystko w porządku')).toBeTruthy();
+    expect(screen.queryByText('Błędy do naprawy')).toBeNull();
+    expect(screen.queryByText('Moje zadania')).toBeNull();
+  });
+
+  it('shows only tiles with something and signals a failure once', () => {
+    const data = counters({ tasks: { columns: [], mine: { todo: 3 }, team: { todo: 4 } }, workflows: { running: 0, blocked: 0, failed: 1 } });
+    wrap(<CountersWidget data={data} shownElsewhere={{ failedRuns: true }} />);
+    expect(screen.getByText('Moje zadania')).toBeTruthy();
+    expect(screen.queryByText('Workflow')).toBeNull();
+    expect(screen.queryByText(/nieudany workflow/)).toBeNull();
+    expect(screen.queryByText('Wszystko w porządku')).toBeNull();
+    cleanup();
+    wrap(<CountersWidget data={data} />);
+    expect(screen.getAllByText(/nieudany workflow/)).toHaveLength(1);
+  });
+});

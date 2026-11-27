@@ -1,4 +1,4 @@
-import { DASHBOARD_WIDGETS, type DashboardCounters, type DashboardDecision, type DashboardSettings, type DashboardWidgetId } from '@hive/contracts';
+import { DASHBOARD_WIDGETS, type DashboardActivityItem, type DashboardCounters, type DashboardDecision, type DashboardSettings, type DashboardWidgetId } from '@hive/contracts';
 
 /** Widget ids (incl. v3 `reminders` and `usage`, PLAN §15.1 p.2 and p.8). */
 export type WidgetId = DashboardWidgetId;
@@ -111,15 +111,64 @@ export function plural(n: number, one: string, few: string, many: string): strin
 export type HealthTone = 'ok' | 'warning' | 'danger';
 export type HealthIssue = { key: string; label: string; to: string; tone: Exclude<HealthTone, 'ok'> };
 
-/** What in the counters needs attention (errors, blocked / failed workflows, failing automations, agents waiting). */
-export function countersHealth(c: Partial<DashboardCounters>): { tone: HealthTone; issues: HealthIssue[] } {
+/**
+ * What in the counters needs attention (errors, blocked / failed workflows, failing automations, agents waiting).
+ * `shownElsewhere` drops what the decision hero already lists, so one problem is signalled once.
+ */
+export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { failedRuns?: boolean; workflowDecisions?: boolean } = {}): { tone: HealthTone; issues: HealthIssue[] } {
   const issues: HealthIssue[] = [];
   const n = (v: number, one: string, few: string, many: string) => `${v} ${plural(v, one, few, many)}`;
   if (c.errors?.open) issues.push({ key: 'errors', label: n(c.errors.open, 'błąd do naprawy', 'błędy do naprawy', 'błędów do naprawy'), to: '/tasks', tone: 'danger' });
   if (c.automations?.failing) issues.push({ key: 'automations', label: n(c.automations.failing, 'automatyzacja z błędem', 'automatyzacje z błędami', 'automatyzacji z błędami'), to: '/automations', tone: 'danger' });
-  if (c.workflows?.blocked) issues.push({ key: 'wf-blocked', label: n(c.workflows.blocked, 'zablokowany workflow', 'zablokowane workflow', 'zablokowanych workflow'), to: '/workflows', tone: 'warning' });
-  if (c.workflows?.failed) issues.push({ key: 'wf-failed', label: n(c.workflows.failed, 'nieudany workflow (7 dni)', 'nieudane workflow (7 dni)', 'nieudanych workflow (7 dni)'), to: '/workflows', tone: 'warning' });
+  if (c.workflows?.blocked && !shownElsewhere.workflowDecisions) issues.push({ key: 'wf-blocked', label: n(c.workflows.blocked, 'zablokowany workflow', 'zablokowane workflow', 'zablokowanych workflow'), to: '/workflows', tone: 'warning' });
+  if (c.workflows?.failed && !shownElsewhere.failedRuns) issues.push({ key: 'wf-failed', label: n(c.workflows.failed, 'nieudany workflow (7 dni)', 'nieudane workflow (7 dni)', 'nieudanych workflow (7 dni)'), to: '/workflows', tone: 'warning' });
   if (c.agents?.blocked) issues.push({ key: 'agents', label: n(c.agents.blocked, 'agent czeka na człowieka', 'agenci czekają na człowieka', 'agentów czeka na człowieka'), to: '/agents', tone: 'warning' });
   const tone: HealthTone = issues.some((i) => i.tone === 'danger') ? 'danger' : issues.length ? 'warning' : 'ok';
   return { tone, issues };
+}
+
+// ---- the decision hero ----------------------------------------------------------------------------
+
+/** Messages are worth reading, not deciding — they go to „Do przeczytania”, never to the hero. */
+export const MESSAGE_KINDS: readonly DashboardDecision['kind'][] = ['mention', 'dm'];
+export const WORKFLOW_DECISION_KINDS: readonly DashboardDecision['kind'][] = ['workflow_gate', 'workflow_review', 'human_task'];
+
+/** Real decisions (gates, reviews, workflow tasks, tool approvals, handoffs) vs. things to read (mentions, DMs). */
+export function splitDecisions(decisions: DashboardDecision[]): { decide: DashboardDecision[]; read: DashboardDecision[] } {
+  const decide: DashboardDecision[] = [];
+  const read: DashboardDecision[] = [];
+  for (const d of decisions) (MESSAGE_KINDS.includes(d.kind) ? read : decide).push(d);
+  return { decide, read };
+}
+
+export type FailedRun = { key: string; runId: string; workflow: string; error: string | null; link: string; at: string; next: 'connect-claude' | 'retry' };
+
+const runName = (a: DashboardActivityItem) => a.title.replace(/:\s*[^:]*$/, '').trim() || a.title;
+
+/**
+ * Workflow runs whose LATEST run failed (a later success of the same workflow clears it), newest first.
+ * The next action follows the error: a missing Claude account → connect it, otherwise → run again.
+ */
+export function failedRuns(activity: DashboardActivityItem[], limit = 3): FailedRun[] {
+  const latest = new Map<string, DashboardActivityItem>();
+  for (const a of activity) {
+    if (a.kind !== 'workflow_finished' && a.kind !== 'deploy') continue;
+    if (!a.key.startsWith('workflow_run:')) continue;
+    const name = runName(a);
+    const prev = latest.get(name);
+    if (!prev || prev.at < a.at) latest.set(name, a);
+  }
+  return [...latest.values()]
+    .filter((a) => a.status === 'failed')
+    .sort((a, b) => (a.at < b.at ? 1 : -1))
+    .slice(0, limit)
+    .map((a) => ({
+      key: a.key,
+      runId: a.key.slice('workflow_run:'.length),
+      workflow: runName(a),
+      error: a.detail ?? null,
+      link: a.link,
+      at: a.at,
+      next: a.detail && /konta? claude|konta ai/i.test(a.detail) ? 'connect-claude' : 'retry',
+    }));
 }

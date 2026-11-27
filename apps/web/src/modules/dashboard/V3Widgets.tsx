@@ -123,14 +123,14 @@ export function UsageWidget() {
         <p className="p-4 text-sm text-muted">Nie udało się wczytać kosztów.</p>
       ) : (
         <div className="space-y-3 p-4 text-sm">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 divide-x divide-border">
             {(
               [
                 ['Dziś', d.today.totals],
                 ['7 dni', d.last7Days.totals],
               ] as const
             ).map(([label, t]) => (
-              <div key={label} className="rounded-xl border border-border p-3">
+              <div key={label} className="min-w-0 pr-3 [&+div]:pl-4">
                 <p className="flex items-center gap-1.5 text-xs text-muted">
                   <Coins className="size-3.5" /> {label}
                 </p>
