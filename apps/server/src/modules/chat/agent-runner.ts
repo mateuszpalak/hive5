@@ -3,6 +3,12 @@ import type { ModuleContext } from '../../sdk.ts';
 import type { Chat, ChatMessage } from './service.ts';
 import { renderTranscript } from './transcript.ts';
 import { MENTION_RE, stripMentionMarkup } from './mentions.ts';
+import { isDirectKind } from './conversations.ts';
+
+/** Provider-session key of a chat conversation: one per DM tab (`main` = the main tab). */
+export function chatConversationKey(channelId: Id, conversationId: Id | null): string {
+  return `chat:${channelId}:${conversationId ?? 'main'}`;
+}
 
 /** `!stop` / `!reset` / `!off` / `!on` addressed to an agent (executed by the agents module, PLAN §15.1 p.3d). */
 export function isOwnerCommand(body: string): boolean {
@@ -155,6 +161,7 @@ export class AgentRunner {
         author: { kind: 'system' },
         body: 'Moduł agentów jest niedostępny — agent nie może teraz odpowiedzieć.',
         metadata: { kind: 'agent_unavailable', agentId },
+        conversationId: trigger.conversationId ?? null,
       });
       return null;
     }
@@ -162,7 +169,9 @@ export class AgentRunner {
     if (!agent || agent.orgId !== channel.orgId) return null;
 
     const threadId = trigger.threadId;
-    const history = await this.#chat.recentContext(channel.id, threadId);
+    // PLQ-407: a tab of a private conversation is a separate conversation for the agent too
+    const conversationId = trigger.conversationId ?? null;
+    const history = await this.#chat.recentContext(channel.id, threadId, 30, conversationId);
     const nameOf = await this.#chat.nameResolver(channel.orgId, [...history.map((m) => m.author), trigger.author]);
     const where = channel.kind === 'public' || channel.kind === 'private' ? `kanał #${channel.name}` : 'wiadomość prywatna';
     const transcript = renderTranscript(history, { nameOf });
@@ -183,6 +192,7 @@ export class AgentRunner {
       body: '',
       metadata: { streaming: true, actingUserId, agentDepth: depth + 1, inReplyTo: trigger.id },
       deferAgentMembership: true,
+      conversationId,
     });
     const active: ActiveRun = { handle: null, messageId: placeholder.id, channelId: channel.id, cancelled: false };
     this.#active.set(placeholder.id, active);
@@ -224,6 +234,9 @@ export class AgentRunner {
           channelId: channel.id,
           ...(threadId ? { threadId } : {}),
           ...(channel.projectId ? { projectId: channel.projectId } : {}),
+          // private conversations: every tab resumes its own provider session (agent + channel +
+          // tab; the agents module adds the acting user). Long-term memory stays shared.
+          ...(isDirectKind(channel.kind) ? { conversationKey: chatConversationKey(channel.id, conversationId), ...(conversationId ? { conversationId } : {}) } : {}),
           transcript,
           chatMessageId: trigger.id,
           runTitle: chatRunTitle(channel, trigger.body),

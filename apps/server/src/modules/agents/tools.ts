@@ -380,6 +380,8 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           }
         }
         const threadId = input.threadId ?? (input.channelId ? undefined : c.context.threadId);
+        // PLQ-407: replying into the conversation of the run keeps its DM tab
+        const conversationId = !input.channelId || input.channelId === c.context.channelId ? c.context['conversationId'] : undefined;
         const message = await chat.postMessage({
           channelId,
           author: agentActor,
@@ -388,6 +390,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           orgId: c.orgId,
           onBehalfOf: c.actingUserId,
           ...(threadId ? { threadId } : {}),
+          ...(typeof conversationId === 'string' ? { conversationId } : {}),
           metadata: { agentRunId: c.runId },
         });
         return ok({ posted: { id: message.id, channelId: message.channelId, threadId: message.threadId } });

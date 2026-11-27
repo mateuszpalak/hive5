@@ -33,13 +33,19 @@ const postMessageBody = messageAttachmentsBodySchema.merge(threadReplyOptionsSch
   threadId: uuid.nullable().optional(),
   /** client-generated id for optimistic UI de-duplication */
   clientId: z.string().max(64).optional(),
+  /** PLQ-407: tab of a private conversation (null / absent = the main tab) */
+  conversationId: uuid.nullable().optional(),
 });
 
 const listQuery = z.object({
   before: z.string().datetime({ offset: true }).optional(),
   after: z.string().datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
+  /** PLQ-407: tab of a private conversation (absent = the main tab) */
+  conversation: uuid.optional(),
 });
+
+const conversationTitle = z.string().max(200);
 
 const taskBody = z.object({
   projectId: uuid,
@@ -188,8 +194,10 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     await loadChannel(user.id, org.id, id);
-    const { at } = z.object({ at: z.string().datetime({ offset: true }).optional() }).parse(req.body ?? {});
-    return await chat.markRead(user.id, id, at);
+    const { at, conversationId, allTabs } = z
+      .object({ at: z.string().datetime({ offset: true }).optional(), conversationId: uuid.nullable().optional(), allTabs: z.boolean().optional() })
+      .parse(req.body ?? {});
+    return await chat.markRead(user.id, id, at, conversationId ?? null, allTabs === true);
   });
 
   // ---- direct messages ----------------------------------------------------------------------
@@ -206,6 +214,38 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     return { channel: await chat.summaryFor(user.id, channelId) };
   });
 
+  // ---- conversation tabs of DMs (PLQ-407) ----------------------------------------------------
+
+  app.get('/channels/:id/conversations', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadChannel(user.id, org.id, id);
+    return await chat.conversations.list(user.id, id);
+  });
+
+  app.post('/channels/:id/conversations', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadChannel(user.id, org.id, id);
+    const { title } = z.object({ title: conversationTitle.optional() }).parse(req.body ?? {});
+    const conversation = await chat.conversations.create(user.id, id, title !== undefined ? { title } : {});
+    reply.code(201);
+    return { conversation };
+  });
+
+  app.patch('/conversations/:id', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const existing = await chat.conversations.get(id);
+    if (!existing) throw notFound('Nie znaleziono rozmowy');
+    await loadChannel(user.id, org.id, existing.channelId);
+    const patch = z.object({ title: conversationTitle.optional(), archived: z.boolean().optional(), hidden: z.boolean().optional() }).parse(req.body ?? {});
+    return { conversation: await chat.conversations.update(user.id, id, stripUndefined(patch)) };
+  });
+
   // ---- messages -----------------------------------------------------------------------------
 
   app.get('/channels/:id/messages', member, async (req) => {
@@ -213,8 +253,12 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     await loadChannel(user.id, org.id, id);
-    const q = listQuery.parse(req.query);
-    return await chat.listMessages(id, q);
+    const { conversation, ...q } = listQuery.parse(req.query);
+    if (conversation) {
+      const c = await chat.conversations.get(conversation);
+      if (!c || c.channelId !== id) throw notFound('Nie znaleziono rozmowy');
+    }
+    return await chat.listMessages(id, { ...q, conversationId: conversation ?? null });
   });
 
   app.post('/channels/:id/messages', member, async (req, reply) => {
@@ -233,6 +277,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
         attachmentIds: body.attachmentIds,
         ...(body.threadId && body.alsoSendToChannel ? { alsoSendToChannel: true } : {}),
         ...(body.clientId ? { metadata: { clientId: body.clientId } } : {}),
+        ...(body.conversationId ? { conversationId: body.conversationId } : {}),
       },
     );
     reply.code(201);

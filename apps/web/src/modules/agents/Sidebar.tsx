@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Bot } from 'lucide-react';
-import { collapseList, SidebarAddButton, SidebarHeading, SidebarItem, SidebarMore, useSidebarExpanded } from '@/shell';
+import { collapseList, SidebarAddButton, SidebarHeading, SidebarItem, SidebarMore, useSidebarExpanded, useSidebarFilter, type SidebarFilter } from '@/shell';
 import { CountBadge, StatusDot } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { AgentAvatar } from './components';
@@ -20,6 +20,17 @@ export function WorkingBee() {
   );
 }
 
+/** „Agenci” on the sidebar filter switch: agents waiting for you (an approval, or blocked). */
+export function useAgentSidebarCounts(): Partial<Record<SidebarFilter, number>> {
+  const { data: agents } = useAgents();
+  const { data: approvals } = useApprovals();
+  return useMemo(() => {
+    const waiting = new Set((approvals ?? []).map((a) => a.agentId));
+    for (const a of agents ?? []) if (a.status === 'blocked') waiting.add(a.id);
+    return { agents: waiting.size };
+  }, [agents, approvals]);
+}
+
 const ORDER: Record<AgentDetails['status'], number> = { blocked: 0, working: 1, done: 2, idle: 3 };
 
 /** Agents in the left sidebar with live status dots (herdr pattern: blocked first; hover / long-press = peek). */
@@ -35,7 +46,10 @@ export function AgentsSection() {
     return m;
   }, [approvals]);
   const sorted = useMemo(() => [...(agents ?? [])].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name, 'pl')), [agents]);
-  const [expanded, toggle] = useSidebarExpanded('agents.list');
+  const [expandedPref, toggle] = useSidebarExpanded('agents.list');
+  const [filter] = useSidebarFilter();
+  // under the „Agenci” filter every agent is listed — „+N więcej” is only for the full sidebar
+  const expanded = expandedPref || filter !== 'all';
   // busy / waiting agents and the open one always stay visible; idle ones collapse into „+N więcej”
   const { shown, hidden } = expanded
     ? { shown: sorted, hidden: 0 }
@@ -66,7 +80,7 @@ export function AgentsSection() {
             </AgentPeek>
           );
         })}
-        <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />
+        {filter === 'all' && <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />}
       </div>
     </div>
   );
