@@ -107,4 +107,10 @@ describe('CountersWidget', () => {
     wrap(<CountersWidget data={data} />);
     expect(screen.getAllByText(/nieudany workflow/)).toHaveLength(1);
   });
+
+  it('never calls the page fine under failed runs listed in the hero', () => {
+    wrap(<CountersWidget data={counters({ workflows: { running: 0, blocked: 0, failed: 2 } })} shownElsewhere={{ failedRuns: true }} />);
+    expect(screen.queryByText('Wszystko w porządku')).toBeNull();
+    expect(screen.getByText('Poza nieudanymi przebiegami wyżej wszystko w porządku')).toBeTruthy();
+  });
 });
