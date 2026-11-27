@@ -335,3 +335,39 @@
     translate: none;
   }
 }
+
+/*
+ * macOS desktop app (<html data-platform="macos">, set by platform/macos.ts): overlay title bar —
+ * the traffic lights float over the top of the sidebar — and native sidebar vibrancy showing
+ * through a translucent docked sidebar. The window is transparent there, so the page is see-through
+ * only while the app shell is mounted, and only the sidebar lets the vibrancy through; content,
+ * dialogs, menus and the splash keep their opaque backgrounds. Browser / Windows / Linux: no-op.
+ */
+.titlebar-inset {
+  display: none;
+}
+:root[data-platform='macos'] {
+  --titlebar-height: 40px;
+  --titlebar-pad-left: 84px;
+}
+:root[data-platform='macos'] .titlebar-inset {
+  display: block;
+  height: calc(var(--titlebar-height) - 0.75rem);
+  flex-shrink: 0;
+}
+:root[data-platform='macos'][data-fullscreen] .titlebar-inset {
+  display: none;
+}
+/* phone-width window: the header under the traffic lights makes room for them */
+:root[data-platform='macos']:not([data-fullscreen]) .titlebar-pad {
+  padding-left: var(--titlebar-pad-left);
+}
+:root[data-platform='macos'] body:has(.sidebar-vibrant) {
+  background-color: transparent;
+}
+:root[data-platform='macos'] .sidebar-vibrant {
+  background-color: color-mix(in srgb, var(--color-sidebar) 74%, transparent);
+}
+:root[data-platform='macos'].dark .sidebar-vibrant {
+  background-color: color-mix(in srgb, var(--color-sidebar) 66%, transparent);
+}
