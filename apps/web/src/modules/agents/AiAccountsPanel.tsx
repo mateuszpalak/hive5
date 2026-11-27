@@ -1,20 +1,26 @@
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Download, ExternalLink, LogOut, RefreshCw, Sparkles } from 'lucide-react';
-import { platform, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Spinner, toast } from '@/ui';
-import { agentKeys, refreshLimits, useProviderLimits, useProviderLogin, useProviders, useProviderStatus, useUpdateProvider } from './api';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { ArrowRight, Check, Copy, Download, ExternalLink, LogOut, RefreshCw, Sparkles, Store } from 'lucide-react';
+import { platform, slotEntries, useSession } from '@/shell';
+import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, Field, Input, Spinner, toast } from '@/ui';
+import { agentKeys, providerStatusQuery, refreshLimits, useProviderLimits, useProviderLogin, useProviders, useProviderStatus, useUpdateProvider } from './api';
 import { LimitBar } from './components';
 import { relativeTime } from './format';
 import type { ProviderInfo, ProviderLoginStart } from './types';
 
+/** The marketplace's own logo (slot `catalog.icon`), so Konta AI and the Marketplace always match. */
 function ProviderMark({ provider }: { provider: ProviderInfo }) {
+  const Logo = slotEntries('catalog.icon')[0]?.component;
+  if (Logo) return <Logo kind="provider" slug={provider.id} icon={provider.icon ?? null} />;
   return (
-    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-lg font-bold text-accent-hover dark:text-accent" aria-hidden>
-      {provider.id === 'claude' ? <Sparkles className="size-5" /> : provider.name.slice(0, 1)}
+    <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-surface-2 text-muted" aria-hidden>
+      <Sparkles className="size-6" />
     </span>
   );
 }
+
+const MARKETPLACE_PROVIDERS = { to: '/marketplace', search: { tab: 'provider' } as never };
 
 function useCountdown(expiresAt: string | null): string {
   const [now, setNow] = useState(Date.now());
@@ -186,7 +192,8 @@ function Limits({ provider }: { provider: ProviderInfo }) {
   );
 }
 
-function ProviderCard({ provider }: { provider: ProviderInfo }) {
+/** `uninstalled`: the org removed the provider from the marketplace, but this user's account is still connected. */
+function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInfo; uninstalled?: boolean }) {
   const { hasRole } = useSession();
   const status = useProviderStatus(provider.id, provider.available);
   const { logout } = useProviderLogin(provider.id);
@@ -221,6 +228,7 @@ function ProviderCard({ provider }: { provider: ProviderInfo }) {
             <h3 className="font-semibold">{provider.name}</h3>
             <Badge title="Wersja pluginu providera">v{provider.version}</Badge>
             {provider.status === 'experimental' && <Badge tone="warning">Eksperymentalny</Badge>}
+            {uninstalled && <Badge tone="warning">Niezainstalowany</Badge>}
             {s?.connected && <Badge tone="success">Połączono</Badge>}
           </div>
           {status.isLoading ? (
@@ -248,7 +256,17 @@ function ProviderCard({ provider }: { provider: ProviderInfo }) {
         </div>
       </div>
 
-      {provider.updateAvailable && (
+      {uninstalled && (
+        <p className="border-t border-border bg-surface-2 px-4 py-3 text-sm text-pretty text-muted">
+          Ten dostawca nie jest zainstalowany w organizacji. Twoje konto pozostaje połączone — możesz je wylogować albo{' '}
+          <Link {...MARKETPLACE_PROVIDERS} className="font-medium text-accent-hover underline-offset-2 hover:underline dark:text-accent">
+            zainstalować dostawcę w Marketplace
+          </Link>
+          .
+        </p>
+      )}
+
+      {provider.updateAvailable && !uninstalled && (
         <div className="flex flex-wrap items-center gap-3 border-t border-border bg-info-soft/30 px-4 py-3 text-sm">
           <Download className="size-4 text-info" />
           <span className="min-w-0 flex-1">
@@ -300,9 +318,57 @@ function ProviderCard({ provider }: { provider: ProviderInfo }) {
   );
 }
 
-/** Settings → Konta AI */
+function MoreInMarketplace() {
+  return (
+    <Link
+      {...MARKETPLACE_PROVIDERS}
+      className="group inline-flex items-center gap-2 rounded-lg px-1 py-1 text-sm font-medium text-accent-hover focus-visible:outline-2 focus-visible:outline-accent dark:text-accent"
+    >
+      <Store className="size-4" />
+      <span className="underline-offset-2 group-hover:underline">Więcej dostawców w Marketplace</span>
+      <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+    </Link>
+  );
+}
+
+function NoProviders() {
+  const { hasRole } = useSession();
+  const navigate = useNavigate();
+  const admin = hasRole('admin');
+  return (
+    <Card>
+      <EmptyState
+        icon={<Sparkles />}
+        title="Brak zainstalowanych dostawców AI"
+        description={
+          admin
+            ? 'Zainstaluj dostawcę w Marketplace, a potem połącz tutaj swoje konto — agenci będą działać na nim i jego limitach.'
+            : 'Administrator organizacji nie zainstalował jeszcze żadnego dostawcy. Możesz przejrzeć dostępnych w Marketplace.'
+        }
+        action={
+          <Button variant="primary" icon={<Store className="size-4" />} onClick={() => void navigate(MARKETPLACE_PROVIDERS as never)}>
+            Więcej dostawców w Marketplace
+          </Button>
+        }
+      />
+    </Card>
+  );
+}
+
+/**
+ * Settings → Konta AI: providers installed in the org's marketplace. A provider that is not (or no
+ * longer) installed stays listed only while this user's account on it is connected, so it can still
+ * be signed out of; everything else lives in the Marketplace.
+ */
 export function AiAccountsPanel() {
   const providers = useProviders();
+  const list = providers.data ?? [];
+  const installed = list.filter((p) => p.installed !== false && p.available);
+  const others = list.filter((p) => p.installed === false && p.available);
+  const otherStatus = useQueries({ queries: others.map((p) => providerStatusQuery(p.id)) });
+  const stillConnected = others.filter((_, i) => otherStatus[i]?.data?.connected);
+  const checkingOthers = installed.length === 0 && otherStatus.some((q) => q.isLoading);
+
   return (
     <div className="space-y-4">
       <Card>
@@ -311,14 +377,24 @@ export function AiAccountsPanel() {
           description="Agenci uruchamiani przez Ciebie (na czacie, w workflow i automatyzacjach, których jesteś właścicielem) działają na Twoim koncie i zużywają Twoje limity."
         />
       </Card>
-      {providers.isLoading ? (
+      {providers.isLoading || checkingOthers ? (
         <div className="grid place-items-center py-10">
           <Spinner className="size-6" />
         </div>
       ) : providers.error ? (
         <Card className="p-4 text-sm text-danger">{(providers.error as Error).message}</Card>
+      ) : installed.length === 0 && stillConnected.length === 0 ? (
+        <NoProviders />
       ) : (
-        providers.data?.map((p) => <ProviderCard key={p.id} provider={p} />)
+        <>
+          {installed.map((p) => (
+            <ProviderCard key={p.id} provider={p} />
+          ))}
+          {stillConnected.map((p) => (
+            <ProviderCard key={p.id} provider={p} uninstalled />
+          ))}
+          <MoreInMarketplace />
+        </>
       )}
     </div>
   );

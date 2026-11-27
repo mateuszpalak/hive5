@@ -280,7 +280,9 @@ describe('runs', () => {
 describe('providers (Konta AI)', () => {
   it('lists, logs in, reads limits, logs out and updates the plugin', async () => {
     const list = await api<{ providers: ProviderInfo[] }>('GET', '/api/agents/providers', member.token);
-    expect(list.body.providers[0]).toMatchObject({ id: 'claude', version: '1.0.0', updateAvailable: false, available: true });
+    // without the marketplace module every provider plugin on the server counts as installed
+    expect(list.body.providers[0]).toMatchObject({ id: 'claude', version: '1.0.0', updateAvailable: false, available: true, installed: true });
+    expect(list.body.providers.find((p) => p.id === 'codex')).toMatchObject({ available: false, installed: false });
 
     fakeState().connected = false;
     const start = await api<{ login: { loginId: string; url: string } }>('POST', '/api/agents/providers/claude/login', member.token);
@@ -315,6 +317,9 @@ describe('providers (Konta AI)', () => {
   });
 });
 
+/** provider listings the fake marketplace (registered in 'marketplace sync') returns */
+let marketplaceProviders: unknown[] = [];
+
 describe('marketplace sync', () => {
   it('creates and archives agents when marketplace items are installed/uninstalled', async () => {
     const orgId = (await api<{ orgs: { id: string }[] }>('GET', '/api/me', owner.token)).body.orgs[0]!.id;
@@ -322,7 +327,7 @@ describe('marketplace sync', () => {
     await writeFile(join(dir, 'AGENT.md'), 'Jesteś testerem QA.');
     const manifest = { kind: 'agent', slug: 'qa-tester', name: 'QA Tester', version: '1.2.0', description: 'Testuje', agent: { role: 'Tester', skills: ['review-checklist'] } };
     t.services.provide('marketplace', {
-      list: async () => [],
+      list: async ({ kind }: { kind?: string }) => (kind === 'provider' ? marketplaceProviders : []),
       install: async () => {
         throw new Error('n/a');
       },
@@ -345,5 +350,25 @@ describe('marketplace sync', () => {
     expect(list.body.agents.some((a) => a.id === agent!.id)).toBe(false);
     expect(existsSync(dir)).toBe(true);
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it('marks providers installed from the org marketplace and passes the catalog icon', async () => {
+    const orgId = (await api<{ orgs: { id: string }[] }>('GET', '/api/me', owner.token)).body.orgs[0]!.id;
+    const installation = (enabled: boolean) => ({ id: 'p', orgId, kind: 'provider', slug: 'claude', version: '1.0.0', enabled, settings: {}, installedBy: owner.user.id, installedAt: '', updatedAt: '' });
+    const providers = async () => (await api<{ providers: ProviderInfo[] }>('GET', '/api/agents/providers', member.token)).body.providers;
+
+    marketplaceProviders = [{ kind: 'provider', slug: 'claude', icon: 'sparkles', installed: null }];
+    expect((await providers()).find((p) => p.id === 'claude')).toMatchObject({ installed: false, icon: 'sparkles' });
+
+    marketplaceProviders = [{ kind: 'provider', slug: 'claude', icon: 'sparkles', installed: installation(true) }];
+    expect((await providers()).find((p) => p.id === 'claude')).toMatchObject({ installed: true, icon: 'sparkles' });
+
+    // a disabled installation is not installed for Konta AI
+    marketplaceProviders = [{ kind: 'provider', slug: 'claude', icon: 'sparkles', installed: installation(false) }];
+    expect((await providers()).find((p) => p.id === 'claude')).toMatchObject({ installed: false });
+
+    // the account of an uninstalled provider stays manageable
+    expect((await api('GET', '/api/agents/providers/claude/status', member.token)).status).toBe(200);
+    marketplaceProviders = [];
   });
 });
