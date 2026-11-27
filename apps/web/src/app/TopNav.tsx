@@ -51,7 +51,7 @@ export function SidebarNav() {
 /** Phone-only header with the sidebar drawer button (desktop navigation lives in the sidebar). */
 export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-surface px-2 safe-area-pad md:hidden">
+    <header className="titlebar-pad flex h-12 shrink-0 items-center gap-1 border-b border-border bg-surface px-2 safe-area-pad md:hidden">
       <Button variant="ghost" size="icon" aria-label="Menu" onClick={onOpenSidebar}>
         <MenuIcon className="size-5" />
       </Button>
