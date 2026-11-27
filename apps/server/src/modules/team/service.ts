@@ -437,7 +437,8 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       await notify(run.actingUserId, {
         title: blocked === 'limit' ? 'Wyczerpany limit Claude — zleć wykonanie' : 'Brak połączonego konta Claude — zleć wykonanie',
         body: best ? `${best.name} ma wolne ${best.available}% okna 5 h i przyjmuje zlecenia.` : 'Sprawdź, kto w zespole ma wolny limit.',
-        link: `/agents/runs/${run.id}?handoff=1`,
+        // a workflow step waits on its own page, where „Zleć wykonanie…” hands off the step
+        link: typeof run.context.workflowRunId === 'string' && run.context.workflowRunId ? `/workflows/runs/${run.context.workflowRunId}` : `/agents/runs/${run.id}?handoff=1`,
       });
     },
 

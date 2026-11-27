@@ -863,7 +863,14 @@ export interface MemoryItem {
   content: string;
   tags: string[];
   createdAt: IsoDate;
+  /**
+   * PLQ-414 — agent memories: `team` = shared with everyone who calls the agent, `owner` = private
+   * to the agent's owner (all memories written before PLQ-414). User memories are always `owner`.
+   */
+  visibility?: MemoryVisibility;
 }
+
+export type MemoryVisibility = 'owner' | 'team';
 
 // ---------------------------------------------------------------------------------------------
 // Notifications (rendered as toast in web and as a native notification on desktop/mobile)

@@ -109,7 +109,7 @@ others → `user`. **Owner-only capabilities** (`capabilitiesFor`, enforced in `
 
 | capability | without it (webhook, event, someone else's run) |
 |---|---|
-| agent memory + `agent` knowledge scope (PLQ-414: shared by everyone who calls the agent themselves, not only the owner) | not injected into the prompt; `recall`/`remember about=agent`, `search/read/write_knowledge` scope `agent` refuse |
+| agent memory shared with the team (PLQ-414: everyone who calls the agent themselves; owner-only memories from before PLQ-414 and the `agent` knowledge scope need owner authority — `agentPrivateMemory`) | not injected into the prompt; `recall`/`remember about=agent`, `search/read/write_knowledge` scope `agent` refuse |
 | personal memory + private (`user`) knowledge of the acting account | kept only when the person started the run themselves; webhook / event / agent-chain runs on the owner's account get neither |
 | `post_message` anywhere the acting user may post | only the run's own conversation and public channels (never private channels / DMs the triggerer cannot see) |
 | resuming earlier conversations (`conversationKey`) | a fresh session |

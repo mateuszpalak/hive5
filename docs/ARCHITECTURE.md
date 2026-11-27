@@ -53,30 +53,52 @@ its requester a proposal with the best candidate. Every step is in the audit log
 
 ### Collaboration model: shared agent, the caller pays (PLQ-414)
 
-One agent = one identity, role, settings and **shared long-term memory** (`remember about=agent`,
-`agent` knowledge scope) for the whole team; nobody gets a private copy. Who pays is decided in one
-place — `resolveRunPayer` (`packages/contracts/src/payer.ts`), used by `RunManager.start` for the
-executing account and by the API (`run.payer {userId, name, rule}` on run detail / lists, `perRun[].payer`
-and `perUser` in usage reports):
+One agent = one identity, role and settings for the whole team; nobody gets a private copy. Who
+pays is decided in one place — `resolveRunPayer` (`packages/contracts/src/payer.ts`), used by
+`RunManager.start` for the executing account and by the API (`run.payer {userId, name, rule}` on
+run detail / lists, `perRun[].payer` and `perUser` in usage reports):
 
 | trigger | payer (`rule`) |
 |---|---|
 | DM with the agent, channel @mention, thread reply, agent → agent chain | the human who wrote the triggering message (`caller`) |
 | task „Uruchom agenta”, manual run, A2A | the person who started it (`caller`) |
 | accepted „Zleć wykonanie…” | the executor (`handoff`) |
-| workflow step | the workflow's acting user: its starter; event/schedule starts → the context actor, else the workflow author, else the org owner (`workflow`) |
+| workflow step | started by hand → that person; event / schedule / webhook (also via an automation) → the workflow **author**, never the org owner; started by an agent → the human behind it, else the author (`workflow`) |
 | automation agent action | the automation owner (`automation_owner`) |
 
 The payer is a property of the triggering message, not of the conversation structure (DM tabs /
-threads). DMs: a 1:1 DM with the agent is its own channel per person (`dm_key`), so each person's
-conversation — and the run (prompt, transcript) — is visible only to them (and org admins).
-No silent fallback: before a server run starts, the payer's last limit snapshot is checked
-(`exhaustedLimitWindow`); an exhausted 5 h / 7 day window, a missing account or a CLI limit error
-fails the run with a message `payerBlockReason` recognises. The chat then marks the reply
-`metadata.payerBlocked` (`limit` | `no_account`) and shows the caller „Zleć wykonanie…”; a
-handoff of such a chat run (`source: {kind: 'run'}`) becomes a `chat` handoff and the executor's
-answer is posted back into the same conversation / thread with `metadata.payerId = executor`.
-Agent replies carry `metadata.payerId` → „na limicie: <osoba>”.
+threads). An unattended workflow start whose author is not the person who set up the trigger gets
+no owner authority (`onBehalfOfOwner: false` → server runner, least privilege); an author outside
+the org fails the agent step instead of falling back to anyone.
+
+**No silent fallback.** Before any run executes — server (Agent SDK, Hive5 Core) or the payer's
+own device — the payer's last limit snapshot is checked (`exhaustedLimitWindow`); an exhausted
+5 h / 7 day window, a missing account or a CLI limit error fails the run with a message
+`payerBlockReason` recognises. Then:
+- chat: the reply carries `metadata.payerBlocked` (`limit` | `no_account`) and the caller gets
+  „Zleć wykonanie…”; a handoff of such a chat run (`source: {kind: 'run'}`) becomes a `chat`
+  handoff and the executor's answer is posted back into the same conversation / thread with
+  `metadata.payerId = executor`. Agent replies carry `metadata.payerId` → „na limicie: <osoba>”;
+- workflow agent step: no retries on the same account — the step goes `blocked` with
+  `output/meta.payerBlocked`; the run page offers „Zleć wykonanie…”, and an accepted handoff
+  (`WorkflowsService.handoffStep` → `engine.resumePayerBlockedStep`) starts a fresh attempt on the
+  executor's account. The team module's proposal links to the workflow run.
+
+**Agent memory** (`knowledge_memories.visibility`, migration 703): agent memories written from
+PLQ-414 on are `team` — read and added to by everyone who calls the agent themselves
+(`RunCapabilities.agentMemory`). Memories that existed before are `owner`: visible, editable and
+used only by the agent's owner (`agentPrivateMemory` = owner authority; `recall({ sharedOnly })`
+for everyone else; REST `GET /api/knowledge/memories?agentId` filters them for non-owners, admins
+included, and returns `canShare`; `PATCH … { visibility: 'team' }` — „Udostępnij zespołowi” —
+only by the owner). The agent's `agent` knowledge scope stays owner-only. User memories are always
+`owner`.
+
+**Private conversations.** A 1:1 DM with the agent is its own channel per person (`dm_key`). Run
+content (detail, events, activity, live stream) from a DM / group DM is readable only by its
+members — not by org admins (`access.ts`); `agent.run.finished` for such runs goes only to the
+acting user and the executor. Admins keep usage and cost: `GET /api/agents/runs/:id/usage` (no
+content) and the per-run / per-person usage reports (prompt hidden, `private: true`). Channel runs
+and org-level runs stay readable for admins.
 
 ### Runner per run (PLAN §4a)
 

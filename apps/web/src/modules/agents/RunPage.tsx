@@ -221,7 +221,7 @@ export function RunPage() {
           {run.payer && (
             <p className="truncate text-xs text-muted" title={`Kto płaci: ${RUN_PAYER_RULE_LABELS[run.payer.rule]}`}>
               Na limicie: {run.payer.userId === user.id ? 'Twoim' : (run.payer.name ?? 'innej osoby z zespołu')}
-              {run.payer.rule === 'handoff' ? ' (zlecone wykonanie)' : run.payer.rule === 'automation_owner' ? ' (właściciel automatyzacji)' : run.payer.rule === 'workflow' ? ' (uruchamiający workflow)' : ''}
+              {run.payer.rule === 'handoff' ? ' (zlecone wykonanie)' : run.payer.rule === 'automation_owner' ? ' (właściciel automatyzacji)' : run.payer.rule === 'workflow' ? ' (workflow)' : ''}
             </p>
           )}
           {!run.payer && run.executorUserId && <p className="truncate text-xs text-muted">Zlecone: wykonuje {run.executorUserId === user.id ? 'Ty (na Twoim koncie)' : 'inna osoba z zespołu'}</p>}

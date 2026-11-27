@@ -69,7 +69,7 @@ describe('owner commands and invocation policy (pure)', () => {
     const ADMIN = 'admin-1';
     const adminRun = deriveProvenance({ ...base, actingUserId: OWNER, context: { automationId: 'a1', provenance: { kind: 'user', actorId: ADMIN, sourceId: 'automation:a1', onBehalfOfOwner: false } } });
     expect(adminRun).toEqual({ kind: 'user', actorId: ADMIN, sourceId: 'automation:a1', onBehalfOfOwner: false });
-    expect(capabilitiesFor(adminRun, OWNER)).toEqual({ ownerAuthority: false, agentMemory: false, personalMemory: false, postAnywhere: false, resume: false, autoApproveTools: false });
+    expect(capabilitiesFor(adminRun, OWNER)).toEqual({ ownerAuthority: false, agentMemory: false, agentPrivateMemory: false, personalMemory: false, postAnywhere: false, resume: false, autoApproveTools: false });
     // chat: agent → agent chains inherit an untrusted parent
     const chatTrigger = { messageId: 'm1', authorKind: 'agent' as const, authorId: 'agent-a', parentRunId: 'r0' };
     expect(deriveProvenance({ ...base, actingUserId: OWNER, context: {}, chatTrigger, parentProvenance: { kind: 'webhook', onBehalfOfOwner: false } })).toEqual({ kind: 'agent', actorId: 'agent-a', sourceId: 'r0', onBehalfOfOwner: false });
@@ -80,10 +80,11 @@ describe('owner commands and invocation policy (pure)', () => {
     expect(capabilitiesFor(null, OWNER)).toMatchObject({ ownerAuthority: true, agentMemory: true, personalMemory: true });
     // the owner themselves
     expect(capabilitiesFor({ kind: 'user', actorId: OWNER, onBehalfOfOwner: true }, OWNER)).toMatchObject({ agentMemory: true, personalMemory: true, postAnywhere: true });
-    // another person who calls the agent themselves: their own memory and the agent's shared one (PLQ-414)
-    expect(capabilitiesFor({ kind: 'user', actorId: OTHER, onBehalfOfOwner: false }, OTHER)).toEqual({ ownerAuthority: false, agentMemory: true, personalMemory: true, postAnywhere: true, resume: true, autoApproveTools: true });
+    // another person who calls the agent themselves: their own memory and the agent's shared one, not
+    // the owner-only memories (PLQ-414)
+    expect(capabilitiesFor({ kind: 'user', actorId: OTHER, onBehalfOfOwner: false }, OTHER)).toEqual({ ownerAuthority: false, agentMemory: true, agentPrivateMemory: false, personalMemory: true, postAnywhere: true, resume: true, autoApproveTools: true });
     // a webhook on the owner's account: nothing owner-only
-    expect(capabilitiesFor({ kind: 'webhook', sourceId: 'x', onBehalfOfOwner: false }, OWNER)).toEqual({ ownerAuthority: false, agentMemory: false, personalMemory: false, postAnywhere: false, resume: false, autoApproveTools: false });
+    expect(capabilitiesFor({ kind: 'webhook', sourceId: 'x', onBehalfOfOwner: false }, OWNER)).toEqual({ ownerAuthority: false, agentMemory: false, agentPrivateMemory: false, personalMemory: false, postAnywhere: false, resume: false, autoApproveTools: false });
   });
 });
 
@@ -233,9 +234,12 @@ const fakeKnowledge = {
   search: async () => [],
   get: async () => null,
   remember: async (i: { owner: { kind: string } }) => ({ id: crypto.randomUUID(), owner: i.owner }),
-  recall: async (i: { owner: { kind: 'user' | 'agent' } }) => {
+  recall: async (i: { owner: { kind: 'user' | 'agent' }; sharedOnly?: boolean }) => {
     recalled.push(i.owner.kind);
-    return [{ id: crypto.randomUUID(), orgId, owner: i.owner, content: i.owner.kind === 'user' ? 'Prywatne: hasło do Wi-Fi' : 'Notatka agenta właściciela', tags: [], createdAt: new Date().toISOString() }];
+    const item = (content: string) => ({ id: crypto.randomUUID(), orgId, owner: i.owner, content, tags: [], createdAt: new Date().toISOString() });
+    if (i.owner.kind === 'user') return [item('Prywatne: hasło do Wi-Fi')];
+    // PLQ-414: an owner-only (pre-PLQ-414) memory and a memory shared with the team
+    return [item('Wspólna notatka agenta'), ...(i.sharedOnly ? [] : [item('Notatka agenta właściciela')])];
   },
   guidelinesFor: async () => ({ docs: [], text: '' }),
 } as unknown as KnowledgeService;
@@ -258,6 +262,8 @@ async function chatRun(agentId: string, ch: Channel, authorId: string, body: str
   const m = message(ch, authorId, body);
   return agents().runAgent(agentId, { prompt: body, actingUserId: authorId, context: { channelId: ch.id, chatMessageId: m.id, transcript: body } });
 }
+
+const detailOf = (d: { restrictions: string[] }) => d.restrictions;
 
 async function runDetail(runId: string) {
   await t.bus.idle();
@@ -423,7 +429,14 @@ describe('provenance and owner-only capabilities', () => {
     await (await chatRun(agent.id, ch, ewa.user.id, 'hej')).done;
     const third = fakeState().sessions.at(-1)!.systemPrompt;
     expect(third).toContain('Prywatne: hasło do Wi-Fi');
-    expect(third).toContain('Notatka agenta właściciela');
+    expect(third).toContain('Wspólna notatka agenta');
+    expect(third).not.toContain('Notatka agenta właściciela');
+    const ewaRun = await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: ewa.user.id });
+    await ewaRun.done;
+    await t.bus.idle();
+    expect(detailOf((await api<{ restrictions: string[] }>('GET', `/api/agents/runs/${ewaRun.runId}`, ewa.token)).body)).toContain(
+      'tylko pamięć agenta udostępniona zespołowi (bez prywatnych wpisów właściciela)',
+    );
   });
 
   it('a webhook run cannot post to private channels of the owner', async () => {
