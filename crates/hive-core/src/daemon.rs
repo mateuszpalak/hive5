@@ -50,6 +50,8 @@ pub struct Daemon {
     shutdown_tx: watch::Sender<bool>,
     closed_tx: watch::Sender<bool>,
     pub runner: Mutex<Option<crate::runner::RunnerHandle>>,
+    /// herdr integration state (§17)
+    pub herdr: crate::herdr::HerdrHub,
 }
 
 fn status_name(s: SessionStatus) -> &'static str {
@@ -99,10 +101,12 @@ impl Daemon {
             shutdown_tx,
             closed_tx,
             runner: Mutex::new(None),
+            herdr: crate::herdr::HerdrHub::default(),
             self_exe: opts.self_exe,
             paths,
             cfg,
         });
+        d.refresh_herdr_settings();
         Ok(d)
     }
 
@@ -874,6 +878,11 @@ impl Daemon {
         })
     }
 
+    /// Re-read the herdr opt-in (`runner.json` from the server, `config.json` locally).
+    pub fn refresh_herdr_settings(&self) {
+        self.herdr.set_settings(crate::herdr::effective_settings(&self.paths, &self.cfg));
+    }
+
     pub fn runner_info(&self) -> CoreRunnerInfo {
         match self.runner.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             Some(r) => r.info(),
@@ -882,7 +891,7 @@ impl Daemon {
     }
 
     pub fn features(&self) -> Vec<&'static str> {
-        let mut f = vec!["agent", "terminal", "approvals", "replay", "runner"];
+        let mut f = vec!["agent", "terminal", "approvals", "replay", "runner", "herdr"];
         if self.cfg.isolation.run_as.enabled && self.caps.root {
             f.push("run_as");
         }

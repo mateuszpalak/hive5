@@ -9,8 +9,12 @@ import {
   registerDeviceBodySchema,
   roleAtLeast,
   shareDeviceBodySchema,
+  updateDeviceBodySchema,
   type Device,
+  type DeviceLocalSessions,
   type Id,
+  type LocalSessionScreenResponse,
+  type LocalSessionsResponse,
   type PairingPollResponse,
   type PairingStartResponse,
   type RegisterDeviceResponse,
@@ -36,6 +40,8 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   POST   /api/runners/devices/:id/shares         share with a member (owner)
  *   DELETE /api/runners/devices/:id/shares/:userId stop sharing (owner)
  *   DELETE /api/runners/devices/:id                revoke (owner or admin) — closes the connection
+ *   GET    /api/runners/local-sessions             herdr sessions on the caller's own devices (import on)
+ *   GET    /api/runners/local-sessions/:id/screen  ?sessionId= — recent text of one (read on the device)
  *   POST   /api/runners/pairings                   device-code pairing: runner asks (no auth, rate limited)
  *   GET    /api/runners/pairings/:userCode         what is being paired (for the confirmation)
  *   POST   /api/runners/pairings/approve|deny      the logged-in user decides { userCode, name? }
@@ -66,7 +72,27 @@ export async function register(ctx: ModuleContext): Promise<void> {
     onStatus: (deviceId) => {
       void announce(deviceId).catch((err) => ctx.log.warn({ err, deviceId }, 'device status broadcast failed'));
     },
+    // herdr sessions are the owner's own terminal: only the owner hears about them
+    onLocalSessions: (deviceId) => {
+      void repo
+        .get(deviceId)
+        .then((d) => (d ? ctx.bus.emit('runner.local_sessions.changed', { deviceId }, { audience: { users: [d.ownerId] } }) : undefined))
+        .catch((err) => ctx.log.warn({ err, deviceId }, 'local sessions broadcast failed'));
+    },
   });
+
+  function localView(d: DeviceRecord): DeviceLocalSessions {
+    const state = hub.localSessions(d.id);
+    return {
+      deviceId: d.id,
+      deviceName: d.name,
+      online: hub.isOnline(d.id),
+      available: state?.available ?? false,
+      error: state?.error ?? null,
+      sessions: state?.sessions ?? [],
+      updatedAt: state?.updatedAt ?? null,
+    };
+  }
 
   const service: RunnersServiceImpl = {
     setOrphanHandler: (handler) => hub.setOrphanHandler(handler),
@@ -151,14 +177,43 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const { id } = idParams.parse(req.params);
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id) throw forbidden('Ustawienia urządzenia zmienia jego właściciel');
-    const body = z.object({ name: z.string().trim().min(1).max(80).optional(), myDevice: z.boolean().optional() }).parse(req.body);
+    const body = updateDeviceBodySchema.parse(req.body);
     if (body.name) await repo.rename(id, body.name);
+    if (body.herdr) {
+      await repo.setHerdr(id, body.herdr);
+      hub.sendSettings(id, body.herdr);
+      await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.herdr', target: id, data: body.herdr });
+    }
     if (body.myDevice !== undefined) {
       await repo.setMyDevice(id, body.myDevice);
       await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.my_device', target: id, data: { myDevice: body.myDevice } });
     }
     await announce(id);
     return { device: view((await repo.get(id))!) };
+  });
+
+  // herdr sessions of the caller's own devices (sharing a device shares runs, not its owner's terminal)
+  ctx.app.get('/local-sessions', member, async (req): Promise<LocalSessionsResponse> => {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const own = (await repo.usableBy(org.id, user.id)).filter((d) => d.ownerId === user.id && d.herdr?.import);
+    return { devices: own.map(localView) };
+  });
+
+  ctx.app.get('/local-sessions/:id/screen', member, async (req): Promise<LocalSessionScreenResponse> => {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const { id } = idParams.parse(req.params);
+    const { sessionId, lines } = z.object({ sessionId: z.string().min(1).max(200), lines: z.coerce.number().int().min(1).max(400).optional() }).parse(req.query);
+    const d = await loadDevice(org.id, id);
+    if (d.ownerId !== user.id) throw forbidden('Sesje lokalne widzi tylko właściciel urządzenia');
+    if (!d.herdr?.import) throw badRequest('Pokazywanie sesji z herdr jest wyłączone dla tego urządzenia');
+    if (!hub.localSessions(id)?.sessions.some((s) => s.id === sessionId)) throw notFound('Nie ma takiej sesji (mogła się zakończyć)');
+    try {
+      return { text: await hub.readLocal(id, sessionId, lines) };
+    } catch (err) {
+      throw badRequest((err as Error).message);
+    }
   });
 
   ctx.app.post('/devices/:id/shares', member, async (req) => {
@@ -342,7 +397,12 @@ export async function register(ctx: ModuleContext): Promise<void> {
     hub.attach(device.id, socket, (hello) => {
       void repo
         .touch(device.id, { runnerVersion: hello.runnerVersion, os: hello.os })
-        .then(() => announce(device.id))
+        .then(async () => {
+          // the opt-ins live on the server; the device applies what it gets after every hello
+          const fresh = await repo.get(device.id);
+          if (fresh?.herdr) hub.sendSettings(device.id, fresh.herdr);
+          await announce(device.id);
+        })
         .catch((err) => ctx.log.warn({ err }, 'device hello failed'));
     });
     await repo.touch(device.id, {});

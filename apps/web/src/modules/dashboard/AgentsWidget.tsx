@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import type { DashboardData } from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import { Avatar, Card, CardHeader, cn, EmptyState, ILLUSTRATIONS } from '@/ui';
+import { LocalSessionsSection } from './LocalSessions';
 import { plural } from './logic';
 import './hive-alive.css';
 
@@ -69,6 +70,7 @@ export function AgentsWidget({ data }: { data: DashboardData }) {
           </ul>
         </>
       )}
+      <LocalSessionsSection />
     </Card>
   );
 }

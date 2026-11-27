@@ -14,10 +14,12 @@ interface DeviceRow {
   revokedAt: string | null;
   sharedWith: Id[] | null;
   myDevice: boolean;
+  herdrExport: boolean;
+  herdrImport: boolean;
 }
 
 const SELECT = `
-  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at, d.my_device,
+  SELECT d.id, d.org_id, d.owner_id, u.name AS owner_name, d.name, d.os, d.runner_version, d.created_at, d.last_seen_at, d.revoked_at, d.my_device, d.herdr_export, d.herdr_import,
          coalesce((SELECT array_agg(s.user_id ORDER BY s.created_at) FROM runner_device_shares s WHERE s.device_id = d.id), '{}') AS shared_with
   FROM runner_devices d JOIN users u ON u.id = d.owner_id`;
 
@@ -36,6 +38,7 @@ export function toDevice(row: DeviceRow, online: boolean): Device {
     revokedAt: row.revokedAt,
     runnerVersion: row.runnerVersion,
     myDevice: row.myDevice !== false,
+    herdr: { export: row.herdrExport === true, import: row.herdrImport === true },
   };
 }
 
@@ -93,6 +96,10 @@ export class DevicesRepo {
 
   async setMyDevice(id: Id, myDevice: boolean): Promise<void> {
     await this.#db`UPDATE runner_devices SET my_device = ${myDevice} WHERE id = ${id}`;
+  }
+
+  async setHerdr(id: Id, herdr: { export: boolean; import: boolean }): Promise<void> {
+    await this.#db`UPDATE runner_devices SET herdr_export = ${herdr.export}, herdr_import = ${herdr.import} WHERE id = ${id}`;
   }
 
   async touch(id: Id, info: { runnerVersion?: string | undefined; os?: string | undefined }): Promise<void> {

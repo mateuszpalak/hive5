@@ -106,6 +106,8 @@ export interface HiveEventMap {
   'agent.run.finished': { runId: Id; agentId: Id; status: RunStatus; result: string | null; error: string | null };
   /** a device runner connected / disconnected / was registered, renamed, shared or revoked */
   'runner.device.changed': { device: Device };
+  /** herdr sessions of a device changed (audience: who sees the device) */
+  'runner.local_sessions.changed': { deviceId: Id };
   /** v2: a headless runner pairing was approved / denied (sent to the approving user) */
   'runner.pairing.decided': { pairingId: Id; status: 'approved' | 'denied'; device: Device | null };
   /** v2: a Hive5 Core session on a device/the server changed (diagnostics UI) */

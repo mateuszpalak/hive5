@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Device, DevicesResponse, Id, OrgMembersResponse, PairingPollResponse, PairingStartResponse, ProjectsResponse, RegisterDeviceResponse } from '@hive/contracts';
+import type { Device, DeviceHerdrSettings, DevicesResponse, Id, OrgMembersResponse, PairingPollResponse, PairingStartResponse, ProjectsResponse, RegisterDeviceResponse } from '@hive/contracts';
 import { api, platform, useSession, useWsEvent } from '@/shell';
 import type { PairingApi } from './pairing';
 
@@ -145,6 +145,19 @@ export function useRenameDevice() {
 export function useSetMyDevice() {
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: (input: { id: string; myDevice: boolean }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { myDevice: input.myDevice }), onSuccess: invalidate });
+}
+
+/** herdr opt-in of a device (owner): show its Hive5 sessions in herdr / herdr sessions in Hive5 */
+export function useSetHerdr() {
+  const invalidate = useInvalidate();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; herdr: DeviceHerdrSettings }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { herdr: input.herdr }),
+    onSuccess: () => {
+      invalidate();
+      void qc.invalidateQueries({ queryKey: ['runners', 'local-sessions'] });
+    },
+  });
 }
 
 export function useShareDevice() {

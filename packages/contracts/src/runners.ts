@@ -160,6 +160,89 @@ export interface Device {
   runnerVersion?: string | null;
   /** v2: may runs with runner `my-device` go here? (devices paired through a link: only after the owner confirms) */
   myDevice?: boolean;
+  /** herdr integration of this device (opt-in, docs/HIVE-CORE.md §17); absent = off */
+  herdr?: DeviceHerdrSettings;
+}
+
+/**
+ * herdr (https://herdr.dev, terminal workspace manager for coding agents) on a device:
+ * `export` = Hive5 sessions on the device appear in herdr („Pokaż sesje w herdr"),
+ * `import` = herdr's agent sessions appear in Hive5 („Pokaż sesje z herdr").
+ */
+export interface DeviceHerdrSettings {
+  export: boolean;
+  import: boolean;
+}
+
+export const deviceHerdrSettingsSchema = z.object({ export: z.boolean(), import: z.boolean() }) satisfies z.ZodType<DeviceHerdrSettings>;
+
+// ---------------------------------------------------------------------------------------------
+// Local sessions (agent sessions running outside Hive5 on a device, read-only)
+// ---------------------------------------------------------------------------------------------
+
+/** herdr's agent state (`done` = finished, not yet seen in herdr) */
+export type LocalSessionStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
+
+/** An agent session the device found in herdr (reported by hive-core, kept in server memory). */
+export interface LocalSession {
+  /** `herdr:<herdr session>:<pane id>` — unique per device */
+  id: string;
+  source: 'herdr';
+  /** herdr session name (`default` or a named one) */
+  herdrSession: string;
+  paneId: string;
+  workspaceId: string;
+  tabId: string;
+  /** agent herdr detected: claude, codex, pi … */
+  agent: string | null;
+  title: string | null;
+  status: LocalSessionStatus;
+  cwd: string | null;
+  focused: boolean;
+}
+
+export const LOCAL_SESSION_STATUSES = ['idle', 'working', 'blocked', 'done', 'unknown'] as const satisfies readonly LocalSessionStatus[];
+
+const nullableText = (max: number) =>
+  z
+    .string()
+    .max(max * 4)
+    .nullable()
+    .transform((v) => (v === null ? null : v.slice(0, max)));
+
+export const localSessionSchema = z.object({
+  id: z.string().min(1).max(200),
+  source: z.literal('herdr'),
+  herdrSession: z.string().min(1).max(64),
+  paneId: z.string().min(1).max(64),
+  workspaceId: z.string().max(64),
+  tabId: z.string().max(64),
+  agent: nullableText(80),
+  title: nullableText(200),
+  status: z.enum(LOCAL_SESSION_STATUSES).catch('unknown'),
+  cwd: nullableText(1000),
+  focused: z.boolean(),
+});
+
+/** Local sessions of one device, as the web UI gets them. */
+export interface DeviceLocalSessions {
+  deviceId: Id;
+  deviceName: string;
+  online: boolean;
+  /** herdr answered on the device */
+  available: boolean;
+  /** why herdr did not answer (Polish, from the device) */
+  error: string | null;
+  sessions: LocalSession[];
+  updatedAt: IsoDate | null;
+}
+
+export interface LocalSessionsResponse {
+  devices: DeviceLocalSessions[];
+}
+
+export interface LocalSessionScreenResponse {
+  text: string;
 }
 
 export const registerDeviceBodySchema = z.object({
@@ -168,6 +251,12 @@ export const registerDeviceBodySchema = z.object({
 });
 
 export const shareDeviceBodySchema = z.object({ userId: z.string().uuid() });
+
+export const updateDeviceBodySchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  myDevice: z.boolean().optional(),
+  herdr: deviceHerdrSettingsSchema.optional(),
+});
 
 export interface RegisterDeviceResponse {
   device: Device;
@@ -250,7 +339,7 @@ export const RUNNER_PROTOCOL_VERSION = 2;
 export const RUNNER_PROTOCOL_MIN_VERSION = 1;
 
 /** optional capabilities a runner announces in its hello (protocol ≥ 2) */
-export const RUNNER_FEATURES = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'terminal'] as const;
+export const RUNNER_FEATURES = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'terminal', 'local_sessions'] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
 /** How long the server keeps a device run alive after the device disconnected (it may resume). */
@@ -277,6 +366,10 @@ export type RunnerServerMessage =
    * `lastSeq`; `abandon` = the server gave up on the run (grace expired / cancelled) — stop it.
    */
   | { t: 'run.resume'; runId: Id; action: 'resume' | 'abandon'; lastSeq: number }
+  /** feature `local_sessions`: the device's opt-ins (sent after the hello and on every change) */
+  | { t: 'device.settings'; herdr: DeviceHerdrSettings }
+  /** feature `local_sessions`: recent text of a local session; answered with `local.read.result` */
+  | { t: 'local.read'; requestId: string; sessionId: string; lines?: number }
   | { t: 'pong'; id?: string }
   | { t: 'error'; code: string; message: string };
 
@@ -349,6 +442,20 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     // v2
     usage: usageSchema.nullable().optional(),
     seq: z.number().int().positive().optional(),
+  }),
+  /** feature `local_sessions`: herdr sessions on the device (full snapshot, replaces the previous one) */
+  z.object({
+    t: z.literal('local.sessions'),
+    source: z.literal('herdr'),
+    available: z.boolean(),
+    sessions: z.array(localSessionSchema).max(200),
+    error: z.string().max(2000).nullable().optional(),
+  }),
+  z.object({
+    t: z.literal('local.read.result'),
+    requestId: z.string().min(1).max(100),
+    text: z.string().max(1_000_000).optional(),
+    error: z.string().max(2000).optional(),
   }),
 ]);
 export type RunnerClientMessage = z.infer<typeof runnerClientMessageSchema>;
