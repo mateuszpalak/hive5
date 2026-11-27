@@ -72,7 +72,8 @@ started when the device connects (`runner.device.changed`), or moved to the serv
 
 ### Hive5 Core (PLAN §4b)
 
-`crates/hive-core` (Rust) is our own agent runtime daemon — no herdr integration; design in
+`crates/hive-core` (Rust) is our own agent runtime daemon (no herdr dependency; an opt-in herdr
+integration shows Hive5 sessions in herdr and herdr sessions in Hive5 — HIVE-CORE.md §17); design in
 `docs/HIVE-CORE.md`. JSON-RPC 2.0 over a unix socket (`schema/hive-core.openrpc.json`), TS client
 `packages/hive-core-client` (+ `FakeCore` for tests). Agent sessions = one long-lived
 `claude -p --input-format stream-json` per session (steer, interrupt, `--resume`, approvals through

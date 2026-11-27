@@ -6,7 +6,9 @@ import type {
   CoreSessionKind,
   CoreSessionLifecycle,
   CoreSessionStatus,
+  DeviceHerdrSettings,
   IsoDate,
+  LocalSession,
   RunGuardSpec,
   TokenUsage,
 } from '@hive/contracts';
@@ -475,7 +477,27 @@ export interface ServerHelloResult {
   connectionId: string;
 }
 
-export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'replay' | (string & {});
+export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'replay' | 'herdr' | (string & {});
+
+/** `herdr.status` (docs/HIVE-CORE.md §17) */
+export interface CoreHerdrStatus {
+  settings: DeviceHerdrSettings;
+  /** a herdr server answered */
+  available: boolean;
+  endpoints: { name: string; socket: string; default: boolean }[];
+  /** Hive5 sessions shown in herdr */
+  exported: number;
+  /** herdr sessions found */
+  imported: number;
+  lastError: string | null;
+}
+
+/** `herdr.sessions` */
+export interface CoreHerdrSessions {
+  available: boolean;
+  sessions: LocalSession[];
+  error: string | null;
+}
 
 export interface RunnerConfigureParams {
   server: string;
@@ -521,6 +543,12 @@ export interface CoreMethods {
   'runner.status': { params: undefined; result: { runner: CoreRunnerInfo } };
   'runner.configure': { params: RunnerConfigureParams; result: { runner: CoreRunnerInfo } };
   'runner.disable': { params: { forget?: boolean } | undefined; result: { runner: CoreRunnerInfo } };
+
+  /** herdr integration (§17): Hive5 sessions in herdr (export), herdr sessions in Hive5 (import) */
+  'herdr.status': { params: undefined; result: { herdr: CoreHerdrStatus } };
+  'herdr.sessions': { params: undefined; result: CoreHerdrSessions };
+  'herdr.read': { params: { sessionId: string; lines?: number }; result: { text: string } };
+  'herdr.configure': { params: Partial<DeviceHerdrSettings>; result: { herdr: CoreHerdrStatus } };
 }
 
 export type CoreMethod = keyof CoreMethods & string;

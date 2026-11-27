@@ -32,6 +32,8 @@ pub struct RunnerConfig {
     pub projects: BTreeMap<String, String>,
     pub max_concurrent_runs: Option<u32>,
     pub enabled: bool,
+    /// herdr opt-in of this device, as last sent by the server (`device.settings`, §17)
+    pub herdr: crate::herdr::HerdrSettings,
 }
 
 impl RunnerConfig {
