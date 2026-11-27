@@ -1,8 +1,21 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { BellRing, Hash, Lock, Plus, Search, Users } from 'lucide-react';
-import { collapseList, moduleMenuItems, SidebarAddButton, SidebarHeading, SidebarItem, SidebarMore, usePresence, useSession, useSidebarExpanded } from '@/shell';
+import {
+  collapseList,
+  moduleMenuItems,
+  SidebarAddButton,
+  SidebarHeading,
+  SidebarItem,
+  SidebarMore,
+  usePresence,
+  useSession,
+  useSidebarExpanded,
+  useSidebarFilter,
+  type SidebarFilter,
+} from '@/shell';
 import { Avatar, Button, CountBadge, Menu, cn } from '@/ui';
+import { DEFAULT_MASCOT } from '@/ui/mascots';
 import { channelTitle, dmPeer, isDirect, sortChannels, sortDirect } from './format';
 import { useChannels, useDirectory, useLookup } from './hooks';
 import { useReminderSummary } from './reminders/hooks';
@@ -23,6 +36,15 @@ function Label({ text, unread }: { text: string; unread: boolean }) {
 const LIST_LIMIT = 5;
 
 const isUnread = (c: ChannelSummary, active: string | null) => c.id !== active && (c.unread > 0 || c.mentions > 0);
+const isAgentDm = (c: ChannelSummary, me: string) => dmPeer(c, me)?.kind === 'agent';
+
+/** Does the conversation belong under the sidebar filter at all (read or not)? */
+function inScope(c: ChannelSummary, filter: SidebarFilter, me: string): boolean {
+  if (filter === 'dm') return isDirect(c);
+  if (filter === 'agents') return isAgentDm(c, me);
+  if (filter === 'mentions') return c.mentions > 0;
+  return true;
+}
 
 /** Conversations the sidebar can show for the current project (channels filtered by project, every DM). */
 function useVisibleChannels() {
@@ -38,9 +60,47 @@ function useVisibleChannels() {
   }, [data, isLoading, project]);
 }
 
+/** Counts on the sidebar filter switch: conversations with something new under each filter. */
+export function useChatSidebarCounts(): Partial<Record<SidebarFilter, number>> {
+  const { user } = useSession();
+  const { channels, dms } = useVisibleChannels();
+  const active = useActiveChannelId();
+  return useMemo(() => {
+    const unread = [...dms, ...channels].filter((c) => isUnread(c, active));
+    return {
+      unread: unread.length,
+      mentions: unread.filter((c) => c.mentions > 0).length,
+      dm: unread.filter(isDirect).length,
+      agents: unread.filter((c) => isAgentDm(c, user.id)).length,
+    };
+  }, [channels, dms, active, user.id]);
+}
+
+const EMPTY: Partial<Record<SidebarFilter, string>> = {
+  unread: 'Brak nieprzeczytanych — wszystko przeczytane',
+  mentions: 'Brak wzmianek — nikt Cię nie oznaczył',
+};
+
+function EmptyFilter({ filter }: { filter: SidebarFilter }) {
+  const [, setFilter] = useSidebarFilter();
+  return (
+    <div className="flex flex-col items-center gap-2 px-3 pt-4 pb-2 text-center">
+      <img src={DEFAULT_MASCOT} alt="" draggable={false} className="h-10 w-auto select-none" />
+      <p className="text-sm text-balance text-sidebar-fg">{EMPTY[filter]}</p>
+      <button type="button" onClick={() => setFilter('all')} className="rounded-md px-2 py-0.5 text-sm text-sidebar-muted underline underline-offset-2 hover:text-white">
+        Pokaż wszystkie rozmowy
+      </button>
+    </div>
+  );
+}
+
 /**
  * „Nieprzeczytane” pinned above the channels: every conversation with something new, so an unread DM
  * never hides below the fold of a long channel list. Hidden when everything is read.
+ *
+ * Under the „Nieprzeczytane” / „Wzmianki” filters this is the whole list: it shows an empty state when
+ * nothing matches, and keeps the conversation you just opened from it in place (otherwise it would
+ * vanish the moment it is read).
  */
 export function UnreadSection() {
   const { user } = useSession();
@@ -48,26 +108,34 @@ export function UnreadSection() {
   const lookup = useLookup();
   const navigate = useNavigate();
   const active = useActiveChannelId();
+  const [filter] = useSidebarFilter();
+  const [opened, setOpened] = useState<string | null>(null);
+  const standalone = filter === 'unread' || filter === 'mentions';
   const items = useMemo(() => {
-    const list = [...dms, ...channels].filter((c) => isUnread(c, active));
+    const list = [...dms, ...channels].filter((c) => inScope(c, filter, user.id) && (isUnread(c, active) || (standalone && c.id === active && c.id === opened)));
     // mentions and DMs first (they are addressed to me), then the rest, newest first
     const weight = (c: ChannelSummary) => (c.mentions > 0 ? 2 : isDirect(c) ? 1 : 0);
     return list.sort((a, b) => weight(b) - weight(a) || (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
-  }, [channels, dms, active]);
-  if (items.length === 0) return null;
+  }, [channels, dms, active, filter, standalone, opened, user.id]);
+  if (items.length === 0) return standalone ? <EmptyFilter filter={filter} /> : null;
   return (
     <div>
-      <SidebarHeading>Nieprzeczytane</SidebarHeading>
+      <SidebarHeading>{filter === 'mentions' ? 'Wzmianki' : 'Nieprzeczytane'}</SidebarHeading>
       <div className="space-y-px">
         {items.map((c) => {
           const direct = isDirect(c);
+          const unread = isUnread(c, active);
           return (
             <SidebarItem
               key={c.id}
+              active={c.id === active}
               icon={direct ? <DmIcon channel={c} me={user.id} /> : c.kind === 'private' ? <Lock /> : <Hash />}
-              label={<Label text={direct ? channelTitle(c, user.id, lookup) : c.name} unread />}
-              trailing={<CountBadge count={direct ? Math.max(c.unread, c.mentions) : c.mentions} />}
-              onClick={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
+              label={<Label text={direct ? channelTitle(c, user.id, lookup) : c.name} unread={unread} />}
+              trailing={unread ? <CountBadge count={direct ? Math.max(c.unread, c.mentions) : c.mentions} /> : undefined}
+              onClick={() => {
+                setOpened(c.id);
+                void navigate({ to: '/chat/$channelId', params: { channelId: c.id } });
+              }}
             />
           );
         })}
@@ -151,13 +219,18 @@ function DmIcon({ channel, me }: { channel: ChannelSummary; me: string }) {
   return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="xs" status={presence} />;
 }
 
+/** „Wiadomości”: every DM; under „DM” all of them uncollapsed, under „Agenci” only conversations with agents. */
 export function DirectMessagesSection() {
   const { user } = useSession();
-  const { dms: all } = useVisibleChannels();
+  const { dms: every } = useVisibleChannels();
   const lookup = useLookup();
   const navigate = useNavigate();
   const active = useActiveChannelId();
-  const [expanded, toggle] = useSidebarExpanded('chat.dms');
+  const [filter] = useSidebarFilter();
+  const [expandedPref, toggle] = useSidebarExpanded('chat.dms');
+  // a filter shows every match — „+N więcej” is only for the full sidebar
+  const expanded = expandedPref || filter !== 'all';
+  const all = useMemo(() => (filter === 'agents' ? every.filter((c) => isAgentDm(c, user.id)) : every), [every, filter, user.id]);
   // unread conversations live in „Nieprzeczytane” above
   const dms = useMemo(() => all.filter((c) => !isUnread(c, active)), [all, active]);
   const { shown, hidden } = expanded ? { shown: dms, hidden: 0 } : collapseList(dms, LIST_LIMIT, (c) => c.id === active);
@@ -167,7 +240,7 @@ export function DirectMessagesSection() {
       <div className="space-y-px">
         {all.length === 0 && (
           <button type="button" onClick={() => openChatDialog('new-dm')} className="px-2 py-1 text-left text-sm text-sidebar-muted hover:text-sidebar-fg">
-            Napisz do kogoś lub do agenta…
+            {filter === 'agents' ? 'Napisz do agenta…' : 'Napisz do kogoś lub do agenta…'}
           </button>
         )}
         {shown.map((c) => (
@@ -181,7 +254,7 @@ export function DirectMessagesSection() {
           />
         ))}
         {all.length > 0 && dms.length === 0 && <p className="px-2 py-[3px] text-sm text-sidebar-muted">Nowe rozmowy są wyżej</p>}
-        <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />
+        {filter === 'all' && <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />}
       </div>
     </div>
   );
