@@ -56,6 +56,11 @@ Automatyzacje/rutyny (PLAN §9): wyzwalacze cron (croner) / webhook / event wewn
   first starts nothing. `automation_integration_activity` records the last webhook delivery.
 - **Integration status**: `IntegrationSummary.delivery = { mode: webhook | polling | webhook+polling |
   none, webhook: { configured, lastAt, … }, polling: { supported, enabled, intervalSeconds, pollers[] } }`.
+- **Integration list** (`GET /integrations`, Ustawienia → Integracje): only apps installed in the org
+  (marketplace installations, plus legacy `automation_integrations` rows with sealed secrets, or every
+  row when the marketplace module is absent). Apps merely present in `plugins/` are installed from the
+  Marketplace „Aplikacje” tab. An installed app whose plugin is missing stays listed with
+  `available: false` (state taken from the installation) so its settings are not silently hidden.
 - **create_task reuse**: a create_task `dedupeKey` is task-level now (no longer the run dedupe key):
   `tasks.createTaskDeduped` returns the open task with that key → a comment „Zdarzenie wystąpiło
   ponownie…” is added, the step and run end as `no_changes` (later actions are skipped, so no second
