@@ -28,6 +28,8 @@ export interface HandoffTarget {
   nodeId?: string;
   channelId?: Id;
   threadId?: Id | null;
+  /** PLQ-407: tab of a DM (null / absent = the main tab) */
+  conversationId?: Id | null;
   title: string;
 }
 
@@ -99,6 +101,7 @@ export function HandoffDialog({
         ...(target.nodeId ? { nodeId: target.nodeId } : {}),
         ...(target.channelId ? { channelId: target.channelId } : {}),
         ...(target.threadId !== undefined ? { threadId: target.threadId } : {}),
+        ...(target.conversationId ? { conversationId: target.conversationId } : {}),
         title: target.title,
       },
       estimate: estimate.trim(),

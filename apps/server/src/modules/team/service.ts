@@ -21,6 +21,11 @@ import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
 import * as repo from './repo.ts';
 
+/** link of a chat handoff: the conversation, on its DM tab when there is one (PLQ-407) */
+function chatLink(channelId: Id, conversationId: Id | null): string {
+  return conversationId ? `/chat/${channelId}?c=${conversationId}` : `/chat/${channelId}`;
+}
+
 const PROVIDER = 'claude';
 
 const windowOf = (limits: ProviderLimits | null, id: string) => {
@@ -128,11 +133,13 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
           const chat = ctx.services.optional('chat');
           if (chat && !(await chat.canWrite(requesterId, channelId))) throw forbidden('Nie masz dostępu do tej rozmowy');
           const threadId = typeof run.context.threadId === 'string' ? run.context.threadId : null;
+          // PLQ-407: a turn in a DM tab is answered in that tab
+          const conversationId = typeof run.context['conversationId'] === 'string' ? run.context['conversationId'] : null;
           return {
             agentId: run.agentId,
             prompt: body.prompt?.trim() || run.prompt,
             context: context as JsonObject,
-            source: { kind: 'chat', id: run.context['chatMessageId'] as string, channelId, threadId, title, link: `/chat/${channelId}` },
+            source: { kind: 'chat', id: run.context['chatMessageId'] as string, channelId, threadId, ...(conversationId ? { conversationId } : {}), title, link: chatLink(channelId, conversationId) },
           };
         }
         return {
@@ -168,11 +175,13 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         if (!body.agentId) throw badRequest('Wybierz agenta, który ma odpowiedzieć');
         if (!body.prompt?.trim()) throw badRequest('Napisz, co agent ma zrobić');
         const threadId = src.threadId ?? null;
+        // PLQ-407: the tab of a DM the request came from (tabs exist only in private conversations)
+        const conversationId = channel.kind === 'dm' || channel.kind === 'group_dm' ? (src.conversationId ?? null) : null;
         return {
           agentId: body.agentId,
           prompt: body.prompt.trim(),
-          context: { channelId: src.channelId, ...(threadId ? { threadId } : {}), ...(channel.projectId ? { projectId: channel.projectId } : {}), trigger: 'handoff' },
-          source: { kind: 'chat', channelId: src.channelId, threadId, title: src.title || 'Rozmowa z agentem', link: `/chat/${src.channelId}` },
+          context: { channelId: src.channelId, ...(threadId ? { threadId } : {}), ...(conversationId ? { conversationId } : {}), ...(channel.projectId ? { projectId: channel.projectId } : {}), trigger: 'handoff' },
+          source: { kind: 'chat', channelId: src.channelId, threadId, ...(conversationId ? { conversationId } : {}), title: src.title || 'Rozmowa z agentem', link: chatLink(src.channelId, conversationId) },
         };
       }
       case 'manual': {
@@ -410,18 +419,22 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         const h = await emit(done);
         await notify(row.requesterId, { title: ok ? `Zlecona praca gotowa (${h.executorName})` : `Zlecona praca nie powiodła się (${h.executorName})`, body: (ok ? input.result : input.error)?.slice(0, 200) ?? '', link: `/agents/runs/${input.runId}` });
         // a handed-off chat turn answers in the conversation it came from
-        if (ok && row.source.kind === 'chat' && row.source.channelId && row.agentId && input.result?.trim()) {
-          await ctx.services
-            .optional('chat')
-            ?.postMessage({
-              channelId: row.source.channelId,
-              threadId: row.source.threadId ?? null,
-              author: { kind: 'agent', id: row.agentId },
-              body: input.result,
-              orgId: row.orgId,
-              onBehalfOf: row.requesterId,
-              metadata: { handoffId: row.id, agentRunId: input.runId, executorId: row.executorId, payerId: row.executorId },
-            })
+        const chat = ctx.services.optional('chat');
+        const { channelId, threadId, conversationId } = row.source;
+        if (ok && chat && row.source.kind === 'chat' && channelId && row.agentId && input.result?.trim()) {
+          const message = {
+            channelId,
+            threadId: threadId ?? null,
+            author: { kind: 'agent' as const, id: row.agentId },
+            body: input.result,
+            orgId: row.orgId,
+            onBehalfOf: row.requesterId,
+            metadata: { handoffId: row.id, agentRunId: input.runId, executorId: row.executorId, payerId: row.executorId },
+          };
+          // into the DM tab it came from (PLQ-407); a tab that no longer exists → the main one
+          await chat
+            .postMessage({ ...message, conversationId: conversationId ?? null })
+            .catch((err: unknown) => (conversationId ? chat.postMessage(message) : Promise.reject(err)))
             .catch((err: unknown) => ctx.log.warn({ err, handoffId: row.id }, 'posting the handoff result failed'));
         }
         return;
