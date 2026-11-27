@@ -111,6 +111,13 @@ export interface ProviderInfo {
   login: 'cli_code' | 'api_key' | 'oauth' | 'none';
   models: ProviderModel[];
   changelog: { version: string; date?: string; notes: string }[];
+  /**
+   * Org scoped (`GET /api/agents/providers`): the provider has an enabled marketplace installation in
+   * the current org. Without the marketplace module every provider plugin on the server counts.
+   */
+  installed?: boolean;
+  /** marketplace catalog icon (manifest `icon`), so Settings renders the same logo as the Marketplace */
+  icon?: string | null;
 }
 
 // ---------------------------------------------------------------------------------------------

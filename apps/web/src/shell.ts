@@ -18,6 +18,7 @@ export {
   type PaletteCommandContext,
   type ChannelSlotProps,
   type TaskSlotProps,
+  type CatalogIconSlotProps,
   type ModuleSlotName,
   type ModuleSlotProps,
   type ModuleSlotEntry,

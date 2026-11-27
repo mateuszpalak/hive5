@@ -107,16 +107,28 @@ export interface TaskSlotProps {
   projectId: Id;
 }
 
+/** Props of the `catalog.icon` slot: the logo of a marketplace item outside the marketplace. */
+export interface CatalogIconSlotProps {
+  kind: 'app' | 'provider';
+  slug: string;
+  /** manifest `icon` of the catalog item */
+  icon: string | null;
+  size?: 'sm' | 'md' | 'lg';
+}
+
 /**
  * Extension points rendered by one module and filled by others (`<ModuleSlot>` from '@/shell'):
  * - `channel.header` — buttons / chips in a channel header (canvas button, pinned workflows)
  * - `channel.panel`  — side dock next to the messages (channel canvas)
  * - `task.panel`     — cards on the task page (gate rules card)
+ * - `catalog.icon`   — the marketplace's logo of an app/provider (Settings → Konta AI); render
+ *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
 export interface ModuleSlotProps {
   'channel.header': ChannelSlotProps;
   'channel.panel': ChannelSlotProps;
   'task.panel': TaskSlotProps;
+  'catalog.icon': CatalogIconSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
 
