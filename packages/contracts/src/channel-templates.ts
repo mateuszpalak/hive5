@@ -42,8 +42,11 @@ export const channelTemplateVariableSchema = z.object({
   key: varKey,
   label: z.string().min(1).max(120),
   required: z.boolean().default(false),
+  /** may use the built-in variables, e.g. "{{date}}" (today in the creator's time zone) */
   default: z.string().max(500).optional(),
   help: z.string().max(500).optional(),
+  /** input kind in the form: a date picker gives YYYY-MM-DD */
+  type: z.enum(['text', 'date']).optional(),
 });
 export type ChannelTemplateVariable = z.infer<typeof channelTemplateVariableSchema>;
 
@@ -88,6 +91,8 @@ export const createChannelFromTemplateBodySchema = z.object({
   variables: z.record(varKey, z.string().max(500)).default({}),
   /** override the rendered name */
   name: z.string().trim().min(1).max(80).optional(),
+  /** creator's IANA time zone (e.g. "Europe/Warsaw") — {{date}} is today there, not on the server */
+  timeZone: z.string().max(64).optional(),
 });
 export type CreateChannelFromTemplateBody = z.input<typeof createChannelFromTemplateBodySchema>;
 

@@ -93,14 +93,38 @@ describe('InboxView', () => {
     expect(box.value).toBe('Szkic odpowiedzi');
   });
 
-  it('sends a reply in place with ⌘/Ctrl+Enter and clears the draft', async () => {
+  it('sends a reply in place with Enter (Shift+Enter is a new line) and clears the draft', async () => {
     renderInbox();
     fireEvent.click(await row('Pozycja thread:c1:m1'));
     const box = (await screen.findByLabelText('Odpowiedz w wątku')) as HTMLTextAreaElement;
+    expect(screen.getByText(/Enter wysyła/)).toBeTruthy();
     fireEvent.change(box, { target: { value: 'Zrobione' } });
-    fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+    expect(post).not.toHaveBeenCalledWith('/api/chat/channels/c1/messages', expect.anything());
+    fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/chat/channels/c1/messages', { body: 'Zrobione', threadId: 'm1' }));
     await waitFor(() => expect(put).toHaveBeenCalledWith('/api/dashboard/inbox/drafts', { channelId: 'c1', threadId: 'm1', body: '' }));
+  });
+
+  it('survives a scrollIntoView that returns a Promise (Chromium) when switching tabs', async () => {
+    // Chromium returns a Promise from scrollIntoView; an effect with an expression body would hand it
+    // to React as the cleanup and crash with "destroy is not a function" on unmount / re-run.
+    const orig = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = (() => Promise.resolve()) as unknown as typeof orig;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      renderInbox();
+      fireEvent.click(await row('Pozycja thread:c1:m1'));
+      expect(await screen.findByText('Plan wdrożenia')).toBeTruthy();
+      for (const tab of [/Wzmianki/, /Wątki/, /Wymaga decyzji/, /Przypomnienia/, /Wszystko/]) {
+        fireEvent.click(await screen.findByRole('tab', { name: tab }));
+        expect(await screen.findByRole('tablist')).toBeTruthy();
+      }
+      expect(errors.mock.calls.some((c) => String(c[0]).includes('destroy is not a function'))).toBe(false);
+    } finally {
+      Element.prototype.scrollIntoView = orig;
+      errors.mockRestore();
+    }
   });
 
   it('moves with j/k and decides a gate in place', async () => {

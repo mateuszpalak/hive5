@@ -144,6 +144,17 @@ describe('canvas REST', () => {
     expect((await api('POST', canvasUrl(empty.body.channel.id, '/publish'), ala.token, { scope: 'project' })).status).toBe(400);
   });
 
+  it('only the owner of a private channel (or an admin) publishes its document org-wide', async () => {
+    const priv = await api('POST', '/api/chat/channels', ala.token, { name: 'zarzad', kind: 'private' });
+    const id = priv.body.channel.id as string;
+    expect((await api('POST', `/api/chat/channels/${id}/members`, ala.token, { members: [{ kind: 'user', id: bob.id }] })).status).toBe(200);
+    expect((await api('PUT', canvasUrl(id), bob.token, { body: '# Plan zarządu', expectedRevision: 0 })).status).toBe(200);
+    const denied = await api<{ error: { message: string } }>('POST', canvasUrl(id, '/publish'), bob.token, {});
+    expect(denied.status).toBe(403);
+    expect(denied.body.error.message).toContain('właściciel kanału');
+    expect((await api('POST', canvasUrl(id, '/publish'), ala.token, {})).status).toBe(200);
+  });
+
   it('is disabled when the org turns the preview feature off', async () => {
     const off = await api('PUT', `/api/orgs/${orgId}/features/channel-canvas`, ala.token, { enabled: false });
     expect(off.status).toBe(200);

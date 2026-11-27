@@ -420,9 +420,24 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     });
   }
 
-  // 9. CI checks (org/project defaults only when the run has a commit / PR to check)
+  // 9. CI checks. An org / project check with no trusted commit or PR to check stays pending —
+  // leaving out the target must not remove an admin-imposed requirement — unless an admin's
+  // approval waives it.
+  const adminWaiver = counted.find((id) => isAdminRole(input.roles.get(id)));
   for (const c of rules.checks) {
-    if (c.source !== 'workflow' && !input.hasCiTarget) continue;
+    if (c.source !== 'workflow' && !input.hasCiTarget) {
+      push({
+        id: `ci:${c.value}`,
+        kind: 'ci_check',
+        label: `Check CI: ${c.value}`,
+        source: c.source,
+        state: adminWaiver ? 'met' : 'pending',
+        detail: adminWaiver
+          ? `Brak commita lub pull requesta do sprawdzenia — wymóg uchylił administrator: ${name(adminWaiver)}`
+          : 'Brak commita lub pull requesta do sprawdzenia (powiąż zadanie z PR-em albo uruchom z integracji GitHub) — administrator może uchylić ten wymóg, zatwierdzając bramkę',
+      });
+      continue;
+    }
     const { state, detail } = ciState(input.ci, c.value);
     push({ id: `ci:${c.value}`, kind: 'ci_check', label: `Check CI: ${c.value}`, source: c.source, state, ...(detail ? { detail } : {}) });
   }

@@ -12,6 +12,7 @@ import {
   type IsoDate,
   type Reminder,
 } from '@hive/contracts';
+import { plainText, stripMentionMarkup } from './text.ts';
 
 /**
  * Pure part of the inbox (PLAN §15.1 p.9): turning dashboard decisions and local rows into inbox
@@ -70,7 +71,7 @@ export function decisionToItem(d: DashboardDecision, dmChannels: ReadonlySet<Id>
       kind,
       tags: [...INBOX_KIND_TAGS[kind], ...(replyThread ? (['threads'] as InboxFilter[]) : [])],
       title: d.title,
-      preview: d.detail ?? '',
+      preview: plainText(d.detail ?? ''),
       link: d.link,
       at: d.createdAt,
       unread: true,
@@ -99,7 +100,7 @@ export function decisionToItem(d: DashboardDecision, dmChannels: ReadonlySet<Id>
     kind: 'decision',
     tags: [...INBOX_KIND_TAGS.decision, ...(d.kind === 'tool_approval' ? (['agent_activity'] as InboxFilter[]) : [])],
     title: d.title,
-    preview: d.detail ?? '',
+    preview: stripMentionMarkup(d.detail ?? ''),
     link: d.link,
     at: d.createdAt,
     unread: true,

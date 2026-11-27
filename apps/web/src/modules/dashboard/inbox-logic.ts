@@ -63,7 +63,7 @@ export const INBOX_SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'e', label: 'oznacz jako załatwione' },
   { keys: 'u', label: 'przeczytane / nieprzeczytane' },
   { keys: 'o', label: 'otwórz źródło' },
-  { keys: '⌘ / Ctrl + Enter', label: 'wyślij odpowiedź' },
+  { keys: 'Enter', label: 'wyślij odpowiedź (Shift+Enter: nowa linia)' },
 ];
 
 /** The dashboard decision behind a `decision` item (for approve / reject in place). */
@@ -114,6 +114,17 @@ export function formatCost(costUsd: number, partial = false): string {
   const s = costUsd > 0 && costUsd < 0.1 ? usdSmall.format(costUsd) : usd.format(costUsd);
   return partial ? `≥ ${s}` : s;
 }
+
+/** Polish plural: 1 tura, 2–4 tury, 5+ tur (12–14 → tur, 22–24 → tury). */
+export function pluralPl(n: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(n);
+  if (abs === 1) return one;
+  const d = abs % 10;
+  const dd = abs % 100;
+  return d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many;
+}
+
+export const turnsLabel = (n: number): string => `${n.toLocaleString('pl-PL')} ${pluralPl(n, 'tura', 'tury', 'tur')}`;
 
 export function formatTokens(n: number): string {
   return compact.format(n);

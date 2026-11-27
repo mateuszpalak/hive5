@@ -316,6 +316,11 @@ export interface AgentRunContext {
   idempotencyKey?: string;
   /** v3: why the run exists (PLAN §15.1 p.3b) — also stored on AgentRun.provenance */
   provenance?: RunProvenance;
+  /**
+   * Human-readable title of the run for lists (run history, usage, inbox) when the prompt is an
+   * internal wrapper — e.g. „Wzmianka w #kanał: …” for a chat mention.
+   */
+  runTitle?: string;
   [key: string]: unknown;
 }
 

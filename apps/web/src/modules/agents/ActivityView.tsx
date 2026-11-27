@@ -58,8 +58,11 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
       <span className="mt-0.5 shrink-0" aria-hidden>
         {row.status === 'running' ? <Spinner className="size-4" /> : <Icon className={cn('size-4', error ? 'text-danger' : 'text-muted')} />}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>{AGENT_ACTIVITY_VERB_LABELS[row.verb]}</span>
+      <span className={cn('min-w-0 flex-1', (row.verb === 'thought' || row.verb === 'replied') && 'line-clamp-2')}>
+        <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>
+          {AGENT_ACTIVITY_VERB_LABELS[row.verb]}
+          {row.verb === 'asked' && row.object ? ':' : ''}
+        </span>
         {row.object && (
           <>
             {' '}
@@ -68,14 +71,15 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
         )}
         {row.outcome && (
           <>
-            <span className="text-subtle"> · </span>
+            {/* „Uruchomił echo smoke · OK”; without an object: „Odpowiedział: treść” */}
+            {row.object ? <span className="text-subtle"> · </span> : <span className="text-subtle">: </span>}
             {diff ? (
               <span className="font-mono text-[13px]">
                 <span className="text-success">+{row.detail!.added}</span>
                 {typeof row.detail!.removed === 'number' && <span className="text-danger"> −{row.detail!.removed}</span>}
               </span>
             ) : (
-              <span className={cn(error ? 'font-medium' : 'text-muted', row.verb === 'thought' || row.verb === 'replied' ? 'line-clamp-2' : '')}>{row.outcome}</span>
+              <span className={cn(error ? 'font-medium' : 'text-muted')}>{row.outcome}</span>
             )}
           </>
         )}

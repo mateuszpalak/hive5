@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customSnoozeTime, decisionOf, dueLabel, formatCost, formatTokens, inboxKeyAction, moveSelection, relativeTime, snoozeTime, tabLabel } from './inbox-logic';
+import { customSnoozeTime, decisionOf, dueLabel, formatCost, formatTokens, inboxKeyAction, moveSelection, relativeTime, snoozeTime, tabLabel, turnsLabel } from './inbox-logic';
 import { WIDGETS } from './logic';
 
 const key = (k: string, extra: Partial<KeyboardEvent> = {}, target: unknown = document.body) => ({ key: k, metaKey: false, ctrlKey: false, altKey: false, target: target as EventTarget, ...extra });
@@ -55,5 +55,11 @@ describe('inbox logic', () => {
 
   it('adds the v3 widgets to the dashboard list', () => {
     expect(WIDGETS.map((w) => w.label)).toEqual(expect.arrayContaining(['Przypomnienia', 'Koszt agentów']));
+  });
+});
+
+describe('turnsLabel', () => {
+  it('uses Polish plural forms', () => {
+    expect([1, 2, 4, 5, 12, 22, 25, 0].map(turnsLabel)).toEqual(['1 tura', '2 tury', '4 tury', '5 tur', '12 tur', '22 tury', '25 tur', '0 tur']);
   });
 });

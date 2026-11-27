@@ -30,7 +30,7 @@ import { badRequest, HttpError, notFound, REPO_ROOT } from '../../sdk.ts';
 import { ActivityTracker, type ActivityEvent } from './activity.ts';
 import type { ApprovalCenter, ApprovalOutcome } from './approvals.ts';
 import { buildGuardSpec, guardSettingsOf, type RunGuardSpec } from './guards.ts';
-import { agentOwnerId, capabilitiesFor, decideInvocation, deriveProvenance, invocationPolicyOf, OWNER_COMMAND_HELP, parseOwnerCommand, refusalMessage, type OwnerCommand, type RunCapabilities } from './policy.ts';
+import { agentOwnerId, capabilitiesFor, decideInvocation, deriveProvenance, effectivePermissionMode, invocationPolicyOf, OWNER_COMMAND_HELP, parseOwnerCommand, refusalMessage, type OwnerCommand, type RunCapabilities } from './policy.ts';
 import { UsageRecorder, type TurnUsageInput } from './usage.ts';
 import { loadAppTools } from './apps.ts';
 import { SERVER_SOURCE, type AgentRuntimeMode, type CoreBridge, type CoreRunHandlers } from './core-bridge.ts';
@@ -494,13 +494,15 @@ export class RunManager {
 
   /**
    * `!stop` / `!reset` / `!off` / `!on` from the owner (or an admin) in the chat. Executed right
-   * away and recorded as a finished run whose result is the acknowledgement the chat posts.
+   * away, audited (`agent.command.*`) and recorded as a finished run whose result is the
+   * acknowledgement the chat posts. Such runs carry `context.ownerCommand`: they are not work and
+   * are left out of the run history, the inbox agent activity and the dashboard activity.
    */
   async #ownerCommand(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, command: OwnerCommand, role: OrgRole): Promise<LiveRun> {
     const { ctx } = this.#d;
     const callerId = options.actingUserId;
     if (!canUseOwnerCommands({ callerId, ownerId: agentOwnerId(agent), callerIsAdmin: roleAtLeast(role, 'admin') })) {
-      throw new HttpError(403, 'owner_command_denied', `Komendę \`!${command}\` może wydać tylko właściciel agenta ${agent.name} albo administrator.`);
+      throw new HttpError(403, 'owner_command_denied', `Komendę \`!${command}\` może wydać tylko właściciel agenta albo administrator (agent ${agent.name}).`);
     }
     const user = await ctx.identity.getUser(callerId).catch(() => null);
     const who = user ? user.name || user.email : 'właściciel';
@@ -514,16 +516,16 @@ export class RunManager {
         for (const r of targets) if (await this.cancel(r.id, `Zatrzymane komendą !stop (${who})`).catch(() => false)) stopped++;
         reply = stopped
           ? `Zatrzymano ${stopped === 1 ? 'bieżący przebieg' : `przebiegi (${stopped})`} agenta ${agent.name}.`
-          : `${agent.name} nie ma teraz żadnego przebiegu do zatrzymania.`;
+          : `Agent ${agent.name} nie ma teraz żadnego przebiegu do zatrzymania.`;
         break;
       }
       case 'reset':
         await repo.updateAgentRow(ctx.db, agent.id, { sessionResetAt: new Date().toISOString() });
-        reply = `Zaczynam od nowa: kolejne rozmowy z ${agent.name} nie będą kontynuować poprzednich sesji.`;
+        reply = `Zaczynam od nowa: kolejne rozmowy z agentem ${agent.name} nie będą kontynuować poprzednich sesji.`;
         break;
       case 'off': {
         if (agent.disabledAt) {
-          reply = `${agent.name} jest już wyłączony. Włączysz go komendą \`!on\` albo na stronie agenta.`;
+          reply = `Agent ${agent.name} jest już wyłączony. Włączysz go komendą \`!on\` albo na stronie agenta.`;
           break;
         }
         const updated = await repo.updateAgentRow(ctx.db, agent.id, { disabledAt: new Date().toISOString(), disabledBy: callerId });
@@ -533,7 +535,7 @@ export class RunManager {
       }
       case 'on': {
         if (!agent.disabledAt) {
-          reply = `${agent.name} jest włączony. ${OWNER_COMMAND_HELP}`;
+          reply = `Agent ${agent.name} jest włączony. ${OWNER_COMMAND_HELP}`;
           break;
         }
         const updated = await repo.updateAgentRow(ctx.db, agent.id, { disabledAt: null, disabledBy: null });
@@ -958,7 +960,7 @@ export class RunManager {
         systemPrompt,
         tools,
         toolContext: toolContextBase,
-        permissionMode: agent.permissions,
+        permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
         ...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),
         sandbox: agentSandbox(ctx.config, workspace),
         ...(workspace.env ? { env: workspace.env } : {}),
@@ -1181,7 +1183,7 @@ export class RunManager {
           systemPrompt,
           systemPromptMode: 'append',
           ...(options.model ?? agent.model ? { model: (options.model ?? agent.model)! } : {}),
-          permissionMode: agent.permissions,
+          permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
           allowedTools: readOnlyToolNames(set.tools),
           mcpServers: { [HIVE_MCP_SERVER]: { type: 'http', url: runMcpUrls(ctx).local, headers: { Authorization: `Bearer ${token.token}` } } },
           ...(resumeSessionId ? { resume: resumeSessionId } : {}),
@@ -1408,7 +1410,7 @@ export class RunManager {
         systemPrompt,
         provider: agent.provider,
         model: options.model ?? agent.model,
-        permissionMode: agent.permissions,
+        permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
         projectId,
         taskId: options.context.taskId ?? null,
         resumeSessionId,

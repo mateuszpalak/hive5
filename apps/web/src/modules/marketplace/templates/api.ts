@@ -69,6 +69,8 @@ export interface CreateFromTemplateInput {
   slug: string;
   projectId: Id | null;
   variables: Record<string, string>;
+  /** creator's IANA time zone — the server renders {{date}} as today there */
+  timeZone?: string;
   name?: string;
 }
 

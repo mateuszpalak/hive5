@@ -170,6 +170,8 @@ Stan na 2026-11-26: punkty 1–13 są zbudowane i przetestowane (testy jednostko
     - Szablony to nowy rodzaj elementu marketplace (`channel-template`).
 11. ✅ **Dokument kanału (canvas)**: jeden dokument markdown na kanał. Ma historię wersji z przywracaniem, a zapis z oczekiwaną wersją wykrywa konflikt. Agenci edytują go przez narzędzia MCP (`canvas_get`, `canvas_set` z `expectedRevision`). Można go opublikować do bazy wiedzy.
 12. ✅ **Karta reguł na bramce i PR-ze**: lista wymagań (min. akceptacji, wymagane role lub osoby, wymagane checki CI, „brak akceptacji agenta zamiast człowieka”), stan każdego i źródło reguły (organizacja, projekt, workflow). Bramka jest zablokowana, dopóki karta nie jest zielona.
+    - Karta jest na kroku bramki w przebiegu i w panelu zadania; dla zadania powiązanego z PR-em GitHub (adres PR w źródle zadania) także karty bramek, które sprawdzają ten PR (z odnośnikiem do PR-a). Do GitHuba karta nie jest jeszcze publikowana (check run albo komentarz na PR-ze — do zrobienia).
+    - Checki CI sprawdzają tylko commit lub PR z zaufanego źródła: konfiguracja węzła, zweryfikowany webhook albo PR powiązany z zadaniem. Bez takiego celu check z reguł organizacji lub projektu czeka (administrator może go uchylić, zatwierdzając bramkę).
 13. ✅ **Czytelny przebieg pracy agenta**: wiersze w formacie czynność, obiekt, wynik („Edytował `src/pay.ts` +12 −3”, „Uruchomił testy: 2 błędy”), aktualizowane w miejscu. Błędy wyróżnione, odczyty i wyszukiwania zwinięte, przełącznik „surowy log”.
 
 ### Migracje v3 i fundamenty

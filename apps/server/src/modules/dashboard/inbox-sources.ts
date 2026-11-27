@@ -4,6 +4,7 @@ import { aggregate } from './aggregate.ts';
 import { decisionToItem, messageLink, reminderToItem } from './inbox.ts';
 import type { InboxRepo } from './inbox-repo.ts';
 import type { RemindersServiceShim } from './shims.ts';
+import { plainText } from './text.ts';
 
 /**
  * Built-in inbox sources of the dashboard module. Each is an ordinary `InboxContributor`; a module
@@ -12,15 +13,7 @@ import type { RemindersServiceShim } from './shims.ts';
  */
 export const BUILTIN_SOURCE_IDS = ['decisions', 'chat-threads', 'agent-activity', 'drafts', 'reminders'] as const;
 
-/** `@[Ala](user:…)` → `@Ala` (same markup as the chat module). */
-const MENTION_MARKUP_RE = /@\[([^\]\n]{1,120})\]\((?:user|agent):[0-9a-f-]{36}\)/gi;
-export function plainText(body: string, max = 300): string {
-  const s = body
-    .replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`)
-    .replace(/\s+/g, ' ')
-    .trim();
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
-}
+export { plainText } from './text.ts';
 
 async function dmChannelIds(db: Queryable, ids: Id[]): Promise<Set<Id>> {
   if (ids.length === 0) return new Set();
@@ -182,11 +175,12 @@ export function agentActivitySource(db: Queryable): InboxContributor {
           threadId: Id | null;
         }[]
       >`
-        SELECT r.id, r.agent_id, a.name AS agent_name, r.status, left(r.result, 400) AS result, left(r.error, 400) AS error, left(r.prompt, 200) AS prompt,
+        SELECT r.id, r.agent_id, a.name AS agent_name, r.status, left(r.result, 400) AS result, left(r.error, 400) AS error, left(coalesce(r.context ->> 'runTitle', r.prompt), 200) AS prompt,
                coalesce(r.finished_at, r.started_at) AS at, r.context ->> 'projectId' AS project_id,
                r.context ->> 'channelId' AS channel_id, r.context ->> 'threadId' AS thread_id
         FROM agent_runs r JOIN agents a ON a.id = r.agent_id
         WHERE r.org_id = ${q.orgId} AND (r.acting_user_id = ${q.userId} OR r.executor_user_id = ${q.userId})
+          AND NOT (r.context ? 'ownerCommand')
           AND (r.status = 'blocked' OR r.finished_at > now() - interval '7 days')
           ${q.projectId ? db`AND (r.context ->> 'projectId' IS NULL OR r.context ->> 'projectId' = ${q.projectId})` : db``}
         ORDER BY coalesce(r.finished_at, r.started_at) DESC

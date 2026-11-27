@@ -35,6 +35,13 @@ const decision = (extra: Partial<DashboardDecision>): DashboardDecision => ({
 });
 
 describe('decisionToItem', () => {
+  it('shows mention markup as @name in mention and decision previews', () => {
+    const m = decisionToItem(decision({ detail: `@[Ala Smoke](user:${CH}) spojrzysz na przegląd v3?`, ref: { channelId: CH, messageId: MSG } }));
+    expect(m.preview).toBe('@Ala Smoke spojrzysz na przegląd v3?');
+    const g = decisionToItem(decision({ kind: 'workflow_gate', detail: `Zatwierdza @[Bob](agent:${CH})\nlinia 2`, ref: { runId: 'r', nodeId: 'n' } }));
+    expect(g.preview).toBe('Zatwierdza @Bob\nlinia 2');
+  });
+
   it('turns a channel mention into its thread conversation', () => {
     const i = decisionToItem(
       decision({

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ArrowLeft, Bot, Clock, FileText, Hash, LayoutTemplate, Lock, Pin, Plus } from 'lucide-react';
-import { CHANNEL_TEMPLATE_TYPE_LABELS, type Id } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { ArrowLeft, Bot, Clock, FileText, FlaskConical, Hash, LayoutTemplate, Lock, Pin, Plus } from 'lucide-react';
+import { CHANNEL_TEMPLATE_TYPE_LABELS, PREVIEW_FEATURE_IDS, type Id } from '@hive/contracts';
+import { useFeature, useFeatureState, useSession } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, Field, Input, Markdown, Select, Spinner, cn, toast } from '@/ui';
 import { isEmojiIcon } from '../lib';
 import { useChannelTemplates, useCreateFromTemplate, useTemplatePreview, type ChannelTemplateView, type CreateFromTemplateInput } from './api';
@@ -13,9 +13,34 @@ export function ttlLabel(ttlDays: number | null): string {
   return `Tymczasowy · ${ttlDays} ${ttlDays === 1 ? 'dzień' : 'dni'}`;
 }
 
-/** initial form values: variable defaults are shown as placeholders, required ones start empty */
-export function initialValues(t: ChannelTemplateView): Record<string, string> {
-  return Object.fromEntries(t.variables.map((v) => [v.key, '']));
+/** Today as YYYY-MM-DD in the browser's time zone. */
+export function localToday(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/** A variable default as the person sees it: „{{date}}” is today. */
+export function resolvedDefault(v: { default?: string | undefined }, now = new Date()): string {
+  return (v.default ?? '').replace(/\{\{\s*date\s*\}\}/g, localToday(now));
+}
+
+/** Help text under a field: the template's hint, else the default („Domyślnie: dziś”). */
+export function variableHelp(v: { help?: string | undefined; default?: string | undefined }): string | undefined {
+  if (v.help) return v.help;
+  if (!v.default) return undefined;
+  return `Domyślnie: ${/^\{\{\s*date\s*\}\}$/.test(v.default.trim()) ? 'dziś' : v.default}`;
+}
+
+/** initial form values: text defaults are shown as placeholders, a date field starts at its default */
+export function initialValues(t: ChannelTemplateView, now = new Date()): Record<string, string> {
+  return Object.fromEntries(t.variables.map((v) => [v.key, v.type === 'date' && v.default ? resolvedDefault(v, now) : '']));
+}
+
+function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** required variables without a value (defaults count as values) */
@@ -66,7 +91,10 @@ function TemplatePicker({ templates, onPick, onCancel }: { templates: ChannelTem
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{t.name}</span>
-                    <span className="block text-xs text-muted">{CHANNEL_TEMPLATE_TYPE_LABELS[t.type]}</span>
+                    {/* the kind only when it says something the name does not („Incydent / Incydent”) */}
+                    {CHANNEL_TEMPLATE_TYPE_LABELS[t.type].toLowerCase() !== t.name.trim().toLowerCase() && (
+                      <span className="block text-xs text-muted">{CHANNEL_TEMPLATE_TYPE_LABELS[t.type]}</span>
+                    )}
                   </span>
                 </span>
                 <span className="line-clamp-2 text-xs text-muted">{t.description}</span>
@@ -117,9 +145,20 @@ function TemplateForm({ template: t, onBack, onDone }: { template: ChannelTempla
   const [nameEdited, setNameEdited] = useState(false);
   const [showCanvas, setShowCanvas] = useState(false);
   const [touched, setTouched] = useState(false);
+  const canvasOn = useFeature(PREVIEW_FEATURE_IDS.canvas);
+  const canvasState = useFeatureState(PREVIEW_FEATURE_IDS.canvas);
 
   const input: CreateFromTemplateInput = useMemo(
-    () => ({ slug: t.slug, projectId, variables: Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim())), ...(nameEdited && name.trim() ? { name: name.trim() } : {}) }),
+    () => {
+      const timeZone = browserTimeZone();
+      return {
+        slug: t.slug,
+        projectId,
+        variables: Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim())),
+        ...(timeZone ? { timeZone } : {}),
+        ...(nameEdited && name.trim() ? { name: name.trim() } : {}),
+      };
+    },
     [t.slug, projectId, values, nameEdited, name],
   );
   const preview = useTemplatePreview(input);
@@ -164,9 +203,19 @@ function TemplateForm({ template: t, onBack, onDone }: { template: ChannelTempla
           key={v.key}
           label={`${v.label}${v.required && !v.default ? ' *' : ''}`}
           error={touched && missing.includes(v.key) ? 'To pole jest wymagane' : undefined}
-          help={v.help ?? (v.default ? `Domyślnie: ${v.default}` : undefined)}
+          help={variableHelp(v)}
         >
-          {(p) => <Input {...p} value={values[v.key] ?? ''} placeholder={v.default ?? ''} maxLength={500} onChange={(e) => setValues({ ...values, [v.key]: e.target.value })} />}
+          {(p) => (
+            <Input
+              {...p}
+              type={v.type === 'date' ? 'date' : 'text'}
+              className={v.type === 'date' ? 'w-full sm:w-48' : undefined}
+              value={values[v.key] ?? ''}
+              placeholder={resolvedDefault(v)}
+              maxLength={500}
+              onChange={(e) => setValues({ ...values, [v.key]: e.target.value })}
+            />
+          )}
         </Field>
       ))}
 
@@ -225,7 +274,15 @@ function TemplateForm({ template: t, onBack, onDone }: { template: ChannelTempla
             Przypięte: {[...t.workflows, ...t.automations].map((w) => w.name).join(', ')}
           </li>
         )}
-        {t.canvas && (
+        {t.canvas && canvasState && !canvasOn && (
+          <li className="flex items-start gap-2 text-warning">
+            <FlaskConical className="mt-0.5 size-4 shrink-0" />
+            {canvasState && !canvasState.orgEnabled
+              ? 'Dokument kanału jest wyłączony w organizacji — kanał powstanie bez dokumentu startowego.'
+              : 'Dokument kanału to funkcja w podglądzie: dokument startowy powstanie, ale zobaczą go tylko osoby, które ją włączyły (Ustawienia → Eksperymentalne).'}
+          </li>
+        )}
+        {t.canvas && (canvasOn || !canvasState || canvasState.orgEnabled) && (
           <li className="flex items-center gap-2">
             <FileText className="size-4 text-muted" />
             Dokument kanału{preview.data?.canvas?.title ? `: ${preview.data.canvas.title}` : ''}

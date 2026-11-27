@@ -76,8 +76,12 @@ was removed (Hive5 Core replaces it).
 Migrations `205_agents_safeguards.sql` (agents: `owner_id`, `invocation_policy`, `disabled_at/by`,
 `guards`, `session_reset_at`; agent_runs: `provenance`) and `206_agents_turn_usage.sql`.
 
-**Owner** = `agents.owner_id` (defaults to the author; admins stand in when there is none). Owner or
-admin edits the agent, its safeguards and sees its usage.
+**Owner** = `agents.owner_id` (defaults to the author; admins stand in when there is none). The
+author, the owner or an admin edits the agent; its safeguards (`invocationPolicy`, `guards`,
+`disabled`) only the owner or an admin, and `ownerId` only the current owner (handing it over) or an
+admin — `PATCH /:agentId` compares with the stored values, so the form may re-send unchanged ones.
+Usage is visible to the owner and admins; `GET /:agentId/usage` → `perRun` withholds the prompt
+(`private: true`, cost only) of runs the viewer may not open (another member's DM or manual run).
 
 **„Kto może mnie wołać” (p.3c)** — `invocationPolicy {mode, allowlist}` checked in `RunManager.start`
 (`policy.ts` `decideInvocation`) for every run, so chat (@mention, DM, agent → agent chains: the
@@ -90,7 +94,8 @@ agent_invocation_denied` with a Polish reason — the chat posts it as the agent
 
 **Owner commands (p.3d)** — a chat message that is only `!stop` / `!reset` / `!off` / `!on` (mentions
 aside) from the owner or an admin is executed instead of a run and acknowledged in the chat (recorded
-as a finished run with `context.ownerCommand`, audited `agent.command.*`): `!stop` cancels the agent's
+as a finished run with `context.ownerCommand` — left out of the run history, the inbox agent
+activity and the dashboard activity — audited `agent.command.*`): `!stop` cancels the agent's
 active runs (this conversation first), `!reset` sets `session_reset_at` (conversations are not resumed
 across it), `!off` sets `disabled_at` (every run is refused with `403 agent_disabled` until `!on` or
 `PATCH {disabled: false}`). Others get `403 owner_command_denied`.
@@ -108,6 +113,10 @@ others → `user`. **Owner-only capabilities** (`capabilitiesFor`, enforced in `
 | personal memory + private (`user`) knowledge of the acting account | kept only when the person started the run themselves; webhook / event / agent-chain runs on the owner's account get neither |
 | `post_message` anywhere the acting user may post | only the run's own conversation and public channels (never private channels / DMs the triggerer cannot see) |
 | resuming earlier conversations (`conversationKey`) | a fresh session |
+| tools without asking (an agent set to „full”) | „ask_first”: every tool call needs the acting user's approval |
+
+The actor of a caller-given `user` provenance is never rewritten: an admin's manual run of another
+member's automation (executed on the owner's account) stays the admin's — a third person's run.
 
 The run page shows the missing ones (`GET /runs/:id` → `restrictions`).
 

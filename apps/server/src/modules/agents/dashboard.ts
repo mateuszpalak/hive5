@@ -38,7 +38,7 @@ export function agentsDashboard(db: Queryable): DashboardContributor {
       const finished = await db<{ id: Id; status: string; result: string | null; error: string | null; finishedAt: string; agentName: string; projectId: Id | null }[]>`
         SELECT r.id, r.status, left(r.result, 200) AS result, left(r.error, 200) AS error, r.finished_at, a.name AS agent_name, r.context ->> 'projectId' AS project_id
         FROM agent_runs r JOIN agents a ON a.id = r.agent_id
-        WHERE r.org_id = ${q.orgId} AND r.finished_at > now() - interval '3 days'
+        WHERE r.org_id = ${q.orgId} AND r.finished_at > now() - interval '3 days' AND NOT (r.context ? 'ownerCommand')
           AND (r.acting_user_id = ${q.userId} OR r.executor_user_id = ${q.userId}
                OR r.context ? 'workflowRunId' OR r.context ? 'automationId' OR r.context ? 'taskId')
           ${q.projectId ? db`AND r.context ->> 'projectId' = ${q.projectId}` : db``}

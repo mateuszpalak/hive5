@@ -80,9 +80,10 @@ beforeAll(async () => {
   t.services.provide('tasks', tasks as unknown as TasksService);
   // the automations module reads GitHub CI; a fake with the same method
   t.services.provide('automations', {
-    async ciChecks(_orgId: Id, q: { repo?: string; ref?: string }) {
+    async ciChecks(_orgId: Id, q: { repo?: string; ref?: string; pullNumber?: number }) {
       ci.calls++;
-      return { configured: true, repo: q.repo ?? null, ref: q.ref ?? null, checks: [{ name: 'build', state: ci.state }] };
+      // like the GitHub integration: a PR resolves to its head commit
+      return { configured: true, repo: q.repo ?? null, ref: q.ref ?? (q.pullNumber ? `pr${q.pullNumber}head000` : null), checks: [{ name: 'build', state: ci.state }] };
     },
   } as unknown as AutomationsService);
   const a = await t.login('ala@example.com', 'Ala');
@@ -227,7 +228,16 @@ describe('gate rules card (p.12)', () => {
     expect(put.statusCode, put.body).toBe(200);
     ci.state = 'pending';
     const id = await createWorkflow(gate({ approvers: [bob.id], requiredChecks: ['build'] }), projectId);
-    const run = await waitFor((await start(id, { context: { trigger: { repo: 'acme/app', pr: { number: 5, headSha: 'abc1234def' } } } })).id, blocked);
+    // a verified webhook payload (an automation passes the provenance) points the checks
+    const hook = await t.services.workflows.startRun({
+      workflowId: id,
+      orgId,
+      projectId,
+      startedBy: { kind: 'user', id: owner.id },
+      provenance: { kind: 'webhook', sourceId: 'github:pull_request.opened', onBehalfOfOwner: false },
+      context: { trigger: { repo: 'acme/app', pr: { number: 5, headSha: 'abc1234def' } } },
+    });
+    const run = await waitFor(hook.id, blocked);
     let d = await detail(run.id);
     expect(req(d, 'ci:build')).toMatchObject({ state: 'pending', source: 'workflow', detail: 'W toku (acme/app@abc1234)' });
     expect(req(d, 'role:admin')).toMatchObject({ source: 'project', state: 'pending' });
@@ -252,6 +262,52 @@ describe('gate rules card (p.12)', () => {
     d = await detail(run.id);
     expect(d.approvals[0]).toMatchObject({ status: 'approved', decidedBy: owner.id });
     await t.app.inject({ method: 'DELETE', url: `/api/workflows/gate-rules/projects/${projectId}`, headers: t.bearer(owner.token) });
+  });
+
+  it('ignores a CI target posted by the starter; org checks stay pending without a trusted target', async () => {
+    const put = await t.app.inject({ method: 'PUT', url: '/api/workflows/gate-rules/org', headers: t.bearer(owner.token), payload: { rules: { requiredChecks: ['build'] } } });
+    expect(put.statusCode, put.body).toBe(200);
+    ci.state = 'success';
+    const id = await createWorkflow(gate({ approvers: [bob.id] }));
+    // the work's author points the checks at some green commit: ignored
+    const run = await waitFor((await start(id, { context: { repo: 'acme/app', sha: 'green00', trigger: { pr: { number: 9, headSha: 'green00' } }, ciTarget: { repo: 'acme/app', ref: 'green00' } } })).id, blocked);
+    let d = await detail(run.id);
+    expect(d.approvals[0]!.ciTarget).toBeNull();
+    expect(req(d, 'ci:build')).toMatchObject({ source: 'org', state: 'pending' });
+    expect((await decide(run.id, bob.token, 'approve')).statusCode).toBe(200);
+    d = await detail(run.id);
+    expect(d.run.status).toBe('blocked');
+    // an admin's approval waives the requirement that has nothing to check
+    expect((await decide(run.id, owner.token, 'approve')).statusCode).toBe(200);
+    expect((await waitFor(run.id, (r) => r.status !== 'blocked')).status).toBe('succeeded');
+
+    // a task linked to a PR: the PR is the trusted target, and the task panel lists the card
+    const task = await tasks.createTask({ orgId, projectId, title: 'PR', source: { kind: 'github', url: 'https://github.com/acme/app/pull/21' } } as never, { kind: 'user', id: owner.id });
+    ci.state = 'pending';
+    const prRun = await waitFor((await start(id, { taskId: task.id })).id, blocked);
+    d = await detail(prRun.id);
+    expect(d.approvals[0]!.ciTarget).toEqual({ repo: 'acme/app', ref: null, pullNumber: 21 });
+    expect(req(d, 'ci:build')).toMatchObject({ state: 'pending', detail: 'W toku (acme/app@pr21hea)' });
+    const other = await tasks.createTask({ orgId, projectId, title: 'Ten sam PR', source: { kind: 'github', url: 'https://github.com/acme/app/pull/21' } } as never, { kind: 'user', id: owner.id });
+    const cards = (await t.app.inject({ method: 'GET', url: `/api/workflows/gates?taskId=${other.id}`, headers: t.bearer(bob.token) })).json() as { gates: { runId: Id; pullRequest?: unknown }[] };
+    expect(cards.gates).toMatchObject([{ runId: prRun.id, pullRequest: { repo: 'acme/app', number: 21 } }]);
+    await engine().cancelRun({ runId: prRun.id, actingUserId: owner.id });
+    await t.app.inject({ method: 'PUT', url: '/api/workflows/gate-rules/org', headers: t.bearer(owner.token), payload: { rules: {} } });
+  });
+
+  it('the run project is the task’s / the workflow’s project (project rules cannot be dodged)', async () => {
+    const q = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner.token), payload: { name: 'Bez reguł' } });
+    const otherProject = (q.json() as { project: { id: Id } }).project.id;
+    const task = await tasks.createTask({ orgId, projectId, title: 'Ścisły projekt' }, { kind: 'user', id: owner.id });
+    const id = await createWorkflow(gate({ approvers: [bob.id] }));
+    const res = await t.app.inject({ method: 'POST', url: `/api/workflows/${id}/runs`, headers: t.bearer(bob.token), payload: { taskId: task.id, projectId: otherProject } });
+    expect(res.statusCode).toBe(400);
+    const bound = await createWorkflow(gate({ approvers: [bob.id] }), otherProject);
+    expect((await t.app.inject({ method: 'POST', url: `/api/workflows/${bound}/runs`, headers: t.bearer(bob.token), payload: { taskId: task.id } })).statusCode).toBe(400);
+    expect((await t.app.inject({ method: 'POST', url: `/api/workflows/${bound}/runs`, headers: t.bearer(bob.token), payload: { projectId } })).statusCode).toBe(400);
+    // without an explicit project the task's project is used
+    const ok = await start(id, { taskId: task.id }, bob.token);
+    expect(ok.projectId).toBe(projectId);
   });
 
   it('members cannot weaken the gate rules of a saved workflow', async () => {

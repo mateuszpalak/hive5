@@ -1,11 +1,11 @@
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { roleAtLeast, type Id } from '@hive/contracts';
+import { roleAtLeast, type AgentRunContext, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { activityFromEvents, type ActivityEvent } from './activity.ts';
 import { createRunAccess } from './access.ts';
-import { agentOwnerId, capabilitiesFor, describeRestrictions } from './policy.ts';
+import { agentOwnerId, capabilitiesFor, describeRestrictions, invocationPolicyOf } from './policy.ts';
 import { lastDays, runTotals, usageReport } from './usage.ts';
 import type { ApprovalCenter } from './approvals.ts';
 import { pickerOptions } from './catalog.ts';
@@ -13,9 +13,33 @@ import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
 import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
-import { decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails } from './types.ts';
+import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
+import { guardSettingsOf } from './guards.ts';
 
 type Service = ReturnType<typeof createAgentsService>;
+
+/** Stable JSON (sorted keys) for comparing settings objects. */
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
+  if (v && typeof v === 'object') {
+    return `{${Object.keys(v)
+      .sort()
+      .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
+/** Which owner-only safeguards a PATCH actually changes (the form re-sends unchanged values). */
+export function safeguardChanges(agent: AgentDetails, patch: AgentPatch): { ownerId: boolean; invocationPolicy: boolean; guards: boolean; disabled: boolean } {
+  return {
+    ownerId: patch.ownerId !== undefined && patch.ownerId !== agentOwnerId(agent),
+    invocationPolicy: patch.invocationPolicy !== undefined && stable(invocationPolicyOf({ invocationPolicy: patch.invocationPolicy as AgentDetails['invocationPolicy'] })) !== stable(invocationPolicyOf(agent)),
+    guards: patch.guards !== undefined && stable(guardSettingsOf(patch.guards)) !== stable(guardSettingsOf(agent.guards)),
+    disabled: patch.disabled !== undefined && patch.disabled !== Boolean(agent.disabledAt),
+  };
+}
 
 const idParam = (key: string) => z.object({ [key]: z.string().uuid('Niepoprawny identyfikator') });
 const providerParam = z.object({ provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
@@ -94,19 +118,40 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const { days } = daysQuery.parse(req.query);
     const range = lastDays(days);
     const report = await usageReport(db, { orgId: agent.orgId, agentId: agent.id, ...range }, { topAgents: 1 });
-    const perRun = await db<{ runId: Id; prompt: string; status: string; startedAt: string; trigger: string | null }[]>`
-      SELECT r.id AS run_id, left(r.prompt, 200) AS prompt, r.status, r.started_at, r.provenance ->> 'kind' AS trigger
+    const rows = await db<{ runId: Id; prompt: string; status: string; startedAt: string; trigger: string | null; orgId: Id; actingUserId: Id; executorUserId: Id | null; context: AgentRunContext }[]>`
+      SELECT r.id AS run_id, left(coalesce(r.context ->> 'runTitle', r.prompt), 200) AS prompt, r.status, r.started_at, r.provenance ->> 'kind' AS trigger,
+             r.org_id, r.acting_user_id, r.executor_user_id, r.context
       FROM agent_runs r
       WHERE r.agent_id = ${agent.id} AND EXISTS (SELECT 1 FROM agent_turn_usage u WHERE u.run_id = r.id AND u.created_at >= ${range.from} AND u.created_at < ${range.to})
       ORDER BY r.started_at DESC LIMIT 50`;
-    const totals = await runTotals(db, perRun.map((r) => r.runId));
-    return { ...report, perRun: perRun.map((r) => ({ ...r, totals: totals.get(r.runId)! })) };
+    const totals = await runTotals(db, rows.map((r) => r.runId));
+    // the owner sees the cost of every run, but the prompt only of runs they may open (a manual
+    // run or a DM of another member with the agent stays private to that member)
+    const readable = new Set((await access.filter(user.id, rows, role)).map((r) => r.runId));
+    const perRun = rows.map(({ orgId: _o, actingUserId: _a, executorUserId: _e, context: _c, ...r }) => ({
+      ...r,
+      prompt: readable.has(r.runId) ? r.prompt : '',
+      private: !readable.has(r.runId),
+      totals: totals.get(r.runId)!,
+    }));
+    return { ...report, perRun };
   });
 
   app.patch('/:agentId', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
-    if (!canEdit(agent, auth.user(req).id, role)) throw forbidden('Agenta może edytować jego autor albo administrator');
-    return { agent: await service.updateAgent(agent.id, req.body as never, auth.user(req).id) };
+    const userId = auth.user(req).id;
+    if (!canEdit(agent, userId, role)) throw forbidden('Agenta może edytować jego autor albo administrator');
+    const body = agentPatchSchema.parse(req.body ?? {});
+    // safeguards (PLAN §15.1 p.3, p.4) belong to the owner: the author of an agent handed over to
+    // someone else edits its prompt and tools, not who may call it or whether it is on
+    const admin = roleAtLeast(role, 'admin');
+    const isOwner = agentOwnerId(agent) === userId;
+    const changed = safeguardChanges(agent, body);
+    if (changed.ownerId && !admin && !isOwner) throw forbidden('Właściciela agenta może zmienić tylko obecny właściciel (przekazując agenta) albo administrator');
+    if ((changed.invocationPolicy || changed.guards || changed.disabled) && !admin && !isOwner) {
+      throw forbidden('Ustawienia „Kto może mnie wołać”, bezpieczniki i włączenie agenta może zmieniać tylko jego właściciel albo administrator');
+    }
+    return { agent: await service.updateAgent(agent.id, req.body as never, userId) };
   });
 
   app.delete('/:agentId', signedIn, async (req, reply) => {

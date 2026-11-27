@@ -6,6 +6,7 @@ import {
   provenanceHasOwnerAuthority,
   RUN_TRIGGER_KINDS,
   type AgentInvocationPolicy,
+  type AgentPermissionMode,
   type AgentRunContext,
   type Id,
   type RunProvenance,
@@ -99,7 +100,7 @@ export function decideInvocation(input: InvocationInput): InvocationDecision {
 export function refusalMessage(input: { agentName: string; reason: 'disabled' | 'policy'; policy: AgentInvocationPolicy; ownerName: string | null; via: InvocationVia }): string {
   const owner = input.ownerName ? `właściciel agenta (${input.ownerName})` : 'właściciel agenta';
   if (input.reason === 'disabled') {
-    return `${input.agentName} jest wyłączony (komenda \`!off\`). Włączyć go może ${owner} albo administrator — komendą \`!on\` albo na stronie agenta.`;
+    return `Agent ${input.agentName} jest wyłączony (komenda \`!off\`). Włączyć go może ${owner} albo administrator — komendą \`!on\` albo na stronie agenta.`;
   }
   const who = AGENT_INVOCATION_MODE_LABELS[input.policy.mode].toLowerCase();
   const where = input.via === 'chat' ? 'wołać tego agenta' : 'uruchamiać tego agenta w workflow, automatyzacjach i zadaniach';
@@ -144,8 +145,10 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
     kind = given.kind;
     actorId = str(given.actorId);
     sourceId = str(given.sourceId);
-    // a "user" provenance names the acting user; a caller cannot claim to be someone else
-    if (kind === 'user' && actorId && actorId !== actingUserId) actorId = actingUserId;
+    // The actor is kept as given, never rewritten to the acting user: a "user" provenance whose
+    // actor differs from the acting user is a third person's run (e.g. an admin's manual run of
+    // someone else's automation, executed on the owner's account) and must not count as the acting
+    // user's own — see `capabilitiesFor` (`selfTriggered` compares the original actor).
   } else if (input.chatTrigger) {
     if (input.chatTrigger.authorKind === 'agent') {
       kind = 'agent';
@@ -200,6 +203,11 @@ export function deriveProvenance(input: ProvenanceInput): RunProvenance {
  *   the run's own conversation and public channels (never private channels or DMs of the owner the
  *   triggerer cannot see).
  * - `resume` — continuing an earlier provider session of the acting user (`conversationKey`).
+ * - `autoApproveTools` — an agent set to „full” runs its tools without asking. Only for runs with
+ *   the owner's authority or started by the acting person themselves; a webhook / event /
+ *   untrusted agent chain / someone else's workflow or automation gets „ask_first” instead (a
+ *   prompt injection in a trigger payload must not get unattended Bash, Write or app tools) —
+ *   approvals go to the acting user.
  *
  * Runs without provenance (recorded before v3) keep the v2 behaviour (everything allowed).
  */
@@ -209,9 +217,10 @@ export interface RunCapabilities {
   personalMemory: boolean;
   postAnywhere: boolean;
   resume: boolean;
+  autoApproveTools: boolean;
 }
 
-export const FULL_CAPABILITIES: RunCapabilities = { ownerAuthority: true, agentMemory: true, personalMemory: true, postAnywhere: true, resume: true };
+export const FULL_CAPABILITIES: RunCapabilities = { ownerAuthority: true, agentMemory: true, personalMemory: true, postAnywhere: true, resume: true, autoApproveTools: true };
 
 export function capabilitiesFor(provenance: RunProvenance | null | undefined, actingUserId: Id): RunCapabilities {
   if (!provenance) return FULL_CAPABILITIES;
@@ -220,9 +229,15 @@ export function capabilitiesFor(provenance: RunProvenance | null | undefined, ac
   // (webhooks and events are never "the person themselves", whoever's account they run on; an
   // agent → agent chain only keeps what its parent run had — `onBehalfOfOwner` inherits it)
   const untrusted = provenance.kind === 'webhook' || provenance.kind === 'event' || provenance.kind === 'agent';
+  // compares the run's real actor (never rewritten): a third person's run is not self-triggered
   const selfTriggered = !untrusted && provenance.actorId === actingUserId;
   const personal = ownerAuthority || selfTriggered;
-  return { ownerAuthority, agentMemory: ownerAuthority, personalMemory: personal, postAnywhere: personal, resume: personal };
+  return { ownerAuthority, agentMemory: ownerAuthority, personalMemory: personal, postAnywhere: personal, resume: personal, autoApproveTools: personal };
+}
+
+/** Permission mode the run really gets: „full” needs `autoApproveTools`, else „ask_first”. */
+export function effectivePermissionMode(mode: AgentPermissionMode, caps: Pick<RunCapabilities, 'autoApproveTools'>): AgentPermissionMode {
+  return mode === 'full' && !caps.autoApproveTools ? 'ask_first' : mode;
 }
 
 /** Human-readable list for the run page / docs. */
@@ -232,5 +247,6 @@ export function describeRestrictions(c: RunCapabilities): string[] {
   if (!c.personalMemory) out.push('bez osobistej pamięci i prywatnej wiedzy właściciela konta');
   if (!c.postAnywhere) out.push('wiadomości tylko w tej rozmowie i na kanałach publicznych');
   if (!c.resume) out.push('bez wznawiania wcześniejszych rozmów');
+  if (!c.autoApproveTools) out.push('narzędzia wymagają zgody (zamiast trybu „pełny dostęp”)');
   return out;
 }

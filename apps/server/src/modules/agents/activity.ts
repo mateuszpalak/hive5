@@ -175,7 +175,21 @@ export class ActivityTracker {
       case 'tool_result':
         return this.#toolResult(seq, event, at);
       case 'approval_request': {
-        const row = this.#put(this.#row(seq, at, 'asked', clip(event.title, 160), { status: 'blocked', finishedAt: null, rawRef: { fromSeq: seq, toSeq: null } }));
+        // the request is about the tool call waiting for it (the latest one still running): the
+        // row goes right before that tool's row, so the run reads „asked → ran”
+        const tool = [...this.#pending.values()].at(-1)?.row ?? null;
+        const row = this.#row(seq, at, 'asked', clip(approvalObject(event.title), 160), {
+          status: 'blocked',
+          finishedAt: null,
+          rawRef: { fromSeq: seq, toSeq: null },
+          ...(tool ? { detail: { forRowId: tool.id } } : {}),
+        });
+        this.#rows.set(row.id, row);
+        const at_ = tool ? this.#order.indexOf(tool.id) : -1;
+        if (!this.#order.includes(row.id)) {
+          if (at_ >= 0) this.#order.splice(at_, 0, row.id);
+          else this.#order.push(row.id);
+        }
         this.#approvals.set(event.requestId, row.id);
         return [row];
       }
@@ -432,13 +446,26 @@ export class ActivityTracker {
         else row.outcome = passed !== null ? `wszystkie przeszły (${passed})` : 'przeszły';
       } else {
         row.detail = { ...row.detail, exitCode };
-        row.outcome = ev.isError ? (exitCode ? `błąd (kod ${exitCode})` : 'błąd') : null;
+        row.outcome = ev.isError ? (exitCode ? `błąd (kod ${exitCode})` : 'błąd') : exitCode ? `kod ${exitCode}` : 'OK';
       }
     } else if (ev.isError) {
       row.outcome = clip(out, 160) || 'błąd';
     }
     return [this.#put(row)];
   }
+}
+
+/**
+ * Object of a permission row: „Uruchomienie polecenia: echo smoke” → „uruchomienie polecenia
+ * „echo smoke”” (shown after „Poprosił o zgodę:”).
+ */
+export function approvalObject(title: string): string {
+  const t = title.trim();
+  const lc = (x: string) => (x.length > 1 && x[1] === x[1]!.toLowerCase() ? x[0]!.toLowerCase() + x.slice(1) : x);
+  const m = /^([^:\n]{1,80}):\s*([\s\S]+)$/.exec(t);
+  if (!m) return lc(t);
+  const what = m[2]!.trim().replace(/^[„"]|[”"]$/g, '');
+  return `${lc(m[1]!.trim())} „${what}”`;
 }
 
 /** Rows of a whole run from its persisted events. */

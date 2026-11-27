@@ -153,7 +153,14 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
 
   const meta = (
     <p className="truncate text-xs text-muted" title={canvas.revision ? formatDateTime(canvas.updatedAt) : undefined}>
-      {canvas.revision === 0 ? 'Jeszcze pusty' : `Wersja ${canvas.revision} · ${actorName(canvas.updatedBy)} · ${timeAgo(canvas.updatedAt)}`}
+      {draft !== null
+        ? // while editing: the version the edit is based on (a newer saved one is announced below)
+          draft.baseRevision === 0
+          ? 'Edytujesz nowy dokument'
+          : `Edytujesz wersję ${draft.baseRevision}${remoteNewer ? ` · zapisano już wersję ${canvas.revision}` : ''}`
+        : canvas.revision === 0
+          ? 'Jeszcze pusty'
+          : `Wersja ${canvas.revision} · ${actorName(canvas.updatedBy)} · ${timeAgo(canvas.updatedAt)}`}
     </p>
   );
 

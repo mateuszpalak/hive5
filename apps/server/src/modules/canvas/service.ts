@@ -233,13 +233,21 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
     async publish(channelId, input, user) {
       const knowledge = ctx.services.optional('knowledge');
       if (!knowledge) throw new HttpError(503, 'knowledge_unavailable', 'Baza wiedzy nie jest dostępna na tym serwerze');
-      const channel = await assertRead(user.id, channelId);
+      // publishing writes into the knowledge base: at least the right to edit the document (not archived)
+      const channel = await assertWrite(user.id, channelId);
       const canvas = await service.get(channelId);
       if (!canvas.body.trim()) throw badRequest('Dokument jest pusty — nie ma czego publikować');
       const existing = canvas.publishedDocId ? await knowledge.get(canvas.publishedDocId).catch(() => null) : null;
       const usable = existing && existing.scope.orgId === channel.orgId ? existing : null;
 
       const kind = input.scope ?? (usable ? (usable.scope.kind === 'project' ? 'project' : 'org') : channel.projectId ? 'project' : 'org');
+      // a private channel's document becomes readable for the whole org (or project) — only the
+      // channel owner or an admin decides that
+      if (channel.kind === 'private' && !(await chat().canManage?.(user.id, channelId).catch(() => false))) {
+        throw forbidden('Dokument kanału prywatnego może opublikować właściciel kanału albo administrator');
+      }
+      // republishing overwrites the published document: `knowledge.write` (author = the caller)
+      // re-checks that the caller may edit it and refuses otherwise
       let scope: KnowledgeScope;
       if (kind === 'project') {
         const projectId = usable?.scope.kind === 'project' ? usable.scope.projectId : channel.projectId;

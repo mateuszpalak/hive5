@@ -81,15 +81,19 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {report.perRun.slice(0, 10).map((r) => (
                     <li key={r.runId}>
-                      <button type="button" onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: r.runId } })} className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-surface-2">
+                      <button
+                        type="button"
+                        onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: r.runId } })}
+                        className="flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm hover:bg-surface-2 sm:flex-row sm:items-start sm:gap-3"
+                      >
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate">{preview(r.prompt, 90)}</span>
+                          <span className={cn('line-clamp-2 break-words', r.private && 'italic text-muted')}>{r.private ? 'Przebieg prywatny innej osoby' : preview(r.prompt, 160)}</span>
                           <span className="block truncate text-xs text-muted">
                             {relativeTime(r.startedAt)}
                             {triggerLabel(r.trigger) ? ` · ${triggerLabel(r.trigger)}` : ''}
                           </span>
                         </span>
-                        <span className="shrink-0 text-right text-xs tabular-nums text-muted">{formatTotals(r.totals)}</span>
+                        <span className="text-xs tabular-nums text-muted sm:max-w-[45%] sm:shrink-0 sm:text-right">{formatTotals(r.totals)}</span>
                       </button>
                     </li>
                   ))}

@@ -36,6 +36,8 @@ vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate, useSearc
 vi.mock('@/shell', () => ({
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [{ id: 'p1', name: 'Sklep' }], project: null, hasRole: () => admin }),
   useWsEvent: () => {},
+  useFeature: () => true,
+  useFeatureState: () => ({ id: 'channel-canvas', orgEnabled: true, userEnabled: true, enabled: true }),
   api: {
     get: vi.fn(async (url: string) => {
       if (url === '/api/marketplace/channel-templates') return { templates };
@@ -123,7 +125,7 @@ describe('NewChannelFromTemplate', () => {
     fireEvent.change(screen.getByLabelText('Projekt'), { target: { value: 'p1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz kanał' }));
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith('/api/marketplace/channels/from-template', { slug: 'incident', projectId: 'p1', variables: { name: 'Awaria' } }),
+      expect(post).toHaveBeenCalledWith('/api/marketplace/channels/from-template', expect.objectContaining({ slug: 'incident', projectId: 'p1', variables: { name: 'Awaria' }, timeZone: expect.any(String) })),
     );
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/chat/$channelId', params: { channelId: 'ch9' } }));
   });
