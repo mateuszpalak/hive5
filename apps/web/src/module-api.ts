@@ -24,6 +24,12 @@ export interface NavItem {
   /** optional hook returning a badge count (e.g. unread) — must be a React hook-safe function */
   useBadge?: () => number;
   /**
+   * `false` keeps the item out of the desktop sidebar's main navigation when the sidebar already
+   * reaches it another way (chat: its own conversation sections; settings: the user menu). It still
+   * appears in the phone bottom bar, the ⌘K palette and the home page.
+   */
+  sidebar?: false;
+  /**
    * extra ⌘K palette commands of this section (PLAN §15.1 p.1), e.g.
    * `{ id: 'tasks.new', label: 'Nowe zadanie', to: '/tasks?new=1' }`
    */
