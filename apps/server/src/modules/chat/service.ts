@@ -27,6 +27,7 @@ import {
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { ChatAttachments } from './attachments.ts';
+import { ChatConversations, isDirectKind } from './conversations.ts';
 import { findPlainHandles, parseMentions, previewText, resolvePlainMentions } from './mentions.ts';
 import { ActivityTracker, ChatNotificationPrefs, autoMentionUserIds, markAutoMentions, realUserMentions } from './notifications.ts';
 import { ChatReminders } from './reminders.ts';
@@ -62,7 +63,7 @@ const REACTIONS_SQL = `COALESCE((
 ), '[]'::jsonb) AS reactions`;
 
 const MESSAGE_COLS = `m.id, m.channel_id, m.thread_id, m.author_kind, m.author_id, m.body, m.mentions, m.attachments,
-  m.metadata, m.reply_count, m.last_reply_at, m.edited_at, m.deleted_at, m.created_at, m.also_sent_to_channel, ${REACTIONS_SQL}`;
+  m.metadata, m.reply_count, m.last_reply_at, m.edited_at, m.deleted_at, m.created_at, m.also_sent_to_channel, m.conversation_id, ${REACTIONS_SQL}`;
 
 interface MessageRow {
   id: Id;
@@ -80,6 +81,7 @@ interface MessageRow {
   deletedAt: string | null;
   createdAt: string;
   alsoSentToChannel: boolean;
+  conversationId: Id | null;
   reactions: Reaction[];
 }
 
@@ -104,6 +106,7 @@ export function toMessage(r: MessageRow): ChatMessage {
     deletedAt: r.deletedAt,
     createdAt: r.createdAt,
     ...(r.alsoSentToChannel ? { alsoSentToChannel: true } : {}),
+    ...(r.conversationId ? { conversationId: r.conversationId } : {}),
   };
 }
 
@@ -185,6 +188,8 @@ export class Chat implements ChatService {
   readonly prefs: ChatNotificationPrefs;
   /** v3: „Przypomnij mi później” (also exposed to other modules as `chat.reminders`) */
   readonly reminders: ChatReminders;
+  /** PLQ-407: tabs of private conversations */
+  readonly conversations: ChatConversations;
   /** clock (tests) */
   now: () => Date = () => new Date();
   #agentDirCache = new Map<Id, { at: number; agents: DirectoryAgent[] }>();
@@ -194,6 +199,7 @@ export class Chat implements ChatService {
     this.attachments = new ChatAttachments(ctx, this);
     this.prefs = new ChatNotificationPrefs(ctx);
     this.reminders = new ChatReminders(ctx, this);
+    this.conversations = new ChatConversations(ctx, this);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -815,14 +821,20 @@ export class Chat implements ChatService {
   // messages
   // ------------------------------------------------------------------------------------------
 
-  async listMessages(channelId: Id, opts: { before?: string; after?: string; limit?: number } = {}): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
+  /** `conversationId`: a tab of a private conversation (null / absent = the main tab). */
+  async listMessages(
+    channelId: Id,
+    opts: { before?: string; after?: string; limit?: number; conversationId?: Id | null } = {},
+  ): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+    const conversationId = opts.conversationId ?? null;
     if (opts.after) {
       const rows = await this.db.unsafe<MessageRow[]>(
         `SELECT ${MESSAGE_COLS} FROM chat_messages m
          WHERE m.channel_id = $1 AND (m.thread_id IS NULL OR (m.also_sent_to_channel AND m.deleted_at IS NULL)) AND (m.deleted_at IS NULL OR m.reply_count > 0) AND m.created_at > $2
+           AND m.conversation_id IS NOT DISTINCT FROM $4::uuid
          ORDER BY m.created_at ASC LIMIT $3`,
-        [channelId, opts.after, limit + 1],
+        [channelId, opts.after, limit + 1, conversationId],
       );
       return { messages: rows.slice(0, limit).map(toMessage), hasMore: rows.length > limit };
     }
@@ -830,8 +842,9 @@ export class Chat implements ChatService {
       `SELECT ${MESSAGE_COLS} FROM chat_messages m
        WHERE m.channel_id = $1 AND (m.thread_id IS NULL OR (m.also_sent_to_channel AND m.deleted_at IS NULL)) AND (m.deleted_at IS NULL OR m.reply_count > 0)
          AND ($2::timestamptz IS NULL OR m.created_at < $2::timestamptz)
+         AND m.conversation_id IS NOT DISTINCT FROM $4::uuid
        ORDER BY m.created_at DESC LIMIT $3`,
-      [channelId, opts.before ?? null, limit + 1],
+      [channelId, opts.before ?? null, limit + 1, conversationId],
     );
     return { messages: rows.slice(0, limit).map(toMessage).reverse(), hasMore: rows.length > limit };
   }
@@ -936,15 +949,24 @@ export class Chat implements ChatService {
     }
     const alsoSent = threadId !== null && input.alsoSendToChannel === true;
 
+    // PLQ-407: the tab of a private conversation — thread replies always follow their root
+    let conversationId: Id | null = threadRoot ? (threadRoot.conversationId ?? null) : (input.conversationId ?? null);
+    if (conversationId && !threadRoot) {
+      const conversation = await this.conversations.get(conversationId);
+      if (!conversation || conversation.channelId !== channel.id) throw badRequest('Nieznana rozmowa');
+      if (conversation.archivedAt && author.kind === 'user') throw badRequest('Rozmowa jest zarchiwizowana — otwórz ją ponownie, aby pisać');
+    }
+    if (!isDirectKind(channel.kind)) conversationId = null;
+
     const body = isPlaceholder ? rawBody : await this.resolveHandles(channel.orgId, rawBody);
     // workflow / automation messages tagging their owner: rendered as mentions, not counted as ones
     const mentions = markAutoMentions(await this.filterMentions(channel.orgId, parseMentions(body)), autoMentionUserIds(input));
 
-    const { message, follows } = await this.db.begin(async (tx) => {
+    const { message, follows, tab } = await this.db.begin(async (tx) => {
       const [row] = await tx<{ id: Id }[]>`
-        INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, author_id, body, mentions, metadata, also_sent_to_channel)
+        INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, author_id, body, mentions, metadata, also_sent_to_channel, conversation_id)
         VALUES (${channel.orgId}, ${channel.id}, ${threadId}, ${author.kind}, ${author.id ?? null}, ${body},
-                ${tx.json(mentions as never)}, ${tx.json((input.metadata ?? {}) as never)}, ${alsoSent})
+                ${tx.json(mentions as never)}, ${tx.json((input.metadata ?? {}) as never)}, ${alsoSent}, ${conversationId})
         RETURNING id`;
       if (attachmentIds.length) {
         const uploaderId = author.kind === 'user' ? author.id : (input.onBehalfOf ?? null);
@@ -962,7 +984,17 @@ export class Chat implements ChatService {
       if (author.kind !== 'system' && !isPlaceholder && channel.ttlDays != null)
         await tx`UPDATE chat_channels SET last_activity_at = now() WHERE id = ${channel.id} AND ttl_days IS NOT NULL`;
       const msg = (await this.getMessage(row!.id, tx))!;
-      if (author.kind === 'user') {
+      const tab = conversationId
+        ? await this.conversations.onMessage(tx, {
+            conversationId,
+            authorUserId: author.kind === 'user' ? author.id : null,
+            body,
+            createdAt: msg.createdAt,
+            topLevel: threadId === null,
+            placeholder: isPlaceholder,
+          })
+        : null;
+      if (author.kind === 'user' && !conversationId) {
         await tx`
           UPDATE chat_channel_members SET last_read_at = GREATEST(coalesce(last_read_at, '-infinity'), ${msg.createdAt}::timestamptz)
           WHERE channel_id = ${channel.id} AND member_kind = 'user' AND member_id = ${author.id}`;
@@ -979,13 +1011,18 @@ export class Chat implements ChatService {
         }
         follows = await this.prefs.autoFollow(channel.id, threadId, ids, tx);
       }
-      return { message: msg, follows };
+      return { message: msg, follows, tab };
     });
 
     await this.#ctx.bus.emit('chat.message.created', { message }, { audience: this.audience(channel) });
     if (threadId) {
       const root = await this.getMessage(threadId);
       if (root) await this.#ctx.bus.emit('chat.message.updated', { message: root }, { audience: this.audience(channel) });
+    }
+    if (tab?.changed) await this.#ctx.bus.emit('chat.conversation.updated', { conversation: tab.changed }, { audience: this.audience(channel) });
+    else if (tab?.reopenedFor.length && conversationId) {
+      const conversation = await this.conversations.get(conversationId);
+      if (conversation) await this.#ctx.bus.emit('chat.conversation.updated', { conversation }, { audience: { users: tab.reopenedFor } });
     }
     // (clients move the TTL countdown of temporary channels themselves on chat.message.created)
     if (follows.length) await this.prefs.emitSubscriptions(follows);
@@ -1026,7 +1063,7 @@ export class Chat implements ChatService {
     ]);
     let name: string | null = null;
     const where = direct ? 'wiadomości prywatnej' : `#${channel.name}`;
-    const link = `/chat/${channel.id}?${message.threadId ? `thread=${message.threadId}&` : ''}message=${message.id}`;
+    const link = messageLink(message);
     const body = previewText(message.body);
 
     for (const uid of candidates) {
@@ -1152,9 +1189,28 @@ export class Chat implements ChatService {
     return reactions;
   }
 
-  async markRead(userId: Id, channelId: Id, at?: string): Promise<{ unread: number; mentions: number; lastReadAt: string | null }> {
+  /**
+   * `conversationId`: mark a tab of a private conversation read (absent = the main tab / channel);
+   * `allTabs`: the main tab and every tab of the DM (Esc „oznacz jako przeczytane”).
+   */
+  async markRead(userId: Id, channelId: Id, at?: string, conversationId?: Id | null, allTabs = false): Promise<{ unread: number; mentions: number; lastReadAt: string | null }> {
     const a = await this.requireRead(userId, channelId);
     if (!a.member) return { unread: 0, mentions: 0, lastReadAt: null };
+    if (conversationId) {
+      const conversation = await this.conversations.get(conversationId);
+      if (!conversation || conversation.channelId !== channelId) throw badRequest('Nieznana rozmowa');
+      await this.conversations.markRead(userId, conversationId, at ?? null);
+      const counts = await this.unreadFor(userId, channelId);
+      await this.#ctx.bus.emit('chat.unread.changed', { channelId, ...counts }, { audience: { users: [userId] } });
+      return { ...counts, lastReadAt: at ?? this.now().toISOString() };
+    }
+    if (allTabs && isDirectKind(a.channel.kind)) {
+      await this.db`
+        INSERT INTO chat_conversation_members (conversation_id, user_id, last_read_at)
+        SELECT id, ${userId}, coalesce(${at ?? null}::timestamptz, now()) FROM chat_conversations WHERE channel_id = ${channelId}
+        ON CONFLICT (conversation_id, user_id) DO UPDATE
+          SET last_read_at = GREATEST(coalesce(chat_conversation_members.last_read_at, '-infinity'), EXCLUDED.last_read_at)`;
+    }
     const [row] = await this.db<{ lastReadAt: string | null }[]>`
       UPDATE chat_channel_members SET last_read_at = GREATEST(coalesce(last_read_at, '-infinity'), coalesce(${at ?? null}::timestamptz, now()))
       WHERE channel_id = ${channelId} AND member_kind = 'user' AND member_id = ${userId}
@@ -1221,13 +1277,16 @@ export class Chat implements ChatService {
     return { channelId: channel.id, threadId, messages, markdown: renderTranscript(messages, { nameOf, channelName }) };
   }
 
-  /** Last `limit` messages of a channel (top level) or a whole thread — agent context. */
-  async recentContext(channelId: Id, threadId: Id | null, limit = 30): Promise<Message[]> {
+  /**
+   * Last `limit` messages of a channel (top level) or a whole thread — agent context. In a
+   * private conversation only the tab `conversationId` (null = the main tab) is included.
+   */
+  async recentContext(channelId: Id, threadId: Id | null, limit = 30, conversationId: Id | null = null): Promise<Message[]> {
     if (threadId) {
       const t = await this.getThread(threadId);
       return t ? [t.root, ...t.replies].slice(-limit) : [];
     }
-    return (await this.listMessages(channelId, { limit })).messages.filter((m) => !m.deletedAt);
+    return (await this.listMessages(channelId, { limit, conversationId })).messages.filter((m) => !m.deletedAt);
   }
 }
 
@@ -1245,6 +1304,24 @@ interface SummaryExtra {
   memberCount: number;
 }
 
+/**
+ * PLQ-407: unread of a private conversation = main tab (read position of the channel membership)
+ * + every open tab (its own read position, per person); archived tabs do not count.
+ */
+const TAB_READ_JOIN = `LEFT JOIN chat_conversations cv ON cv.id = m.conversation_id
+    LEFT JOIN chat_conversation_members ccm ON ccm.conversation_id = m.conversation_id AND ccm.user_id = $1::uuid`;
+const TAB_READ_SQL = `cv.archived_at IS NULL
+      AND m.created_at > coalesce(CASE WHEN m.conversation_id IS NULL THEN cm.last_read_at ELSE ccm.last_read_at END, '-infinity')`;
+
+/** Deep link of a message: channel, tab (`c`), thread and the message itself. */
+export function messageLink(m: Pick<Message, 'id' | 'channelId' | 'threadId' | 'conversationId'>): string {
+  const q = new URLSearchParams();
+  if (m.conversationId) q.set('c', m.conversationId);
+  if (m.threadId) q.set('thread', m.threadId);
+  q.set('message', m.id);
+  return `/chat/${m.channelId}?${q.toString()}`;
+}
+
 /** expects aliases c (channel) and cm (my membership, may be NULL via LEFT JOIN) and $1 = user id */
 const SUMMARY_SELECT = `SELECT ${CHANNEL_COLS},
   (cm.member_id IS NOT NULL) AS is_member,
@@ -1253,16 +1330,16 @@ const SUMMARY_SELECT = `SELECT ${CHANNEL_COLS},
   cm.notification_level,
   cm.last_read_at,
   CASE WHEN cm.member_id IS NULL THEN 0 ELSE (
-    SELECT count(*)::int FROM chat_messages m
+    SELECT count(*)::int FROM chat_messages m ${TAB_READ_JOIN}
     WHERE m.channel_id = c.id AND (m.thread_id IS NULL OR m.also_sent_to_channel) AND m.deleted_at IS NULL
-      AND m.created_at > coalesce(cm.last_read_at, '-infinity')
+      AND ${TAB_READ_SQL}
       AND NOT (m.author_kind = 'user' AND m.author_id = $1::uuid)
       AND NOT (m.metadata @> '{"streaming": true}'::jsonb)
   ) END AS unread,
   CASE WHEN cm.member_id IS NULL THEN 0 ELSE (
-    SELECT count(*)::int FROM chat_messages m
+    SELECT count(*)::int FROM chat_messages m ${TAB_READ_JOIN}
     WHERE m.channel_id = c.id AND m.deleted_at IS NULL
-      AND m.created_at > coalesce(cm.last_read_at, '-infinity')
+      AND ${TAB_READ_SQL}
       AND m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $1::text))
       AND NOT m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $1::text, 'auto', true))
   ) END AS mentions,

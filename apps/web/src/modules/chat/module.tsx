@@ -19,7 +19,9 @@ function ChatBackground() {
   );
 }
 
-const validateChatSearch = (search: Record<string, unknown>): { thread?: string; message?: string } => ({
+const validateChatSearch = (search: Record<string, unknown>): { c?: string; thread?: string; message?: string } => ({
+  // PLQ-407: tab of a private conversation
+  ...(typeof search['c'] === 'string' && search['c'] ? { c: search['c'] } : {}),
   ...(typeof search['thread'] === 'string' && search['thread'] ? { thread: search['thread'] } : {}),
   ...(typeof search['message'] === 'string' && search['message'] ? { message: search['message'] } : {}),
 });

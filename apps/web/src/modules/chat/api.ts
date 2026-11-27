@@ -1,6 +1,7 @@
 import type {
   Actor,
   ChannelNotificationLevel,
+  ChatConversationSummary,
   Id,
   KnowledgeDoc,
   Mention,
@@ -16,7 +17,7 @@ import type {
   Transcript,
 } from '@hive/contracts';
 import { api } from '@/shell';
-import type { ChannelDetails, ChannelMemberInfo, ChannelSummary, ChatMessage, Directory, MessagesPage, ReminderList, ReminderListStatus, ReminderSummary, SearchHit, TaskOptions, ThreadData } from './types';
+import type { ChannelDetails, ChannelMemberInfo, ChannelSummary, ChatMessage, ConversationList, Directory, MessagesPage, ReminderList, ReminderListStatus, ReminderSummary, SearchHit, TaskOptions, ThreadData } from './types';
 
 const B = '/api/chat';
 
@@ -29,7 +30,12 @@ export const chatKeys = {
   browse: (orgId: Id, q: string, archived = false) => ['chat', 'browse', orgId, q, archived ? 'archived' : 'active'] as const,
   channel: (channelId: Id) => ['chat', 'channel', channelId] as const,
   members: (channelId: Id) => ['chat', 'members', channelId] as const,
-  messages: (channelId: Id) => ['chat', 'messages', channelId] as const,
+  /** one tab of a conversation (PLQ-407; null = the main tab „Główna” — and every non-DM channel) */
+  messages: (channelId: Id, conversationId: Id | null = null) => ['chat', 'messages', channelId, conversationId ?? 'main'] as const,
+  /** every tab of a channel (prefix of `messages`) */
+  messagesAll: (channelId: Id) => ['chat', 'messages', channelId] as const,
+  /** PLQ-407: tabs of a DM / group DM */
+  conversations: (channelId: Id) => ['chat', 'conversations', channelId] as const,
   thread: (rootId: Id) => ['chat', 'thread', rootId] as const,
   transcript: (messageId: Id, thread: boolean) => ['chat', 'transcript', messageId, thread] as const,
   search: (orgId: Id, q: string) => ['chat', 'search', orgId, q] as const,
@@ -66,10 +72,13 @@ export const chatApi = {
   members: (id: Id) => api.get<{ members: ChannelMemberInfo[] }>(`${B}/channels/${id}/members`).then((r) => r.members),
   addMembers: (id: Id, members: Mention[]) => api.post<{ members: ChannelMemberInfo[] }>(`${B}/channels/${id}/members`, { members }).then((r) => r.members),
   removeMember: (id: Id, m: Mention) => api.delete<void>(`${B}/channels/${id}/members/${m.kind}/${m.id}`),
-  markRead: (id: Id, at?: string) => api.post<{ unread: number; mentions: number; lastReadAt: string | null }>(`${B}/channels/${id}/read`, at ? { at } : {}),
+  /** `conversationId`: a tab of a DM (absent / null = the main tab) */
+  markRead: (id: Id, at?: string, conversationId?: Id | null) =>
+    api.post<{ unread: number; mentions: number; lastReadAt: string | null }>(`${B}/channels/${id}/read`, { ...(at ? { at } : {}), ...(conversationId ? { conversationId } : {}) }),
   openDm: (members: Mention[]) => api.post<{ channel: ChannelSummary }>(`${B}/dms`, { members }).then((r) => r.channel),
-  messages: (id: Id, before?: string) => api.get<MessagesPage>(`${B}/channels/${id}/messages`, { query: { before, limit: 50 } }),
-  post: (channelId: Id, body: { body: string; threadId?: Id | null; clientId?: string; attachmentIds?: Id[]; alsoSendToChannel?: boolean }) =>
+  messages: (id: Id, before?: string, conversationId?: Id | null) =>
+    api.get<MessagesPage>(`${B}/channels/${id}/messages`, { query: { before, limit: 50, ...(conversationId ? { conversation: conversationId } : {}) } }),
+  post: (channelId: Id, body: { body: string; threadId?: Id | null; clientId?: string; attachmentIds?: Id[]; alsoSendToChannel?: boolean; conversationId?: Id | null }) =>
     api.post<{ message: ChatMessage }>(`${B}/channels/${channelId}/messages`, body).then((r) => r.message),
   message: (id: Id) => api.get<{ message: ChatMessage }>(`${B}/messages/${id}`).then((r) => r.message),
   thread: (rootId: Id) => api.get<ThreadData>(`${B}/messages/${rootId}/thread`),
@@ -92,6 +101,14 @@ export const chatApi = {
     messageId: Id,
     body: { scope: 'org' | 'project' | 'user'; projectId?: Id; title?: string; note?: string; tags?: string[]; includeThread: boolean },
   ) => api.post<{ doc: KnowledgeDoc }>(`${B}/messages/${messageId}/knowledge`, body).then((r) => r.doc),
+
+  // ---- PLQ-407: tabs of private conversations --------------------------------------------------
+  conversations: (channelId: Id) => api.get<ConversationList>(`${B}/channels/${channelId}/conversations`),
+  createConversation: (channelId: Id, title?: string) =>
+    api.post<{ conversation: ChatConversationSummary }>(`${B}/channels/${channelId}/conversations`, title ? { title } : {}).then((r) => r.conversation),
+  /** title / archived are shared with everyone in the DM; hidden („Zamknij kartę”) is mine only */
+  updateConversation: (id: Id, patch: { title?: string; archived?: boolean; hidden?: boolean }) =>
+    api.patch<{ conversation: ChatConversationSummary }>(`${B}/conversations/${id}`, patch).then((r) => r.conversation),
 
   // ---- v3 (PLAN §15.1 p.2, p.5, p.6) ---------------------------------------------------------
   /** „Przedłuż” — restart the inactivity countdown of a temporary channel */

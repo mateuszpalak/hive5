@@ -1,4 +1,4 @@
-import type { Actor, Attachment, Channel, ChannelNotificationLevel, Id, IsoDate, Mention, Message, Reaction, Reminder, ThreadSubscriptionState, Transcript } from '@hive/contracts';
+import type { Actor, Attachment, Channel, ChannelNotificationLevel, ChatConversationSummary, Id, IsoDate, Mention, Message, Reaction, Reminder, ThreadSubscriptionState, Transcript } from '@hive/contracts';
 
 /** Mirrors apps/server/src/modules/chat/types.ts (wire format of /api/chat). */
 export type ChannelMemberRole = 'owner' | 'member';
@@ -51,6 +51,14 @@ export interface Directory {
 }
 
 export type ChatMessage = Message & { lastReplyAt?: IsoDate | null; pending?: boolean; failed?: boolean };
+
+/** PLQ-407: GET /channels/:id/conversations */
+export interface ConversationList {
+  /** the main tab („Główna”): messages without a conversation */
+  main: { unread: number; mentions: number; lastMessageAt: IsoDate | null; lastReadAt: IsoDate | null };
+  /** every tab, also closed (hidden) and archived ones, oldest first */
+  conversations: ChatConversationSummary[];
+}
 
 export interface MessagesPage {
   messages: ChatMessage[];

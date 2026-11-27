@@ -158,6 +158,35 @@ aktywność klientów), `v3-routes.ts` (HTTP). Migracje `103_chat_channel_ttl.sq
 | POST | `/channels`, PATCH `/channels/:id` | także `ttlDays` |
 | POST | `/channels/:id/messages` | także `alsoSendToChannel` (tylko odpowiedzi w wątku) |
 
+## Karty rozmów prywatnych (PLQ-407)
+Kod: `conversations.ts`, migracja `106_chat_conversations.sql`.
+- DM / grupowy DM może mieć kilka osobnych rozmów („jak w czacie z asystentem”). `chat_conversations` (wspólne:
+  tytuł, `title_source auto|manual`, archiwum) + `chat_conversation_members` (per osoba:
+  `last_read_at`, `hidden_at` = zamknięta karta). `chat_messages.conversation_id` NULL = karta
+  „Główna” — dotychczasowa historia zostaje bez migracji danych. Odpowiedzi w wątku dziedziczą kartę
+  korzenia.
+- Tytuł: pierwsza wiadomość osoby w karcie (`autoTitle`, heurystyka bez wywołania modelu); pusty
+  tytuł przy zmianie nazwy wraca do automatycznego.
+- Nieprzeczytane: `ChannelSummary.unread/mentions` = karta główna + otwarte (niezarchiwizowane)
+  karty, każda z własną pozycją odczytu. `POST /channels/:id/read {conversationId?, allTabs?}`.
+- Nowa wiadomość otwiera ponownie kartę zamkniętą przez kogokolwiek. Do zarchiwizowanej karty ludzie
+  nie piszą (400), dopóki ktoś jej nie otworzy ponownie.
+- Agenci: transkrypt tylko z karty, odpowiedź w tej samej karcie, `context.conversationId` (narzędzie
+  `post_message` pisze do tej karty) i `context.conversationKey = chat:<kanał>:<karta|main>` — moduł
+  agentów wznawia osobną sesję dostawcy na kartę (agent + kanał + karta + osoba). Pamięć agenta
+  pozostaje wspólna.
+- Linki: `?c=<id karty>` (powiadomienia, wyszukiwarka); klient otwiera właściwą kartę także dla
+  starszych linków `?message=` (dopytuje o wiadomość).
+- Zdarzenia: `chat.conversation.created`, `chat.conversation.updated` (zamknięcie karty — tylko do
+  tej osoby).
+
+| metoda | ścieżka | opis |
+|---|---|---|
+| GET | `/channels/:id/conversations` | `{main: {unread, mentions, …}, conversations: ChatConversationSummary[]}` (także zamknięte i archiwalne) |
+| POST | `/channels/:id/conversations` | `{title?}` → nowa karta |
+| PATCH | `/conversations/:id` | `{title?, archived?, hidden?}` |
+| GET/POST | `/channels/:id/messages` | `?conversation=<id>` / `{conversationId}` |
+
 ## Znane luki
 - `/task-options` listuje workflow przez `workflows.listDefinitions(orgId)`; `chat.listChannels(orgId)` służy pickerom innych modułów.
 - Moduł agentów musi jeszcze użyć `files.prepareRunInput` / `files.toRunAttachments` dla
