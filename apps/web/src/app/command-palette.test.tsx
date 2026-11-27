@@ -175,7 +175,7 @@ describe('global shortcuts', () => {
     await waitFor(
       () => {
         press('Escape');
-        expect(http.post).toHaveBeenCalledWith(`/api/chat/channels/${CH_LODZ}/read`, {});
+        expect(http.post).toHaveBeenCalledWith(`/api/chat/channels/${CH_LODZ}/read`, { allTabs: true });
       },
       { timeout: 5000 },
     );

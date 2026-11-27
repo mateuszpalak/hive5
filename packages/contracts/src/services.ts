@@ -93,6 +93,8 @@ export interface PostMessageInput {
   onBehalfOf?: Id;
   /** v2: uploaded attachments (StoredAttachment ids of the same org, not yet posted) */
   attachmentIds?: Id[];
+  /** PLQ-407: tab of a DM / group DM (null / absent = the main tab; thread replies follow their root) */
+  conversationId?: Id | null;
 }
 
 export interface ChatService {

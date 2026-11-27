@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { BellRing, MonitorSmartphone } from 'lucide-react';
-import type { UserSettings } from '@hive/contracts';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { BellRing, MonitorSmartphone, Volume1, Volume2, VolumeX } from 'lucide-react';
+import type { NotificationSoundSettings, UserSettings } from '@hive/contracts';
+import { MIN_GAP_MS, soundPrefs } from '@/lib/notification-sound';
+import { previewBeeBuzz } from '@/lib/sounds';
 import { platform } from '@/platform';
 import { Badge, Button, Card, CardHeader, Switch, toast } from '@/ui';
 import { useSession } from './session';
@@ -51,6 +53,99 @@ export function NotificationKindsCard() {
               <p className="text-sm text-muted">{k.description}</p>
             </div>
             <Switch checked={prefs[k.id] !== false} label={`${k.label}: ${prefs[k.id] !== false ? 'wyłącz' : 'włącz'}`} onChange={(on) => set(k.id, on)} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+type SoundToggle = 'mentions' | 'dms' | 'decisions';
+
+const SOUND_EVENTS: { id: SoundToggle; label: string; description: string }[] = [
+  { id: 'mentions', label: 'Wzmianki', description: 'Ktoś oznaczył Cię (@Ty) w kanale lub wątku.' },
+  { id: 'dms', label: 'Wiadomości prywatne', description: 'Ktoś pisze do Ciebie albo agent odpowiada w Twojej rozmowie.' },
+  { id: 'decisions', label: 'Decyzje', description: 'Bramka workflow, zgoda na narzędzie agenta, prośba o przejęcie pracy.' },
+];
+
+const VOLUME_SAVE_DELAY_MS = 400;
+
+/** Ustawienia → Powiadomienia → Dźwięk (PLQ-411): the bee buzz, per user (server settings). */
+export function NotificationSoundCard() {
+  const { settings, updateSettings } = useSession();
+  const prefs = soundPrefs(settings);
+  const [volume, setVolume] = useState(prefs.volume);
+  const [playing, setPlaying] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // a delayed volume save must not undo a switch flipped in the meantime
+  const latest = useRef(settings.notificationSound);
+  latest.current = settings.notificationSound;
+  useEffect(() => setVolume(prefs.volume), [prefs.volume]);
+  useEffect(() => () => void (saveTimer.current && clearTimeout(saveTimer.current)), []);
+
+  const save = (patch: NotificationSoundSettings) =>
+    void updateSettings({ notificationSound: { ...latest.current, ...patch } }).catch((err: unknown) =>
+      toast.error('Nie udało się zapisać ustawienia', { description: err instanceof Error ? err.message : String(err) }),
+    );
+  const changeVolume = (v: number) => {
+    setVolume(v);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => save({ volume: v }), VOLUME_SAVE_DELAY_MS);
+  };
+  const preview = async () => {
+    setPlaying(true);
+    try {
+      setBlocked(!(await previewBeeBuzz(volume)));
+    } finally {
+      setTimeout(() => setPlaying(false), 900);
+    }
+  };
+
+  const off = !prefs.enabled;
+  const percent = Math.round(volume * 100);
+  const VolumeIcon = volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
+  return (
+    <Card>
+      <CardHeader
+        title="Dźwięk powiadomień"
+        description={`Krótkie, ciche bzyczenie pszczoły przy ważnych sprawach. Milczy, gdy masz daną rozmowę przed oczami, i gra najwyżej raz na ${MIN_GAP_MS / 1000} sekundy.`}
+        actions={<Switch checked={prefs.enabled} label={prefs.enabled ? 'Wyłącz dźwięk powiadomień' : 'Włącz dźwięk powiadomień'} onChange={(on) => save({ enabled: on })} />}
+      />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border px-4 py-3">
+        <label htmlFor="notification-volume" className="text-sm font-medium">
+          Głośność
+        </label>
+        <div className="flex min-w-[12rem] flex-1 items-center gap-3">
+          <VolumeIcon aria-hidden className="size-4 shrink-0 text-muted" />
+          <input
+            id="notification-volume"
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={volume}
+            disabled={off}
+            aria-valuetext={`${percent}%`}
+            onChange={(e) => changeVolume(Number(e.target.value))}
+            style={{ '--fill': `${percent}%` } as CSSProperties}
+            className="range-honey min-w-0 flex-1"
+          />
+          <span className="w-10 text-right text-sm tabular-nums text-muted">{percent}%</span>
+        </div>
+        <Button variant="outline" size="sm" icon={<Volume2 className="size-4" />} disabled={volume === 0} loading={playing} onClick={() => void preview()}>
+          Odsłuchaj
+        </Button>
+        {blocked && <p className="basis-full text-sm text-muted">Ta przeglądarka nie odtwarza dźwięku — sprawdź, czy karta Hive5 nie jest wyciszona.</p>}
+      </div>
+      <ul className="divide-y divide-border" aria-label="Kiedy bzyczy">
+        {SOUND_EVENTS.map((k) => (
+          <li key={k.id} className={off ? 'flex items-start gap-3 px-4 py-3 opacity-60' : 'flex items-start gap-3 px-4 py-3'}>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{k.label}</p>
+              <p className="text-sm text-muted">{k.description}</p>
+            </div>
+            <Switch checked={prefs[k.id]} disabled={off} label={`Dźwięk — ${k.label}: ${prefs[k.id] ? 'wyłącz' : 'włącz'}`} onChange={(on) => save({ [k.id]: on })} />
           </li>
         ))}
       </ul>

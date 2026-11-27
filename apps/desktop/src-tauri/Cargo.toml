@@ -32,6 +32,8 @@ tauri-plugin-process = "2"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 # folder picker for the project → local repository mapping (Rust API only, no JS package)
 tauri-plugin-dialog = "2"
+# CPU / RAM of this computer for the status bar (host_metrics.rs)
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 
 [profile.release]
 codegen-units = 1
