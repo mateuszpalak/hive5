@@ -12,7 +12,7 @@ import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 import { ws } from '@/lib/ws';
 import { Avatar, Button, cn, Dialog, Field, Input, Menu, Textarea, toast } from '@/ui';
-export { SidebarHeading, SidebarItem, SidebarAddButton } from './sidebar-parts';
+export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded } from './sidebar-parts';
 import { sidebarSections } from './modules';
 import { useSession } from './session';
 import { Logo } from './Logo';
