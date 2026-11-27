@@ -54,7 +54,7 @@ export function ChannelCanvasDock({ channelId, channelName }: { channelId: Id; c
     >
       <ChannelCanvas channelId={channelId} {...(channelName ? { channelName } : {})} layout="panel" onClose={() => canvasPanel.set(null)} />
       <div className="hidden shrink-0 border-t border-border px-4 py-2 text-right md:block">
-        <Link to="/canvas/$channelId" params={{ channelId }} className="text-xs text-info hover:underline">
+        <Link to="/canvas/$channelId" params={{ channelId }} className="text-xs text-link">
           Otwórz na całej stronie
         </Link>
       </div>
@@ -81,7 +81,7 @@ export function CanvasPage() {
         description={orgOff ? 'Administrator wyłączył dokument kanału w tej organizacji.' : 'Włącz go w Ustawienia → Eksperymentalne.'}
         action={
           orgOff ? undefined : (
-            <Link to="/settings" className="text-sm text-info hover:underline">
+            <Link to="/settings" className="text-sm text-link">
               Przejdź do ustawień
             </Link>
           )

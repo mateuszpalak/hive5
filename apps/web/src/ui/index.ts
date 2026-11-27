@@ -3,11 +3,13 @@ export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from '.
 export { Input, Textarea, Select, Field, Switch } from './Input';
 export { Dialog, ConfirmDialog, type DialogProps } from './Dialog';
 export { Menu, type MenuItem } from './Menu';
-export { Avatar, initials, type AvatarProps } from './Avatar';
-export { Badge, CountBadge, StatusDot, STATUS_LABEL, type BadgeTone } from './Badge';
+export { Avatar, avatarTone, initials, type AvatarProps } from './Avatar';
+export { CATALOG_MASCOTS, DEFAULT_MASCOT, MASCOT_ART, isImageAvatar, resolveAgentAvatar, type ResolvedAvatar } from './mascots';
+export { Badge, badgeVariant, CountBadge, StatusDot, STATUS_LABEL, type BadgeProps, type BadgeTone, type BadgeVariant } from './Badge';
 export { Tabs, type TabItem } from './Tabs';
 export { Markdown } from './Markdown';
-export { EmptyState } from './EmptyState';
+export { EmptyState, HiveScene, ILLUSTRATIONS, PlushArt, type EmptyStateProps } from './EmptyState';
+export { celebrate, type CelebrateOptions } from './celebrate';
 export { Toaster, toast, type ToastItem, type ToastTone } from './Toast';
 export { Spinner, FullPageSpinner } from './Spinner';
 export { Card, CardHeader, PageHeader, Kbd } from './Card';

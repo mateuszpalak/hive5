@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Building2, Check, ChevronsUpDown, FolderKanban, LogOut, Monitor, Moon, Plus, Search, Settings, Sun, Wifi, WifiOff } from 'lucide-react';
@@ -12,7 +12,7 @@ import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 import { ws } from '@/lib/ws';
 import { Avatar, Button, cn, Dialog, Field, Input, Menu, Textarea, toast } from '@/ui';
-export { SidebarHeading, SidebarItem, SidebarAddButton } from './sidebar-parts';
+export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded } from './sidebar-parts';
 import { sidebarSections } from './modules';
 import { useSession } from './session';
 import { Logo } from './Logo';
@@ -32,7 +32,7 @@ function OrgProjectSwitcher() {
           <button {...p} type="button" className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-hover">
             <Logo className="size-7" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-semibold text-white">{org.name}</span>
+              <span className="block truncate font-display text-base font-extrabold tracking-[-0.01em] text-white">{org.name}</span>
             </span>
             <ChevronsUpDown className="size-4 text-sidebar-muted" />
           </button>
@@ -166,13 +166,45 @@ function SearchButton() {
   );
 }
 
+/** true while the element scrolls and its end is out of view — drives the „more below” fade */
+function useMoreBelow<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    ro?.observe(el);
+    for (const child of Array.from(el.children)) ro?.observe(child);
+    return () => {
+      el.removeEventListener('scroll', update);
+      ro?.disconnect();
+    };
+  }, []);
+  return [ref, more] as const;
+}
+
 /** Left sidebar: org/project switcher, search, module sections (channels, DMs, agents …), main navigation, user footer. */
 export function Sidebar({ className }: { className?: string }) {
+  const [sectionsRef, moreBelow] = useMoreBelow<HTMLElement>();
   return (
     <aside className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
+      {/* macOS desktop: room for the traffic lights + a handle to drag the window (styles.css) */}
+      <div className="titlebar-inset" data-tauri-drag-region />
       <OrgProjectSwitcher />
       <SearchButton />
-      <nav className="mt-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 scrollbar-thin">
+      <nav
+        ref={sectionsRef}
+        data-more-below={moreBelow || undefined}
+        className={cn(
+          'mt-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 scrollbar-thin',
+          // sections continue below the fold (e.g. Agenci): fade the edge so the list doesn't read as ending there
+          moreBelow && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-3rem),transparent)]',
+        )}
+      >
         {sidebarSections.map(({ id, component: Section }) => (
           <Section key={id} />
         ))}

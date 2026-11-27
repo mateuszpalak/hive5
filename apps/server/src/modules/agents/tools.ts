@@ -343,7 +343,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     defineTool({
       name: 'workflow_gate_decide',
       description:
-        'Zapisz swoją opinię (zatwierdź / odrzuć) na bramce akceptacji workflow. To tylko opinia: liczy się jak decyzja Twojego właściciela i NIGDY nie zastępuje wymaganej akceptacji człowieka — bramka i tak czeka na ludzi.',
+        'Zapisz swoją opinię (zatwierdź / odrzuć) na bramce akceptacji workflow. To tylko opinia zapisana w imieniu Twojego właściciela: nie jest głosem i NIGDY nie zastępuje wymaganej akceptacji człowieka — bramka i tak czeka na ludzi.',
       inputSchema: z.object({
         runId: z.string().uuid().optional().describe('przebieg workflow (domyślnie ten, w którym działasz)'),
         nodeId: z.string().min(1).max(200).describe('id węzła bramki (approval)'),

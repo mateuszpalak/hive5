@@ -12,7 +12,7 @@ export function Logo({ className }: { className?: string }) {
         </linearGradient>
       </defs>
       <polygon points="32,7.6 57.7,26.3 47.9,56.4 16.1,56.4 6.3,26.3" fill={`url(#${id})`} />
-      <polygon points="32,21.9 44.1,30.7 39.5,44.9 24.5,44.9 19.9,30.7" fill="#16181d" />
+      <polygon points="32,21.9 44.1,30.7 39.5,44.9 24.5,44.9 19.9,30.7" fill="var(--color-sidebar, #18160f)" />
     </svg>
   );
 }

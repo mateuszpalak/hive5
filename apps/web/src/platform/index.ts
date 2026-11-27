@@ -7,6 +7,7 @@
  */
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { PlatformCore } from './core';
+import { installMacWindowChrome, isMacUserAgent } from './macos';
 
 export { PlatformCore, CoreCallError, CoreUnavailableError, runnerStateLabel } from './core';
 export type { AttachMode, CoreAttachment, CoreInfo, CoreScreen, CoreSettings, LocalClaudeStatus, LocalCoreSession, LocalDeviceInfo, RunnerConfigureInput, TerminalOutput } from './core';
@@ -116,6 +117,7 @@ class Platform {
   init(): Promise<void> {
     this.#ready ??= (async () => {
       if (!this.isNative) return;
+      if (this.kind === 'desktop' && isMacUserAgent()) installMacWindowChrome();
       const store = await nativeStore();
       this.#serverUrl = (await store.get<string>('serverUrl')) ?? null;
       this.#token = await this.#secureGet();

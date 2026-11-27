@@ -35,7 +35,7 @@ export function KnowledgeHeader({ section, title, description, actions }: { sect
 export function TypeBadge({ type, short = true }: { type: KnowledgeDocType; short?: boolean }) {
   const Icon = TYPE_ICON[type];
   return (
-    <Badge tone={type === 'guideline' ? 'accent' : type === 'adr' ? 'info' : 'neutral'}>
+    <Badge tone={type === 'guideline' ? 'accent' : 'neutral'}>
       <Icon className="size-3" />
       {short ? TYPE_SHORT[type] : TYPE_LABEL[type]}
     </Badge>
@@ -54,7 +54,7 @@ export function ScopeBadge({ scope }: { scope: KnowledgeScope }) {
   const label = useScopeLabel();
   const Icon = scope.kind === 'org' ? Building2 : scope.kind === 'project' ? FolderKanban : scope.kind === 'user' ? Lock : Brain;
   return (
-    <Badge tone={scope.kind === 'user' ? 'warning' : 'neutral'}>
+    <Badge tone={scope.kind === 'user' ? 'accent' : 'neutral'}>
       <Icon className="size-3" />
       {label(scope)}
     </Badge>

@@ -127,16 +127,16 @@ describe('InboxView', () => {
     }
   });
 
-  it('moves with j/k and decides a gate in place', async () => {
+  it('moves with j/k and sends a gate to its run page instead of deciding it in place', async () => {
     renderInbox();
     fireEvent.click(await row('Pozycja thread:c1:m1'));
     act(() => {
       fireEvent.keyDown(window, { key: 'j' });
     });
-    const approve = await screen.findByRole('button', { name: 'Zatwierdź' });
+    expect(await screen.findByRole('button', { name: 'Otwórz i zdecyduj' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Zatwierdź wdrożenie' })).toBeTruthy();
-    fireEvent.click(approve);
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/workflows/runs/r1/approvals/g', { decision: 'approve' }));
+    expect(screen.queryByRole('button', { name: 'Zatwierdź' })).toBeNull();
+    expect(post).not.toHaveBeenCalledWith('/api/workflows/runs/r1/approvals/g', expect.anything());
     // k goes back, j forward again; e marks the selected item as done
     act(() => {
       fireEvent.keyDown(window, { key: 'k' });

@@ -1,0 +1,19 @@
+/* „Ul ożywa przy pracy”: a felt bee drifting over working agents. Still under reduced motion. */
+@keyframes hive-bee-drift {
+  0%,
+  100% { transform: translate(0, 0) rotate(-4deg); }
+  30% { transform: translate(14%, -12%) rotate(3deg); }
+  60% { transform: translate(26%, 2%) rotate(-2deg); }
+  80% { transform: translate(10%, 8%) rotate(2deg); }
+}
+@keyframes hive-ring {
+  0% { box-shadow: 0 0 0 0 rgb(245 158 11 / 0.45); }
+  70%,
+  100% { box-shadow: 0 0 0 6px rgb(245 158 11 / 0); }
+}
+.hive-bee-drift { animation: hive-bee-drift 5.2s cubic-bezier(0.45, 0, 0.55, 1) infinite; transform-origin: 50% 70%; }
+.hive-ring { animation: hive-ring 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .hive-bee-drift,
+  .hive-ring { animation: none; }
+}

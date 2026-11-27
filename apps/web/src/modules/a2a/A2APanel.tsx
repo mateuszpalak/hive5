@@ -83,7 +83,7 @@ function PublishedAgents() {
                     {a.name}
                     {a.published ? <Badge tone="success">Opublikowany</Badge> : <Badge>Prywatny</Badge>}
                     {a.published && !a.cardPublic && (
-                      <Badge tone="info">
+                      <Badge>
                         <Lock className="mr-1 inline size-3" />
                         Karta za tokenem
                       </Badge>
@@ -93,7 +93,7 @@ function PublishedAgents() {
                   <p className="mt-1 truncate text-xs text-subtle">Umiejętności: {a.skills.map((s) => s.name).join(', ') || '—'}</p>
                   {a.published && (
                     <div className="mt-2 flex items-center gap-1">
-                      <code className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 font-mono text-[11px]" title={a.cardUrl}>
+                      <code className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 font-mono text-xs" title={a.cardUrl}>
                         {a.cardUrl}
                       </code>
                       <Button size="icon-sm" variant="ghost" aria-label="Kopiuj adres karty" onClick={() => copy(a.cardUrl, 'adres karty agenta')}>
@@ -147,7 +147,7 @@ function CardDialog({ agent, onClose }: { agent: ExposedAgentView; onClose: () =
         {card.isLoading ? (
           <Spinner />
         ) : (
-          <pre className="max-h-72 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-[11px] leading-relaxed">{json}</pre>
+          <pre className="max-h-72 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs leading-relaxed">{json}</pre>
         )}
         <div>
           <p className="mb-1 flex items-center justify-between text-xs font-medium text-muted">
@@ -156,7 +156,7 @@ function CardDialog({ agent, onClose }: { agent: ExposedAgentView; onClose: () =
               <Copy className="size-4" />
             </Button>
           </p>
-          <pre className="overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-[11px] leading-relaxed">{curl}</pre>
+          <pre className="overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs leading-relaxed">{curl}</pre>
         </div>
       </div>
     </Dialog>
@@ -168,7 +168,7 @@ function UrlRow({ label, value }: { label: string; value: string }) {
     <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
       <span className="w-36 shrink-0 text-xs text-muted">{label}</span>
       <div className="flex min-w-0 flex-1 items-center gap-1">
-        <code className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 font-mono text-[11px]" title={value}>
+        <code className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 font-mono text-xs" title={value}>
           {value}
         </code>
         <Button size="icon-sm" variant="ghost" aria-label={`Kopiuj: ${label}`} onClick={() => copy(value, label.toLowerCase())}>

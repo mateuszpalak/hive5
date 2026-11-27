@@ -1,15 +1,15 @@
-import { Component, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { Component, createContext, useContext, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Building2, Download, FlaskConical, FolderKanban, KeyRound, MonitorSmartphone, Palette, Pencil, Plus, Trash2, User as UserIcon, type LucideIcon } from 'lucide-react';
-import type { ApiTokenInfo, OrgMembersResponse, OrgRole, Project, ProjectsResponse } from '@hive/contracts';
+import { Bell, Building2, ChevronRight, Download, FlaskConical, FolderKanban, KeyRound, Monitor, MonitorSmartphone, Moon, Palette, Pencil, Plus, Sun, Trash2, User as UserIcon, type LucideIcon } from 'lucide-react';
+import type { ApiTokenInfo, OrgMembersResponse, OrgRole, Project, ProjectsResponse, ThemePreference } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 import { platform } from '@/platform';
 import type { SettingsCardSlot } from '@/module-api';
-import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, PageHeader, Select, Tabs, cn, toast, type TabItem } from '@/ui';
+import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, PageHeader, Select, Tabs, cn, toast, type TabItem } from '@/ui';
 import { settingsPanels } from './modules';
 import { settingsCardsFor } from './settings-cards';
 import { DeviceNotificationsCard, NotificationKindsCard } from './NotificationsSettings';
@@ -21,44 +21,95 @@ import { ExperimentalPanel } from './ExperimentalPanel';
 
 const ROLE_LABEL: Record<OrgRole, string> = { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' };
 
+/** switches the settings section (the landing page links to the others) */
+const OpenSection = createContext<(id: string) => void>(() => {});
+
+const THEMES: { id: ThemePreference; label: string; icon: LucideIcon }[] = [
+  { id: 'system', label: 'Systemowy', icon: Monitor },
+  { id: 'light', label: 'Jasny', icon: Sun },
+  { id: 'dark', label: 'Ciemny', icon: Moon },
+];
+
+/** what each section is for — the landing page lists the ones this person can open, in this order */
+const SECTION_HINT: Record<string, string> = {
+  notifications: 'Co Cię powiadamia i na którym urządzeniu',
+  'ai-accounts': 'Konto Claude, na którym pracują Twoi agenci',
+  devices: 'Komputery, na których mogą pracować agenci',
+  projects: 'Repozytoria, Linear i Sentry dla projektów',
+  org: 'Osoby w organizacji i ich role',
+  team: 'Kto ma wolne limity i komu zlecić pracę',
+  tokens: 'Dostęp dla Claude Code i własnych skryptów',
+};
+
 function ProfilePanel() {
-  const { user, updateSettings } = useSession();
+  const { user, org, projects, hasRole, updateSettings } = useSession();
   const [theme, setTheme] = useTheme();
+  const openSection = useContext(OpenSection);
+  const panels = settingsPanelDefs(hasRole);
+  const sections = Object.keys(SECTION_HINT).flatMap((id) => panels.filter((p) => p.id === id)); // in SECTION_HINT order
+  const projectWord = { one: 'projekt', few: 'projekty' }[new Intl.PluralRules('pl-PL').select(projects.length) as 'one' | 'few'] ?? 'projektów';
+  const meta: Record<string, string | undefined> = { projects: projects.length ? `${projects.length} ${projectWord}` : undefined };
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader title="Profil" description="Dane z konta Google." />
-        <div className="flex items-center gap-4 p-4">
+        <div className="flex flex-wrap items-center gap-4 p-4">
           <Avatar name={user.name} src={user.avatarUrl} size="lg" />
-          <div>
-            <p className="font-medium">{user.name}</p>
-            <p className="text-sm text-muted">{user.email}</p>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium">{user.name}</p>
+            <p className="truncate text-sm text-muted">{user.email}</p>
           </div>
+          <Badge tone={org.role === 'owner' ? 'accent' : 'neutral'}>
+            {ROLE_LABEL[org.role]} · {org.name}
+          </Badge>
         </div>
-      </Card>
-      <Card>
-        <CardHeader title="Wygląd" />
-        <div className="p-4">
-          <Field label="Motyw">
-            {(p) => (
-              <Select
-                {...p}
-                value={theme}
-                onChange={(e) => {
-                  const v = e.target.value as typeof theme;
-                  setTheme(v);
-                  void updateSettings({ theme: v });
+        <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3">
+          <span id="theme-label" className="text-sm font-medium">
+            Motyw
+          </span>
+          <div role="radiogroup" aria-labelledby="theme-label" className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="radio"
+                aria-checked={theme === t.id}
+                onClick={() => {
+                  setTheme(t.id);
+                  void updateSettings({ theme: t.id });
                 }}
-                className="max-w-xs"
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
+                  theme === t.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
+                )}
               >
-                <option value="system">Systemowy</option>
-                <option value="light">Jasny</option>
-                <option value="dark">Ciemny</option>
-              </Select>
-            )}
-          </Field>
+                <t.icon aria-hidden />
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-subtle">Imię, e-mail i zdjęcie pochodzą z konta Google.</span>
         </div>
       </Card>
+      {sections.length > 0 && (
+        <Card>
+          <CardHeader title="Najważniejsze ustawienia" />
+          <ul className="divide-y divide-border">
+            {sections.map((p) => (
+              <li key={p.id}>
+                <button type="button" onClick={() => openSection(p.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2">
+                  <p.icon className="size-4 shrink-0 text-muted" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{p.label}</span>
+                    <span className="block truncate text-xs text-muted">{SECTION_HINT[p.id]}</span>
+                  </span>
+                  {meta[p.id] && <span className="shrink-0 text-xs text-subtle tabular-nums">{meta[p.id]}</span>}
+                  <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }
@@ -302,10 +353,12 @@ function AppPanel() {
   );
 }
 
-type PanelGroup = 'account' | 'org' | 'modules' | 'app';
+type PanelGroup = 'account' | 'team' | 'agents' | 'integrations' | 'app';
 
-const GROUP_LABEL: Record<PanelGroup, string> = { account: 'Konto', org: 'Organizacja', modules: 'Moduły i integracje', app: 'Aplikacja' };
-const GROUP_ORDER: PanelGroup[] = ['account', 'org', 'modules', 'app'];
+const GROUP_LABEL: Record<PanelGroup, string> = { account: 'Twoje konto', team: 'Zespół', agents: 'Agenci', integrations: 'Integracje', app: 'Aplikacja' };
+const GROUP_ORDER: PanelGroup[] = ['account', 'team', 'agents', 'integrations', 'app'];
+/** where module sections go (by what people look for, not by which module adds them); unknown → Integracje */
+const MODULE_GROUP: Record<string, PanelGroup> = { team: 'team', 'ai-accounts': 'agents', devices: 'agents', a2a: 'agents', 'workflows-gate-rules': 'agents' };
 
 interface PanelDef {
   id: string;
@@ -356,11 +409,11 @@ function NotificationsPanel() {
 }
 
 const CORE_PANELS: PanelDef[] = [
-  { id: 'profile', label: 'Profil', icon: UserIcon, group: 'account', component: withSlot('profile', ProfilePanel) },
+  { id: 'profile', label: 'Przegląd i profil', icon: UserIcon, group: 'account', component: withSlot('profile', ProfilePanel) },
   { id: 'notifications', label: 'Powiadomienia', icon: Bell, group: 'account', component: NotificationsPanel },
   { id: 'tokens', label: 'Tokeny API', icon: KeyRound, group: 'account', component: TokensPanel },
-  { id: 'org', label: 'Organizacja', icon: Building2, group: 'org', component: OrgPanel },
-  { id: 'projects', label: 'Projekty', icon: FolderKanban, group: 'org', component: ProjectsPanel },
+  { id: 'org', label: 'Członkowie', icon: Building2, group: 'team', component: OrgPanel },
+  { id: 'projects', label: 'Projekty', icon: FolderKanban, group: 'team', component: ProjectsPanel },
   { id: 'app', label: 'Aplikacja', icon: MonitorSmartphone, group: 'app', component: withSlot('app', AppPanel) },
   { id: 'experimental', label: 'Eksperymentalne', icon: FlaskConical, group: 'app', component: withSlot('experimental', ExperimentalPanel) },
 ];
@@ -368,7 +421,7 @@ const CORE_PANELS: PanelDef[] = [
 export function settingsPanelDefs(isAllowed: (role: OrgRole) => boolean): PanelDef[] {
   const modulePanels: PanelDef[] = settingsPanels
     .filter((p) => !p.minRole || isAllowed(p.minRole))
-    .map((p) => ({ id: p.id, label: p.label, icon: p.icon ?? Palette, group: 'modules', component: p.component }));
+    .map((p) => ({ id: p.id, label: p.label, icon: p.icon ?? Palette, group: MODULE_GROUP[p.id] ?? 'integrations', component: p.component }));
   return [...CORE_PANELS, ...modulePanels].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
 }
 
@@ -433,7 +486,9 @@ export function SettingsPage() {
         <div className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
             <h2 className="mb-4 hidden text-base font-semibold md:block">{current.label}</h2>
-            <Panel key={current.id} />
+            <OpenSection.Provider value={setTab}>
+              <Panel key={current.id} />
+            </OpenSection.Provider>
           </div>
         </div>
       </div>

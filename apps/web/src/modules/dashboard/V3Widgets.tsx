@@ -123,14 +123,14 @@ export function UsageWidget() {
         <p className="p-4 text-sm text-muted">Nie udało się wczytać kosztów.</p>
       ) : (
         <div className="space-y-3 p-4 text-sm">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 divide-x divide-border">
             {(
               [
                 ['Dziś', d.today.totals],
                 ['7 dni', d.last7Days.totals],
               ] as const
             ).map(([label, t]) => (
-              <div key={label} className="rounded-xl border border-border p-3">
+              <div key={label} className="min-w-0 pr-3 [&+div]:pl-4">
                 <p className="flex items-center gap-1.5 text-xs text-muted">
                   <Coins className="size-3.5" /> {label}
                 </p>
@@ -147,9 +147,10 @@ export function UsageWidget() {
               <span
                 key={x.day}
                 title={`${x.day}: ${formatCost(x.totals.costUsd, x.totals.costPartial)}`}
-                className="flex-1 rounded-sm bg-accent/60"
+                className={`flex-1 rounded-sm ${x.totals.costUsd > 0 ? 'bg-accent/60' : 'bg-border'}`}
                 style={{
-                  height: `${Math.max(6, (x.totals.costUsd / maxDay) * 100)}%`,
+                  // a zero day is a thin neutral baseline (all-zero weeks used to look like a dashed amber line)
+                  height: x.totals.costUsd > 0 ? `${Math.max(6, (x.totals.costUsd / maxDay) * 100)}%` : '2px',
                 }}
               />
             ))}

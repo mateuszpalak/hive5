@@ -115,7 +115,7 @@ describe('agent approvals (p.3a)', () => {
     expect(d.approvals[0]!.agentOpinions).toMatchObject([{ agentId: reviewerId, ownerId: bob.id, decision: 'approve' }]);
     expect(req(d, 'no_agent_substitute')).toMatchObject({ state: 'pending' });
     expect(req(d, 'no_agent_substitute')!.detail).toContain('Reviewer (w imieniu: Bob)');
-    expect(d.run.steps.find((s) => s.nodeId === 'gate')!.log).toContain('to opinia, nie akceptacja człowieka (liczy się jak decyzja właściciela: Bob)');
+    expect(d.run.steps.find((s) => s.nodeId === 'gate')!.log).toContain('to opinia, nie akceptacja człowieka (w imieniu właściciela: Bob)');
     // the step carries the card too (WorkflowStep.rules)
     expect(d.run.steps.find((s) => s.nodeId === 'gate')!.rules?.satisfied).toBe(false);
     // an agent rejection does not close the gate either

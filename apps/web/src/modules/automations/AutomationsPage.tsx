@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Bug, GitPullRequest, Newspaper, Plus, Search, Settings2, Zap } from 'lucide-react';
 import { useSession } from '@/shell';
-import { Avatar, Badge, Button, EmptyState, Input, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
+import { Avatar, Badge, Button, EmptyState, ILLUSTRATIONS, Input, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomations, useOptions, useSaveAutomation } from './api';
 import { NextRun, RunStatusIcon, TriggerIcon } from './components';
 import { RUN_STATUS, TEMPLATES, describeTrigger, timeAgo, type TemplateId } from './logic';
@@ -48,14 +48,14 @@ export function AutomationsPage() {
               </Link>
             )}
             <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/automations/new' })}>
-              Nowa
+              Nowa automatyzacja
             </Button>
           </>
         }
       />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6">
+        <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6">
           {automations.isLoading ? (
             <div className="flex justify-center py-16">
               <Spinner />
@@ -64,7 +64,7 @@ export function AutomationsPage() {
             <EmptyState icon={<Zap />} title="Nie udało się wczytać automatyzacji" description={(automations.error as Error).message} action={<Button onClick={() => void automations.refetch()}>Spróbuj ponownie</Button>} />
           ) : (automations.data ?? []).length === 0 ? (
             <>
-              <EmptyState icon={<Zap />} title="Brak automatyzacji" description="Zacznij od gotowego szablonu albo zbuduj własną rutynę: wyzwalacz + akcje." />
+              <EmptyState illustration={ILLUSTRATIONS.bee} title="Brak automatyzacji" description="Zacznij od gotowego szablonu albo zbuduj własną rutynę: wyzwalacz + akcje." />
               <Templates />
             </>
           ) : (
@@ -132,7 +132,7 @@ function AutomationRow({ automation: a, triggerLabel, projectName, ownerName, ca
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className={cn('truncate font-medium', !a.enabled && 'text-muted')}>{a.name}</span>
           {projectName && <Badge>{projectName}</Badge>}
-          {a.catalogSlug && <Badge tone="info">Marketplace</Badge>}
+          {a.catalogSlug && <Badge>Marketplace</Badge>}
           {a.catalogSlug && (a.configMissing?.length ?? 0) > 0 && <Badge tone="warning">Wymaga konfiguracji</Badge>}
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">

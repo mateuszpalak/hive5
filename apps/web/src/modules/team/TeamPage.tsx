@@ -83,7 +83,7 @@ export function TeamPage() {
                       {m.me && <Badge tone="neutral">Ty</Badge>}
                       {limits.data?.suggestedUserId === m.userId && <Badge tone="accent">najwięcej wolnego</Badge>}
                       {!m.me && (m.acceptsRequests ? <Badge tone="success">przyjmuje zlecenia</Badge> : <Badge tone="neutral">nie przyjmuje zleceń</Badge>)}
-                      {m.autoAcceptsViewer && <Badge tone="info">auto-akceptacja</Badge>}
+                      {m.autoAcceptsViewer && <Badge>auto-akceptacja</Badge>}
                     </p>
                     <p className="flex flex-wrap gap-x-3 text-xs text-muted">
                       {m.devices.length ? (
@@ -153,7 +153,7 @@ function Window({ label, w }: { label: string; w: { usedPercent: number | null; 
         <span>{w?.usedPercent == null ? '—' : `${Math.round(w.usedPercent)}%`}</span>
       </div>
       <LimitBar value={free} />
-      <div className="truncate text-[11px] text-muted">{resetIn(w?.resetsAt)}</div>
+      <div className="truncate text-xs text-muted">{resetIn(w?.resetsAt)}</div>
     </div>
   );
 }
@@ -177,7 +177,7 @@ function HandoffRow({ h, incoming, onOpen }: { h: Handoff; incoming?: boolean; o
             {usageText(h) ? ` · ${usageText(h)}` : ''}
           </p>
         </div>
-        {h.autoAccepted && <Badge tone="info">automatycznie</Badge>}
+        {h.autoAccepted && <Badge>automatycznie</Badge>}
         <Badge tone={st.tone}>{st.label}</Badge>
       </button>
     </li>

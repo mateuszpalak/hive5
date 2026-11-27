@@ -13,7 +13,7 @@ import {
   type OrgMembersResponse,
 } from '@hive/contracts';
 import { api, coreKeys, useSession } from '@/shell';
-import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, EmptyState, Field, Input, PageHeader, Select, Spinner, Switch, Textarea, toast } from '@/ui';
+import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, Input, PageHeader, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
 import { AVATAR_SUGGESTIONS, PERMISSIONS } from './format';
@@ -269,7 +269,7 @@ export function AgentForm({ agent, onSaved }: { agent?: AgentDetails | null; onS
             <div className="flex flex-wrap gap-1">
               {AVATAR_SUGGESTIONS.map((e) => (
                 <button key={e} type="button" aria-label={`Awatar ${e}`} onClick={() => set('avatar', e)} className={cn('grid size-9 place-items-center rounded-lg text-lg hover:bg-surface-2', v.avatar === e && 'bg-accent-soft ring-1 ring-accent')}>
-                  {e}
+                  {e === '🐝' ? <img src={DEFAULT_MASCOT} alt="" className="size-7 object-contain" /> : e}
                 </button>
               ))}
             </div>

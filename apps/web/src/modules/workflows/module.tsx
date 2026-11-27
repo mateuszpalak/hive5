@@ -26,6 +26,8 @@ export default defineWebModule({
       getParentRoute: () => parent,
       path: '/workflows/runs/$runId',
       component: lazyRouteComponent(() => import('./RunPage'), 'RunPage'),
+      // ?gate=<nodeId> opens the run with that gate's decision card (from „Do zatwierdzenia”)
+      validateSearch: (search: Record<string, unknown>): { gate?: string } => (typeof search['gate'] === 'string' ? { gate: search['gate'] } : {}),
     }),
     createRoute({
       getParentRoute: () => parent,

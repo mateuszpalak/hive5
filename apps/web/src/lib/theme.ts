@@ -2,6 +2,8 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { ThemePreference } from '@hive/contracts';
 
 const KEY = 'hive.theme';
+/** dispatched on `window` after every applyTheme() (the macOS desktop window follows it natively) */
+export const THEME_EVENT = 'hive:theme';
 const listeners = new Set<() => void>();
 const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
@@ -17,6 +19,7 @@ export function getTheme(): ThemePreference {
 export function applyTheme(pref: ThemePreference = getTheme()): void {
   const dark = pref === 'dark' || (pref === 'system' && !!media?.matches);
   document.documentElement.classList.toggle('dark', dark);
+  window.dispatchEvent(new Event(THEME_EVENT));
 }
 
 export function setTheme(pref: ThemePreference): void {

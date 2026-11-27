@@ -50,18 +50,30 @@ describe('autocomplete', () => {
     ];
     expect(filterCandidates(all, 'luk').map((c) => c.id)).toEqual(['1', '2']);
     expect(filterCandidates(all, 'rev').map((c) => c.id)).toEqual(['3']);
-    expect(filterCandidates(all, '').map((c) => c.id)).toEqual(['1', '2', '3']);
+    expect(filterCandidates(all, '').map((c) => c.id)).toEqual(['2', '1', '3']); // people first, by name
   });
 });
 
 describe('remote A2A agents in mentions', () => {
-  it('inserts a remote agent as its plain @slug handle and ranks it after Hive5 agents', () => {
+  it('inserts a remote agent as its plain @slug handle and groups people → agents → remote agents', () => {
     expect(insertMention('zapytaj @tl', 11, { name: 'Tłumacz', kind: 'remote', hint: 'tlumacz' })).toEqual({ text: 'zapytaj @tlumacz ', caret: 17 });
     const all: MentionCandidate[] = [
       { kind: 'user', id: 'u1', name: 'Tomek', hint: 'tomek@example.com', avatar: null },
       { kind: 'remote', id: 'r1', name: 'Tłumacz', hint: 'tlumacz', avatar: null },
       { kind: 'agent', id: 'a1', name: 'Tester', hint: 'tester', avatar: null },
     ];
-    expect(filterCandidates(all, 't').map((c) => c.id)).toEqual(['a1', 'r1', 'u1']);
+    expect(filterCandidates(all, 't').map((c) => c.id)).toEqual(['u1', 'a1', 'r1']);
+  });
+
+  it('keeps people visible on an empty query even with many agents', () => {
+    const agents: MentionCandidate[] = Array.from({ length: 10 }, (_, i) => ({ kind: 'agent', id: `a${i}`, name: `Agent ${i}`, hint: `a${i}`, avatar: null }));
+    const people: MentionCandidate[] = [
+      { kind: 'user', id: 'u1', name: 'Ola', hint: 'ola@x.example', avatar: null },
+      { kind: 'user', id: 'u2', name: 'Bartek', hint: 'bartek@x.example', avatar: null },
+    ];
+    const got = filterCandidates([...agents, ...people], '');
+    expect(got).toHaveLength(8);
+    expect(got.slice(0, 2).map((c) => c.id)).toEqual(['u2', 'u1']);
+    expect(got.slice(2).every((c) => c.kind === 'agent')).toBe(true);
   });
 });
