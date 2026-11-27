@@ -53,6 +53,15 @@ agenta lub `@<część e-maila przed @>` użytkownika są zamieniane na markup p
 ## Agenci
 - Wzmianka agenta (agent zostaje dodany do kanału) lub wiadomość w DM 1:1 z agentem → `agents.runAgent`
   w imieniu autora wiadomości (`actingUserId`), kontekst: `channelId`, `threadId`, `projectId`, transkrypt.
+- **Goście w rozmowach prywatnych.** Skład DM / DM grupowego to jego tożsamość (`dm_key`), więc agent
+  wspomniany w rozmowie prywatnej, której nie jest uczestnikiem, odpowiada na tę jedną wiadomość jako
+  gość (`metadata.guest = true`, `invitedBy`) w tym samym miejscu (karta, wątek) i nie dołącza — 1:1
+  zostaje 1:1, kolejne wiadomości trafiają tylko do agenta rozmowy. Płaci osoba, która wysłała
+  wiadomość (PLQ-414), run należy do tej rozmowy (prywatny). Na stałą rozmowę we trójkę UI proponuje
+  „Utwórz rozmowę grupową z @Agent” (osobny DM grupowy przez `POST /dms`). `addMembers` odrzuca DM-y.
+  Migracja `107_chat_dm_mention_guests.sql` naprawiła rozmowy, do których agent dołączył wzmianką
+  wcześniej: stają się DM-ami grupowymi swojego składu (historia i karty bez zmian), a klucz 1:1 jest
+  zwolniony — „Napisz wiadomość” otwiera świeży 1:1.
 - Odpowiedź: wiadomość-placeholder agenta (`metadata.streaming = true`) w tym samym miejscu (wątek albo
   kanał), tekst strumieniowany eventem `chat.message.streaming` (throttle 120 ms), aktywność narzędzi
   eventem `chat.agent.activity`, na końcu `chat.message.updated` z treścią i `metadata.{runId,status}`.
@@ -60,7 +69,7 @@ agenta lub `@<część e-maila przed @>` użytkownika są zamieniane na markup p
 - `POST /messages/:id/cancel` przerywa trwającą odpowiedź. Brak modułu agentów → wiadomość systemowa.
 
 ## Serwis `chat` (ChatService + rozszerzenia)
-`postMessage` (także jako agent/system; agent spoza kanału zostaje dodany), `getThreadTranscript`,
+`postMessage` (także jako agent/system; agent spoza kanału publicznego zostaje dodany), `getThreadTranscript`,
 `getChannelUserIds`, `ensureDirectChannel`, oraz `getChannel`, `getMessage`, `addMembers`, `canRead`.
 Rejestruje resolver audiencji `channel` i autoryzację tematów `channel:<id>` (podgląd kanału publicznego
 bez członkostwa).

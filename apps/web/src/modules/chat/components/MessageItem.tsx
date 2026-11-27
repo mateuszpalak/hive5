@@ -9,6 +9,7 @@ import { AttachmentList } from '../attachments/AttachmentList';
 import { useAgentActivity } from '../store';
 import type { ChatMessage, Directory } from '../types';
 import { Composer } from './Composer';
+import { GuestBadge, GuestNote, isGuestReply } from './GuestNote';
 import { MessageBody } from './MessageBody';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
@@ -141,6 +142,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const name = lookup.actorName(m.author);
   const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
   const payerId = messagePayerId(m);
+  const guest = isGuestReply(m);
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
 
   if (m.deletedAt) {
@@ -218,6 +220,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
                 {name}
               </ProfileTrigger>
               {m.author.kind === 'agent' && <span className="rounded bg-info-soft px-1 text-[10px] font-semibold tracking-wide text-info uppercase">agent</span>}
+              {guest && <GuestBadge />}
               <time className="shrink-0 text-xs text-subtle" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>
                 {timeLabel(m.createdAt)}
               </time>
@@ -256,6 +259,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               )}
               {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}
               {!streaming && <PayerBlocked m={m} payerId={payerId} lookup={lookup} me={user.id} />}
+              {guest && !streaming && <GuestNote m={m} lookup={lookup} />}
               {m.editedAt && <span className="text-[11px] text-subtle">(edytowano)</span>}
               {m.alsoSentToChannel && inThread && <span className="ml-1 text-[11px] text-subtle">(wysłano też na kanał)</span>}
               {m.failed && (
