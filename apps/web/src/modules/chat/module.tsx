@@ -32,7 +32,8 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/chat/reminders', component: RemindersPage }),
     createRoute({ getParentRoute: () => parent, path: '/chat/$channelId', component: ChannelPage, validateSearch: validateChatSearch }),
   ],
-  navItems: [{ to: '/chat', label: 'Czat', icon: MessageSquare, order: 10, useBadge: useChatBadge }],
+  // desktop: the sidebar's Nieprzeczytane / Kanały / Wiadomości sections are the chat navigation
+  navItems: [{ to: '/chat', label: 'Czat', icon: MessageSquare, order: 10, useBadge: useChatBadge, sidebar: false }],
   sidebarSections: [
     { id: 'chat.unread', order: 5, component: UnreadSection },
     { id: 'chat.channels', order: 10, component: ChannelsSection },
