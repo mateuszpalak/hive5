@@ -232,6 +232,44 @@ describe('memories', () => {
     expect((await call(bob.token, 'POST', `/memories?agentId=${agentId}`, { content: 'x' })).status).toBe(403);
     expect((await call(owner.token, 'POST', `/memories?agentId=${agentId}`, { content: 'Notatka admina' })).status).toBe(201);
   });
+
+  it('PLQ-414: agent memories from before the change stay owner-only until the owner shares them', async () => {
+    // an agent owned by Bob (a member, not an admin); Ala is an admin
+    const agentId = crypto.randomUUID();
+    t.services.provide('agents', { getAgent: async (id: string) => (id === agentId ? { id, orgId, ownerId: bob.id, authorId: bob.id } : null) } as never);
+    // a memory written before the migration: the column default marks it owner-only
+    const [old] = await t.db<{ id: string; visibility: string }[]>`
+      INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content) VALUES (${orgId}, 'agent', ${agentId}, 'Prywatna notatka Boba sprzed zmiany')
+      RETURNING id, visibility`;
+    expect(old!.visibility).toBe('owner');
+    // new agent memories are shared with the team; a person's memory is never „team”
+    const fresh = await t.services.knowledge.remember({ orgId, owner: { kind: 'agent', id: agentId }, content: 'Wspólny wniosek zespołu' });
+    expect(fresh.visibility).toBe('team');
+    expect((await t.services.knowledge.remember({ orgId, owner: { kind: 'user', id: bob.id }, content: 'moje' })).visibility).toBe('owner');
+
+    const kb = t.services.knowledge;
+    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId } })).map((m) => m.content).sort()).toEqual(['Prywatna notatka Boba sprzed zmiany', 'Wspólny wniosek zespołu']);
+    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, sharedOnly: true })).map((m) => m.content)).toEqual(['Wspólny wniosek zespołu']);
+    expect((await kb.recall({ orgId, owner: { kind: 'agent', id: agentId }, query: 'Prywatna', sharedOnly: true })).length).toBe(0);
+
+    // REST: the owner sees everything and may share; everyone else (admins included) sees the shared ones
+    type List = { memories: MemoryItem[]; canShare?: boolean };
+    const byOwner = (await call<List>(bob.token, 'GET', `/memories?agentId=${agentId}`)).body;
+    expect(byOwner.canShare).toBe(true);
+    expect(byOwner.memories).toHaveLength(2);
+    const byAdmin = (await call<List>(owner.token, 'GET', `/memories?agentId=${agentId}`)).body;
+    expect(byAdmin.canShare).toBe(false);
+    expect(byAdmin.memories.map((m) => m.id)).toEqual([fresh.id]);
+    // the admin can neither share, edit nor delete the owner-only memory
+    expect((await call(owner.token, 'PATCH', `/memories/${old!.id}?agentId=${agentId}`, { visibility: 'team' })).status).toBe(403);
+    expect((await call(owner.token, 'PATCH', `/memories/${old!.id}?agentId=${agentId}`, { content: 'zmiana' })).status).toBe(404);
+    expect((await call(owner.token, 'DELETE', `/memories/${old!.id}?agentId=${agentId}`)).status).toBe(404);
+    // „Udostępnij zespołowi”
+    const shared = await call<{ memory: MemoryItem }>(bob.token, 'PATCH', `/memories/${old!.id}?agentId=${agentId}`, { visibility: 'team' });
+    expect(shared.status).toBe(200);
+    expect(shared.body.memory.visibility).toBe('team');
+    expect((await call<List>(owner.token, 'GET', `/memories?agentId=${agentId}`)).body.memories).toHaveLength(2);
+  });
 });
 
 describe('guidelines', () => {

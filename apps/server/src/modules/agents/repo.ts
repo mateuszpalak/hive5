@@ -1,5 +1,6 @@
 import {
   DEFAULT_AGENT_INVOCATION_POLICY,
+  resolveRunPayer,
   type AgentGuardSettings,
   type AgentInvocationPolicy,
   type AgentRunContext,
@@ -9,6 +10,7 @@ import {
   type IsoDate,
   type KnowledgeScopeRef,
   type RunnerJob,
+  type RunPayer,
   type RunProvenance,
   type RunStatus,
   type TokenUsage,
@@ -329,6 +331,21 @@ export async function waitingRunsFor(db: Queryable, input: { deviceId: Id; owner
 }
 
 /** Runs that only acknowledge an owner chat command (`!off`, …) are left out unless asked for: they are not work. */
+/** display names (name, else e-mail) of these users */
+export async function userNames(db: Queryable, ids: Id[]): Promise<Map<Id, string>> {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map();
+  const rows = await db<{ id: Id; name: string }[]>`SELECT id, coalesce(nullif(name, ''), email) AS name FROM users WHERE id = ANY(${unique}::uuid[])`;
+  return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+/** PLQ-414: runs with their payer („na limicie: …”) — see `resolveRunPayer` */
+export async function withPayers<T extends Pick<AgentRunDetails, 'actingUserId' | 'executorUserId' | 'context'>>(db: Queryable, runs: T[]): Promise<(T & { payer: RunPayer })[]> {
+  const payers = runs.map((r) => resolveRunPayer(r));
+  const names = await userNames(db, payers.map((p) => p.userId));
+  return runs.map((r, i) => ({ ...r, payer: { ...payers[i]!, name: names.get(payers[i]!.userId) ?? null } }));
+}
+
 export async function listRuns(db: Queryable, filter: { agentId?: Id; orgId?: Id; actingUserId?: Id; limit?: number; before?: IsoDate; includeOwnerCommands?: boolean }): Promise<AgentRunDetails[]> {
   const rows = await db<RunRow[]>`
     SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE true

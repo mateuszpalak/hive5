@@ -1,13 +1,16 @@
-import { roleAtLeast, type AgentRunContext, type Id, type OrgRole } from '@hive/contracts';
+import { roleAtLeast, type AgentRunContext, type ChatService, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 
 /**
  * Who may see an agent run (prompt, transcript, tool results, result)?
  *
- * - the acting user (it ran on their account, with their private memories) and org admins;
- * - runs started from a chat channel / DM: people who can read that channel;
+ * - the acting user (it ran on their account, with their private memories) and the executor;
+ * - runs started from a private conversation (DM / group DM, PLQ-414): only its members — org
+ *   admins do NOT see the content (prompt, transcript, tool output) of other people's private
+ *   conversations; they keep usage and cost (`/runs/:id/usage`, usage reports);
+ * - runs started from a channel: people who can read that channel, and org admins;
  * - org-level runs (workflow steps, automations, task work) without a channel: org members;
- * - anything else (manual runs, DMs) stays private to the acting user.
+ * - anything else (manual runs) stays private to the acting user (and org admins).
  */
 export interface RunAccessTarget {
   orgId: Id;
@@ -28,26 +31,44 @@ export function isOrgLevelRun(run: RunAccessTarget): boolean {
   return Boolean(c.workflowRunId || c.automationId || c.taskId);
 }
 
-export type ChannelReadCheck = (userId: Id, channelId: Id) => Promise<boolean>;
+/** Can the user read the channel, and is it a private conversation (DM / group DM)? */
+export type ChannelReadCheck = (userId: Id, channelId: Id) => Promise<{ canRead: boolean; direct: boolean }>;
 
-export async function canReadRunWith(run: RunAccessTarget, viewer: { userId: Id; role: OrgRole | null }, canReadChannel: ChannelReadCheck): Promise<boolean> {
+export async function canReadRunWith(run: RunAccessTarget, viewer: { userId: Id; role: OrgRole | null }, checkChannel: ChannelReadCheck): Promise<boolean> {
   if (!viewer.role) return false;
-  if (run.actingUserId === viewer.userId || run.executorUserId === viewer.userId || roleAtLeast(viewer.role, 'admin')) return true;
+  if (run.actingUserId === viewer.userId || run.executorUserId === viewer.userId) return true;
+  const admin = roleAtLeast(viewer.role, 'admin');
   const channelId = runChannelId(run);
-  if (channelId) return canReadChannel(viewer.userId, channelId).catch(() => false);
-  return isOrgLevelRun(run);
+  if (channelId) {
+    const ch = await checkChannel(viewer.userId, channelId).catch(() => ({ canRead: false, direct: true }));
+    // PLQ-414: someone else's private conversation stays private — admins included
+    if (ch.direct) return ch.canRead;
+    return admin || ch.canRead;
+  }
+  return admin || isOrgLevelRun(run);
+}
+
+/** a DM / group DM is readable only by its members (never through an admin override) */
+async function channelAccess(chat: ChatService, userId: Id, channelId: Id): Promise<{ canRead: boolean; direct: boolean }> {
+  const channel = await chat.getChannel(channelId).catch(() => null);
+  if (!channel) return { canRead: false, direct: true };
+  if (channel.kind === 'dm' || channel.kind === 'group_dm') {
+    const members = await chat.getChannelUserIds(channelId).catch(() => [] as Id[]);
+    return { canRead: members.includes(userId), direct: true };
+  }
+  return { canRead: await chat.canRead(userId, channelId).catch(() => false), direct: false };
 }
 
 /** Bound helper for one module context; caches channel checks per call site. */
 export function createRunAccess(ctx: Pick<ModuleContext, 'auth' | 'services'>) {
   const channelCheck = (): ChannelReadCheck => {
-    const cache = new Map<string, Promise<boolean>>();
+    const cache = new Map<string, Promise<{ canRead: boolean; direct: boolean }>>();
     return (userId, channelId) => {
       const key = `${userId}:${channelId}`;
       let p = cache.get(key);
       if (!p) {
         const chat = ctx.services.optional('chat');
-        p = chat ? chat.canRead(userId, channelId) : Promise.resolve(false);
+        p = chat ? channelAccess(chat, userId, channelId) : Promise.resolve({ canRead: false, direct: true });
         cache.set(key, p);
       }
       return p;

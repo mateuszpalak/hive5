@@ -4,7 +4,9 @@ import { dirname, join } from 'node:path';
 import {
   canUseOwnerCommands,
   CORE_LABELS,
+  exhaustedLimitWindow,
   parseRunnerTarget,
+  resolveRunPayer,
   roleAtLeast,
   type OrgRole,
   type AgentRunContext,
@@ -331,8 +333,9 @@ export class RunManager {
     const agent = await repo.getAgent(ctx.db, agentId);
     if (!agent || agent.archivedAt) throw notFound('Nie znaleziono agenta');
     const callerRole = await ctx.auth.assertOrgRole(options.actingUserId, agent.orgId);
-    // PLAN §5a: a handed-off run executes on another member's account (and device)
-    const executorId = options.executorUserId ?? options.actingUserId;
+    // PLQ-414 „shared agent, the caller pays”: the payer is the human behind the trigger (the
+    // acting user) — or, after an accepted handoff (PLAN §5a), the executor. Never anyone else.
+    const executorId = resolveRunPayer({ actingUserId: options.actingUserId, executorUserId: options.executorUserId ?? null, context: options.context ?? null }).userId;
     if (executorId !== options.actingUserId) await ctx.auth.assertOrgRole(executorId, agent.orgId);
     const context: AgentRunContext = { ...(options.context ?? {}) };
     // a run already started with this key (re-attach after a restart) is returned as is
@@ -787,6 +790,15 @@ export class RunManager {
     const run = await repo.getRun(this.#d.ctx.db, live.runId);
     const io = this.#io(live, agent);
     this.#ios.set(live.runId, io);
+    // PLQ-414: the payer's limit is known to be used up — fail fast (the chat / run page / workflow
+    // step offer „Zleć wykonanie…”) instead of falling back to anybody else's account. Same rule on
+    // the server (Agent SDK, Hive5 Core) and on the payer's own device (runner).
+    const exhausted = await this.#payerExhausted(live, agent);
+    if (exhausted) {
+      io.emit({ type: 'error', message: exhausted });
+      await this.#finalize(live, agent, io, { status: 'failed', result: null, error: exhausted, usage: null }, options);
+      return;
+    }
     if (run && run.runner.startsWith('device:')) return this.#executeOnDevice(live, agent, options, io);
     return this.#executeOnServer(live, agent, options, io);
   }
@@ -822,7 +834,15 @@ export class RunManager {
       if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
     }
     await this.refreshAgentStatus(agent.id, { runId, finishedTurn: true, reason: status === 'succeeded' ? null : status });
-    await ctx.bus.emit('agent.run.finished', { runId, agentId: agent.id, status, result, error }, { audience: { org: agent.orgId } });
+    // PLQ-414: the result of a run from a private conversation (DM) reaches only its people, not the org
+    const channelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
+    const channel = channelId ? await ctx.services.optional('chat')?.getChannel(channelId).catch(() => null) : null;
+    const direct = channel?.kind === 'dm' || channel?.kind === 'group_dm';
+    await ctx.bus.emit(
+      'agent.run.finished',
+      { runId, agentId: agent.id, status, result, error },
+      { audience: direct ? { users: [...new Set([live.actingUserId, live.executorUserId])] } : { org: agent.orgId } },
+    );
     live.finish({ runId, status, result, error });
 
     const fromChat = Boolean(options.context.channelId) || Boolean(options.context.workflowRunId);
@@ -855,6 +875,19 @@ export class RunManager {
       }
     }
     return this.#executeOnSdk(live, agent, options, io);
+  }
+
+  /** Error message when the last known limits of the run's payer are used up (null: free / unknown). */
+  async #payerExhausted(live: LiveRun, agent: AgentDetails): Promise<string | null> {
+    const { ctx, providers } = this.#d;
+    const provider = agent.provider || 'claude';
+    const limits = (await providers.latestLimits([live.executorUserId], provider).catch(() => null))?.get(live.executorUserId) ?? null;
+    const window = exhaustedLimitWindow(limits);
+    if (!window) return null;
+    const user = await ctx.identity.getUser(live.executorUserId).catch(() => null);
+    const who = live.executorUserId === live.actingUserId ? 'Twój limit' : `Limit wykonawcy (${user?.name || user?.email || 'inna osoba'})`;
+    const at = new Date(window.resetsAt).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return `${who} Claude jest wyczerpany (${window.label}, odnowienie ${at}). Agent działa na limicie osoby, która go wywołała — zleć wykonanie komuś z wolnym limitem („Zleć wykonanie…”) albo poczekaj na odnowienie.`;
   }
 
   /** Human approval for a run (ask_first tool calls, request_approval, device/core prompts). */
@@ -1740,7 +1773,10 @@ export class RunManager {
       knowledge ? safe(async () => (await knowledge.guidelinesFor(projectId, agent.orgId)).text, '') : Promise.resolve(''),
       // PLAN §15.1 p.3b: owner-only memories stay out of runs without the owner's authority
       knowledge && caps.personalMemory ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'user', id: options.actingUserId }, limit: 20 }), [] as MemoryItem[]) : Promise.resolve([] as MemoryItem[]),
-      knowledge && caps.agentMemory ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, limit: 20 }), [] as MemoryItem[]) : Promise.resolve([] as MemoryItem[]),
+      // PLQ-414: the owner's runs see every agent memory, everyone else only the shared ones
+      knowledge && caps.agentMemory
+        ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, limit: 20, ...(caps.agentPrivateMemory ? {} : { sharedOnly: true }) }), [] as MemoryItem[])
+        : Promise.resolve([] as MemoryItem[]),
     ]);
     return {
       agent,

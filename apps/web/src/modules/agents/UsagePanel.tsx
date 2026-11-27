@@ -41,6 +41,35 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+/**
+ * PLQ-414: the agent is shared, the caller pays — whose Claude limit the turns used, per person
+ * (owner and admins; everyone else sees only their own usage).
+ */
+export function PerPersonUsage({ people }: { people: { userId: string; name: string; totals: UsageTotals }[] }) {
+  const byCost = people.some((p) => p.totals.costUsd > 0);
+  const value = (t: UsageTotals) => (byCost ? t.costUsd : totalTokens(t));
+  const max = Math.max(...people.map((p) => value(p.totals)), 0);
+  return (
+    <div>
+      <p className="mb-1 text-xs font-medium text-muted">Na czyim limicie</p>
+      <ul className="space-y-1.5">
+        {people.map((p) => {
+          const pct = max > 0 ? Math.max(2, Math.round((value(p.totals) / max) * 100)) : 0;
+          return (
+            <li key={p.userId} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm">
+              <span className="truncate">{p.name || 'Nieznana osoba'}</span>
+              <span className="h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+                <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+              </span>
+              <span className="text-xs tabular-nums text-muted">{formatTotals(p.totals)}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 /** Agent page: usage of the last N days (owner and admins — `agent.usage30d` is null for others). */
 export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
   const navigate = useNavigate();
@@ -75,6 +104,7 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
             </div>
             <DailyBars days={report.perDay} />
             {report.totals.costPartial && <p className="text-xs text-muted">Część tur nie podała kosztu — suma jest dolnym oszacowaniem.</p>}
+            {(report.perUser?.length ?? 0) > 0 && <PerPersonUsage people={report.perUser} />}
             {report.perRun.length > 0 && (
               <div>
                 <p className="mb-1 text-xs font-medium text-muted">Przebiegi</p>
@@ -91,6 +121,7 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
                           <span className="block truncate text-xs text-muted">
                             {relativeTime(r.startedAt)}
                             {triggerLabel(r.trigger) ? ` · ${triggerLabel(r.trigger)}` : ''}
+                            {r.payer?.name ? ` · na limicie: ${r.payer.name}` : ''}
                           </span>
                         </span>
                         <span className="text-xs tabular-nums text-muted sm:max-w-[45%] sm:shrink-0 sm:text-right">{formatTotals(r.totals)}</span>

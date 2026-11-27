@@ -242,6 +242,8 @@ export interface UsageReport {
   perDay: { day: string; totals: UsageTotals }[];
   /** per agent (agent view: one entry; dashboard: top agents) */
   perAgent: { agentId: Id; name: string; totals: UsageTotals }[];
+  /** PLQ-414: per payer — whose Claude limit the turns used (most first) */
+  perUser: { userId: Id; name: string; totals: UsageTotals }[];
   from: IsoDate;
   to: IsoDate;
 }

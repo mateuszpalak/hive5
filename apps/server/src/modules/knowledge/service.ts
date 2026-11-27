@@ -9,6 +9,7 @@ import type {
   KnowledgeSearchInput,
   KnowledgeWriteInput,
   MemoryItem,
+  MemoryVisibility,
   SearchMode,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
@@ -30,9 +31,9 @@ const DOC_COLS = `d.id, d.org_id, d.scope_kind, d.project_id, d.user_id, d.agent
   d.author_kind, d.author_id, d.version, d.source, d.source_slug, d.source_version, d.created_at, d.updated_at,
   coalesce(ARRAY(SELECT l.to_doc_id FROM knowledge_links l WHERE l.from_doc_id = d.id ORDER BY l.created_at, l.to_doc_id), '{}') AS links`;
 const SUMMARY_COLS = DOC_COLS.replace('d.body,', 'left(d.body, 800) AS body,');
-const MEMORY_COLS = 'id, org_id, owner_kind, owner_id, content, tags, created_at';
+const MEMORY_COLS = 'id, org_id, owner_kind, owner_id, content, tags, created_at, visibility';
 
-type MemoryRow = { id: Id; orgId: Id; ownerKind: 'user' | 'agent'; ownerId: Id; content: string; tags: string[]; createdAt: string };
+type MemoryRow = { id: Id; orgId: Id; ownerKind: 'user' | 'agent'; ownerId: Id; content: string; tags: string[]; createdAt: string; visibility: MemoryVisibility };
 
 export interface ListDocsInput {
   orgId: Id;
@@ -70,7 +71,7 @@ export interface RulesOverview {
 export type Knowledge = ReturnType<typeof createKnowledgeService>;
 
 function toMemory(r: MemoryRow): MemoryItem {
-  return { id: r.id, orgId: r.orgId, owner: { kind: r.ownerKind, id: r.ownerId }, content: r.content, tags: r.tags, createdAt: r.createdAt };
+  return { id: r.id, orgId: r.orgId, owner: { kind: r.ownerKind, id: r.ownerId }, content: r.content, tags: r.tags, createdAt: r.createdAt, visibility: r.visibility };
 }
 
 function scopeColumns(scope: KnowledgeScope): { scopeKind: ScopeKind; projectId: Id | null; userId: Id | null; agentId: Id | null } {
@@ -270,6 +271,14 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
   // ---- service -----------------------------------------------------------------------------------
 
   const code = createCodeIndex(ctx, semantic, resolveViewer);
+
+  /** PLQ-414: an owner-only agent memory goes only to the agent's owner (not the whole org) */
+  async function memoryAudienceOf(m: MemoryItem): Promise<Audience> {
+    if (m.owner.kind !== 'agent' || m.visibility !== 'owner') return memoryAudience(m);
+    const agent = await ctx.services.optional('agents')?.getAgent(m.owner.id).catch(() => null);
+    const ownerId = agent ? (agent.ownerId ?? agent.authorId) : null;
+    return { users: ownerId ? [ownerId] : [] };
+  }
 
   const service = {
     resolveViewer,
@@ -497,22 +506,24 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
     // ---- memories --------------------------------------------------------------------------------
 
-    async remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[] }): Promise<MemoryItem> {
+    async remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[]; visibility?: MemoryVisibility }): Promise<MemoryItem> {
       const content = input.content.trim();
       if (!content) throw badRequest('Treść jest wymagana');
       if (content.length > MAX_MEMORY) throw badRequest(`Wpis może mieć najwyżej ${MAX_MEMORY} znaków`);
       if (!UUID_RE.test(input.owner.id)) throw badRequest('Niepoprawny właściciel pamięci');
       const tags = normalizeTags(input.tags);
+      // PLQ-414: a new agent memory is shared with the team; a person's memory stays theirs
+      const visibility: MemoryVisibility = input.owner.kind === 'agent' ? (input.visibility ?? 'team') : 'owner';
       const [row] = await db<MemoryRow[]>`
-        INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content, tags)
-        VALUES (${input.orgId}, ${input.owner.kind}, ${input.owner.id}, ${content}, ${tags}::text[])
+        INSERT INTO knowledge_memories (org_id, owner_kind, owner_id, content, tags, visibility)
+        VALUES (${input.orgId}, ${input.owner.kind}, ${input.owner.id}, ${content}, ${tags}::text[], ${visibility})
         RETURNING ${db.unsafe(MEMORY_COLS)}`;
       const memory = toMemory(row!);
-      await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'created' }, { audience: memoryAudience(memory) });
+      await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'created' }, { audience: await memoryAudienceOf(memory) });
       return memory;
     },
 
-    async recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number; mode?: SearchMode }): Promise<MemoryItem[]> {
+    async recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number; mode?: SearchMode; sharedOnly?: boolean }): Promise<MemoryItem[]> {
       return (await service.recallDetailed(input)).memories;
     },
 
@@ -524,15 +535,18 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       limit?: number;
       mode?: SearchMode;
       minScore?: number;
+      /** PLQ-414: only memories shared with the team (`visibility = 'team'`) */
+      sharedOnly?: boolean;
     }): Promise<RecallResult> {
+      const shared = input.sharedOnly ? db`AND m.visibility = 'team'` : db``;
       const requested = await requestedMode(input.orgId, input.mode);
       if (!UUID_RE.test(input.owner.id)) return { memories: [], mode: requested, fallback: null };
       const limit = clampLimit(input.limit, 20, 200);
       const query = input.query?.trim().slice(0, 500) ?? '';
       if (!query) {
         const rows = await db<MemoryRow[]>`
-          SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories
-          WHERE org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}
+          SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories m
+          WHERE org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id} ${shared}
           ORDER BY created_at DESC LIMIT ${limit}`;
         return { memories: rows.map(toMemory), mode: requested, fallback: null };
       }
@@ -543,7 +557,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         return db<MemoryRow[]>`
           WITH q AS (SELECT websearch_to_tsquery('hive', ${query}) AS web, to_tsquery('hive', ${prefix}) AS pre)
           SELECT ${db.unsafe(MEMORY_COLS)} FROM knowledge_memories m, q
-          WHERE m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id}
+          WHERE m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id} ${shared}
             AND (m.search @@ q.web OR (numnode(q.pre) > 0 AND m.search @@ q.pre))
           ORDER BY ts_rank_cd(m.search, q.web) * 2 + ts_rank(m.search, q.pre) DESC, m.created_at DESC
           LIMIT ${pool}`;
@@ -559,7 +573,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
               SELECT ch.memory_id, ch.embedding <=> ${vector}::vector AS dist
               FROM knowledge_chunks ch JOIN knowledge_memories m ON m.id = ch.memory_id
               WHERE ch.org_id = ${input.orgId} AND ch.memory_id IS NOT NULL
-                AND m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id}
+                AND m.org_id = ${input.orgId} AND m.owner_kind = ${input.owner.kind} AND m.owner_id = ${input.owner.id} ${input.sharedOnly ? tx`AND m.visibility = 'team'` : tx``}
               ORDER BY ch.embedding <=> ${vector}::vector
               LIMIT ${pool * 2}
             ), best AS (
@@ -582,19 +596,30 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       return { memories: fused.slice(0, limit).map((f) => toMemory(byId.get(f.id)!)), mode: 'hybrid', fallback: null };
     },
 
-    async forget(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id }): Promise<boolean> {
+    async forget(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id; sharedOnly?: boolean }): Promise<boolean> {
       if (!UUID_RE.test(input.memoryId)) return false;
       const [row] = await db<MemoryRow[]>`
         DELETE FROM knowledge_memories
         WHERE id = ${input.memoryId} AND org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}
+          ${input.sharedOnly ? db`AND visibility = 'team'` : db``}
         RETURNING ${db.unsafe(MEMORY_COLS)}`;
       if (!row) return false;
       const memory = toMemory(row);
-      await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'deleted' }, { audience: memoryAudience(memory) });
+      await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'deleted' }, { audience: await memoryAudienceOf(memory) });
       return true;
     },
 
-    async updateMemory(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; memoryId: Id; content?: string; tags?: string[] }): Promise<MemoryItem | null> {
+    async updateMemory(input: {
+      orgId: Id;
+      owner: { kind: 'user' | 'agent'; id: Id };
+      memoryId: Id;
+      content?: string;
+      tags?: string[];
+      /** PLQ-414: share an owner-only agent memory with the team (the agent's owner only, checked by the route) */
+      visibility?: MemoryVisibility;
+      /** the caller may touch only shared memories */
+      sharedOnly?: boolean;
+    }): Promise<MemoryItem | null> {
       if (!UUID_RE.test(input.memoryId)) return null;
       const content = input.content?.trim();
       if (content !== undefined && !content) throw badRequest('Treść jest wymagana');
@@ -603,12 +628,14 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       const [row] = await db<MemoryRow[]>`
         UPDATE knowledge_memories SET
           content = coalesce(${content ?? null}, content),
-          tags = coalesce(${tags ? tags : null}::text[], tags)
+          tags = coalesce(${tags ? tags : null}::text[], tags),
+          visibility = CASE WHEN owner_kind = 'agent' THEN coalesce(${input.visibility ?? null}, visibility) ELSE visibility END
         WHERE id = ${input.memoryId} AND org_id = ${input.orgId} AND owner_kind = ${input.owner.kind} AND owner_id = ${input.owner.id}
+          ${input.sharedOnly ? db`AND visibility = 'team'` : db``}
         RETURNING ${db.unsafe(MEMORY_COLS)}`;
       if (!row) return null;
       const memory = toMemory(row);
-      await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'updated' }, { audience: memoryAudience(memory) });
+      await ctx.bus.emit('knowledge.memory.changed', { memory, change: 'updated' }, { audience: await memoryAudienceOf(memory) });
       return memory;
     },
 

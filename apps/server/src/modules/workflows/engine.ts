@@ -19,6 +19,13 @@ const LIVE_AGENT_RUN = new Set<string>(['pending', 'running', 'blocked', 'waitin
 export const DEFAULT_MAX_ITERATIONS = 20;
 const LOG_FLUSH_MS = 600;
 
+/** started by an event, a schedule or a webhook (also through a person's automation) — not by hand */
+function isUnattendedStart(input: Pick<StartRunInput, 'startedBy' | 'provenance'>): boolean {
+  const kind = input.provenance?.kind;
+  if (kind === 'schedule' || kind === 'webhook' || kind === 'event') return true;
+  return input.startedBy.kind === 'system';
+}
+
 export interface StartRunInput {
   workflowId: Id;
   orgId: Id;
@@ -311,7 +318,11 @@ export class WorkflowEngine {
     const missingInputs = startInputs(graph).filter((i) => i.required && (provided[i.key] === undefined || provided[i.key] === null || provided[i.key] === ''));
     if (missingInputs.length) throw badRequest(`Brak wymaganych danych wejściowych: ${missingInputs.map((i) => i.label).join(', ')}`);
     const actingUserId = await this.#resolveActingUser(input, def.createdBy, context);
-    const provenance = runProvenance(input, actingUserId);
+    const derived = runProvenance(input, actingUserId);
+    // PLQ-414: an event / schedule start pays from the workflow author's limit, but the author did
+    // not set up that trigger (e.g. someone else's automation) — no owner authority then
+    const provenance =
+      isUnattendedStart(input) && input.startedBy.kind === 'user' && input.startedBy.id !== actingUserId ? { ...derived, onBehalfOfOwner: false } : derived;
 
     const run = await this.#ctx.db.begin(async (tx) => {
       const row = await store.insertRun(tx, {
@@ -346,14 +357,20 @@ export class WorkflowEngine {
     return (await this.view(run.id, def.name))!;
   }
 
+  /**
+   * Whose account the run acts on — and pays from (PLQ-414, `resolveRunPayer` rule `workflow`):
+   * - a person started it → that person;
+   * - an event / schedule / webhook (an automation, a system trigger) → the workflow's author;
+   * - an agent started it → the human behind the agent (`context.actingUserId`), else the author.
+   * Never the org owner: without a member to pay, agent steps refuse to run (no silent fallback).
+   */
   async #resolveActingUser(input: StartRunInput, createdBy: Id | null, context: JsonObject): Promise<Id | null> {
-    if (input.startedBy.kind === 'user') return input.startedBy.id;
-    const fromCtx = typeof context['actingUserId'] === 'string' ? context['actingUserId'] : null;
+    if (input.startedBy.kind === 'user' && !isUnattendedStart(input)) return input.startedBy.id;
     const members = await this.#ctx.identity.listMembers(input.orgId);
     const ids = new Set(members.map((m) => m.userId));
-    if (fromCtx && ids.has(fromCtx)) return fromCtx;
-    if (createdBy && ids.has(createdBy)) return createdBy;
-    return members.find((m) => m.role === 'owner')?.userId ?? null;
+    const fromCtx = typeof context['actingUserId'] === 'string' ? context['actingUserId'] : null;
+    if (input.startedBy.kind === 'agent' && fromCtx && ids.has(fromCtx)) return fromCtx;
+    return createdBy && ids.has(createdBy) ? createdBy : null;
   }
 
   async #linkRunToTask(taskId: Id, runId: Id): Promise<void> {
@@ -1386,6 +1403,37 @@ export class WorkflowEngine {
   }
 
   /** Retry a failed / cancelled run: failed steps get a fresh attempt and the run continues. */
+  /**
+   * PLQ-414: an agent step waits (`blocked`, `meta.payerBlocked`) because the payer has no account
+   * or no limit left; an accepted handoff (`stepExecutors[nodeId]`) starts it again — a fresh
+   * attempt with a new idempotency key (the blocked agent run is finished).
+   */
+  async resumePayerBlockedStep(input: { runId: Id; nodeId: string; actingUserId: Id }): Promise<boolean> {
+    return this.#track(
+      this.#withLock(input.runId, async () => {
+        const res = await this.#ctx.db.begin(async (tx) => {
+          const run = await store.getRunRow(tx, input.runId, { forUpdate: true });
+          if (!run || TERMINAL.has(run.status)) return null;
+          const step = (await store.latestSteps(tx, run.id)).find((st) => st.nodeId === input.nodeId);
+          if (!step || step.status !== 'blocked' || !step.meta?.['payerBlocked']) return null;
+          const closed = await store.updateStep(tx, step.id, {
+            status: 'failed',
+            error: 'Przekazano wykonanie innej osobie',
+            appendLog: `[${clock()}] Wykonanie przekazane — krok rusza na koncie wykonawcy\n`,
+            finished: true,
+          });
+          const [fresh] = await store.insertSteps(tx, run.id, [{ nodeId: step.nodeId, nodeKind: step.nodeKind, attempt: step.attempt + 1, log: `[${clock()}] Ponowienie po przekazaniu wykonania\n` }]);
+          const updated = await store.updateRun(tx, run.id, { status: 'running' });
+          return { run: updated, changed: [closed, fresh!] };
+        });
+        if (!res) return false;
+        await this.#emit(res.run, { steps: res.changed, run: true });
+        await this.#advanceLocked(res.run.id);
+        return true;
+      }),
+    );
+  }
+
   async retryRun(input: { runId: Id; actingUserId: Id }): Promise<WorkflowRunView> {
     await this.#track(
       this.#withLock(input.runId, async () => {

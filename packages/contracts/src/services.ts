@@ -16,6 +16,7 @@ import type {
   KnowledgeSearchHit,
   MarketplaceKind,
   MemoryItem,
+  MemoryVisibility,
   Message,
   ProviderAccountStatus,
   ProviderLimits,
@@ -415,8 +416,10 @@ export interface KnowledgeService {
   search(input: KnowledgeSearchInput): Promise<KnowledgeSearchHit[]>;
   write(input: KnowledgeWriteInput): Promise<KnowledgeDoc>;
   get(docId: Id): Promise<KnowledgeDoc | null>;
-  remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[] }): Promise<MemoryItem>;
-  recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number; mode?: SearchMode }): Promise<MemoryItem[]>;
+  /** agent memories are shared with the team (`visibility: 'team'`) unless stated otherwise (PLQ-414) */
+  remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[]; visibility?: MemoryVisibility }): Promise<MemoryItem>;
+  /** `sharedOnly`: only `team` memories (a run of someone other than the agent's owner, PLQ-414) */
+  recall(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; query?: string; limit?: number; mode?: SearchMode; sharedOnly?: boolean }): Promise<MemoryItem[]>;
   /** org + project guidelines merged into one markdown block for agent instructions */
   guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }>;
   /**

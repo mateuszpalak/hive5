@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, Square, Wrench } from 'lucide-react';
-import { describeProvenance, type AgentActivityRow, type AgentRunEvent } from '@hive/contracts';
+import { describeProvenance, RUN_PAYER_RULE_LABELS, type AgentActivityRow, type AgentRunEvent } from '@hive/contracts';
 import { HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
 import { mergeActivity } from './activity';
@@ -218,7 +218,13 @@ export function RunPage() {
           </p>
           <RunWhereBadge run={run} />
           {run.provenance && <p className="truncate text-xs text-muted">Uruchomione przez: {describeProvenance(run.provenance)}</p>}
-          {run.executorUserId && <p className="truncate text-xs text-muted">Zlecone: wykonuje {run.executorUserId === user.id ? 'Ty (na Twoim koncie)' : 'inna osoba z zespołu'}</p>}
+          {run.payer && (
+            <p className="truncate text-xs text-muted" title={`Kto płaci: ${RUN_PAYER_RULE_LABELS[run.payer.rule]}`}>
+              Na limicie: {run.payer.userId === user.id ? 'Twoim' : (run.payer.name ?? 'innej osoby z zespołu')}
+              {run.payer.rule === 'handoff' ? ' (zlecone wykonanie)' : run.payer.rule === 'automation_owner' ? ' (właściciel automatyzacji)' : run.payer.rule === 'workflow' ? ' (workflow)' : ''}
+            </p>
+          )}
+          {!run.payer && run.executorUserId && <p className="truncate text-xs text-muted">Zlecone: wykonuje {run.executorUserId === user.id ? 'Ty (na Twoim koncie)' : 'inna osoba z zespołu'}</p>}
         </div>
         <RunStatusBadge status={status} />
         {/* PLAN §5a: work that did not run (e.g. exhausted limits) can go to someone with free limits */}

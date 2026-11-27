@@ -6,6 +6,7 @@ import { PublishButton, RunnerSelect, runnerLabel, useRunnerDeviceList, useSessi
 import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spinner, Textarea, toast } from '@/ui';
 import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentUsageCard } from './UsagePanel';
+import { AgentMemoryCard } from './AgentMemoryCard';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, AgentStatusBadge, RunStatusBadge } from './components';
 import { duration, PERMISSIONS, relativeTime, runTitle } from './format';
@@ -72,6 +73,7 @@ function RunRow({ run }: { run: AgentRunDetails }) {
                   : run.context.automationId
                     ? ' · z automatyzacji'
                     : ''}
+            {run.payer?.name ? ` · na limicie: ${run.payer.name}` : ''}
           </p>
         </div>
         <RunnerBadge run={run} />
@@ -336,6 +338,7 @@ export function AgentPage() {
           <div className="min-w-0 space-y-4">
             <Details agent={agent} />
             <AgentUsageCard agent={agent} />
+            <AgentMemoryCard agentId={agent.id} />
           </div>
         </div>
       </div>
