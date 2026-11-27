@@ -197,6 +197,72 @@ export const MCP_TOOLS = [
     },
   }),
   defineTool({
+    name: 'search_code',
+    description:
+      'Search the source code of repositories connected to Hive5 projects (only projects where an admin switched on code indexing in Wiedza → Kod). ' +
+      'Keywords match identifiers (camelCase / snake_case parts too), paths and comments; hybrid mode adds meaning-based matches. ' +
+      'Returns file path, line range, symbol and a snippet; use read_code to read more lines.',
+    readOnly: true,
+    input: z.object({
+      query: z.string().min(1).max(300).describe('identifier, phrase or a question about the code'),
+      projectId: uuid.optional().describe('only this project (see list_projects)'),
+      language: z.string().max(40).optional().describe('language id: ts, tsx, js, python, go, rust, java, markdown, sql, …'),
+      path: z.string().max(300).optional().describe('only files under this path prefix, e.g. "apps/server/"'),
+      limit: z.number().int().min(1).max(30).optional(),
+      mode: z.enum(SEARCH_MODES).optional(),
+    }),
+    async run(args, t) {
+      const res = await t.k.code.search({
+        orgId: t.orgId,
+        viewer: t.actor,
+        query: args.query,
+        ...(args.projectId ? { projectId: args.projectId } : {}),
+        ...(args.language ? { language: args.language } : {}),
+        ...(args.path ? { pathPrefix: args.path } : {}),
+        ...(args.mode ? { mode: args.mode } : {}),
+        limit: args.limit ?? 10,
+      });
+      if (res.hits.length === 0) return 'Brak wyników w zaindeksowanym kodzie (indeksowanie kodu włącza administrator w Wiedza → Kod).';
+      return json(
+        res.hits.map((h) => ({
+          project: h.projectName,
+          projectId: h.projectId,
+          path: h.path,
+          lines: `${h.startLine}-${h.endLine}`,
+          symbol: h.symbol,
+          language: h.language,
+          commit: h.commit,
+          ...(h.score !== undefined ? { score: Math.round(h.score * 1000) / 1000 } : {}),
+          ...(h.url ? { url: h.url } : {}),
+          snippet: h.snippet,
+        })),
+      );
+    },
+  }),
+  defineTool({
+    name: 'read_code',
+    description: 'Read lines of an indexed source file (as of the indexed commit) — use the projectId and path from search_code. At most 400 lines per call.',
+    readOnly: true,
+    input: z.object({
+      projectId: uuid,
+      path: z.string().min(1).max(1000),
+      startLine: z.number().int().min(1).optional(),
+      endLine: z.number().int().min(1).optional(),
+    }),
+    async run(args, t) {
+      const f = await t.k.code.read({
+        orgId: t.orgId,
+        viewer: t.actor,
+        projectId: args.projectId,
+        path: args.path,
+        ...(args.startLine ? { startLine: args.startLine } : {}),
+        ...(args.endLine ? { endLine: args.endLine } : {}),
+      });
+      if (!f) throw notFound('Pliku nie ma w indeksie kodu tego projektu');
+      return `${f.path} (lines ${f.startLine}-${f.endLine} of ${f.totalLines}, commit ${f.commit.slice(0, 12)})${f.url ? `\n${f.url}` : ''}\n\n${f.content}`;
+    },
+  }),
+  defineTool({
     name: 'write_doc',
     description:
       'Create a knowledge document, or update one when `id` is given (omitted fields keep their values). ' +
