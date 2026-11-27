@@ -15,16 +15,33 @@
         var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark', dark);
       } catch (e) {}
+      // startup splash (public/splash): decided before first paint, so the first frame is the splash
+      // and never the app. Desktop (Tauri) once per launch; `?splash=1` forces it in a browser.
+      (function () {
+        var seen = false;
+        try { seen = sessionStorage.getItem('hive.splash') === '1'; sessionStorage.setItem('hive.splash', '1'); } catch (e) {}
+        if (!/[?&]splash=1(&|$)/.test(location.search) && (!window.__TAURI_INTERNALS__ || seen)) return;
+        document.documentElement.setAttribute('data-splash', '');
+        var l = document.createElement('link');
+        l.rel = 'preload';
+        l.as = 'image';
+        l.href = '/splash/bg.webp';
+        document.head.appendChild(l);
+      })();
     </script>
   </head>
   <body>
     <div
       id="hive-splash"
-      hidden
+      aria-hidden="true"
+      data-bg="/splash/bg.webp"
       data-hive="/splash/hive.webp"
       data-bee="/splash/bee.webp"
       data-wings="/splash/wings.svg"
-    ></div>
+    >
+      <div class="bg"></div>
+      <div class="vignette"></div>
+    </div>
     <script src="/splash/splash.js"></script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

@@ -347,6 +347,21 @@ class Platform {
     }
   }
 
+  /**
+   * The desktop window is created hidden (no blank frame at launch); the startup splash shows it.
+   * Called again once the app has painted, in case the splash did not run.
+   */
+  async revealWindow(): Promise<void> {
+    if (this.kind !== 'desktop') return;
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      const w = getCurrentWindow();
+      if (!(await w.isVisible())) await w.show();
+    } catch {
+      /* ignore */
+    }
+  }
+
   async #showWindow(): Promise<void> {
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
