@@ -3,7 +3,7 @@
 Statyczna strona produktu (PL/EN) z listą oczekujących, hostowana na Cloudflare Pages.
 
 - `src/page.html` — treść i style (polski w HTML, angielski w słowniku `EN` w skrypcie na dole).
-- `build.ts` — składa `dist/index.html` (logo integracji z simple-icons, ikony, pszczoła).
+- `build.ts` — składa `dist/index.html` (logo integracji z apps/web/src/modules/marketplace/logos, ikony, pszczoła).
 - `functions/api/waitlist.ts` — `POST /api/waitlist`, zapis e-maili do Cloudflare KV (`WAITLIST`).
 - Język: automatycznie z przeglądarki, przełącznik PL/EN, albo `?lang=en`.
 
