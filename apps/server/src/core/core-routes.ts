@@ -4,10 +4,12 @@ import {
   createApiTokenBodySchema,
   createProjectBodySchema,
   updateMemberRoleBodySchema,
+  updateProfileBodySchema,
   updateProjectBodySchema,
   updateSettingsBodySchema,
   type ApiTokenInfo,
   type Me,
+  type OrgMemberResponse,
   type OrgMembersResponse,
   type OrgWithRole,
   type Project,
@@ -60,6 +62,17 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
     return { settings };
   });
 
+  app.patch('/api/me/profile', { preHandler: auth.requireUser }, async (req) => {
+    const actor = auth.user(req);
+    const patch = updateProfileBodySchema.parse(req.body);
+    if (Object.keys(patch).length === 0) throw badRequest('Brak zmian');
+    const user = await identity.updateProfile(actor.id, patch);
+    if (!user) throw notFound();
+    const orgs = await identity.listOrgs(actor.id);
+    await bus.emit('user.profile.changed', { user }, { audience: [{ users: [actor.id] }, ...orgs.map((o) => ({ org: o.id }))] });
+    return { user };
+  });
+
   app.get('/api/me/tokens', { preHandler: auth.requireUser }, async (req): Promise<{ tokens: ApiTokenInfo[] }> => {
     const rows = await sessions.listApiTokens(auth.user(req).id);
     return { tokens: rows.map((r) => ({ id: r.id, name: r.name, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt, expiresAt: r.expiresAt })) };
@@ -95,6 +108,13 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.get('/api/orgs/:orgId/members', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<OrgMembersResponse> => {
     const members = await identity.listMembers(auth.org(req).id);
     return { members: members.map((m) => ({ ...m, online: hub.isOnline(m.userId) })) };
+  });
+
+  app.get('/api/orgs/:orgId/members/:userId', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<OrgMemberResponse> => {
+    const userId = uuid.parse((req.params as { userId: string }).userId);
+    const [member] = await identity.listMembers(auth.org(req).id, userId);
+    if (!member) throw notFound('Ta osoba nie należy do organizacji');
+    return { member: { ...member, online: hub.isOnline(member.userId) } };
   });
 
   app.patch('/api/orgs/:orgId/members/:userId', { preHandler: auth.requireOrgRole('admin') }, async (req) => {

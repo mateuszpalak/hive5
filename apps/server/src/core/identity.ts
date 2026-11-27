@@ -23,7 +23,17 @@ export interface UpsertUserInput {
   googleSub?: string | null;
 }
 
-const USER_COLS = 'id, email, name, avatar_url, created_at';
+const USER_COLS = 'id, email, name, avatar_url, created_at, title, timezone, status_emoji, status_text, avatar_custom';
+
+/** PATCH /api/me/profile (validated by updateProfileBodySchema) */
+export interface ProfilePatch {
+  name?: string;
+  title?: string;
+  timezone?: string | null;
+  statusEmoji?: string | null;
+  statusText?: string;
+  avatarEmoji?: string | null;
+}
 
 /** Identity & org membership queries shared by auth and core routes. */
 export class Identity {
@@ -47,18 +57,19 @@ export class Identity {
       if (existing) {
         const [u] = await tx<User[]>`
           UPDATE users SET
-            name = CASE WHEN ${input.name ?? null}::text IS NULL THEN name ELSE ${name} END,
-            avatar_url = COALESCE(${input.avatarUrl ?? null}, avatar_url),
+            name = CASE WHEN ${input.name ?? null}::text IS NULL OR name_custom THEN name ELSE ${name} END,
+            avatar_url = CASE WHEN avatar_custom THEN avatar_url ELSE COALESCE(${input.avatarUrl ?? null}, avatar_url) END,
+            provider_avatar_url = COALESCE(${input.avatarUrl ?? null}, provider_avatar_url),
             google_sub = COALESCE(google_sub, ${input.googleSub ?? null}),
             last_login_at = now()
           WHERE id = ${existing.id}
-          RETURNING id, email, name, avatar_url, created_at`;
+          RETURNING ${tx.unsafe(USER_COLS)}`;
         return u!;
       }
       const [u] = await tx<User[]>`
-        INSERT INTO users (email, name, avatar_url, google_sub, last_login_at)
-        VALUES (${email}, ${name}, ${input.avatarUrl ?? null}, ${input.googleSub ?? null}, now())
-        RETURNING id, email, name, avatar_url, created_at`;
+        INSERT INTO users (email, name, avatar_url, provider_avatar_url, google_sub, last_login_at)
+        VALUES (${email}, ${name}, ${input.avatarUrl ?? null}, ${input.avatarUrl ?? null}, ${input.googleSub ?? null}, now())
+        RETURNING ${tx.unsafe(USER_COLS)}`;
       return u!;
     });
   }
@@ -111,18 +122,33 @@ export class Identity {
     return rows.map((r) => r.userId);
   }
 
-  async listMembers(orgId: Id): Promise<(OrgMember & { user: User })[]> {
-    const rows = await this.#db<(OrgMember & { email: string; name: string; avatarUrl: string | null; createdAt: string })[]>`
-      SELECT m.org_id, m.user_id, m.role, m.joined_at, u.email, u.name, u.avatar_url, u.created_at
+  async listMembers(orgId: Id, onlyUserId?: Id): Promise<(OrgMember & { user: User })[]> {
+    const rows = await this.#db<(OrgMember & Omit<User, 'id'>)[]>`
+      SELECT m.org_id, m.user_id, m.role, m.joined_at,
+             u.email, u.name, u.avatar_url, u.created_at, u.title, u.timezone, u.status_emoji, u.status_text, u.avatar_custom
       FROM org_members m JOIN users u ON u.id = m.user_id
-      WHERE m.org_id = ${orgId} AND u.disabled_at IS NULL ORDER BY u.name`;
-    return rows.map((r) => ({
-      orgId: r.orgId,
-      userId: r.userId,
-      role: r.role,
-      joinedAt: r.joinedAt,
-      user: { id: r.userId, email: r.email, name: r.name, avatarUrl: r.avatarUrl, createdAt: r.createdAt },
-    }));
+      WHERE m.org_id = ${orgId} AND u.disabled_at IS NULL ${onlyUserId ? this.#db`AND m.user_id = ${onlyUserId}` : this.#db``}
+      ORDER BY u.name`;
+    return rows.map(({ orgId: o, userId, role, joinedAt, ...u }) => ({ orgId: o, userId, role, joinedAt, user: { id: userId, ...u } }));
+  }
+
+  /** Apply a profile patch (fields left out stay as they are). */
+  async updateProfile(userId: Id, patch: ProfilePatch): Promise<User | null> {
+    const has = (k: keyof ProfilePatch) => Object.prototype.hasOwnProperty.call(patch, k);
+    const db = this.#db;
+    const [u] = await db<User[]>`
+      UPDATE users SET
+        name = ${has('name') ? db`${patch.name!}` : db`name`},
+        name_custom = ${has('name') ? db`true` : db`name_custom`},
+        title = ${has('title') ? db`${patch.title ?? ''}` : db`title`},
+        timezone = ${has('timezone') ? db`${patch.timezone ?? null}` : db`timezone`},
+        status_emoji = ${has('statusEmoji') ? db`${patch.statusEmoji ?? null}` : db`status_emoji`},
+        status_text = ${has('statusText') ? db`${patch.statusText ?? ''}` : db`status_text`},
+        avatar_url = ${has('avatarEmoji') ? (patch.avatarEmoji ? db`${patch.avatarEmoji}` : db`provider_avatar_url`) : db`avatar_url`},
+        avatar_custom = ${has('avatarEmoji') ? db`${Boolean(patch.avatarEmoji)}` : db`avatar_custom`}
+      WHERE id = ${userId} AND disabled_at IS NULL
+      RETURNING ${db.unsafe(USER_COLS)}`;
+    return u ?? null;
   }
 
   async getSettings(userId: Id): Promise<UserSettings> {

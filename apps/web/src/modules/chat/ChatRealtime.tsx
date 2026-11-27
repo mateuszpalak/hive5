@@ -121,6 +121,8 @@ export function ChatRealtime() {
   useWsEvent('agent.created', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   useWsEvent('agent.updated', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   useWsEvent('org.member.added', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
+  // names and avatars of people come from the directory
+  useWsEvent('user.profile.changed', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
 
   useEffect(() => {
     const timers = readTimers.current;

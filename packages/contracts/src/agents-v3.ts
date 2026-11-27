@@ -5,6 +5,7 @@ import {
   RUN_TRIGGER_KINDS,
   type AgentInvocationMode,
   type AgentInvocationPolicy,
+  type AgentPermissionMode,
   type Id,
   type IsoDate,
   type RunProvenance,
@@ -94,6 +95,13 @@ export const AGENT_INVOCATION_MODE_LABELS: Record<AgentInvocationMode, string> =
   allowlist: 'Wybrane osoby',
   channel_members: 'Wszyscy członkowie kanału',
   nobody: 'Nikt (tylko workflow i automatyzacje)',
+};
+
+/** what an agent may do without asking (agent page, profile cards) */
+export const AGENT_PERMISSION_LABELS: Record<AgentPermissionMode, { label: string; description: string }> = {
+  read_only: { label: 'Tylko odczyt', description: 'Czyta i analizuje, niczego nie zmienia.' },
+  ask_first: { label: 'Pytaj najpierw', description: 'Zmiany (pliki, polecenia, zadania) wymagają Twojej akceptacji.' },
+  full: { label: 'Pełne uprawnienia', description: 'Działa samodzielnie w swoim workspace.' },
 };
 
 export const agentInvocationPolicySchema = z.object({
