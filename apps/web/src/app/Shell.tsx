@@ -43,14 +43,14 @@ export function Shell() {
 
   return (
     <div className="flex h-full overflow-hidden">
-      <Sidebar className="hidden md:flex" />
+      <Sidebar className="sidebar-vibrant hidden md:flex" />
       {drawer && (
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={() => setDrawer(false)} />
           <Sidebar className="relative z-10 animate-pop-in shadow-pop safe-area-pad" />
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col bg-bg">
         <TopNav onOpenSidebar={() => setDrawer(true)} />
         <main className="min-h-0 flex-1 overflow-auto">
           <Outlet />

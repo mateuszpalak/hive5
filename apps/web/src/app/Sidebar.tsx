@@ -170,6 +170,8 @@ function SearchButton() {
 export function Sidebar({ className }: { className?: string }) {
   return (
     <aside className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
+      {/* macOS desktop: room for the traffic lights + a handle to drag the window (styles.css) */}
+      <div className="titlebar-inset" data-tauri-drag-region />
       <OrgProjectSwitcher />
       <SearchButton />
       <nav className="mt-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 scrollbar-thin">
