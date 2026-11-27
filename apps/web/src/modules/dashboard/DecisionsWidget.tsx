@@ -6,7 +6,7 @@ import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
 import { api } from '@/shell';
 import { Badge, Button, cn, toast } from '@/ui';
 import { relativeTime } from './inbox-logic';
-import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, plural, splitDecisions, type DecisionAction, type FailedRun } from './logic';
+import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, plural, splitDecisions, type DecisionAction, type FailedRun } from './logic';
 
 const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   workflow_gate: <ShieldCheck />,
@@ -122,6 +122,7 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
   });
   const urgent = URGENT_KINDS.includes(d.kind);
   const actions = decisionActions(d);
+  const gateLink = gateDecisionLink(d);
   return (
     <li className={ROW}>
       <span className={cn(ICON, urgent ? cn('bg-accent-soft', WARN_TEXT) : 'bg-info-soft text-info')} aria-hidden>
@@ -149,8 +150,8 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
             {a.label}
           </Button>
         ))}
-        <Button size="sm" variant={actions.length ? 'outline' : 'primary'} icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(d.link)}>
-          Otwórz
+        <Button size="sm" variant={actions.length ? 'outline' : 'primary'} icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(gateLink ?? d.link)}>
+          {gateLink ? 'Otwórz i zdecyduj' : 'Otwórz'}
         </Button>
       </div>
     </li>
