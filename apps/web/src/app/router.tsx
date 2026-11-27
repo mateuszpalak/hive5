@@ -22,4 +22,17 @@ const moduleRoutes = webModules.flatMap((m) => m.routes?.(rootRoute) ?? []);
 
 export const routeTree = rootRoute.addChildren([indexRoute, homeRoute, settingsRoute, ...moduleRoutes]);
 
+// The router starts a view transition per navigation but never observes its `ready` promise, so a
+// transition skipped by a quicker next navigation surfaced as an unhandled AbortError. Swallow only that.
+if (typeof document !== 'undefined' && typeof document.startViewTransition === 'function') {
+  const start = document.startViewTransition.bind(document);
+  document.startViewTransition = ((arg?: Parameters<typeof start>[0]) => {
+    const transition = start(arg);
+    transition.ready.catch((err: unknown) => {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) throw err;
+    });
+    return transition;
+  }) as typeof document.startViewTransition;
+}
+
 export const router = createRouter({ routeTree, defaultPreload: 'intent', scrollRestoration: true, defaultViewTransition: true });

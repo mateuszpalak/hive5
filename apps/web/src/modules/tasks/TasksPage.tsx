@@ -128,7 +128,7 @@ export function TasksPage() {
                     const from = allTasks.find((t) => t.id === input.taskId)?.status ?? '';
                     // the bee flies only when finishing the last task of a column clears it
                     const clearsColumn = doneKeys.has(input.status) && !doneKeys.has(from) && !allTasks.some((t) => t.id !== input.taskId && t.status === from);
-                    move.mutate(input, clearsColumn ? { onSuccess: () => void celebrate() } : undefined);
+                    move.mutate(input, clearsColumn ? { onSuccess: () => void celebrate({ kind: 'task-column-cleared' }) } : undefined);
                   }}
                   onAdd={(status) => setCreateFor(status)}
                 />
