@@ -12,7 +12,11 @@ vi.mock('@tanstack/react-router', () => ({
     <a href={search ? `${to}?${new URLSearchParams(search).toString()}` : to} {...rest} />
   ),
 }));
-vi.mock('@/shell', () => ({ useSession: () => ({ hasRole: () => true, projects: [] }) }));
+vi.mock('@/shell', () => ({
+  useSession: () => ({ hasRole: () => true, projects: [] }),
+  // the marketplace fills `catalog.icon`; the panel must render logos through it (no cross-module import)
+  slotEntries: (name: string) => (name === 'catalog.icon' ? [{ id: 'icon', order: 0, moduleId: 'marketplace', component: ({ kind, slug }: { kind: string; slug: string }) => <span data-testid="catalog-icon">{`${kind}:${slug}`}</span> }] : []),
+}));
 vi.mock('./api', () => ({
   useIntegrations: () => ({ isLoading: false, isError: false, data }),
   useSaveIntegration: () => mutation,
@@ -55,5 +59,6 @@ describe('Ustawienia → Integracje', () => {
     // the unavailable card has no form to save, only the way out
     expect(screen.getAllByRole('button', { name: 'Zapisz' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Odłącz' })).toHaveLength(2);
+    expect(screen.getAllByTestId('catalog-icon').map((e) => e.textContent)).toEqual(['app:sentry', 'app:jira']);
   });
 });
