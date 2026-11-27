@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowUpCircle, LayoutGrid, PackageCheck, Pencil, Plus, Search, Store, Trash2, Users, X } from 'lucide-react';
 import { useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, CountBadge, EmptyState, Input, Menu, PageHeader, Spinner, Switch, Tabs, toast, type TabItem } from '@/ui';
+import { Badge, Button, ConfirmDialog, CountBadge, EmptyState, HiveScene, Input, Menu, PageHeader, Spinner, Switch, Tabs, toast, type TabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
 import { ItemCard, ItemIcon, SectionTitle } from './components';
 import { InstallDialog } from './InstallDialog';
@@ -204,6 +204,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
     return (
       <EmptyState
         icon={<PackageCheck />}
+        illustration={<HiveScene />}
         title="Nic jeszcze nie zainstalowano"
         description="Zacznij od agenta — jego skille i aplikacje zainstalują się automatycznie."
         action={

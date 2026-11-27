@@ -211,7 +211,7 @@ export function Composer({ channelId, threadId = null, placeholder, disabled, in
               onClick={() => choose(c)}
               className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm', i === activeIdx && 'bg-surface-2')}
             >
-              <Avatar name={c.name} src={c.avatar} size="xs" kind={c.kind === 'user' ? 'user' : 'agent'} />
+              <Avatar name={c.name} src={c.avatar} slug={c.kind === 'agent' ? c.hint : null} size="xs" kind={c.kind === 'user' ? 'user' : 'agent'} />
               <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
               <span className="truncate text-xs text-subtle">{c.kind === 'agent' ? `agent · ${c.hint}` : c.kind === 'remote' ? `agent A2A · @${c.hint}` : c.hint}</span>
             </button>

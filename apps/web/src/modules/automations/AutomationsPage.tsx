@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Bug, GitPullRequest, Newspaper, Plus, Search, Settings2, Zap } from 'lucide-react';
 import { useSession } from '@/shell';
-import { Avatar, Badge, Button, EmptyState, Input, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
+import { Avatar, Badge, Button, EmptyState, ILLUSTRATIONS, Input, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomations, useOptions, useSaveAutomation } from './api';
 import { NextRun, RunStatusIcon, TriggerIcon } from './components';
 import { RUN_STATUS, TEMPLATES, describeTrigger, timeAgo, type TemplateId } from './logic';
@@ -64,7 +64,7 @@ export function AutomationsPage() {
             <EmptyState icon={<Zap />} title="Nie udało się wczytać automatyzacji" description={(automations.error as Error).message} action={<Button onClick={() => void automations.refetch()}>Spróbuj ponownie</Button>} />
           ) : (automations.data ?? []).length === 0 ? (
             <>
-              <EmptyState icon={<Zap />} title="Brak automatyzacji" description="Zacznij od gotowego szablonu albo zbuduj własną rutynę: wyzwalacz + akcje." />
+              <EmptyState illustration={ILLUSTRATIONS.bee} title="Brak automatyzacji" description="Zacznij od gotowego szablonu albo zbuduj własną rutynę: wyzwalacz + akcje." />
               <Templates />
             </>
           ) : (

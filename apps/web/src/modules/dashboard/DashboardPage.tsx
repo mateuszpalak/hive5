@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardDecision, type DashboardSettings, type DashboardWidgetId, type HiveEventType, type ProviderLimits } from '@hive/contracts';
 import { api, LimitBar, useFeature, useSession, ws } from '@/shell';
-import { Badge, Button, Card, CardHeader, Dialog, EmptyState, PageHeader, Select, Spinner, Switch, Tabs, toast } from '@/ui';
+import { Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, ILLUSTRATIONS, PageHeader, Select, Spinner, Switch, Tabs, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { CountersWidget } from './CountersWidget';
 import { actionRequest, DASHBOARD_EVENTS, DECISION_LABEL, decisionActions, moveWidget, plural, resolveWidgets, type DecisionAction, type WidgetId } from './logic';
@@ -336,18 +336,27 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
 }
 
 function AgentsWidget({ data }: { data: DashboardData }) {
+  const { org } = useSession();
   const items = data.counters.agents?.items ?? [];
+  // the dashboard feed carries no avatars — borrow them (and slugs, for mascots) from the agent list
+  const looks = useQuery({
+    queryKey: ['dashboard', org.id, 'agent-looks'],
+    queryFn: async () => (await api.get<{ agents: { id: string; slug: string; avatar: string | null }[] }>('/api/agents')).agents,
+    enabled: items.length > 0,
+    staleTime: 60_000,
+  });
+  const lookOf = new Map((looks.data ?? []).map((x) => [x.id, x]));
   return (
     <Card>
       <CardHeader title="Agenci pracujący teraz" />
       {items.length === 0 ? (
-        <p className="p-4 text-sm text-muted">Żaden agent teraz nie pracuje.</p>
+        <EmptyState size="sm" illustration={ILLUSTRATIONS.hive} title="Ul odpoczywa" description="Żaden agent teraz nie pracuje. Wspomnij @agenta na czacie albo przekaż mu zadanie." />
       ) : (
         <ul className="divide-y divide-border">
           {items.map((a) => (
             <li key={a.id}>
               <Link to={a.runId ? '/agents/runs/$runId' : '/agents/$agentId'} params={a.runId ? { runId: a.runId } : { agentId: a.id }} className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-surface-2">
-                <Bot className="size-4 text-muted" />
+                <Avatar kind="agent" name={a.name} src={lookOf.get(a.id)?.avatar ?? null} slug={lookOf.get(a.id)?.slug ?? null} size="sm" />
                 <span className="flex-1 truncate">{a.name}</span>
                 <Badge tone={a.status === 'blocked' ? 'warning' : 'accent'}>{a.status === 'blocked' ? 'czeka na Ciebie' : 'pracuje'}</Badge>
               </Link>
