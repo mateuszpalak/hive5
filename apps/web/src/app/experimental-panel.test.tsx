@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { FeaturesResponse, PreviewFeatureState } from '@hive/contracts';
+
+const h = vi.hoisted(() => ({
+  role: 'member',
+  features: [] as PreviewFeatureState[],
+  get: vi.fn(),
+  put: vi.fn(),
+  toastError: vi.fn(),
+}));
+
+vi.mock('@/lib/api', () => ({ api: { get: h.get, put: h.put }, ApiError: class extends Error {} }));
+vi.mock('@/lib/hooks', () => ({ useWsEvent: () => {} }));
+vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: { error: h.toastError, success: vi.fn() } }));
+vi.mock('./session', () => ({
+  useSession: () => ({
+    user: { id: 'me' },
+    org: { id: 'org-1', role: h.role },
+    hasRole: (r: string) => r === 'member' || h.role === 'admin',
+  }),
+}));
+
+import { ExperimentalPanel } from './ExperimentalPanel';
+
+const feature = (id: string, name: string, over: Partial<PreviewFeatureState> = {}): PreviewFeatureState => ({
+  id,
+  name,
+  description: `${name} — opis`,
+  platforms: ['web', 'desktop'],
+  default: false,
+  orgEnabled: true,
+  userEnabled: null,
+  enabled: false,
+  ...over,
+});
+
+function renderPanel() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <ExperimentalPanel />
+    </QueryClientProvider>,
+  );
+}
+
+const sw = (name: RegExp) => screen.getByRole('switch', { name });
+
+describe('Ustawienia → Eksperymentalne', () => {
+  beforeEach(() => {
+    h.role = 'member';
+    h.features = [feature('inbox', 'Skrzynka'), feature('channel-canvas', 'Dokument kanału')];
+    h.get.mockImplementation(async (): Promise<FeaturesResponse> => ({ features: h.features }));
+    h.put.mockReset();
+    h.toastError.mockReset();
+  });
+  afterEach(cleanup);
+
+  it('saves the own toggle and flips the switch before the server answers', async () => {
+    let resolve!: () => void;
+    h.put.mockImplementation(
+      (path: string, body: { enabled: boolean }) =>
+        new Promise((r) => {
+          resolve = () => {
+            h.features = h.features.map((f) => (path.endsWith(`/${f.id}`) ? { ...f, userEnabled: body.enabled, enabled: body.enabled } : f));
+            r({ features: h.features });
+          };
+        }),
+    );
+    renderPanel();
+    await screen.findByText('Skrzynka');
+    fireEvent.click(sw(/^Skrzynka: włącz dla siebie/));
+    await waitFor(() => expect(sw(/^Skrzynka: wyłącz dla siebie/).getAttribute('aria-checked')).toBe('true'));
+    expect(h.put).toHaveBeenCalledWith('/api/me/features/inbox', { enabled: true });
+    resolve();
+    await waitFor(() => expect(h.get).toHaveBeenCalledTimes(2));
+    expect(sw(/^Skrzynka/).getAttribute('aria-checked')).toBe('true');
+    expect(h.toastError).not.toHaveBeenCalled();
+  });
+
+  it('rolls the switch back and names the error when the save fails', async () => {
+    h.put.mockRejectedValue(new Error('Brak połączenia z serwerem Hive5'));
+    renderPanel();
+    await screen.findByText('Dokument kanału');
+    fireEvent.click(sw(/^Dokument kanału: włącz dla siebie/));
+    await waitFor(() => expect(h.toastError).toHaveBeenCalledWith('Nie udało się zapisać ustawienia', { description: 'Brak połączenia z serwerem Hive5' }));
+    expect(sw(/^Dokument kanału/).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('shows members why a feature switched off by the org cannot be turned on, without an org switch', async () => {
+    h.features = [feature('inbox', 'Skrzynka', { orgEnabled: false, userEnabled: true })];
+    renderPanel();
+    await screen.findByText('Wyłączone w organizacji');
+    expect(screen.getByText(/Administrator wyłączył tę funkcję dla całej organizacji/)).toBeTruthy();
+    expect((sw(/^Skrzynka/) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('switch', { name: /w organizacji/ })).toBeNull();
+  });
+
+  it('lets admins switch a feature off for the org', async () => {
+    h.role = 'admin';
+    h.put.mockImplementation(async (path: string) => {
+      h.features = h.features.map((f) => (path.endsWith(`/${f.id}`) ? { ...f, orgEnabled: false, enabled: false } : f));
+      return { features: h.features };
+    });
+    renderPanel();
+    await screen.findByText('Skrzynka');
+    fireEvent.click(sw(/^Skrzynka: wyłącz w organizacji/));
+    await waitFor(() => expect(h.put).toHaveBeenCalledWith('/api/orgs/org-1/features/inbox', { enabled: false }));
+    await screen.findByText(/Udostępnisz ją przełącznikiem poniżej/);
+  });
+});
