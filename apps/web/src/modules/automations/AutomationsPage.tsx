@@ -48,14 +48,14 @@ export function AutomationsPage() {
               </Link>
             )}
             <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/automations/new' })}>
-              Nowa
+              Nowa automatyzacja
             </Button>
           </>
         }
       />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6">
+        <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6">
           {automations.isLoading ? (
             <div className="flex justify-center py-16">
               <Spinner />

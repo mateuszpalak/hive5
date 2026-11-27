@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   closestCorners,
   DndContext,
@@ -16,7 +16,7 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Plus } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import type { Id, Task } from '@hive/contracts';
 import { Button, cn, ILLUSTRATIONS } from '@/ui';
 import { groupByColumn, serverIndex } from './logic';
@@ -50,6 +50,23 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
   const [dragItems, setDragItems] = useState<Items | null>(null);
   const [activeId, setActiveId] = useState<Id | null>(null);
   const items = dragItems ?? baseItems;
+  const scroller = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const measure = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const start = el.scrollLeft > 4;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
+  }, []);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [measure, columns.length]);
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -115,6 +132,8 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
   };
 
   const active = activeId ? byId.get(activeId) : undefined;
+  // one bee on the board is charming, five is wallpaper: only the first empty open column gets it
+  const mascotColumn = columns.find((c) => !c.isDone && (items[c.key]?.length ?? 0) === 0)?.key ?? null;
 
   return (
     <DndContext
@@ -126,7 +145,12 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
-      <div className="flex h-full snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pt-3 pb-4 scrollbar-thin sm:snap-none sm:px-6">
+      <div className="relative h-full">
+      <div
+        ref={scroller}
+        onScroll={measure}
+        className="flex h-full snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pt-3 pb-4 scrollbar-thin sm:snap-none sm:px-6"
+      >
         {columns.map((col) => (
           <BoardColumn
             key={col.key}
@@ -139,11 +163,29 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
             keyPrefix={keyPrefix}
             activeId={activeId}
             quiet={allTasks.length === 0}
+            mascot={col.key === mascotColumn}
             onOpen={onOpen}
             onAdd={() => onAdd(col.key)}
             onMove={(taskId, status) => onMove({ taskId, status, index: allGrouped[status]?.length ?? 0 })}
           />
         ))}
+      </div>
+      {/* more columns off-screen: fade the edge and offer a nudge */}
+      {edges.start && <div className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-bg to-transparent" aria-hidden />}
+      {edges.end && (
+        <>
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l from-bg to-transparent" aria-hidden />
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            className="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-full shadow-pop sm:inline-flex"
+            aria-label="Pokaż kolejne kolumny"
+            onClick={() => scroller.current?.scrollBy({ left: 300, behavior: 'smooth' })}
+          >
+            <ChevronRight className="size-4" />
+          </Button>
+        </>
+      )}
       </div>
       <DragOverlay dropAnimation={{ duration: 160, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }}>
         {active ? <TaskCard task={active} taskKey={`${keyPrefix}-${active.number}`} columns={columns} onOpen={() => {}} overlay /> : null}
@@ -164,6 +206,8 @@ function BoardColumn(props: {
   activeId: Id | null;
   /** the whole board is empty (a banner above already says so) — no bee per column */
   quiet?: boolean;
+  /** this empty column carries the board's one bee */
+  mascot?: boolean;
   onOpen: (task: Task) => void;
   onAdd: () => void;
   onMove: (taskId: Id, status: string) => void;
@@ -174,7 +218,11 @@ function BoardColumn(props: {
   return (
     <section
       aria-label={column.name}
-      className={cn('flex max-h-full w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-2xl border border-border bg-surface-2/60 sm:w-72', isOver && 'border-accent/50 bg-accent-soft/30')}
+      className={cn(
+        // phones: one swipeable column at a time; wider screens: columns share the width (min 13rem) and scroll only when they can't fit
+        'flex max-h-full w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-2xl border border-border bg-surface-2/60 sm:w-auto sm:min-w-52 sm:flex-1 sm:shrink',
+        isOver && 'border-accent/50 bg-accent-soft/30',
+      )}
     >
       <header className="flex items-center gap-2 px-3 pt-3 pb-2">
         <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: column.color ?? 'var(--color-subtle)' }} aria-hidden />
@@ -208,7 +256,7 @@ function BoardColumn(props: {
             onClick={props.onAdd}
             className="group/empty flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-3 py-5 text-xs text-subtle transition-colors hover:border-accent/50 hover:text-muted"
           >
-            {!props.activeId && !props.quiet && (
+            {!props.activeId && !props.quiet && props.mascot && (
               <img
                 src={ILLUSTRATIONS.bee}
                 alt=""
@@ -216,7 +264,17 @@ function BoardColumn(props: {
                 className="h-9 w-auto opacity-75 saturate-[0.6] transition duration-300 select-none group-hover/empty:-translate-y-0.5 group-hover/empty:opacity-100 group-hover/empty:saturate-100 dark:opacity-60"
               />
             )}
-            {props.activeId ? 'Upuść tutaj' : column.isDone ? 'Tu wylądują skończone zadania' : 'Pusto — dodaj zadanie'}
+            {props.activeId ? (
+              'Upuść tutaj'
+            ) : column.isDone ? (
+              'Tu wylądują skończone zadania'
+            ) : props.mascot && !props.quiet ? (
+              'Pusto — dodaj zadanie'
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                <Plus className="size-3.5" /> Dodaj zadanie
+              </span>
+            )}
           </button>
         )}
       </div>

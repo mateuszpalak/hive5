@@ -218,7 +218,7 @@ function Details({ agent }: { agent: AgentDetails }) {
         </p>
         {agent.instructions && (
           <div>
-            <button type="button" className="text-sm font-medium text-info hover:underline" onClick={() => setShowInstructions((s) => !s)}>
+            <button type="button" className="text-sm font-medium text-accent-hover hover:underline dark:text-accent" onClick={() => setShowInstructions((s) => !s)}>
               {showInstructions ? 'Ukryj instrukcje' : 'Pokaż instrukcje'}
             </button>
             {showInstructions && (

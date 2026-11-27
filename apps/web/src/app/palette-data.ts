@@ -9,6 +9,7 @@ import { useRegisteredPaletteCommands, openShortcutsHelp } from '@/lib/commands'
 import { GROUP, isDirectKind, type PaletteItem, type UnreadChannelLike } from '@/lib/palette';
 import type { ThemePreference } from '@hive/contracts';
 import { useTheme } from '@/lib/theme';
+import { markdownToPlain } from '@/lib/plain-text';
 import { webModules } from './modules';
 import { useSession } from './session';
 import { allNavItems } from './TopNav';
@@ -255,7 +256,7 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
       const channel = channels.data?.find((c) => c.id === h.channel.id);
       const where = channel ? (isDirectKind(channel.kind) ? dmTitle(channel, user.id, dir) : `#${channel.name}`) : h.channel.name ? `#${h.channel.name}` : 'rozmowa';
       const search = new URLSearchParams({ message: h.message.id, ...(h.message.threadId ? { thread: h.message.threadId } : {}) });
-      out.push({ key: `msg:${h.message.id}`, kind: 'message', label: stripMarks(h.snippet) || h.message.body.slice(0, 80), hint: where, group: GROUP.messages, to: `/chat/${h.channel.id}?${search.toString()}`, icon: MessageSquareText, serverRanked: true });
+      out.push({ key: `msg:${h.message.id}`, kind: 'message', label: stripMarks(h.snippet) || markdownToPlain(h.message.body).slice(0, 80), hint: where, group: GROUP.messages, to: `/chat/${h.channel.id}?${search.toString()}`, icon: MessageSquareText, serverRanked: true });
     }
     return out;
   }, [remoteOn, tasks.data, docs.data, messages.data, channels.data, directory.data, user.id]);
@@ -264,9 +265,9 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
   return { items: useMemo(() => [...local, ...remote], [local, remote]), searching };
 }
 
-/** ts_headline snippets come with <mark>…</mark>; the palette shows plain text. */
+/** ts_headline snippets come with <mark>…</mark> and raw markdown / mention markup; the palette shows plain text. */
 export function stripMarks(snippet: string): string {
-  return snippet.replace(/<\/?mark>/g, '').replace(/\s+/g, ' ').trim();
+  return markdownToPlain(snippet);
 }
 
 /** People and agents to start a conversation with (⇧⌘K). */

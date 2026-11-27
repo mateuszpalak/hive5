@@ -28,7 +28,7 @@ export function ItemPage() {
         title="Nie znaleziono elementu"
         description={(q.error as Error | null)?.message}
         action={
-          <Link to="/marketplace" className="text-sm text-info hover:underline">
+          <Link to="/marketplace" className="text-sm text-accent-hover hover:underline dark:text-accent">
             Wróć do marketplace
           </Link>
         }
@@ -169,7 +169,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
             </Button>
           )}
           {item.orgItemId && isEditableKind(item.kind) && (
-            <Link to="/marketplace/edit/$id" params={{ id: item.orgItemId }} className="inline-flex items-center justify-center gap-1.5 text-sm text-info hover:underline">
+            <Link to="/marketplace/edit/$id" params={{ id: item.orgItemId }} className="inline-flex items-center justify-center gap-1.5 text-sm text-accent-hover hover:underline dark:text-accent">
               <Pencil className="size-3.5" />
               Edytuj w „Moje”
             </Link>

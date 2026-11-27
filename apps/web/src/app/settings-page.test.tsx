@@ -80,8 +80,8 @@ describe('settings page', () => {
     nav.search = { tab: 'notifications' };
     renderPage();
     const sideNav = screen.getByRole('navigation', { name: 'Sekcje ustawień' });
-    expect(sideNav.textContent).toContain('Konto');
-    expect(sideNav.textContent).toContain('Moduły i integracje');
+    expect(sideNav.textContent).toContain('Twoje konto');
+    expect(sideNav.textContent).toContain('Integracje');
     expect(screen.getByText('Co ma mnie powiadamiać')).toBeTruthy();
     expect(screen.getByText('Na tym urządzeniu')).toBeTruthy();
   });
@@ -108,7 +108,7 @@ describe('settings page', () => {
 
   it('switches sections from the side navigation', () => {
     renderPage();
-    fireEvent.click(screen.getAllByText('Integracje').find((el) => el.closest('nav'))!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Integracje' }).find((el) => el.closest('nav'))!);
     expect(screen.getByText('Panel integracji')).toBeTruthy();
     expect(window.location.search).toContain('tab=integrations');
   });
