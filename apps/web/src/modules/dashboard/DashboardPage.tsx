@@ -4,12 +4,12 @@ import { Link, useRouter } from '@tanstack/react-router';
 import {
   Activity,
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   Bot,
+  Check,
   CheckCircle2,
   Inbox,
   LayoutDashboard,
+  RotateCcw,
   Rocket,
   SlidersHorizontal,
   Users,
@@ -18,11 +18,12 @@ import {
 } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType, type ProviderLimits } from '@hive/contracts';
 import { api, LimitBar, useFeature, useSession, ws } from '@/shell';
-import { Button, Card, CardHeader, Dialog, EmptyState, PageHeader, Select, Spinner, Switch, Tabs, toast } from '@/ui';
+import { Button, Card, CardHeader, EmptyState, PageHeader, Select, Spinner, Tabs, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
 import { CountersWidget } from './CountersWidget';
-import { DASHBOARD_EVENTS, failedRuns, moveWidget, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
+import { DASHBOARD_EVENTS, failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type ResolvedWidget, type WidgetId } from './logic';
+import { DashboardGrid } from './DashboardGrid';
 import { DecisionsWidget } from './DecisionsWidget';
 import { AgentsWidget } from './AgentsWidget';
 import { RemindersWidget, UsageWidget } from './V3Widgets';
@@ -73,9 +74,12 @@ export function DashboardPage() {
   const { user, settings, updateSettings, projects } = useSession();
   const dash = (settings['dashboard'] ?? {}) as DashboardSettings;
   const projectId = dash.projectId ?? null;
-  const widgets = resolveWidgets(dash);
+  const saved = resolveWidgets(dash);
   const q = useDashboard(projectId);
-  const [customizing, setCustomizing] = useState(false);
+  // edit mode works on a draft: „Gotowe” saves it to UserSettings.dashboard, „Anuluj” drops it
+  const [draft, setDraft] = useState<ResolvedWidget[] | null>(null);
+  const editing = draft !== null;
+  const widgets = draft ?? saved;
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
   const [tabChoice, setTabChoice] = useState<DashboardTab>(initialTab);
   const tab: DashboardTab = inboxOn ? tabChoice : 'overview';
@@ -96,6 +100,10 @@ export function DashboardPage() {
   );
 
   const saveDash = (patch: Partial<DashboardSettings>) => void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error('Nie udało się zapisać', { description: (err as Error).message }));
+  const finishEditing = () => {
+    if (draft && draft.some((w, i) => w.id !== saved[i]?.id || w.visible !== saved[i]?.visible)) saveDash({ widgets: draft.map((w) => ({ id: w.id, visible: w.visible })) });
+    setDraft(null);
+  };
 
   const render = (id: WidgetId): ReactNode => {
     if (!data) return null;
@@ -140,19 +148,36 @@ export function DashboardPage() {
           <InboxView defaultProjectId={projectId} />
         ) : (
           <>
-          <div className="mx-auto mb-4 flex max-w-6xl items-center justify-end gap-2">
-            <Select aria-label="Projekt" className="min-w-0 flex-1 sm:w-56 sm:flex-none" value={projectId ?? ''} onChange={(e) => saveDash({ projectId: e.target.value || null })}>
-              <option value="">Wszystkie projekty</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-            <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-4" />} onClick={() => setCustomizing(true)}>
-              Dostosuj
-            </Button>
-          </div>
+          {editing ? (
+            <div className="sticky -top-4 z-10 mx-auto mb-4 sm:-top-6 flex max-w-6xl flex-wrap items-center gap-2 rounded-xl border border-border bg-surface/90 px-3 py-2 shadow-raised backdrop-blur-md">
+              <p className="min-w-0 flex-1 basis-56 text-sm">
+                <span className="font-semibold">Układasz pulpit.</span> <span className="text-muted">Przeciągnij widżet za uchwyt albo użyj strzałek.</span>
+              </p>
+              <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => setDraft(resolveWidgets(undefined))}>
+                Domyślny układ
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+                Anuluj
+              </Button>
+              <Button size="sm" variant="primary" icon={<Check className="size-4" />} onClick={finishEditing}>
+                Gotowe
+              </Button>
+            </div>
+          ) : (
+            <div className="mx-auto mb-4 flex max-w-6xl items-center justify-end gap-2">
+              <Select aria-label="Projekt" className="min-w-0 flex-1 sm:w-56 sm:flex-none" value={projectId ?? ''} onChange={(e) => saveDash({ projectId: e.target.value || null })}>
+                <option value="">Wszystkie projekty</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+              <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-4" />} onClick={() => setDraft(saved)}>
+                Dostosuj
+              </Button>
+            </div>
+          )}
           {q.isLoading ? (
             <div className="flex justify-center p-10">
               <Spinner />
@@ -160,63 +185,31 @@ export function DashboardPage() {
           ) : q.error ? (
             <EmptyState icon={<AlertTriangle />} title="Nie udało się wczytać pulpitu" description={(q.error as Error).message} action={<Button onClick={() => void q.refetch()}>Spróbuj ponownie</Button>} />
           ) : (
-            <div className="mx-auto grid max-w-6xl gap-4 sm:gap-5 lg:grid-cols-2">
-              {widgets.filter((w) => w.visible).map((w) => (
-                <div key={w.id} className={`min-w-0 ${w.id === 'decisions' || w.id === 'counters' ? 'lg:col-span-2' : ''}`}>
-                  {render(w.id)}
-                </div>
-              ))}
-              {data && data.unavailable.length > 0 && <p className="text-xs text-muted lg:col-span-2">Część danych jest chwilowo niedostępna ({data.unavailable.join(', ')}).</p>}
-            </div>
+            <DashboardGrid
+              widgets={widgets}
+              editing={editing}
+              onChange={(next) => setDraft((cur) => (typeof next === 'function' ? next(cur ?? saved) : next))}
+              render={render}
+              after={
+                <>
+                  {!widgets.some((w) => w.visible) && (
+                    <p className="text-sm text-muted lg:col-span-2">
+                      Wszystkie widżety są ukryte.{' '}
+                      <button type="button" className="text-link underline underline-offset-2 hover:text-link-hover" onClick={() => setDraft(saved)}>
+                        Dostosuj pulpit
+                      </button>
+                      , aby je pokazać.
+                    </p>
+                  )}
+                  {data && data.unavailable.length > 0 && <p className="text-xs text-muted lg:col-span-2">Część danych jest chwilowo niedostępna ({data.unavailable.join(', ')}).</p>}
+                </>
+              }
+            />
           )}
           </>
         )}
       </div>
-      {customizing && <CustomizeDialog widgets={widgets} onSave={(list) => saveDash({ widgets: list.map((w) => ({ id: w.id, visible: w.visible })) })} onClose={() => setCustomizing(false)} />}
     </div>
-  );
-}
-
-function CustomizeDialog({ widgets, onSave, onClose }: { widgets: ReturnType<typeof resolveWidgets>; onSave: (w: ReturnType<typeof resolveWidgets>) => void; onClose: () => void }) {
-  const [list, setList] = useState(widgets);
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title="Dostosuj pulpit"
-      description="Włącz lub wyłącz widżety i ustaw ich kolejność."
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Anuluj
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              onSave(list);
-              onClose();
-            }}
-          >
-            Zapisz
-          </Button>
-        </>
-      }
-    >
-      <ul className="divide-y divide-border rounded-lg border border-border">
-        {list.map((w, i) => (
-          <li key={w.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-            <Switch checked={w.visible} label={w.label} onChange={(v) => setList(list.map((x) => (x.id === w.id ? { ...x, visible: v } : x)))} />
-            <span className="flex-1">{w.label}</span>
-            <Button size="icon-sm" variant="ghost" aria-label="Wyżej" disabled={i === 0} onClick={() => setList(moveWidget(list, i, -1))}>
-              <ArrowUp className="size-4" />
-            </Button>
-            <Button size="icon-sm" variant="ghost" aria-label="Niżej" disabled={i === list.length - 1} onClick={() => setList(moveWidget(list, i, 1))}>
-              <ArrowDown className="size-4" />
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </Dialog>
   );
 }
 
