@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Copy, FileJson, Globe, Lock, Pencil, Play, Plus, RefreshCw, Trash2, Waypoints } from 'lucide-react';
 import type { RemoteAgent, RemoteAgentTask } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, Field, Input, Markdown, Select, Spinner, Switch, Textarea, toast } from '@/ui';
+import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, Dialog, EmptyState, Field, Input, Markdown, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import {
   useCancelRemoteTask,
   useCardPreview,
@@ -12,6 +12,7 @@ import {
   useRefreshRemoteAgent,
   useRemoteAgents,
   useRemoteTasks,
+  useSavingExposures,
   useSetExposure,
   useTestRemoteAgent,
   useUpdateRemoteAgent,
@@ -47,16 +48,18 @@ function PublishedAgents() {
   const isAdmin = hasRole('admin');
   const exposures = useExposures();
   const setExposure = useSetExposure();
+  const saving = useSavingExposures();
   const [cardOf, setCardOf] = useState<ExposedAgentView | null>(null);
   const agents = exposures.data ?? [];
 
-  const toggle = (a: ExposedAgentView, patch: { enabled?: boolean; cardPublic?: boolean }) =>
+  const toggle = (a: ExposedAgentView, patch: { enabled: boolean } | { cardPublic: boolean }) =>
     setExposure.mutate(
       { agentId: a.agentId, ...patch },
       {
-        onSuccess: ({ agent }) =>
-          patch.enabled !== undefined && toast.success(agent.published ? `Opublikowano „${agent.name}” przez A2A` : `Wycofano „${agent.name}” z A2A`),
-        onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),
+        onSuccess: ({ agent }) => {
+          if ('enabled' in patch) toast.success(agent.published ? `Opublikowano „${agent.name}” przez A2A` : `Wycofano „${agent.name}” z A2A`);
+        },
+        onError: (err) => toast.error(exposureErrorTitle(a.name, patch), { description: (err as Error).message }),
       },
     );
 
@@ -64,7 +67,12 @@ function PublishedAgents() {
     <Card>
       <CardHeader
         title="Agenci Hive5 w A2A"
-        description="Opublikowani agenci są dostępni dla innych systemów zgodnych z protokołem Agent2Agent. Klient uwierzytelnia się osobistym tokenem API (Ustawienia → Tokeny API), a agent działa w imieniu właściciela tokenu — na jego koncie Claude i z jego uprawnieniami."
+        description={
+          <>
+            Opublikowani agenci są dostępni dla innych systemów zgodnych z protokołem Agent2Agent. Klient uwierzytelnia się osobistym tokenem API (Ustawienia → Tokeny API), a agent działa w imieniu właściciela tokenu — na jego koncie Claude i z jego uprawnieniami.
+            {isAdmin && ' „Karta publiczna” pozwala pobrać kartę agenta (nazwę, opis, umiejętności) bez tokenu; wysłanie wiadomości zawsze wymaga tokenu.'}
+          </>
+        }
       />
       {exposures.isLoading ? (
         <div className="flex justify-center p-6">
@@ -108,9 +116,9 @@ function PublishedAgents() {
                   Karta
                 </Button>
                 {a.published && isAdmin && (
-                  <Switch checked={a.cardPublic} onChange={(v) => toggle(a, { cardPublic: v })} label="Karta publiczna" disabled={setExposure.isPending} />
+                  <LabeledSwitch label="Karta publiczna" checked={a.cardPublic} disabled={saving.has(a.agentId)} onChange={(v) => toggle(a, { cardPublic: v })} />
                 )}
-                <Switch checked={a.published} onChange={(v) => toggle(a, { enabled: v })} label="Publikuj" disabled={!isAdmin || setExposure.isPending} />
+                <LabeledSwitch label="Publikuj" checked={a.published} disabled={!isAdmin || saving.has(a.agentId)} onChange={(v) => toggle(a, { enabled: v })} />
               </div>
             </li>
           ))}
@@ -119,6 +127,21 @@ function PublishedAgents() {
       {!isAdmin && agents.length > 0 && <p className="border-t border-border px-4 py-2 text-xs text-muted">Publikować agentów mogą administratorzy organizacji.</p>}
       {cardOf && <CardDialog agent={cardOf} onClose={() => setCardOf(null)} />}
     </Card>
+  );
+}
+
+function exposureErrorTitle(name: string, patch: { enabled: boolean } | { cardPublic: boolean }): string {
+  if ('enabled' in patch) return patch.enabled ? `Nie udało się opublikować „${name}”` : `Nie udało się wycofać „${name}” z A2A`;
+  return `Nie udało się zmienić dostępu do karty „${name}”`;
+}
+
+/** Switch with its name visible next to it (a row can hold two, so an unlabeled one is ambiguous). */
+function LabeledSwitch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className={cn('flex items-center gap-2 text-xs text-muted', disabled ? 'cursor-default' : 'cursor-pointer')}>
+      {label}
+      <Switch checked={checked} onChange={onChange} label={label} disabled={disabled} />
+    </label>
   );
 }
 

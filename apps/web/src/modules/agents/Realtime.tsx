@@ -28,6 +28,14 @@ export function AgentsRealtime() {
   });
   useWsEvent('agent.approval.requested', () => void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) }));
   useWsEvent('agent.approval.decided', () => void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) }));
+  // Konta AI lists the providers installed in the org's marketplace
+  const providerInstall = ({ kind }: { kind: string }) => {
+    if (kind === 'provider') void qc.invalidateQueries({ queryKey: agentKeys.providers });
+  };
+  useWsEvent('marketplace.installed', ({ installation }) => providerInstall(installation));
+  useWsEvent('marketplace.updated', ({ installation }) => providerInstall(installation));
+  useWsEvent('marketplace.settings.updated', ({ installation }) => providerInstall(installation));
+  useWsEvent('marketplace.uninstalled', providerInstall);
   useWsEvent('agent.provider.changed', ({ userId, provider }) => {
     if (userId !== user.id) return;
     void qc.invalidateQueries({ queryKey: agentKeys.providerStatus(provider) });

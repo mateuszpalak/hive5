@@ -1,13 +1,19 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { LayoutTemplate, Store } from 'lucide-react';
-import { defineWebModule, type ChannelSlotProps } from '@/shell';
+import { defineWebModule, type CatalogIconSlotProps, type ChannelSlotProps } from '@/shell';
 import { ChannelPins } from './templates/ChannelPins';
 import { useUpdatesCount } from './api';
+import { ItemIcon } from './components';
 import { MarketplacePage, validateMarketplaceSearch } from './MarketplacePage';
 import { MarketplaceRealtime } from './Realtime';
 
 function PinsInHeader({ channelId, canWrite }: ChannelSlotProps) {
   return <ChannelPins channelId={channelId} canEdit={canWrite} className="hidden max-w-[16rem] @3xl:flex" />;
+}
+
+/** The same logo as on marketplace cards, for other modules (Settings → Konta AI). */
+function CatalogIcon({ kind, slug, icon, size = 'md' }: CatalogIconSlotProps) {
+  return <ItemIcon kind={kind} slug={slug} icon={icon} size={size} />;
 }
 
 export default defineWebModule({
@@ -37,7 +43,10 @@ export default defineWebModule({
     }),
   ],
   navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount }],
-  slots: { 'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }] },
+  slots: {
+    'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }],
+    'catalog.icon': [{ id: 'marketplace.item-icon', order: 0, component: CatalogIcon }],
+  },
   paletteCommands: [
     { id: 'marketplace.channel-from-template', label: 'Nowy kanał z szablonu', group: 'Czat', icon: LayoutTemplate, keywords: ['szablon', 'incydent', 'sprint', 'template'], to: '/channels/new' },
   ],

@@ -8,6 +8,8 @@ import type { ExposedAgentView } from './types';
 
 const calls: { method: string; url: string; body?: unknown }[] = [];
 let isAdmin = true;
+/** when set, PUT waits for this promise (to observe the saving state / a failed save) */
+let pendingPut: Promise<unknown> | null = null;
 
 const exposed: ExposedAgentView[] = [
   {
@@ -72,6 +74,7 @@ vi.mock('@/shell', () => ({
     },
     put: async (url: string, body: unknown) => {
       calls.push({ method: 'PUT', url, body });
+      if (pendingPut) return pendingPut;
       return { agent: { ...exposed[1]!, published: true } };
     },
     patch: async (url: string, body: unknown) => {
@@ -95,6 +98,7 @@ afterEach(() => {
   cleanup();
   calls.length = 0;
   isAdmin = true;
+  pendingPut = null;
 });
 
 describe('logic', () => {
@@ -143,6 +147,30 @@ describe('A2APanel', () => {
     const switches = screen.getAllByRole('switch', { name: 'Publikuj' });
     fireEvent.click(switches[1]!);
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toEqual({ method: 'PUT', url: '/api/a2a/exposures/a2', body: { enabled: true } }));
+  });
+
+  it('flips the switch right away, locks only that row while saving and rolls back on error', async () => {
+    let fail!: (err: Error) => void;
+    pendingPut = new Promise((_resolve, reject) => (fail = reject));
+    render(wrap(<A2APanel />));
+    await screen.findByText('QA');
+    const qa = () => screen.getAllByRole('switch', { name: 'Publikuj' })[1]!;
+    const reviewer = () => screen.getAllByRole('switch', { name: 'Publikuj' })[0]!;
+    fireEvent.click(qa());
+    await waitFor(() => expect(qa().getAttribute('aria-checked')).toBe('true'));
+    expect((qa() as HTMLButtonElement).disabled).toBe(true);
+    expect((reviewer() as HTMLButtonElement).disabled).toBe(false);
+    fail(new Error('Serwer Hive5 odpowiada, ale żądanie PUT /api/a2a/exposures/a2 zostało zablokowane.'));
+    await waitFor(() => expect(qa().getAttribute('aria-checked')).toBe('false'));
+    expect((qa() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('shows what each switch does next to it', async () => {
+    render(wrap(<A2APanel />));
+    await screen.findByText('QA');
+    // published agent: both switches, each with a visible label
+    expect(screen.getByText('Karta publiczna', { selector: 'label' })).toBeTruthy();
+    expect(screen.getAllByText('Publikuj', { selector: 'label' })).toHaveLength(2);
   });
 
   it('adds a remote agent through the dialog with validation', async () => {

@@ -204,7 +204,7 @@ function BoardColumn(props: {
   columns: TaskColumn[];
   keyPrefix: string;
   activeId: Id | null;
-  /** the whole board is empty (a banner above already says so) — no bee per column */
+  /** the whole board is empty (a banner above already says so): empty lanes stay passive, no bee */
   quiet?: boolean;
   /** this empty column carries the board's one bee */
   mascot?: boolean;
@@ -250,13 +250,19 @@ function BoardColumn(props: {
             ) : null;
           })}
         </SortableContext>
-        {ids.length === 0 && (
+        {ids.length === 0 && props.quiet && (
+          // whole board empty: the header button and the column "+" already offer "add" — keep the lanes passive
+          <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border px-3 py-5 text-center text-xs text-subtle">
+            {column.isDone && 'Tu wylądują skończone zadania'}
+          </div>
+        )}
+        {ids.length === 0 && !props.quiet && (
           <button
             type="button"
             onClick={props.onAdd}
             className="group/empty flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-3 py-5 text-xs text-subtle transition-colors hover:border-accent/50 hover:text-muted"
           >
-            {!props.activeId && !props.quiet && props.mascot && (
+            {!props.activeId && props.mascot && (
               <img
                 src={ILLUSTRATIONS.bee}
                 alt=""
@@ -268,7 +274,7 @@ function BoardColumn(props: {
               'Upuść tutaj'
             ) : column.isDone ? (
               'Tu wylądują skończone zadania'
-            ) : props.mascot && !props.quiet ? (
+            ) : props.mascot ? (
               'Pusto — dodaj zadanie'
             ) : (
               <span className="inline-flex items-center gap-1">
