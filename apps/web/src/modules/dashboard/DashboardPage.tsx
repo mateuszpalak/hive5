@@ -5,26 +5,31 @@ import {
   Activity,
   AlertTriangle,
   ArrowDown,
+  ArrowRight,
   ArrowUp,
+  AtSign,
   Bot,
   CheckCircle2,
-  GitPullRequest,
+  ClipboardCheck,
+  Eye,
+  Handshake,
   Inbox,
-  KanbanSquare,
+  KeyRound,
   LayoutDashboard,
-  Laptop,
+  MessageSquare,
   Rocket,
+  ShieldCheck,
   SlidersHorizontal,
   Users,
   Workflow,
   XCircle,
-  Zap,
 } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardDecision, type DashboardSettings, type DashboardWidgetId, type HiveEventType, type ProviderLimits } from '@hive/contracts';
 import { api, LimitBar, useFeature, useSession, ws } from '@/shell';
 import { Badge, Button, Card, CardHeader, Dialog, EmptyState, PageHeader, Select, Spinner, Switch, Tabs, toast } from '@/ui';
 import { InboxView } from './InboxView';
-import { actionRequest, DASHBOARD_EVENTS, DECISION_LABEL, decisionActions, moveWidget, resolveWidgets, type DecisionAction, type WidgetId } from './logic';
+import { CountersWidget } from './CountersWidget';
+import { actionRequest, DASHBOARD_EVENTS, DECISION_LABEL, decisionActions, moveWidget, plural, resolveWidgets, type DecisionAction, type WidgetId } from './logic';
 import { RemindersWidget, UsageWidget } from './V3Widgets';
 
 type DashboardTab = 'overview' | 'inbox';
@@ -141,8 +146,8 @@ export function DashboardPage() {
           <InboxView defaultProjectId={projectId} />
         ) : (
           <>
-          <div className="mx-auto mb-4 flex max-w-6xl flex-wrap items-center justify-end gap-2">
-            <Select aria-label="Projekt" className="w-full min-w-0 sm:w-56" value={projectId ?? ''} onChange={(e) => saveDash({ projectId: e.target.value || null })}>
+          <div className="mx-auto mb-4 flex max-w-6xl items-center justify-end gap-2">
+            <Select aria-label="Projekt" className="min-w-0 flex-1 sm:w-56 sm:flex-none" value={projectId ?? ''} onChange={(e) => saveDash({ projectId: e.target.value || null })}>
               <option value="">Wszystkie projekty</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -161,7 +166,7 @@ export function DashboardPage() {
           ) : q.error ? (
             <EmptyState icon={<AlertTriangle />} title="Nie udało się wczytać pulpitu" description={(q.error as Error).message} action={<Button onClick={() => void q.refetch()}>Spróbuj ponownie</Button>} />
           ) : (
-            <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-2">
+            <div className="mx-auto grid max-w-6xl gap-4 sm:gap-5 lg:grid-cols-2">
               {widgets.filter((w) => w.visible).map((w) => (
                 <div key={w.id} className={`min-w-0 ${w.id === 'decisions' || w.id === 'counters' ? 'lg:col-span-2' : ''}`}>
                   {render(w.id)}
@@ -223,24 +228,60 @@ function CustomizeDialog({ widgets, onSave, onClose }: { widgets: ReturnType<typ
 
 // ---- decisions ------------------------------------------------------------------------------------
 
+const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
+  workflow_gate: <ShieldCheck />,
+  workflow_review: <Eye />,
+  human_task: <ClipboardCheck />,
+  tool_approval: <KeyRound />,
+  handoff: <Handshake />,
+  mention: <AtSign />,
+  dm: <MessageSquare />,
+};
+
+/** The heart of the page: what waits for the viewer — dominant when there is something, calm when not. */
 function DecisionsWidget({ decisions }: { decisions: DashboardDecision[] }) {
+  const n = decisions.length;
+  if (n === 0) {
+    return (
+      <section aria-labelledby="dash-decisions" className="flex items-center gap-4 rounded-2xl border border-success/25 bg-success-soft/50 px-4 py-4 sm:px-6 sm:py-5 dark:bg-success-soft/40">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-success-soft text-success ring-1 ring-success/20 sm:size-12">
+          <CheckCircle2 className="size-6" />
+        </span>
+        <div className="min-w-0">
+          <h2 id="dash-decisions" className="text-base font-semibold sm:text-lg">
+            Nic na Ciebie nie czeka
+          </h2>
+          <p className="text-sm text-muted">Brak bramek, zgód i próśb do decyzji. Damy znać, gdy coś się pojawi.</p>
+        </div>
+      </section>
+    );
+  }
   return (
-    <Card>
-      <CardHeader title={`Wymaga Twojej decyzji${decisions.length ? ` (${decisions.length})` : ''}`} description="Bramki, zgody dla agentów, prośby o wykonanie, zadania i wiadomości bez odpowiedzi." />
-      {decisions.length === 0 ? (
-        <p className="flex items-center gap-2 p-4 text-sm text-muted">
-          <CheckCircle2 className="size-4 text-success" /> Nic na Ciebie nie czeka.
-        </p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {decisions.map((d) => (
-            <DecisionRow key={d.key} d={d} />
-          ))}
-        </ul>
-      )}
-    </Card>
+    <section aria-labelledby="dash-decisions" className="relative overflow-hidden rounded-2xl border border-accent/40 bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(245_158_11/0.35)] dark:shadow-[0_8px_28px_-14px_rgb(245_158_11/0.4)]">
+      <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-accent" />
+      <div className="flex items-center gap-4 bg-gradient-to-b from-accent-soft/70 to-transparent px-4 pb-4 pt-5 sm:px-6 dark:from-accent-soft/50">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent text-2xl font-semibold tabular-nums text-accent-fg shadow-sm sm:size-14 sm:text-[1.75rem]" aria-hidden>
+          {n > 99 ? '99+' : n}
+        </span>
+        <div className="min-w-0">
+          <h2 id="dash-decisions" className="text-lg font-semibold leading-tight sm:text-xl">
+            Wymaga Twojej decyzji <span className="sr-only">({n})</span>
+          </h2>
+          <p className="mt-0.5 text-sm text-muted">
+            {n} {plural(n, 'sprawa czeka', 'sprawy czekają', 'spraw czeka')} na Ciebie<span className="hidden sm:inline"> — bramki, zgody dla agentów, prośby i wiadomości</span>.
+          </p>
+        </div>
+      </div>
+      <ul className="divide-y divide-border border-t border-border">
+        {decisions.map((d) => (
+          <DecisionRow key={d.key} d={d} />
+        ))}
+      </ul>
+    </section>
   );
 }
+
+const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate'];
 
 function DecisionRow({ d }: { d: DashboardDecision }) {
   const qc = useQueryClient();
@@ -257,119 +298,40 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
     },
     onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }),
   });
+  const urgent = URGENT_KINDS.includes(d.kind);
+  const actions = decisionActions(d);
   return (
-    <li className="flex flex-wrap items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge tone={d.kind === 'handoff' || d.kind === 'tool_approval' || d.kind === 'workflow_gate' ? 'warning' : 'neutral'}>{DECISION_LABEL[d.kind]}</Badge>
-          <span className="truncate font-medium">{d.title}</span>
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 transition-colors hover:bg-surface-2/60 sm:px-6">
+      <span className={`grid size-9 shrink-0 place-items-center rounded-xl [&>svg]:size-[18px] ${urgent ? 'bg-accent-soft text-warning' : 'bg-info-soft text-info'}`} aria-hidden>
+        {DECISION_ICON[d.kind]}
+      </span>
+      <div className="min-w-0 flex-1 basis-48">
+        <p className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-[15px] font-medium">{d.title}</span>
           {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
-            <Badge tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title="Reguły bramki spełnione">
+            <Badge className="shrink-0" tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title="Reguły bramki spełnione">
               Reguły {d.ref['rulesMet']}/{d.ref['rulesTotal']}
             </Badge>
           )}
         </p>
-        <p className="truncate text-xs text-muted">
-          {[d.from, d.detail, when(d.createdAt)].filter(Boolean).join(' · ')}
+        <p className="mt-0.5 truncate text-xs text-muted">
+          <span className={`font-medium ${urgent ? 'text-warning' : 'text-info'}`}>{DECISION_LABEL[d.kind]}</span>
+          {[d.from, d.detail, when(d.createdAt)].filter(Boolean).map((part, i) => (
+            <span key={i}> · {part}</span>
+          ))}
         </p>
       </div>
-      <div className="flex gap-1">
-        {decisionActions(d).map((a) => (
+      <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
+        {actions.map((a) => (
           <Button key={a.id} size="sm" variant={a.tone === 'primary' ? 'primary' : 'ghost'} loading={act.isPending && act.variables === a.id} disabled={act.isPending} onClick={() => act.mutate(a.id)}>
             {a.label}
           </Button>
         ))}
-        <Button size="sm" variant="outline" onClick={() => router.history.push(d.link)}>
+        <Button size="sm" variant={actions.length ? 'outline' : 'primary'} icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(d.link)}>
           Otwórz
         </Button>
       </div>
     </li>
-  );
-}
-
-// ---- counters -------------------------------------------------------------------------------------
-
-function Stat({ icon, label, value, hint, to, tone }: { icon: ReactNode; label: string; value: ReactNode; hint?: ReactNode; to?: string; tone?: 'danger' | 'warning' }) {
-  const body = (
-    <div className="h-full rounded-xl border border-border bg-surface p-3 transition-colors hover:border-accent/50">
-      <p className="flex items-center gap-1.5 text-xs text-muted [&>svg]:size-3.5">
-        {icon}
-        {label}
-      </p>
-      <p className={`mt-1 text-2xl font-semibold ${tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : ''}`}>{value}</p>
-      {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
-    </div>
-  );
-  return to ? (
-    <Link to={to as never} className="block">
-      {body}
-    </Link>
-  ) : (
-    body
-  );
-}
-
-function Sparkline({ values }: { values: number[] }) {
-  const max = Math.max(1, ...values);
-  return (
-    <span className="flex h-6 items-end gap-0.5" aria-label={`Nowe błędy w ostatnich dniach: ${values.join(', ')}`}>
-      {values.map((v, i) => (
-        <span key={i} className="w-2 rounded-sm bg-danger/70" style={{ height: `${Math.max(8, (v / max) * 100)}%` }} />
-      ))}
-    </span>
-  );
-}
-
-function CountersWidget({ data }: { data: DashboardData }) {
-  const c = data.counters;
-  const open = (r: Record<string, number> | undefined) => Object.entries(r ?? {}).filter(([k]) => k !== 'done').reduce((s, [, n]) => s + n, 0);
-  return (
-    <Card>
-      <CardHeader title="Liczniki i stan" />
-      <div className="grid grid-cols-1 gap-3 p-4 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
-        {c.errors && <Stat icon={<AlertTriangle />} label="Błędy do naprawy" value={c.errors.open} tone={c.errors.open ? 'danger' : undefined} hint={<Sparkline values={c.errors.perDay} />} to="/tasks" />}
-        {c.tasks && (
-          <Stat
-            icon={<KanbanSquare />}
-            label="Zadania (moje / zespołu)"
-            value={`${open(c.tasks.mine)} / ${open(c.tasks.team)}`}
-            hint={
-              <span className="flex flex-wrap gap-x-2">
-                {c.tasks.columns.slice(0, 5).map((col) => (
-                  <span key={col.key}>
-                    {col.label}: {c.tasks!.mine[col.key] ?? 0}/{c.tasks!.team[col.key] ?? 0}
-                  </span>
-                ))}
-              </span>
-            }
-            to="/tasks"
-          />
-        )}
-        {c.reviews && <Stat icon={<GitPullRequest />} label="Czeka na review" value={c.reviews.pullRequests + c.reviews.tasksInReview} hint={`PR: ${c.reviews.pullRequests} · zadania: ${c.reviews.tasksInReview}`} to="/tasks" />}
-        {c.workflows && (
-          <Stat
-            icon={<Workflow />}
-            label="Workflow"
-            value={c.workflows.running + c.workflows.blocked}
-            tone={c.workflows.failed ? 'warning' : undefined}
-            hint={`w toku ${c.workflows.running} · zablokowane ${c.workflows.blocked} · nieudane (7 dni) ${c.workflows.failed}`}
-            to="/workflows"
-          />
-        )}
-        {c.agents && <Stat icon={<Bot />} label="Agenci teraz" value={c.agents.working} hint={c.agents.blocked ? `${c.agents.blocked} czeka na człowieka` : 'nikt nie czeka'} to="/agents" />}
-        {c.automations && (
-          <Stat
-            icon={<Zap />}
-            label="Automatyzacje z błędami"
-            value={c.automations.failing}
-            tone={c.automations.failing ? 'danger' : undefined}
-            hint={c.automations.items[0] ? c.automations.items[0].name : 'wszystkie działają'}
-            to="/automations"
-          />
-        )}
-        {c.devices && <Stat icon={<Laptop />} label="Urządzenia online" value={`${c.devices.online} / ${c.devices.total}`} />}
-      </div>
-    </Card>
   );
 }
 
