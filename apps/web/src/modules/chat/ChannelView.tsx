@@ -552,7 +552,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
       {!direct && <ModuleSlot name="channel.panel" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
 
       <ChannelSettingsDialog open={settings !== null} onClose={() => setSettings(null)} channel={channel} canManage={canManage} showRunner={showRunner} initialTab={settings ?? 'about'} />
-      {handoff && agentPeer && <HandoffDialog target={{ kind: 'chat', channelId: channel.id, threadId: null, title: `Rozmowa z ${agentPeer.name}` }} agentId={agentPeer.id} needsPrompt onClose={() => setHandoff(false)} />}
+      {handoff && agentPeer && <HandoffDialog target={{ kind: 'chat', channelId: channel.id, threadId: null, conversationId, title: `Rozmowa z ${agentPeer.name}` }} agentId={agentPeer.id} needsPrompt onClose={() => setHandoff(false)} />}
       <SearchDialog open={searching} onClose={() => setSearching(false)} channelId={channelId} channelLabel={direct ? 'tej rozmowie' : `#${channel.name}`} />
       <CreateTaskDialog message={dialogs.taskFor} channel={channel} onClose={() => dialogs.setTaskFor(null)} />
       <SaveKnowledgeDialog message={dialogs.knowledgeFor} channel={channel} onClose={() => dialogs.setKnowledgeFor(null)} />
