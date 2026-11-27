@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
-import { actionRequest, countersHealth, decisionActions, failedRuns, gateDecisionLink, moveWidget, plural, resolveWidgets, splitDecisions } from './logic';
+import { actionRequest, countersHealth, decisionActions, failedRuns, gateDecisionLink, moveVisibleWidget, moveWidget, plural, positionLabel, reorderWidget, resolveWidgets, splitDecisions, widgetSpans } from './logic';
 
 describe('dashboard widgets', () => {
   it('keeps saved order and visibility, appends new widgets', () => {
@@ -10,6 +10,30 @@ describe('dashboard widgets', () => {
     expect(resolveWidgets(undefined).every((x) => x.visible)).toBe(true);
     expect(moveWidget(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c']);
     expect(moveWidget(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
+  });
+
+  it('packs half-width widgets in pairs and stretches a lone one', () => {
+    expect(widgetSpans(['decisions', 'counters', 'agents', 'limits', 'activity', 'reminders', 'usage'])).toEqual(['full', 'full', 'half', 'half', 'half', 'half', 'full']);
+    expect(widgetSpans(['agents', 'decisions', 'limits', 'activity'])).toEqual(['full', 'full', 'half', 'half']);
+    expect(widgetSpans([])).toEqual([]);
+  });
+
+  it('reorders by drag and by visible step, skipping hidden widgets', () => {
+    const list = [
+      { id: 'a', label: 'A', visible: true },
+      { id: 'b', label: 'B', visible: false },
+      { id: 'c', label: 'C', visible: true },
+      { id: 'd', label: 'D', visible: true },
+    ];
+    expect(reorderWidget(list, 'a', 'd').map((w) => w.id)).toEqual(['b', 'c', 'd', 'a']);
+    expect(reorderWidget(list, 'd', 'a').map((w) => w.id)).toEqual(['d', 'a', 'b', 'c']);
+    expect(reorderWidget(list, 'a', 'zz')).toBe(list);
+    expect(moveVisibleWidget(list, 'a', 1).map((w) => w.id)).toEqual(['b', 'c', 'a', 'd']);
+    expect(moveVisibleWidget(list, 'c', -1).map((w) => w.id)).toEqual(['c', 'a', 'b', 'd']);
+    expect(moveVisibleWidget(list, 'a', -1)).toBe(list);
+    expect(moveVisibleWidget(list, 'd', 1)).toBe(list);
+    expect(positionLabel(list, 'c')).toBe('C: pozycja 2 z 3.');
+    expect(positionLabel(list, 'b')).toBe('');
   });
 
   it('maps decisions to actions and requests', () => {
