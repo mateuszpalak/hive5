@@ -16,8 +16,8 @@ import {
   Workflow,
   XCircle,
 } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType, type ProviderLimits } from '@hive/contracts';
-import { api, LimitBar, useFeature, useSession, ws } from '@/shell';
+import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
+import { api, useFeature, useSession, ws } from '@/shell';
 import { Button, Card, CardHeader, Dialog, EmptyState, PageHeader, Select, Spinner, Switch, Tabs, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
@@ -26,6 +26,7 @@ import { DASHBOARD_EVENTS, failedRuns, moveWidget, resolveWidgets, splitDecision
 import { DecisionsWidget } from './DecisionsWidget';
 import { AgentsWidget } from './AgentsWidget';
 import { RemindersWidget, UsageWidget } from './V3Widgets';
+import { LimitsWidget } from './LimitsWidget';
 
 type DashboardTab = 'overview' | 'inbox';
 const TAB_KEY = 'hive.dashboard.tab';
@@ -217,51 +218,6 @@ function CustomizeDialog({ widgets, onSave, onClose }: { widgets: ReturnType<typ
         ))}
       </ul>
     </Dialog>
-  );
-}
-
-// ---- limits ---------------------------------------------------------------------------------------
-
-function LimitsWidget({ limits, team }: { limits: ProviderLimits | null; team: DashboardData['teamLimits'] }) {
-  return (
-    <Card>
-      <CardHeader
-        title="Moje limity Claude"
-        actions={
-          <Link to="/team">
-            <Button size="sm" variant="ghost" icon={<Users className="size-4" />}>
-              Limity zespołu
-            </Button>
-          </Link>
-        }
-      />
-      <div className="space-y-3 p-4 text-sm">
-        {!limits || limits.windows.length === 0 ? (
-          <p className="text-muted">
-            Brak danych o limitach — połącz konto Claude w <a href="/settings?tab=ai-accounts" className="text-accent-hover underline">Ustawienia → Konta AI</a>.
-          </p>
-        ) : (
-          limits.windows.map((w) => (
-            <div key={w.id}>
-              <div className="flex justify-between text-xs">
-                <span>{w.label}</span>
-                <span className="text-muted">
-                  {w.usedPercent == null ? '—' : `${Math.round(w.usedPercent)}% użyte`}
-                  {w.resetsAt ? ` · reset ${new Date(w.resetsAt).toLocaleString('pl-PL', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}
-                </span>
-              </div>
-              <LimitBar value={w.usedPercent == null ? null : Math.max(0, 100 - w.usedPercent)} />
-            </div>
-          ))
-        )}
-        {limits?.stale && <p className="text-xs text-muted">Ostatnio odczytane {when(limits.fetchedAt)}.</p>}
-        {team && team.visible > 0 && (
-          <p className="text-xs text-muted">
-            {team.visible} {team.visible === 1 ? 'osoba udostępnia' : 'osób udostępnia'} Ci limity{team.available !== null ? `, najwięcej wolnego: ${team.available}%` : ''}.
-          </p>
-        )}
-      </div>
-    </Card>
   );
 }
 

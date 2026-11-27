@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Forward, Laptop, Sparkles } from 'lucide-react';
 import type { Agent, CreateHandoffBody, Handoff, HandoffSourceKind, Id, TeamLimitsResponse, TeamMemberLimits } from '@hive/contracts';
 import { api } from '@/lib/api';
-import { Avatar, Badge, Button, Dialog, Field, Input, Select, Spinner, Textarea, toast, type ButtonProps } from '@/ui';
+import { Avatar, Badge, Button, Dialog, Field, Input, Select, Spinner, Textarea, limitLevel, toast, type ButtonProps, type LimitLevel } from '@/ui';
 import { useSession } from './session';
 
 export const teamKeys = {
@@ -212,9 +212,12 @@ export function HandoffDialog({
   );
 }
 
+const MINI_FILL: Record<LimitLevel, string> = { plenty: 'bg-status-done', low: 'bg-status-blocked', critical: 'bg-danger', unknown: 'bg-surface-3' };
+
+/** Compact remaining-limit bar (team lists); same thresholds as `LimitMeter`. */
 export function LimitBar({ value }: { value: number | null }) {
   const pct = value ?? 0;
-  const tone = value === null ? 'bg-surface-3' : pct >= 50 ? 'bg-success' : pct >= 20 ? 'bg-warning' : 'bg-danger';
+  const tone = MINI_FILL[limitLevel(value === null ? null : Math.round(pct))];
   return (
     <span className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-surface-3" aria-hidden>
       <span className={`block h-full ${tone}`} style={{ width: `${value === null ? 0 : pct}%` }} />
