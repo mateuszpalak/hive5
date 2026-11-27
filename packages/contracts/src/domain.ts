@@ -231,6 +231,35 @@ export interface Message {
   createdAt: IsoDate;
   /** v3: thread reply that was also posted to the channel („Wyślij też na kanał”) */
   alsoSentToChannel?: boolean;
+  /**
+   * PLQ-407: the tab of a private conversation the message belongs to (absent / null = the main
+   * tab „Główna”). Thread replies share the conversation of their root.
+   */
+  conversationId?: Id | null;
+}
+
+/** PLQ-407: one tab of a DM / group DM — a separate conversation with its own history. */
+export interface ChatConversation {
+  id: Id;
+  channelId: Id;
+  /** '' until the first message names it */
+  title: string;
+  /** 'auto' = taken from the first message (may still change once), 'manual' = renamed by someone */
+  titleSource: 'auto' | 'manual';
+  createdBy: Id;
+  createdAt: IsoDate;
+  lastMessageAt: IsoDate | null;
+  /** archived conversations are read-only and listed under „Archiwalne” */
+  archivedAt: IsoDate | null;
+}
+
+/** A conversation tab as one person sees it. */
+export interface ChatConversationSummary extends ChatConversation {
+  /** I closed the tab (it reopens on a new message) */
+  hidden: boolean;
+  lastReadAt: IsoDate | null;
+  unread: number;
+  mentions: number;
 }
 
 export interface Transcript {

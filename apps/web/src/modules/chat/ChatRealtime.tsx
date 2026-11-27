@@ -7,7 +7,7 @@ import { chatApi, chatKeys } from './api';
 import { applyMessage, patchChannel, patchMessage, removeMessage, setReactions } from './cache';
 import { useChatBadge } from './hooks';
 import { bumpActivity } from './ttl';
-import { activeChannel, setAgentActivity } from './store';
+import { activeChannel, activeConversation, setAgentActivity } from './store';
 import type { ChannelSummary, ChatMessage, ThreadData } from './types';
 
 /**
@@ -37,17 +37,19 @@ export function ChatRealtime() {
   const channelsKey = chatKeys.channels(org.id);
   const known = (channelId: Id) => qc.getQueryData<ChannelSummary[]>(channelsKey)?.some((c) => c.id === channelId) ?? false;
 
-  const scheduleRead = (channelId: Id) => {
+  const scheduleRead = (channelId: Id, conversationId: Id | null) => {
     const timers = readTimers.current;
-    clearTimeout(timers.get(channelId));
+    const key = `${channelId}:${conversationId ?? ''}`;
+    clearTimeout(timers.get(key));
     timers.set(
-      channelId,
+      key,
       setTimeout(() => {
-        timers.delete(channelId);
-        void chatApi.markRead(channelId).catch(() => {});
+        timers.delete(key);
+        void chatApi.markRead(channelId, undefined, conversationId).catch(() => {});
       }, 600),
     );
   };
+  const refreshTabs = (channelId: Id) => void qc.invalidateQueries({ queryKey: chatKeys.conversations(channelId) });
 
   useWsEvent('chat.message.created', ({ message }) => {
     const m = message as ChatMessage;
@@ -64,10 +66,13 @@ export function ChatRealtime() {
       const next = { ...c, lastMessageAt: m.createdAt };
       return m.author.kind === 'system' ? next : bumpActivity(next, m.createdAt);
     });
+    // PLQ-407: tab titles (first message), unread per tab and reopened tabs of DMs
+    if (m.conversationId || qc.getQueryData(chatKeys.conversations(m.channelId))) refreshTabs(m.channelId);
     if (mine) return;
-    const visible = activeChannel.get() === m.channelId && platform.isForeground();
+    // only the tab on screen is being read — other tabs of the same DM stay unread
+    const visible = activeChannel.get() === m.channelId && activeConversation.get() === (m.conversationId ?? null) && platform.isForeground();
     if (visible) {
-      scheduleRead(m.channelId);
+      scheduleRead(m.channelId, m.conversationId ?? null);
       return;
     }
     // attribution mentions of workflows / automations (`auto`) are not mentions
@@ -92,7 +97,12 @@ export function ChatRealtime() {
 
   useWsEvent('chat.reaction.changed', ({ channelId, messageId, reactions }) => setReactions(qc, channelId, messageId, reactions));
 
-  useWsEvent('chat.unread.changed', ({ channelId, unread, mentions }) => patchChannel(qc, org.id, channelId, (c) => ({ ...c, unread, mentions })));
+  useWsEvent('chat.unread.changed', ({ channelId, unread, mentions }) => {
+    patchChannel(qc, org.id, channelId, (c) => ({ ...c, unread, mentions }));
+    if (qc.getQueryData(chatKeys.conversations(channelId))) refreshTabs(channelId);
+  });
+  useWsEvent('chat.conversation.created', ({ conversation }) => refreshTabs(conversation.channelId));
+  useWsEvent('chat.conversation.updated', ({ conversation }) => refreshTabs(conversation.channelId));
 
   const refreshChannel = (channelId: Id) => {
     void qc.invalidateQueries({ queryKey: channelsKey });

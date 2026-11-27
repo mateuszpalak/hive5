@@ -37,14 +37,20 @@ export function useChatBadge(): number {
   return useMemo(() => badgeTotal(data ?? []), [data]);
 }
 
-export function useMessages(channelId: Id) {
+/** Messages of a channel — of one tab for DMs (PLQ-407; null = the main tab). */
+export function useMessages(channelId: Id, conversationId: Id | null = null) {
   return useInfiniteQuery({
-    queryKey: chatKeys.messages(channelId),
-    queryFn: ({ pageParam }) => chatApi.messages(channelId, pageParam),
+    queryKey: chatKeys.messages(channelId, conversationId),
+    queryFn: ({ pageParam }) => chatApi.messages(channelId, pageParam, conversationId),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: MessagesPage) => (last.hasMore ? last.messages[0]?.createdAt : undefined),
     staleTime: 15_000,
   });
+}
+
+/** PLQ-407: tabs of a DM / group DM (only fetched for private conversations I am in). */
+export function useConversations(channelId: Id, enabled: boolean) {
+  return useQuery({ queryKey: chatKeys.conversations(channelId), queryFn: () => chatApi.conversations(channelId), enabled, staleTime: 15_000 });
 }
 
 export function useThread(rootId: Id | null | undefined) {

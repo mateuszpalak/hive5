@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Archive, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Server, Users } from 'lucide-react';
-import type { Id } from '@hive/contracts';
+import { Archive, ArchiveRestore, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Server, Users } from 'lucide-react';
+import type { ChatConversationSummary, Id } from '@hive/contracts';
+import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
 import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, useSession, useTyping, useWsTopic } from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
@@ -10,6 +11,8 @@ import { chatApi, chatKeys } from './api';
 import { patchChannel } from './cache';
 import { filesFromDataTransfer, hasFiles } from './attachments/files';
 import { Composer, type ComposerHandle } from './components/Composer';
+import { CLOSE_TAB_KEYS, ConversationTabs, NEW_TAB_KEYS, openTabs } from './components/ConversationTabs';
+import { conversationLabel, tabAfterClose, tabAt, tabUnread } from './conversations';
 import { MessageList } from './components/MessageList';
 import { NotificationMenu } from './components/NotificationMenu';
 import { TtlCountdown } from './components/TtlCountdown';
@@ -20,10 +23,10 @@ import { CreateTaskDialog } from './dialogs/CreateTaskDialog';
 import { SaveKnowledgeDialog } from './dialogs/SaveKnowledgeDialog';
 import { SearchDialog } from './dialogs/SearchDialog';
 import { channelTitle, dmPeer, isDirect } from './format';
-import { useChannelDetails, useChannels, useChannelSummary, useDirectory, useLookup, useMessages } from './hooks';
-import { activeChannel, lastChannel, rememberChannel } from './store';
+import { useChannelDetails, useChannels, useChannelSummary, useConversations, useDirectory, useLookup, useMessages } from './hooks';
+import { activeChannel, activeConversation, lastChannel, lastTab, rememberChannel, rememberTab } from './store';
 import { afterDaysLabel } from './ttl';
-import type { ChannelSummary, ChatMessage } from './types';
+import type { ChannelSummary, ChatMessage, ConversationList } from './types';
 import { useChatActions, useSendMessage } from './useChatActions';
 
 /** /chat — open the last visited (or default) conversation. */
@@ -38,7 +41,9 @@ export function ChatIndexPage() {
   return <Navigate to="/chat/$channelId" params={{ channelId: target.id }} replace />;
 }
 
-type ChatSearch = { thread?: string; message?: string };
+type ChatSearch = { c?: string; thread?: string; message?: string };
+
+const IS_MAC = detectMac();
 
 /** don't pop the on-screen keyboard on phones when a conversation opens */
 const isWide = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 768px)').matches;
@@ -72,9 +77,15 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const channel = listed ?? details.data?.channel;
   const directory = useDirectory().data;
   const lookup = useLookup();
-  const messages = useMessages(channelId);
+  // PLQ-407: tabs of a private conversation (`?c=`; none = the main tab „Główna”)
+  const conversationId = search.c ?? null;
+  const tabsEnabled = Boolean(channel && isDirect(channel) && channel.isMember);
+  const tabs = useConversations(channelId, tabsEnabled);
+  const tabList = tabs.data;
+  const currentTab = conversationId ? tabList?.conversations.find((c) => c.id === conversationId) : undefined;
+  const messages = useMessages(channelId, conversationId);
   const typing = useTyping(channelId);
-  const send = useSendMessage(channelId);
+  const send = useSendMessage(channelId, null, { conversationId });
   const [settings, setSettings] = useState<null | 'about' | 'members' | 'runner'>(null);
   const [handoff, setHandoff] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -82,9 +93,14 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const [dropping, setDropping] = useState(false);
 
   const isMember = channel?.isMember ?? false;
-  // read position when the conversation was opened (before we mark it read)
-  const openedLastRead = useRef<string | null | undefined>(undefined);
-  if (openedLastRead.current === undefined && channel) openedLastRead.current = channel.lastReadAt;
+  // read position of each tab when it was opened (before we mark it read)
+  const openedLastRead = useRef(new Map<string, string | null>());
+  const tabKey = conversationId ?? 'main';
+  if (!openedLastRead.current.has(tabKey)) {
+    if (!conversationId && channel) openedLastRead.current.set(tabKey, channel.lastReadAt);
+    else if (conversationId && tabList) openedLastRead.current.set(tabKey, tabUnread(tabList, conversationId).lastReadAt);
+  }
+  const lastReadAt = openedLastRead.current.get(tabKey) ?? null;
   useWsTopic(channel && !isMember ? `channel:${channelId}` : null);
 
   // active channel + remember it
@@ -96,13 +112,36 @@ function ChannelView({ channelId }: { channelId: Id }) {
     };
   }, [channelId, org.id]);
 
-  // mark read while visible
-  const unread = (channel?.unread ?? 0) + (channel?.mentions ?? 0);
+  useEffect(() => {
+    activeConversation.set(conversationId);
+    if (tabsEnabled) rememberTab(channelId, conversationId);
+    return () => {
+      if (activeConversation.get() === conversationId) activeConversation.set(null);
+    };
+  }, [channelId, conversationId, tabsEnabled]);
+
+  // mark read while visible — in a DM only the tab on screen
+  const tabCounts = tabUnread(tabList, conversationId);
+  const unread = tabsEnabled ? tabCounts.unread + tabCounts.mentions : (channel?.unread ?? 0) + (channel?.mentions ?? 0);
   const markRead = useCallback(() => {
     if (!isMember || !platform.isForeground()) return;
-    patchChannel(qc, org.id, channelId, (c) => ({ ...c, unread: 0, mentions: 0 }));
-    void chatApi.markRead(channelId).catch(() => {});
-  }, [qc, org.id, channelId, isMember]);
+    if (!tabsEnabled) {
+      patchChannel(qc, org.id, channelId, (c) => ({ ...c, unread: 0, mentions: 0 }));
+      void chatApi.markRead(channelId).catch(() => {});
+      return;
+    }
+    qc.setQueryData<ConversationList>(chatKeys.conversations(channelId), (d) =>
+      d
+        ? conversationId
+          ? { ...d, conversations: d.conversations.map((c) => (c.id === conversationId ? { ...c, unread: 0, mentions: 0 } : c)) }
+          : { ...d, main: { ...d.main, unread: 0, mentions: 0 } }
+        : d,
+    );
+    void chatApi
+      .markRead(channelId, undefined, conversationId)
+      .then((r) => patchChannel(qc, org.id, channelId, (c) => ({ ...c, unread: r.unread, mentions: r.mentions })))
+      .catch(() => {});
+  }, [qc, org.id, channelId, isMember, tabsEnabled, conversationId]);
   useEffect(() => {
     if (unread > 0) markRead();
   }, [unread, markRead]);
@@ -118,10 +157,130 @@ function ChannelView({ channelId }: { channelId: Id }) {
   }, [markRead]);
 
   const openThread = useCallback(
-    (m: ChatMessage) => void navigate({ to: '/chat/$channelId', params: { channelId }, search: { thread: m.threadId ?? m.id } } as never),
+    (m: ChatMessage) =>
+      void navigate({ to: '/chat/$channelId', params: { channelId }, search: { thread: m.threadId ?? m.id, ...(m.conversationId ? { c: m.conversationId } : {}) } } as never),
     [navigate, channelId],
   );
-  const closeThread = () => void navigate({ to: '/chat/$channelId', params: { channelId }, search: {} } as never);
+  const closeThread = () => void navigate({ to: '/chat/$channelId', params: { channelId }, search: conversationId ? { c: conversationId } : {} } as never);
+
+  // ---- tabs (PLQ-407) -----------------------------------------------------------------------
+  const selectTab = useCallback(
+    (id: Id | null, opts: { replace?: boolean } = {}) =>
+      void navigate({ to: '/chat/$channelId', params: { channelId }, search: id ? { c: id } : {}, ...(opts.replace ? { replace: true } : {}) } as never),
+    [navigate, channelId],
+  );
+  const refreshTabs = () => void qc.invalidateQueries({ queryKey: chatKeys.conversations(channelId) });
+  const openIds = useMemo(() => openTabs(tabList, conversationId).map((c) => c.id), [tabList, conversationId]);
+  const createTab = useMutation({
+    mutationFn: () => chatApi.createConversation(channelId),
+    onSuccess: (c) => {
+      qc.setQueryData<ConversationList>(chatKeys.conversations(channelId), (d) => (d ? { ...d, conversations: [...d.conversations.filter((x) => x.id !== c.id), c] } : d));
+      refreshTabs();
+      selectTab(c.id);
+      requestAnimationFrame(() => composerRef.current?.focus());
+    },
+    onError: (err) => toast.error('Nie udało się otworzyć nowej rozmowy', { description: (err as Error).message }),
+  });
+  const updateTab = useMutation({
+    mutationFn: (v: { conversation: ChatConversationSummary; patch: { title?: string; archived?: boolean; hidden?: boolean } }) => chatApi.updateConversation(v.conversation.id, v.patch),
+    // the bar reacts right away (closing, archiving, renaming); the server answer replaces it
+    onMutate: ({ conversation, patch }) => {
+      const local: Partial<ChatConversationSummary> = {
+        ...(patch.title !== undefined ? { title: patch.title.trim() || conversation.title } : {}),
+        ...(patch.hidden !== undefined ? { hidden: patch.hidden } : {}),
+        ...(patch.archived !== undefined ? { archivedAt: patch.archived ? new Date().toISOString() : null, hidden: patch.archived } : {}),
+      };
+      qc.setQueryData<ConversationList>(chatKeys.conversations(channelId), (d) =>
+        d ? { ...d, conversations: d.conversations.map((x) => (x.id === conversation.id ? { ...x, ...local } : x)) } : d,
+      );
+    },
+    onSettled: (_c, err) => err && refreshTabs(),
+    onSuccess: (c) => {
+      qc.setQueryData<ConversationList>(chatKeys.conversations(channelId), (d) => (d ? { ...d, conversations: d.conversations.map((x) => (x.id === c.id ? c : x)) } : d));
+      refreshTabs();
+    },
+    onError: (err) => toast.error('Nie udało się zmienić rozmowy', { description: (err as Error).message }),
+  });
+  const closeTab = useCallback(
+    (c: ChatConversationSummary) => {
+      if (c.id === conversationId) selectTab(tabAfterClose(openIds, c.id));
+      updateTab.mutate({ conversation: c, patch: { hidden: true } });
+    },
+    [conversationId, openIds, selectTab, updateTab],
+  );
+  const archiveTab = (c: ChatConversationSummary) => {
+    if (c.id === conversationId) selectTab(tabAfterClose(openIds, c.id));
+    updateTab.mutate(
+      { conversation: c, patch: { archived: true } },
+      { onSuccess: () => toast.success(`Zarchiwizowano „${conversationLabel(c)}”`, { description: 'Znajdziesz ją w menu kart, w sekcji Archiwalne.', action: { label: 'Cofnij', onClick: () => reopenTab(c) } }) },
+    );
+  };
+  const reopenTab = (c: ChatConversationSummary) => {
+    updateTab.mutate({ conversation: c, patch: { archived: false, hidden: false } });
+    selectTab(c.id);
+  };
+
+  // a link to a message (notification, search, inbox, reminder) opens the tab it belongs to
+  const linkTarget = !search.c ? (search.message ?? search.thread ?? null) : null;
+  useEffect(() => {
+    if (!linkTarget || !tabsEnabled) return;
+    let cancelled = false;
+    chatApi
+      .message(linkTarget)
+      .then((m) => {
+        if (!cancelled && m.channelId === channelId && m.conversationId)
+          void navigate({ to: '/chat/$channelId', params: { channelId }, search: { ...search, c: m.conversationId }, replace: true } as never);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkTarget, tabsEnabled, channelId]);
+
+  // coming back to a DM reopens the tab I had open; an unknown tab falls back to the main one
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!tabList || restored.current) return;
+    restored.current = true;
+    if (conversationId && !tabList.conversations.some((c) => c.id === conversationId)) {
+      selectTab(null, { replace: true });
+      return;
+    }
+    if (conversationId || linkTarget) return;
+    const last = lastTab(channelId);
+    if (last && tabList.conversations.some((c) => c.id === last && !c.hidden && !c.archivedAt)) selectTab(last, { replace: true });
+  }, [tabList, conversationId, linkTarget, channelId, selectTab]);
+
+  // ⌘⌥T new tab · ⌘⌥W close tab · ⌘⌥1–9 switch (⌘T / ⌘W / ⌘1–9 belong to the browser)
+  const keys = useRef({ openIds, conversationId, currentTab, canCreate: false, create: () => {}, close: closeTab, select: selectTab });
+  keys.current = { openIds, conversationId, currentTab, canCreate: tabsEnabled && !channel?.archivedAt && !createTab.isPending, create: () => createTab.mutate(), close: closeTab, select: selectTab };
+  useEffect(() => {
+    if (!tabsEnabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || isModalOpen()) return;
+      const k = keys.current;
+      if (matchesShortcut(e, NEW_TAB_KEYS, IS_MAC)) {
+        e.preventDefault();
+        if (k.canCreate) k.create();
+        return;
+      }
+      if (matchesShortcut(e, CLOSE_TAB_KEYS, IS_MAC)) {
+        e.preventDefault();
+        if (k.currentTab) k.close(k.currentTab);
+        return;
+      }
+      for (let n = 1; n <= 9; n++) {
+        if (!matchesShortcut(e, `mod+alt+${n}`, IS_MAC)) continue;
+        e.preventDefault();
+        const target = n === 9 && k.openIds.length > 0 ? k.openIds[k.openIds.length - 1]! : tabAt(k.openIds, n);
+        if (target !== undefined && target !== k.conversationId) k.select(target);
+        return;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tabsEnabled]);
   const { actions, dialogs } = useChatActions({ onReply: openThread });
 
   const restore = useMutation({
@@ -167,6 +326,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const peer = dmPeer(channel, user.id);
   const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
   const placeholder = direct ? `Napisz do ${title}` : `Napisz na #${channel.name}`;
+  const tabArchived = Boolean(currentTab?.archivedAt);
   const canAttach = canWrite && isMember && !channel.archivedAt;
   // where the agents of this conversation run — lives in the details dialog, not the header
   const showRunner = isMember && !channel.archivedAt && (!direct || Boolean(agentPeer));
@@ -197,9 +357,15 @@ function ChannelView({ channelId }: { channelId: Id }) {
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
       <PlushArt src={agentArt?.startsWith('/mascots/') ? agentArt : ILLUSTRATIONS.bee} className="mb-1" />
       <div className="space-y-1">
-        <h2 className="text-base font-semibold text-balance">{agentPeer ? `Cześć, tu ${agentPeer.name}!` : direct ? `To początek rozmowy z ${title}` : `Cisza w #${channel.name}`}</h2>
+        <h2 className="text-base font-semibold text-balance">
+          {conversationId ? `Nowa rozmowa z ${title}` : agentPeer ? `Cześć, tu ${agentPeer.name}!` : direct ? `To początek rozmowy z ${title}` : `Cisza w #${channel.name}`}
+        </h2>
         <p className="mx-auto max-w-sm text-sm text-pretty text-muted">
-          {agentPeer
+          {conversationId
+            ? agentPeer
+              ? `Osobny wątek: ${agentPeer.name} zaczyna tu od zera i nie widzi innych kart. Pamięć agenta zostaje wspólna.`
+              : 'Osobny wątek tej rozmowy — wiadomości z innych kart tu nie trafiają.'
+            : agentPeer
             ? `${agentPeer.role ? `${agentPeer.role.replace(/[.!?]?$/, '.')} ` : ''}Napisz, czego potrzebujesz — odpowiem na każdą wiadomość.`
             : direct
               ? 'Przywitaj się — dobra współpraca zaczyna się od „cześć”.'
@@ -213,9 +379,11 @@ function ChannelView({ channelId }: { channelId: Id }) {
       <div className="mb-3 grid size-12 place-items-center rounded-xl bg-surface-2">
         <ChannelIcon channel={channel} me={user.id} />
       </div>
-      <h2 className="text-xl font-bold">{direct ? title : `#${channel.name}`}</h2>
+      <h2 className="text-xl font-bold">{currentTab ? conversationLabel(currentTab) : direct ? title : `#${channel.name}`}</h2>
       <p className="mt-1 text-sm text-muted">
-        {agentPeer
+        {currentTab
+          ? `Osobna rozmowa z ${title}${agentPeer ? ' — z własnym kontekstem agenta' : ''}. Pozostałe karty znajdziesz nad wiadomościami.`
+          : agentPeer
           ? `To początek rozmowy z agentem ${agentPeer.name}${agentPeer.role ? ` (${agentPeer.role})` : ''}. Agent odpowie na każdą Twoją wiadomość.`
           : direct
             ? `To początek Waszej rozmowy.`
@@ -272,21 +440,35 @@ function ChannelView({ channelId }: { channelId: Id }) {
           </div>
         </header>
         {!direct && <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="mx-4 mt-2 self-start" />}
+        {tabsEnabled && (
+          <ConversationTabs
+            list={tabList}
+            activeId={conversationId}
+            canWrite={canWrite && !channel.archivedAt}
+            creating={createTab.isPending}
+            onSelect={(id) => id !== conversationId && selectTab(id)}
+            onNew={() => createTab.mutate()}
+            onRename={(c, t) => updateTab.mutate({ conversation: c, patch: { title: t } })}
+            onClose={closeTab}
+            onArchive={archiveTab}
+            onReopen={reopenTab}
+          />
+        )}
 
-        {messages.isLoading ? (
+        {messages.isLoading || (conversationId && tabsEnabled && !tabList) ? (
           <div className="grid flex-1 place-items-center">
             <FullPageSpinner />
           </div>
         ) : (
           <MessageList
-            resetKey={channelId}
+            resetKey={`${channelId}:${tabKey}`}
             messages={flat}
             lookup={lookup}
             directory={directory}
             actions={actions}
             canWrite={canWrite}
             canModerate={canModerate}
-            lastReadAt={openedLastRead.current ?? null}
+            lastReadAt={lastReadAt}
             hasMore={messages.hasNextPage}
             loadingMore={messages.isFetchingNextPage}
             onLoadMore={() => void messages.fetchNextPage()}
@@ -310,6 +492,19 @@ function ChannelView({ channelId }: { channelId: Id }) {
                 </Button>
               )}
             </div>
+          ) : tabArchived && currentTab ? (
+            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-center text-sm text-muted sm:flex-row">
+              <span className="flex items-center gap-2">
+                <Archive className="size-4 shrink-0" />
+                Ta rozmowa jest zarchiwizowana — można ją tylko czytać.
+              </span>
+              {canWrite && (
+                <Button variant="outline" size="sm" loading={updateTab.isPending} onClick={() => reopenTab(currentTab)}>
+                  <ArchiveRestore className="size-4" />
+                  Otwórz ponownie
+                </Button>
+              )}
+            </div>
           ) : !isMember && channel.kind === 'public' ? (
             <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm sm:flex-row">
               <span className="text-muted">
@@ -322,7 +517,15 @@ function ChannelView({ channelId }: { channelId: Id }) {
           ) : (
             <>
               <TypingLine entries={typing} lookup={lookup} />
-              <Composer ref={composerRef} channelId={channelId} placeholder={placeholder} disabled={!canWrite} onSubmit={send} autoFocus={!search.thread && isWide()} />
+              <Composer
+                ref={composerRef}
+                channelId={channelId}
+                conversationId={conversationId}
+                placeholder={placeholder}
+                disabled={!canWrite}
+                onSubmit={send}
+                autoFocus={!search.thread && isWide()}
+              />
             </>
           )}
         </div>
@@ -342,6 +545,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
           highlightId={search.message ?? null}
           onClose={closeThread}
           alsoSendLabel={channel.archivedAt ? null : direct ? 'Wyślij też do rozmowy' : `Wyślij też na #${channel.name}`}
+          conversationId={conversationId}
         />
       )}
 
