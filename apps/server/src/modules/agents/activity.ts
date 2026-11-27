@@ -344,6 +344,16 @@ export class ActivityTracker {
           object = `wiedza: ${clip(s(f(input, 'query')), 80)}`;
           collapsedKind = 'search';
           break;
+        case 'search_code':
+          verb = 'searched';
+          object = `kod: ${clip(s(f(input, 'query')), 80)}`;
+          collapsedKind = 'search';
+          break;
+        case 'read_code':
+          verb = 'read';
+          object = `plik ${clip(s(f(input, 'path')), 80)}`;
+          collapsedKind = 'read';
+          break;
         case 'read_knowledge':
           verb = 'read';
           object = 'dokument wiedzy';

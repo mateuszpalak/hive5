@@ -62,6 +62,11 @@ into instructions.
 | PUT | `/projects/:projectId/rules/disabled` | `{ ids }` (admin) |
 | GET | `/guidelines?projectId` | exactly what agents get |
 | GET | `/mcp-info` | MCP URL + tool list for the UI |
+| GET | `/code` | `CodeIndexOverview`: every active project with its repository source, `CodeRepoStatus`, files/chunks/embedded, skip reasons, limits, `canManage` |
+| PUT | `/code/:projectId` | `{ enabled }` (admin) — opt in / out; off wipes files, chunks and the mirror |
+| POST | `/code/:projectId/sync` | queue a sync now (admin) |
+| GET | `/code/search?q&projectId&language&path&mode&limit` | `CodeSearchResult` (hits: path, line range, symbol, snippet, GitHub link, score, matchedBy) |
+| GET | `/code/file?projectId&path&start&end` | `{ file: CodeFileContent }` — indexed files only, at the indexed commit, ≤ 400 lines |
 | GET | `/semantic` | `{ status: SemanticStatus, canManage }` (model, phase, indexed/total/pending, chunks, lastError) |
 | PUT | `/semantic/settings` | `{ semanticEnabled }` (admin) — per-org switch |
 | POST | `/semantic/reindex` | re-embed everything of the org in the background (admin) |
@@ -70,7 +75,7 @@ into instructions.
 
 `POST /mcp`, `Authorization: Bearer <personal API token>` (header only — cookies are ignored),
 optional `x-hive-org` header / `?orgId=` (default: user's first org). GET/DELETE → 405 (stateless).
-Tools: `search_knowledge`, `read_doc`, `write_doc`, `remember`, `recall`, `get_guidelines`,
+Tools: `search_knowledge`, `read_doc`, `write_doc`, `search_code`, `read_code`, `remember`, `recall`, `get_guidelines`,
 `list_projects`, `list_tasks` (uses `ctx.services.tasks.listTasks(filter)` when the tasks module
 provides it; otherwise the tool returns a "module unavailable" error).
 
@@ -111,12 +116,40 @@ Hugging Face on first start. In tests embeddings are off unless a test installs 
 (`setEmbeddingBackendFactory`). Real-model test: `HIVE_TEST_REAL_EMBEDDINGS=1 npx vitest run --project server
 apps/server/src/modules/knowledge/semantic/real-model.test.ts` (cache: `HIVE_EMBEDDING_CACHE_DIR`, default `<repo>/data/models`).
 
+## Code index (`code/`)
+
+Answers "is the code of a connected repository in Wiedza?" — only when an admin switched it on for
+the project (Wiedza → Kod). Connecting a repository in Ustawienia → Projekty alone indexes nothing.
+
+| file | |
+|---|---|
+| `git.ts` | repository source (same precedence as `agents/workspace.ts`: repoPath → repoUrl → githubRepo → GitHub mapping), `CodeMirror`: shallow (depth 1, no tags) bare mirror `<HIVE_DATA_DIR>/code-index/<projectId>.git`, `ls-remote` head check, `ls-tree`, streamed `cat-file --batch`, single-file read. Org GitHub token only via `GIT_CONFIG_*` env. |
+| `files.ts` | language detection, skip rules (deps/build dirs, lock files, minified/maps, unsupported extensions, size), binary + minified content checks |
+| `chunker.ts` | parser-free language-aware chunking: cuts at top-level declarations (keeps leading comments/decorators), packs small neighbours, descends into members of large units (class line kept as `context`), markdown by headings; ≤ 60 lines / 1800 chars, ≤ 200 chunks per file; `CODE_CHUNKER_VERSION` is part of the stored source key |
+| `index.ts` | `createCodeIndex`: settings, sync loop (manual queue first, then due repos), incremental store by blob SHA, `embedPending` (registered on the semantic index via `addIndexer` — runs only when docs and memories are up to date), search (full-text / semantic / hybrid RRF, ≤ 2 chunks per file), read, status events `knowledge.code.status` |
+| `config.ts` | `HIVE_CODE_INDEX`, `HIVE_CODE_INDEX_MAX_FILE_KB`, `_MAX_FILES`, `_MAX_TOTAL_MB`, `_INTERVAL_MIN` |
+
+- **Access**: the code of a project is as visible as its documents — every org member and every agent
+  of the org (core has no project ACL). Opt-in is admin only (audited: `knowledge.code.settings`).
+- **Freshness**: scheduled check every `HIVE_CODE_INDEX_INTERVAL_MIN` (cheap `ls-remote`; fetch only
+  when the head moved), `project.updated` (repo/branch change → re-sync, a different source wipes the
+  index), GitHub `pull_request.closed` with `merged` (`integration.event`) and the "Synchronizuj" button.
+- **Vectors**: same model / index key as documents; chunks start with `embedding = NULL` and are
+  embedded in the background; a model change nulls stale vectors on start. Orgs with semantic search
+  off keep code full-text only.
+- **Service**: `searchCode` / `readCode` on the knowledge service (optional in the `KnowledgeService`
+  contract); agents get `search_code` / `read_code` tools.
+
 ## Migrations
 
 `700_knowledge_init.sql` — tables `knowledge_docs`, `knowledge_doc_versions`, `knowledge_links`,
 `knowledge_memories`, `knowledge_project_settings`; function `knowledge_tags_text`.
 `701_knowledge_semantic.sql` — `embed_hash` generated columns, `knowledge_chunks` (vector(384) + HNSW),
 `knowledge_embedding_state`, `knowledge_settings`.
+`702_knowledge_code.sql` — `knowledge_code_repos` (per-project opt-in + status), `knowledge_code_files`
+(path, language, blob SHA), `knowledge_code_chunks` (line range, symbol, context, generated tsvector
+with identifier splitting via `knowledge_code_words`, nullable vector(384) + HNSW, partial index of the
+embedding backlog).
 
 ## Next iteration
 

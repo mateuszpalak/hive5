@@ -2,6 +2,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { ApiTokenInfo, KnowledgeDocType } from '@hive/contracts';
 import { api, coreKeys, useSession } from '@/shell';
 import type {
+  CodeFileContent,
+  CodeIndexOverview,
+  CodeRepoInfo,
+  CodeSearchResult,
   DocDetail,
   DocFilters,
   DocSummary,
@@ -12,6 +16,7 @@ import type {
   MemoryItem,
   RulesOverview,
   ScopeInput,
+  SearchMode,
   SearchResponse,
   SemanticStatus,
   TreeCount,
@@ -33,6 +38,9 @@ export const kKeys = {
   rules: (orgId: string, projectId: string) => ['knowledge', orgId, 'rules', projectId] as const,
   mcp: ['knowledge', 'mcp-info'] as const,
   semantic: (orgId: string) => ['knowledge', orgId, 'semantic'] as const,
+  code: (orgId: string) => ['knowledge', orgId, 'code'] as const,
+  codeSearch: (orgId: string, f: CodeFilters) => ['knowledge', orgId, 'code', 'search', f] as const,
+  codeFile: (orgId: string, projectId: string, path: string) => ['knowledge', orgId, 'code', 'file', projectId, path] as const,
 };
 
 export function useDocs(filters: DocFilters, enabled = true) {
@@ -217,6 +225,71 @@ export function useSemanticMutations() {
     reindex: useMutation({
       mutationFn: () => api.post<{ status: SemanticStatus }>(`${BASE}/semantic/reindex`),
       onSuccess: (r) => store(r.status),
+    }),
+  };
+}
+
+// ---- code index (Wiedza → Kod) ----------------------------------------------------------------
+
+export interface CodeFilters {
+  q?: string | undefined;
+  projectId?: string | undefined;
+  language?: string | undefined;
+  mode?: SearchMode | undefined;
+  limit?: number | undefined;
+}
+
+export function useCodeIndex(enabled = true) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: kKeys.code(org.id),
+    queryFn: () => api.get<CodeIndexOverview>(`${BASE}/code`),
+    enabled,
+    // while a repository syncs or vectors are being computed, poll as a fallback to the realtime event
+    refetchInterval: (q) => (q.state.data?.repos.some((r) => r.status === 'queued' || r.status === 'syncing' || (r.enabled && q.state.data!.semantic && r.embedded < r.chunks)) ? 4_000 : false),
+  });
+}
+
+export function useCodeSearch(filters: CodeFilters, enabled = true) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: kKeys.codeSearch(org.id, filters),
+    queryFn: ({ signal }) =>
+      api.get<CodeSearchResult>(`${BASE}/code/search`, {
+        signal,
+        query: { q: filters.q ?? '', projectId: filters.projectId, language: filters.language, mode: filters.mode, limit: filters.limit ?? 30 },
+      }),
+    enabled: enabled && !!filters.q?.trim(),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCodeFile(projectId: string | null, path: string | null) {
+  const { org } = useSession();
+  return useQuery({
+    queryKey: kKeys.codeFile(org.id, projectId ?? '', path ?? ''),
+    queryFn: () => api.get<{ file: CodeFileContent }>(`${BASE}/code/file`, { query: { projectId: projectId!, path: path! } }),
+    select: (d) => d.file,
+    enabled: !!projectId && !!path,
+  });
+}
+
+export function useCodeMutations() {
+  const qc = useQueryClient();
+  const { org } = useSession();
+  const store = (repo: CodeRepoInfo) =>
+    qc.setQueryData<CodeIndexOverview>(kKeys.code(org.id), (prev) => (prev ? { ...prev, repos: prev.repos.map((r) => (r.projectId === repo.projectId ? repo : r)) } : prev));
+  return {
+    setEnabled: useMutation({
+      mutationFn: ({ projectId, enabled }: { projectId: string; enabled: boolean }) => api.put<{ repo: CodeRepoInfo }>(`${BASE}/code/${projectId}`, { enabled }),
+      onSuccess: (r) => {
+        store(r.repo);
+        void qc.invalidateQueries({ queryKey: [...kKeys.code(org.id), 'search'] });
+      },
+    }),
+    sync: useMutation({
+      mutationFn: (projectId: string) => api.post<{ repo: CodeRepoInfo }>(`${BASE}/code/${projectId}/sync`),
+      onSuccess: (r) => store({ ...r.repo, status: 'queued' }),
     }),
   };
 }

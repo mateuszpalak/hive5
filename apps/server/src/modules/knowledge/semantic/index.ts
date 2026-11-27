@@ -80,6 +80,8 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
   let again = false;
   let timer: NodeJS.Timeout | null = null;
   let wakeSleep: (() => void) | null = null;
+  /** further sources embedded when documents and memories are up to date (code index) */
+  const extraIndexers: ((embedder: Embedder) => Promise<number>)[] = [];
 
   // ---- settings -----------------------------------------------------------------------------------
 
@@ -225,11 +227,23 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
     return sources.length;
   }
 
+  /** One pass of the lower-priority indexers (only when documents and memories are done). */
+  async function extraBatch(): Promise<number> {
+    if (!embedder) return 0;
+    for (const extra of extraIndexers) {
+      if (stopped) break;
+      const n = await extra(embedder);
+      if (n > 0) return n;
+    }
+    return 0;
+  }
+
   /** Index until nothing is stale (tests, admin "rebuild"). Returns the number of processed sources. */
   async function drain(max = Infinity): Promise<number> {
     let total = 0;
     while (total < max && !stopped) {
-      const n = await indexBatch(Math.min(batchSize, max - total));
+      let n = await indexBatch(Math.min(batchSize, max - total));
+      if (n === 0) n = await extraBatch();
       if (n === 0) break;
       total += n;
     }
@@ -242,7 +256,8 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
       let idle = true;
       try {
         if (await embedder!.ensureLoaded()) {
-          const n = await indexBatch();
+          let n = await indexBatch();
+          if (n === 0) n = await extraBatch();
           idle = n === 0;
         }
       } catch (err) {
@@ -347,9 +362,15 @@ export function createSemanticIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log
     }
   }
 
+  /** Register a lower-priority indexer (returns how many items it processed; 0 = nothing to do). */
+  function addIndexer(fn: (embedder: Embedder) => Promise<number>): void {
+    extraIndexers.push(fn);
+  }
+
   return {
     config,
     embedder,
+    addIndexer,
     indexKey,
     minSimilarity,
     settings,
