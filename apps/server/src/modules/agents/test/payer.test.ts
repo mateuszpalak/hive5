@@ -65,7 +65,9 @@ let agentId: Id;
 
 const channels = new Map<string, Channel & { members: string[] }>();
 const messages = new Map<string, Message>();
-const posted: { channelId: string; threadId: string | null; body: string; metadata: Record<string, unknown> }[] = [];
+const posted: { channelId: string; threadId: string | null; conversationId: string | null; body: string; metadata: Record<string, unknown> }[] = [];
+/** DM tabs that exist (PLQ-407); posting into another one fails like the chat module does */
+const tabs = new Set<string>();
 
 const fakeChat = {
   getMessage: async (id: string) => messages.get(id) ?? null,
@@ -75,8 +77,9 @@ const fakeChat = {
     return Boolean(c && (c.kind === 'public' || c.members.includes(userId)));
   },
   canWrite: async (userId: string, id: string) => fakeChat.canRead(userId, id),
-  postMessage: async (input: { channelId: string; threadId?: string | null; body: string; metadata?: Record<string, unknown> }) => {
-    posted.push({ channelId: input.channelId, threadId: input.threadId ?? null, body: input.body, metadata: input.metadata ?? {} });
+  postMessage: async (input: { channelId: string; threadId?: string | null; conversationId?: string | null; body: string; metadata?: Record<string, unknown> }) => {
+    if (input.conversationId && !tabs.has(input.conversationId)) throw new Error('Nieznana rozmowa');
+    posted.push({ channelId: input.channelId, threadId: input.threadId ?? null, conversationId: input.conversationId ?? null, body: input.body, metadata: input.metadata ?? {} });
     return { id: crypto.randomUUID(), channelId: input.channelId, threadId: input.threadId ?? null };
   },
   ensureDirectChannel: async () => ({ channelId: crypto.randomUUID() }),
@@ -93,10 +96,10 @@ type Handle = { runId: string; done: Promise<{ status: string; result: string | 
 const agents = () => t.services.agents as unknown as { runAgent(id: string, o: unknown): Promise<Handle> };
 
 /** a chat turn the way the chat module starts it: acting user = the message author */
-async function chatTurn(ch: Channel, authorId: string, body: string, threadId: string | null = null): Promise<Handle> {
+async function chatTurn(ch: Channel, authorId: string, body: string, threadId: string | null = null, conversationId: string | null = null): Promise<Handle> {
   const m = { id: crypto.randomUUID(), channelId: ch.id, threadId, author: { kind: 'user', id: authorId }, body, mentions: [], attachments: [], reactions: [], metadata: {}, editedAt: null, deletedAt: null, createdAt: new Date().toISOString() } as unknown as Message;
   messages.set(m.id, m);
-  return agents().runAgent(agentId, { prompt: body, actingUserId: authorId, context: { channelId: ch.id, ...(threadId ? { threadId } : {}), chatMessageId: m.id, transcript: body } });
+  return agents().runAgent(agentId, { prompt: body, actingUserId: authorId, context: { channelId: ch.id, ...(threadId ? { threadId } : {}), ...(conversationId ? { conversationId, conversationKey: `chat:${ch.id}:${conversationId}` } : {}), chatMessageId: m.id, transcript: body } });
 }
 
 async function api<T = unknown>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
@@ -231,6 +234,37 @@ describe('shared agent, the caller pays (server)', () => {
     const run = await runOf(h.runId, bartek.token);
     expect(run.runner).toBe(`device:${reg.body.device.id}`);
     expect(run.status).toBe('failed');
+  });
+});
+
+describe('handoffs from DM tabs (PLQ-414 × PLQ-407)', () => {
+  it('the handed-off answer lands in the tab of the DM it came from; a closed-for-good tab falls back to the main one', async () => {
+    await api('PUT', '/api/team/settings', ala.token, { acceptsRequests: true });
+    const dm = channel('dm', [bartek.user.id]);
+    const tab = crypto.randomUUID();
+    tabs.add(tab);
+    await t.services.get('providers').recordLimits(bartek.user.id, 'claude', limitsAt(100));
+    const blocked = await chatTurn(dm, bartek.user.id, 'Zrób przegląd', null, tab);
+    expect(payerBlockReason((await blocked.done).error)).toBe('limit');
+
+    // the payer-blocked turn („Zleć wykonanie…” on the message) → back into the same tab
+    const req = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, { executorId: ala.user.id, source: { kind: 'run', id: blocked.runId } });
+    expect(req.status).toBe(201);
+    expect(req.body.handoff.source).toMatchObject({ kind: 'chat', channelId: dm.id, conversationId: tab, link: `/chat/${dm.id}?c=${tab}` });
+    const accepted = await api<{ handoff: Handoff }>('POST', `/api/team/handoffs/${req.body.handoff.id}/decide`, ala.token, { decision: 'accept', runnerTarget: 'server' });
+    expect((await runOf(accepted.body.handoff.runId!, bartek.token)).context).toMatchObject({ conversationId: tab });
+    const answer = await waitFor(async () => posted.find((p) => p.metadata['handoffId'] === req.body.handoff.id));
+    expect(answer).toMatchObject({ channelId: dm.id, conversationId: tab });
+
+    // the conversation menu of a DM tab („Zleć wykonanie…”): the tab travels with the request
+    const gone = crypto.randomUUID();
+    const fromMenu = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, { executorId: ala.user.id, agentId, prompt: 'hej', source: { kind: 'chat', channelId: dm.id, threadId: null, conversationId: gone } });
+    expect(fromMenu.status).toBe(201);
+    expect(fromMenu.body.handoff.source).toMatchObject({ conversationId: gone });
+    await api('POST', `/api/team/handoffs/${fromMenu.body.handoff.id}/decide`, ala.token, { decision: 'accept', runnerTarget: 'server' });
+    // that tab does not exist (any more) — the answer is not lost, it goes to the main tab
+    const fallback = await waitFor(async () => posted.find((p) => p.metadata['handoffId'] === fromMenu.body.handoff.id));
+    expect(fallback).toMatchObject({ channelId: dm.id, conversationId: null });
   });
 });
 
