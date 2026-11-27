@@ -134,7 +134,7 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
                 Uzupełnij ustawienia: <strong>{missing.join(', ')}</strong>. Do tego czasu automatyzacja jest wyłączona.
               </span>
               {hasRole('admin') && (
-                <a href={`/marketplace/item/automation/${a.catalogSlug}?tab=settings`} className="font-medium text-info hover:underline">
+                <a href={`/marketplace/item/automation/${a.catalogSlug}?tab=settings`} className="font-medium text-accent-hover hover:underline dark:text-accent">
                   Otwórz ustawienia
                 </a>
               )}

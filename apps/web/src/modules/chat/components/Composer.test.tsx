@@ -47,7 +47,7 @@ describe('Composer', () => {
     render(<Composer channelId="c1" onSubmit={onSubmit} />);
     const box = screen.getByRole('textbox') as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: 'hej @rev', selectionStart: 8 } });
-    expect(screen.getByRole('listbox', { name: 'Wzmianki' })).toBeTruthy();
+    expect(screen.getByRole('listbox', { name: 'Wspomnij osobę lub agenta' })).toBeTruthy();
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(box.value).toBe('hej @Code Reviewer ');
     fireEvent.change(box, { target: { value: 'hej @Code Reviewer zobacz', selectionStart: 25 } });

@@ -110,7 +110,7 @@ function RuleRow({ doc, trailing, muted }: { doc: DocSummary; trailing?: ReactNo
             {doc.title}
           </Link>
           {doc.source === 'marketplace' && (
-            <Badge tone="info">
+            <Badge>
               <Store className="size-3" /> Marketplace
             </Badge>
           )}

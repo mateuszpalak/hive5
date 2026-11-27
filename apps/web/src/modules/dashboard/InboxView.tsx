@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLink, FileText, GitBranch, Inbox, Keyboard, MailOpen, Mail, MessageSquare, Send, ShieldAlert } from 'lucide-react';
+import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLink, FileText, GitBranch, Keyboard, MailOpen, Mail, MessageSquare, Send, ShieldAlert } from 'lucide-react';
 import type { InboxFilter, InboxItem, InboxResponse } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, Input, Kbd, Markdown, Menu, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
-import { actionRequest, decisionActions, type DecisionAction } from './logic';
+import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { actionRequest, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import { INBOX_SHORTCUTS, INBOX_TABS, KIND_LABEL, SNOOZE_PRESETS, customSnoozeTime, decisionOf, inboxKeyAction, moveSelection, relativeTime, snoozeTime, stateRef, tabLabel } from './inbox-logic';
 import type { ConversationResponse } from './types';
 
@@ -177,7 +177,7 @@ export function InboxView({ defaultProjectId }: { defaultProjectId: string | nul
           items={INBOX_TABS.filter((f) => f !== 'project' || projects.length > 0).map((f) => ({
             id: f,
             label: tabLabel(f),
-            badge: counts[f] ? <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent">{counts[f]}</span> : undefined,
+            badge: counts[f] ? <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-hover">{counts[f]}</span> : undefined,
           }))}
         />
         {filter === 'project' && (
@@ -212,7 +212,7 @@ export function InboxView({ defaultProjectId }: { defaultProjectId: string | nul
         <div className="grid min-h-[60vh] gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <section aria-label="Lista skrzynki" className={cn('min-w-0 rounded-xl border border-border bg-surface', detailOpen && selected ? 'hidden lg:block' : '')}>
             {items.length === 0 ? (
-              <EmptyState icon={<Inbox />} title="Pusto — wszystko załatwione" description="Nowe wzmianki, odpowiedzi w wątkach, decyzje i przypomnienia pojawią się tutaj." />
+              <EmptyState illustration={ILLUSTRATIONS.bee} title="Pusto — wszystko załatwione" description="Możesz spokojnie wrócić do swojej pracy. Nowe wzmianki, decyzje i przypomnienia pojawią się tutaj." />
             ) : (
               <ul ref={listRef} role="listbox" aria-label="Pozycje" className="divide-y divide-border">
                 {items.map((it) => (
@@ -396,7 +396,7 @@ export function InboxDetail({
           </Button>
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-              <Badge tone={item.needsAction ? 'warning' : 'info'}>{KIND_LABEL[item.kind]}</Badge>
+              <Badge tone={item.needsAction ? 'warning' : 'neutral'}>{KIND_LABEL[item.kind]}</Badge>
               {item.from && <span>{item.from.name}</span>}
               <span className="whitespace-nowrap">· {relativeTime(item.at)}</span>
             </p>
@@ -446,7 +446,13 @@ export function InboxDetail({
                     {a.label}
                   </Button>
                 ))}
-                {decisionActions(decision).length === 0 && <p className="text-muted">Tę decyzję podejmiesz w miejscu źródłowym — użyj „Otwórz”.</p>}
+                {gateDecisionLink(decision) ? (
+                  <Button variant="primary" icon={<ShieldAlert className="size-4" />} onClick={() => router.history.push(gateDecisionLink(decision)!)}>
+                    Otwórz i zdecyduj
+                  </Button>
+                ) : (
+                  decisionActions(decision).length === 0 && <p className="text-muted">Tę decyzję podejmiesz w miejscu źródłowym — użyj „Otwórz”.</p>
+                )}
               </div>
             )}
           </div>

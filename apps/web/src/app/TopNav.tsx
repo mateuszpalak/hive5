@@ -16,7 +16,7 @@ function useActive(to: string): boolean {
 
 function Badge({ item }: { item: NavItem }) {
   const count = item.useBadge?.() ?? 0;
-  return <CountBadge count={count} className="h-4 min-w-4 px-1 text-[10px]" />;
+  return <CountBadge count={count} className="h-[18px] min-w-[18px] px-1" />;
 }
 
 function SidebarNavLink({ item }: { item: NavItem }) {
@@ -26,7 +26,7 @@ function SidebarNavLink({ item }: { item: NavItem }) {
     <Link
       to={item.to}
       className={cn(
-        'flex items-center gap-2 rounded-md px-2 py-1.5 text-[15px] transition-colors',
+        'flex items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors',
         active ? 'bg-sidebar-active text-white' : 'text-sidebar-fg hover:bg-sidebar-hover',
       )}
     >
@@ -37,10 +37,10 @@ function SidebarNavLink({ item }: { item: NavItem }) {
   );
 }
 
-/** Main app navigation (Pulpit, Czat, Zadania, Workflow, …, Ustawienia) at the bottom of the left sidebar, above the user. */
+/** Main app navigation (Pulpit, Czat, Zadania, Workflow, …, Ustawienia) at the bottom of the left sidebar, above the user. On phones the bottom bar carries it, so the drawer keeps its height for conversations. */
 export function SidebarNav() {
   return (
-    <nav aria-label="Nawigacja" className="space-y-0.5 border-t border-white/5 px-2 py-2">
+    <nav aria-label="Nawigacja" className="hidden space-y-px border-t border-white/10 px-2 pt-2 pb-1.5 md:block">
       {allNavItems.map((item) => (
         <SidebarNavLink key={item.to} item={item} />
       ))}
@@ -51,7 +51,7 @@ export function SidebarNav() {
 /** Phone-only header with the sidebar drawer button (desktop navigation lives in the sidebar). */
 export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-surface px-2 safe-area-pad md:hidden">
+    <header className="titlebar-pad flex h-12 shrink-0 items-center gap-1 border-b border-border bg-surface px-2 safe-area-pad md:hidden">
       <Button variant="ghost" size="icon" aria-label="Menu" onClick={onOpenSidebar}>
         <MenuIcon className="size-5" />
       </Button>
@@ -70,7 +70,7 @@ function BottomNavLink({ item }: { item: NavItem }) {
   const active = useActive(item.to);
   const Icon = item.icon;
   return (
-    <Link to={item.to} className={cn('relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-[11px]', active ? 'text-accent' : 'text-muted')}>
+    <Link to={item.to} className={cn('relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-xs', active ? 'font-medium text-accent-hover' : 'text-muted')}>
       <Icon className="size-5" />
       <span className="max-w-full truncate">{item.shortLabel ?? item.label}</span>
       {item.useBadge && (
@@ -117,7 +117,7 @@ function MoreLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
   const active = useActive(item.to);
   const Icon = item.icon;
   return (
-    <Link to={item.to} onClick={onNavigate} className={cn('relative flex flex-col items-center gap-1 rounded-xl px-2 py-3 text-xs', active ? 'bg-surface-2 text-accent' : 'text-fg hover:bg-surface-2')}>
+    <Link to={item.to} onClick={onNavigate} className={cn('relative flex flex-col items-center gap-1 rounded-xl px-2 py-3 text-xs', active ? 'bg-surface-2 font-medium text-accent-hover' : 'text-fg hover:bg-surface-2')}>
       <Icon className="size-5" />
       <span className="max-w-full truncate">{item.label}</span>
       {item.useBadge && (
@@ -146,7 +146,7 @@ export function BottomNav() {
           <button
             type="button"
             aria-expanded={open}
-            className={cn('relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-[11px]', moreActive || open ? 'text-accent' : 'text-muted')}
+            className={cn('relative flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-xs', moreActive || open ? 'font-medium text-accent-hover' : 'text-muted')}
             onClick={() => setOpen((v) => !v)}
           >
             <Ellipsis className="size-5" />

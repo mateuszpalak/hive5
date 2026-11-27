@@ -6,11 +6,12 @@ export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'dan
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm';
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-accent-fg hover:bg-accent-hover shadow-sm',
-  secondary: 'bg-surface-2 text-fg hover:bg-surface-3',
-  outline: 'border border-border bg-surface text-fg hover:bg-surface-2',
+  // matte felt honey with a stitched seam (btn-felt in styles.css); sinks in on press instead of glowing
+  primary: 'btn-felt',
+  secondary: 'bg-surface-2 text-fg ring-1 ring-inset ring-border/60 hover:bg-surface-3',
+  outline: 'border border-border bg-surface text-fg shadow-raised hover:bg-surface-2 hover:border-subtle/40',
   ghost: 'text-muted hover:bg-surface-2 hover:text-fg',
-  danger: 'bg-danger text-white hover:brightness-110 shadow-sm',
+  danger: 'bg-danger-solid text-white shadow-sm hover:brightness-110',
 };
 
 const sizes: Record<ButtonSize, string> = {
@@ -38,7 +39,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex shrink-0 select-none items-center justify-center font-medium transition-colors disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex shrink-0 select-none items-center justify-center font-medium transition-[color,background-color,border-color,box-shadow,filter,scale,translate] duration-150 ease-out active:scale-[0.98] active:duration-75 disabled:pointer-events-none disabled:opacity-50',
         variants[variant],
         sizes[size],
         className,

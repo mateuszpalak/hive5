@@ -951,7 +951,7 @@ export class WorkflowEngine {
           await store.updateApproval(tx, approval.id, { agentOpinions, card });
           const owner = ownerId ? (env.members.names.get(ownerId) ?? 'właściciel') : null;
           const upd = await store.updateStep(tx, step.id, {
-            appendLog: `[${clock()}] Agent ${agent.name} ${input.decision === 'approve' ? 'zatwierdził' : 'odrzucił'}${comment ? `: ${comment}` : ''} — to opinia, nie akceptacja człowieka${owner ? ` (liczy się jak decyzja właściciela: ${owner})` : ''}\n`,
+            appendLog: `[${clock()}] Agent ${agent.name} ${input.decision === 'approve' ? 'zatwierdził' : 'odrzucił'}${comment ? `: ${comment}` : ''} — to opinia, nie akceptacja człowieka${owner ? ` (w imieniu właściciela: ${owner})` : ''}\n`,
           });
           return { run, step: upd, card };
         });

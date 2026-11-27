@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Bot, Plus, Search, ShieldCheck, Sparkles } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, Input, PageHeader, Spinner } from '@/ui';
+import { Badge, Button, Card, EmptyState, ILLUSTRATIONS, Input, PageHeader, Spinner } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, AgentStatusBadge } from './components';
@@ -41,7 +41,7 @@ function AgentCard({ agent }: { agent: AgentDetails }) {
           {PERMISSIONS[agent.permissions].label}
         </span>
         {agent.skills.length > 0 && <span>{agent.skills.length} skill(i)</span>}
-        {agent.source === 'marketplace' && <Badge tone="accent">Marketplace</Badge>}
+        {agent.source === 'marketplace' && <Badge>Marketplace</Badge>}
         <span className="ml-auto">{agent.lastRunAt ? `ostatnio ${relativeTime(agent.lastRunAt)}` : 'jeszcze nie pracował'}</span>
       </div>
     </button>
@@ -67,7 +67,7 @@ export function AgentsPage() {
         icon={<Bot />}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/agents/new' })}>
-            <span className="hidden sm:inline">Nowy agent</span>
+            Nowy agent
           </Button>
         }
       />
@@ -100,8 +100,9 @@ export function AgentsPage() {
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={<Bot />}
-              title={query ? 'Brak pasujących agentów' : 'Nie masz jeszcze agentów'}
-              description={query ? 'Zmień wyszukiwaną frazę.' : 'Utwórz agenta z rolą i instrukcjami albo zainstaluj gotowego z Marketplace.'}
+              {...(query ? {} : { illustration: ILLUSTRATIONS.bee, size: 'lg' as const })}
+              title={query ? 'Brak pasujących agentów' : 'Ul czeka na pierwszą pszczołę'}
+              description={query ? 'Zmień wyszukiwaną frazę.' : 'Utwórz agenta z własną rolą i instrukcjami albo zaproś gotowego z Marketplace.'}
               action={
                 !query && (
                   <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/agents/new' })}>

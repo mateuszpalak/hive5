@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { BellRing, Hash, Lock, Plus, Search, Users } from 'lucide-react';
-import { moduleMenuItems, SidebarAddButton, SidebarHeading, SidebarItem, usePresence, useSession } from '@/shell';
+import { collapseList, moduleMenuItems, SidebarAddButton, SidebarHeading, SidebarItem, SidebarMore, usePresence, useSession, useSidebarExpanded } from '@/shell';
 import { Avatar, Button, CountBadge, Menu, cn } from '@/ui';
 import { channelTitle, dmPeer, isDirect, sortChannels, sortDirect } from './format';
 import { useChannels, useDirectory, useLookup } from './hooks';
@@ -19,17 +19,74 @@ function Label({ text, unread }: { text: string; unread: boolean }) {
   return <span className={cn(unread && 'font-semibold text-white')}>{text}</span>;
 }
 
-export function ChannelsSection() {
+/** how many rows a list shows before „+N więcej” — keeps the DM and agent headers in view at 900 px */
+const LIST_LIMIT = 5;
+
+const isUnread = (c: ChannelSummary, active: string | null) => c.id !== active && (c.unread > 0 || c.mentions > 0);
+
+/** Conversations the sidebar can show for the current project (channels filtered by project, every DM). */
+function useVisibleChannels() {
   const { project } = useSession();
   const { data, isLoading } = useChannels();
+  return useMemo(() => {
+    const all = data ?? [];
+    return {
+      isLoading,
+      channels: sortChannels(all.filter((c) => !isDirect(c) && (!project || !c.projectId || c.projectId === project.id))),
+      dms: sortDirect(all.filter(isDirect)),
+    };
+  }, [data, isLoading, project]);
+}
+
+/**
+ * „Nieprzeczytane” pinned above the channels: every conversation with something new, so an unread DM
+ * never hides below the fold of a long channel list. Hidden when everything is read.
+ */
+export function UnreadSection() {
+  const { user } = useSession();
+  const { channels, dms } = useVisibleChannels();
+  const lookup = useLookup();
+  const navigate = useNavigate();
+  const active = useActiveChannelId();
+  const items = useMemo(() => {
+    const list = [...dms, ...channels].filter((c) => isUnread(c, active));
+    // mentions and DMs first (they are addressed to me), then the rest, newest first
+    const weight = (c: ChannelSummary) => (c.mentions > 0 ? 2 : isDirect(c) ? 1 : 0);
+    return list.sort((a, b) => weight(b) - weight(a) || (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? ''));
+  }, [channels, dms, active]);
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <SidebarHeading>Nieprzeczytane</SidebarHeading>
+      <div className="space-y-px">
+        {items.map((c) => {
+          const direct = isDirect(c);
+          return (
+            <SidebarItem
+              key={c.id}
+              icon={direct ? <DmIcon channel={c} me={user.id} /> : c.kind === 'private' ? <Lock /> : <Hash />}
+              label={<Label text={direct ? channelTitle(c, user.id, lookup) : c.name} unread />}
+              trailing={<CountBadge count={direct ? Math.max(c.unread, c.mentions) : c.mentions} />}
+              onClick={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function ChannelsSection() {
+  const { channels: all, isLoading } = useVisibleChannels();
   const navigate = useNavigate();
   const active = useActiveChannelId();
   const reminders = useReminderSummary().data;
   const onReminders = useRouterState({ select: (s) => s.location.pathname === '/chat/reminders' });
-  const channels = useMemo(
-    () => sortChannels((data ?? []).filter((c) => !isDirect(c) && (!project || !c.projectId || c.projectId === project.id))),
-    [data, project],
-  );
+  const [expanded, toggle] = useSidebarExpanded('chat.channels');
+  // unread channels live in „Nieprzeczytane” above
+  const channels = useMemo(() => all.filter((c) => !isUnread(c, active)), [all, active]);
+  const { shown, hidden } = expanded ? { shown: channels, hidden: 0 } : collapseList(channels, LIST_LIMIT, (c) => c.id === active);
+  const showReminders = (reminders?.due ?? 0) > 0 || onReminders;
   return (
     <div>
       <SidebarHeading
@@ -40,6 +97,7 @@ export function ChannelsSection() {
               { label: 'Utwórz kanał', icon: <Hash />, onSelect: () => openChatDialog('create-channel') },
               ...moduleMenuItems('channel.create').map((it) => ({ label: it.label, icon: it.icon ? <it.icon /> : undefined, onSelect: () => void navigate({ to: it.to }) })),
               { label: 'Przeglądaj kanały', icon: <Search />, onSelect: () => openChatDialog('browse-channels') },
+              { label: 'Przypomnienia', icon: <BellRing />, onSelect: () => void navigate({ to: '/chat/reminders' }) },
             ]}
             trigger={(p) => (
               <Button {...p} variant="ghost" size="icon-sm" aria-label="Dodaj kanał" title="Dodaj kanał" className="size-6 text-sidebar-muted hover:bg-sidebar-hover hover:text-white">
@@ -53,26 +111,28 @@ export function ChannelsSection() {
       </SidebarHeading>
       <div className="space-y-px">
         {isLoading && <p className="px-2 py-1 text-sm text-sidebar-muted">Wczytywanie…</p>}
-        {channels.map((c) => (
+        {shown.map((c) => (
           <SidebarItem
             key={c.id}
             active={c.id === active}
             icon={c.kind === 'private' ? <Lock /> : <Hash />}
-            label={<Label text={c.name} unread={c.unread > 0 && c.id !== active} />}
-            muted={c.unread === 0 && c.id !== active}
-            trailing={c.id !== active ? <CountBadge count={c.mentions} /> : undefined}
+            label={<Label text={c.name} unread={false} />}
+            muted={c.id !== active}
             onClick={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
           />
         ))}
-        <SidebarItem icon={<Search />} label="Przeglądaj kanały" muted onClick={() => openChatDialog('browse-channels')} />
-        <SidebarItem
-          active={onReminders}
-          icon={<BellRing />}
-          label={<Label text="Przypomnienia" unread={(reminders?.due ?? 0) > 0 && !onReminders} />}
-          muted={!reminders?.due && !onReminders}
-          trailing={!onReminders ? <CountBadge count={reminders?.due ?? 0} /> : undefined}
-          onClick={() => void navigate({ to: '/chat/reminders' })}
-        />
+        <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />
+        {(hidden === 0 || expanded) && <SidebarItem icon={<Search />} label="Przeglądaj kanały" muted onClick={() => openChatDialog('browse-channels')} />}
+        {showReminders && (
+          <SidebarItem
+            active={onReminders}
+            icon={<BellRing />}
+            label={<Label text="Przypomnienia" unread={(reminders?.due ?? 0) > 0 && !onReminders} />}
+            muted={!reminders?.due && !onReminders}
+            trailing={!onReminders ? <CountBadge count={reminders?.due ?? 0} /> : undefined}
+            onClick={() => void navigate({ to: '/chat/reminders' })}
+          />
+        )}
       </div>
     </div>
   );
@@ -85,7 +145,7 @@ function DmIcon({ channel, me }: { channel: ChannelSummary; me: string }) {
   if (!peer) return <Users />;
   if (peer.kind === 'agent') {
     const a = data?.agents.find((x) => x.id === peer.id);
-    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} kind="agent" size="xs" />;
+    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="xs" />;
   }
   const u = data?.users.find((x) => x.id === peer.id);
   return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="xs" status={presence} />;
@@ -93,34 +153,35 @@ function DmIcon({ channel, me }: { channel: ChannelSummary; me: string }) {
 
 export function DirectMessagesSection() {
   const { user } = useSession();
-  const { data } = useChannels();
+  const { dms: all } = useVisibleChannels();
   const lookup = useLookup();
   const navigate = useNavigate();
   const active = useActiveChannelId();
-  const dms = useMemo(() => sortDirect((data ?? []).filter(isDirect)), [data]);
+  const [expanded, toggle] = useSidebarExpanded('chat.dms');
+  // unread conversations live in „Nieprzeczytane” above
+  const dms = useMemo(() => all.filter((c) => !isUnread(c, active)), [all, active]);
+  const { shown, hidden } = expanded ? { shown: dms, hidden: 0 } : collapseList(dms, LIST_LIMIT, (c) => c.id === active);
   return (
     <div>
       <SidebarHeading action={<SidebarAddButton label="Nowa wiadomość" onClick={() => openChatDialog('new-dm')} />}>Wiadomości</SidebarHeading>
       <div className="space-y-px">
-        {dms.length === 0 && (
+        {all.length === 0 && (
           <button type="button" onClick={() => openChatDialog('new-dm')} className="px-2 py-1 text-left text-sm text-sidebar-muted hover:text-sidebar-fg">
             Napisz do kogoś lub do agenta…
           </button>
         )}
-        {dms.map((c) => {
-          const count = c.id === active ? 0 : Math.max(c.unread, c.mentions);
-          return (
-            <SidebarItem
-              key={c.id}
-              active={c.id === active}
-              icon={<DmIcon channel={c} me={user.id} />}
-              label={<Label text={channelTitle(c, user.id, lookup)} unread={count > 0} />}
-              muted={count === 0 && c.id !== active}
-              trailing={<CountBadge count={count} />}
-              onClick={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
-            />
-          );
-        })}
+        {shown.map((c) => (
+          <SidebarItem
+            key={c.id}
+            active={c.id === active}
+            icon={<DmIcon channel={c} me={user.id} />}
+            label={<Label text={channelTitle(c, user.id, lookup)} unread={false} />}
+            muted={c.id !== active}
+            onClick={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
+          />
+        ))}
+        {all.length > 0 && dms.length === 0 && <p className="px-2 py-[3px] text-sm text-sidebar-muted">Nowe rozmowy są wyżej</p>}
+        <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />
       </div>
     </div>
   );

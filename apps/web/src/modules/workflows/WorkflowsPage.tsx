@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
+import { ArrowRight, CircleDashed, Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
 import type { Id, WorkflowNodeKind } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Button, Card, cn, ConfirmDialog, CountBadge, Dialog, EmptyState, Field, Input, Menu, PageHeader, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
-import { useCreateWorkflow, useDecideGate, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
+import { Badge, Button, Card, cn, ConfirmDialog, CountBadge, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, PageHeader, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
+import { useCatalog, useCreateWorkflow, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
+import { gateSummary, plural } from './gate-decision';
+import { GateHelp } from './GateDecision';
 import { NODE_KIND_META, relativeTime } from './meta';
 import { RunsList } from './RunsList';
 import { StartRunDialog } from './StartRunDialog';
@@ -30,10 +32,10 @@ function KindStrip({ workflow }: { workflow: WorkflowListItem }) {
         const meta = NODE_KIND_META[kind];
         const Icon = meta.icon;
         return (
-          <span key={kind} title={meta.label} className={cn('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium [&>svg]:size-3.5', meta.chip)}>
+          <Badge key={kind} title={meta.label}>
             <Icon />
             {count}
-          </span>
+          </Badge>
         );
       })}
     </div>
@@ -60,11 +62,11 @@ function WorkflowCard({ workflow, onRun }: { workflow: WorkflowListItem; onRun: 
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
             <span>v{workflow.version}</span>
             {workflow.source === 'marketplace' && (
-              <Badge tone="info">
+              <Badge>
                 <Store className="size-3" /> Marketplace
               </Badge>
             )}
-            {workflow.stats.active > 0 && <Badge tone="accent">{workflow.stats.active} aktywne</Badge>}
+            {workflow.stats.active > 0 && <Badge tone="info">{workflow.stats.active} aktywne</Badge>}
           </div>
         </div>
         <Menu
@@ -92,7 +94,7 @@ function WorkflowCard({ workflow, onRun }: { workflow: WorkflowListItem; onRun: 
       {workflow.description && <p className="line-clamp-2 text-sm text-muted">{workflow.description}</p>}
       <KindStrip workflow={workflow} />
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3">
-        <span className="text-xs text-subtle">{workflow.stats.total ? `${workflow.stats.total} przebiegów · ostatni ${relativeTime(workflow.stats.lastRunAt)}` : 'Jeszcze nie uruchomiono'}</span>
+        <span className="text-xs text-subtle">{workflow.stats.total ? `${workflow.stats.total} ${plural(workflow.stats.total, 'przebieg', 'przebiegi', 'przebiegów')} · ostatni ${relativeTime(workflow.stats.lastRunAt)}` : 'Jeszcze nie uruchomiono'}</span>
         <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRun}>
           Uruchom
         </Button>
@@ -211,46 +213,58 @@ function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
-function ApprovalCard({ approval }: { approval: PendingApproval }) {
-  const decide = useDecideGate(approval.runId);
+/**
+ * A gate waiting for me — a summary only. Deciding happens on the run page's gate card, where
+ * the rules card, checklist, artifacts, comment and reject live (one shared decision UI), so the
+ * list can never approve past the gate's guardrails.
+ */
+export function ApprovalCard({ approval, memberName, viewerId }: { approval: PendingApproval; memberName: (id: string) => string; viewerId?: string }) {
+  const { progress, waiting } = gateSummary(approval, memberName, viewerId);
+  const satisfied = approval.card?.satisfied === true;
+  // the approvers rule is the „czeka na” line; list what else is still open
+  const missing = approval.card ? approval.card.requirements.filter((r) => r.state !== 'met' && r.id !== 'approvers') : [];
   return (
-    <Card className="p-4">
-      <div className="flex flex-wrap items-start gap-3">
+    <Card className="flex flex-col gap-3 p-4" data-testid="approval-card">
+      <div className="flex items-start gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-warning">
-          <ShieldCheck className="size-4" />
+          <ShieldCheck className="size-4" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
           <div className="font-semibold">{approval.title}</div>
           <div className="text-xs text-muted">
             {approval.workflowName} · {relativeTime(approval.createdAt)}
           </div>
-          {approval.criteria && <p className="mt-2 whitespace-pre-wrap text-sm">{approval.criteria}</p>}
-          {approval.requiredArtifacts.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {approval.requiredArtifacts.map((a) => (
-                <Badge key={a}>{a}</Badge>
-              ))}
-            </div>
-          )}
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap justify-end gap-2">
-        <Link to="/workflows/runs/$runId" params={{ runId: approval.runId }} className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-sm font-medium hover:bg-surface-2">
-          Otwórz przebieg
-        </Link>
-        <Button
-          size="sm"
-          variant="primary"
-          loading={decide.isPending}
-          onClick={() =>
-            void decide.mutateAsync({ nodeId: approval.nodeId, decision: 'approve' }).then(
-              () => toast.success('Zatwierdzono', { description: approval.title }),
-              (err: Error) => toast.error('Nie udało się zatwierdzić', { description: err.message }),
-            )
-          }
+      {(progress || waiting) && (
+        <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
+          {progress && <span className={cn('font-medium', satisfied ? 'text-success' : 'text-fg')}>{progress}</span>}
+          {progress && waiting && <span className="text-subtle" aria-hidden>·</span>}
+          {waiting && <span className="text-muted">{waiting}</span>}
+        </p>
+      )}
+      {missing.length > 0 && (
+        <ul className="space-y-1 text-sm text-muted">
+          {missing.slice(0, 3).map((r) => (
+            <li key={r.id} className="flex items-start gap-1.5">
+              <CircleDashed className={cn('mt-0.5 size-3.5 shrink-0', r.state === 'failed' ? 'text-danger' : 'text-warning')} aria-hidden />
+              <span className="min-w-0">{r.kind === 'criteria' ? `Kryterium: ${r.label}` : r.label}</span>
+            </li>
+          ))}
+          {missing.length > 3 && <li className="pl-5 text-xs text-subtle">i {missing.length - 3} więcej na karcie bramki</li>}
+        </ul>
+      )}
+      {!approval.card && approval.criteria && <p className="line-clamp-3 whitespace-pre-wrap text-sm text-muted">{approval.criteria}</p>}
+      <div className="mt-auto flex justify-end border-t border-border pt-3">
+        <Link
+          to="/workflows/runs/$runId"
+          params={{ runId: approval.runId }}
+          search={{ gate: approval.nodeId } as never}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent bg-linear-to-b from-[#fbbf24] to-accent px-3 text-sm font-medium text-accent-fg shadow-accent hover:brightness-[1.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          Zatwierdź
-        </Button>
+          Otwórz i zdecyduj
+          <ArrowRight className="size-3.5" aria-hidden />
+        </Link>
       </div>
     </Card>
   );
@@ -261,7 +275,10 @@ export function WorkflowsPage() {
   const navigate = useNavigate();
   const tab: Tab = search.tab ?? 'workflows';
   const workflows = useWorkflows();
+  const { user } = useSession();
   const approvals = usePendingApprovals();
+  const catalog = useCatalog();
+  const memberName = (id: string) => catalog.data?.members.find((m) => m.id === id)?.name ?? 'Użytkownik';
   const [creating, setCreating] = useState(false);
   const [running, setRunning] = useState<WorkflowListItem | null>(null);
   const [query, setQuery] = useState('');
@@ -314,6 +331,7 @@ export function WorkflowsPage() {
           ) : (
             <EmptyState
               icon={<Workflow />}
+              illustration={<HiveScene />}
               title="Brak workflow"
               description="Utwórz proces z agentami, warunkami i bramkami akceptacji albo zainstaluj gotowy z Marketplace."
               action={
@@ -342,13 +360,16 @@ export function WorkflowsPage() {
               <Spinner />
             </div>
           ) : approvals.data?.length ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              {approvals.data.map((a) => (
-                <ApprovalCard key={a.id} approval={a} />
-              ))}
+            <div className="space-y-4">
+              <GateHelp />
+              <div className="grid gap-3 md:grid-cols-2">
+                {approvals.data.map((a) => (
+                  <ApprovalCard key={a.id} approval={a} memberName={memberName} viewerId={user.id} />
+                ))}
+              </div>
             </div>
           ) : (
-            <EmptyState icon={<ShieldCheck />} title="Nic do zatwierdzenia" description="Gdy przebieg dojdzie do bramki, w której jesteś zatwierdzającym, pojawi się tutaj." />
+            <EmptyState illustration={ILLUSTRATIONS.bee} title="Nic do zatwierdzenia" description="Wszystkie bramki przepuszczone. Gdy przebieg dojdzie do bramki, w której zatwierdzasz, pojawi się tutaj." />
           ))}
       </div>
       <NewWorkflowDialog open={creating} onClose={() => setCreating(false)} />

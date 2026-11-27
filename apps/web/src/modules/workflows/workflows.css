@@ -1,0 +1,24 @@
+/* Workflows-local tokens and motion (kept out of styles.css). */
+:root {
+  /* „Do przeglądu” — violet, so it never reads as the amber „Czeka na człowieka” */
+  --wf-review: var(--color-status-review);
+}
+/* „Ul ożywa przy pracy”: a plush bee hovering by a node an agent is working on */
+@keyframes wf-bee-hover {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(-6deg);
+  }
+  50% {
+    transform: translate(-2px, -4px) rotate(4deg);
+  }
+}
+.wf-bee {
+  animation: wf-bee-hover 2.8s ease-in-out infinite;
+  transform-origin: 50% 70%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wf-bee {
+    animation: none;
+  }
+}

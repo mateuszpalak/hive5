@@ -450,7 +450,7 @@ function LocalSessions() {
               </span>
               <Badge tone={s.status === 'blocked' ? 'warning' : s.status === 'error' ? 'danger' : 'neutral'}>{st.label}</Badge>
               {fromHive && s.labels['hive.runId'] && (
-                <button type="button" className="text-xs text-accent hover:underline" onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: s.labels['hive.runId']! } })}>
+                <button type="button" className="text-xs text-link" onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: s.labels['hive.runId']! } })}>
                   przebieg
                 </button>
               )}

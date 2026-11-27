@@ -1,4 +1,5 @@
-import { Bot, CircleCheck, CirclePlay, ClipboardCheck, GitBranch, ShieldCheck, Zap, type LucideIcon } from 'lucide-react';
+import { Bot, Circle, CircleCheck, CircleCheckBig, CircleMinus, CirclePlay, CircleX, ClipboardCheck, GitBranch, Hand, LoaderCircle, SearchCheck, ShieldCheck, Zap, type LucideIcon } from 'lucide-react';
+import './workflows.css';
 import type { WorkflowNodeKind, WorkflowRunStatus, WorkflowStepStatus } from '@hive/contracts';
 import type { BadgeTone } from '@/ui';
 
@@ -23,14 +24,19 @@ export const NODE_KIND_META: Record<WorkflowNodeKind, NodeKindMeta> = {
 /** Order in the editor palette. */
 export const PALETTE: WorkflowNodeKind[] = ['agent', 'approval', 'condition', 'action', 'human_task', 'end', 'start'];
 
-export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone: BadgeTone; ring: string; dot: string }> = {
-  pending: { label: 'Oczekuje', tone: 'neutral', ring: 'border-border', dot: 'bg-status-idle' },
-  running: { label: 'W toku', tone: 'info', ring: 'border-status-working ring-4 ring-status-working/20', dot: 'bg-status-working animate-pulse' },
-  blocked: { label: 'Czeka na człowieka', tone: 'warning', ring: 'border-status-blocked ring-4 ring-status-blocked/25', dot: 'bg-status-blocked animate-pulse' },
-  needs_review: { label: 'Do przeglądu', tone: 'warning', ring: 'border-status-blocked border-dashed ring-4 ring-status-blocked/20', dot: 'bg-status-blocked' },
-  succeeded: { label: 'Gotowe', tone: 'success', ring: 'border-status-done', dot: 'bg-status-done' },
-  failed: { label: 'Błąd', tone: 'danger', ring: 'border-danger ring-4 ring-danger/15', dot: 'bg-danger' },
-  skipped: { label: 'Pominięty', tone: 'neutral', ring: 'border-dashed border-border opacity-60', dot: 'bg-surface-3' },
+/**
+ * Step states in the live diagram. Each has its own icon (shape) as well as a colour, so states
+ * stay apart without colour vision: „Czeka na człowieka” is an amber hand, „Do przeglądu” a violet
+ * magnifier on a dashed border.
+ */
+export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone: BadgeTone; ring: string; dot: string; icon: LucideIcon; text: string }> = {
+  pending: { label: 'Oczekuje', tone: 'neutral', ring: 'border-border', dot: 'bg-status-idle', icon: Circle, text: 'text-subtle' },
+  running: { label: 'W toku', tone: 'info', ring: 'border-status-working ring-4 ring-status-working/20', dot: 'bg-status-working animate-pulse', icon: LoaderCircle, text: 'text-status-working' },
+  blocked: { label: 'Czeka na człowieka', tone: 'warning', ring: 'border-status-blocked ring-4 ring-status-blocked/25', dot: 'bg-status-blocked animate-pulse', icon: Hand, text: 'text-warning' },
+  needs_review: { label: 'Do przeglądu', tone: 'warning', ring: 'border-dashed border-(--wf-review) ring-4 ring-(--wf-review)/15', dot: 'bg-(--wf-review)', icon: SearchCheck, text: 'text-(--wf-review)' },
+  succeeded: { label: 'Gotowe', tone: 'success', ring: 'border-status-done', dot: 'bg-status-done', icon: CircleCheckBig, text: 'text-success' },
+  failed: { label: 'Błąd', tone: 'danger', ring: 'border-danger ring-4 ring-danger/15', dot: 'bg-danger', icon: CircleX, text: 'text-danger' },
+  skipped: { label: 'Pominięty', tone: 'neutral', ring: 'border-dashed border-border opacity-60', dot: 'bg-surface-3', icon: CircleMinus, text: 'text-subtle' },
 };
 
 export const RUN_STATUS_META: Record<WorkflowRunStatus, { label: string; tone: BadgeTone }> = {
@@ -50,6 +56,26 @@ export const EDGE_COLORS = {
   skipped: 'var(--color-border)',
   reject: 'var(--color-danger)',
 } as const;
+
+/**
+ * Step logs stamp lines with the server's UTC clock (`[18:29:43] …`); show them in the viewer's
+ * local time like every other date on the page. `baseIso` (the step start) gives the date, and a
+ * time earlier than the previous line means the log crossed midnight.
+ */
+export function localizeLog(log: string, baseIso: string | null | undefined): string {
+  if (!log || !baseIso) return log;
+  const base = new Date(baseIso);
+  if (Number.isNaN(base.getTime())) return log;
+  let day = Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate());
+  let prev = -1;
+  return log.replace(/^\[(\d{2}):(\d{2}):(\d{2})\]/gm, (_m, h: string, mi: string, se: string) => {
+    const secs = Number(h) * 3600 + Number(mi) * 60 + Number(se);
+    if (prev >= 0 && secs < prev) day += 86_400_000;
+    prev = secs;
+    const d = new Date(day + secs * 1000);
+    return `[${d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}]`;
+  });
+}
 
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';

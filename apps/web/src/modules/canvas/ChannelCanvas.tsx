@@ -209,11 +209,11 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
     <Shell layout={layout} onClose={mode === 'edit' ? undefined : onClose} title={mode === 'edit' ? 'Edycja dokumentu' : title} meta={meta} actions={actions}>
       {canvas.publishedDocId && mode === 'view' && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-          <Badge tone="info">
+          <Badge>
             <BookOpenCheck className="size-3" />
             W wiedzy
           </Badge>
-          <Link to="/knowledge/doc/$docId" params={{ docId: canvas.publishedDocId }} className="text-info hover:underline">
+          <Link to="/knowledge/doc/$docId" params={{ docId: canvas.publishedDocId }} className="text-link">
             Otwórz opublikowany dokument
           </Link>
           {publishedStale && <span>· są zmiany od publikacji</span>}

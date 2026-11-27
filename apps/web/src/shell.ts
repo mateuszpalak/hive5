@@ -4,7 +4,7 @@
  * import cycle with the eagerly-globbed module.tsx files.
  */
 export { useSession, type SessionValue } from './app/session';
-export { SidebarHeading, SidebarItem, SidebarAddButton } from './app/sidebar-parts';
+export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded } from './app/sidebar-parts';
 export { ComingSoon } from './app/ComingSoon';
 export {
   defineWebModule,

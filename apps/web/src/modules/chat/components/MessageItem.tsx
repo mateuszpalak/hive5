@@ -39,6 +39,8 @@ export interface MessageItemProps {
   highlighted?: boolean;
   /** inside the thread panel (no "reply" summary) */
   inThread?: boolean;
+  /** reply also sent to the channel: the start of its thread when that is not right above */
+  threadRootPreview?: string | null;
 }
 
 function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose: () => void }) {
@@ -86,7 +88,7 @@ function StreamingIndicator({ messageId }: { messageId: Id }) {
   );
 }
 
-export const MessageItem = memo(function MessageItem({ message: m, compact, lookup, directory, actions, canWrite, canModerate, highlighted, inThread }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({ message: m, compact, lookup, directory, actions, canWrite, canModerate, highlighted, inThread, threadRootPreview = null }: MessageItemProps) {
   const { user } = useSession();
   const [editing, setEditing] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -94,12 +96,8 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const streaming = m.metadata?.['streaming'] === true;
   const system = m.author.kind === 'system';
   const name = lookup.actorName(m.author);
-  const avatarSrc =
-    m.author.kind === 'user'
-      ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null)
-      : m.author.kind === 'agent'
-        ? (directory?.agents.find((a) => a.id === m.author.id)?.avatar ?? null)
-        : null;
+  const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
+  const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
 
   if (m.deletedAt) {
     return (
@@ -152,13 +150,20 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               {timeLabel(m.createdAt)}
             </span>
           ) : (
-            <Avatar name={name} src={avatarSrc} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" />
+            <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" />
           )}
         </div>
         <div className="min-w-0 flex-1">
           {m.alsoSentToChannel && m.threadId && !inThread && (
-            <button type="button" onClick={() => actions.onReply?.(m)} className="mb-0.5 inline-flex items-center gap-1 text-xs text-subtle hover:text-info">
-              <CornerDownRight className="size-3" /> Odpowiedź w wątku · pokaż wątek
+            <button type="button" onClick={() => actions.onReply?.(m)} title="Pokaż wątek" className="mb-0.5 inline-flex max-w-full items-center gap-1 text-xs text-subtle hover:text-fg">
+              <CornerDownRight className="size-3 shrink-0" />
+              {threadRootPreview ? (
+                <span className="truncate">
+                  odpowiedź w wątku „{threadRootPreview}”
+                </span>
+              ) : (
+                'odpowiedź w wątku'
+              )}
             </button>
           )}
           {!compact && (
@@ -287,7 +292,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
 
 function ThreadSummary({ m, onOpen }: { m: ChatMessage; onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} className="mt-1 inline-flex items-center gap-2 rounded-md px-1 py-0.5 text-sm font-medium text-info hover:bg-info-soft">
+    <button type="button" onClick={onOpen} className="mt-1 inline-flex items-center gap-2 rounded-md px-1 py-0.5 text-sm font-medium text-accent-hover hover:bg-accent-soft dark:text-accent">
       <MessageSquareReply className="size-3.5" />
       {replyLabel(m.replyCount)}
       {m.lastReplyAt && <span className="font-normal text-subtle">· ostatnia {timeLabel(m.lastReplyAt)}</span>}

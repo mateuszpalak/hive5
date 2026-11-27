@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Play, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Play, Plus, Trash2 } from 'lucide-react';
 import type { Id, Json, JsonObject, WorkflowGraph } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Button, Dialog, Field, Input, Select, Textarea, toast } from '@/ui';
@@ -82,6 +82,7 @@ export function StartRunDialog({
   const [mode, setMode] = useState<'rows' | 'json'>('rows');
   const [json, setJson] = useState('{\n  \n}');
   const [jsonError, setJsonError] = useState<string | null>(null);
+  const [advanced, setAdvanced] = useState(false);
   const tasks = useProjectTasks(projectId || null);
   const start = useStartRun();
 
@@ -102,6 +103,7 @@ export function StartRunDialog({
         context = parsed as JsonObject;
       } catch (err) {
         setJsonError(`Niepoprawny JSON: ${(err as Error).message}`);
+        setAdvanced(true);
         return;
       }
     } else context = rowsToContext(rows);
@@ -126,7 +128,7 @@ export function StartRunDialog({
       open={open}
       onClose={onClose}
       title={`Uruchom: ${workflow.name}`}
-      description="Kontekst przebiegu jest dostępny w krokach jako {{context.*}}, a zadanie jako {{task.*}}."
+      description="Przebieg ruszy od razu. Agenci dostaną wybrany projekt i zadanie jako kontekst pracy."
       size="md"
       footer={
         <>
@@ -169,63 +171,77 @@ export function StartRunDialog({
             )
           }
         </Field>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">Kontekst</span>
-            <div className="flex gap-1">
-              <Button size="sm" variant={mode === 'rows' ? 'secondary' : 'ghost'} onClick={() => setMode('rows')}>
-                Pola
-              </Button>
-              <Button
-                size="sm"
-                variant={mode === 'json' ? 'secondary' : 'ghost'}
-                onClick={() => {
-                  setJson(JSON.stringify(rowsToContext(rows), null, 2));
-                  setMode('json');
-                }}
-              >
-                JSON
-              </Button>
-            </div>
-          </div>
-          {mode === 'rows' ? (
-            <div className="space-y-2">
-              {rows.map((r, i) =>
-                r.label ? (
-                  <Field key={r.key} label={`${r.label}${r.required ? ' *' : ''}`} help={`{{inputs.${r.key}}}`}>
-                    {(p) => <Input {...p} value={r.value} onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)))} />}
-                  </Field>
-                ) : (
-                  <div key={i} className="flex gap-2">
-                    <Input aria-label="Klucz" placeholder="klucz" value={r.key} className="w-2/5 font-mono text-[13px]" onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, key: e.target.value } : x)))} />
-                    <Input aria-label="Wartość" placeholder="wartość" value={r.value} className="flex-1" onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)))} />
-                    <Button variant="ghost" size="icon" aria-label="Usuń pole" onClick={() => setRows(rows.filter((_, k) => k !== i).length ? rows.filter((_, k) => k !== i) : [{ key: '', value: '' }])}>
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                ),
-              )}
-              <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setRows([...rows, { key: '', value: '' }])}>
-                Dodaj pole
-              </Button>
-            </div>
-          ) : (
-            <Field label="Kontekst (JSON)" error={jsonError ?? undefined}>
-              {(p) => (
-                <Textarea
-                  {...p}
-                  rows={6}
-                  className="font-mono text-[13px]"
-                  value={json}
-                  onChange={(e) => {
-                    setJson(e.target.value);
-                    setJsonError(null);
-                  }}
-                />
-              )}
-            </Field>
+        {mode === 'rows' &&
+          rows.map((r, i) =>
+            r.label ? (
+              <Field key={r.key} label={`${r.label}${r.required ? ' *' : ''}`}>
+                {(p) => <Input {...p} value={r.value} onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)))} />}
+              </Field>
+            ) : null,
           )}
-        </div>
+        {/* the raw key/value context is for people who write workflows — out of the way by default */}
+        <details className="group rounded-lg border border-border" open={advanced} onToggle={(e) => setAdvanced((e.currentTarget as HTMLDetailsElement).open)}>
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
+            Zaawansowane
+            <span className="font-normal text-subtle">— dodatkowy kontekst przebiegu</span>
+          </summary>
+          <div className="space-y-2 border-t border-border px-3 pt-2 pb-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-muted">
+                Kroki widzą te pola jako <code className="font-mono">{'{{context.klucz}}'}</code>, a wybrane zadanie jako <code className="font-mono">{'{{task.*}}'}</code>.
+              </p>
+              <div className="flex shrink-0 gap-1">
+                <Button size="sm" variant={mode === 'rows' ? 'secondary' : 'ghost'} onClick={() => setMode('rows')}>
+                  Pola
+                </Button>
+                <Button
+                  size="sm"
+                  variant={mode === 'json' ? 'secondary' : 'ghost'}
+                  onClick={() => {
+                    setJson(JSON.stringify(rowsToContext(rows), null, 2));
+                    setMode('json');
+                  }}
+                >
+                  JSON
+                </Button>
+              </div>
+            </div>
+            {mode === 'rows' ? (
+              <div className="space-y-2">
+                {rows.map((r, i) =>
+                  r.label ? null : (
+                    <div key={i} className="flex gap-2">
+                      <Input aria-label="Klucz" placeholder="klucz" value={r.key} className="w-2/5 font-mono text-[13px]" onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, key: e.target.value } : x)))} />
+                      <Input aria-label="Wartość" placeholder="wartość" value={r.value} className="flex-1" onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)))} />
+                      <Button variant="ghost" size="icon" aria-label="Usuń pole" onClick={() => setRows(rows.filter((_, k) => k !== i).length ? rows.filter((_, k) => k !== i) : [{ key: '', value: '' }])}>
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  ),
+                )}
+                <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setRows([...rows, { key: '', value: '' }])}>
+                  Dodaj pole
+                </Button>
+              </div>
+            ) : (
+              <Field label="Kontekst (JSON)" error={jsonError ?? undefined}>
+                {(p) => (
+                  <Textarea
+                    {...p}
+                    rows={6}
+                    className="font-mono text-[13px]"
+                    value={json}
+                    onChange={(e) => {
+                      setJson(e.target.value);
+                      setJsonError(null);
+                    }}
+                  />
+                )}
+              </Field>
+            )}
+          </div>
+        </details>
       </div>
     </Dialog>
   );

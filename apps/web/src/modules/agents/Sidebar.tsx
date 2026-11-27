@@ -1,12 +1,24 @@
 import { useMemo } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Bot } from 'lucide-react';
-import { SidebarAddButton, SidebarHeading, SidebarItem } from '@/shell';
+import { collapseList, SidebarAddButton, SidebarHeading, SidebarItem, SidebarMore, useSidebarExpanded } from '@/shell';
 import { CountBadge, StatusDot } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { AgentAvatar } from './components';
 import { AgentPeek } from './Peek';
 import type { AgentDetails } from './types';
+import './working-bee.css';
+
+const LIST_LIMIT = 5;
+
+/** „Ul ożywa przy pracy”: a tiny felt bee hovering next to a working agent (still under reduced motion). */
+export function WorkingBee() {
+  return (
+    <span role="img" aria-label="Pracuje" title="Pracuje" className="grid size-5 shrink-0 place-items-center">
+      <img src="/mascots/default.webp" alt="" draggable={false} className="working-bee h-4 w-auto select-none" />
+    </span>
+  );
+}
 
 const ORDER: Record<AgentDetails['status'], number> = { blocked: 0, working: 1, done: 2, idle: 3 };
 
@@ -23,6 +35,11 @@ export function AgentsSection() {
     return m;
   }, [approvals]);
   const sorted = useMemo(() => [...(agents ?? [])].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name, 'pl')), [agents]);
+  const [expanded, toggle] = useSidebarExpanded('agents.list');
+  // busy / waiting agents and the open one always stay visible; idle ones collapse into „+N więcej”
+  const { shown, hidden } = expanded
+    ? { shown: sorted, hidden: 0 }
+    : collapseList(sorted, LIST_LIMIT, (a) => a.status !== 'idle' || a.id === activeId || (pendingByAgent.get(a.id) ?? 0) > 0);
 
   return (
     <div>
@@ -34,7 +51,7 @@ export function AgentsSection() {
       <div className="space-y-px">
         {isLoading && <p className="px-2 py-1 text-sm text-sidebar-muted">Wczytywanie…</p>}
         {!isLoading && sorted.length === 0 && <SidebarItem icon={<Bot />} label="Utwórz pierwszego agenta" muted onClick={() => void navigate({ to: '/agents/new' })} />}
-        {sorted.map((agent) => {
+        {shown.map((agent) => {
           const pending = pendingByAgent.get(agent.id) ?? 0;
           return (
             <AgentPeek key={agent.id} agent={agent}>
@@ -43,12 +60,13 @@ export function AgentsSection() {
               icon={<AgentAvatar agent={agent} size="xs" />}
               label={<span className={agent.status === 'done' || agent.status === 'blocked' ? 'font-semibold text-white' : undefined}>{agent.name}</span>}
               muted={agent.status === 'idle' && agent.id !== activeId}
-              trailing={pending > 0 ? <CountBadge count={pending} /> : agent.status !== 'idle' ? <StatusDot status={agent.status} /> : undefined}
+              trailing={pending > 0 ? <CountBadge count={pending} /> : agent.status === 'working' ? <WorkingBee /> : agent.status !== 'idle' ? <StatusDot status={agent.status} /> : undefined}
               onClick={() => void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } })}
             />
             </AgentPeek>
           );
         })}
+        <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />
       </div>
     </div>
   );

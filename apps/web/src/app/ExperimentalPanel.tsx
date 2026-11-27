@@ -84,7 +84,7 @@ function FeatureRow({
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
             {f.name}
-            <Badge tone="info">Podgląd</Badge>
+            <Badge>Podgląd</Badge>
             {!f.orgEnabled && <Badge tone="warning">Wyłączone w organizacji</Badge>}
             {!supported && <Badge>Niedostępne na tym urządzeniu</Badge>}
           </p>

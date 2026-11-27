@@ -1,12 +1,15 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowUpCircle, CheckCircle2, Clock, Users } from 'lucide-react';
-import { Badge, cn } from '@/ui';
+import { ArrowUpCircle, CheckCircle2, ChevronLeft, ChevronRight, Clock, Users } from 'lucide-react';
+import { Avatar, Badge, cn } from '@/ui';
 import { BrandGlyph, findBrand } from './brands';
 import { isEmojiIcon, KIND_META } from './lib';
 import type { CatalogItemView, CatalogKind } from './types';
 
 export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: CatalogKind; icon: string | null; slug?: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const Icon = KIND_META[kind].icon;
+  // agents are plush bee mascots (see ui/mascots.ts), a touch larger than the other kinds' glyph tiles
+  if (kind === 'agent') return <Avatar kind="agent" name="" src={icon} slug={slug ?? null} size={({ sm: 'md', md: 'lg', lg: 'xl' } as const)[size]} {...(className ? { className } : {})} />;
   const box = { sm: 'size-8 rounded-lg text-base', md: 'size-11 rounded-xl text-xl', lg: 'size-14 rounded-2xl text-3xl' }[size];
   const svg = { sm: '[&>svg]:size-4', md: '[&>svg]:size-6', lg: '[&>svg]:size-8' }[size];
   const brand = isEmojiIcon(icon) ? null : findBrand(icon, kind === 'app' || kind === 'provider' ? slug : null);
@@ -52,7 +55,7 @@ export function ItemBadges({ item }: { item: Pick<CatalogItemView, 'installed' |
       )}
       {item.installed && !item.installed.enabled && <Badge>Wyłączony</Badge>}
       {item.source === 'org' && (
-        <Badge tone="info">
+        <Badge>
           <Users className="size-3" />
           Organizacja
         </Badge>
@@ -98,6 +101,60 @@ export function SectionTitle({ children, action }: { children: React.ReactNode; 
     <div className="mb-3 flex items-center gap-2">
       <h2 className="text-sm font-semibold tracking-wide text-muted uppercase">{children}</h2>
       <div className="ml-auto">{action}</div>
+    </div>
+  );
+}
+
+/**
+ * A horizontally scrolling row (the category tabs) that shows when there is more: the clipped
+ * edge fades out with a chevron that scrolls it, and the selected tab is kept in view.
+ */
+export function ScrollFade({ children, className, watch }: { children: ReactNode; className?: string; /** re-check and reveal the selected tab when this changes */ watch?: unknown }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const scroller = useCallback(() => ref.current?.querySelector<HTMLElement>('[role=tablist]') ?? (ref.current?.firstElementChild as HTMLElement | null) ?? null, []);
+  const measure = useCallback(() => {
+    const el = scroller();
+    if (!el) return;
+    const start = el.scrollLeft > 2;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
+  }, [scroller]);
+  useEffect(() => {
+    const el = scroller();
+    if (!el) return;
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      ro?.disconnect();
+    };
+  }, [scroller, measure]);
+  useEffect(() => {
+    scroller()?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    measure();
+  }, [watch, scroller, measure]);
+  const nudge = (dir: 1 | -1) => scroller()?.scrollBy({ left: dir * 240, behavior: 'smooth' });
+  return (
+    <div ref={ref} className={cn('relative', className)}>
+      {children}
+      {/* pointer-only helpers: keyboard users move through the tabs with ←/→ */}
+      {edges.start && (
+        <div className="absolute inset-y-0 left-0 flex items-center bg-linear-to-r from-bg from-50% to-transparent pr-8">
+          <button type="button" tabIndex={-1} aria-hidden onClick={() => nudge(-1)} className="grid size-7 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-fg">
+            <ChevronLeft className="size-4" />
+          </button>
+        </div>
+      )}
+      {edges.end && (
+        <div className="absolute inset-y-0 right-0 flex items-center bg-linear-to-l from-bg from-50% to-transparent pl-8">
+          <button type="button" tabIndex={-1} aria-hidden onClick={() => nudge(1)} className="grid size-7 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-fg">
+            <ChevronRight className="size-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

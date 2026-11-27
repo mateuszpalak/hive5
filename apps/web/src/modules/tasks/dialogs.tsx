@@ -1,4 +1,5 @@
 import { RunnerSelect } from '@/shell';
+import { DueDateField } from './DueDateField';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Bot, Plus, Trash2, Workflow } from 'lucide-react';
 import type { Actor, Id, Task, TaskPriority } from '@hive/contracts';
@@ -108,7 +109,7 @@ export function CreateTaskDialog({
           <Field label="Kolumna">{(p) => <StatusSelect {...p} value={status} onChange={setStatus} columns={columns} />}</Field>
           <Field label="Priorytet">{(p) => <PrioritySelect {...p} value={priority} onChange={setPriority} />}</Field>
           <Field label="Przypisanie">{(p) => <AssigneeSelect {...p} value={assignee} onChange={setAssignee} />}</Field>
-          <Field label="Termin">{(p) => <Input {...p} type="date" value={due} onChange={(e) => setDue(e.target.value)} />}</Field>
+          <Field label="Termin">{(p) => <DueDateField {...p} className="h-9" value={due} onChange={setDue} />}</Field>
         </div>
         <Field label="Etykiety">{(p) => <LabelsInput id={p.id} value={labels} onChange={setLabels} suggestions={labelSuggestions} />}</Field>
         {workflows.data?.available && workflows.data.workflows.length > 0 && (

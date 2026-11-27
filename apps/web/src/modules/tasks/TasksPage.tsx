@@ -3,7 +3,7 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { Columns3, FolderKanban, KanbanSquare, Plus, RefreshCw, Search, X } from 'lucide-react';
 import type { Id, Task } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Button, EmptyState, Input, Select, Spinner, cn } from '@/ui';
+import { Button, EmptyState, HiveScene, Input, Select, Spinner, celebrate, cn } from '@/ui';
 import { useBoard, useLinearStatus, useLinearSync, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
 import { ColumnsDialog, CreateTaskDialog } from './dialogs';
@@ -52,8 +52,9 @@ export function TasksPage() {
       <EmptyState
         className="h-full"
         icon={<FolderKanban />}
-        title="Brak projektów"
-        description="Tablica zadań należy do projektu. Utwórz projekt w panelu bocznym lub w Ustawieniach, aby zacząć."
+        illustration={<HiveScene />}
+        title="Zacznij od projektu"
+        description="Tablica zadań należy do projektu. Utwórz projekt w panelu bocznym lub w Ustawieniach — i do dzieła."
       />
     );
   }
@@ -87,8 +88,7 @@ export function TasksPage() {
             <Columns3 className="size-4" />
           </Button>
           <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => setCreateFor(null)} disabled={!board.data}>
-            <span className="hidden sm:inline">Nowe zadanie</span>
-            <span className="sm:hidden">Nowe</span>
+            Nowe zadanie
           </Button>
         </div>
         <FilterBar filters={filters} onChange={setFilters} labels={labels} shown={visible.length} total={allTasks.length} />
@@ -103,15 +103,37 @@ export function TasksPage() {
           ) : board.error ? (
             <EmptyState className="h-full" title="Nie udało się wczytać tablicy" description={board.error.message} action={<Button onClick={() => void board.refetch()}>Spróbuj ponownie</Button>} />
           ) : board.data ? (
-            <Board
-              columns={board.data.columns}
-              tasks={visible}
-              allTasks={allTasks}
-              keyPrefix={keyPrefix}
-              onOpen={open}
-              onMove={(input) => move.mutate(input)}
-              onAdd={(status) => setCreateFor(status)}
-            />
+            <div className="flex h-full min-h-0 flex-col">
+              {allTasks.length === 0 && (
+                <div className="mx-4 mt-3 flex items-center gap-5 rounded-2xl border border-border bg-surface px-5 py-4 sm:mx-6">
+                  <HiveScene size="sm" className="ml-6 hidden shrink-0 sm:block" />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-semibold">Tablica czeka na pierwsze zadanie</h3>
+                    <p className="text-sm text-muted">Dodaj zadanie albo przekaż je agentowi — pszczoły zajmą się resztą.</p>
+                  </div>
+                  <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => setCreateFor(null)}>
+                    Nowe zadanie
+                  </Button>
+                </div>
+              )}
+              <div className="min-h-0 flex-1">
+                <Board
+                  columns={board.data.columns}
+                  tasks={visible}
+                  allTasks={allTasks}
+                  keyPrefix={keyPrefix}
+                  onOpen={open}
+                  onMove={(input) => {
+                    const doneKeys = new Set((board.data?.columns ?? []).filter((c) => c.isDone).map((c) => c.key));
+                    const from = allTasks.find((t) => t.id === input.taskId)?.status ?? '';
+                    // the bee flies only when finishing the last task of a column clears it
+                    const clearsColumn = doneKeys.has(input.status) && !doneKeys.has(from) && !allTasks.some((t) => t.id !== input.taskId && t.status === from);
+                    move.mutate(input, clearsColumn ? { onSuccess: () => void celebrate({ kind: 'task-column-cleared' }) } : undefined);
+                  }}
+                  onAdd={(status) => setCreateFor(status)}
+                />
+              </div>
+            </div>
           ) : null}
         </div>
         {taskId && <TaskDrawer taskId={taskId} onClose={close} labelSuggestions={labels} />}

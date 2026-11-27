@@ -61,7 +61,7 @@ export function HistoryView({ channelId, canvas, canWrite, compact }: { channelI
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold">Wersja {current.revision}</h3>
           {current.revision === canvas.revision && <Badge tone="success">aktualna</Badge>}
-          {current.restoredFrom && <Badge tone="info">przywrócona z {current.restoredFrom}</Badge>}
+          {current.restoredFrom && <Badge>przywrócona z {current.restoredFrom}</Badge>}
           <div className="flex-1" />
           <Tabs
             variant="pill"
