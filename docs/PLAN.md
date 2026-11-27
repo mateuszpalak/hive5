@@ -115,6 +115,7 @@ Kontekst `ctx` udostępnia: `db`, `bus` (eventy wewnętrzne + broadcast WS do up
 - Wyszukiwanie full-text Postgres; widoczne dla wszystkich ludzi i agentów wg zakresu; zmiany rozgłaszane realtime.
 - Serwer MCP `hive` pod `/mcp` (streamable HTTP, token per użytkownik) — wymiana wiedzy z dowolnym agentem zgodnym z MCP. (A2A — kolejna iteracja.)
 - Pamięć: `remember`/`recall` per użytkownik i per agent; ustalenia użytkownika wstrzykiwane do kontekstu agentów działających w jego imieniu.
+- Kod (v3): repozytorium podłączone do projektu może być indeksowane (opt-in administratora per projekt, **Wiedza → Kod**): płytka kopia gałęzi na serwerze, fragmenty na granicach deklaracji, pełnotekst + wektory, przyrostowo po SHA blobów (harmonogram, scalenie PR, ręcznie); narzędzia `search_code`/`read_code` dla agentów i MCP. Czat i lokalne kopie na urządzeniach nie są indeksowane w Wiedzy.
 
 ## 11. Integracje v1
 - **Claude** (provider plugin), **GitHub** (token PAT/App per org; pobranie PR i diffu, komentarz/review, webhooki PR), **Linear** (API key; sync zadań, webhook), **Sentry** (auth token + webhook issue → automatyzacja). Kolejne integracje = nowe pluginy app.

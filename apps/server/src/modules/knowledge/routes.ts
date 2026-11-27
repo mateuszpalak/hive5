@@ -274,6 +274,85 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     return { status: await semantic.status(org.id) };
   });
 
+  // ---- code index (Wiedza → Kod) -----------------------------------------------------------------
+
+  const isAdmin = (role: string) => role === 'owner' || role === 'admin';
+  const orgProject = async (orgId: string, projectId: string) => {
+    const project = await ctx.identity.getProject(projectId);
+    if (!project || project.orgId !== orgId) throw notFound('Projekt nie istnieje');
+    return project;
+  };
+  const projectParam = (req: { params: unknown }) => z.object({ projectId: uuid }).parse(req.params).projectId;
+
+  app.get('/code', member, async (req) => {
+    const org = auth.org(req);
+    return k.code.overview(org.id, isAdmin(org.role));
+  });
+
+  app.put('/code/:projectId', admin, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const body = z.object({ enabled: z.boolean() }).parse(req.body);
+    if (body.enabled && !k.code.config.enabled) throw badRequest(k.code.config.reason || 'Indeksowanie kodu jest wyłączone na serwerze');
+    const project = await orgProject(org.id, projectParam(req));
+    await k.code.setEnabled(project, body.enabled, user.id);
+    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'knowledge.code.settings', target: project.id, data: { enabled: body.enabled } });
+    return { repo: await k.code.info(project, await k.code.loadRow(project.id)) };
+  });
+
+  app.post('/code/:projectId/sync', admin, async (req) => {
+    const org = auth.org(req);
+    const project = await orgProject(org.id, projectParam(req));
+    const row = await k.code.loadRow(project.id);
+    if (!row?.enabled) throw badRequest('Indeksowanie kodu nie jest włączone dla tego projektu');
+    k.code.requestSync(project.id);
+    return { repo: await k.code.info(project, row) };
+  });
+
+  app.get('/code/search', member, async (req) => {
+    const q = z
+      .object({
+        q: z.string().max(300).default(''),
+        projectId: uuid.optional(),
+        language: z.string().max(40).optional(),
+        path: z.string().max(300).optional(),
+        limit: z.coerce.number().int().min(1).max(50).optional(),
+      })
+      .merge(searchOptions)
+      .parse(req.query);
+    return k.code.search({
+      orgId: auth.org(req).id,
+      viewer: me(req),
+      query: q.q,
+      ...(q.projectId ? { projectId: q.projectId } : {}),
+      ...(q.language ? { language: q.language } : {}),
+      ...(q.path ? { pathPrefix: q.path } : {}),
+      ...(q.limit ? { limit: q.limit } : {}),
+      ...(q.mode ? { mode: q.mode } : {}),
+    });
+  });
+
+  app.get('/code/file', member, async (req) => {
+    const q = z
+      .object({
+        projectId: uuid,
+        path: z.string().min(1).max(1000),
+        start: z.coerce.number().int().min(1).optional(),
+        end: z.coerce.number().int().min(1).optional(),
+      })
+      .parse(req.query);
+    const file = await k.code.read({
+      orgId: auth.org(req).id,
+      viewer: me(req),
+      projectId: q.projectId,
+      path: q.path,
+      ...(q.start ? { startLine: q.start } : {}),
+      ...(q.end ? { endLine: q.end } : {}),
+    });
+    if (!file) throw notFound('Pliku nie ma w indeksie kodu');
+    return { file };
+  });
+
   // ---- MCP info ----------------------------------------------------------------------------------
 
   app.get('/mcp-info', member, async () => ({

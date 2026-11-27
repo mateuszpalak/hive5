@@ -78,7 +78,7 @@ describe('MCP /mcp', () => {
     const client = await connect(apiToken);
     const { tools } = await client.listTools();
     expect(tools.map((x) => x.name).sort()).toEqual(
-      ['canvas_append', 'canvas_get', 'canvas_set', 'get_guidelines', 'list_projects', 'list_tasks', 'read_doc', 'recall', 'remember', 'search_knowledge', 'write_doc'].sort(),
+      ['canvas_append', 'canvas_get', 'canvas_set', 'get_guidelines', 'list_projects', 'list_tasks', 'read_code', 'read_doc', 'recall', 'remember', 'search_code', 'search_knowledge', 'write_doc'].sort(),
     );
     await client.close();
   });

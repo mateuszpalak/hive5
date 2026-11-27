@@ -135,6 +135,75 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       },
     }),
     defineTool({
+      name: 'search_code',
+      description:
+        'Szukaj w kodzie repozytoriów podłączonych do projektów (tylko projekty z włączonym indeksowaniem kodu w Wiedza → Kod). Dopasowuje identyfikatory (także części camelCase/snake_case), ścieżki i komentarze; tryb hybrydowy dodaje dopasowanie znaczenia. Zwraca ścieżkę, zakres linii, symbol i fragment — więcej linii daje read_code.',
+      readOnly: true,
+      inputSchema: z.object({
+        query: z.string().min(1).describe('identyfikator, fraza albo pytanie o kod'),
+        projectId: z.string().uuid().optional().describe('domyślnie projekt bieżącego zadania/agenta'),
+        language: z.string().max(40).optional().describe('np. ts, tsx, python, go, rust, markdown, sql'),
+        path: z.string().max(300).optional().describe('tylko pliki pod tą ścieżką, np. "apps/server/"'),
+        mode: z.enum(['hybrid', 'fulltext', 'semantic']).optional(),
+        limit: z.number().int().min(1).max(20).default(8),
+      }),
+      handler: async (input) => {
+        const knowledge = c.services.optional('knowledge');
+        if (!knowledge?.searchCode) return unavailable('knowledge');
+        const projectId = input.projectId ?? defaultProjectId;
+        const res = await knowledge.searchCode({
+          orgId: c.orgId,
+          query: input.query,
+          viewer: agentActor,
+          actingUserId: c.actingUserId,
+          limit: input.limit,
+          ...(projectId ? { projectId } : {}),
+          ...(input.language ? { language: input.language } : {}),
+          ...(input.path ? { pathPrefix: input.path } : {}),
+          ...(input.mode ? { mode: input.mode } : {}),
+        });
+        return ok({
+          results: res.hits.map((h) => ({
+            projectId: h.projectId,
+            path: h.path,
+            lines: `${h.startLine}-${h.endLine}`,
+            symbol: h.symbol,
+            language: h.language,
+            snippet: h.snippet,
+            ...(typeof h.score === 'number' ? { score: Math.round(h.score * 1000) / 1000 } : {}),
+            ...(h.url ? { url: h.url } : {}),
+          })),
+          ...(res.hits.length === 0 ? { note: 'Brak wyników — kod tego projektu może nie być zaindeksowany (Wiedza → Kod).' } : {}),
+        });
+      },
+    }),
+    defineTool({
+      name: 'read_code',
+      description: 'Przeczytaj linie zaindeksowanego pliku z repozytorium projektu (stan z zaindeksowanego commita; maks. 400 linii) — projectId i path z search_code.',
+      readOnly: true,
+      inputSchema: z.object({
+        projectId: z.string().uuid(),
+        path: z.string().min(1).max(1000),
+        startLine: z.number().int().min(1).optional(),
+        endLine: z.number().int().min(1).optional(),
+      }),
+      handler: async (input) => {
+        const knowledge = c.services.optional('knowledge');
+        if (!knowledge?.readCode) return unavailable('knowledge');
+        const file = await knowledge.readCode({
+          orgId: c.orgId,
+          viewer: agentActor,
+          actingUserId: c.actingUserId,
+          projectId: input.projectId,
+          path: input.path,
+          ...(input.startLine ? { startLine: input.startLine } : {}),
+          ...(input.endLine ? { endLine: input.endLine } : {}),
+        });
+        if (!file) return fail('Pliku nie ma w indeksie kodu tego projektu.');
+        return ok(file);
+      },
+    }),
+    defineTool({
       name: 'write_knowledge',
       description: 'Zapisz lub zaktualizuj dokument w bazie wiedzy (podaj id, aby zaktualizować). Używaj do decyzji, wymagań, ustaleń i artefaktów pracy.',
       inputSchema: z.object({

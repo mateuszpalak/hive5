@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { BookOpen, Brain, Building2, FolderKanban, Lock, Plug, ScrollText, Search, X } from 'lucide-react';
+import { BookOpen, Brain, Building2, Code2, FolderKanban, Lock, Plug, ScrollText, Search, X } from 'lucide-react';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, Dialog, Input, PageHeader, Spinner, Tabs, cn, type TabItem } from '@/ui';
@@ -9,10 +9,11 @@ import { highlightSegments, parseTags } from './diff';
 import { SCOPE_LABEL, TYPE_ICON, TYPE_LABEL, TYPE_SHORT } from './labels';
 import type { DocSummary } from './types';
 
-type Section = 'docs' | 'memory' | 'rules' | 'mcp';
+type Section = 'docs' | 'code' | 'memory' | 'rules' | 'mcp';
 
 const SECTIONS: { id: Section; to: string; label: string; icon: ReactNode }[] = [
   { id: 'docs', to: '/knowledge', label: 'Dokumenty', icon: <BookOpen /> },
+  { id: 'code', to: '/knowledge/code', label: 'Kod', icon: <Code2 /> },
   { id: 'memory', to: '/knowledge/memory', label: 'Moja pamięć', icon: <Brain /> },
   { id: 'rules', to: '/knowledge/rules', label: 'Zasady projektu', icon: <ScrollText /> },
   { id: 'mcp', to: '/knowledge/mcp', label: 'MCP', icon: <Plug /> },

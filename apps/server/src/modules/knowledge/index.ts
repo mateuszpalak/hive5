@@ -16,7 +16,7 @@ function packageVersion(): string {
   }
 }
 
-/** Knowledge module — PLAN §10 ("second brain"): docs, versions, links, memories, guidelines, MCP, semantic search. */
+/** Knowledge module — PLAN §10 ("second brain"): docs, versions, links, memories, guidelines, MCP, semantic search, code index. */
 export async function register(ctx: ModuleContext): Promise<void> {
   const semantic = createSemanticIndex(ctx);
   const knowledge = createKnowledgeService(ctx, semantic);
@@ -38,6 +38,19 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.bus.on('knowledge.doc.changed', () => semantic.wake());
   ctx.bus.on('knowledge.memory.changed', () => semantic.wake());
   ctx.onReady(() => semantic.start());
+  // Code index: per-project opt-in sync of the connected repository (schedule + on demand).
+  ctx.onReady(() => knowledge.code.start());
+  ctx.bus.on('project.updated', ({ project }) => {
+    // repository / branch may have changed — the sync compares sources and re-indexes if needed
+    void knowledge.code.loadRow(project.id).then((row) => row?.enabled && knowledge.code.requestSync(project.id));
+  });
+  // A merged pull request moves the default branch: refresh the projects of that repository.
+  ctx.bus.on('integration.event', async ({ orgId, app, event, payload }) => {
+    const pr = payload['pull_request'] as { merged?: unknown } | undefined;
+    if (app !== 'github' || event !== 'pull_request.closed' || !pr?.merged) return;
+    await knowledge.code.refreshForGithubRepo(orgId, typeof payload['repo'] === 'string' ? payload['repo'] : null);
+  });
+  ctx.onClose(() => knowledge.code.stop());
   ctx.onReady(() => ctx.services.optional('dashboard')?.register(knowledgeDashboard(ctx.db)));
   ctx.onClose(() => semantic.stop());
 

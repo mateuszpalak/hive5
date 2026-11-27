@@ -81,7 +81,7 @@ export interface MemoriesResponse {
   fallback: SemanticFallback | null;
 }
 
-export type { EmbedderPhase, SemanticStatus } from '@hive/contracts';
+export type { CodeFileContent, CodeIndexOverview, CodeRepoInfo, CodeRepoStatus, CodeSearchHit, CodeSearchResult, EmbedderPhase, SemanticStatus } from '@hive/contracts';
 
 /** Filters of the documents page (URL search params). */
 export interface DocFilters {
