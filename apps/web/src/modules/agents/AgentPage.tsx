@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from '@tanstack/react-router';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { AGENT_INVOCATION_MODE_LABELS, DEFAULT_AGENT_INVOCATION_POLICY, RUN_TRIGGER_LABELS } from '@hive/contracts';
 import { PublishButton, RunnerSelect, runnerLabel, useRunnerDeviceList, useSession } from '@/shell';
@@ -89,6 +89,14 @@ function StartRun({ agent }: { agent: AgentDetails }) {
   const [prompt, setPrompt] = useState('');
   const [projectId, setProjectId] = useState<string>(project?.id ?? '');
   const [runner, setRunner] = useState<string | null>(null);
+  // „Zleć zadanie” on a profile card opens the agent with ?task=1: start typing right away
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const wantsTask = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['task'] !== undefined });
+  useEffect(() => {
+    if (!wantsTask) return;
+    promptRef.current?.focus({ preventScroll: true });
+    promptRef.current?.scrollIntoView({ block: 'center' });
+  }, [wantsTask]);
   const submit = () => {
     if (!prompt.trim()) return;
     start.mutate(
@@ -113,6 +121,7 @@ function StartRun({ agent }: { agent: AgentDetails }) {
         }}
       >
         <Textarea
+          ref={promptRef}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {

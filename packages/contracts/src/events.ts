@@ -18,6 +18,7 @@ import type {
   Reaction,
   RunStatus,
   Task,
+  User,
   UserSettings,
   WorkflowRun,
   WorkflowStep,
@@ -61,6 +62,8 @@ export interface HiveEventMap {
   'project.created': { project: Project };
   'project.updated': { project: Project };
   'user.settings.changed': { userId: Id; settings: UserSettings };
+  /** name, title, status, time zone or avatar changed (audience: the person's orgs) */
+  'user.profile.changed': { user: User };
   notification: { notification: HiveNotification };
 
   // chat

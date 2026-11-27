@@ -18,5 +18,7 @@ export const coreKeys = {
   authConfig: ['core', 'auth-config'] as const,
   projects: (orgId: string) => ['core', 'projects', orgId] as const,
   members: (orgId: string) => ['core', 'members', orgId] as const,
+  /** one member with profile (GET /api/orgs/:orgId/members/:userId) */
+  member: (orgId: string, userId: string) => ['core', 'member', orgId, userId] as const,
   tokens: ['core', 'tokens'] as const,
 };

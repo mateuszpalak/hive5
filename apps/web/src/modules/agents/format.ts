@@ -1,4 +1,4 @@
-import type { AgentPermissionMode, RunStatus, TokenUsage } from '@hive/contracts';
+import { AGENT_PERMISSION_LABELS, type AgentPermissionMode, type RunStatus, type TokenUsage } from '@hive/contracts';
 import type { BadgeTone } from '@/ui';
 
 const MIN = 60_000;
@@ -74,11 +74,7 @@ export const RUN_STATUS: Record<RunStatus, { label: string; tone: BadgeTone }> =
   cancelled: { label: 'Anulowany', tone: 'neutral' },
 };
 
-export const PERMISSIONS: Record<AgentPermissionMode, { label: string; description: string }> = {
-  read_only: { label: 'Tylko odczyt', description: 'Czyta i analizuje, niczego nie zmienia.' },
-  ask_first: { label: 'Pytaj najpierw', description: 'Zmiany (pliki, polecenia, zadania) wymagają Twojej akceptacji.' },
-  full: { label: 'Pełne uprawnienia', description: 'Działa samodzielnie w swoim workspace.' },
-};
+export const PERMISSIONS: Record<AgentPermissionMode, { label: string; description: string }> = AGENT_PERMISSION_LABELS;
 
 export function formatTokens(n: number): string {
   if (n < 1000) return String(n);
