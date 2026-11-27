@@ -75,16 +75,19 @@ export function useApprovals() {
   });
 }
 
+/** Org scoped: `installed` follows the org's marketplace installations. */
 export function useProviders() {
-  return useQuery({ queryKey: agentKeys.providers, queryFn: async () => (await api.get<{ providers: ProviderInfo[] }>('/api/agents/providers')).providers });
+  const { org } = useSession();
+  return useQuery({ queryKey: [...agentKeys.providers, org.id], queryFn: async () => (await api.get<{ providers: ProviderInfo[] }>('/api/agents/providers')).providers });
 }
 
+export const providerStatusQuery = (provider: string) => ({
+  queryKey: agentKeys.providerStatus(provider),
+  queryFn: async () => (await api.get<{ status: ProviderAccountStatus }>(`/api/agents/providers/${provider}/status`)).status,
+});
+
 export function useProviderStatus(provider: string, enabled = true) {
-  return useQuery({
-    queryKey: agentKeys.providerStatus(provider),
-    enabled,
-    queryFn: async () => (await api.get<{ status: ProviderAccountStatus }>(`/api/agents/providers/${provider}/status`)).status,
-  });
+  return useQuery({ ...providerStatusQuery(provider), enabled });
 }
 
 export function useProviderLimits(provider: string, enabled: boolean) {
