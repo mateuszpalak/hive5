@@ -72,6 +72,11 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
   useWsEvent('project.created', () => void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) }));
   useWsEvent('project.updated', () => void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) }));
   useWsEvent('org.member.updated', () => void qc.invalidateQueries({ queryKey: coreKeys.me }));
+  useWsEvent('user.profile.changed', ({ user }) => {
+    if (user.id === me.user.id) qc.setQueryData<Me | null>(coreKeys.me, (prev) => (prev ? { ...prev, user } : prev));
+    void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) });
+    void qc.invalidateQueries({ queryKey: coreKeys.member(org.id, user.id) });
+  });
 
   const updateSettings = useCallback(async (patch: Record<string, unknown>) => {
     await settingsMutation.mutateAsync(patch);

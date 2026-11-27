@@ -11,6 +11,7 @@ import { useSession } from './session';
 import { Sidebar } from './Sidebar';
 import { BottomNav, TopNav } from './TopNav';
 import { CommandPaletteHost } from './CommandPalette';
+import { ProfileCardHost } from './profile/ProfileCardHost';
 import { ActivityHeartbeat, GlobalShortcuts, RecentsTracker } from './GlobalShortcuts';
 
 function NotificationBridge() {
@@ -70,6 +71,7 @@ export function Shell() {
       <NotificationBridge />
       <GlobalShortcuts />
       <CommandPaletteHost />
+      <ProfileCardHost />
       <ActivityHeartbeat />
       <RecentsTracker />
       {moduleBackgrounds.map(({ id, Component }) => (

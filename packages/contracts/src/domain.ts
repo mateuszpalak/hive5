@@ -32,8 +32,19 @@ export interface User {
   id: Id;
   email: string;
   name: string;
+  /** photo URL, or an emoji the person picked (`avatarCustom`) */
   avatarUrl: string | null;
   createdAt: IsoDate;
+  // ---- profile (optional: absent from older servers and from lightweight user rows) ----------
+  /** what they do in the team, e.g. „Frontend developer” ('' = not set) */
+  title?: string;
+  /** IANA time zone, e.g. Europe/Warsaw (null = not set) */
+  timezone?: string | null;
+  statusEmoji?: string | null;
+  /** short status, e.g. „Na urlopie do piątku” ('' = none) */
+  statusText?: string;
+  /** the avatar is the person's own choice, not the Google photo */
+  avatarCustom?: boolean;
 }
 
 export interface Org {

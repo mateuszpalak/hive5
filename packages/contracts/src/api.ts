@@ -70,6 +70,47 @@ export interface OrgMembersResponse {
   members: (OrgMember & { user: User; online: boolean })[];
 }
 
+export type OrgMemberProfile = OrgMembersResponse['members'][number];
+
+/** GET /api/orgs/:orgId/members/:userId */
+export interface OrgMemberResponse {
+  member: OrgMemberProfile;
+}
+
+/** true when `tz` is an IANA time zone this runtime knows */
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const profileEmoji = z
+  .string()
+  .trim()
+  .min(1)
+  .max(16)
+  .refine((s) => !/[\s<>"'`]/.test(s) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s), 'Wybierz emoji');
+
+/**
+ * PATCH /api/me/profile — every field optional; `null` clears it (avatarEmoji: null = back to the
+ * Google photo).
+ */
+export const updateProfileBodySchema = z
+  .object({
+    name: z.string().trim().min(1, 'Podaj imię i nazwisko').max(80),
+    title: z.string().trim().max(80),
+    timezone: z.string().trim().max(64).refine(isValidTimeZone, 'Nieznana strefa czasowa').nullable(),
+    statusEmoji: profileEmoji.nullable(),
+    statusText: z.string().trim().max(100),
+    avatarEmoji: profileEmoji.nullable(),
+  })
+  .partial()
+  .strict();
+export type UpdateProfileBody = z.input<typeof updateProfileBodySchema>;
+
 export const updateSettingsBodySchema = z.record(z.string(), z.unknown());
 
 export const updateMemberRoleBodySchema = z.object({ role: z.enum(['member', 'admin', 'owner']) });
