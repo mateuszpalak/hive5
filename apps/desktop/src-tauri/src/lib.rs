@@ -377,6 +377,22 @@ pub fn run() {
                     }
                 }
                 tray::create(app.handle())?;
+                // The main window starts hidden (`visible: false`) and the web UI shows it once the
+                // startup splash is in place, so the first visible frame is never a blank webview.
+                // Safety net in case the page never gets that far (broken bundle, stuck webview);
+                // it polls, so a window that was shown and then sent to the tray is left alone.
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    for _ in 0..40 {
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                        match handle.get_webview_window(MAIN_WINDOW) {
+                            Some(window) if window.is_visible().unwrap_or(true) => return,
+                            Some(_) => {}
+                            None => return,
+                        }
+                    }
+                    show_main_window(&handle);
+                });
                 // local agent runtime / device runner (no-op when the sidecar is missing in dev)
                 tauri::async_runtime::spawn(core::on_app_start(app.handle().clone()));
             }
