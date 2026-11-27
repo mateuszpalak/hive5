@@ -6,8 +6,15 @@ import { openCommandPalette } from '@/lib/commands';
 import { Button, CountBadge, cn } from '@/ui';
 import { navItems } from './modules';
 
-const SETTINGS: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1000 };
+/** desktop: reached from the user menu in the sidebar footer */
+const SETTINGS: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1000, sidebar: false };
 export const allNavItems: NavItem[] = [...navItems, SETTINGS];
+
+/** items of the desktop sidebar's main navigation (chat and settings are reached from the sidebar itself, PLQ-408) */
+export function sidebarNavItems(items: NavItem[]): NavItem[] {
+  return items.filter((item) => item.sidebar !== false);
+}
+const SIDEBAR_NAV_ITEMS = sidebarNavItems(allNavItems);
 
 function useActive(to: string): boolean {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -37,11 +44,16 @@ function SidebarNavLink({ item }: { item: NavItem }) {
   );
 }
 
-/** Main app navigation (Pulpit, Czat, Zadania, Workflow, …, Ustawienia) at the bottom of the left sidebar, above the user. On phones the bottom bar carries it, so the drawer keeps its height for conversations. */
+/**
+ * Main app navigation (Pulpit, Zadania, Workflow, …) at the bottom of the left sidebar, above the user.
+ * Czat and Ustawienia are left out: the conversation sections above and the user menu below cover them.
+ * On phones the bottom bar carries the full list, so the drawer keeps its height for conversations.
+ */
 export function SidebarNav() {
+  if (SIDEBAR_NAV_ITEMS.length === 0) return null;
   return (
     <nav aria-label="Nawigacja" className="hidden space-y-px border-t border-white/10 px-2 pt-2 pb-1.5 md:block">
-      {allNavItems.map((item) => (
+      {SIDEBAR_NAV_ITEMS.map((item) => (
         <SidebarNavLink key={item.to} item={item} />
       ))}
     </nav>
