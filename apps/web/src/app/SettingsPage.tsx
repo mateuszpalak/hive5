@@ -12,7 +12,7 @@ import type { SettingsCardSlot } from '@/module-api';
 import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, PageHeader, Select, Tabs, cn, toast, type TabItem } from '@/ui';
 import { settingsPanels } from './modules';
 import { settingsCardsFor } from './settings-cards';
-import { DeviceNotificationsCard, NotificationKindsCard } from './NotificationsSettings';
+import { DeviceNotificationsCard, NotificationKindsCard, NotificationSoundCard } from './NotificationsSettings';
 import { useSession } from './session';
 import { CreateProjectDialog } from './Sidebar';
 import { EditProjectDialog } from './EditProjectDialog';
@@ -398,6 +398,7 @@ function NotificationsPanel() {
   return (
     <div className="space-y-4">
       <NotificationKindsCard />
+      <NotificationSoundCard />
       {/* module cards: per-channel levels, muted threads, reminders … */}
       <SlotCards slot="notifications" maxOrder={1000} />
       <DeviceNotificationsCard />

@@ -65,6 +65,11 @@ export interface HiveEventMap {
   /** name, title, status, time zone or avatar changed (audience: the person's orgs) */
   'user.profile.changed': { user: User };
   notification: { notification: HiveNotification };
+  /**
+   * A notification held back from popups and toasts (e.g. an agent replying in a DM while the person
+   * is online — the unread badge is enough). Clients may only play the notification sound for it.
+   */
+  'notification.quiet': { notification: HiveNotification };
 
   // chat
   'chat.channel.created': { channel: Channel };
