@@ -184,6 +184,18 @@ describe('dev login, sessions and guards', () => {
     expect((await preflight('https://evil.example')).headers['access-control-allow-origin']).toBeUndefined();
   });
 
+  it('allows PUT/PATCH/DELETE preflights from the Tauri webview', async () => {
+    for (const method of ['PUT', 'PATCH', 'DELETE']) {
+      const res = await t.app.inject({
+        method: 'OPTIONS',
+        url: '/api/team/settings',
+        headers: { origin: 'tauri://localhost', 'access-control-request-method': method, 'access-control-request-headers': 'authorization,content-type,x-hive-org' },
+      });
+      expect(res.headers['access-control-allow-origin']).toBe('tauri://localhost');
+      expect(String(res.headers['access-control-allow-methods']).split(/,\s*/)).toContain(method);
+    }
+  });
+
   it('stores only token hashes', async () => {
     const rows = await t.db<{ tokenHash: string }[]>`SELECT token_hash FROM sessions`;
     expect(rows.every((r) => /^[a-f0-9]{64}$/.test(r.tokenHash))).toBe(true);
