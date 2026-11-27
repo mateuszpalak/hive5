@@ -104,16 +104,14 @@ export function TasksPage() {
             <EmptyState className="h-full" title="Nie udało się wczytać tablicy" description={board.error.message} action={<Button onClick={() => void board.refetch()}>Spróbuj ponownie</Button>} />
           ) : board.data ? (
             <div className="flex h-full min-h-0 flex-col">
+              {/* no button of its own: the header's "Nowe zadanie" stays the one primary action on screen */}
               {allTasks.length === 0 && (
                 <div className="mx-4 mt-3 flex items-center gap-5 rounded-2xl border border-border bg-surface px-5 py-4 sm:mx-6">
                   <HiveScene size="sm" className="ml-6 hidden shrink-0 sm:block" />
                   <div className="min-w-0 flex-1">
                     <h3 className="font-semibold">Tablica czeka na pierwsze zadanie</h3>
-                    <p className="text-sm text-muted">Dodaj zadanie albo przekaż je agentowi — pszczoły zajmą się resztą.</p>
+                    <p className="text-sm text-muted">Utwórz je przyciskiem „Nowe zadanie” i przypisz osobie albo agentowi — pszczoły zajmą się resztą.</p>
                   </div>
-                  <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => setCreateFor(null)}>
-                    Nowe zadanie
-                  </Button>
                 </div>
               )}
               <div className="min-h-0 flex-1">
