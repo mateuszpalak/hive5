@@ -28,6 +28,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export interface ProvidersServiceImpl extends ProvidersService {
   info(): Promise<ProviderInfo[]>;
+  /** `info()` plus the org's marketplace state of each provider (`installed`, catalog `icon`) */
+  infoForOrg(orgId: Id): Promise<ProviderInfo[]>;
   /** activate the newest available plugin version (hot swap) */
   update(provider: string, actingUserId: Id, orgId: Id): Promise<ProviderInfo>;
   userContext(userId: Id, provider: string, signal?: AbortSignal): ProviderUserContext;
@@ -124,11 +126,30 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
     return out;
   }
 
+  async function infoForOrg(orgId: Id): Promise<ProviderInfo[]> {
+    const list = await info();
+    const marketplace = ctx.services.optional('marketplace');
+    if (!marketplace) return list.map((p) => ({ ...p, installed: p.available, icon: null }));
+    let items: Awaited<ReturnType<typeof marketplace.list>>;
+    try {
+      items = await marketplace.list({ orgId, kind: 'provider' });
+    } catch (err) {
+      ctx.log.warn({ err, orgId }, 'marketplace list failed; providers shown as installed');
+      return list.map((p) => ({ ...p, installed: p.available, icon: null }));
+    }
+    const bySlug = new Map(items.map((i) => [i.slug, i]));
+    return list.map((p) => {
+      const item = bySlug.get(p.id);
+      return { ...p, installed: p.available && Boolean(item?.installed && item.installed.enabled !== false), icon: item?.icon ?? null };
+    });
+  }
+
   return {
     async list() {
       return (await info()).map((p) => ({ id: p.id, name: p.name, version: p.version, available: p.available }));
     },
     info,
+    infoForOrg,
     plugin,
     userContext,
     configDir,
