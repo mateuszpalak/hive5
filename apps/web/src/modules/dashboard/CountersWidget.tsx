@@ -215,9 +215,10 @@ export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardD
       </div>
       {allCalm && (
         <p className="mb-1 flex items-start gap-2 text-sm">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
+          {/* failed runs are listed in the decision hero above — never call the whole page fine under them */}
+          <CheckCircle2 className={cn('mt-0.5 size-4 shrink-0', shownElsewhere.failedRuns ? 'text-muted' : 'text-success')} />
           <span>
-            <span className="font-medium">Wszystko w porządku</span>
+            <span className="font-medium">{shownElsewhere.failedRuns ? 'Poza nieudanymi przebiegami wyżej wszystko w porządku' : 'Wszystko w porządku'}</span>
             {calm.length > 0 && <span className="text-muted"> — {calm.join(', ')}.</span>}
           </span>
         </p>
