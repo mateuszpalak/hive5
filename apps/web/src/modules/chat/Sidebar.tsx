@@ -85,7 +85,7 @@ function DmIcon({ channel, me }: { channel: ChannelSummary; me: string }) {
   if (!peer) return <Users />;
   if (peer.kind === 'agent') {
     const a = data?.agents.find((x) => x.id === peer.id);
-    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} kind="agent" size="xs" />;
+    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="xs" />;
   }
   const u = data?.users.find((x) => x.id === peer.id);
   return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="xs" status={presence} />;

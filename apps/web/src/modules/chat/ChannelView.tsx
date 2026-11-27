@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, Hash, Info, Lock, MessageCircle, Search, Users } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { HandoffButton, ModuleSlot, platform, RunnerSelect, useSession, useTyping, useWsTopic } from '@/shell';
-import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, toast } from '@/ui';
+import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, resolveAgentAvatar, toast } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { patchChannel } from './cache';
@@ -56,7 +56,7 @@ function ChannelIcon({ channel, me }: { channel: ChannelSummary; me: Id }) {
   if (!peer) return <Users className="size-5 text-muted" />;
   if (peer.kind === 'agent') {
     const a = data?.agents.find((x) => x.id === peer.id);
-    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} kind="agent" size="sm" />;
+    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="sm" />;
   }
   const u = data?.users.find((x) => x.id === peer.id);
   return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="sm" />;
@@ -187,6 +187,22 @@ function ChannelView({ channelId }: { channelId: Id }) {
       }
     : {};
 
+  // a brand-new conversation gets a warm, illustrated welcome instead of the plain header
+  const agentArt = agentPeer ? resolveAgentAvatar(agentPeer.avatar, agentPeer.slug).image : null;
+  const welcome = (
+    <EmptyState
+      className="flex-1 py-10"
+      illustration={agentArt?.startsWith('/mascots/') ? agentArt : ILLUSTRATIONS.bee}
+      title={agentPeer ? `Cześć, tu ${agentPeer.name}!` : direct ? `To początek rozmowy z ${title}` : `Cisza w #${channel.name}`}
+      description={
+        agentPeer
+          ? `${agentPeer.role ? `${agentPeer.role.replace(/[.!?]?$/, '.')} ` : ''}Napisz, czego potrzebujesz — odpowiem na każdą wiadomość.`
+          : direct
+            ? 'Przywitaj się — dobra współpraca zaczyna się od „cześć”.'
+            : `${channel.topic ? `${channel.topic.replace(/[.!?]?$/, '.')} ` : ''}Napisz pierwszą wiadomość albo zawołaj @agenta — chętnie pomoże.`
+      }
+    />
+  );
   const intro = (
     <div className="px-5 pt-8 pb-4">
       <div className="mb-3 grid size-12 place-items-center rounded-xl bg-surface-2">
@@ -275,7 +291,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             loadingMore={messages.isFetchingNextPage}
             onLoadMore={() => void messages.fetchNextPage()}
             highlightId={search.thread ? null : (search.message ?? null)}
-            header={intro}
+            header={flat.length === 0 && !messages.hasNextPage ? welcome : intro}
           />
         )}
 

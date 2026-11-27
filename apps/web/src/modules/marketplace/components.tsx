@@ -1,12 +1,14 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowUpCircle, CheckCircle2, Clock, Users } from 'lucide-react';
-import { Badge, cn } from '@/ui';
+import { Avatar, Badge, cn } from '@/ui';
 import { BrandGlyph, findBrand } from './brands';
 import { isEmojiIcon, KIND_META } from './lib';
 import type { CatalogItemView, CatalogKind } from './types';
 
 export function ItemIcon({ kind, icon, slug, size = 'md', className }: { kind: CatalogKind; icon: string | null; slug?: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const Icon = KIND_META[kind].icon;
+  // agents are plush bee mascots (see ui/mascots.ts), a touch larger than the other kinds' glyph tiles
+  if (kind === 'agent') return <Avatar kind="agent" name="" src={icon} slug={slug ?? null} size={({ sm: 'md', md: 'lg', lg: 'xl' } as const)[size]} {...(className ? { className } : {})} />;
   const box = { sm: 'size-8 rounded-lg text-base', md: 'size-11 rounded-xl text-xl', lg: 'size-14 rounded-2xl text-3xl' }[size];
   const svg = { sm: '[&>svg]:size-4', md: '[&>svg]:size-6', lg: '[&>svg]:size-8' }[size];
   const brand = isEmojiIcon(icon) ? null : findBrand(icon, kind === 'app' || kind === 'provider' ? slug : null);

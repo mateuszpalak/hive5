@@ -18,7 +18,7 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import { Plus } from 'lucide-react';
 import type { Id, Task } from '@hive/contracts';
-import { Button, cn } from '@/ui';
+import { Button, cn, ILLUSTRATIONS } from '@/ui';
 import { groupByColumn, serverIndex } from './logic';
 import { TaskCard } from './TaskCard';
 import type { TaskColumn } from './types';
@@ -138,6 +138,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
             columns={columns}
             keyPrefix={keyPrefix}
             activeId={activeId}
+            quiet={allTasks.length === 0}
             onOpen={onOpen}
             onAdd={() => onAdd(col.key)}
             onMove={(taskId, status) => onMove({ taskId, status, index: allGrouped[status]?.length ?? 0 })}
@@ -161,6 +162,8 @@ function BoardColumn(props: {
   columns: TaskColumn[];
   keyPrefix: string;
   activeId: Id | null;
+  /** the whole board is empty (a banner above already says so) — no bee per column */
+  quiet?: boolean;
   onOpen: (task: Task) => void;
   onAdd: () => void;
   onMove: (taskId: Id, status: string) => void;
@@ -203,9 +206,17 @@ function BoardColumn(props: {
           <button
             type="button"
             onClick={props.onAdd}
-            className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border px-3 py-6 text-xs text-subtle transition-colors hover:border-accent/50 hover:text-muted"
+            className="group/empty flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-3 py-5 text-xs text-subtle transition-colors hover:border-accent/50 hover:text-muted"
           >
-            {props.activeId ? 'Upuść tutaj' : 'Brak zadań — dodaj'}
+            {!props.activeId && !props.quiet && (
+              <img
+                src={ILLUSTRATIONS.bee}
+                alt=""
+                draggable={false}
+                className="h-9 w-auto opacity-75 saturate-[0.6] transition duration-300 select-none group-hover/empty:-translate-y-0.5 group-hover/empty:opacity-100 group-hover/empty:saturate-100 dark:opacity-60"
+              />
+            )}
+            {props.activeId ? 'Upuść tutaj' : column.isDone ? 'Tu wylądują skończone zadania' : 'Pusto — dodaj zadanie'}
           </button>
         )}
       </div>

@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
 import type { Id, WorkflowNodeKind } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Button, Card, cn, ConfirmDialog, CountBadge, Dialog, EmptyState, Field, Input, Menu, PageHeader, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
+import { Badge, Button, Card, celebrate, cn, ConfirmDialog, CountBadge, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, PageHeader, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
 import { useCreateWorkflow, useDecideGate, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
 import { NODE_KIND_META, relativeTime } from './meta';
 import { RunsList } from './RunsList';
@@ -244,7 +244,10 @@ function ApprovalCard({ approval }: { approval: PendingApproval }) {
           loading={decide.isPending}
           onClick={() =>
             void decide.mutateAsync({ nodeId: approval.nodeId, decision: 'approve' }).then(
-              () => toast.success('Zatwierdzono', { description: approval.title }),
+              () => {
+                toast.success('Zatwierdzono', { description: approval.title });
+                celebrate();
+              },
               (err: Error) => toast.error('Nie udało się zatwierdzić', { description: err.message }),
             )
           }
@@ -314,6 +317,7 @@ export function WorkflowsPage() {
           ) : (
             <EmptyState
               icon={<Workflow />}
+              illustration={<HiveScene />}
               title="Brak workflow"
               description="Utwórz proces z agentami, warunkami i bramkami akceptacji albo zainstaluj gotowy z Marketplace."
               action={
@@ -348,7 +352,7 @@ export function WorkflowsPage() {
               ))}
             </div>
           ) : (
-            <EmptyState icon={<ShieldCheck />} title="Nic do zatwierdzenia" description="Gdy przebieg dojdzie do bramki, w której jesteś zatwierdzającym, pojawi się tutaj." />
+            <EmptyState illustration={ILLUSTRATIONS.bee} title="Nic do zatwierdzenia" description="Wszystkie bramki przepuszczone. Gdy przebieg dojdzie do bramki, w której zatwierdzasz, pojawi się tutaj." />
           ))}
       </div>
       <NewWorkflowDialog open={creating} onClose={() => setCreating(false)} />

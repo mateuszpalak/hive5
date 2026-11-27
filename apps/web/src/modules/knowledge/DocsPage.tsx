@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { BookOpen, Brain, Building2, ChevronRight, FolderKanban, Library, ListFilter, Lock, Plus, Search, Store } from 'lucide-react';
 import type { KnowledgeDocType } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, Input, Spinner, cn } from '@/ui';
+import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, Input, Spinner, cn } from '@/ui';
 import { useDocs, useSearch, useTags, useTree } from './api';
 import { Highlight, KnowledgeHeader, ScopeBadge, TagList, TypeBadge, useSearchParams } from './components';
 import { SCOPE_LABEL, TYPE_SHORT, timeAgo } from './labels';
@@ -134,6 +134,7 @@ function DocList({ docs, loading, onTag }: { docs: DocSummary[] | undefined; loa
     return (
       <EmptyState
         icon={<Library />}
+        illustration={ILLUSTRATIONS.hive}
         title="Brak dokumentów"
         description="Zapisuj tu notatki, PRD, decyzje techniczne i zasady. Agenci również mogą tu pisać i z tego korzystać."
         action={
