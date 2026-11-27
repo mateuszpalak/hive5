@@ -51,6 +51,33 @@ come from `provider_limit_snapshots` (agents module: pulled by the CLI or pushed
 `rate_limit` events — also hive-core and device runs). A run that fails on exhausted limits sends
 its requester a proposal with the best candidate. Every step is in the audit log.
 
+### Collaboration model: shared agent, the caller pays (PLQ-414)
+
+One agent = one identity, role, settings and **shared long-term memory** (`remember about=agent`,
+`agent` knowledge scope) for the whole team; nobody gets a private copy. Who pays is decided in one
+place — `resolveRunPayer` (`packages/contracts/src/payer.ts`), used by `RunManager.start` for the
+executing account and by the API (`run.payer {userId, name, rule}` on run detail / lists, `perRun[].payer`
+and `perUser` in usage reports):
+
+| trigger | payer (`rule`) |
+|---|---|
+| DM with the agent, channel @mention, thread reply, agent → agent chain | the human who wrote the triggering message (`caller`) |
+| task „Uruchom agenta”, manual run, A2A | the person who started it (`caller`) |
+| accepted „Zleć wykonanie…” | the executor (`handoff`) |
+| workflow step | the workflow's acting user: its starter; event/schedule starts → the context actor, else the workflow author, else the org owner (`workflow`) |
+| automation agent action | the automation owner (`automation_owner`) |
+
+The payer is a property of the triggering message, not of the conversation structure (DM tabs /
+threads). DMs: a 1:1 DM with the agent is its own channel per person (`dm_key`), so each person's
+conversation — and the run (prompt, transcript) — is visible only to them (and org admins).
+No silent fallback: before a server run starts, the payer's last limit snapshot is checked
+(`exhaustedLimitWindow`); an exhausted 5 h / 7 day window, a missing account or a CLI limit error
+fails the run with a message `payerBlockReason` recognises. The chat then marks the reply
+`metadata.payerBlocked` (`limit` | `no_account`) and shows the caller „Zleć wykonanie…”; a
+handoff of such a chat run (`source: {kind: 'run'}`) becomes a `chat` handoff and the executor's
+answer is posted back into the same conversation / thread with `metadata.payerId = executor`.
+Agent replies carry `metadata.payerId` → „na limicie: <osoba>”.
+
 ### Runner per run (PLAN §4a)
 
 `RunAgentOptions.runnerTarget` overrides the agent's default per run: the agent page run form,

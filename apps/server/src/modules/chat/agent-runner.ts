@@ -1,4 +1,4 @@
-import type { AgentRunEvent, AgentRunHandle, Id, Message } from '@hive/contracts';
+import { payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type Message, type PayerBlockReason } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import type { Chat, ChatMessage } from './service.ts';
 import { renderTranscript } from './transcript.ts';
@@ -74,6 +74,13 @@ export function buildAgentPrompt(input: {
     ...(input.attachments ? [input.attachments, ''] : []),
     'Twoja odpowiedź zostanie opublikowana w czacie jako wiadomość markdown — pisz zwięźle, w języku rozmówcy.',
   ].join('\n');
+}
+
+/** Reply text of a chat turn that could not run on the caller's account (PLQ-414). */
+export function payerBlockedText(reason: PayerBlockReason, callerName: string): string {
+  return reason === 'no_account'
+    ? `Nie odpowiedziałem: ${callerName} nie ma połączonego konta Claude, a odpowiadam na limicie osoby, która mnie wywołała.`
+    : `Nie odpowiedziałem: limit Claude osoby ${callerName} jest wyczerpany, a odpowiadam na limicie osoby, która mnie wywołała.`;
 }
 
 /** Title of a chat-started run for lists: the person's message, not the wrapper prompt. */
@@ -243,12 +250,19 @@ export class AgentRunner {
       this.#active.delete(placeholder.id);
     }
 
+    // PLQ-414: the payer has no account / no limit left — no fallback to anyone else's account;
+    // the message carries `payerBlocked` and the chat offers „Zleć wykonanie…” to the payer
+    const blocked: PayerBlockReason | null = status === 'failed' && runId ? payerBlockReason(error) : null;
     let body = acc.text || result?.trim() || '';
     if (status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Odpowiedź przerwana._`;
+    else if (blocked) body = `${body}${body ? '\n\n' : ''}> ⚠️ ${payerBlockedText(blocked, nameOf(trigger.author))}`;
     else if (status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ Agent nie mógł odpowiedzieć: ${error ?? 'nieznany błąd'}`;
     else if (!body) body = '_(brak odpowiedzi)_';
 
-    const final = await this.#chat.finalizeMessage(placeholder.id, body, { streaming: false, runId, status });
+    // PLQ-414: the human behind the trigger paid (their Claude limit) — „na limicie: …”; only for
+    // turns that really started a run (not refusals or owner commands)
+    const paid = runId !== null && !isOwnerCommand(trigger.body);
+    const final = await this.#chat.finalizeMessage(placeholder.id, body, { streaming: false, runId, status, ...(paid ? { payerId: actingUserId } : {}), ...(blocked ? { payerBlocked: blocked } : {}) });
     await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: final?.body ?? body, done: true }, { audience });
     await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
     // the finished reply may mention other agents (delegation) — bounded by MAX_AGENT_DEPTH

@@ -54,7 +54,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
   const visibleRuns = async (userId: Id, role: Parameters<typeof access.filter>[2], filter: Parameters<typeof repo.listRuns>[1]) => {
     const limit = filter.limit ?? 30;
     const rows = await repo.listRuns(db, { ...filter, limit: Math.min(limit * 4, 200) });
-    return (await access.filter(userId, rows, role)).slice(0, limit);
+    return repo.withPayers(db, (await access.filter(userId, rows, role)).slice(0, limit));
   };
 
   /** Load an agent and check the caller belongs to its org. */
@@ -128,7 +128,9 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     // the owner sees the cost of every run, but the prompt only of runs they may open (a manual
     // run or a DM of another member with the agent stays private to that member)
     const readable = new Set((await access.filter(user.id, rows, role)).map((r) => r.runId));
-    const perRun = rows.map(({ orgId: _o, actingUserId: _a, executorUserId: _e, context: _c, ...r }) => ({
+    // PLQ-414: whose limit paid for each run (cost is visible to the owner / admins anyway)
+    const paid = await repo.withPayers(db, rows);
+    const perRun = paid.map(({ orgId: _o, actingUserId: _a, executorUserId: _e, context: _c, ...r }) => ({
       ...r,
       prompt: readable.has(r.runId) ? r.prompt : '',
       private: !readable.has(r.runId),
@@ -220,7 +222,8 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
       repo.listApprovals(db, { orgId: run.orgId, runId: run.id, status: 'pending' }),
     ]);
     const restrictions = describeRestrictions(capabilitiesFor(run.provenance, run.actingUserId));
-    return { run, agent, events, approvals: pending, live: runs.get(run.id)?.finished === false, restrictions };
+    const [withPayer] = await repo.withPayers(db, [run]);
+    return { run: withPayer, agent, events, approvals: pending, live: runs.get(run.id)?.finished === false, restrictions };
   });
 
   /** PLAN §15.1 p.13: readable activity rows (live updates: `agent.activity.row`) */

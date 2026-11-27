@@ -405,6 +405,32 @@ describe('agents in chat', () => {
     await t.bus.idle();
   });
 
+  it('PLQ-414: the caller pays; an exhausted limit offers a handoff instead of a fallback', async () => {
+    runs.length = 0;
+    agentScript = () => ({ events: [], result: { runId: crypto.randomUUID(), status: 'succeeded', result: 'Plan gotowy', error: null } });
+    const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'platnik' })).body.channel;
+    await api('POST', `/channels/${ch.id}/join`, bob.token);
+    const ok = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === ch.id && p.done);
+    await api('POST', `/channels/${ch.id}/messages`, bob.token, { body: `${mentionMarkup('agent', AGENT_ID, 'Code Reviewer')} plan?` });
+    const okDone = await ok;
+    await t.bus.idle();
+    expect(runs.at(-1)!.options.actingUserId).toBe(bob.id);
+    const paid = await api<{ message: Message }>('GET', `/messages/${okDone.messageId}`, ala.token);
+    expect(paid.body.message.metadata).toMatchObject({ payerId: bob.id });
+    expect(paid.body.message.metadata['payerBlocked']).toBeUndefined();
+
+    agentScript = () => ({ events: [], result: { runId: crypto.randomUUID(), status: 'failed', result: null, error: 'Wyczerpano limit użycia konta Claude — poczekaj na reset limitu.' } });
+    const blocked = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === ch.id && p.done);
+    await api('POST', `/channels/${ch.id}/messages`, bob.token, { body: `${mentionMarkup('agent', AGENT_ID, 'Code Reviewer')} jeszcze raz` });
+    const done = await blocked;
+    await t.bus.idle();
+    // one run, on Bob's account — nobody else's
+    expect(runs.filter((r) => r.options.actingUserId !== bob.id)).toHaveLength(0);
+    expect(done.text).toContain('limit Claude osoby Bob Nowak jest wyczerpany');
+    const msg = await api<{ message: Message }>('GET', `/messages/${done.messageId}`, ala.token);
+    expect(msg.body.message.metadata).toMatchObject({ payerId: bob.id, payerBlocked: 'limit', status: 'failed' });
+  });
+
   it('does not loop when the agent mentions itself', async () => {
     runs.length = 0;
     agentScript = () => ({

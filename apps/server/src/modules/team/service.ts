@@ -4,6 +4,7 @@ import {
   DEFAULT_TEAM_SETTINGS,
   decideHandoffBodySchema,
   parseRunnerTarget,
+  payerBlockReason,
   teamSettingsBodySchema,
   type AgentRunContext,
   type Handoff,
@@ -21,8 +22,6 @@ import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
 import * as repo from './repo.ts';
 
 const PROVIDER = 'claude';
-/** a run that failed with one of these messages ran out of Claude limits */
-const LIMIT_ERROR_RE = /limit użycia|rate.?limit|usage limit|wyczerpan/i;
 
 const windowOf = (limits: ProviderLimits | null, id: string) => {
   const w = limits?.windows.find((x) => x.id === id);
@@ -121,11 +120,26 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         if (run.actingUserId !== requesterId) throw forbidden('Przekazać przebieg może osoba, która go uruchomiła');
         const { runnerTarget: _r, requestedRunner: _q, idempotencyKey: _i, handoffId: _h, ...context } = run.context as Record<string, unknown>;
         const agent = await agents.getAgent(run.agentId);
+        const title = src.title || `Przebieg agenta ${agent?.name ?? ''}`.trim();
+        // PLQ-414: a chat turn that could not run on the caller's limit — the executor's answer
+        // goes back into the same conversation / thread (as a chat handoff does)
+        const channelId = typeof run.context.channelId === 'string' ? run.context.channelId : null;
+        if (channelId && typeof run.context['chatMessageId'] === 'string') {
+          const chat = ctx.services.optional('chat');
+          if (chat && !(await chat.canWrite(requesterId, channelId))) throw forbidden('Nie masz dostępu do tej rozmowy');
+          const threadId = typeof run.context.threadId === 'string' ? run.context.threadId : null;
+          return {
+            agentId: run.agentId,
+            prompt: body.prompt?.trim() || run.prompt,
+            context: context as JsonObject,
+            source: { kind: 'chat', id: run.context['chatMessageId'] as string, channelId, threadId, title, link: `/chat/${channelId}` },
+          };
+        }
         return {
           agentId: run.agentId,
           prompt: body.prompt?.trim() || run.prompt,
           context: context as JsonObject,
-          source: { kind: 'run', id: run.id, title: src.title || `Przebieg agenta ${agent?.name ?? ''}`.trim(), link: `/agents/runs/${run.id}` },
+          source: { kind: 'run', id: run.id, title, link: `/agents/runs/${run.id}` },
         };
       }
       case 'task': {
@@ -406,20 +420,22 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
               body: input.result,
               orgId: row.orgId,
               onBehalfOf: row.requesterId,
-              metadata: { handoffId: row.id, agentRunId: input.runId, executorId: row.executorId },
+              metadata: { handoffId: row.id, agentRunId: input.runId, executorId: row.executorId, payerId: row.executorId },
             })
             .catch((err: unknown) => ctx.log.warn({ err, handoffId: row.id }, 'posting the handoff result failed'));
         }
         return;
       }
-      // automatic fallback: a run stopped by exhausted limits → propose handing it off
-      if (input.status !== 'failed' || !input.error || !LIMIT_ERROR_RE.test(input.error)) return;
+      // automatic fallback: a run stopped by exhausted limits (or no connected account) of its
+      // payer → propose handing it off; never run it on someone else's account unasked (PLQ-414)
+      const blocked = input.status === 'failed' ? payerBlockReason(input.error) : null;
+      if (!blocked) return;
       const run = await ctx.services.optional('agents')?.getRun(input.runId).catch(() => null);
       if (!run || run.executorUserId) return;
       const { suggestedUserId, members } = await service.limits(run.orgId, run.actingUserId);
       const best = members.find((m) => m.userId === suggestedUserId);
       await notify(run.actingUserId, {
-        title: 'Wyczerpany limit Claude — zleć wykonanie',
+        title: blocked === 'limit' ? 'Wyczerpany limit Claude — zleć wykonanie' : 'Brak połączonego konta Claude — zleć wykonanie',
         body: best ? `${best.name} ma wolne ${best.available}% okna 5 h i przyjmuje zlecenia.` : 'Sprawdź, kto w zespole ma wolny limit.',
         link: `/agents/runs/${run.id}?handoff=1`,
       });
