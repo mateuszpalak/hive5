@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
-import { actionRequest, countersHealth, decisionActions, failedRuns, moveWidget, plural, resolveWidgets, splitDecisions } from './logic';
+import { actionRequest, countersHealth, decisionActions, failedRuns, gateDecisionLink, moveWidget, plural, resolveWidgets, splitDecisions } from './logic';
 
 describe('dashboard widgets', () => {
   it('keeps saved order and visibility, appends new widgets', () => {
@@ -14,7 +14,10 @@ describe('dashboard widgets', () => {
 
   it('maps decisions to actions and requests', () => {
     expect(decisionActions({ kind: 'mention' })).toEqual([]);
-    expect(decisionActions({ kind: 'workflow_gate' }).map((a) => a.id)).toEqual(['approve', 'reject']);
+    expect(decisionActions({ kind: 'workflow_gate' })).toEqual([]);
+    expect(decisionActions({ kind: 'tool_approval' }).map((a) => a.id)).toEqual(['approve', 'reject']);
+    expect(gateDecisionLink({ kind: 'workflow_gate', ref: { runId: 'r', nodeId: 'gate 1' } })).toBe('/workflows/runs/r?gate=gate%201');
+    expect(gateDecisionLink({ kind: 'tool_approval', ref: { runId: 'r', nodeId: 'n' } })).toBeNull();
     expect(actionRequest({ kind: 'workflow_gate', ref: { runId: 'r', nodeId: 'gate 1' } }, 'reject')).toEqual({ path: '/api/workflows/runs/r/approvals/gate%201', body: { decision: 'reject' } });
     expect(actionRequest({ kind: 'tool_approval', ref: { approvalId: 'a' } }, 'approve')).toEqual({ path: '/api/agents/approvals/a', body: { decision: 'approve' } });
     expect(actionRequest({ kind: 'handoff', ref: { handoffId: 'h' } }, 'decline')).toEqual({ path: '/api/team/handoffs/h/decide', body: { decision: 'reject' } });

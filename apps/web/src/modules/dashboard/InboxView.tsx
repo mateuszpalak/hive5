@@ -5,7 +5,7 @@ import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLi
 import type { InboxFilter, InboxItem, InboxResponse } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
-import { actionRequest, decisionActions, type DecisionAction } from './logic';
+import { actionRequest, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import { INBOX_SHORTCUTS, INBOX_TABS, KIND_LABEL, SNOOZE_PRESETS, customSnoozeTime, decisionOf, inboxKeyAction, moveSelection, relativeTime, snoozeTime, stateRef, tabLabel } from './inbox-logic';
 import type { ConversationResponse } from './types';
 
@@ -446,7 +446,13 @@ export function InboxDetail({
                     {a.label}
                   </Button>
                 ))}
-                {decisionActions(decision).length === 0 && <p className="text-muted">Tę decyzję podejmiesz w miejscu źródłowym — użyj „Otwórz”.</p>}
+                {gateDecisionLink(decision) ? (
+                  <Button variant="primary" icon={<ShieldAlert className="size-4" />} onClick={() => router.history.push(gateDecisionLink(decision)!)}>
+                    Otwórz i zdecyduj
+                  </Button>
+                ) : (
+                  decisionActions(decision).length === 0 && <p className="text-muted">Tę decyzję podejmiesz w miejscu źródłowym — użyj „Otwórz”.</p>
+                )}
               </div>
             )}
           </div>

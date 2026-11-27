@@ -30,7 +30,9 @@ export type DecisionAction = { id: 'approve' | 'reject' | 'accept' | 'decline' |
 /** buttons offered right on the dashboard for a decision (the rest: „Otwórz”) */
 export function decisionActions(d: Pick<DashboardDecision, 'kind'>): DecisionAction[] {
   switch (d.kind) {
+    // a gate is decided only on its run page, where its rules, checklist and other approvers are visible
     case 'workflow_gate':
+      return [];
     case 'tool_approval':
       return [
         { id: 'approve', label: 'Zatwierdź', tone: 'primary' },
@@ -46,6 +48,14 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'>): DecisionAct
     default:
       return [];
   }
+}
+
+/** where a gate is decided: its run page, opened on that gate's decision card */
+export function gateDecisionLink(d: Pick<DashboardDecision, 'kind' | 'ref'>): string | null {
+  if (d.kind !== 'workflow_gate') return null;
+  const runId = d.ref['runId'];
+  const nodeId = d.ref['nodeId'];
+  return runId && nodeId ? `/workflows/runs/${encodeURIComponent(runId)}?gate=${encodeURIComponent(nodeId)}` : null;
 }
 
 /** REST call behind a dashboard action */
