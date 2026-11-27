@@ -386,7 +386,7 @@ function LimitsWidget({ limits, team }: { limits: ProviderLimits | null; team: D
       <div className="space-y-3 p-4 text-sm">
         {!limits || limits.windows.length === 0 ? (
           <p className="text-muted">
-            Brak danych o limitach — połącz konto Claude w <a href="/settings?tab=ai-accounts" className="text-accent underline">Ustawienia → Konta AI</a>.
+            Brak danych o limitach — połącz konto Claude w <a href="/settings?tab=ai-accounts" className="text-accent-hover underline">Ustawienia → Konta AI</a>.
           </p>
         ) : (
           limits.windows.map((w) => (

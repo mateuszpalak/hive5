@@ -177,7 +177,7 @@ export function InboxView({ defaultProjectId }: { defaultProjectId: string | nul
           items={INBOX_TABS.filter((f) => f !== 'project' || projects.length > 0).map((f) => ({
             id: f,
             label: tabLabel(f),
-            badge: counts[f] ? <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent">{counts[f]}</span> : undefined,
+            badge: counts[f] ? <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-hover">{counts[f]}</span> : undefined,
           }))}
         />
         {filter === 'project' && (
