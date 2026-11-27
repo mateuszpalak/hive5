@@ -38,7 +38,7 @@ export const MessageBody = memo(function MessageBody({ body, className }: { body
         return (
           <a
             href={href}
-            className="text-info underline-offset-2 hover:underline"
+            className="text-accent-hover underline-offset-2 hover:underline dark:text-accent"
             onClick={(e) => {
               if (!href) return;
               e.preventDefault();

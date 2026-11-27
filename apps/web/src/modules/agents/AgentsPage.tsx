@@ -67,7 +67,7 @@ export function AgentsPage() {
         icon={<Bot />}
         actions={
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/agents/new' })}>
-            <span className="hidden sm:inline">Nowy agent</span>
+            Nowy agent
           </Button>
         }
       />
