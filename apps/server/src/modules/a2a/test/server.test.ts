@@ -110,6 +110,71 @@ describe('publishing', () => {
   });
 });
 
+/**
+ * The desktop app's webview (origin tauri://localhost) calls the server cross-origin with a bearer token.
+ * Before CORS allowed PUT, the preflight failed and the toggle in Ustawienia → Agenci A2A showed
+ * "Brak połączenia z serwerem Hive5".
+ */
+describe('publish toggle from the desktop app', () => {
+  const ORIGIN = 'tauri://localhost';
+  let agent: Agent;
+  beforeAll(async () => {
+    agent = await fakeAgents.addAgent(orgId, { slug: 'z-pulpitu', name: 'Z pulpitu' });
+  });
+
+  const put = (agentId: Id, token: string, payload: unknown) =>
+    t.app.inject({ method: 'PUT', url: `/api/a2a/exposures/${agentId}`, headers: { ...t.bearer(token), origin: ORIGIN, 'x-hive-org': orgId }, payload: payload as object });
+
+  it('passes the CORS preflight', async () => {
+    const res = await t.app.inject({
+      method: 'OPTIONS',
+      url: `/api/a2a/exposures/${agent.id}`,
+      headers: { origin: ORIGIN, 'access-control-request-method': 'PUT', 'access-control-request-headers': 'accept,authorization,content-type,x-hive-org' },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['access-control-allow-origin']).toBe(ORIGIN);
+    expect(String(res.headers['access-control-allow-methods']).split(/,\s*/)).toContain('PUT');
+    expect(String(res.headers['access-control-allow-headers'])).toContain('authorization');
+  });
+
+  it('publishes and unpublishes for an admin, with CORS headers on the response', async () => {
+    const on = await put(agent.id, owner.token, { enabled: true });
+    expect(on.statusCode).toBe(200);
+    expect(on.headers['access-control-allow-origin']).toBe(ORIGIN);
+    expect(on.json()).toMatchObject({ agent: { agentId: agent.id, published: true } });
+    expect((await t.app.inject({ method: 'GET', url: `/a2a/${orgSlug}/z-pulpitu/.well-known/agent-card.json` })).statusCode).toBe(200);
+
+    const off = await put(agent.id, owner.token, { enabled: false });
+    expect(off.statusCode).toBe(200);
+    expect(off.json()).toMatchObject({ agent: { published: false } });
+    expect((await t.app.inject({ method: 'GET', url: `/a2a/${orgSlug}/z-pulpitu/.well-known/agent-card.json` })).statusCode).toBe(404);
+  });
+
+  it('answers denials readably (the client can show the message instead of a network error)', async () => {
+    const member403 = await put(agent.id, member.token, { enabled: true });
+    expect(member403.statusCode).toBe(403);
+    expect(member403.headers['access-control-allow-origin']).toBe(ORIGIN);
+    expect(member403.json()).toMatchObject({ error: { code: 'forbidden' } });
+
+    const invalid = await put(agent.id, owner.token, { enabled: 'tak' });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.headers['access-control-allow-origin']).toBe(ORIGIN);
+
+    const unknown = await put('00000000-0000-4000-8000-000000000000', owner.token, { enabled: true });
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json()).toMatchObject({ error: { message: 'Nie znaleziono agenta' } });
+  });
+
+  it('refuses to publish an archived agent', async () => {
+    const archived = await fakeAgents.addAgent(orgId, { slug: 'archiwalny', name: 'Archiwalny' });
+    (archived as Agent & { archivedAt: string | null }).archivedAt = new Date().toISOString();
+    const res = await put(archived.id, owner.token, { enabled: true });
+    expect(res.statusCode).toBe(404);
+    expect(res.headers['access-control-allow-origin']).toBe(ORIGIN);
+    expect((await t.app.inject({ method: 'GET', url: `/a2a/${orgSlug}/archiwalny/.well-known/agent-card.json` })).statusCode).toBe(404);
+  });
+});
+
 describe('JSON-RPC endpoint', () => {
   const legacySend = (text: string, extra: Record<string, unknown> = {}) => ({
     jsonrpc: '2.0',
