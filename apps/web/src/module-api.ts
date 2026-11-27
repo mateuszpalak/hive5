@@ -68,11 +68,19 @@ export interface PaletteCommand {
   minRole?: OrgRole;
 }
 
+/** The switch above the sidebar's conversation lists: Wszystkie / Nieprzeczytane / Wzmianki / DM / Agenci. */
+export type SidebarFilter = 'all' | 'unread' | 'mentions' | 'dm' | 'agents';
+
 export interface SidebarSection {
   id: string;
   /** Kanały 10, Wiadomości 20, Agenci 30 … */
   order: number;
   component: ComponentType;
+  /**
+   * Sidebar filters the section stays visible under (default: only „Wszystkie”). The section narrows
+   * its own rows to the filter (`useSidebarFilter()`) and shows every match — no „+N więcej”.
+   */
+  filters?: readonly SidebarFilter[];
 }
 
 export interface SettingsPanel {
@@ -163,6 +171,8 @@ export interface WebModule {
   routes?: (parent: AnyRoute) => AnyRoute[];
   navItems?: NavItem[];
   sidebarSections?: SidebarSection[];
+  /** hook: how many items need attention under each sidebar filter (summed across modules, shown on the switch) */
+  useSidebarCounts?: () => Partial<Record<SidebarFilter, number>>;
   settingsPanels?: SettingsPanel[];
   /** cards placed in core settings tabs (e.g. notification preferences in „Powiadomienia”) */
   settingsCards?: SettingsCard[];

@@ -16,6 +16,8 @@ export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseLis
 import { sidebarSections } from './modules';
 import { useSession } from './session';
 import { Logo } from './Logo';
+import { useSidebarFilter } from './sidebar-filter';
+import { SIDEBAR_PANEL_ID, SidebarFilters, sidebarTabId } from './SidebarFilters';
 import { SidebarNav } from './TopNav';
 
 function OrgProjectSwitcher() {
@@ -187,17 +189,21 @@ function useMoreBelow<T extends HTMLElement>() {
   return [ref, more] as const;
 }
 
-/** Left sidebar: org/project switcher, search, module sections (channels, DMs, agents …), main navigation, user footer. */
+/** Left sidebar: org/project switcher, search, filter switch, module sections (channels, DMs, agents …), main navigation, user footer. */
 export function Sidebar({ className }: { className?: string }) {
   const [sectionsRef, moreBelow] = useMoreBelow<HTMLElement>();
+  const [filter] = useSidebarFilter();
+  const sections = sidebarSections.filter((s) => filter === 'all' || s.filters?.includes(filter));
   return (
     <aside className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
       {/* macOS desktop: room for the traffic lights + a handle to drag the window (styles.css) */}
       <div className="titlebar-inset" data-tauri-drag-region />
       <OrgProjectSwitcher />
       <SearchButton />
+      <SidebarFilters />
       <nav
         ref={sectionsRef}
+        aria-label="Rozmowy"
         data-more-below={moreBelow || undefined}
         className={cn(
           'mt-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 scrollbar-thin',
@@ -205,9 +211,11 @@ export function Sidebar({ className }: { className?: string }) {
           moreBelow && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-3rem),transparent)]',
         )}
       >
-        {sidebarSections.map(({ id, component: Section }) => (
-          <Section key={id} />
-        ))}
+        <div id={SIDEBAR_PANEL_ID} role="tabpanel" aria-labelledby={sidebarTabId(filter)} className="space-y-4">
+          {sections.map(({ id, component: Section }) => (
+            <Section key={id} />
+          ))}
+        </div>
       </nav>
       <SidebarNav />
       <UserFooter />

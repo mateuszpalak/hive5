@@ -5,12 +5,14 @@
  */
 export { useSession, type SessionValue } from './app/session';
 export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded } from './app/sidebar-parts';
+export { useSidebarFilter } from './app/sidebar-filter';
 export { ComingSoon } from './app/ComingSoon';
 export {
   defineWebModule,
   type WebModule,
   type NavItem,
   type SidebarSection,
+  type SidebarFilter,
   type SettingsPanel,
   type SettingsCard,
   type SettingsCardSlot,
