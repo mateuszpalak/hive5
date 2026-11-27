@@ -3,8 +3,8 @@ import { Avatar, Badge, cn, STATUS_LABEL, StatusDot } from '@/ui';
 import { formatResetAt, formatResetIn, limitTone, RUN_STATUS } from './format';
 import type { AgentDetails } from './types';
 
-export function AgentAvatar({ agent, size = 'md', withStatus = false }: { agent: Pick<AgentDetails, 'name' | 'avatar' | 'status'>; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'; withStatus?: boolean }) {
-  return <Avatar name={agent.name} src={agent.avatar} kind="agent" size={size} {...(withStatus ? { status: agent.status } : {})} />;
+export function AgentAvatar({ agent, size = 'md', withStatus = false }: { agent: Pick<AgentDetails, 'name' | 'avatar' | 'status'> & { slug?: string }; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'; withStatus?: boolean }) {
+  return <Avatar name={agent.name} src={agent.avatar} slug={agent.slug ?? null} kind="agent" size={size} {...(withStatus ? { status: agent.status } : {})} />;
 }
 
 export function AgentStatusBadge({ status }: { status: AgentStatus }) {
