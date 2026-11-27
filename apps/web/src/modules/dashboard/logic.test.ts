@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { actionRequest, countersHealth, decisionActions, moveWidget, plural, resolveWidgets } from './logic';
+import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
+import { actionRequest, countersHealth, decisionActions, failedRuns, moveWidget, plural, resolveWidgets, splitDecisions } from './logic';
 
 describe('dashboard widgets', () => {
   it('keeps saved order and visibility, appends new widgets', () => {
@@ -33,5 +34,41 @@ describe('dashboard widgets', () => {
     const bad = countersHealth({ errors: { open: 5, perDay: [] }, agents: { working: 0, blocked: 1, items: [] } });
     expect(bad.tone).toBe('danger');
     expect(bad.issues.map((i) => i.label)).toEqual(['5 błędów do naprawy', '1 agent czeka na człowieka']);
+  });
+
+  it('drops from the counters what the decision hero already lists', () => {
+    const c = { workflows: { running: 0, blocked: 2, failed: 1 } };
+    expect(countersHealth(c).issues.map((i) => i.key)).toEqual(['wf-blocked', 'wf-failed']);
+    expect(countersHealth(c, { failedRuns: true, workflowDecisions: true })).toEqual({ tone: 'ok', issues: [] });
+  });
+
+  it('keeps messages out of the decision hero', () => {
+    const d = (kind: DashboardDecision['kind']): DashboardDecision => ({ key: kind, kind, title: kind, link: '/', createdAt: '2026-11-27T10:00:00Z', ref: {} });
+    const { decide, read } = splitDecisions([d('mention'), d('workflow_gate'), d('dm'), d('tool_approval'), d('handoff')]);
+    expect(decide.map((x) => x.kind)).toEqual(['workflow_gate', 'tool_approval', 'handoff']);
+    expect(read.map((x) => x.kind)).toEqual(['mention', 'dm']);
+  });
+
+  it('lists workflows whose latest run failed, with the next step', () => {
+    const run = (id: string, title: string, at: string, status: DashboardActivityItem['status'], detail?: string): DashboardActivityItem => ({
+      key: `workflow_run:${id}`,
+      kind: 'workflow_finished',
+      title,
+      link: `/workflows/runs/${id}`,
+      at,
+      status,
+      ...(detail ? { detail } : {}),
+    });
+    const list = failedRuns([
+      run('a', 'Feature delivery: błąd', '2026-11-27T10:00:00Z', 'failed', 'Osoba uruchamiająca agenta nie ma połączonego konta Claude — połącz je w Ustawieniach → Konta AI.'),
+      run('b', 'Wydanie: błąd', '2026-11-27T09:00:00Z', 'failed', 'Timeout'),
+      run('c', 'Wydanie: zakończony', '2026-11-27T11:00:00Z', 'succeeded'),
+      run('d', 'Raport: błąd', '2026-11-27T08:00:00Z', 'failed', 'Timeout'),
+      { key: 'agent_run:x', kind: 'agent_finished', title: 'Tech Planner: błąd', link: '/', at: '2026-11-27T12:00:00Z', status: 'failed' },
+    ]);
+    expect(list.map((r) => [r.workflow, r.runId, r.next])).toEqual([
+      ['Feature delivery', 'a', 'connect-claude'],
+      ['Raport', 'd', 'retry'],
+    ]);
   });
 });

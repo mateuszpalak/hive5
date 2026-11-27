@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Plus } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ChevronDown, Plus } from 'lucide-react';
 import { Button, cn } from '@/ui';
 
 /** Building blocks for module sidebar sections (consistent look). */
@@ -32,7 +32,7 @@ export function SidebarItem({
       type="button"
       onClick={onClick}
       className={cn(
-        'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[15px] transition-colors',
+        'flex w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm transition-colors',
         active ? 'bg-sidebar-active text-white' : 'hover:bg-sidebar-hover',
         muted && !active && 'text-sidebar-muted',
       )}
@@ -49,5 +49,61 @@ export function SidebarAddButton({ label, onClick }: { label: string; onClick: (
     <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={onClick} className="size-6 text-sidebar-muted hover:bg-sidebar-hover hover:text-white">
       <Plus className="size-3.5" />
     </Button>
+  );
+}
+
+/**
+ * Keeps a long sidebar list short so every section header stays in view: the first `limit` items,
+ * plus any later item that must stay visible (`keep`: the open one, a working agent …), in order.
+ */
+export function collapseList<T>(items: readonly T[], limit: number, keep: (item: T) => boolean = () => false): { shown: T[]; hidden: number } {
+  if (items.length <= limit + 1) return { shown: [...items], hidden: 0 };
+  const shown = items.filter((item, i) => i < limit || keep(item));
+  return { shown, hidden: items.length - shown.length };
+}
+
+const EXPANDED_KEY = 'hive.sidebar.expanded';
+
+function readExpanded(id: string): boolean {
+  try {
+    return (JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]') as string[]).includes(id);
+  } catch {
+    return false;
+  }
+}
+
+/** Per-section „show all” switch, remembered in this browser. */
+export function useSidebarExpanded(id: string): [boolean, () => void] {
+  const [open, setOpen] = useState(() => readExpanded(id));
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    try {
+      const list = new Set(JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]') as string[]);
+      if (next) list.add(id);
+      else list.delete(id);
+      localStorage.setItem(EXPANDED_KEY, JSON.stringify([...list]));
+    } catch {
+      /* storage unavailable (private mode) */
+    }
+  };
+  return [open, toggle];
+}
+
+/** „+6 więcej” / „Pokaż mniej” row under a collapsed list. */
+export function SidebarMore({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
+  if (!expanded && hidden <= 0) return null;
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={onToggle}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-fg"
+    >
+      <span className="flex size-5 shrink-0 items-center justify-center">
+        <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
+      </span>
+      <span className="min-w-0 flex-1 truncate">{expanded ? 'Pokaż mniej' : `+${hidden} więcej`}</span>
+    </button>
   );
 }

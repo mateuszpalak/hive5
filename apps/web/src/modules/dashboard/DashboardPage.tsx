@@ -1,35 +1,30 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import {
   Activity,
   AlertTriangle,
   ArrowDown,
-  ArrowRight,
   ArrowUp,
-  AtSign,
   Bot,
   CheckCircle2,
-  ClipboardCheck,
-  Eye,
-  Handshake,
   Inbox,
-  KeyRound,
   LayoutDashboard,
-  MessageSquare,
   Rocket,
-  ShieldCheck,
   SlidersHorizontal,
   Users,
   Workflow,
   XCircle,
 } from 'lucide-react';
-import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardDecision, type DashboardSettings, type DashboardWidgetId, type HiveEventType, type ProviderLimits } from '@hive/contracts';
+import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType, type ProviderLimits } from '@hive/contracts';
 import { api, LimitBar, useFeature, useSession, ws } from '@/shell';
-import { Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, ILLUSTRATIONS, PageHeader, Select, Spinner, Switch, Tabs, toast } from '@/ui';
+import { Button, Card, CardHeader, Dialog, EmptyState, PageHeader, Select, Spinner, Switch, Tabs, toast } from '@/ui';
 import { InboxView } from './InboxView';
+import { relativeTime } from './inbox-logic';
 import { CountersWidget } from './CountersWidget';
-import { actionRequest, DASHBOARD_EVENTS, DECISION_LABEL, decisionActions, moveWidget, plural, resolveWidgets, type DecisionAction, type WidgetId } from './logic';
+import { DASHBOARD_EVENTS, failedRuns, moveWidget, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
+import { DecisionsWidget } from './DecisionsWidget';
+import { AgentsWidget } from './AgentsWidget';
 import { RemindersWidget, UsageWidget } from './V3Widgets';
 
 type DashboardTab = 'overview' | 'inbox';
@@ -46,14 +41,7 @@ function initialTab(): DashboardTab {
   }
 }
 
-const when = (iso: string) => {
-  const d = new Date(iso);
-  const mins = Math.round((Date.now() - d.getTime()) / 60_000);
-  if (mins < 1) return 'przed chwilą';
-  if (mins < 60) return `${mins} min temu`;
-  if (mins < 24 * 60) return `${Math.round(mins / 60)} h temu`;
-  return d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
-};
+const when = (iso: string) => relativeTime(iso);
 
 function useDashboard(projectId: string | null) {
   const { org } = useSession();
@@ -100,6 +88,12 @@ export function DashboardPage() {
     }
   };
   const data = q.data;
+  // what the decision hero already lists is not repeated by the counters (one signal per problem)
+  const heroOn = widgets.some((w) => w.id === 'decisions' && w.visible);
+  const heroShows = useMemo(
+    () => (heroOn && data ? { failedRuns: failedRuns(data.activity).length > 0, workflowDecisions: splitDecisions(data.decisions).decide.some((d) => WORKFLOW_DECISION_KINDS.includes(d.kind)) } : {}),
+    [heroOn, data],
+  );
 
   const saveDash = (patch: Partial<DashboardSettings>) => void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error('Nie udało się zapisać', { description: (err as Error).message }));
 
@@ -111,9 +105,9 @@ export function DashboardPage() {
       case 'usage':
         return <UsageWidget key={id} />;
       case 'decisions':
-        return <DecisionsWidget key={id} decisions={data.decisions} />;
+        return <DecisionsWidget key={id} decisions={data.decisions} activity={data.activity} {...(inboxOn ? { onOpenInbox: () => chooseTab('inbox') } : {})} />;
       case 'counters':
-        return <CountersWidget key={id} data={data} />;
+        return <CountersWidget key={id} data={data} shownElsewhere={heroShows} />;
       case 'agents':
         return <AgentsWidget key={id} data={data} />;
       case 'limits':
@@ -223,148 +217,6 @@ function CustomizeDialog({ widgets, onSave, onClose }: { widgets: ReturnType<typ
         ))}
       </ul>
     </Dialog>
-  );
-}
-
-// ---- decisions ------------------------------------------------------------------------------------
-
-const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
-  workflow_gate: <ShieldCheck />,
-  workflow_review: <Eye />,
-  human_task: <ClipboardCheck />,
-  tool_approval: <KeyRound />,
-  handoff: <Handshake />,
-  mention: <AtSign />,
-  dm: <MessageSquare />,
-};
-
-/** The heart of the page: what waits for the viewer — dominant when there is something, calm when not. */
-function DecisionsWidget({ decisions }: { decisions: DashboardDecision[] }) {
-  const n = decisions.length;
-  if (n === 0) {
-    return (
-      <section aria-labelledby="dash-decisions" className="flex items-center gap-4 rounded-2xl border border-success/25 bg-success-soft/50 px-4 py-4 sm:px-6 sm:py-5 dark:bg-success-soft/40">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-success-soft text-success ring-1 ring-success/20 sm:size-12">
-          <CheckCircle2 className="size-6" />
-        </span>
-        <div className="min-w-0">
-          <h2 id="dash-decisions" className="text-base font-semibold sm:text-lg">
-            Nic na Ciebie nie czeka
-          </h2>
-          <p className="text-sm text-muted">Brak bramek, zgód i próśb do decyzji. Damy znać, gdy coś się pojawi.</p>
-        </div>
-      </section>
-    );
-  }
-  return (
-    <section aria-labelledby="dash-decisions" className="relative overflow-hidden rounded-2xl border border-accent/40 bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(245_158_11/0.35)] dark:shadow-[0_8px_28px_-14px_rgb(245_158_11/0.4)]">
-      <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-accent" />
-      <div className="flex items-center gap-4 bg-gradient-to-b from-accent-soft/70 to-transparent px-4 pb-4 pt-5 sm:px-6 dark:from-accent-soft/50">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent text-2xl font-semibold tabular-nums text-accent-fg shadow-sm sm:size-14 sm:text-[1.75rem]" aria-hidden>
-          {n > 99 ? '99+' : n}
-        </span>
-        <div className="min-w-0">
-          <h2 id="dash-decisions" className="text-lg font-semibold leading-tight sm:text-xl">
-            Wymaga Twojej decyzji <span className="sr-only">({n})</span>
-          </h2>
-          <p className="mt-0.5 text-sm text-muted">
-            {n} {plural(n, 'sprawa czeka', 'sprawy czekają', 'spraw czeka')} na Ciebie<span className="hidden sm:inline"> — bramki, zgody dla agentów, prośby i wiadomości</span>.
-          </p>
-        </div>
-      </div>
-      <ul className="divide-y divide-border border-t border-border">
-        {decisions.map((d) => (
-          <DecisionRow key={d.key} d={d} />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate'];
-
-function DecisionRow({ d }: { d: DashboardDecision }) {
-  const qc = useQueryClient();
-  const router = useRouter();
-  const act = useMutation({
-    mutationFn: async (action: DecisionAction['id']) => {
-      const req = actionRequest(d, action);
-      if (!req) throw new Error('Tej decyzji nie można podjąć z pulpitu');
-      return api.post(req.path, req.body);
-    },
-    onSuccess: (_r, action) => {
-      toast.success(action === 'reject' || action === 'decline' ? 'Odrzucono' : 'Zapisano decyzję');
-      void qc.invalidateQueries({ queryKey: ['dashboard'] });
-    },
-    onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }),
-  });
-  const urgent = URGENT_KINDS.includes(d.kind);
-  const actions = decisionActions(d);
-  return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 transition-colors hover:bg-surface-2/60 sm:px-6">
-      <span className={`grid size-9 shrink-0 place-items-center rounded-xl [&>svg]:size-[18px] ${urgent ? 'bg-accent-soft text-warning' : 'bg-info-soft text-info'}`} aria-hidden>
-        {DECISION_ICON[d.kind]}
-      </span>
-      <div className="min-w-0 flex-1 basis-48">
-        <p className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[15px] font-medium">{d.title}</span>
-          {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
-            <Badge className="shrink-0" tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title="Reguły bramki spełnione">
-              Reguły {d.ref['rulesMet']}/{d.ref['rulesTotal']}
-            </Badge>
-          )}
-        </p>
-        <p className="mt-0.5 truncate text-xs text-muted">
-          <span className={`font-medium ${urgent ? 'text-warning' : 'text-info'}`}>{DECISION_LABEL[d.kind]}</span>
-          {[d.from, d.detail, when(d.createdAt)].filter(Boolean).map((part, i) => (
-            <span key={i}> · {part}</span>
-          ))}
-        </p>
-      </div>
-      <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
-        {actions.map((a) => (
-          <Button key={a.id} size="sm" variant={a.tone === 'primary' ? 'primary' : 'ghost'} loading={act.isPending && act.variables === a.id} disabled={act.isPending} onClick={() => act.mutate(a.id)}>
-            {a.label}
-          </Button>
-        ))}
-        <Button size="sm" variant={actions.length ? 'outline' : 'primary'} icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(d.link)}>
-          Otwórz
-        </Button>
-      </div>
-    </li>
-  );
-}
-
-function AgentsWidget({ data }: { data: DashboardData }) {
-  const { org } = useSession();
-  const items = data.counters.agents?.items ?? [];
-  // the dashboard feed carries no avatars — borrow them (and slugs, for mascots) from the agent list
-  const looks = useQuery({
-    queryKey: ['dashboard', org.id, 'agent-looks'],
-    queryFn: async () => (await api.get<{ agents: { id: string; slug: string; avatar: string | null }[] }>('/api/agents')).agents,
-    enabled: items.length > 0,
-    staleTime: 60_000,
-  });
-  const lookOf = new Map((looks.data ?? []).map((x) => [x.id, x]));
-  return (
-    <Card>
-      <CardHeader title="Agenci pracujący teraz" />
-      {items.length === 0 ? (
-        <EmptyState size="sm" illustration={ILLUSTRATIONS.hive} title="Ul odpoczywa" description="Żaden agent teraz nie pracuje. Wspomnij @agenta na czacie albo przekaż mu zadanie." />
-      ) : (
-        <ul className="divide-y divide-border">
-          {items.map((a) => (
-            <li key={a.id}>
-              <Link to={a.runId ? '/agents/runs/$runId' : '/agents/$agentId'} params={a.runId ? { runId: a.runId } : { agentId: a.id }} className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-surface-2">
-                <Avatar kind="agent" name={a.name} src={lookOf.get(a.id)?.avatar ?? null} slug={lookOf.get(a.id)?.slug ?? null} size="sm" />
-                <span className="flex-1 truncate">{a.name}</span>
-                <Badge tone={a.status === 'blocked' ? 'warning' : 'accent'}>{a.status === 'blocked' ? 'czeka na Ciebie' : 'pracuje'}</Badge>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
   );
 }
 

@@ -1,30 +1,33 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { AlertTriangle, Bot, CheckCircle2, ChevronDown, GitPullRequest, KanbanSquare, Laptop, Workflow, Zap } from 'lucide-react';
-import type { DashboardCounters, DashboardData } from '@hive/contracts';
+import type { DashboardData } from '@hive/contracts';
 import { cn } from '@/ui';
-import { countersHealth, plural, type HealthTone } from './logic';
+import { countersHealth, plural, type HealthIssue } from './logic';
 
 /**
- * „Liczniki i stan”: one health line, up to four primary metrics (big, tabular numerals) and a
- * quieter secondary strip with the rest (+ „Więcej” with tasks per column). Zero / healthy values
- * render as a calm status, attention values (errors, blocked workflows …) are tinted.
+ * „Liczniki i stan”: one chip per problem, tiles only for metrics that have something (big, tabular
+ * numerals) and a quieter strip with the rest (+ tasks per column). When no tile has anything to say
+ * the section is a single calm „Wszystko w porządku” line. What the decision hero already lists
+ * (failed runs, workflow gates) is not repeated here.
  */
 
 type Tone = 'neutral' | 'warning' | 'danger';
-type Metric = { kind: 'value'; value: number; suffix?: ReactNode; caption: string } | { kind: 'calm'; text: string };
+type Metric = { value: number; caption: string };
 
 const openCount = (r: Record<string, number> | undefined) =>
   Object.entries(r ?? {})
     .filter(([k]) => k !== 'done')
     .reduce((s, [, n]) => s + n, 0);
 
+/** readable warning text on the honey tint (≥ 4.5:1 in both themes, whatever the raw token does) */
+const WARN = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
 const TILE_TONE: Record<Tone, string> = {
   neutral: 'border-border bg-surface hover:border-subtle/60',
   warning: 'border-warning/35 bg-accent-soft/60 hover:border-warning/60 dark:bg-accent-soft/40',
   danger: 'border-danger/35 bg-danger-soft/60 hover:border-danger/60 dark:bg-danger-soft/50',
 };
-const VALUE_TONE: Record<Tone, string> = { neutral: 'text-fg', warning: 'text-warning', danger: 'text-danger' };
+const VALUE_TONE: Record<Tone, string> = { neutral: 'text-fg', warning: WARN, danger: 'text-danger' };
 
 function PrimaryTile({ icon, label, metric, tone = 'neutral', footer, to }: { icon: ReactNode; label: string; metric: Metric; tone?: Tone; footer?: ReactNode; to: string }) {
   return (
@@ -37,20 +40,8 @@ function PrimaryTile({ icon, label, metric, tone = 'neutral', footer, to }: { ic
         <span className="truncate">{label}</span>
       </p>
       <div className="flex flex-1 flex-col justify-center py-2">
-        {metric.kind === 'value' ? (
-          <>
-            <p className={cn('text-3xl font-semibold leading-none tracking-tight tabular-nums sm:text-[2.5rem]', VALUE_TONE[tone])}>
-              {metric.value}
-              {metric.suffix && <span className="ml-1 text-base font-medium tracking-normal text-muted sm:text-lg">{metric.suffix}</span>}
-            </p>
-            <p className="mt-1.5 text-xs leading-snug text-muted">{metric.caption}</p>
-          </>
-        ) : (
-          <p className="flex items-center gap-1.5 text-sm font-medium text-fg">
-            <CheckCircle2 className="size-4 shrink-0 text-success" />
-            <span className="min-w-0">{metric.text}</span>
-          </p>
-        )}
+        <p className={cn('text-3xl leading-none font-semibold tracking-tight tabular-nums sm:text-[2.5rem]', VALUE_TONE[tone])}>{metric.value}</p>
+        <p className="mt-1.5 text-xs leading-snug text-muted">{metric.caption}</p>
       </div>
       {footer && <div className="min-w-0 text-xs text-muted">{footer}</div>}
     </Link>
@@ -76,28 +67,20 @@ function ErrorTrend({ values }: { values: number[] }) {
   );
 }
 
-const HEALTH_PILL: Record<HealthTone, string> = {
-  ok: 'bg-success-soft text-success',
-  warning: 'bg-accent-soft text-warning',
-  danger: 'bg-danger-soft text-danger',
-};
-
-function HealthLine({ counters }: { counters: Partial<DashboardCounters> }) {
-  const h = countersHealth(counters);
-  if (h.tone === 'ok') {
-    return (
-      <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', HEALTH_PILL.ok)}>
-        <CheckCircle2 className="size-3.5" /> Wszystko działa
-      </span>
-    );
-  }
+/** One chip per problem (no extra „Wymaga uwagi” pill — the chips already say it). */
+function HealthIssues({ issues }: { issues: HealthIssue[] }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-      <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', HEALTH_PILL[h.tone])}>
-        <AlertTriangle className="size-3.5" /> Wymaga uwagi
-      </span>
-      {h.issues.map((i) => (
-        <Link key={i.key} to={i.to as never} className={cn('rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums transition-colors', i.tone === 'danger' ? 'border-danger/30 text-danger hover:bg-danger-soft' : 'border-warning/30 text-warning hover:bg-accent-soft')}>
+      {issues.map((i) => (
+        <Link
+          key={i.key}
+          to={i.to as never}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums transition-colors',
+            i.tone === 'danger' ? 'bg-danger-soft text-danger hover:bg-danger-soft/70' : cn('bg-accent-soft hover:bg-accent-soft/70', WARN),
+          )}
+        >
+          <AlertTriangle className="size-3.5" />
           {i.label}
         </Link>
       ))}
@@ -123,72 +106,81 @@ function SecondaryItem({ icon, label, children, to, tone }: { icon: ReactNode; l
   );
 }
 
-export function CountersWidget({ data }: { data: DashboardData }) {
+export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardData; shownElsewhere?: { failedRuns?: boolean; workflowDecisions?: boolean } }) {
   const c = data.counters;
   const [more, setMore] = useState(false);
+  const health = countersHealth(c, shownElsewhere);
+  // only tiles that have something to say; „nothing here” tiles collapse into one calm line
   const tiles: ReactNode[] = [];
+  const calm: string[] = [];
 
   if (c.errors) {
     const open = c.errors.open;
-    tiles.push(
-      <PrimaryTile
-        key="errors"
-        icon={<AlertTriangle />}
-        label="Błędy do naprawy"
-        to="/tasks"
-        tone={open ? 'danger' : 'neutral'}
-        metric={open ? { kind: 'value', value: open, caption: `${plural(open, 'otwarty błąd', 'otwarte błędy', 'otwartych błędów')}` } : { kind: 'calm', text: 'Brak błędów' }}
-        footer={<ErrorTrend values={c.errors.perDay} />}
-      />,
-    );
+    if (open)
+      tiles.push(
+        <PrimaryTile
+          key="errors"
+          icon={<AlertTriangle />}
+          label="Błędy do naprawy"
+          to="/tasks"
+          tone="danger"
+          metric={{ value: open, caption: plural(open, 'otwarty błąd', 'otwarte błędy', 'otwartych błędów') }}
+          footer={<ErrorTrend values={c.errors.perDay} />}
+        />,
+      );
+    else calm.push('brak błędów');
   }
   if (c.workflows) {
     const w = c.workflows;
-    const metric: Metric = w.blocked
-      ? { kind: 'value', value: w.blocked, caption: plural(w.blocked, 'zablokowany przebieg', 'zablokowane przebiegi', 'zablokowanych przebiegów') }
-      : w.failed
-        ? { kind: 'value', value: w.failed, caption: `${plural(w.failed, 'nieudany przebieg', 'nieudane przebiegi', 'nieudanych przebiegów')} (7 dni)` }
-        : w.running
-          ? { kind: 'value', value: w.running, caption: 'w toku' }
-          : { kind: 'calm', text: 'Nic nie utknęło' };
-    tiles.push(
-      <PrimaryTile
-        key="workflows"
-        icon={<Workflow />}
-        label="Workflow"
-        to="/workflows"
-        tone={w.blocked ? 'danger' : w.failed ? 'warning' : 'neutral'}
-        metric={metric}
-        footer={<span className="tabular-nums">w toku {w.running} · zablokowane {w.blocked} · nieudane {w.failed}</span>}
-      />,
-    );
+    const blocked = shownElsewhere.workflowDecisions ? 0 : w.blocked;
+    if (blocked || w.running)
+      tiles.push(
+        <PrimaryTile
+          key="workflows"
+          icon={<Workflow />}
+          label="Workflow"
+          to="/workflows"
+          tone={blocked ? 'warning' : 'neutral'}
+          metric={
+            blocked
+              ? { value: blocked, caption: plural(blocked, 'zablokowany przebieg', 'zablokowane przebiegi', 'zablokowanych przebiegów') }
+              : { value: w.running, caption: plural(w.running, 'przebieg w toku', 'przebiegi w toku', 'przebiegów w toku') }
+          }
+          footer={<span className="tabular-nums">w toku {w.running} · zablokowane {w.blocked}</span>}
+        />,
+      );
+    else calm.push('nic nie utknęło');
   }
   if (c.tasks) {
     const mine = openCount(c.tasks.mine);
     const team = openCount(c.tasks.team);
-    tiles.push(
-      <PrimaryTile
-        key="tasks"
-        icon={<KanbanSquare />}
-        label="Moje zadania"
-        to="/tasks"
-        metric={mine ? { kind: 'value', value: mine, caption: plural(mine, 'otwarte zadanie', 'otwarte zadania', 'otwartych zadań') } : { kind: 'calm', text: 'Nic na Tobie' }}
-        footer={<span className="tabular-nums">Zespół: {team} {plural(team, 'otwarte', 'otwarte', 'otwartych')}</span>}
-      />,
-    );
+    if (mine)
+      tiles.push(
+        <PrimaryTile
+          key="tasks"
+          icon={<KanbanSquare />}
+          label="Moje zadania"
+          to="/tasks"
+          metric={{ value: mine, caption: plural(mine, 'otwarte zadanie', 'otwarte zadania', 'otwartych zadań') }}
+          footer={<span className="tabular-nums">Zespół: {team} {plural(team, 'otwarte', 'otwarte', 'otwartych')}</span>}
+        />,
+      );
+    else calm.push('nic na Tobie');
   }
   if (c.reviews) {
     const total = c.reviews.pullRequests + c.reviews.tasksInReview;
-    tiles.push(
-      <PrimaryTile
-        key="reviews"
-        icon={<GitPullRequest />}
-        label="Czeka na review"
-        to="/tasks"
-        metric={total ? { kind: 'value', value: total, caption: 'do przejrzenia' } : { kind: 'calm', text: 'Nic do przejrzenia' }}
-        footer={<span className="tabular-nums">PR: {c.reviews.pullRequests} · zadania: {c.reviews.tasksInReview}</span>}
-      />,
-    );
+    if (total)
+      tiles.push(
+        <PrimaryTile
+          key="reviews"
+          icon={<GitPullRequest />}
+          label="Czeka na review"
+          to="/tasks"
+          metric={{ value: total, caption: 'do przejrzenia' }}
+          footer={<span className="tabular-nums">PR: {c.reviews.pullRequests} · zadania: {c.reviews.tasksInReview}</span>}
+        />,
+      );
+    else calm.push('nic do przejrzenia');
   }
 
   const secondary: ReactNode[] = [];
@@ -212,18 +204,28 @@ export function CountersWidget({ data }: { data: DashboardData }) {
     );
 
   const tasks = c.tasks;
+  const allCalm = tiles.length === 0 && health.issues.length === 0;
   return (
     <section aria-labelledby="dash-counters" className="min-w-0">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 id="dash-counters" className="text-sm font-semibold">
           Liczniki i stan
         </h2>
-        <HealthLine counters={c} />
+        {health.issues.length > 0 && <HealthIssues issues={health.issues} />}
       </div>
-      {tiles.length > 0 && <div className={cn('grid grid-cols-2 gap-3', tiles.length >= 4 ? 'lg:grid-cols-4' : tiles.length === 3 ? 'lg:grid-cols-3' : '')}>{tiles}</div>}
+      {allCalm && (
+        <p className="mb-1 flex items-start gap-2 text-sm">
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
+          <span>
+            <span className="font-medium">Wszystko w porządku</span>
+            {calm.length > 0 && <span className="text-muted"> — {calm.join(', ')}.</span>}
+          </span>
+        </p>
+      )}
+      {tiles.length > 0 && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{tiles}</div>}
       {(secondary.length > 0 || tasks) && (
-        <div className="mt-3 rounded-xl border border-border bg-surface/60 px-2 py-1.5">
-          <div className="flex flex-col gap-x-4 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className={cn('border-t border-border pt-1.5', tiles.length > 0 || allCalm ? 'mt-3' : '')}>
+          <div className="-mx-2 flex flex-col gap-x-4 sm:flex-row sm:flex-wrap sm:items-center">
             {secondary}
             {tasks && (
               <button
@@ -232,14 +234,14 @@ export function CountersWidget({ data }: { data: DashboardData }) {
                 onClick={() => setMore((v) => !v)}
                 className="flex items-center gap-1 self-start rounded-lg px-2 py-1.5 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-fg sm:ml-auto sm:self-auto"
               >
-                Więcej
+                Zadania wg kolumn
                 <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} />
               </button>
             )}
           </div>
           {more && tasks && (
-            <div className="border-t border-border px-2 pb-1 pt-2.5">
-              <p className="mb-1.5 text-xs font-medium text-muted">Zadania wg kolumn (moje / zespołu)</p>
+            <div className="mt-1.5 border-t border-border pt-2.5 pb-1">
+              <p className="mb-1.5 text-xs font-medium text-muted">Moje / zespołu</p>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3 lg:grid-cols-6">
                 {tasks.columns.map((col) => (
                   <div key={col.key} className="flex min-w-0 items-baseline justify-between gap-2">

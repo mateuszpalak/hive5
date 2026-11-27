@@ -1,0 +1,242 @@
+import type { ReactNode } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
+import { ArrowRight, AtSign, CheckCircle2, ClipboardCheck, Eye, Handshake, KeyRound, MessageSquare, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
+import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
+import { api } from '@/shell';
+import { Badge, Button, cn, toast } from '@/ui';
+import { relativeTime } from './inbox-logic';
+import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, plural, splitDecisions, type DecisionAction, type FailedRun } from './logic';
+
+const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
+  workflow_gate: <ShieldCheck />,
+  workflow_review: <Eye />,
+  human_task: <ClipboardCheck />,
+  tool_approval: <KeyRound />,
+  handoff: <Handshake />,
+  mention: <AtSign />,
+  dm: <MessageSquare />,
+};
+
+/** readable warning text on the honey tint (≥ 4.5:1 in both themes, whatever the raw token does) */
+const WARN_TEXT = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
+
+const ROW = 'flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 transition-colors hover:bg-surface-2/60 sm:px-6';
+const ICON = 'grid size-9 shrink-0 place-items-center rounded-xl [&>svg]:size-[18px]';
+
+/**
+ * The heart of the page. The hero holds only what needs the viewer's decision (gates, reviews,
+ * workflow tasks, tool approvals for agents, handoffs) plus failed workflow runs with their next
+ * step. Mentions and DMs are worth reading, not deciding — they sit below in a quiet „Do przeczytania”.
+ */
+export function DecisionsWidget({ decisions, activity, onOpenInbox }: { decisions: DashboardDecision[]; activity: DashboardActivityItem[]; onOpenInbox?: () => void }) {
+  const { decide, read } = splitDecisions(decisions);
+  const failed = failedRuns(activity);
+  return (
+    <div className="space-y-4">
+      <DecisionHero decide={decide} failed={failed} />
+      {read.length > 0 && <ToRead items={read} onOpenInbox={onOpenInbox} />}
+    </div>
+  );
+}
+
+function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed: FailedRun[] }) {
+  const n = decide.length;
+  const f = failed.length;
+  if (n === 0 && f === 0) {
+    return (
+      <section aria-labelledby="dash-decisions" className="flex items-center gap-4 rounded-2xl border border-success/25 bg-success-soft/50 px-4 py-4 sm:px-6 sm:py-5 dark:bg-success-soft/40">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-success-soft text-success ring-1 ring-success/20 sm:size-12">
+          <CheckCircle2 className="size-6" />
+        </span>
+        <div className="min-w-0">
+          <h2 id="dash-decisions" className="text-base font-semibold sm:text-lg">
+            Nic na Ciebie nie czeka
+          </h2>
+          <p className="text-sm text-muted">Brak bramek, zgód i próśb do decyzji. Damy znać, gdy coś się pojawi.</p>
+        </div>
+      </section>
+    );
+  }
+  const failNote = `${f} ${plural(f, 'nieudany przebieg', 'nieudane przebiegi', 'nieudanych przebiegów')} do naprawy`;
+  return (
+    <section
+      aria-labelledby="dash-decisions"
+      className={cn(
+        'overflow-hidden rounded-2xl border bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-14px_rgb(120_53_15/0.3)] dark:shadow-[0_8px_28px_-14px_rgb(0_0_0/0.6)]',
+        n > 0 ? 'border-accent/45' : 'border-danger/30',
+      )}
+    >
+      <div className={cn('flex items-center gap-4 px-4 py-4 sm:px-6', n > 0 ? 'bg-accent-soft/60 dark:bg-accent-soft/45' : 'bg-danger-soft/50 dark:bg-danger-soft/40')}>
+        <span
+          className={cn('grid size-12 shrink-0 place-items-center rounded-2xl text-2xl font-semibold tabular-nums shadow-sm sm:size-14 sm:text-[1.75rem]', n > 0 ? 'bg-accent text-accent-fg' : 'bg-danger text-white')}
+          aria-hidden
+        >
+          {n > 0 ? (n > 99 ? '99+' : n) : f}
+        </span>
+        <div className="min-w-0">
+          <h2 id="dash-decisions" className="text-lg leading-tight font-semibold text-balance sm:text-xl">
+            {n > 0 ? 'Wymaga Twojej decyzji' : 'Coś wymaga naprawy'}
+            <span className="sr-only"> ({n > 0 ? n : f})</span>
+          </h2>
+          <p className="mt-0.5 text-sm text-muted">
+            {n > 0 ? (
+              <>
+                {n} {plural(n, 'sprawa czeka', 'sprawy czekają', 'spraw czeka')} na Ciebie<span className="hidden sm:inline"> — bramki, zgody dla agentów i prośby</span>
+                {f > 0 ? <> · {failNote}</> : '.'}
+              </>
+            ) : (
+              <>Żadna decyzja na Ciebie nie czeka, ale {f === 1 ? 'przebieg się nie udał' : 'przebiegi się nie udały'}.</>
+            )}
+          </p>
+        </div>
+      </div>
+      <ul className="divide-y divide-border border-t border-border">
+        {decide.map((d) => (
+          <DecisionRow key={d.key} d={d} />
+        ))}
+        {failed.map((r) => (
+          <FailedRunRow key={r.key} r={r} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate'];
+
+function DecisionRow({ d }: { d: DashboardDecision }) {
+  const qc = useQueryClient();
+  const router = useRouter();
+  const act = useMutation({
+    mutationFn: async (action: DecisionAction['id']) => {
+      const req = actionRequest(d, action);
+      if (!req) throw new Error('Tej decyzji nie można podjąć z pulpitu');
+      return api.post(req.path, req.body);
+    },
+    onSuccess: (_r, action) => {
+      toast.success(action === 'reject' || action === 'decline' ? 'Odrzucono' : 'Zapisano decyzję');
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }),
+  });
+  const urgent = URGENT_KINDS.includes(d.kind);
+  const actions = decisionActions(d);
+  return (
+    <li className={ROW}>
+      <span className={cn(ICON, urgent ? cn('bg-accent-soft', WARN_TEXT) : 'bg-info-soft text-info')} aria-hidden>
+        {DECISION_ICON[d.kind]}
+      </span>
+      <div className="min-w-0 flex-1 basis-48">
+        <p className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-[15px] font-medium">{d.title}</span>
+          {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
+            <Badge className="shrink-0" tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title="Reguły bramki spełnione">
+              Reguły {d.ref['rulesMet']}/{d.ref['rulesTotal']}
+            </Badge>
+          )}
+        </p>
+        <p className="mt-0.5 truncate text-xs text-muted">
+          <span className={cn('font-medium', urgent ? WARN_TEXT : 'text-info')}>{DECISION_LABEL[d.kind]}</span>
+          {[d.from, d.detail, relativeTime(d.createdAt)].filter(Boolean).map((part, i) => (
+            <span key={i}> · {part}</span>
+          ))}
+        </p>
+      </div>
+      <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
+        {actions.map((a) => (
+          <Button key={a.id} size="sm" variant={a.tone === 'primary' ? 'primary' : 'ghost'} loading={act.isPending && act.variables === a.id} disabled={act.isPending} onClick={() => act.mutate(a.id)}>
+            {a.label}
+          </Button>
+        ))}
+        <Button size="sm" variant={actions.length ? 'outline' : 'primary'} icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(d.link)}>
+          Otwórz
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** A failed run with its next step: connect the missing Claude account, or run it again. */
+function FailedRunRow({ r }: { r: FailedRun }) {
+  const qc = useQueryClient();
+  const router = useRouter();
+  const retry = useMutation({
+    mutationFn: () => api.post(`/api/workflows/runs/${r.runId}/retry`, {}),
+    onSuccess: () => {
+      toast.success('Uruchomiono ponownie');
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => toast.error('Nie udało się uruchomić ponownie', { description: (err as Error).message }),
+  });
+  const connect = r.next === 'connect-claude';
+  return (
+    <li className={ROW}>
+      <span className={cn(ICON, 'bg-danger-soft text-danger')} aria-hidden>
+        <XCircle />
+      </span>
+      <div className="min-w-0 flex-1 basis-48">
+        <p className="truncate text-[15px] font-medium">{r.workflow}</p>
+        <p className="mt-0.5 truncate text-xs text-muted" title={r.error ?? undefined}>
+          <span className="font-medium text-danger">Nieudany przebieg</span>
+          {[r.error, relativeTime(r.at)].filter(Boolean).map((part, i) => (
+            <span key={i}> · {part}</span>
+          ))}
+        </p>
+      </div>
+      <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
+        {connect && (
+          <Button size="sm" variant="primary" onClick={() => router.history.push('/settings?tab=ai-accounts')}>
+            Połącz konto Claude
+          </Button>
+        )}
+        <Button size="sm" variant={connect ? 'ghost' : 'primary'} icon={<RotateCcw className="size-4" />} loading={retry.isPending} onClick={() => retry.mutate()}>
+          Uruchom ponownie
+        </Button>
+        <Button size="sm" variant="outline" icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(r.link)}>
+          Otwórz
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** Mentions and DMs: a quiet list — worth reading, not a decision. */
+function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbox: (() => void) | undefined }) {
+  const router = useRouter();
+  const shown = items.slice(0, 4);
+  const rest = items.length - shown.length;
+  return (
+    <section aria-labelledby="dash-read" className="px-1">
+      <div className="mb-1 flex items-baseline gap-2 px-2">
+        <h2 id="dash-read" className="text-sm font-semibold">
+          Do przeczytania
+        </h2>
+        <span className="text-xs text-muted tabular-nums">{items.length}</span>
+        <button
+          type="button"
+          onClick={() => (onOpenInbox ? onOpenInbox() : router.history.push('/chat'))}
+          className="ml-auto rounded text-xs font-medium text-muted underline-offset-4 hover:text-fg hover:underline"
+        >
+          {rest > 0 ? `Jeszcze ${rest} w ${onOpenInbox ? 'Skrzynce' : 'czacie'}` : onOpenInbox ? 'Otwórz Skrzynkę' : 'Otwórz czat'}
+        </button>
+      </div>
+      <ul>
+        {shown.map((d) => (
+          <li key={d.key}>
+            <button type="button" onClick={() => router.history.push(d.link)} className="flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-surface-2">
+              <span className="text-subtle [&>svg]:size-4" aria-hidden>
+                {DECISION_ICON[d.kind]}
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                <span>{d.title}</span>
+                {d.detail && <span className="text-muted"> — {d.detail}</span>}
+              </span>
+              <span className="shrink-0 text-xs text-muted">{relativeTime(d.createdAt)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

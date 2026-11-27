@@ -26,7 +26,7 @@ function SidebarNavLink({ item }: { item: NavItem }) {
     <Link
       to={item.to}
       className={cn(
-        'flex items-center gap-2 rounded-md px-2 py-1.5 text-[15px] transition-colors',
+        'flex items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors',
         active ? 'bg-sidebar-active text-white' : 'text-sidebar-fg hover:bg-sidebar-hover',
       )}
     >
@@ -37,10 +37,10 @@ function SidebarNavLink({ item }: { item: NavItem }) {
   );
 }
 
-/** Main app navigation (Pulpit, Czat, Zadania, Workflow, …, Ustawienia) at the bottom of the left sidebar, above the user. */
+/** Main app navigation (Pulpit, Czat, Zadania, Workflow, …, Ustawienia) at the bottom of the left sidebar, above the user. On phones the bottom bar carries it, so the drawer keeps its height for conversations. */
 export function SidebarNav() {
   return (
-    <nav aria-label="Nawigacja" className="space-y-0.5 border-t border-white/5 px-2 py-2">
+    <nav aria-label="Nawigacja" className="hidden space-y-px border-t border-white/5 px-2 py-1.5 md:block">
       {allNavItems.map((item) => (
         <SidebarNavLink key={item.to} item={item} />
       ))}
