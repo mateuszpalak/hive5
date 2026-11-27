@@ -23,4 +23,7 @@ createRoot(document.getElementById('root')!).render(
 );
 
 // lets the startup splash (public/splash/splash.js) fade out once the UI has painted
-requestAnimationFrame(() => document.dispatchEvent(new Event('hive:app-ready')));
+requestAnimationFrame(() => {
+  document.dispatchEvent(new Event('hive:app-ready'));
+  void platform.revealWindow();
+});
