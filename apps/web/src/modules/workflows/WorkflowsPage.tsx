@@ -30,10 +30,10 @@ function KindStrip({ workflow }: { workflow: WorkflowListItem }) {
         const meta = NODE_KIND_META[kind];
         const Icon = meta.icon;
         return (
-          <span key={kind} title={meta.label} className={cn('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium [&>svg]:size-3.5', meta.chip)}>
+          <Badge key={kind} title={meta.label}>
             <Icon />
             {count}
-          </span>
+          </Badge>
         );
       })}
     </div>
@@ -60,11 +60,11 @@ function WorkflowCard({ workflow, onRun }: { workflow: WorkflowListItem; onRun: 
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
             <span>v{workflow.version}</span>
             {workflow.source === 'marketplace' && (
-              <Badge tone="info">
+              <Badge>
                 <Store className="size-3" /> Marketplace
               </Badge>
             )}
-            {workflow.stats.active > 0 && <Badge tone="accent">{workflow.stats.active} aktywne</Badge>}
+            {workflow.stats.active > 0 && <Badge tone="info">{workflow.stats.active} aktywne</Badge>}
           </div>
         </div>
         <Menu

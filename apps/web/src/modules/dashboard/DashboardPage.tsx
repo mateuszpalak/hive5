@@ -261,7 +261,7 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge tone={d.kind === 'handoff' || d.kind === 'tool_approval' || d.kind === 'workflow_gate' ? 'warning' : 'info'}>{DECISION_LABEL[d.kind]}</Badge>
+          <Badge tone={d.kind === 'handoff' || d.kind === 'tool_approval' || d.kind === 'workflow_gate' ? 'warning' : 'neutral'}>{DECISION_LABEL[d.kind]}</Badge>
           <span className="truncate font-medium">{d.title}</span>
           {d.kind === 'workflow_gate' && d.ref['rulesTotal'] && (
             <Badge tone={d.ref['rulesSatisfied'] === 'true' ? 'success' : 'neutral'} title="Reguły bramki spełnione">

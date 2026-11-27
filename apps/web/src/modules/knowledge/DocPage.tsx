@@ -58,7 +58,7 @@ export function DocPage() {
               <TypeBadge type={doc.type} short={false} />
               <ScopeBadge scope={doc.scope} />
               {detail.data.source === 'marketplace' && (
-                <Badge tone="info">
+                <Badge>
                   <Store className="size-3" /> {detail.data.sourceSlug}@{detail.data.sourceVersion}
                 </Badge>
               )}

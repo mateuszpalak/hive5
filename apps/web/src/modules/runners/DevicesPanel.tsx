@@ -79,7 +79,7 @@ export function DevicesPanel() {
                       {d.name}
                       <Badge tone={d.online ? 'success' : 'neutral'}>{d.online ? 'Online' : 'Offline'}</Badge>
                       {here && <Badge tone="accent">To urządzenie</Badge>}
-                      {!mine && <Badge tone="info">{d.ownerName ? `Udostępnione przez ${d.ownerName}` : 'Udostępnione'}</Badge>}
+                      {!mine && <Badge>{d.ownerName ? `Udostępnione przez ${d.ownerName}` : 'Udostępnione'}</Badge>}
                       {mine && d.myDevice === false && <Badge tone="warning">Nie jest „Moim urządzeniem”</Badge>}
                     </p>
                     <p className="truncate text-xs text-muted">

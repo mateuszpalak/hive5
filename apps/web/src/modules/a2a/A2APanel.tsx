@@ -83,7 +83,7 @@ function PublishedAgents() {
                     {a.name}
                     {a.published ? <Badge tone="success">Opublikowany</Badge> : <Badge>Prywatny</Badge>}
                     {a.published && !a.cardPublic && (
-                      <Badge tone="info">
+                      <Badge>
                         <Lock className="mr-1 inline size-3" />
                         Karta za tokenem
                       </Badge>

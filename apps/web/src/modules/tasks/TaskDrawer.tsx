@@ -359,7 +359,7 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
                   <span className="font-semibold text-fg">{name}</span>
-                  {c.metadata['source'] === 'linear' && <Badge tone="info">Linear</Badge>}
+                  {c.metadata['source'] === 'linear' && <Badge>Linear</Badge>}
                   <span className="text-subtle">{relativeTime(c.createdAt)}</span>
                   {c.editedAt && <span className="text-subtle">(edytowany)</span>}
                   {mine && editing?.id !== c.id && (

@@ -328,7 +328,7 @@ function MineTab({ query }: { query: string }) {
                   {i.installedVersion ? ` · zainstalowana ${i.installedVersion}` : ''}
                 </p>
               </div>
-              {i.draft && <Badge tone="info">Szkic {i.draft.version}</Badge>}
+              {i.draft && <Badge>Szkic {i.draft.version}</Badge>}
               <div className="flex gap-1">
                 {i.draft && isEditableKind(i.kind) ? (
                   <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => void navigate({ to: '/marketplace/edit/$id', params: { id: i.draft!.id } })}>

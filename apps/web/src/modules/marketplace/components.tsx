@@ -52,7 +52,7 @@ export function ItemBadges({ item }: { item: Pick<CatalogItemView, 'installed' |
       )}
       {item.installed && !item.installed.enabled && <Badge>Wyłączony</Badge>}
       {item.source === 'org' && (
-        <Badge tone="info">
+        <Badge>
           <Users className="size-3" />
           Organizacja
         </Badge>

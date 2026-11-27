@@ -10,8 +10,8 @@ export function AgentAvatar({ agent, size = 'md', withStatus = false }: { agent:
 export function AgentStatusBadge({ status }: { status: AgentStatus }) {
   const tone = status === 'working' ? 'info' : status === 'blocked' ? 'warning' : status === 'done' ? 'success' : 'neutral';
   return (
-    <Badge tone={tone}>
-      <StatusDot status={status} className="size-2" />
+    <Badge tone={tone} dot={false}>
+      <StatusDot status={status} className="size-1.5" pulse={false} />
       {STATUS_LABEL[status]}
     </Badge>
   );

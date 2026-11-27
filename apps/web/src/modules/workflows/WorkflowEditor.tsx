@@ -277,7 +277,7 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
         <Input aria-label="Nazwa workflow" value={name} onChange={(e) => setName(e.target.value)} className="h-9 w-full max-w-xs flex-1 font-semibold sm:w-auto" />
         <Badge>v{detail.workflow.version}</Badge>
         {detail.workflow.source === 'marketplace' && (
-          <Badge tone="info" title="Aktualizacja z Marketplace nadpisze lokalne zmiany">
+          <Badge title="Aktualizacja z Marketplace nadpisze lokalne zmiany">
             <Store className="size-3" /> Marketplace
           </Badge>
         )}

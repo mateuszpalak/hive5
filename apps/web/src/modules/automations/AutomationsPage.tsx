@@ -132,7 +132,7 @@ function AutomationRow({ automation: a, triggerLabel, projectName, ownerName, ca
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className={cn('truncate font-medium', !a.enabled && 'text-muted')}>{a.name}</span>
           {projectName && <Badge>{projectName}</Badge>}
-          {a.catalogSlug && <Badge tone="info">Marketplace</Badge>}
+          {a.catalogSlug && <Badge>Marketplace</Badge>}
           {a.catalogSlug && (a.configMissing?.length ?? 0) > 0 && <Badge tone="warning">Wymaga konfiguracji</Badge>}
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">

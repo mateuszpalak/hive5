@@ -4,50 +4,105 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
+ * Fonts — self-hosted (the desktop app must work offline), latin + latin-ext only (Polish).
+ * Inter (UI text) and Nunito (display: page titles, section headings, wordmark), both variable
+ * weight, SIL Open Font License 1.1 — see src/assets/fonts/*-OFL.txt.
+ */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('./assets/fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url('./assets/fonts/nunito-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url('./assets/fonts/nunito-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
  * Design tokens. Use semantic utilities in modules: bg-surface, bg-surface-2, text-fg, text-muted,
  * border-border, bg-accent, text-accent-fg, ring-ring … (they switch automatically in dark mode).
+ *
+ * Elevation: shadow-raised (resting cards) < shadow-lifted (hover) < shadow-pop (menus, dialogs).
+ * Type: font-sans (Inter) for everything; font-display (Nunito) only for page titles, section
+ * headings and the wordmark. `tabular-nums` wherever numbers are compared or tick (counters, stats, times).
  */
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Nunito', 'Inter', ui-rounded, ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-bg: #f6f7f9;
+  /* warm paper neutrals (light) */
+  --color-bg: #f7f5f0;
   --color-surface: #ffffff;
-  --color-surface-2: #f1f3f6;
-  --color-surface-3: #e7eaef;
-  --color-sidebar: #16181d;
-  --color-sidebar-fg: #c9ced8;
-  --color-sidebar-muted: #8a91a0;
-  --color-sidebar-hover: #23262e;
-  --color-sidebar-active: #2e323c;
-  --color-fg: #12151b;
-  --color-muted: #5f6878;
-  --color-subtle: #8a93a3;
-  --color-border: #e2e6ec;
-  --color-ring: #f59e0b;
+  --color-surface-2: #f4f1ea;
+  --color-surface-3: #e9e4da;
+  --color-sidebar: #18160f;
+  --color-sidebar-fg: #d3cec3;
+  --color-sidebar-muted: #979082;
+  --color-sidebar-hover: #24211a;
+  --color-sidebar-active: #302c23;
+  --color-fg: #1c1914;
+  --color-muted: #625b4f;
+  --color-subtle: #736b5e;
+  --color-border: #e6e0d4;
+  --color-ring: #c97a08;
   --color-accent: #f59e0b;
-  --color-accent-hover: #d97706;
+  --color-accent-hover: #a14a06;
   --color-accent-fg: #1c1300;
-  --color-accent-soft: #fef3c7;
-  --color-danger: #dc2626;
-  --color-danger-soft: #fee2e2;
-  --color-success: #16a34a;
-  --color-success-soft: #dcfce7;
-  --color-warning: #d97706;
-  --color-info: #2563eb;
-  --color-info-soft: #dbeafe;
+  --color-accent-soft: #fdf0cd;
+  --color-danger: #c62828;
+  --color-danger-solid: #dc2626;
+  --color-danger-soft: #fbe4e1;
+  --color-success: #15803d;
+  --color-success-soft: #e0f2e4;
+  --color-warning: #b45309;
+  --color-info: #1d5fd1;
+  --color-info-soft: #e3ecfb;
+  --color-overlay: rgb(28 22 10 / 0.42);
 
   /* agent statuses (herdr pattern) */
-  --color-status-working: #2563eb;
+  --color-status-working: #2f6fdb;
   --color-status-blocked: #f59e0b;
   --color-status-done: #16a34a;
-  --color-status-idle: #9ca3af;
+  --color-status-idle: #a8a196;
 
   --radius-xl: 0.875rem;
-  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
+
+  /* elevation — warm-tinted shadows so light mode doesn't read as clinical grey */
+  --shadow-raised: 0 1px 2px rgb(60 42 10 / 0.05), 0 1px 1px rgb(60 42 10 / 0.03);
+  --shadow-lifted: 0 10px 24px -12px rgb(60 42 10 / 0.22), 0 2px 6px rgb(60 42 10 / 0.06);
+  --shadow-pop: 0 18px 40px -12px rgb(60 42 10 / 0.25), 0 3px 8px rgb(60 42 10 / 0.07);
+  --shadow-accent: 0 1px 0 rgb(255 255 255 / 0.35) inset, 0 1px 2px rgb(146 84 0 / 0.25), 0 4px 12px -4px rgb(245 158 11 / 0.45);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.2);
 
   --animate-fade-in: fade-in 120ms ease-out;
-  --animate-pop-in: pop-in 140ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --animate-pop-in: pop-in 160ms var(--ease-spring);
+  --animate-rise-in: rise-in 320ms var(--ease-out-soft) backwards;
   @keyframes fade-in {
     from { opacity: 0; }
     to { opacity: 1; }
@@ -56,28 +111,59 @@
     from { opacity: 0; transform: translateY(4px) scale(0.98); }
     to { opacity: 1; transform: none; }
   }
+  /* uses `translate` (not `transform`) and fill-mode backwards so it never fights dnd-kit / hover transforms */
+  @keyframes rise-in {
+    from { opacity: 0; translate: 0 6px; }
+    to { opacity: 1; translate: 0 0; }
+  }
 }
 
 .dark {
-  --color-bg: #0b0e13;
-  --color-surface: #12161d;
-  --color-surface-2: #181d26;
-  --color-surface-3: #212835;
-  --color-sidebar: #0d1015;
-  --color-sidebar-fg: #c3c9d4;
-  --color-sidebar-muted: #7d8595;
-  --color-sidebar-hover: #191d25;
-  --color-sidebar-active: #232935;
-  --color-fg: #e6e9ef;
-  --color-muted: #9aa3b2;
-  --color-subtle: #6b7383;
-  --color-border: #252c38;
-  --color-accent-soft: #3a2a06;
-  --color-danger-soft: #3b1010;
-  --color-success-soft: #0f2e1a;
-  --color-info-soft: #0f1f3d;
-  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
+  /* warm graphite */
+  --color-bg: #0f0e0c;
+  --color-surface: #171613;
+  --color-surface-2: #1e1c18;
+  --color-surface-3: #2a2722;
+  --color-sidebar: #0c0b09;
+  --color-sidebar-fg: #cfc9bd;
+  --color-sidebar-muted: #8a8377;
+  --color-sidebar-hover: #1b1915;
+  --color-sidebar-active: #27241e;
+  --color-fg: #eeeae3;
+  --color-muted: #a59e92;
+  --color-subtle: #8c8579;
+  --color-border: #2b2823;
+  --color-ring: #fbbf24;
+  --color-accent-hover: #fbbf24;
+  --color-accent-soft: #33260b;
+  --color-danger: #f47171;
+  --color-danger-solid: #dc2626;
+  --color-danger-soft: #361613;
+  --color-success: #4cc17a;
+  --color-success-soft: #13261a;
+  --color-warning: #f2b23a;
+  --color-info: #7aa7f5;
+  --color-info-soft: #16213a;
+  --color-overlay: rgb(0 0 0 / 0.6);
+  --color-status-working: #5b8ff0;
+  --color-status-idle: #6f695f;
+  --shadow-raised: 0 1px 0 rgb(255 255 255 / 0.035) inset, 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lifted: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 14px 30px -12px rgb(0 0 0 / 0.75), 0 2px 6px rgb(0 0 0 / 0.35);
+  --shadow-pop: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 24px 48px -12px rgb(0 0 0 / 0.75), 0 4px 12px rgb(0 0 0 / 0.45);
+  --shadow-accent: 0 1px 0 rgb(255 255 255 / 0.3) inset, 0 4px 14px -4px rgb(245 158 11 / 0.35);
   color-scheme: dark;
+}
+
+/* surface sheen: a barely-there top light on raised panels; stronger in dark where borders alone look flat */
+:root {
+  --surface-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 48px);
+  --honeycomb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='38.105' height='66' viewBox='0 0 38.105 66'%3E%3Cpath d='M19.05 0 38.1 11v22L19.05 44 0 33V11zM19.05 44v22' fill='none' stroke='rgba(170,112,18,0.07)' stroke-width='1'/%3E%3C/svg%3E");
+  --page-glow: radial-gradient(1100px 380px at 85% -120px, rgb(251 191 36 / 0.1), transparent 70%);
+}
+.dark {
+  --surface-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.03), rgb(255 255 255 / 0) 64px);
+  --honeycomb: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='38.105' height='66' viewBox='0 0 38.105 66'%3E%3Cpath d='M19.05 0 38.1 11v22L19.05 44 0 33V11zM19.05 44v22' fill='none' stroke='rgba(251,191,36,0.045)' stroke-width='1'/%3E%3C/svg%3E");
+  --page-glow: radial-gradient(1100px 380px at 85% -120px, rgb(251 191 36 / 0.06), transparent 70%);
 }
 
 @layer base {
@@ -89,13 +175,95 @@
   body {
     @apply bg-bg text-fg font-sans antialiased;
     -webkit-tap-highlight-color: transparent;
+    /* Inter: tailed `l` (tells l / I / 1 apart in ids and channel names) + rounded quotes & commas */
+    font-feature-settings: 'cv05', 'ss03';
+    text-rendering: optimizeLegibility;
+  }
+  /*
+   * Display face for page titles (h1) and section headings (h2) everywhere; other headings opt in with
+   * `font-display`. Plain selectors (not :where) so h1 beats preflight's `font-weight: inherit`;
+   * utilities on the element still win (Markdown headings stay font-sans).
+   */
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 750;
+    letter-spacing: -0.01em;
+  }
+  h2 {
+    font-family: var(--font-display);
+  }
+  :where(time, kbd) {
+    font-variant-numeric: tabular-nums;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-ring;
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
   }
   ::selection {
     background: color-mix(in srgb, var(--color-accent) 35%, transparent);
   }
+
+  /*
+   * Elevated surface convention: any `rounded-xl|2xl border bg-surface` panel (Card and the many
+   * hand-rolled cards in modules) gets the sheen + resting elevation. :where() keeps specificity at 0,
+   * so explicit shadow-* / bg-* utilities on the element still win.
+   */
+  :where(.rounded-xl, .rounded-2xl):where(.border.bg-surface) {
+    background-image: var(--surface-sheen);
+    box-shadow: var(--shadow-raised);
+  }
+  /* clickable cards: gentle lift on hover, settle on press */
+  :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface) {
+    transition:
+      translate 180ms var(--ease-out-soft),
+      box-shadow 180ms var(--ease-out-soft),
+      border-color 150ms ease,
+      background-color 150ms ease;
+  }
+  :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface):hover {
+    translate: 0 -1px;
+    box-shadow: var(--shadow-lifted);
+  }
+  :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface):active {
+    translate: 0 0;
+    box-shadow: var(--shadow-raised);
+    transition-duration: 60ms;
+  }
+
+  /* staggered entrance for card grids and lists inside the routed page */
+  :where(main) :where(.grid, ul, ol, .space-y-2, .space-y-3) > :where(.rounded-xl, .rounded-2xl):where(.border.bg-surface),
+  :where(.stagger) > * {
+    animation: var(--animate-rise-in);
+    animation-delay: calc(var(--stagger-i, 0) * 35ms);
+  }
+  :where(main) :where(.grid, ul, ol, .space-y-2, .space-y-3) > :nth-child(2),
+  :where(.stagger) > :nth-child(2) { --stagger-i: 1; }
+  :where(main) :where(.grid, ul, ol, .space-y-2, .space-y-3) > :nth-child(3),
+  :where(.stagger) > :nth-child(3) { --stagger-i: 2; }
+  :where(main) :where(.grid, ul, ol, .space-y-2, .space-y-3) > :nth-child(4),
+  :where(.stagger) > :nth-child(4) { --stagger-i: 3; }
+  :where(main) :where(.grid, ul, ol, .space-y-2, .space-y-3) > :nth-child(5),
+  :where(.stagger) > :nth-child(5) { --stagger-i: 4; }
+  :where(main) :where(.grid, ul, ol, .space-y-2, .space-y-3) > :nth-child(6),
+  :where(.stagger) > :nth-child(6) { --stagger-i: 5; }
+  :where(main) :where(.grid, ul, ol, .space-y-2, .space-y-3) > :nth-child(7),
+  :where(.stagger) > :nth-child(7) { --stagger-i: 6; }
+  :where(main) :where(.grid, ul, ol, .space-y-2, .space-y-3) > :nth-child(8),
+  :where(.stagger) > :nth-child(8) { --stagger-i: 7; }
+  :where(main) :where(.grid, ul, ol, .space-y-2, .space-y-3) > :nth-child(n + 9),
+  :where(.stagger) > :nth-child(n + 9) { --stagger-i: 8; }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.005em;
+}
+
+/* faint honeycomb + warm glow behind routed pages; sits under content, never behind text at full strength */
+@utility bg-honeycomb {
+  background-color: var(--color-bg);
+  background-image: var(--page-glow), var(--honeycomb);
+  background-size: auto, 38.105px 66px;
 }
 
 @utility scrollbar-thin {
@@ -106,4 +274,64 @@
 @utility safe-area-pad {
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/*
+ * Avatar palette — muted, brand-harmonious hues (honey, terracotta, sage, teal, slate, plum, clay,
+ * olive). Tinted fill + same-hue dark ink in light mode, deep fill + light ink in dark mode; every
+ * pair is ≥ 6:1 so initials stay readable at 9–11 px.
+ */
+.avatar-tone-0 { --av-bg: #fde4a0; --av-fg: #6e4300; }
+.avatar-tone-1 { --av-bg: #f7d3c2; --av-fg: #84351a; }
+.avatar-tone-2 { --av-bg: #dce6c6; --av-fg: #3f4f17; }
+.avatar-tone-3 { --av-bg: #cfe6df; --av-fg: #1b5348; }
+.avatar-tone-4 { --av-bg: #d8dff0; --av-fg: #2b4170; }
+.avatar-tone-5 { --av-bg: #ecd7e4; --av-fg: #682b55; }
+.avatar-tone-6 { --av-bg: #eddcc6; --av-fg: #66431d; }
+.avatar-tone-7 { --av-bg: #ede2b2; --av-fg: #574c08; }
+.dark .avatar-tone-0 { --av-bg: #4d3810; --av-fg: #fcd58a; }
+.dark .avatar-tone-1 { --av-bg: #4b2719; --av-fg: #f5b99f; }
+.dark .avatar-tone-2 { --av-bg: #2f3b1d; --av-fg: #cadca3; }
+.dark .avatar-tone-3 { --av-bg: #183c36; --av-fg: #a6d9cd; }
+.dark .avatar-tone-4 { --av-bg: #212c47; --av-fg: #b7c8ef; }
+.dark .avatar-tone-5 { --av-bg: #3e2135; --av-fg: #e8b9d8; }
+.dark .avatar-tone-6 { --av-bg: #3f2e1b; --av-fg: #e8cca7; }
+.dark .avatar-tone-7 { --av-bg: #3b3511; --av-fg: #e4d78d; }
+
+/* route transitions: only the routed page cross-fades (View Transitions API, see router.tsx) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(hive-page) {
+  animation: 120ms ease-out both vt-fade-out;
+}
+::view-transition-new(hive-page) {
+  animation: 220ms var(--ease-out-soft) 40ms both vt-rise-in;
+}
+@keyframes vt-fade-out {
+  to { opacity: 0; }
+}
+@keyframes vt-rise-in {
+  from { opacity: 0; translate: 0 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  :where(a, button):where(.rounded-xl, .rounded-2xl):where(.border.bg-surface):hover {
+    translate: none;
+  }
 }

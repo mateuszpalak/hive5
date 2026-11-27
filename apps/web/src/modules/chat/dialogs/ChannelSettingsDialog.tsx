@@ -28,7 +28,7 @@ function MemberRow({ m, canRemove, onRemove, isMe }: { m: ChannelMemberInfo; can
         </span>
         <span className="text-xs text-subtle">{m.kind === 'agent' ? 'Agent' : m.role === 'owner' ? 'Właściciel kanału' : 'Członek'}</span>
       </span>
-      {m.kind === 'agent' && <Badge tone="info">agent</Badge>}
+      {m.kind === 'agent' && <Badge>agent</Badge>}
       {canRemove && (
         <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Usuń ${m.name}`} title="Usuń z kanału">
           <UserMinus className="size-4" />
