@@ -94,12 +94,8 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const streaming = m.metadata?.['streaming'] === true;
   const system = m.author.kind === 'system';
   const name = lookup.actorName(m.author);
-  const avatarSrc =
-    m.author.kind === 'user'
-      ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null)
-      : m.author.kind === 'agent'
-        ? (directory?.agents.find((a) => a.id === m.author.id)?.avatar ?? null)
-        : null;
+  const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
+  const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
 
   if (m.deletedAt) {
     return (
@@ -152,7 +148,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               {timeLabel(m.createdAt)}
             </span>
           ) : (
-            <Avatar name={name} src={avatarSrc} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" />
+            <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" />
           )}
         </div>
         <div className="min-w-0 flex-1">

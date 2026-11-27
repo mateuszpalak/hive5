@@ -5,7 +5,7 @@ import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, 
 import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { HandoffButton, useSession } from '@/shell';
-import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
+import { Badge, Button, Card, celebrate, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
 import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useDecideGate, useRefreshGate, useRetryRun, useReviewStep, useRunDetail, useSetGateCriterion } from './api';
 import { approveBlockReason, AUTHORITY_TEXT, hasCiRequirement, provenanceView } from './gate-logic';
 import { AgentOpinions, GateRulesCard } from './GateRulesCard';
@@ -414,6 +414,7 @@ function ApprovalBox({ detail, approval, catalog, canDecide }: { detail: RunDeta
         ...(decision === 'approve' && checklist.length ? { checkedCriteria: checklist.filter((c) => c.checkedBy).map((c) => c.id) } : {}),
       });
       toast.success(decision === 'approve' ? 'Decyzja zapisana' : 'Odrzucono', { description: approval.title });
+      if (decision === 'approve') celebrate();
       setComment('');
       setRejecting(false);
     } catch (err) {
