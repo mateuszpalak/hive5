@@ -103,6 +103,8 @@ export interface HandoffSource {
   nodeId?: string;
   channelId?: Id;
   threadId?: Id | null;
+  /** PLQ-407: tab of a DM / group DM the chat answer goes back to (null / absent = the main tab) */
+  conversationId?: Id | null;
   title: string;
   link?: string;
 }
@@ -148,6 +150,7 @@ export const createHandoffBodySchema = z.object({
     nodeId: z.string().trim().max(200).optional(),
     channelId: z.string().uuid().optional(),
     threadId: z.string().uuid().nullable().optional(),
+    conversationId: z.string().uuid().nullable().optional(),
     title: z.string().trim().max(300).optional(),
   }),
   estimate: z.string().trim().max(500).default(''),
