@@ -43,6 +43,16 @@ export function Shell() {
 
   return (
     <div className="flex h-full overflow-hidden">
+      <a
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById('main')?.focus();
+        }}
+        className="sr-only z-[70] rounded-lg bg-surface text-sm font-medium text-fg shadow-pop ring-2 ring-ring focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:px-4 focus:py-2 focus:outline-none"
+      >
+        Przejdź do treści
+      </a>
       <Sidebar className="sidebar-vibrant hidden md:flex" />
       {drawer && (
         <div className="fixed inset-0 z-40 md:hidden">
@@ -52,7 +62,7 @@ export function Shell() {
       )}
       <div className="flex min-w-0 flex-1 flex-col bg-bg">
         <TopNav onOpenSidebar={() => setDrawer(true)} />
-        <main className="min-h-0 flex-1 overflow-auto bg-honeycomb [view-transition-name:hive-page]">
+        <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
           <Outlet />
         </main>
         <BottomNav />
