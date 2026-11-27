@@ -3,9 +3,10 @@ import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, LogOut, UserMinus, UserPlus } from 'lucide-react';
 import type { Mention } from '@hive/contracts';
-import { usePresence, useSession } from '@/shell';
+import { RunnerSelect, usePresence, useSession } from '@/shell';
 import { Avatar, Badge, Button, ConfirmDialog, Dialog, Field, Input, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
 import { chatApi, chatKeys } from '../api';
+import { patchChannel } from '../cache';
 import { isDirect } from '../format';
 import { useMentionCandidates } from '../hooks';
 import type { ChannelMemberInfo, ChannelSummary } from '../types';
@@ -16,6 +17,8 @@ import { MemberPicker } from './MemberPicker';
 import { TtlField } from './TtlField';
 
 type Tab = 'about' | 'members';
+/** 'runner' opens „Informacje” focused on where the agents work */
+type Initial = Tab | 'runner';
 
 function MemberRow({ m, canRemove, onRemove, isMe }: { m: ChannelMemberInfo; canRemove: boolean; onRemove: () => void; isMe: boolean }) {
   const presence = usePresence(m.kind === 'user' ? m.id : null);
@@ -43,19 +46,22 @@ export function ChannelSettingsDialog({
   onClose,
   channel,
   canManage,
+  showRunner = false,
   initialTab = 'about',
 }: {
   open: boolean;
   onClose: () => void;
   channel: ChannelSummary;
   canManage: boolean;
-  initialTab?: Tab;
+  /** offer „Gdzie pracują agenci” (members of a live channel or an agent DM) */
+  showRunner?: boolean;
+  initialTab?: Initial;
 }) {
   const { org, user, projects } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const candidates = useMentionCandidates();
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>(initialTab === 'runner' ? 'about' : initialTab);
   const [name, setName] = useState(channel.name);
   const [topic, setTopic] = useState(channel.topic);
   const [projectId, setProjectId] = useState(channel.projectId ?? '');
@@ -68,7 +74,7 @@ export function ChannelSettingsDialog({
 
   useEffect(() => {
     if (!open) return;
-    setTab(initialTab);
+    setTab(initialTab === 'runner' ? 'about' : initialTab);
     setName(channel.name);
     setTopic(channel.topic);
     setProjectId(channel.projectId ?? '');
@@ -199,6 +205,35 @@ export function ChannelSettingsDialog({
                       </option>
                     ))}
                   </Select>
+                )}
+              </Field>
+            )}
+            {showRunner && (
+              <Field
+                label="Gdzie pracują agenci"
+                help={
+                  direct
+                    ? 'Komputer, na którym agent wykonuje pracę z tej rozmowy. Wybierz swoje urządzenie, gdy agent potrzebuje Twoich plików lub narzędzi.'
+                    : 'Komputer, na którym agenci wykonują pracę z tego kanału. Wybierz swoje urządzenie, gdy agenci potrzebują Twoich plików lub narzędzi.'
+                }
+              >
+                {(p) => (
+                  <RunnerSelect
+                    {...p}
+                    // eslint-disable-next-line jsx-a11y/no-autofocus -- opened from „Gdzie pracują agenci…” in the header menu
+                    autoFocus={initialTab === 'runner'}
+                    value={channel.agentRunner ?? null}
+                    defaultLabel="Tak jak ustawiono w każdym agencie"
+                    onChange={(runner) =>
+                      void chatApi
+                        .setAgentRunner(channel.id, runner)
+                        .then((c) => {
+                          patchChannel(qc, org.id, channel.id, (x) => ({ ...x, agentRunner: c.agentRunner ?? null }));
+                          toast.success('Zapisano, gdzie pracują agenci');
+                        })
+                        .catch((err: Error) => toast.error('Nie udało się zapisać', { description: err.message }))
+                    }
+                  />
                 )}
               </Field>
             )}

@@ -4,7 +4,7 @@ import { ArrowUpCircle, LayoutGrid, PackageCheck, Pencil, Plus, Search, Store, T
 import { useSession } from '@/shell';
 import { Badge, Button, ConfirmDialog, CountBadge, EmptyState, HiveScene, Input, Menu, PageHeader, Spinner, Switch, Tabs, toast, type TabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
-import { ItemCard, ItemIcon, SectionTitle } from './components';
+import { ItemCard, ItemIcon, ScrollFade, SectionTitle } from './components';
 import { InstallDialog } from './InstallDialog';
 import { filterItems, isEditableKind, KIND_META, KIND_ORDER } from './lib';
 import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate';
@@ -82,9 +82,11 @@ export function MarketplacePage() {
             </button>
           )}
         </div>
-        <Tabs className="mt-2 border-b-0" items={tabs} value={tab} onChange={setTab} />
+        <ScrollFade className="mt-2" watch={tab}>
+          <Tabs className="border-b-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" items={tabs} value={tab} onChange={setTab} />
+        </ScrollFade>
       </div>
-      <div className="flex-1 px-4 py-5 sm:px-6">
+      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6">
         {tab === 'installed' ? (
           <InstalledTab query={debounced} installations={installations.data} loading={installations.isLoading} />
         ) : tab === 'mine' ? (
@@ -103,8 +105,8 @@ function CreateMenu() {
     <Menu
       align="end"
       trigger={(props) => (
-        <Button {...props} variant="primary" icon={<Plus className="size-4" />} aria-label="Utwórz własny">
-          <span className="hidden sm:inline">Utwórz własny</span>
+        <Button {...props} variant="primary" icon={<Plus className="size-4" />} aria-label="Nowy skill lub zasady">
+          <span className="hidden sm:inline">Nowy skill lub zasady</span>
         </Button>
       )}
       items={[
@@ -148,7 +150,7 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
             <section key={k}>
               <SectionTitle
                 action={
-                  <Link to="/marketplace" search={{ tab: k }} className="text-xs text-info hover:underline">
+                  <Link to="/marketplace" search={{ tab: k }} className="text-xs text-accent-hover hover:underline dark:text-accent">
                     Wszystkie ({group.length})
                   </Link>
                 }
@@ -208,7 +210,7 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
         title="Nic jeszcze nie zainstalowano"
         description="Zacznij od agenta — jego skille i aplikacje zainstalują się automatycznie."
         action={
-          <Link to="/marketplace" search={{ tab: 'agent' }} className="text-sm text-info hover:underline">
+          <Link to="/marketplace" search={{ tab: 'agent' }} className="text-sm text-accent-hover hover:underline dark:text-accent">
             Przeglądaj agentów
           </Link>
         }

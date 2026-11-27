@@ -3,6 +3,7 @@ import { ArrowDown } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Button, Spinner } from '@/ui';
+import { markdownToPlain } from '@/lib/plain-text';
 import { buildRows, firstUnreadId, type NameLookup } from '../format';
 import type { ChatMessage, Directory } from '../types';
 import { MessageItem, type MessageActions } from './MessageItem';
@@ -45,6 +46,20 @@ export function MessageList(props: MessageListProps) {
   const unreadFromId = anchor.current.id;
 
   const rows = useMemo(() => buildRows(messages, { unreadFromId }), [messages, unreadFromId]);
+  // replies also sent to the channel: what their thread is about, unless the thread is right above
+  const threadNotes = useMemo(() => {
+    const notes = new Map<Id, string | null>();
+    if (inThread) return notes;
+    const byId = new Map(messages.map((m) => [m.id, m]));
+    messages.forEach((m, i) => {
+      if (!m.threadId || !m.alsoSentToChannel) return;
+      const prev = messages[i - 1];
+      const above = prev && (prev.id === m.threadId || prev.threadId === m.threadId);
+      const root = byId.get(m.threadId);
+      notes.set(m.id, above || !root || root.deletedAt ? null : markdownToPlain(root.body).slice(0, 60) || null);
+    });
+    return notes;
+  }, [messages, inThread]);
 
   useLayoutEffect(() => {
     atBottom.current = true;
@@ -151,6 +166,7 @@ export function MessageList(props: MessageListProps) {
                 canWrite={canWrite}
                 canModerate={canModerate}
                 highlighted={row.message.id === highlightId}
+                threadRootPreview={threadNotes.get(row.message.id) ?? null}
                 {...(inThread ? { inThread } : {})}
               />
             );

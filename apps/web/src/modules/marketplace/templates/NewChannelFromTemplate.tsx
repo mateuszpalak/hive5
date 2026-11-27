@@ -286,7 +286,7 @@ function TemplateForm({ template: t, onBack, onDone }: { template: ChannelTempla
           <li className="flex items-center gap-2">
             <FileText className="size-4 text-muted" />
             Dokument kanału{preview.data?.canvas?.title ? `: ${preview.data.canvas.title}` : ''}
-            <button type="button" className="ml-auto text-xs text-info hover:underline" onClick={() => setShowCanvas((v) => !v)} aria-expanded={showCanvas}>
+            <button type="button" className="ml-auto text-xs text-accent-hover hover:underline dark:text-accent" onClick={() => setShowCanvas((v) => !v)} aria-expanded={showCanvas}>
               {showCanvas ? 'Ukryj podgląd' : 'Podgląd'}
             </button>
           </li>

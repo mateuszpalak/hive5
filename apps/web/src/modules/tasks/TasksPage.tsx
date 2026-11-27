@@ -88,8 +88,7 @@ export function TasksPage() {
             <Columns3 className="size-4" />
           </Button>
           <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => setCreateFor(null)} disabled={!board.data}>
-            <span className="hidden sm:inline">Nowe zadanie</span>
-            <span className="sm:hidden">Nowe</span>
+            Nowe zadanie
           </Button>
         </div>
         <FilterBar filters={filters} onChange={setFilters} labels={labels} shown={visible.length} total={allTasks.length} />
@@ -126,8 +125,10 @@ export function TasksPage() {
                   onOpen={open}
                   onMove={(input) => {
                     const doneKeys = new Set((board.data?.columns ?? []).filter((c) => c.isDone).map((c) => c.key));
-                    const finishing = doneKeys.has(input.status) && !doneKeys.has(allTasks.find((t) => t.id === input.taskId)?.status ?? '');
-                    move.mutate(input, finishing ? { onSuccess: () => void celebrate() } : undefined);
+                    const from = allTasks.find((t) => t.id === input.taskId)?.status ?? '';
+                    // the bee flies only when finishing the last task of a column clears it
+                    const clearsColumn = doneKeys.has(input.status) && !doneKeys.has(from) && !allTasks.some((t) => t.id !== input.taskId && t.status === from);
+                    move.mutate(input, clearsColumn ? { onSuccess: () => void celebrate() } : undefined);
                   }}
                   onAdd={(status) => setCreateFor(status)}
                 />

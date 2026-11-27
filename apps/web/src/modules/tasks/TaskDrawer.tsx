@@ -8,6 +8,7 @@ import { useCommentMutations, useDeleteTask, useTaskDetail, useUpdateTask } from
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
 import { activityText, dateFromInput, dateInputValue, linkView, relativeTime, RUN_STATUS_LABEL } from './format';
 import { ActorAvatar, SourceBadge, actorDisplayName, useActorLookup } from './parts';
+import { DueDateField } from './DueDateField';
 import { AssigneeSelect, LabelsInput, PrioritySelect, StatusSelect } from './pickers';
 import type { TaskAgentRun, TaskComment, TaskDetailResponse } from './types';
 
@@ -123,13 +124,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
               <LabelsInput value={task.labels} onChange={(labels) => update.mutate({ labels })} suggestions={labelSuggestions} />
             </Prop>
             <Prop label="Termin">
-              <input
-                type="date"
-                value={dateInputValue(task.dueAt)}
-                onChange={(e) => update.mutate({ dueAt: dateFromInput(e.target.value) })}
-                className="h-8 w-full rounded-lg border border-border bg-surface px-3 text-sm text-fg focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
-                aria-label="Termin"
-              />
+              <DueDateField className="h-8" aria-label="Termin" value={dateInputValue(task.dueAt)} onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })} />
             </Prop>
             <Prop label="Utworzone">
               <span className="flex items-center gap-2 text-muted">
@@ -140,7 +135,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
           </dl>
 
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" icon={<Bot className="size-4" />} onClick={() => setAgentOpen(true)}>
+            <Button variant="primary" size="sm" icon={<Bot className="size-4" />} onClick={() => setAgentOpen(true)}>
               Przypisz agentowi
             </Button>
             {/* PLAN §5a: run it on the account of a teammate with free Claude limits */}

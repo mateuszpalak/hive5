@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from 'react';
+import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from 'react';
 import { AtSign, Paperclip, SendHorizontal } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
 import { ws } from '@/shell';
@@ -7,7 +7,7 @@ import { useMentionCandidates } from '../hooks';
 import { filesFromDataTransfer, hasFiles } from '../attachments/files';
 import { PendingAttachments } from '../attachments/PendingAttachments';
 import { usePendingUploads } from '../attachments/usePendingUploads';
-import { activeMentionQuery, filterCandidates, insertMention, toMarkup, type MentionCandidate, type PickedMention } from '../mentions';
+import { activeMentionQuery, filterCandidates, insertMention, MENTION_GROUP_LABEL, toMarkup, type MentionCandidate, type PickedMention } from '../mentions';
 
 export interface ComposerProps {
   channelId: Id;
@@ -198,23 +198,28 @@ export function Composer({ channelId, threadId = null, placeholder, disabled, in
   return (
     <div className="relative" onDragOver={onDragOver} onDragEnter={onDragOver} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)} onDrop={onDrop}>
       {open && options.length > 0 && (
-        <div role="listbox" aria-label="Wzmianki" className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm animate-pop-in rounded-xl border border-border bg-surface p-1 shadow-pop">
-          <div className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-subtle">Wspomnij osobę lub agenta</div>
+        <div role="listbox" aria-label="Wspomnij osobę lub agenta" className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm animate-pop-in rounded-xl border border-border bg-surface p-1 shadow-pop">
           {options.map((c, i) => (
-            <button
-              key={`${c.kind}:${c.id}`}
-              type="button"
-              role="option"
-              aria-selected={i === activeIdx}
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setActiveIdx(i)}
-              onClick={() => choose(c)}
-              className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm', i === activeIdx && 'bg-surface-2')}
-            >
-              <Avatar name={c.name} src={c.avatar} slug={c.kind === 'agent' ? c.hint : null} size="xs" kind={c.kind === 'user' ? 'user' : 'agent'} />
-              <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
-              <span className="truncate text-xs text-subtle">{c.kind === 'agent' ? `agent · ${c.hint}` : c.kind === 'remote' ? `agent A2A · @${c.hint}` : c.hint}</span>
-            </button>
+            <Fragment key={`${c.kind}:${c.id}`}>
+              {c.kind !== options[i - 1]?.kind && (
+                <div role="presentation" className={cn('px-2.5 pb-1 text-xs font-medium text-subtle', i === 0 ? 'pt-1.5' : 'mt-1 border-t border-border pt-2')}>
+                  {MENTION_GROUP_LABEL[c.kind]}
+                </div>
+              )}
+              <button
+                type="button"
+                role="option"
+                aria-selected={i === activeIdx}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActiveIdx(i)}
+                onClick={() => choose(c)}
+                className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm', i === activeIdx && 'bg-surface-2')}
+              >
+                <Avatar name={c.name} src={c.avatar} slug={c.kind === 'agent' ? c.hint : null} size="xs" kind={c.kind === 'user' ? 'user' : 'agent'} />
+                <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
+                <span className="truncate text-xs text-subtle">{c.kind === 'user' ? c.hint : `@${c.hint}`}</span>
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

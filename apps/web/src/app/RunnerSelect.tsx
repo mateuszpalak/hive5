@@ -41,6 +41,8 @@ export function RunnerSelect({
   id,
   className,
   'aria-label': ariaLabel,
+  'aria-describedby': describedBy,
+  autoFocus,
 }: {
   value: string | null | undefined;
   onChange: (value: string | null) => void;
@@ -49,13 +51,21 @@ export function RunnerSelect({
   id?: string;
   className?: string;
   'aria-label'?: string;
+  'aria-describedby'?: string;
+  autoFocus?: boolean;
 }) {
   const devices = useRunnerDeviceList();
   const list = devices.data ?? [];
   const v = value ?? '';
   const unknown = v.startsWith('device:') && !list.some((d) => `device:${d.id}` === v);
   return (
-    <Select id={id} className={className} aria-label={ariaLabel ?? 'Gdzie działa agent'} value={v} onChange={(e) => onChange(e.target.value || null)}>
+    <Select
+      id={id}
+      className={className}
+      // a <Field> label names it; the fallback is for bare selects
+      aria-label={id ? ariaLabel : (ariaLabel ?? 'Gdzie działa agent')}
+      aria-describedby={describedBy}
+      autoFocus={autoFocus} value={v} onChange={(e) => onChange(e.target.value || null)}>
       {defaultLabel !== undefined && <option value="">{defaultLabel}</option>}
       <option value="server">Serwer Hive5</option>
       <option value="my-device">Moje urządzenie (dowolne online)</option>
