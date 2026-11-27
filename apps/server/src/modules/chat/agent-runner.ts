@@ -16,6 +16,16 @@ export function isOwnerCommand(body: string): boolean {
   return /^!(stop|reset|off|on)[.!]?$/i.test(text);
 }
 
+/**
+ * A private conversation (DM, group DM) is defined by its members (`dm_key`), so an agent
+ * mentioned there that is not a member answers that one turn as a guest instead of joining —
+ * otherwise a 1:1 with agent A would silently become a 3-way conversation under the 1:1's key
+ * and „Napisz wiadomość” to A would keep landing in it. Channels keep the join-on-mention rule.
+ */
+export function answersAsGuest(channelKind: string, isMember: boolean): boolean {
+  return isDirectKind(channelKind) && !isMember;
+}
+
 /** Max chain of agent → agent mentions started from one human message. */
 export const MAX_AGENT_DEPTH = 3;
 const STREAM_THROTTLE_MS = 120;
@@ -64,9 +74,14 @@ export function buildAgentPrompt(input: {
   inThread: boolean;
   /** markdown about the trigger's attachments (inlined text files, other file names) */
   attachments?: string;
+  /** mentioned in a private conversation it is not part of: answers this one message only */
+  guest?: boolean;
 }): string {
   return [
     `Jesteś agentem „${input.agentName}” w czacie zespołu Hive5 (${input.where}).`,
+    ...(input.guest
+      ? ['Zaproszono Cię wzmianką do tej prywatnej rozmowy jako gościa: odpowiadasz tylko na tę jedną wiadomość i nie zostajesz uczestnikiem rozmowy.']
+      : []),
     'Poniżej ostatnie wiadomości rozmowy (najstarsze pierwsze):',
     '',
     '<transcript>',
@@ -169,6 +184,7 @@ export class AgentRunner {
     if (!agent || agent.orgId !== channel.orgId) return null;
 
     const threadId = trigger.threadId;
+    const guest = answersAsGuest(channel.kind, Boolean(await this.#chat.getMember(channel.id, 'agent', agentId)));
     // PLQ-407: a tab of a private conversation is a separate conversation for the agent too
     const conversationId = trigger.conversationId ?? null;
     const history = await this.#chat.recentContext(channel.id, threadId, 30, conversationId);
@@ -182,6 +198,7 @@ export class AgentRunner {
       transcript,
       trigger: { authorName: nameOf(trigger.author), body: trigger.body },
       inThread: threadId !== null,
+      guest,
       ...(attachmentInput.promptSuffix ? { attachments: attachmentInput.promptSuffix } : {}),
     });
 
@@ -190,7 +207,8 @@ export class AgentRunner {
       threadId,
       author: { kind: 'agent', id: agentId },
       body: '',
-      metadata: { streaming: true, actingUserId, agentDepth: depth + 1, inReplyTo: trigger.id },
+      // a guest's reply is labelled as such; the human who sent the message invited (and pays for) it
+      metadata: { streaming: true, actingUserId, agentDepth: depth + 1, inReplyTo: trigger.id, ...(guest ? { guest: true, invitedBy: actingUserId } : {}) },
       deferAgentMembership: true,
       conversationId,
     });
@@ -244,10 +262,11 @@ export class AgentRunner {
       });
       active.handle = handle;
       runId = handle.runId;
-      // the agent becomes a member of the conversation where it was mentioned — only once a run
-      // really started (a refused call, PLAN §15.1 p.3c, or `!off` leaves the channel untouched;
-      // owner commands like `!stop` are not a conversation with the agent)
-      if (!isOwnerCommand(trigger.body) && !(await this.#chat.getMember(channel.id, 'agent', agentId)))
+      // in a channel the agent becomes a member where it was mentioned — only once a run really
+      // started (a refused call, PLAN §15.1 p.3c, or `!off` leaves the channel untouched; owner
+      // commands like `!stop` are not a conversation with the agent). Never in a private
+      // conversation: there it is a guest for this turn (answersAsGuest).
+      if (!guest && !isDirectKind(channel.kind) && !isOwnerCommand(trigger.body) && !(await this.#chat.getMember(channel.id, 'agent', agentId)))
         await this.#chat.addMembers(channel.id, [{ kind: 'agent', id: agentId }], { kind: 'user', id: actingUserId }, { validated: true });
       if (active.cancelled) await handle.cancel('Anulowano w czacie');
       const off = handle.onEvent(onEvent);

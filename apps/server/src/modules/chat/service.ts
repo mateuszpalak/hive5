@@ -703,6 +703,9 @@ export class Chat implements ChatService {
   async addMembers(channelId: Id, members: Mention[], actor: Actor, opts: { validated?: boolean } = {}): Promise<void> {
     const channel = await this.getChannelRow(channelId);
     if (!channel) throw notFound('Nie znaleziono kanału');
+    // the members of a private conversation are its identity (`dm_key`): adding someone would turn
+    // the 1:1 into a group under the 1:1's key — a group DM is a separate conversation (ensureDirectChannel)
+    if (isDirectKind(channel.kind)) throw badRequest('Do rozmowy prywatnej nie można dodawać uczestników — utwórz rozmowę grupową');
     const valid = opts.validated ? members : await this.validateMembers(channel.orgId, members);
     for (const m of valid) {
       const [row] = await this.db<MemberRow[]>`
