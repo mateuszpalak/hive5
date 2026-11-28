@@ -1109,6 +1109,31 @@ export class Chat implements ChatService {
     }
   }
 
+  /** Did the agent run post a choice card (hive tool `ask_choices`)? */
+  async runPostedChoices(runId: Id): Promise<boolean> {
+    const [row] = await this.db<{ found: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM chat_messages WHERE metadata->>'agentRunId' = ${runId} AND metadata ? 'choices' AND deleted_at IS NULL) AS found`;
+    return row?.found ?? false;
+  }
+
+  /** Remove an agent reply placeholder that ended up empty — internal, no permission checks. */
+  async discardPlaceholder(messageId: Id): Promise<void> {
+    const existing = await this.getMessage(messageId);
+    if (!existing || existing.deletedAt) return;
+    const channel = (await this.getChannelRow(existing.channelId))!;
+    await this.db.begin(async (tx) => {
+      await tx`DELETE FROM chat_messages WHERE id = ${messageId}`;
+      if (existing.threadId)
+        await tx`UPDATE chat_messages SET reply_count = (SELECT count(*)::int FROM chat_messages r WHERE r.thread_id = ${existing.threadId} AND r.deleted_at IS NULL)
+          WHERE id = ${existing.threadId}`;
+    });
+    await this.#ctx.bus.emit('chat.message.deleted', { channelId: existing.channelId, messageId, threadId: existing.threadId }, { audience: this.audience(channel) });
+    if (existing.threadId) {
+      const root = await this.getMessage(existing.threadId);
+      if (root) await this.#ctx.bus.emit('chat.message.updated', { message: root }, { audience: this.audience(channel) });
+    }
+  }
+
   /** Replace the body of a message (agent streaming finalize) — internal, no permission checks. */
   async finalizeMessage(messageId: Id, body: string, metadata: JsonObject): Promise<ChatMessage | null> {
     const existing = await this.getMessage(messageId);
