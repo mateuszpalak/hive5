@@ -648,6 +648,7 @@ export class AgentRunner {
     let error: string | null = null;
     let result: string | null = null;
     let runId: Id | null = null;
+    let off: (() => void) | null = null;
     try {
       // the member's per-conversation runner (PLAN §4a), else the agent's default
       const runnerTarget = await this.#chat.agentRunnerFor(actingUserId, channel.id).catch(() => null);
@@ -672,6 +673,9 @@ export class AgentRunner {
           ...(routed ? { routedBy: { decisionId: routed.decisionId, score: routed.score } } : {}),
         },
       });
+      // subscribed before any await: the run streams from the moment it started and `onEvent`
+      // does not replay, so the start of the reply (and its first tool steps) would be lost
+      off = handle.onEvent(onEvent);
       active.handle = handle;
       runId = handle.runId;
       if (turn) turn.runId = runId;
@@ -686,15 +690,14 @@ export class AgentRunner {
       if (!guest && !isDirectKind(channel.kind) && !isOwnerCommand(trigger.body) && !(await this.#chat.getMember(channel.id, 'agent', agentId)))
         await this.#chat.addMembers(channel.id, [{ kind: 'agent', id: agentId }], { kind: 'user', id: actingUserId }, { validated: true });
       if (active.cancelled) await handle.cancel('Anulowano w czacie');
-      const off = handle.onEvent(onEvent);
       const done = await handle.done;
-      off();
       status = done.status;
       error = done.error;
       result = done.result;
     } catch (err) {
       error = (err as Error).message || 'Nieznany błąd';
     } finally {
+      off?.();
       if (timer) clearTimeout(timer);
       this.#finishing.add(placeholder.id);
       this.#active.delete(placeholder.id);
