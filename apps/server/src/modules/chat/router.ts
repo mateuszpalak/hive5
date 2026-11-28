@@ -181,8 +181,11 @@ export interface RoutePick {
   routing: MessageRouting;
 }
 
-/** Should the router look at this message at all? (cheap checks, no queries) */
-export function routable(message: Message, channel: Pick<ChannelRow, 'kind' | 'archivedAt'>): boolean {
+/**
+ * Should the router look at this message at all? (cheap checks, no queries). `words: false` skips the
+ * „has meaningful words” check — a short „Hej” may still open a burst that is routed as a whole.
+ */
+export function routable(message: Message, channel: Pick<ChannelRow, 'kind' | 'archivedAt'>, opts: { words?: boolean } = {}): boolean {
   if (message.author.kind !== 'user' || message.deletedAt) return false;
   if (channel.kind !== 'public' && channel.kind !== 'private') return false;
   if (channel.archivedAt) return false;
@@ -191,7 +194,7 @@ export function routable(message: Message, channel: Pick<ChannelRow, 'kind' | 'a
   if (message.metadata['choiceAnswer'] || message.metadata['kind']) return false;
   const text = stripMentionMarkup(message.body).trim();
   if (!text || /^!/.test(text)) return false;
-  return routerWords(text).length > 0;
+  return opts.words === false || routerWords(text).length > 0;
 }
 
 export class ChannelRouter {
@@ -203,10 +206,19 @@ export class ChannelRouter {
     this.#chat = chat;
   }
 
-  /** The agent that should answer this unaddressed message, or null (the decision is logged either way). */
-  async route(message: Message): Promise<RoutePick | null> {
+  /**
+   * The agent that should answer this unaddressed message — or a burst of them from one person in
+   * one place (idea F4: one decision, logged against the last message) — or null.
+   */
+  async route(burst: Message | Message[]): Promise<RoutePick | null> {
+    const all = Array.isArray(burst) ? burst : [burst];
+    const message = all.at(-1);
+    if (!message) return null;
     const channel = await this.#chat.getChannelRow(message.channelId);
-    if (!channel || !routable(message, channel)) return null;
+    if (!channel || !routable(message, channel, { words: false })) return null;
+    const ids = new Set(all.map((m) => m.id));
+    const body = all.map((m) => m.body).join('\n');
+    if (!routerWords(body).length) return null;
     const settings = channelRouterSettings(channel.agentRouter);
     if (!settings.enabled) return null;
     const authorId = message.author.id!;
@@ -235,9 +247,9 @@ export class ChannelRouter {
     }
     if (!pool.length) return null;
 
-    const history = (await this.#chat.recentContext(channel.id, message.threadId, 8)).filter((m) => m.id !== message.id);
+    const history = (await this.#chat.recentContext(channel.id, message.threadId, 8 + ids.size)).filter((m) => !ids.has(m.id));
     const recentAgentIds = new Set(history.filter((m) => m.author.kind === 'agent' && m.author.id).map((m) => m.author.id!));
-    const candidates = pickCandidates({ body: message.body, agents: pool, topics: settings.topics, recentAgentIds });
+    const candidates = pickCandidates({ body, agents: pool, topics: settings.topics, recentAgentIds });
     if (!candidates.length) {
       await log('no_candidates');
       return null;
@@ -249,7 +261,7 @@ export class ChannelRouter {
     const prompt = buildJudgePrompt({
       channelName: channel.name,
       context: history.slice(-4).map((m) => ({ author: nameOf(m.author), body: m.body })),
-      message: { author: nameOf(message.author), body: message.body },
+      message: { author: nameOf(message.author), body },
       candidates: keyed.map((k) => ({ key: k.key, agent: k.agent, topics: settings.topics[k.agent.id] ?? [] })),
     });
     if (!agents.quickJudge) {

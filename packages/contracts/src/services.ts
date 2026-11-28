@@ -209,6 +209,12 @@ export interface AgentsService {
   getRun(runId: Id): Promise<AgentRun | null>;
   /** v2: stop a run (handoff deadlines, executor stopping work on their account) */
   cancelRun?(runId: Id, reason?: string): Promise<void>;
+  /**
+   * idea F4: deliver a message to a run in progress (the agent sees it at its next step). Throws
+   * (HTTP 409 `not_steerable`) when the run cannot take it — finished, not started yet, or an
+   * in-process SDK run (turn based); the caller then queues the message for the next turn.
+   */
+  steerRun?(runId: Id, text: string, author: { id: Id; name: string }): Promise<void>;
   /** v3 (PLAN §15.1 p.8): per-turn token use and cost — dashboard and other modules */
   usage?: AgentsUsageService;
   /** the agent proposes new instructions for itself (hive tool `propose_instructions_change`); the owner decides */
