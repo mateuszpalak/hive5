@@ -65,6 +65,8 @@ export interface HiveEventMap {
   'user.settings.changed': { userId: Id; settings: UserSettings };
   /** name, title, status, time zone or avatar changed (audience: the person's orgs) */
   'user.profile.changed': { user: User };
+  /** idea U8: sidebar groups changed — the person's own (`userId`, sent to them) or the org default (`userId: null`, the org) */
+  'sidebar.layout.changed': { orgId: Id; scope: 'channels' | 'agents'; userId: Id | null };
   notification: { notification: HiveNotification };
   /**
    * A notification held back from popups and toasts (e.g. an agent replying in a DM while the person

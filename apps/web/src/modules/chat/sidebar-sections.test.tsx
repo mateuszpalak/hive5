@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { SidebarGroup } from '@hive/contracts';
 import type { ChannelSummary } from './types';
 
 let channels: Partial<ChannelSummary>[] = [];
@@ -17,10 +18,29 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) => select({ location: { pathname: '/dashboard' } }),
 }));
+let groups: SidebarGroup[] = [];
+let collapsed: string[] = [];
+const setGroups = vi.fn((next: SidebarGroup[] | ((cur: SidebarGroup[]) => SidebarGroup[])) => {
+  groups = typeof next === 'function' ? next(groups) : next;
+});
 vi.mock('@/shell', async () => {
   const parts = await import('@/app/sidebar-parts');
+  const tree = await import('@/app/SidebarTree');
+  const logic = await import('@/app/sidebar-groups');
   return {
     ...parts,
+    ...tree,
+    ...logic,
+    useSidebarGroups: () => ({
+      layout: { scope: 'channels', groups, collapsed, source: groups.length ? 'personal' : 'none', orgDefault: null },
+      groups,
+      isCollapsed: (id: string) => collapsed.includes(id),
+      setCollapsed: (id: string, v: boolean) => (collapsed = v ? [...collapsed, id] : collapsed.filter((c) => c !== id)),
+      setGroups,
+      resetToDefault: vi.fn(),
+      publishDefault: vi.fn(),
+      canPublish: false,
+    }),
     moduleMenuItems: () => [],
     usePresence: () => 'offline',
     useSession: () => ({ project: null, user: { id: 'me' } }),
@@ -48,6 +68,9 @@ afterEach(() => {
   localStorage.clear();
   filter = 'all';
   setFilter.mockReset();
+  groups = [];
+  collapsed = [];
+  setGroups.mockClear();
 });
 
 const agentDm = (name: string, patch: Partial<ChannelSummary> = {}) =>
@@ -63,8 +86,8 @@ describe('chat sidebar sections', () => {
         <DirectMessagesSection />
       </>,
     );
-    const names = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(names.indexOf('Bartek2')).toBeLessThan(names.indexOf('ogólny'));
+    const bartek = screen.getByText('Bartek');
+    expect(bartek.compareDocumentPosition(screen.getByText('ogólny')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('Nieprzeczytane')).toBeTruthy();
     expect(screen.getAllByText('auto')).toHaveLength(1);
     expect(screen.getAllByText('Bartek')).toHaveLength(1);
@@ -84,6 +107,74 @@ describe('chat sidebar sections', () => {
     fireEvent.click(screen.getByText('+6 więcej'));
     expect(screen.getByText('kanal-07')).toBeTruthy();
     expect(screen.getByText('Pokaż mniej')).toBeTruthy();
+  });
+
+  describe('channel categories (U8)', () => {
+    it('lists categories as tree groups above the uncategorized „Kanały”', () => {
+      channels = [ch('ogólny'), ch('alfa'), ch('beta'), ch('incydent-1')];
+      groups = [
+        { id: 'proj', name: 'Projekty', items: ['beta', 'alfa', 'gone'] },
+        { id: 'inc', name: 'Incydenty', items: ['incydent-1'] },
+      ];
+      render(<ChannelsSection />);
+      expect(screen.getByRole('tree', { name: 'Kanały' })).toBeTruthy();
+      const heads = screen.getAllByRole('treeitem').filter((el) => el.getAttribute('aria-level') === '1');
+      expect(heads.map((h) => h.getAttribute('aria-label'))).toEqual(['Projekty', 'Incydenty', 'Kanały']);
+      // the category's own order; unknown ids ignored
+      const proj = within(heads[0]!).getAllByRole('treeitem').map((r) => r.getAttribute('aria-label'));
+      expect(proj).toEqual(['beta', 'alfa']);
+      expect(within(heads[2]!).getAllByRole('treeitem').map((r) => r.getAttribute('aria-label'))).toEqual(['ogólny']);
+    });
+
+    it('a collapsed category hides its channels and counts the unread ones', () => {
+      channels = [ch('alfa', { unread: 2 }), ch('beta', { unread: 1 }), ch('gamma')];
+      groups = [{ id: 'proj', name: 'Projekty', items: ['alfa', 'beta', 'gamma'] }];
+      collapsed = ['proj'];
+      render(
+        <>
+          <UnreadSection />
+          <ChannelsSection />
+        </>,
+      );
+      const head = screen.getByRole('treeitem', { name: 'Projekty, 2 nieprzeczytane kanały' });
+      expect(head.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByText('gamma')).toBeNull();
+      // unread channels stay pinned in „Nieprzeczytane”
+      expect(screen.getByText('alfa')).toBeTruthy();
+    });
+
+    it('moves a channel to a category from the row menu (keyboard alternative to dragging)', () => {
+      channels = [ch('ogólny'), ch('alfa')];
+      groups = [{ id: 'proj', name: 'Projekty', items: ['alfa'] }];
+      render(<ChannelsSection />);
+      fireEvent.click(screen.getByRole('button', { name: 'Opcje: ogólny' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Projekty' }));
+      expect(groups).toEqual([{ id: 'proj', name: 'Projekty', items: ['alfa', 'ogólny'] }]);
+    });
+
+    it('walks the tree with the arrow keys and collapses with ←', () => {
+      channels = [ch('ogólny'), ch('alfa')];
+      groups = [{ id: 'proj', name: 'Projekty', items: ['alfa'] }];
+      render(<ChannelsSection />);
+      const head = screen.getByRole('treeitem', { name: 'Projekty' });
+      expect(head.tabIndex).toBe(0);
+      head.focus();
+      fireEvent.keyDown(head, { key: 'ArrowDown' });
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('alfa');
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+      expect(document.activeElement).toBe(head);
+      fireEvent.keyDown(head, { key: 'ArrowLeft' });
+      expect(collapsed).toEqual(['proj']);
+    });
+
+    it('creates a category from „Przenieś do kategorii…” and names it in place', () => {
+      channels = [ch('alfa')];
+      render(<ChannelsSection />);
+      fireEvent.click(screen.getByRole('button', { name: 'Opcje: alfa' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Nowa kategoria…' }));
+      expect(groups).toHaveLength(1);
+      expect(groups[0]).toMatchObject({ name: 'Nowa kategoria', items: ['alfa'] });
+    });
   });
 
   describe('sidebar filters', () => {
