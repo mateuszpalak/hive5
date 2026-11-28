@@ -346,7 +346,7 @@ export class Chat implements ChatService {
     if (!agents) return [];
     try {
       const list = await agents.listAgents(orgId);
-      const out = list.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status }));
+      const out = list.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status, skills: a.skills ?? [] }));
       this.#agentDirCache.set(orgId, { at: Date.now(), agents: out });
       return out;
     } catch (err) {
