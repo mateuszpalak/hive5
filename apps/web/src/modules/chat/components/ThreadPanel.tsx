@@ -12,6 +12,7 @@ import { MessageItem, type MessageActions } from './MessageItem';
 import { MessageList } from './MessageList';
 import { ThreadFollowMenu } from './ThreadFollowMenu';
 import { TypingLine } from './TypingLine';
+import { useAgentBatching } from '../store';
 
 export interface ThreadPanelProps {
   channelId: Id;
@@ -43,6 +44,7 @@ export function ThreadPanel({ channelId, rootId, title, lookup, directory, actio
     return ok;
   };
   const typing = useTyping(channelId, rootId);
+  const batching = useAgentBatching(channelId, rootId, null);
   const replies = useMemo(() => thread.data?.replies ?? [], [thread.data]);
   const threadActions = useMemo<MessageActions>(() => {
     const { onReply: _drop, ...rest } = actions;
@@ -99,7 +101,7 @@ export function ThreadPanel({ channelId, rootId, title, lookup, directory, actio
             }
           />
           <div className="shrink-0 px-3 pb-3 md:px-4">
-            <TypingLine entries={typing} lookup={lookup} />
+            <TypingLine entries={typing} lookup={lookup} waiting={batching} />
             <Composer channelId={channelId} threadId={rootId} placeholder="Odpowiedz w wątku…" disabled={!canWrite} onSubmit={send} autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches} compact />
             {canWrite && alsoSendLabel && (
               <label htmlFor={alsoSendId} className="mt-1.5 flex cursor-pointer items-center gap-2 px-1 text-xs text-muted select-none">

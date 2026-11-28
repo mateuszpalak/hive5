@@ -1,5 +1,6 @@
 import type { RunPayer } from './payer.ts';
 import type { AgentGuardKind } from './agents-v3.ts';
+import type { ChatAppearance } from './chat-appearance.ts';
 /**
  * Shared domain types for Hive5.
  *
@@ -110,6 +111,8 @@ export interface UserSettings {
   onboarding?: Record<Id, OnboardingState>;
   /** U6: setup checklists of agents this person created in the „Nowy agent” dialog (agent id → state) */
   agentSetup?: Record<Id, AgentSetupState>;
+  /** W5: how the chat looks for this person (layout, text size, density, wallpaper); read it with chatAppearanceOf() */
+  chatAppearance?: Partial<ChatAppearance>;
   [key: string]: unknown;
 }
 
