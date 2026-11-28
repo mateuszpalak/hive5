@@ -133,6 +133,12 @@ export function pauseLink(p: Pick<LimitPause, 'chat' | 'runId'>): string {
   return p.chat.conversationId ? `/chat/${p.chat.channelId}?c=${p.chat.conversationId}` : `/chat/${p.chat.channelId}`;
 }
 
+/** the notification's link: the card's place + `limitPause=<id>` (the Notice Island shows the card from it) */
+export function pauseNoticeLink(p: Pick<LimitPause, 'chat' | 'runId' | 'id'>): string {
+  const base = pauseLink(p);
+  return `${base}${base.includes('?') ? '&' : '?'}limitPause=${p.id}`;
+}
+
 /** Pulpit / Skrzynka: open pauses of runs the person started or pays for. */
 export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id): Promise<DashboardDecision[]> {
   const rows = await db<PauseRow[]>`

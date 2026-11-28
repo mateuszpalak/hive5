@@ -43,6 +43,20 @@ Every clickable control is one of three heights, defined once in `styles.css`:
 - It is drawn over the raster art with CSS: eyelids and a wing placed by each mascot's rig in
   `ui/mascots.ts`. Under `prefers-reduced-motion` nothing moves; the waiting cue stays as a still badge.
 
+## Chat appearance (per person)
+
+- Ustawienia → Wygląd (and „Wygląd rozmowy…” in the conversation ⋯ menu) set the layout (Płasko / Dymki),
+  text size (S / M / L), density and wallpaper. Stored in `UserSettings.chatAppearance`, read with
+  `chatAppearanceOf()`; it changes only what this person sees, on every device.
+- `MessageList` puts the choice on its box as `data-chat-*`; `MessageItem` marks its parts
+  (`data-chat-part="avatar|content|header|bubble|tools"`, `data-mine`, `data-grouped`). The look lives in
+  `modules/chat/appearance/appearance.css`, so new message parts get it for free: put text in the bubble,
+  cards (choices, approvals, work block, guest notes, attachments, reactions) under it.
+- Text size scales message text only, never the rest of the app. My bubbles are honey (`accent-soft`),
+  everyone else's are neutral paper; no state colours in bubbles.
+- Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check
+  that before making one stronger.
+
 ## Sounds
 
 - Eight short event sounds, all synthesized in `lib/sounds.ts` (no audio files), normalized to the same
@@ -52,3 +66,22 @@ Every clickable control is one of three heights, defined once in `styles.css`:
 - Each has its own switch in Ustawienia → Powiadomienia → Dźwięki, under one master switch and volume.
 - They never play for what is on screen, at most once per 3 s across tabs (the „sent” tick has its own
   short gap), and only after the first user gesture (autoplay policy).
+- „On screen” means the same path **and** the same DM tab (`?c=`): a message in another tab of the
+  open conversation still rings and still reaches the Notice Island (`lib/links.ts`).
+
+## Notice Island
+
+- What needs me while I'm elsewhere (mentions, DMs and agent replies, thread replies, approvals and
+  other decisions, choice cards addressed to me, handoff requests) goes to the **Notice Island**
+  (`app/notice-island`), not to a toast. Toasts stay for every other app message (saved, failed…).
+- Desktop / browser md+: a dark chrome pill (`bg-sidebar`, 40 px, the one clickable pill) hanging
+  just **under** the top bar, centred on the window. It never covers the bar, so the DM tabs in the
+  bar's `center` slot stay usable. Phones: the same pill as a full-width banner at the top.
+- Hover (after a short settle), click or ⌥⌘N opens it into a card on `bg-surface`; actions come from
+  modules through `notice.avatar` / `notice.actions` and reuse the real components (ApprovalCard with
+  hold-to-confirm, ChoiceCard), drawn `bare` — no card inside the card. „Otwórz” goes to the source.
+- Several notices queue: a count on the pill, ←/→ and arrows in the card. A waiting decision keeps the
+  stage; plain messages queue behind it. Messages leave 8 s after being shown (never while hovered,
+  focused or in a hidden window); decisions stay until resolved or put off with „Później”.
+- Esc collapses and returns focus; each arrival is announced once (polite). Motion: the pill drops
+  out of the title bar, the card unrolls downward; reduced motion: a plain fade.

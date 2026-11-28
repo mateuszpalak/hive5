@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { MAX_CHANNEL_TTL_DAYS, MIN_CHANNEL_TTL_DAYS, answerChoiceBodySchema, chatSearchParamsSchema, messageAttachmentsBodySchema, threadReplyOptionsSchema } from '@hive/contracts';
+import { MAX_CHANNEL_TTL_DAYS, MIN_CHANNEL_TTL_DAYS, ROUTER_MAX_PER_HOUR_LIMIT, answerChoiceBodySchema, chatSearchParamsSchema, messageAttachmentsBodySchema, threadReplyOptionsSchema } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import type { ChatActions } from './actions.ts';
 import type { AgentRunner } from './agent-runner.ts';
 import type { ChatChoices } from './choices.ts';
+import type { ChannelRouter } from './router.ts';
 import { MAX_BODY, type Chat } from './service.ts';
 
 const uuid = z.string().uuid();
@@ -22,6 +23,14 @@ const createChannelBody = z.object({
 });
 
 const updateChannelBody = z.object({
+  /** idea F3: agents may answer messages without an @mention (opt-in) */
+  agentRouter: z
+    .object({
+      enabled: z.boolean().optional(),
+      maxPerHour: z.number().int().min(1).max(ROUTER_MAX_PER_HOUR_LIMIT).optional(),
+      topics: z.record(uuid, z.array(z.string().max(200)).max(50)).optional(),
+    })
+    .optional(),
   name: z.string().trim().min(1).max(80).optional(),
   topic: z.string().max(250).optional(),
   archived: z.boolean().optional(),
@@ -68,7 +77,7 @@ const knowledgeBody = z.object({
   type: z.enum(['note', 'prd', 'adr', 'acceptance_criteria']).optional(),
 });
 
-export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunner, actions: ChatActions, choices: ChatChoices): void {
+export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunner, actions: ChatActions, choices: ChatChoices, router?: ChannelRouter): void {
   const { app, auth } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
 
@@ -135,6 +144,16 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     await loadChannel(user.id, org.id, id);
     const patch = updateChannelBody.parse(req.body);
     return { channel: await chat.updateChannel(user.id, id, stripUndefined(patch)) };
+  });
+
+  // idea F3: what the router decided for messages without an @mention — channel managers only
+  app.get('/channels/:id/router-log', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const access = await loadChannel(user.id, org.id, id);
+    if (!access.canManage) throw forbidden('Dziennik routera widzą właściciele kanału i administratorzy');
+    return { decisions: router ? await router.decisions(id) : [] };
   });
 
   app.put('/channels/:id/agent-runner', member, async (req) => {

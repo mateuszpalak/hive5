@@ -12,7 +12,7 @@ import {
   type LimitPause,
   type LimitPauseAction,
 } from '@hive/contracts';
-import { api, HandoffDialog, useSession, useWsEvent, type ChatMessageSlotProps } from '@/shell';
+import { api, HandoffDialog, useSession, useWsEvent, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, Field, formatRenewsAt, formatRenewsIn, Input, Select, Spinner, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 
@@ -124,7 +124,7 @@ export function pauseLimitLine(pause: Pick<LimitPause, 'usedPercent' | 'resetsAt
   return [`${pause.windowLabel}: zostało ${left}%`, at ? `odnowi się ${at}${inText ? ` (${inText.replace(/^odnowi się /, '')})` : ''}` : 'czas odnowienia nieznany'].join(' · ');
 }
 
-export function LimitPauseCard({ pause, inChat = false }: { pause: LimitPause; inChat?: boolean }) {
+export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: LimitPause; inChat?: boolean; onDecided?: () => void }) {
   const { user } = useSession();
   const decide = useDecidePause();
   const canDecide = useCanDecidePause(pause);
@@ -149,7 +149,10 @@ export function LimitPauseCard({ pause, inChat = false }: { pause: LimitPause; i
     decide.mutate(
       { id: pause.id, action, ...(handoffId ? { handoffId } : {}) },
       {
-        onSuccess: () => toast.success(PAUSE_DONE[action]),
+        onSuccess: () => {
+          toast.success(PAUSE_DONE[action]);
+          onDecided?.();
+        },
         onError: (err) => toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message }),
       },
     );
@@ -234,9 +237,11 @@ function useDecideBrake() {
 /** how many steps of the chain are listed before „i N wcześniejszych” */
 const CHAIN_VISIBLE = 6;
 
-export function chainCostLine(brake: Pick<ChainBrake, 'costUsd' | 'percentUsed' | 'allowedPercent' | 'runCount' | 'allowedRuns'>): string {
+export function chainCostLine(brake: Pick<ChainBrake, 'costUsd' | 'percentUsed' | 'allowedPercent' | 'runCount' | 'allowedRuns' | 'payerFiveHourPercent'>): string {
   const parts = [`koszt dotąd ${formatCost(brake.costUsd)}`];
   if (brake.percentUsed !== null) parts.push(`${brake.percentUsed}% okna 5 h (próg ${brake.allowedPercent}%)`);
+  else if (brake.payerFiveHourPercent != null) parts.push(`okno 5 h: ${brake.payerFiveHourPercent}% użyte (udziału łańcucha nie zmierzono)`);
+  else parts.push('brak danych o limicie');
   parts.push(`${brake.runCount} z ${brake.allowedRuns} przebiegów`);
   return parts.join(' · ');
 }
@@ -253,7 +258,7 @@ export function latestPendingBrakes(brakes: readonly ChainBrake[]): Set<Id> {
   return new Set([...newest.values()].map((b) => b.id));
 }
 
-export function ChainBrakeCard({ brake, inChat = false, superseded = false }: { brake: ChainBrake; inChat?: boolean; superseded?: boolean }) {
+export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDecided }: { brake: ChainBrake; inChat?: boolean; superseded?: boolean; onDecided?: () => void }) {
   const { user, hasRole } = useSession();
   const decide = useDecideBrake();
   const [all, setAll] = useState(false);
@@ -285,7 +290,10 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false }: { 
     decide.mutate(
       { id: brake.id, action },
       {
-        onSuccess: () => toast.success(action === 'continue' ? `Agenci mogą wykonać jeszcze ${brake.grant} przebiegów` : 'Zatrzymano łańcuch agentów'),
+        onSuccess: () => {
+          toast.success(action === 'continue' ? `Agenci mogą wykonać jeszcze ${brake.grant} przebiegów` : 'Zatrzymano łańcuch agentów');
+          onDecided?.();
+        },
         onError: (err) => toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message }),
       },
     );
@@ -382,6 +390,46 @@ function ChatLimitCardsFor(props: ChatMessageSlotProps) {
       {brakes.map((b) => (
         <ChainBrakeCard key={b.id} brake={b} inChat superseded={!latest.has(b.id)} />
       ))}
+    </div>
+  );
+}
+
+// ---- Notice Island (slot `notice.actions`): the same cards where the notification pops up ----------------
+
+/** `limitPause=<id>` / `chainBrake=<id>` in the link of a decision notification */
+export function limitNoticeRef(notice: Pick<NoticeSlotProps['notice'], 'kind' | 'link'>): { kind: 'pause' | 'brake'; id: string } | null {
+  // chat links come in as `decision`, run-page links as `approval` (notice-island/store.ts)
+  if ((notice.kind !== 'approval' && notice.kind !== 'decision') || !notice.link) return null;
+  const pause = /[?&]limitPause=([0-9a-f-]{36})/i.exec(notice.link);
+  if (pause) return { kind: 'pause', id: pause[1]! };
+  const brake = /[?&]chainBrake=([0-9a-f-]{36})/i.exec(notice.link);
+  return brake ? { kind: 'brake', id: brake[1]! } : null;
+}
+
+export function LimitNoticeActions({ notice, onResolved }: NoticeSlotProps) {
+  const ref = limitNoticeRef(notice);
+  if (!ref) return null;
+  return ref.kind === 'pause' ? <NoticePause id={ref.id} onResolved={onResolved} /> : <NoticeBrake id={ref.id} onResolved={onResolved} />;
+}
+
+function NoticePause({ id, onResolved }: { id: Id; onResolved: () => void }) {
+  const q = useQuery({ queryKey: [...limitKeys.channelPausesAll, 'one', id], queryFn: async () => (await api.get<{ pause: LimitPause }>(`/api/agents/limit-pauses/${id}`)).pause });
+  if (!q.data) return null;
+  if (q.data.status !== 'pending' && q.data.status !== 'scheduled') return <p className="text-sm text-muted">Ta wstrzymana praca nie czeka już na decyzję.</p>;
+  return (
+    <div data-notice-replaces-body>
+      <LimitPauseCard pause={q.data} inChat onDecided={onResolved} />
+    </div>
+  );
+}
+
+function NoticeBrake({ id, onResolved }: { id: Id; onResolved: () => void }) {
+  const q = useQuery({ queryKey: [...limitKeys.channelBrakesAll, 'one', id], queryFn: async () => (await api.get<{ brake: ChainBrake }>(`/api/agents/chain-brakes/${id}`)).brake });
+  if (!q.data) return null;
+  if (q.data.status !== 'pending') return <p className="text-sm text-muted">Ten łańcuch agentów nie czeka już na decyzję.</p>;
+  return (
+    <div data-notice-replaces-body>
+      <ChainBrakeCard brake={q.data} inChat onDecided={onResolved} />
     </div>
   );
 }

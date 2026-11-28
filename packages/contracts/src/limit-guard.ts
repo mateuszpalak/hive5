@@ -149,6 +149,8 @@ export interface ChainBrake {
   /** share of the 5-hour window the chain used (null: unknown) / allowed */
   percentUsed: number | null;
   allowedPercent: number;
+  /** the payer's 5-hour window used now (null: no reading) — shown when the chain's share is unknown */
+  payerFiveHourPercent: number | null;
   costUsd: number;
   steps: ChainStep[];
   /** the agent reply that would trigger the next runs, and the agents it called */

@@ -245,7 +245,10 @@ export class ActivityTracker {
     const input = isRec(ev.input) ? ev.input : {};
     const { server, name } = splitTool(ev.name);
     const path = s(f(input, 'file_path')) || s(f(input, 'notebook_path')) || s(f(input, 'path'));
-    const base = { id: ev.id, status: 'running' as AgentActivityStatus, finishedAt: null, rawRef: { fromSeq: seq, toSeq: null, toolUseId: ev.id } };
+    // F7: a run continued after a pause (or a resumed session) may reuse a tool id — a step that is
+    // already done keeps its row, the new call gets its own (steps before and after the pause both count)
+    const id = this.#rows.has(ev.id) && !this.#pending.has(ev.id) ? `${ev.id}~${seq}` : ev.id;
+    const base = { id, status: 'running' as AgentActivityStatus, finishedAt: null, rawRef: { fromSeq: seq, toSeq: null, toolUseId: ev.id } };
     let verb: AgentActivityVerb = 'called';
     let object: string | null = server ? `${server}: ${name}` : name;
     let collapsedKind: AgentActivityRow['collapsedKind'] = null;

@@ -30,6 +30,7 @@ import { RemindersWidget, UsageWidget } from './V3Widgets';
 import { LimitsWidget } from './LimitsWidget';
 import { AskAgentWidget } from './AskAgentWidget';
 import { RecapWidget } from './RecapWidget';
+import { OnboardingBar } from './OnboardingBar';
 import { detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
 
 const IS_MAC = detectMac();
@@ -158,6 +159,7 @@ export function DashboardPage() {
         description="Decyzje, które na Ciebie czekają, stan pracy zespołu i agentów."
       />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        {!editing && <OnboardingBar />}
         {inboxOn && (
           <Tabs<DashboardTab>
             className="mx-auto mb-4 max-w-6xl"
