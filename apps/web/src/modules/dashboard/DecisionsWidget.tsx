@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { ArrowRight, AtSign, CheckCircle2, ClipboardCheck, Eye, Handshake, KeyRound, MessageSquare, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
+import { ArrowRight, AtSign, CheckCircle2, ClipboardCheck, Eye, FileDiff, Handshake, KeyRound, MessageSquare, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
 import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
 import { api } from '@/shell';
 import { Badge, Button, cn, toast } from '@/ui';
@@ -16,6 +16,7 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   handoff: <Handshake />,
   mention: <AtSign />,
   dm: <MessageSquare />,
+  instructions_proposal: <FileDiff />,
 };
 
 /** readable warning text on the honey tint (≥ 4.5:1 in both themes, whatever the raw token does) */

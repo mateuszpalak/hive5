@@ -7,6 +7,7 @@ import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spi
 import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentUsageCard } from './UsagePanel';
 import { AgentMemoryCard } from './AgentMemoryCard';
+import { AgentFeedbackCard, AgentProposals } from './learning';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, AgentStatusBadge, RunStatusBadge } from './components';
 import { duration, PERMISSIONS, relativeTime, runTitle } from './format';
@@ -332,6 +333,7 @@ export function AgentPage() {
           {pending.map((a) => (
             <ApprovalCard key={a.id} approval={a} />
           ))}
+          <AgentProposals agent={agent} canManage={canManage} />
           <StartRun agent={agent} />
           <Card>
             <CardHeader title="Historia pracy" description={list.length ? undefined : 'Agent jeszcze nic nie zrobił.'} />
@@ -348,6 +350,7 @@ export function AgentPage() {
       <RightPanel id={AGENT_PANEL_ID} title="Profil agenta">
         <Details agent={agent} />
         <AgentUsageCard agent={agent} />
+        <AgentFeedbackCard agent={agent} canManage={canManage} />
         <AgentMemoryCard agentId={agent.id} />
       </RightPanel>
     </div>

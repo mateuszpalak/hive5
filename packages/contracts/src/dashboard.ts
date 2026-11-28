@@ -7,7 +7,7 @@ import type { UsageTotals } from './agents-v3.ts';
  * contributions for the signed-in person (optionally filtered to one project).
  */
 
-export type DashboardDecisionKind = 'workflow_gate' | 'workflow_review' | 'human_task' | 'tool_approval' | 'handoff' | 'mention' | 'dm';
+export type DashboardDecisionKind = 'workflow_gate' | 'workflow_review' | 'human_task' | 'tool_approval' | 'handoff' | 'mention' | 'dm' | 'instructions_proposal';
 
 /** Something waiting for the viewer, with actions available right on the dashboard. */
 export interface DashboardDecision {
@@ -23,7 +23,8 @@ export interface DashboardDecision {
   /**
    * identifiers the web uses to act (approve / reject / accept …):
    *  workflow_gate: runId, nodeId · workflow_review: runId, nodeId · tool_approval: approvalId ·
-   *  handoff: handoffId · human_task: runId, nodeId, taskId · mention / dm: channelId, messageId
+   *  handoff: handoffId · human_task: runId, nodeId, taskId · mention / dm: channelId, messageId ·
+   *  instructions_proposal: proposalId, agentId
    */
   ref: Record<string, string>;
   /** who asks (agent / person name) */

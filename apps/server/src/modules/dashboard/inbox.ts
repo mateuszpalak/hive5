@@ -52,7 +52,7 @@ export function messageLink(channelId: Id, messageId: Id, threadId: Id | null | 
 export function decisionToItem(d: DashboardDecision, dmChannels: ReadonlySet<Id> = new Set()): InboxItem {
   const from = d.from
     ? {
-        kind: d.kind === 'tool_approval' ? ('agent' as const) : ('user' as const),
+        kind: d.kind === 'tool_approval' || d.kind === 'instructions_proposal' ? ('agent' as const) : ('user' as const),
         name: d.from,
       }
     : null;
@@ -98,7 +98,7 @@ export function decisionToItem(d: DashboardDecision, dmChannels: ReadonlySet<Id>
     id: conversationId,
     conversationId,
     kind: 'decision',
-    tags: [...INBOX_KIND_TAGS.decision, ...(d.kind === 'tool_approval' ? (['agent_activity'] as InboxFilter[]) : [])],
+    tags: [...INBOX_KIND_TAGS.decision, ...(d.kind === 'tool_approval' || d.kind === 'instructions_proposal' ? (['agent_activity'] as InboxFilter[]) : [])],
     title: d.title,
     preview: stripMentionMarkup(d.detail ?? ''),
     link: d.link,

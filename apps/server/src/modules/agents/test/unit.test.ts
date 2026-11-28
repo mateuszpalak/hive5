@@ -249,7 +249,7 @@ describe('hive tools', () => {
   const run = (name: string, input: unknown) => tool(name).handler(tool(name).inputSchema.parse(input), { orgId: 'org', actingUserId: 'u1' });
 
   it('marks read-only tools', () => {
-    expect(tools.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['search_knowledge', 'read_knowledge', 'search_code', 'read_code', 'remember', 'recall', 'get_task', 'request_approval']);
+    expect(tools.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['search_knowledge', 'read_knowledge', 'search_code', 'read_code', 'remember', 'recall', 'get_task', 'request_approval', 'propose_instructions_change']);
   });
 
   it('posts to the originating conversation by default', async () => {

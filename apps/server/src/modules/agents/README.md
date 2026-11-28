@@ -142,3 +142,27 @@ src/pay.ts +12 −3”, „Uruchomił testy npm test · 2 błędy”, reads / se
 failures never folded). Live: `agent.activity.row` on topic `agent.run:<runId>` (created `running`,
 updated in place by id); `GET /runs/:runId/activity` replays the stored events (database rows come
 back camelCased — the mapper reads both spellings).
+
+## Agents learn from people (`learning.ts`, migration 209)
+
+- **Private 👍 / 👎 on agent replies** — `PUT /api/agents/feedback` `{ messageId, rating, reasons, comment }`,
+  `DELETE /api/agents/feedback/:messageId`, `GET /api/agents/feedback/mine?channelId=` (the rater's own marks).
+  Stored in `agent_feedback` (one row per message and person, linked to the run from the message's `runId`).
+  The channel never shows a 👎 count: the chat renders 👎 only to the rater (a 👎 emoji on an agent reply opens
+  „Co poprawić?” instead of a public reaction). Totals, reasons and comments: `GET /api/agents/:agentId/feedback`
+  (owner and admins).
+- **Lessons** — a 👎 with reasons or a comment is written to the agent's memory through the knowledge service
+  (PR #20 visibility): from the agent's **owner** → `team` (tag `lekcja`, every run uses it at once); from
+  **anyone else** → an owner-only memory tagged `lekcja` + `sugestia` that **no run uses** (filtered in the
+  prompt assembly) until the owner accepts it („Zatwierdź” = share with the team) or drops it. We do not store
+  it in the giver's private memory: the lesson is about the agent and its owner keeps control of what it learns.
+  Withdrawing or changing a 👎 removes its lesson unless the owner already accepted it.
+- **Reply style per person** — `UserSettings.agentReplyStyle` (`simple` | `technical`, absent = the agent's own
+  style). The prompt assembly adds one line for the person behind the run (acting user / provenance actor;
+  never for webhooks or events).
+- **Instruction proposals** — hive tool `propose_instructions_change { instructions, rationale }` (read-only: it
+  changes nothing) creates a row in `agent_instruction_proposals`; a newer proposal supersedes an open one.
+  The owner (and admins) see it on the agent page and as an `instructions_proposal` decision in Pulpit /
+  Skrzynka; `POST /api/agents/proposals/:id/decide` `{ decision, instructions?, reason? }` applies the (edited)
+  text through `updateAgent` with an audit entry (`agent.instructions.proposal.accepted|rejected`); a rejection
+  reason becomes a team lesson.

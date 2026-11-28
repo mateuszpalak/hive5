@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { chmod, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  agentReplyStyleOf,
   canUseOwnerCommands,
   CORE_LABELS,
   exhaustedLimitWindow,
@@ -50,6 +51,7 @@ import { materializeSkills, prepareSkillsPlugin, resolveSkills } from './skills.
 import { coreIsolation, coreIsolationConfig, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from './sandbox-policy.ts';
 import { aggregateStatus } from './status.ts';
 import { buildHiveTools } from './tools.ts';
+import { isPendingSuggestion, replyStylePerson } from './learning.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 
@@ -1765,7 +1767,8 @@ export class RunManager {
       }
     };
     const caps = this.#caps(options);
-    const [user, orgs, project, task, guidelines, userMemories, agentMemories] = await Promise.all([
+    const stylePerson = replyStylePerson(options.context.provenance, options.actingUserId);
+    const [user, orgs, project, task, guidelines, userMemories, agentMemories, replyStyle] = await Promise.all([
       ctx.identity.getUser(options.actingUserId),
       safe(() => ctx.identity.listOrgs(options.actingUserId), []),
       projectId ? safe(() => ctx.identity.getProject(projectId), null) : Promise.resolve(null),
@@ -1775,8 +1778,14 @@ export class RunManager {
       knowledge && caps.personalMemory ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'user', id: options.actingUserId }, limit: 20 }), [] as MemoryItem[]) : Promise.resolve([] as MemoryItem[]),
       // PLQ-414: the owner's runs see every agent memory, everyone else only the shared ones
       knowledge && caps.agentMemory
-        ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, limit: 20, ...(caps.agentPrivateMemory ? {} : { sharedOnly: true }) }), [] as MemoryItem[])
+        ? safe(async () => {
+            const items = await knowledge.recall({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, limit: 30, ...(caps.agentPrivateMemory ? {} : { sharedOnly: true }) });
+            // lessons suggested by others wait for the owner — no run uses them before (learning.ts)
+            return items.filter((m) => !isPendingSuggestion(m)).slice(0, 20);
+          }, [] as MemoryItem[])
         : Promise.resolve([] as MemoryItem[]),
+      // F10: „Prosto / Technicznie” of the person behind the run
+      stylePerson ? safe(async () => agentReplyStyleOf(await ctx.identity.getSettings(stylePerson)), null) : Promise.resolve(null),
     ]);
     return {
       agent,
@@ -1792,6 +1801,7 @@ export class RunManager {
       skills,
       tools: tools.map((t) => ({ name: t.name, description: t.description })),
       workspace,
+      replyStyle,
     };
   }
 }
