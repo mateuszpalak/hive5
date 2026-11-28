@@ -14,7 +14,7 @@ import {
   useSidebarFilter,
   type SidebarFilter,
 } from '@/shell';
-import { Avatar, Button, CountBadge, Menu, cn } from '@/ui';
+import { Avatar, Button, CountBadge, Menu, StatusMark, agentStatus, cn, personStatus } from '@/ui';
 import { DEFAULT_MASCOT } from '@/ui/mascots';
 import { channelTitle, dmPeer, isDirect, sortChannels, sortDirect } from './format';
 import { useChannels, useDirectory, useLookup } from './hooks';
@@ -130,7 +130,7 @@ export function UnreadSection() {
               key={c.id}
               active={c.id === active}
               icon={direct ? <DmIcon channel={c} me={user.id} /> : c.kind === 'private' ? <Lock /> : <Hash />}
-              label={<Label text={direct ? channelTitle(c, user.id, lookup) : c.name} unread={unread} />}
+              label={direct ? <DmLabel channel={c} me={user.id} text={channelTitle(c, user.id, lookup)} unread={unread} /> : <Label text={c.name} unread={unread} />}
               trailing={unread ? <CountBadge count={direct ? Math.max(c.unread, c.mentions) : c.mentions} /> : undefined}
               onClick={() => {
                 setOpened(c.id);
@@ -219,6 +219,27 @@ function DmIcon({ channel, me }: { channel: ChannelSummary; me: string }) {
   return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="xs" status={presence} />;
 }
 
+/** F11: the DM peer's status (a person's profile status, an agent's `set_status` line) as a mark */
+function DmStatus({ channel, me }: { channel: ChannelSummary; me: string }) {
+  const { data } = useDirectory();
+  const peer = dmPeer(channel, me);
+  if (!peer) return null;
+  const status = peer.kind === 'agent' ? agentStatus(data?.agents.find((x) => x.id === peer.id)) : personStatus(data?.users.find((x) => x.id === peer.id));
+  return <StatusMark status={status} />;
+}
+
+/** name + status mark of a DM row */
+function DmLabel({ channel, me, text, unread }: { channel: ChannelSummary; me: string; text: string; unread: boolean }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 truncate">
+        <Label text={text} unread={unread} />
+      </span>
+      <DmStatus channel={channel} me={me} />
+    </span>
+  );
+}
+
 /** „Wiadomości”: every DM; under „DM” all of them uncollapsed, under „Agenci” only conversations with agents. */
 export function DirectMessagesSection() {
   const { user } = useSession();
@@ -248,7 +269,7 @@ export function DirectMessagesSection() {
             key={c.id}
             active={c.id === active}
             icon={<DmIcon channel={c} me={user.id} />}
-            label={<Label text={channelTitle(c, user.id, lookup)} unread={false} />}
+            label={<DmLabel channel={c} me={user.id} text={channelTitle(c, user.id, lookup)} unread={false} />}
             muted={c.id !== active}
             onClick={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
           />

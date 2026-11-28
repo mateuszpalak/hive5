@@ -29,6 +29,7 @@ import type {
   ProviderAccountStatus,
   ProviderLimits,
 } from './domain.ts';
+import type { AgentStatusLine } from './statuses.ts';
 import type { Device } from './runners.ts';
 import type { RemoteAgent, RemoteAgentTask } from './a2a.ts';
 import type { CoreSessionSummary } from './core.ts';
@@ -103,6 +104,8 @@ export interface HiveEventMap {
   'agent.proposal.changed': { proposalId: Id; agentId: Id; orgId: Id; status: 'pending' | 'accepted' | 'rejected' | 'superseded' };
   /** someone rated an agent reply (👍 / 👎) — the agent's owner + admins (stats), and the rater */
   'agent.feedback.changed': { agentId: Id; orgId: Id; messageId: Id; userId: Id };
+  /** F11: the agent's status line (`set_status`) was set, replaced or cleared — org */
+  'agent.status_line.changed': { agentId: Id; orgId: Id; statusLine: AgentStatusLine | null };
   'agent.status.changed': { agentId: Id; orgId: Id; status: AgentStatus; runId?: Id; reason?: string };
   'agent.run.started': { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id };
   /** v2: new Claude limits of a user (pulled or pushed by a run) — sent to that user */

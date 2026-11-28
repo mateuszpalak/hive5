@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Bot } from 'lucide-react';
 import { SidebarAddButton, SidebarHeading, SidebarItem } from '@/shell';
-import { CountBadge, StatusDot } from '@/ui';
+import { CountBadge, StatusDot, StatusText, agentStatus, statusLabel } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { AgentAvatar } from './components';
 import { AgentPeek } from './Peek';
@@ -10,9 +10,11 @@ import type { AgentDetails } from './types';
 import './working-bee.css';
 
 /** „Ul ożywa przy pracy”: a tiny felt bee hovering next to a working agent (still under reduced motion). */
-export function WorkingBee() {
+export function WorkingBee({ status }: { status?: string | null }) {
+  // F11: the bee's tooltip says what the agent is busy with (its `set_status` line)
+  const label = status ? `Pracuje: ${status}` : 'Pracuje';
   return (
-    <span role="img" aria-label="Pracuje" title="Pracuje" className="grid size-5 shrink-0 place-items-center">
+    <span role="img" aria-label={label} title={label} className="grid size-5 shrink-0 place-items-center">
       <img src="/mascots/default.webp" alt="" draggable={false} className="working-bee h-4 w-auto select-none" />
     </span>
   );
@@ -60,14 +62,20 @@ export function AgentsSection() {
         {!isLoading && sorted.length === 0 && <SidebarItem icon={<Bot />} label="Utwórz pierwszego agenta" muted onClick={() => void navigate({ to: '/agents/new' })} />}
         {sorted.map((agent) => {
           const pending = pendingByAgent.get(agent.id) ?? 0;
+          const line = agentStatus(agent);
           return (
             <AgentPeek key={agent.id} agent={agent}>
             <SidebarItem
               active={agent.id === activeId}
               icon={<AgentAvatar agent={agent} size="xs" />}
-              label={<span className={agent.status === 'done' || agent.status === 'blocked' ? 'font-semibold text-white' : undefined}>{agent.name}</span>}
+              label={
+                <span className="flex min-w-0 items-baseline gap-1.5">
+                  <span className={agent.status === 'done' || agent.status === 'blocked' ? 'max-w-[70%] shrink-0 truncate font-semibold text-white' : 'max-w-[70%] shrink-0 truncate'}>{agent.name}</span>
+                  <StatusText status={line} className="text-xs text-sidebar-muted" />
+                </span>
+              }
               muted={agent.status === 'idle' && agent.id !== activeId}
-              trailing={pending > 0 ? <CountBadge count={pending} /> : agent.status === 'working' ? <WorkingBee /> : agent.status !== 'idle' ? <StatusDot status={agent.status} /> : undefined}
+              trailing={pending > 0 ? <CountBadge count={pending} /> : agent.status === 'working' ? <WorkingBee status={line ? statusLabel(line) : null} /> : agent.status !== 'idle' ? <StatusDot status={agent.status} /> : undefined}
               onClick={() => void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } })}
             />
             </AgentPeek>

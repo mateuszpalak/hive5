@@ -10,7 +10,7 @@ import { useSplashSound } from '@/lib/splash-sound';
 import { useTheme } from '@/lib/theme';
 import { platform } from '@/platform';
 import type { SettingsCardSlot } from '@/module-api';
-import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, PageHeader, Select, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
+import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, PageHeader, Select, StatusMark, Switch, Tabs, cn, personStatus, toast, type TabItem } from '@/ui';
 import { settingsPanels } from './modules';
 import { settingsCardsFor } from './settings-cards';
 import { DeviceNotificationsCard, NotificationKindsCard, NotificationSoundCard } from './NotificationsSettings';
@@ -126,7 +126,10 @@ function MemberRow({ m, canEdit, isOwner }: { m: OrgMembersResponse['members'][n
       <ProfileTrigger target={{ kind: 'user', id: m.userId }} name={m.user.name} labelled className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-0.5 -m-0.5 hover:bg-surface-2">
         <Avatar name={m.user.name} src={m.user.avatarUrl} size="sm" status={presence} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{m.user.name}</span>
+          <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+            <span className="min-w-0 truncate">{m.user.name}</span>
+            <StatusMark status={personStatus(m.user)} />
+          </span>
           <span className="block truncate text-xs text-muted">{[m.user.title, m.user.email].filter(Boolean).join(' · ')}</span>
         </span>
       </ProfileTrigger>

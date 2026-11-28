@@ -50,7 +50,8 @@ import * as repo from './repo.ts';
 import { materializeSkills, prepareSkillsPlugin, resolveSkills } from './skills.ts';
 import { coreIsolation, coreIsolationConfig, HIVE_MCP_SERVER, readOnlyToolNames, sessionEnv } from './sandbox-policy.ts';
 import { aggregateStatus } from './status.ts';
-import { buildHiveTools } from './tools.ts';
+import { buildHiveTools, type HiveToolsContext } from './tools.ts';
+import { listOpenQuestions, MAX_OPEN_QUESTIONS, openQuestionsText } from './open-questions.ts';
 import { isPendingSuggestion, replyStylePerson } from './learning.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
@@ -835,6 +836,10 @@ export class RunManager {
       // the transcript stays in the daemon's state dir for diagnostics
       if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
     }
+    // F11: a status line without its own expiry lasts only as long as the run that set it
+    if (await repo.clearRunStatusLine(ctx.db, agent.id, runId).catch(() => false)) {
+      await ctx.bus.emit('agent.status_line.changed', { agentId: agent.id, orgId: agent.orgId, statusLine: null }, { audience: { org: agent.orgId } });
+    }
     await this.refreshAgentStatus(agent.id, { runId, finishedTurn: true, reason: status === 'succeeded' ? null : status });
     // PLQ-414: the result of a run from a private conversation (DM) reaches only its people, not the org
     const channelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
@@ -972,6 +977,7 @@ export class RunManager {
         runId,
         context: options.context,
         capabilities: caps,
+        ...this.#statusAndQuestionTools(agent, options, runId),
         requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
       });
       const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
@@ -1054,11 +1060,38 @@ export class RunManager {
       runId: live.runId,
       context: options.context,
       capabilities: this.#caps(options),
+      ...this.#statusAndQuestionTools(agent, options, live.runId),
       requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
     });
     const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
     const context: ToolCallContext = { orgId: agent.orgId, actingUserId: options.actingUserId, agentId: agent.id, runId: live.runId, ...(options.context.projectId ? { projectId: options.context.projectId } : {}) };
     return { tools: [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, this.#caps(options)), ...apps.tools], context, unavailable: apps.unavailable };
+  }
+
+  /** F11 `set_status` and U5 `list_open_questions` wired to this run. */
+  #statusAndQuestionTools(agent: AgentDetails, options: { actingUserId: Id; context: AgentRunContext }, runId: Id): Pick<HiveToolsContext, 'setStatusLine' | 'listOpenQuestions'> {
+    const { ctx } = this.#d;
+    const runChannelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
+    return {
+      setStatusLine: async (input) => {
+        const line = await repo.setStatusLine(ctx.db, agent.id, { ...input, runId });
+        await ctx.bus.emit('agent.status_line.changed', { agentId: agent.id, orgId: agent.orgId, statusLine: line }, { audience: { org: agent.orgId } });
+        return line;
+      },
+      listOpenQuestions: async (person) => {
+        const defaultPerson = replyStylePerson(options.context.provenance, options.actingUserId) ?? options.actingUserId;
+        const members = await ctx.identity.listMembers(agent.orgId);
+        const q = person?.trim().toLowerCase().replace(/^@/, '') ?? '';
+        const found = !q || q === 'me'
+          ? members.find((m) => m.userId === defaultPerson)
+          : (members.find((m) => m.userId === person || m.user.email.toLowerCase() === q) ??
+            members.find((m) => m.user.name.toLowerCase() === q) ??
+            members.find((m) => m.user.name.toLowerCase().startsWith(q)));
+        if (!found) return { person: null, questions: [] };
+        const questions = await listOpenQuestions(ctx, { orgId: agent.orgId, personId: found.userId, viewerId: options.actingUserId, runChannelId, limit: 20 });
+        return { person: { id: found.userId, name: found.user.name }, questions };
+      },
+    };
   }
 
   /** `canvas_get` / `canvas_set` / `canvas_append` when the org has the canvas module (PLAN §15.1 p.11). */
@@ -1424,6 +1457,7 @@ export class RunManager {
         runId: live.runId,
         context: options.context,
         capabilities: this.#caps(options),
+        ...this.#statusAndQuestionTools(agent, options, live.runId),
         requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
       });
       const workspace: WorkspaceInfo = { cwd: 'lokalne repozytorium projektu na urządzeniu', kind: 'custom', branch: null };
@@ -1787,6 +1821,21 @@ export class RunManager {
       // F10: „Prosto / Technicznie” of the person behind the run
       stylePerson ? safe(async () => agentReplyStyleOf(await ctx.identity.getSettings(stylePerson)), null) : Promise.resolve(null),
     ]);
+    // U5: what agents already asked the person this run works for (only what the acting user may read)
+    const openQuestions = stylePerson
+      ? await safe(
+          () =>
+            listOpenQuestions(ctx, {
+              orgId: agent.orgId,
+              personId: stylePerson,
+              viewerId: options.actingUserId,
+              runChannelId: typeof options.context.channelId === 'string' ? options.context.channelId : null,
+              limit: MAX_OPEN_QUESTIONS,
+            }),
+          [],
+        )
+      : [];
+    const person = openQuestions.length ? (stylePerson === options.actingUserId ? user : await safe(() => ctx.identity.getUser(stylePerson!), null)) : null;
     return {
       agent,
       user: user ? { name: user.name || user.email, email: user.email } : null,
@@ -1802,6 +1851,7 @@ export class RunManager {
       tools: tools.map((t) => ({ name: t.name, description: t.description })),
       workspace,
       replyStyle,
+      openQuestions: openQuestions.length ? { personName: person?.name || 'ta osoba', text: openQuestionsText(openQuestions, { selfAgentId: agent.id }) } : null,
     };
   }
 }

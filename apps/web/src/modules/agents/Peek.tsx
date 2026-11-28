@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from '@tanstack/react-router';
 import { Check, ExternalLink } from 'lucide-react';
 import { useWsEvent, useWsTopic } from '@/shell';
-import { Button, Markdown, Spinner } from '@/ui';
+import { Button, Markdown, Spinner, StatusText, agentStatus } from '@/ui';
 import { useAgentRuns, useMarkSeen } from './api';
 import { RunStatusBadge } from './components';
 import { relativeTime } from './format';
@@ -134,6 +134,7 @@ function PeekBody({ agent, onClose }: { agent: AgentDetails; onClose: () => void
     return latest.result ?? latest.error ?? '';
   }, [latest, live, streamed]);
 
+  const line = agentStatus(agent);
   if (runs.isLoading) return <Spinner />;
   if (!latest) return <p className="text-sm text-muted">{agent.name} jeszcze nie pracował.</p>;
   return (
@@ -142,6 +143,11 @@ function PeekBody({ agent, onClose }: { agent: AgentDetails; onClose: () => void
         <p className="min-w-0 flex-1 truncate text-sm font-semibold">{agent.name}</p>
         <RunStatusBadge status={latest.status} />
       </div>
+      {line && (
+        <p className="flex text-sm">
+          <StatusText status={line} until />
+        </p>
+      )}
       <p className="line-clamp-2 text-xs text-muted">
         {relativeTime(latest.startedAt)} · {latest.prompt}
       </p>
