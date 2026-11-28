@@ -861,6 +861,13 @@ from the screen, or **reported by an integration** (`herdr pane report-agent`). 
 starts agents in Hive5 wants to see them in herdr, and the other way round. Hive5 stays the source
 of truth for its runs (approvals, history, transcripts); herdr is another window on them.
 
+**Two herdrs.** Since the Herdr desktop app (`Herdr.app`, `herdr-app` 0.1.x), herdr is split into
+the window and **herdr core** (`hc`, the `herdr-core` daemon, ≥ 0.1.22, protocol generation 1),
+which runs every terminal and agent; the app is one client of it. hc has none of the TUI's API
+(`agent.list` → `unknown_method`) and lives elsewhere, so the first version of this integration
+(written against the TUI only) found nothing on a machine running the app. `herdr.rs` now speaks
+both and prefers hc (§17.7); §17.1–17.4 describe the TUI path, §17.7 the hc one.
+
 ### 17.1 What herdr offers (and what we use)
 
 | herdr surface | used for |
@@ -964,3 +971,26 @@ runners never see them.
   `events_lost`.
 - **Windows**: herdr's named pipe is not supported by `herdr.rs` (unix sockets only).
 - **Remote herdr machines** (`herdr machine`) are not discovered; only the device's own herdr.
+  (hc lists its added machines' terminals as `machine/t7`; those are imported like local ones.)
+- **hc space name**: an hc terminal joins a Herdr app space by label only; the app names an unknown
+  space after its first terminal's folder. Naming it „Hive5" would need the app's own commands
+  (`space.rename` over `herdr-app.sock`), which are not used.
+
+### 17.7 herdr core (`hc`, the Herdr app)
+
+Checked against herdr-core 0.1.22 / Herdr.app 0.1.18 (`hc schema` = OpenRPC of the API).
+
+| hc surface | used for |
+|---|---|
+| socket: `HC_SOCKET`, else `socket = "…"` in `${XDG_CONFIG_HOME:-~/.config}/herdr-core/config.toml`, else `${XDG_STATE_HOME:-~/.local/state}/herdr-core/<session>/<session>.sock` (session `default`, `HC_SESSION` picks another); `HC_TERMINAL_SOCKET` inside an hc terminal; `<session>.holder.*.sock` files are hc's internal holders, not the API | discovery: endpoint `hc` (default session) / `hc-<session>`, tried before the TUI's sockets |
+| JSON-RPC 2.0, one message per line, numeric ids; errors `{code: -32xxx, message, data: {kind}}` | `SocketApi` with `Flavor::Core` |
+| `hello {generation: 1}` → `{version, core, …}` (`unsupported_generation` for a newer protocol) | diagnostics: the version shown in `herdr.status` / Ustawienia → Urządzenia, retried every 30 s |
+| `terminal.list` → `{terminals: [{address, state, status: {app, state, title?}, labels, cwd, foreground}], machines}` | import: live terminals with a `status` (agents; shells report none), not ours; `id = herdr:hc:<address>`, title = status title → `where` label → name |
+| `terminal.read {terminal, lines}` → `{text}` | what Hive5 shows when you open an imported agent |
+| `terminal.run {argv, cwd, env, labels, no_parent, no_notify, outlive_parent, rm}` | export: one terminal per session running `hive-core attach <id> --control`, labels `hive5=1`, `hive5.session=<id>`, `herdr.space=sp4869766535…` (fixed id: the app shows every labelled terminal in that space, a tab each); `rm` drops it from hc when the session ends |
+| `terminal.list {labels: {hive5: "1"}}` | after a daemon restart: sessions that already have a terminal count as exported |
+| OSC 7501 on the program's own output: `ESC ] 7501 ; state=<idle\|working\|done\|blocked\|error>:app=hive5[:title=<base64>][:msg=<base64>][:kind=permission] BEL` | `attach` inside an hc terminal (`HC_TERMINAL_ID` set) reports the session's state; title/msg **must** be base64 (hc drops a report with a plain-text title); never written inside a half-written escape sequence or UTF-8 character of the PTY stream (`OutputGate`). Plus OSC 2 with the session name |
+| `hc attach <address>` | the hint Hive5 shows for answering an imported agent in a terminal |
+
+Never used towards the user's hc: `terminal.send/keys/kill`, `doc.*`, `server.*`, `machine.*` —
+Hive5 only lists, reads and starts its own terminals.
