@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Server, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Palette, Route, Search, Server, Users } from 'lucide-react';
 import { AGENT_REPLY_STYLE_LABELS, AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationSummary, type Id } from '@hive/contracts';
 import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
 import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useSession, useTyping, useWsTopic } from '@/shell';
-import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
+import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { patchChannel } from './cache';
@@ -19,12 +19,13 @@ import { TtlCountdown } from './components/TtlCountdown';
 import { ThreadPanel } from './components/ThreadPanel';
 import { TypingLine } from './components/TypingLine';
 import { ChannelSettingsDialog } from './dialogs/ChannelSettingsDialog';
+import { ChatAppearanceDialog } from './appearance/ChatAppearanceDialog';
 import { CreateTaskDialog } from './dialogs/CreateTaskDialog';
 import { SaveKnowledgeDialog } from './dialogs/SaveKnowledgeDialog';
 import { SearchDialog } from './dialogs/SearchDialog';
 import { channelTitle, dmPeer, isDirect } from './format';
 import { useChannelDetails, useChannels, useChannelSummary, useConversations, useDirectory, useLookup, useMessages } from './hooks';
-import { activeChannel, activeConversation, lastChannel, lastTab, rememberChannel, rememberTab } from './store';
+import { activeChannel, activeConversation, lastChannel, lastTab, rememberChannel, rememberTab, useAgentBatching } from './store';
 import { afterDaysLabel } from './ttl';
 import type { ChannelSummary, ChatMessage, ConversationList } from './types';
 import { useChatActions, usePostMessage, useSendMessage } from './useChatActions';
@@ -87,11 +88,13 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const currentTab = conversationId ? tabList?.conversations.find((c) => c.id === conversationId) : undefined;
   const messages = useMessages(channelId, conversationId);
   const typing = useTyping(channelId);
+  const batching = useAgentBatching(channelId, null, conversationId);
   const send = useSendMessage(channelId, null, { conversationId });
-  const [settings, setSettings] = useState<null | 'about' | 'members' | 'runner'>(null);
+  const [settings, setSettings] = useState<null | 'about' | 'members' | 'runner' | 'agents'>(null);
   const [handoff, setHandoff] = useState<{ prompt: string; agentId: Id | null } | null>(null);
   const post = usePostMessage(channelId, null, { conversationId });
   const [searching, setSearching] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const composerRef = useRef<ComposerHandle>(null);
   const [dropping, setDropping] = useState(false);
 
@@ -352,6 +355,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const canModerate = hasRole('admin') || canManage;
   const peer = dmPeer(channel, user.id);
   const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
+  // F11: the DM header says what the other side is up to
+  const peerStatus = agentPeer ? agentStatus(agentPeer) : peer?.kind === 'user' ? personStatus(directory?.users.find((u) => u.id === peer.id)) : null;
   // F10: „Prosto / Technicznie” — the person's own setting (Ustawienia → profil), for every agent
   const replyStyle = agentReplyStyleOf(userSettings);
   const setReplyStyle = (s: AgentReplyStyle | null) =>
@@ -469,7 +474,13 @@ function ChannelView({ channelId }: { channelId: Id }) {
           )}
           <button type="button" className="min-w-24 flex-1 text-left" onClick={() => setSettings('about')}>
             <h1 className="truncate text-[15px] font-semibold">{title}</h1>
-            {(channel.topic || agentPeer) && <p className="truncate text-xs text-muted">{channel.topic || agentPeer?.role}</p>}
+            {peerStatus ? (
+              <p className="flex text-xs text-muted">
+                <StatusText status={peerStatus} until />
+              </p>
+            ) : (
+              (channel.topic || agentPeer) && <p className="truncate text-xs text-muted">{channel.topic || agentPeer?.role}</p>
+            )}
           </button>
           <div className="flex shrink-0 items-center gap-1">
             {!direct && <ModuleSlot name="channel.header" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
@@ -482,8 +493,11 @@ function ChannelView({ channelId }: { channelId: Id }) {
               items={[
                 { label: direct ? 'Szczegóły rozmowy' : 'Szczegóły kanału', icon: <Info />, onSelect: () => setSettings('about') },
                 ...(!direct ? [{ label: 'Członkowie', icon: <Users />, hint: channel.memberCount, onSelect: () => setSettings('members') } satisfies MenuItem] : []),
+                // idea F3: opt-in answers without an @mention
+                ...(!direct ? [{ label: 'Odpowiedzi bez @wzmianki…', icon: <Route />, ...(channel.agentRouter?.enabled ? { hint: 'wł.' } : {}), onSelect: () => setSettings('agents') } satisfies MenuItem] : []),
                 ...(showRunner ? [{ label: 'Gdzie pracują agenci…', icon: <Server />, onSelect: () => setSettings('runner') } satisfies MenuItem] : []),
                 ...(agentPeer && isMember ? [{ label: 'Zleć wykonanie…', icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } satisfies MenuItem] : []),
+                { label: 'Wygląd rozmowy…', icon: <Palette />, onSelect: () => setAppearanceOpen(true) },
                 ...(agentPeer ? replyStyleItems : []),
               ]}
               trigger={(p) => (
@@ -504,6 +518,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             <ConversationTabs className="md:hidden" {...tabsProps} />
           </>
         )}
+        {agentPeer && isMember && !channel.archivedAt && <ModuleSlot name="chat.dm.top" props={{ channelId: channel.id, agentId: agentPeer.id, focusComposer: () => composerRef.current?.focus() }} />}
 
         {messages.isLoading || (conversationId && tabsEnabled && !tabList) ? (
           <div className="grid flex-1 place-items-center">
@@ -566,7 +581,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             </div>
           ) : (
             <>
-              <TypingLine entries={typing} lookup={lookup} />
+              <TypingLine entries={typing} lookup={lookup} waiting={batching} />
               <Composer
                 ref={composerRef}
                 channelId={channelId}
@@ -613,6 +628,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
           onClose={() => setHandoff(null)}
         />
       )}
+      <ChatAppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
       <SearchDialog open={searching} onClose={() => setSearching(false)} channelId={channelId} channelLabel={direct ? 'tej rozmowie' : `#${channel.name}`} />
       <CreateTaskDialog message={dialogs.taskFor} channel={channel} onClose={() => dialogs.setTaskFor(null)} />
       <SaveKnowledgeDialog message={dialogs.knowledgeFor} channel={channel} onClose={() => dialogs.setKnowledgeFor(null)} />

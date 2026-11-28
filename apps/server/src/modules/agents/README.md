@@ -239,3 +239,17 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   `agent.chain.continued` — the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
   /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins) — Ustawienia → Agenci →
   „Autonomia agentów”.
+## Status lines and open questions (F11, U5)
+
+- **`set_status`** (hive tool, read-only): `{text, emoji?, expiresInMinutes?}` sets the agent's one-line
+  status (`agents.line_*`, migration `214_agents_status_line.sql`) → `Agent.statusLine`, chat directory,
+  WS `agent.status_line.changed` (org). Without an expiry the line belongs to the run that set it and
+  `#finalize` clears it; with one it stays until then. Expired lines read as none (`statusLineOf`).
+  People's statuses expire too: `users.status_expires_at` (core `004_core_status_expiry.sql`), masked on read.
+- **Open questions** (`open-questions.ts`): choice cards and „?” messages agents addressed to a person
+  (`chat.agentQuestionsFor`) plus `request_approval` prompts — open ones from 7 days, answered ones
+  from 2. Added to the system prompt („O co agenci już pytali: …”) of runs a person stands behind, and
+  on demand via **`list_open_questions(person?)`**. Privacy: only conversations the acting user can
+  read and the person is in; approvals only from readable conversations (or the viewer's own,
+  conversation-less runs); in a conversation others read along (any channel, a DM with a colleague)
+  questions from DMs / private channels are left out unless asked in that same conversation.

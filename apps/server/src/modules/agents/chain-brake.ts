@@ -12,6 +12,7 @@ import {
   type HiveNotification,
   type Id,
   type OrgRole,
+  type ProviderLimits,
   type ProvidersService,
 } from '@hive/contracts';
 import { randomUUID } from 'node:crypto';
@@ -80,10 +81,21 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     return row ? { maxRuns: row.maxRuns, maxFiveHourPercent: row.maxFiveHourPercent } : { ...DEFAULT_AGENT_CHAIN_LIMITS };
   }
 
-  async function fiveHour(payerId: Id): Promise<{ usedPercent: number; resetsAt: string | null } | null> {
-    const limits = (await deps.providers.latestLimits([payerId], PROVIDER).catch(() => null))?.get(payerId);
-    const w = limits?.windows.find((x) => x.id === 'five_hour' && typeof x.usedPercent === 'number');
-    return w ? { usedPercent: w.usedPercent!, resetsAt: w.resetsAt } : null;
+  /**
+   * The payer's 5-hour window: the stored reading, or — when there is none (or it is stale) — a
+   * fresh one from the provider (cached by the plugin), so a chain gets its baseline at the start.
+   */
+  async function fiveHour(payerId: Id, opts: { fetch?: boolean } = {}): Promise<{ usedPercent: number; resetsAt: string | null } | null> {
+    const pick = (l: ProviderLimits | null | undefined) => {
+      const w = l?.windows.find((x) => x.id === 'five_hour' && typeof x.usedPercent === 'number');
+      return w ? { usedPercent: w.usedPercent!, resetsAt: w.resetsAt } : null;
+    };
+    const stored = (await deps.providers.latestLimits([payerId], PROVIDER).catch(() => null))?.get(payerId);
+    const reading = pick(stored);
+    if (reading && !stored?.stale) return reading;
+    if (opts.fetch === false) return reading;
+    const fresh = await deps.providers.limits(payerId, PROVIDER).catch(() => null);
+    return pick(fresh) ?? reading;
   }
 
 
@@ -119,11 +131,13 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
   }
 
   async function view(row: BrakeRow): Promise<ChainBrake> {
-    const [chainSteps, agentNames, payer, channel] = await Promise.all([
+    const [chainSteps, agentNames, payer, channel, window] = await Promise.all([
       steps(row.chainId, row.payerId),
       names('agents', row.pendingAgentIds),
       names('users', [row.payerId]),
       ctx.services.optional('chat')?.getChannel(row.channelId).catch(() => null) ?? Promise.resolve(null),
+      // the stored reading only: listing cards never calls the provider
+      fiveHour(row.payerId, { fetch: false }),
     ]);
     return {
       id: row.id,
@@ -138,6 +152,7 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       runCount: row.runCount,
       allowedRuns: row.allowedRuns,
       percentUsed: num(row.percentUsed),
+      payerFiveHourPercent: window ? Math.round(window.usedPercent) : null,
       allowedPercent: Number(row.allowedPercent),
       costUsd: Math.round(chainSteps.reduce((sum, s) => sum + s.costUsd, 0) * 10_000) / 10_000,
       steps: chainSteps,
@@ -224,7 +239,8 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       await notify(input.payerId, {
         title: `Agenci rozmawiają ze sobą od ${runCount} kroków`,
         body: `${brake.pendingAgentNames.join(', ')} czeka${brake.pendingAgentNames.length > 1 ? 'ją' : ''} na Twoją decyzję${channel && (channel.kind === 'public' || channel.kind === 'private') ? ` w #${channel.name}` : ''}.`,
-        link: `/chat/${input.channelId}`,
+        // `chainBrake=<id>`: the Notice Island shows the card from the link
+        link: `/chat/${input.channelId}?chainBrake=${brake.id}`,
       });
       ctx.log.info({ chainId: input.chainId, runCount, allowedRuns, percentUsed, allowedPercent }, 'agent chain braked');
       return { allowed: false, brake };

@@ -2,10 +2,10 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { ExternalLink, ImageIcon, LocateFixed, SmilePlus, X } from 'lucide-react';
 import type { UpdateProfileBody, User } from '@hive/contracts';
 import { ApiError } from '@/lib/api';
-import { Avatar, Button, Card, CardHeader, Field, Input, Select, cn, toast } from '@/ui';
+import { Avatar, Button, Card, CardHeader, Field, Input, Select, cn, personStatus, statusUntil, toast } from '@/ui';
 import { useSession } from '../session';
 import { useUpdateProfile } from './api';
-import { browserTimeZone, timeZoneLabel, timeZones } from './format';
+import { STATUS_EXPIRY_LABEL, browserTimeZone, statusExpiry, timeZoneLabel, timeZones, toLocalInput, type StatusExpiryChoice } from './format';
 import { openProfileCard } from './store';
 
 const AVATAR_EMOJIS = ['🐝', '🦊', '🐼', '🦉', '🐙', '🐢', '🦄', '🐧', '🌻', '🌵', '🍀', '🍄', '🚀', '🎧', '☕', '🎨', '🧠', '🛠️', '⚡', '🌈'];
@@ -24,23 +24,34 @@ interface Draft {
   timezone: string;
   statusEmoji: string;
   statusText: string;
+  /** F11: when the status ends ('keep' = the saved expiry; absent = never) */
+  statusExpiry?: StatusExpiryChoice;
+  /** `datetime-local` value for „Własny czas…” */
+  statusCustom?: string;
+  /** the saved expiry (kept by 'keep') */
+  statusKeepAt?: string | null;
   /** '' = Google photo */
   avatarEmoji: string;
 }
 
 function draftOf(u: User): Draft {
+  // an expired status is no status (the server hides it too; this covers a stale session copy)
+  const live = personStatus(u);
   return {
     name: u.name,
     title: u.title ?? '',
     timezone: u.timezone ?? '',
-    statusEmoji: u.statusEmoji ?? '',
-    statusText: u.statusText ?? '',
+    statusEmoji: live?.emoji ?? '',
+    statusText: live?.text ?? '',
+    statusExpiry: live?.expiresAt ? 'keep' : 'never',
+    statusCustom: '',
+    statusKeepAt: live?.expiresAt ?? null,
     avatarEmoji: u.avatarCustom && u.avatarUrl ? u.avatarUrl : '',
   };
 }
 
 /** only what changed, in the PATCH /api/me/profile shape */
-export function profilePatch(before: Draft, after: Draft): UpdateProfileBody {
+export function profilePatch(before: Draft, after: Draft, now: Date = new Date()): UpdateProfileBody {
   const out: UpdateProfileBody = {};
   if (after.name.trim() !== before.name.trim()) out.name = after.name.trim();
   if (after.title.trim() !== before.title.trim()) out.title = after.title.trim();
@@ -48,6 +59,22 @@ export function profilePatch(before: Draft, after: Draft): UpdateProfileBody {
   if (after.statusEmoji !== before.statusEmoji) out.statusEmoji = after.statusEmoji || null;
   if (after.statusText.trim() !== before.statusText.trim()) out.statusText = after.statusText.trim();
   if (after.avatarEmoji !== before.avatarEmoji) out.avatarEmoji = after.avatarEmoji || null;
+  // F11: the expiry. A changed status without one lasts until changed (the server resets it), so
+  // only a real expiry — or keeping the saved one across an edit — is sent.
+  const hasStatus = Boolean(after.statusEmoji || after.statusText.trim());
+  const contentChanged = 'statusEmoji' in out || 'statusText' in out;
+  const choice = after.statusExpiry;
+  if (hasStatus && choice) {
+    const choiceChanged = choice !== before.statusExpiry || (choice === 'custom' && after.statusCustom !== before.statusCustom);
+    if (choice === 'keep') {
+      if (contentChanged && after.statusKeepAt) out.statusExpiresAt = after.statusKeepAt;
+    } else if (choice === 'never') {
+      if (choiceChanged && !contentChanged) out.statusExpiresAt = null;
+    } else if (choiceChanged || contentChanged) {
+      const at = statusExpiry(choice, after.statusCustom ?? '', now);
+      if (at !== undefined) out.statusExpiresAt = at;
+    }
+  }
   return out;
 }
 
@@ -95,6 +122,7 @@ export function OwnProfileCard() {
   const now = useMemo(() => new Date(), []);
   const detected = browserTimeZone();
   const patch = profilePatch(baseline, draft);
+  const customInvalid = Boolean(draft.statusEmoji || draft.statusText.trim()) && draft.statusExpiry === 'custom' && statusExpiry('custom', draft.statusCustom ?? '') === undefined;
   const dirty = Object.keys(patch).length > 0;
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
     setError(null);
@@ -104,6 +132,7 @@ export function OwnProfileCard() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!draft.name.trim()) return setError({ field: 'name', message: 'Podaj imię i nazwisko.' });
+    if (customInvalid) return setError({ field: 'statusExpiresAt', message: 'Wybierz godzinę w przyszłości, o której status ma zniknąć.' });
     if (!dirty) return;
     save.mutate(patch, {
       onSuccess: ({ user: u }) => {
@@ -124,6 +153,7 @@ export function OwnProfileCard() {
 
   const previewAvatar = draft.avatarEmoji || (user.avatarCustom ? null : user.avatarUrl);
   const fieldError = (f: string) => (error?.field === f ? error.message : undefined);
+  const hasStatus = Boolean(draft.statusEmoji || draft.statusText.trim());
 
   return (
     <Card>
@@ -239,7 +269,54 @@ export function OwnProfileCard() {
                 </button>
               ))}
             </div>
-            {(fieldError('statusText') || fieldError('statusEmoji')) && <p className="text-xs text-danger">{fieldError('statusText') ?? fieldError('statusEmoji')}</p>}
+            {hasStatus && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <label htmlFor="status-expiry" className="text-sm text-muted">
+                  Usuń status
+                </label>
+                <Select
+                  id="status-expiry"
+                  controlSize="sm"
+                  value={draft.statusExpiry ?? 'never'}
+                  onChange={(e) => {
+                    const v = e.target.value as StatusExpiryChoice;
+                    set('statusExpiry', v);
+                    // „Własny czas…” starts an hour from now, rounded to the quarter
+                    if (v === 'custom' && !draft.statusCustom) {
+                      const d = new Date(Date.now() + 60 * 60_000);
+                      d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+                      set('statusCustom', toLocalInput(d));
+                    }
+                  }}
+                  className="w-auto"
+                >
+                  {baseline.statusKeepAt && <option value="keep">{statusUntil(baseline.statusKeepAt)?.replace(/^do /, 'Jak teraz: do ') ?? 'Jak teraz'}</option>}
+                  {(Object.keys(STATUS_EXPIRY_LABEL) as (keyof typeof STATUS_EXPIRY_LABEL)[]).map((k) => (
+                    <option key={k} value={k}>
+                      {STATUS_EXPIRY_LABEL[k]}
+                    </option>
+                  ))}
+                </Select>
+                {draft.statusExpiry === 'custom' && (
+                  <Input
+                    type="datetime-local"
+                    controlSize="sm"
+                    aria-label="Usuń status o"
+                    value={draft.statusCustom ?? ''}
+                    min={toLocalInput(new Date())}
+                    aria-invalid={customInvalid || Boolean(fieldError('statusExpiresAt')) || undefined}
+                    onChange={(e) => set('statusCustom', e.target.value)}
+                    className="w-auto"
+                  />
+                )}
+                {draft.statusExpiry && draft.statusExpiry !== 'never' && draft.statusExpiry !== 'keep' && !customInvalid && (
+                  <span className="text-xs text-subtle">Widoczny {statusUntil(statusExpiry(draft.statusExpiry, draft.statusCustom ?? '') ?? null)}</span>
+                )}
+              </div>
+            )}
+            {(fieldError('statusText') || fieldError('statusEmoji') || fieldError('statusExpiresAt')) && (
+              <p className="text-xs text-danger">{fieldError('statusText') ?? fieldError('statusEmoji') ?? fieldError('statusExpiresAt')}</p>
+            )}
           </fieldset>
 
           <Field label="Strefa czasowa" help="Inni zobaczą Twój czas lokalny, zanim napiszą wieczorem." error={fieldError('timezone')}>

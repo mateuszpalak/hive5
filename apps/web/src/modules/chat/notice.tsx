@@ -1,0 +1,205 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouterState } from '@tanstack/react-router';
+import { SendHorizontal } from 'lucide-react';
+import { messageChoices, type Id, type Message } from '@hive/contracts';
+import { isLinkOnScreen } from '@/lib/links';
+import { noticeIsland, useSession, useWsEvent, type IslandNotice, type NoticeSlotProps } from '@/shell';
+import { agentStatus, Avatar, Button, personStatus, StatusMark, toast } from '@/ui';
+import { chatApi } from './api';
+import { applyMessage } from './cache';
+import { choiceLock } from './choices';
+import { ChoiceCard } from './components/ChoiceCard';
+import { useChannelSummary, useDirectory, useLookup } from './hooks';
+import { parsePermalink, type ChatPermalink } from './permalink';
+
+/**
+ * Idea U4 — chat's part of the Notice Island: the author's face, a quick reply that posts into
+ * the same conversation (its DM tab `?c=` and thread), and choice cards (#36) answered in place.
+ */
+
+function chatTarget(notice: IslandNotice): ChatPermalink | null {
+  if (!notice.link || typeof window === 'undefined') return null;
+  return parsePermalink(notice.link, window.location.origin);
+}
+
+/** `/chat/<channel>?c=…&thread=…&message=…` — the same shape the server puts in notifications */
+export function chatMessageLink(m: Pick<Message, 'id' | 'channelId' | 'threadId' | 'conversationId'>): string {
+  const q = new URLSearchParams();
+  if (m.conversationId) q.set('c', m.conversationId);
+  if (m.threadId) q.set('thread', m.threadId);
+  q.set('message', m.id);
+  return `/chat/${m.channelId}?${q.toString()}`;
+}
+
+function useNoticeMessage(messageId: Id | null) {
+  return useQuery({
+    queryKey: ['chat', 'notice-message', messageId ?? ''],
+    queryFn: () => chatApi.message(messageId!),
+    enabled: Boolean(messageId),
+    staleTime: 15_000,
+    retry: false,
+  });
+}
+
+export function ChatNoticeAvatar({ notice }: NoticeSlotProps) {
+  const target = chatTarget(notice);
+  if (!target?.messageId) return null;
+  return <AuthorAvatar messageId={target.messageId} />;
+}
+
+function AuthorAvatar({ messageId }: { messageId: Id }) {
+  const { data: m } = useNoticeMessage(messageId);
+  const { data: dir } = useDirectory();
+  if (!m || m.author.kind === 'system') return null;
+  const agent = m.author.kind === 'agent' ? dir?.agents.find((a) => a.id === m.author.id) : undefined;
+  const person = m.author.kind === 'user' ? dir?.users.find((u) => u.id === m.author.id) : undefined;
+  if (!agent && !person) return null;
+  // F11: the person's status / the agent's `set_status` line rides on the face (emoji, full text in the tooltip)
+  const status = agent ? agentStatus(agent) : personStatus(person);
+  return (
+    <span className="relative grid">
+      <Avatar
+        name={agent?.name ?? person?.name ?? ''}
+        src={agent ? (agent.avatar ?? null) : (person?.avatarUrl ?? null)}
+        slug={agent?.slug ?? null}
+        kind={agent ? 'agent' : 'user'}
+        size="sm"
+      />
+      <StatusMark status={status} className="absolute -right-1.5 -bottom-1 grid size-4 place-items-center rounded-full bg-sidebar text-[10px] ring-2 ring-sidebar" />
+    </span>
+  );
+}
+
+export function ChatNoticeActions({ notice, onResolved }: NoticeSlotProps) {
+  const target = chatTarget(notice);
+  if (!target) return null;
+  return <ChatActions notice={notice} target={target} onResolved={onResolved} />;
+}
+
+function ChatActions({ notice, target, onResolved }: { notice: IslandNotice; target: ChatPermalink; onResolved: () => void }) {
+  const { user } = useSession();
+  const lookup = useLookup();
+  const channel = useChannelSummary(target.channelId);
+  const { data: m } = useNoticeMessage(target.messageId);
+  const canWrite = channel ? channel.isMember && !channel.archivedAt : true;
+  const choices = m && m.author.kind === 'agent' ? messageChoices(m.metadata) : null;
+  const openChoice = choices && choiceLock(choices, user.id, canWrite) === null ? choices : null;
+
+  // a choice card waits for my answer: it is a decision now (no auto-dismiss)
+  useEffect(() => {
+    if (openChoice && !notice.sticky) noticeIsland.update(notice.key, { kind: 'choice', sticky: true });
+  }, [openChoice, notice.key, notice.sticky]);
+
+  if (m && openChoice) {
+    return (
+      <div data-notice-replaces-body>
+        <ChoiceCard bare message={m} choices={openChoice} lookup={lookup} canWrite={canWrite} onAnswered={onResolved} />
+      </div>
+    );
+  }
+  // nobody to answer: a Hive5 system post (e.g. „Prośba o wykonanie” mirrored into the DM)
+  if (!canWrite || m?.author.kind === 'system') return null;
+  const who = m ? lookup.actorName(m.author) : null;
+  return <QuickReply target={target} who={who} onSent={onResolved} />;
+}
+
+/** One-line reply that grows; Enter sends, Shift+Enter breaks the line, Esc collapses the island. */
+function QuickReply({ target, who, onSent }: { target: ChatPermalink; who: string | null; onSent: () => void }) {
+  const qc = useQueryClient();
+  const id = useId();
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const where = target.threadId ? 'w wątku' : target.conversationId ? 'w tej karcie rozmowy' : 'w rozmowie';
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [text]);
+
+  const send = async () => {
+    const body = text.trim();
+    if (!body || sending) return;
+    setSending(true);
+    try {
+      const message = await chatApi.post(target.channelId, {
+        body,
+        ...(target.threadId ? { threadId: target.threadId } : {}),
+        ...(target.conversationId ? { conversationId: target.conversationId } : {}),
+      });
+      applyMessage(qc, message);
+      setText('');
+      toast.success(who ? `Wysłano odpowiedź do: ${who}` : 'Wysłano odpowiedź');
+      onSent();
+    } catch (err) {
+      toast.error('Nie udało się wysłać odpowiedzi', { description: (err as Error).message });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <form
+      className="flex items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+    >
+      <label htmlFor={id} className="sr-only">
+        {who ? `Odpowiedz: ${who} (${where})` : `Odpowiedz ${where}`}
+      </label>
+      <textarea
+        id={id}
+        ref={ref}
+        rows={1}
+        value={text}
+        maxLength={8000}
+        readOnly={sending}
+        aria-busy={sending}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+        placeholder={who ? `Odpowiedz ${where}…` : 'Odpowiedz…'}
+        className="min-h-control-md min-w-0 flex-1 resize-none rounded-lg border border-border bg-surface px-3 py-2 text-sm leading-5 text-fg placeholder:text-subtle focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none disabled:opacity-60"
+      />
+      <Button type="submit" size="md" variant="primary" disabled={!text.trim()} loading={sending} icon={<SendHorizontal className="size-4" />} aria-label="Wyślij odpowiedź">
+        Wyślij
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * A choice card addressed to me lands in a conversation I'm not looking at: the island asks for
+ * the answer even when the agent's reply raised no notification (e.g. a quiet DM reply).
+ */
+export function ChoiceNoticeWatcher() {
+  const { user } = useSession();
+  const lookup = useLookup();
+  const here = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
+  useWsEvent('chat.message.created', ({ message }) => {
+    if (message.author.kind !== 'agent' || !message.author.id) return;
+    const choices = messageChoices(message.metadata);
+    if (!choices || choices.answer || choices.addressedTo !== user.id) return;
+    const link = chatMessageLink(message);
+    if (isLinkOnScreen(link, here)) return;
+    noticeIsland.push({
+      key: `chat:${message.id}`,
+      kind: 'choice',
+      sticky: true,
+      title: `${lookup.agentName(message.author.id)} pyta o Twój wybór`,
+      body: choices.question,
+      link,
+      createdAt: message.createdAt,
+    });
+  });
+  return null;
+}

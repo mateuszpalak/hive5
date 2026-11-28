@@ -17,3 +17,5 @@ export { LimitMeter, type LimitMeterProps } from './LimitMeter';
 export { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, LIMIT_THRESHOLDS, limitLevel, remainingPercent, type LimitLevel } from './limit-meter';
 export { HoldButton, HOLD_MS, type HoldButtonProps } from './HoldButton';
 export { RiskChips } from './RiskChips';
+export { StatusMark, StatusText } from './StatusLine';
+export { agentStatus, personStatus, statusLabel, statusUntil, type ShownStatus } from './status-line';

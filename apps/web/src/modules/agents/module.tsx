@@ -1,21 +1,25 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Bot, Gauge, LayoutTemplate, Sparkles } from 'lucide-react';
+import { Bot, Gauge, LayoutTemplate, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { AgentsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
 import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from './learning';
 import { ChatApprovals } from './ChatApprovals';
-import { AgentAutonomyPanel, ChatLimitCards, LimitGuardRealtime } from './limit-guard';
+import { AgentAutonomyPanel, ChatLimitCards, LimitGuardRealtime, LimitNoticeActions } from './limit-guard';
 import { AgentWorkBlock } from './WorkBlock';
+import { ApprovalNoticeActions, ApprovalNoticeAvatar } from './notice';
 import { validateNewAgentSearch } from './new-agent';
+import { NewAgentDialogHost } from './NewAgentDialogHost';
+import { openNewAgent } from './team-templates';
+import { AgentSetupDmSlot } from './AgentSetupSlot';
 import './types';
 
 export default defineWebModule({
   id: 'agents',
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/agents', component: lazyRouteComponent(() => import('./AgentsPage'), 'AgentsPage') }),
-    createRoute({ getParentRoute: () => parent, path: '/agents/new', component: lazyRouteComponent(() => import('./NewAgentPage'), 'NewAgentPage'), validateSearch: validateNewAgentSearch }),
+    createRoute({ getParentRoute: () => parent, path: '/agents/new', component: lazyRouteComponent(() => import('./NewAgentPage'), 'NewAgentRoute'), validateSearch: validateNewAgentSearch }),
     createRoute({ getParentRoute: () => parent, path: '/agents/runs/$runId', component: lazyRouteComponent(() => import('./RunPage'), 'RunPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId', component: lazyRouteComponent(() => import('./AgentPage'), 'AgentPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId/edit', component: lazyRouteComponent(() => import('./AgentForm'), 'AgentEditorPage') }),
@@ -30,8 +34,9 @@ export default defineWebModule({
   // „Prosto / Technicznie” — how agents answer this person (F10)
   settingsCards: [{ id: 'agents.reply-style', slot: 'profile', order: 500, component: ReplyStyleSettingsCard }],
   paletteCommands: [
-    { id: 'agents.new', label: 'Nowy agent', group: 'Agenci', icon: Bot, keywords: ['agent', 'utwórz', 'dodaj', 'new agent'], to: '/agents/new' },
-    { id: 'agents.new-from-template', label: 'Nowy agent z szablonu', group: 'Agenci', icon: LayoutTemplate, keywords: ['agent', 'szablon', 'template', 'marketplace'], to: '/agents/new?start=template' },
+    { id: 'agents.new', label: 'Nowy agent', group: 'Agenci', icon: Bot, keywords: ['agent', 'utwórz', 'dodaj', 'new agent', 'od zera'], run: () => openNewAgent() },
+    { id: 'agents.new-from-template', label: 'Nowy agent z szablonu', group: 'Agenci', icon: LayoutTemplate, keywords: ['agent', 'szablon', 'template', 'marketplace'], run: () => openNewAgent() },
+    { id: 'agents.new-team', label: 'Nowy zespół agentów', group: 'Agenci', icon: Users, keywords: ['zespół', 'team', 'szablon', 'produktowy'], run: () => openNewAgent({ team: 'product' }) },
   ],
   // idea W1: „N kroków · narzędzia · czas” under an agent's reply in chat
   slots: {
@@ -42,8 +47,17 @@ export default defineWebModule({
       // F7 / F12: „Wstrzymano przy 95% limitu” and „Agenci rozmawiają ze sobą od N kroków”
       { id: 'agents.limit-guard', order: 20, component: ChatLimitCards },
     ],
+    // U6: what is left to set up, pinned at the top of a new agent's DM
+    'chat.dm.top': [{ id: 'agents.setup', order: 10, component: AgentSetupDmSlot }],
     // F8: the diff of an agent's instruction proposal in Skrzynka
     'dashboard.decision': [{ id: 'agents.instructions-proposal', order: 10, component: ProposalDecisionSlot }],
+    // idea U4: approve / reject an agent's request right in the Notice Island
+    'notice.avatar': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeAvatar }],
+    'notice.actions': [
+      { id: 'agents.approval', order: 20, component: ApprovalNoticeActions },
+      // F7 / F12: the pause and chain brake cards wait on a person — decide them in the island
+      { id: 'agents.limit-guard', order: 25, component: LimitNoticeActions },
+    ],
   },
   Background: function AgentsBackground() {
     return (
@@ -51,6 +65,7 @@ export default defineWebModule({
         <AgentsRealtime />
         <LearningRealtime />
         <LimitGuardRealtime />
+        <NewAgentDialogHost />
       </>
     );
   },

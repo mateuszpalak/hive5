@@ -49,6 +49,29 @@ describe('person profiles', () => {
     expect(updateProfileBodySchema.safeParse({ statusEmoji: '<img>' }).success).toBe(false);
   });
 
+  it('F11: a status with an expiry clears itself', async () => {
+    const at = new Date(Date.now() + 60 * 60_000).toISOString();
+    const set = (await patch(ala.token, { statusEmoji: '📅', statusText: 'Na spotkaniu', statusExpiresAt: at })).json() as { user: User };
+    expect(set.user).toMatchObject({ statusEmoji: '📅', statusText: 'Na spotkaniu' });
+    expect(new Date(set.user.statusExpiresAt!).toISOString()).toBe(at);
+    // the past and „in two years” are refused
+    expect((await patch(ala.token, { statusExpiresAt: new Date(Date.now() - 3_600_000).toISOString() })).statusCode).toBe(400);
+    expect((await patch(ala.token, { statusExpiresAt: new Date(Date.now() + 2 * 366 * 864e5).toISOString() })).statusCode).toBe(400);
+
+    // once it passes, every read shows no status (me, members, the profile)
+    await t.db`UPDATE users SET status_expires_at = now() - interval '1 second' WHERE id = ${ala.user.id}`;
+    const me = (await t.app.inject({ url: '/api/me', headers: t.bearer(ala.token) })).json() as Me;
+    expect(me.user).toMatchObject({ statusEmoji: null, statusText: '', statusExpiresAt: null });
+    const members = (await t.app.inject({ url: `/api/orgs/${orgId}/members`, headers: t.bearer(bartek.token) })).json() as OrgMembersResponse;
+    expect(members.members.find((m) => m.userId === ala.user.id)!.user).toMatchObject({ statusEmoji: null, statusText: '' });
+
+    // a new status without an expiry lasts until changed (the old expiry does not carry over)
+    await patch(ala.token, { statusEmoji: '📅', statusText: 'Jutro', statusExpiresAt: at });
+    const fresh = (await patch(ala.token, { statusEmoji: '🎧', statusText: 'Praca w skupieniu' })).json() as { user: User };
+    expect(fresh.user).toMatchObject({ statusEmoji: '🎧', statusText: 'Praca w skupieniu', statusExpiresAt: null });
+    await patch(ala.token, { statusEmoji: null, statusText: '' });
+  });
+
   it('keeps a chosen name and avatar when the identity provider signs the person in again', async () => {
     await t.identity.upsertUser({ email: 'bartek@example.com', name: 'Bartek Nowak', avatarUrl: 'https://example.com/b1.jpg' });
     await patch(bartek.token, { name: 'Bartosz', avatarEmoji: '🦊' });

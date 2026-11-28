@@ -14,6 +14,7 @@ import {
   type Message,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
+import { activityFromEvents } from '../activity.ts';
 import { LIMIT_RESUME_PROMPT } from '../runner.ts';
 import { fakeState, writeFakePlugins } from './fake-provider.ts';
 
@@ -39,6 +40,15 @@ describe('limit guard (pure)', () => {
     // the window reset in between: what was left before it + what is used now
     expect(windowShareUsed({ usedPercent: 90, resetsAt: '2026-11-28T14:00:00Z' }, { usedPercent: 5, resetsAt: '2026-11-28T19:00:00Z' })).toBe(15);
     expect(windowShareUsed({ usedPercent: 40, resetsAt: null }, { usedPercent: 30, resetsAt: null })).toBe(0);
+  });
+
+  it('counts the steps before and after a pause even when the continued session reuses tool ids', () => {
+    const step = (seq: number, id: string) => [
+      { seq, data: { type: 'tool_use' as const, id, name: 'Read', input: { file_path: `/w/f${seq}.ts` } } },
+      { seq: seq + 1, data: { type: 'tool_result' as const, id, output: 'ok', isError: false } },
+    ];
+    const rows = activityFromEvents('r', [...step(0, 's0'), ...step(2, 's1'), { seq: 4, data: { type: 'status' as const, status: 'blocked' as const } }, ...step(5, 's0'), ...step(7, 's1')]);
+    expect(rows.filter((x) => x.verb === 'read')).toHaveLength(4);
   });
 });
 
@@ -112,6 +122,7 @@ beforeAll(async () => {
   pluginsDir = await writeFakePlugins();
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk', HIVE_LIMIT_PAUSE_SWEEP_MS: '150' } });
   t.services.provide('chat', fakeChat);
+  t.bus.on('notification', ({ notification }) => void notices.push(notification));
   ala = await t.login('ala@limits.test', 'Ala');
   bartek = await t.login('bartek@limits.test', 'Bartek');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
@@ -124,7 +135,10 @@ afterAll(async () => {
   await rm(pluginsDir, { recursive: true, force: true });
 });
 
+const notices: { kind: string; link?: string }[] = [];
+
 beforeEach(async () => {
+  notices.length = 0;
   fakeState().connected = true;
   fakeState().sessions.length = 0;
   fakeState().prompts.length = 0;
@@ -145,6 +159,10 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     expect((await runOf(run.runId)).status).toBe('blocked');
     const firstSession = fakeState().sessions.length;
     expect(firstSession).toBe(1);
+    // nothing is steered into a paused run (the chat queues it for the next turn)
+    await expect((t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'i jeszcze to', { id: ala.user.id, name: 'Ala' })).rejects.toMatchObject({ code: 'run_paused' });
+    // the decision notification points at the card (Notice Island: `limitPause=<id>`)
+    expect(notices.some((n) => n.kind === 'approval' && n.link === `/chat/${ch.id}?limitPause=${pause!.id}`)).toBe(true);
 
     // only the person behind the run, the payer or an admin decide
     expect((await api('POST', `/api/agents/limit-pauses/${pause!.id}/decide`, bartek.token, { action: 'continue' })).status).toBe(403);

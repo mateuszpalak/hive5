@@ -18,7 +18,7 @@ vi.mock('@/shell', () => ({
 }));
 
 import { actionRequest, decisionActions } from '../dashboard/logic';
-import { chainCostLine, ChainBrakeCard, limitCardsFor, LimitPauseCard, pauseLimitLine } from './limit-guard';
+import { chainCostLine, ChainBrakeCard, limitCardsFor, limitNoticeRef, LimitPauseCard, pauseLimitLine } from './limit-guard';
 
 const now = Date.parse('2026-11-28T12:00:00Z');
 const pause: LimitPause = {
@@ -56,6 +56,7 @@ const brake: ChainBrake = {
   allowedRuns: 6,
   percentUsed: 9,
   allowedPercent: 15,
+  payerFiveHourPercent: 38,
   costUsd: 0.42,
   steps: [
     { runId: 'r1', agentId: 'ag1', agentName: 'Pracuś', calledBy: { kind: 'user', id: 'u1', name: 'Ala' }, status: 'succeeded', costUsd: 0.1 },
@@ -90,6 +91,18 @@ describe('limit guard helpers', () => {
     expect(pauseLimitLine(pause, now)).toMatch(/^Sesja \(5 godzin\): zostało 4% · odnowi się dziś \d\d:\d\d \(za 2 h 10 min\)$/);
     expect(pauseLimitLine({ ...pause, resetsAt: null }, now)).toBe('Sesja (5 godzin): zostało 4% · czas odnowienia nieznany');
     expect(chainCostLine(brake)).toBe('koszt dotąd $0,42 · 9% okna 5 h (próg 15%) · 6 z 6 przebiegów');
+    // no reading at the chain's start: the payer's window now, or a clear „no data”
+    expect(chainCostLine({ ...brake, percentUsed: null })).toBe('koszt dotąd $0,42 · okno 5 h: 38% użyte (udziału łańcucha nie zmierzono) · 6 z 6 przebiegów');
+    expect(chainCostLine({ ...brake, percentUsed: null, payerFiveHourPercent: null })).toBe('koszt dotąd $0,42 · brak danych o limicie · 6 z 6 przebiegów');
+  });
+
+  it('recognises its own notices in the Notice Island', () => {
+    const P = '11111111-1111-4111-8111-111111111111';
+    expect(limitNoticeRef({ kind: 'decision', link: `/chat/c1?limitPause=${P}` })).toEqual({ kind: 'pause', id: P });
+    expect(limitNoticeRef({ kind: 'approval', link: `/agents/runs/r1?limitPause=${P}` })).toEqual({ kind: 'pause', id: P });
+    expect(limitNoticeRef({ kind: 'decision', link: `/chat/c1?chainBrake=${P}` })).toEqual({ kind: 'brake', id: P });
+    expect(limitNoticeRef({ kind: 'approval', link: '/agents/runs/r1' })).toBeNull();
+    expect(limitNoticeRef({ kind: 'mention', link: `/chat/c1?limitPause=${P}` })).toBeNull();
   });
 
   it('puts the pause of the run under its reply and the brake under the reply that called the agents', () => {

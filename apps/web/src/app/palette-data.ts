@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, FileText, FlaskConical, FolderKanban, Hash, KanbanSquare, Keyboard, Lock, MessageSquare, MessageSquareText, Monitor, Moon, Sun, User as UserIcon, Users, Workflow } from 'lucide-react';
+import { Bell, FileText, FlaskConical, FolderKanban, Hash, KanbanSquare, Keyboard, Lock, MessageSquare, MessageSquareText, Monitor, Moon, Palette, Sun, User as UserIcon, Users, Workflow } from 'lucide-react';
 import { freeText, parseChatSearch, type Id, type KnowledgeSearchHit, type Mention, type Task, type WorkflowDefinition } from '@hive/contracts';
 import type { PaletteCommand } from '@/module-api';
 import { api } from '@/lib/api';
@@ -118,6 +118,7 @@ const THEMES: { id: ThemePreference; label: string; icon: typeof Sun }[] = [
 /** Settings tabs reachable from the palette (core tabs; module tabs come from settingsPanels). */
 export const SETTINGS_PAGES: { tab: string; label: string; keywords: string[]; icon: typeof Sun }[] = [
   { tab: 'profile', label: 'Ustawienia: profil', keywords: ['konto', 'motyw', 'wygląd'], icon: UserIcon },
+  { tab: 'appearance', label: 'Ustawienia: wygląd', keywords: ['motyw', 'dymki', 'tapeta', 'rozmiar tekstu', 'gęstość', 'czat'], icon: Palette },
   { tab: 'notifications', label: 'Ustawienia: powiadomienia', keywords: ['dźwięk', 'wyciszenie', 'alerty', 'notifications'], icon: Bell },
   { tab: 'projects', label: 'Ustawienia: projekty', keywords: ['repozytorium', 'github'], icon: FolderKanban },
   { tab: 'org', label: 'Ustawienia: organizacja', keywords: ['członkowie', 'role', 'zespół'], icon: Users },

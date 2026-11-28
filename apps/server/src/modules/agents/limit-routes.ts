@@ -40,6 +40,16 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     return { pauses: await listChannelPauses(db, org.id, channelId) };
   });
 
+  app.get('/limit-pauses/:id', member, async (req) => {
+    const { id } = z.object({ id: uuid }).parse(req.params);
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const pause = await getPause(db, id);
+    const run = pause && pause.orgId === org.id ? await repo.getRun(db, pause.runId) : null;
+    if (!pause || !run || !(await access.canRead(user.id, run))) throw notFound('Nie znaleziono wstrzymanej pracy');
+    return { pause };
+  });
+
   app.get('/runs/:runId/limit-pause', member, async (req) => {
     const { runId } = z.object({ runId: uuid }).parse(req.params);
     const user = auth.user(req);
@@ -100,6 +110,15 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const org = auth.org(req);
     await readableChannel(auth.user(req).id, channelId);
     return { brakes: await chains.listChannel(org.id, channelId) };
+  });
+
+  app.get('/chain-brakes/:id', member, async (req) => {
+    const { id } = z.object({ id: uuid }).parse(req.params);
+    const org = auth.org(req);
+    const brake = await chains.get(id);
+    if (!brake || brake.orgId !== org.id) throw notFound('Nie znaleziono');
+    await readableChannel(auth.user(req).id, brake.channelId);
+    return { brake };
   });
 
   app.post('/chain-brakes/:id/decide', member, async (req) => {

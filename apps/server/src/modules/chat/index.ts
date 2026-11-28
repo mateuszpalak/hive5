@@ -2,6 +2,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { chatDashboard } from './dashboard.ts';
 import { ChatActions } from './actions.ts';
 import { AgentRunner } from './agent-runner.ts';
+import { ChannelRouter } from './router.ts';
 import { registerAttachmentRoutes } from './attachment-routes.ts';
 import { ChatChoices } from './choices.ts';
 import { registerRoutes } from './routes.ts';
@@ -26,7 +27,8 @@ function intervalFromEnv(name: string, fallback: number): number {
  */
 export async function register(ctx: ModuleContext): Promise<void> {
   const chat = new Chat(ctx);
-  const runner = new AgentRunner(ctx, chat);
+  const router = new ChannelRouter(ctx, chat);
+  const runner = new AgentRunner(ctx, chat, { router });
   const actions = new ChatActions(ctx, chat);
   const choices = new ChatChoices(ctx, chat);
 
@@ -54,6 +56,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   // F7: a run that outlived its chat turn (paused near the limit, then the server restarted) still
   // ends in the conversation: its streaming placeholder gets the result
+  // F7: the reply of a paused run shows the pause, not „Pisze odpowiedź…”
+  ctx.bus.on('agent.limit_pause.changed', async ({ pause }) => {
+    if (pause.chat) await runner.markPaused(pause.runId, pause.status === 'pending' || pause.status === 'scheduled');
+  });
   ctx.bus.on('agent.run.finished', async ({ runId, status, result, error }) => {
     await runner.finishOrphanReply(runId, { status, result, error });
   });
@@ -63,7 +69,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await chat.ensureDefaults(member.orgId, member.userId);
   });
 
-  registerRoutes(ctx, chat, runner, actions, choices);
+  registerRoutes(ctx, chat, runner, actions, choices, router);
   registerV3Routes(ctx, chat);
   await registerAttachmentRoutes(ctx, chat.attachments);
 

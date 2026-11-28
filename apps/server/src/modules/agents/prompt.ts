@@ -25,6 +25,8 @@ export interface PromptInput {
   workspace: { cwd: string; kind: 'worktree' | 'scratch' | 'custom'; branch?: string | null };
   /** „Prosto / Technicznie” of the person who triggered the run (Ustawienia → profil); null = not set */
   replyStyle?: AgentReplyStyle | null;
+  /** U5: questions agents already asked the person behind the run (compact list), null = none */
+  openQuestions?: { personName: string; text: string } | null;
   now?: Date;
 }
 
@@ -81,6 +83,8 @@ export function buildSystemPrompt(input: PromptInput): string {
     if (input.tools.some((t) => t.name === 'ask_choices'))
       ctxLines.push('Gdy potrzebujesz od osoby decyzji spośród kilku jasnych wariantów, zadaj pytanie narzędziem `ask_choices` (karta z przyciskami A–F) zamiast listy w tekście i zakończ turę. Nie używaj go do pytań otwartych ani gdy możesz rozsądnie zdecydować sam.');
   }
+  if (input.tools.some((t) => t.name === 'set_status'))
+    ctxLines.push('Przy pracy dłuższej niż chwila ustaw krótki status (`set_status`, np. „🔍 Przeglądam PR #42”), żeby zespół widział, czym się zajmujesz — zniknie sam po tym przebiegu.');
   if (input.context.workflowRunId) ctxLines.push(`Jesteś krokiem workflow (przebieg ${input.context.workflowRunId}${input.context.workflowNodeId ? `, węzeł ${input.context.workflowNodeId}` : ''}).`);
   ctxLines.push(`Data: ${(input.now ?? new Date()).toISOString().slice(0, 10)}.`);
 
@@ -107,6 +111,15 @@ export function buildSystemPrompt(input: PromptInput): string {
     section('Uprawnienia', PERMISSION_TEXT[agent.permissions]),
     section('Kontekst', ctxLines.join('\n')),
     section('Rozmowa, z której pochodzi zlecenie', transcriptText),
+    input.openQuestions
+      ? section(
+          `O co agenci już pytali: ${input.openQuestions.personName}`,
+          [
+            'Ostatnie pytania agentów do tej osoby (7 dni; rozstrzygnięte — z 2 dni). Zanim o coś zapytasz, sprawdź, czy ktoś już o to nie pytał: nie dubluj otwartych pytań i korzystaj z udzielonych odpowiedzi. Więcej: `list_open_questions`.',
+            input.openQuestions.text,
+          ].join('\n\n'),
+        )
+      : '',
     section(`Co wiesz o użytkowniku${input.user ? ` ${input.user.name}` : ''}`, memoryText(input.userMemories)),
     section('Twoja pamięć', memoryText(input.agentMemories)),
     section('Skille', skillsText),

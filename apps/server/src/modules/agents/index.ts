@@ -9,6 +9,7 @@ import { createLearning, registerLearningRoutes } from './learning.ts';
 import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
 import { registerLimitRoutes } from './limit-routes.ts';
 import { createProvidersService } from './providers.ts';
+import { createQuickJudge } from './quick-judge.ts';
 import * as repo from './repo.ts';
 import { registerRoutes } from './routes.ts';
 import { RunManager } from './runner.ts';
@@ -43,6 +44,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   // F12: the autonomy brake of agent ↔ agent chains (asked by the chat before agent-triggered runs)
   const chains = createChainBrakes(ctx, { providers });
   service.checkChain = (input) => chains.check(input).then((r) => ({ allowed: r.allowed }));
+  // idea F3: the chat router's scoring call (cheapest model, paid by the message author)
+  service.quickJudge = createQuickJudge(ctx, providers);
 
   ctx.services.provide('agents', service);
   ctx.services.provide('providers', providers);

@@ -13,6 +13,8 @@ export interface NewAgentSearch {
   start?: 'template' | 'blank';
   /** catalog slug of the chosen agent template */
   template?: string;
+  /** the full form („Wszystkie ustawienia”) instead of the two-step dialog */
+  full?: true;
 }
 
 export type NewAgentStep = 'choose' | 'gallery' | 'template' | 'blank';
@@ -22,8 +24,24 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 export function validateNewAgentSearch(search: Record<string, unknown>): NewAgentSearch {
   const start = search['start'] === 'template' || search['start'] === 'blank' ? search['start'] : undefined;
   const template = typeof search['template'] === 'string' && SLUG.test(search['template']) ? search['template'] : undefined;
-  if (template) return { start: 'template', template };
-  return start ? { start } : {};
+  const full = search['full'] === true || search['full'] === 1 || search['full'] === '1' || search['full'] === 'true' ? ({ full: true } as const) : {};
+  if (template) return { start: 'template', template, ...full };
+  return start ? { start, ...full } : { ...full };
+}
+
+// ---- „Wszystkie ustawienia”: the dialog hands what was typed to the full form ---------------------
+
+let fullFormDraft: { template: string | null; values: AgentFormValues } | null = null;
+
+export function stashFullFormDraft(template: string | null, values: AgentFormValues): void {
+  fullFormDraft = { template, values };
+}
+
+/** The dialog's values for this template (null = blank agent), once. */
+export function takeFullFormDraft(template: string | null): AgentFormValues | null {
+  const d = fullFormDraft;
+  fullFormDraft = null;
+  return d && d.template === template ? d.values : null;
 }
 
 export function newAgentStep(search: NewAgentSearch): NewAgentStep {
