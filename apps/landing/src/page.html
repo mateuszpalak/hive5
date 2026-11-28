@@ -84,9 +84,10 @@ img.ag { object-fit: cover; background: #fde68a; }
 
 /* swarm */
 .swarm { position: relative; }
-.bees { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
-.bees li { flex: 0 1 9.25rem; }
-@media (max-width: 480px) { .bees li { flex-basis: calc(50% - .5rem); } }
+.bees { list-style: none; margin: 0 auto; padding: 0; max-width: 56rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
+/* 7 cards: 4 + 3 (centred) from tablet up, 2 per row with the last centred on phones */
+.bees li { flex: 0 0 calc((100% - 3rem) / 4); min-width: 0; }
+@media (max-width: 639px) { .bees li { flex-basis: calc((100% - 1rem) / 2); } }
 .bees li { position: relative; display: grid; justify-items: center; text-align: center; gap: .35rem; padding: 1.2rem .8rem 1.1rem; border-radius: 22px; background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--honey) 14%, var(--surface)), var(--surface) 70%); border: 1px solid var(--line); transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s; }
 .bees li:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--honey) 55%, var(--line)); }
 .bees img { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 10px 14px rgba(0,0,0,.35)); animation: float 4.2s ease-in-out infinite; }
