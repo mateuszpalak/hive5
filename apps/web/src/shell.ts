@@ -6,6 +6,9 @@
 export { useSession, type SessionValue } from './app/session';
 export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded } from './app/sidebar-parts';
 export { useSidebarFilter } from './app/sidebar-filter';
+export { useSectionSidebarOpen } from './app/shell-layout';
+export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
+export { CreateProjectDialog } from './app/CreateProjectDialog';
 export { ComingSoon } from './app/ComingSoon';
 export {
   defineWebModule,

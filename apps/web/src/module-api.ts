@@ -10,7 +10,11 @@ import type { Id, OrgRole } from '@hive/contracts';
  *     id: 'tasks',
  *     routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/tasks', component: TasksPage })],
  *     navItems: [{ to: '/tasks', label: 'Zadania', icon: KanbanSquare, order: 20 }],
+ *     sidebarSections: [{ id: 'tasks.projects', nav: '/tasks', order: 10, component: ProjectsSection }],
  *   });
+ *
+ * Desktop shell: every nav item is a section of the icon rail; the section sidebar next to the rail
+ * shows only the `sidebarSections` of the active section (`SidebarSection.nav`).
  */
 export interface NavItem {
   /** path the item links to; also used for the active state (prefix match) */
@@ -19,16 +23,20 @@ export interface NavItem {
   /** shorter label for the phone bottom bar (default: label) */
   shortLabel?: string;
   icon: LucideIcon;
-  /** ordering in the top nav (Czat 10, Zadania 20, Workflow 30, Automatyzacje 40, Wiedza 50, Marketplace 60) */
+  /** ordering in the rail (Pulpit 1, Czat 10, Agenci 15, Zadania 20, Workflow 30, Automatyzacje 40, Wiedza 50, Pliki 55, Marketplace 60) */
   order: number;
   /** optional hook returning a badge count (e.g. unread) — must be a React hook-safe function */
   useBadge?: () => number;
   /**
-   * `false` keeps the item out of the desktop sidebar's main navigation when the sidebar already
-   * reaches it another way (chat: its own conversation sections; settings: the user menu). It still
-   * appears in the phone bottom bar, the ⌘K palette and the home page.
+   * extra path prefixes that belong to this section besides `to`: the rail highlights the item and
+   * the section sidebar stays open there (chat: `['/channels', '/canvas']`)
    */
-  sidebar?: false;
+  match?: readonly string[];
+  /**
+   * `false` keeps the item out of the icon rail's section stack (settings: it sits in the rail
+   * footer). It still appears in the phone bottom bar, the ⌘K palette and the home page.
+   */
+  rail?: false;
   /**
    * extra ⌘K palette commands of this section (PLAN §15.1 p.1), e.g.
    * `{ id: 'tasks.new', label: 'Nowe zadanie', to: '/tasks?new=1' }`
@@ -68,17 +76,25 @@ export interface PaletteCommand {
   minRole?: OrgRole;
 }
 
-/** The switch above the sidebar's conversation lists: Wszystkie / Nieprzeczytane / Wzmianki / DM / Agenci. */
+/** The switch above the chat sidebar's conversation lists: Wszystkie / Nieprzeczytane / Wzmianki / DM / Agenci. */
 export type SidebarFilter = 'all' | 'unread' | 'mentions' | 'dm' | 'agents';
 
+/**
+ * A block of the section sidebar — the panel next to the icon rail that shows only the active
+ * section's lists (Czat: Nieprzeczytane / Kanały / Wiadomości; Agenci: the agents; Zadania: the
+ * projects …). A rail section without blocks has no sidebar: its pages take the full width.
+ */
 export interface SidebarSection {
   id: string;
-  /** Kanały 10, Wiadomości 20, Agenci 30 … */
+  /** the rail section (`NavItem.to`) the block belongs to, e.g. `'/chat'`, `'/agents'` */
+  nav: string;
+  /** order inside the section sidebar (Nieprzeczytane 5, Kanały 10, Wiadomości 20 …) */
   order: number;
   component: ComponentType;
   /**
-   * Sidebar filters the section stays visible under (default: only „Wszystkie”). The section narrows
-   * its own rows to the filter (`useSidebarFilter()`) and shows every match — no „+N więcej”.
+   * Filters of the switch the block stays visible under (default: only „Wszystkie”). The block
+   * narrows its own rows to the filter (`useSidebarFilter()`) and shows every match — no „+N
+   * więcej”. A section sidebar shows the switch only when one of its blocks declares filters.
    */
   filters?: readonly SidebarFilter[];
 }

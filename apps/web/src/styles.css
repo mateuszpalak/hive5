@@ -507,3 +507,15 @@
 :root[data-platform='macos'].dark .sidebar-vibrant {
   background-color: color-mix(in srgb, var(--color-sidebar) 66%, transparent);
 }
+
+/*
+ * Page components placed on the dark window chrome (the section sidebar next to the rail, e.g. the
+ * Wiedza tree): the page tokens they use map to the sidebar palette, in both themes.
+ */
+.on-chrome {
+  --color-fg: #ffffff;
+  --color-muted: var(--color-sidebar-fg);
+  --color-subtle: var(--color-sidebar-muted);
+  --color-surface-2: var(--color-sidebar-hover);
+  --color-accent-soft: var(--color-sidebar-active);
+}
