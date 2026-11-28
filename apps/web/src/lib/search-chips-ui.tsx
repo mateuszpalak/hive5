@@ -40,7 +40,7 @@ export function SearchChipPill({ chip, onRemove, removeFocusable, className }: {
   const t = chipText(chip);
   return (
     <span
-      className={cn('inline-flex h-6 max-w-[16rem] shrink-0 items-center gap-1 rounded-md bg-surface-2 pr-0.5 pl-1.5 text-xs ring-1 ring-border ring-inset', !onRemove && 'pr-1.5', className)}
+      className={cn('inline-flex h-6 max-w-[16rem] shrink-0 items-center gap-1 rounded-md bg-surface-2 pr-0.5 pl-1.5 text-xs ring-1 ring-border/70 ring-inset pointer-coarse:h-7', !onRemove && 'pr-1.5', className)}
       title={chipSyntax(chip)}
     >
       <ChipLead chip={chip} />
@@ -53,7 +53,7 @@ export function SearchChipPill({ chip, onRemove, removeFocusable, className }: {
           onMouseDown={(e) => e.preventDefault()}
           onClick={onRemove}
           aria-label={`Usuń filtr ${chipAriaLabel(chip)}`}
-          className="grid size-5 shrink-0 place-items-center rounded text-subtle transition-colors hover:bg-surface-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
+          className="grid size-5 shrink-0 place-items-center rounded text-subtle pointer-coarse:size-6 transition-colors hover:bg-surface-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
         >
           <X className="size-3" />
         </button>

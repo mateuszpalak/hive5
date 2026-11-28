@@ -1,11 +1,12 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListTodo, MessageSquareReply, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
-import type { Id } from '@hive/contracts';
-import { HandoffButton, ProfileTrigger, useSession } from '@/shell';
+import { messageChoices, type Id } from '@hive/contracts';
+import { HandoffButton, ModuleSlot, ProfileTrigger, useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
 import { AttachmentList } from '../attachments/AttachmentList';
+import { ChoiceCard } from './ChoiceCard';
 import { useAgentActivity } from '../store';
 import type { ChatMessage, Directory } from '../types';
 import { Composer } from './Composer';
@@ -75,8 +76,10 @@ function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose
   );
 }
 
-function StreamingIndicator({ messageId }: { messageId: Id }) {
-  const activity = useAgentActivity(messageId);
+/** `withTool: false` — the work block under the reply already shows the current step (idea W1) */
+function StreamingIndicator({ messageId, withTool = true }: { messageId: Id; withTool?: boolean }) {
+  const tool = useAgentActivity(messageId);
+  const activity = withTool ? tool : null;
   return (
     <span className="inline-flex items-center gap-2 text-sm text-muted">
       <span className="inline-flex gap-0.5" aria-hidden>
@@ -143,6 +146,9 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
   const payerId = messagePayerId(m);
   const guest = isGuestReply(m);
+  const runId = typeof m.metadata?.['runId'] === 'string' ? (m.metadata['runId'] as Id) : null;
+  // an agent's question with lettered options (hive tool `ask_choices`); the body is its text fallback
+  const choices = m.author.kind === 'agent' ? messageChoices(m.metadata) : null;
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
 
   if (m.deletedAt) {
@@ -161,7 +167,10 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
           <span className="w-9 shrink-0 text-right text-[11px] leading-6 text-subtle" title={fullDateLabel(m.createdAt)}>
             {timeLabel(m.createdAt)}
           </span>
-          <MessageBody body={m.body} className="text-sm text-muted" />
+          <div className="min-w-0 flex-1">
+            <MessageBody body={m.body} className="text-sm text-muted" />
+            <MessageCards m={m} />
+          </div>
         </div>
       </div>
     );
@@ -244,20 +253,26 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
             </div>
           ) : (
             <>
-              {m.body ? (
+              {choices ? (
+                <ChoiceCard message={m} choices={choices} lookup={lookup} canWrite={canWrite} />
+              ) : m.body ? (
                 <div className="relative">
                   <MessageBody body={m.body} />
                   {streaming && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}
                 </div>
               ) : streaming ? (
-                <StreamingIndicator messageId={m.id} />
+                <StreamingIndicator messageId={m.id} withTool={!runId} />
               ) : null}
               {streaming && m.body && (
                 <div className="mt-0.5">
-                  <StreamingIndicator messageId={m.id} />
+                  <StreamingIndicator messageId={m.id} withTool={!runId} />
                 </div>
               )}
               {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}
+              {m.author.kind === 'agent' && m.author.id && (
+                <ModuleSlot name="chat.agent-reply" props={{ messageId: m.id, channelId: m.channelId, agentId: m.author.id, runId, streaming }} />
+              )}
+              {m.author.kind === 'agent' && <MessageCards m={m} />}
               {!streaming && <PayerBlocked m={m} payerId={payerId} lookup={lookup} me={user.id} />}
               {guest && !streaming && <GuestNote m={m} lookup={lookup} />}
               {m.editedAt && <span className="text-[11px] text-subtle">(edytowano)</span>}
@@ -343,6 +358,16 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
     </div>
   );
 });
+
+/** Cards other modules put under a message (agent approvals, workflow gates — `chat.message.after`). */
+function MessageCards({ m }: { m: ChatMessage }) {
+  return (
+    <ModuleSlot
+      name="chat.message.after"
+      props={{ messageId: m.id, channelId: m.channelId, threadId: m.threadId, author: { kind: m.author.kind, id: m.author.id ?? null }, metadata: m.metadata ?? {}, streaming: m.metadata?.['streaming'] === true }}
+    />
+  );
+}
 
 function ThreadSummary({ m, onOpen }: { m: ChatMessage; onOpen: () => void }) {
   return (

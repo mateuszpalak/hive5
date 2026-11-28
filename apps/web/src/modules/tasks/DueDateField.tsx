@@ -121,7 +121,7 @@ export function DueDateField({
         aria-describedby={describedBy}
         aria-label={ariaLabel ? `${ariaLabel}: ${selected ? dueDateLabel(value) : 'brak'}` : undefined}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-full min-h-8 w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 text-left text-sm text-fg transition-colors focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
+        className="flex h-full min-h-control-sm w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 text-left text-sm text-fg transition-colors focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
       >
         <CalendarDays className="size-4 shrink-0 text-muted" />
         <span className={cn('min-w-0 flex-1 truncate', !selected && 'text-subtle')}>{selected ? dueDateLabel(value) : 'Bez terminu'}</span>
@@ -135,7 +135,7 @@ export function DueDateField({
         <div id={dialogId} role="dialog" aria-label="Wybierz termin" className="absolute top-full right-0 z-40 mt-1 w-72 max-w-[calc(100vw-2rem)] animate-pop-in rounded-xl border border-border bg-surface p-3 shadow-pop">
           <div className="mb-3 flex flex-wrap gap-1.5">
             {quick.map((q) => (
-              <Button key={q.label} variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={() => pick(q.date)}>
+              <Button key={q.label} variant="outline" size="sm" className="px-2.5 text-xs" onClick={() => pick(q.date)}>
                 {q.label}
               </Button>
             ))}

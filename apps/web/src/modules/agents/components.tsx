@@ -1,14 +1,25 @@
-import type { AgentStatus, ProviderLimitWindow, RunStatus } from '@hive/contracts';
+import type { AgentStatus, Id, ProviderLimitWindow, RunStatus } from '@hive/contracts';
+import { useAgentMood } from '@/lib/agent-mood';
 import { Avatar, Badge, cn, STATUS_LABEL, StatusDot } from '@/ui';
 import { formatResetAt, formatResetIn, limitTone, RUN_STATUS } from './format';
 import type { AgentDetails } from './types';
 
-export function AgentAvatar({ agent, size = 'md', withStatus = false }: { agent: Pick<AgentDetails, 'name' | 'avatar' | 'status'> & { slug?: string }; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'; withStatus?: boolean }) {
+type AvatarAgent = Pick<AgentDetails, 'name' | 'avatar' | 'status'> & { slug?: string; id?: Id };
+type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+
+/** In lists: a still bee (+ status dot). `live` (the one avatar in focus) makes the plush bee follow its state (W2). */
+export function AgentAvatar({ agent, size = 'md', withStatus = false, live = false, runId }: { agent: AvatarAgent; size?: AvatarSize; withStatus?: boolean; live?: boolean; runId?: Id | null }) {
+  if (live && agent.id) return <LiveAgentAvatar agent={agent} agentId={agent.id} size={size} withStatus={withStatus} runId={runId ?? null} />;
   return <Avatar name={agent.name} src={agent.avatar} slug={agent.slug ?? null} kind="agent" size={size} {...(withStatus ? { status: agent.status } : {})} />;
 }
 
+function LiveAgentAvatar({ agent, agentId, size, withStatus, runId }: { agent: AvatarAgent; agentId: Id; size: AvatarSize; withStatus: boolean; runId: Id | null }) {
+  const mood = useAgentMood(agentId, agent.status, runId);
+  return <Avatar name={agent.name} src={agent.avatar} slug={agent.slug ?? null} kind="agent" size={size} mood={mood} {...(withStatus ? { status: agent.status } : {})} />;
+}
+
 export function AgentStatusBadge({ status }: { status: AgentStatus }) {
-  const tone = status === 'working' ? 'info' : status === 'blocked' ? 'warning' : status === 'done' ? 'success' : 'neutral';
+  const tone = status === 'working' ? 'info' : status === 'blocked' ? 'waiting' : status === 'done' ? 'success' : 'neutral';
   return (
     <Badge tone={tone} dot={false}>
       <StatusDot status={status} className="size-1.5" pulse={false} />
@@ -75,7 +86,7 @@ export function ChipsInput({ value, onChange, placeholder, max = 20, id }: { val
     onChange(next);
   };
   return (
-    <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-lg border border-border bg-surface px-2 py-1.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
+    <div className="flex min-h-control-md flex-wrap items-center gap-1.5 rounded-lg border border-border bg-surface px-2 py-1.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
       {value.map((chip) => (
         <span key={chip} className="inline-flex items-center gap-1 rounded-md bg-surface-2 py-0.5 pr-1 pl-2 text-sm">
           {chip}

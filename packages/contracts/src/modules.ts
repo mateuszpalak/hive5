@@ -12,6 +12,7 @@ import type {
   Task,
 } from './domain.ts';
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
+import type { ApprovalRisk } from './approval-risk.ts';
 
 /**
  * Cross-module wire types, events and service methods that the modules added on top of the base
@@ -90,6 +91,18 @@ export interface AgentApproval {
   comment: string | null;
   createdAt: IsoDate;
   decidedAt: IsoDate | null;
+  /** risk chips computed by the server where `input` may be withheld (chat cards); else derive with `approvalRisk` */
+  risk?: ApprovalRisk;
+  /** where the run was started from chat (GET /api/agents/approvals/channel/:id) */
+  chat?: AgentApprovalChatRef;
+}
+
+/** The chat turn an approval belongs to: the agent's reply to `triggerMessageId`. */
+export interface AgentApprovalChatRef {
+  channelId: Id;
+  threadId: Id | null;
+  triggerMessageId: Id | null;
+  conversationId: Id | null;
 }
 
 export interface ProviderModel {

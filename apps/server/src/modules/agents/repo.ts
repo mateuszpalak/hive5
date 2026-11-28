@@ -388,6 +388,36 @@ export async function insertRunEvent(db: Queryable, runId: Id, seq: number, even
   await db`INSERT INTO agent_run_events (run_id, seq, type, data) VALUES (${runId}, ${seq}, ${event.type}, ${db.json(event as never)})`;
 }
 
+export async function getRuns(db: Queryable, runIds: Id[]): Promise<AgentRunDetails[]> {
+  if (!runIds.length) return [];
+  const rows = await db<RunRow[]>`SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE id = ANY(${runIds}::uuid[])`;
+  return rows.map(toRun);
+}
+
+/**
+ * Events of many runs for their activity summary (idea W1). Only the events that make activity
+ * rows; tool outputs are cut to their head and tail (enough for counts, exit codes and test
+ * summaries) so a page of chat replies does not pull whole file contents.
+ */
+export async function listSummaryEvents(db: Queryable, runIds: Id[]): Promise<Map<Id, PersistedRunEvent[]>> {
+  const out = new Map<Id, PersistedRunEvent[]>();
+  if (!runIds.length) return out;
+  const rows = await db<(PersistedRunEvent & { runId: Id })[]>`
+    SELECT run_id, seq, type, created_at,
+      CASE WHEN type = 'tool_result' AND length(data ->> 'output') > 4000
+        THEN jsonb_set(data, '{output}', to_jsonb(left(data ->> 'output', 2000) || E'\\n…\\n' || right(data ->> 'output', 2000)))
+        ELSE data END AS data
+    FROM agent_run_events
+    WHERE run_id = ANY(${runIds}::uuid[]) AND type IN ('tool_use', 'tool_result', 'approval_request', 'status', 'error', 'message', 'guard', 'done')
+    ORDER BY run_id, seq`;
+  for (const { runId, ...e } of rows) {
+    const list = out.get(runId);
+    if (list) list.push(e);
+    else out.set(runId, [e]);
+  }
+  return out;
+}
+
 export async function listRunEvents(db: Queryable, runId: Id, afterSeq = -1): Promise<PersistedRunEvent[]> {
   return db<PersistedRunEvent[]>`SELECT seq, type, data, created_at FROM agent_run_events WHERE run_id = ${runId} AND seq > ${afterSeq} ORDER BY seq`;
 }
@@ -435,6 +465,20 @@ export async function decideApprovalRow(db: Queryable, id: Id, input: { status: 
     UPDATE agent_approvals SET status = ${input.status}, decided_by = ${input.decidedBy}, comment = ${input.comment}, decided_at = now()
     WHERE id = ${id} AND status = 'pending' RETURNING *`;
   return row ?? null;
+}
+
+/** Approvals of runs started from a chat channel (newest first), with the chat turn they belong to. */
+export async function listChannelApprovals(db: Queryable, filter: { orgId: Id; channelId: Id; limit?: number }): Promise<AgentApproval[]> {
+  const rows = await db<(AgentApproval & { chatThreadId: Id | null; chatMessageId: Id | null; chatConversationId: Id | null })[]>`
+    SELECT ap.*, r.context ->> 'threadId' AS chat_thread_id, r.context ->> 'chatMessageId' AS chat_message_id,
+           r.context ->> 'conversationId' AS chat_conversation_id
+    FROM agent_approvals ap JOIN agent_runs r ON r.id = ap.run_id
+    WHERE ap.org_id = ${filter.orgId} AND r.context ->> 'channelId' = ${filter.channelId}
+    ORDER BY ap.created_at DESC LIMIT ${filter.limit ?? 100}`;
+  return rows.map(({ chatThreadId, chatMessageId, chatConversationId, ...a }) => ({
+    ...a,
+    chat: { channelId: filter.channelId, threadId: chatThreadId, triggerMessageId: chatMessageId, conversationId: chatConversationId },
+  }));
 }
 
 export async function listApprovals(db: Queryable, filter: { orgId: Id; actingUserId?: Id; runId?: Id; status?: ApprovalStatus }): Promise<AgentApproval[]> {

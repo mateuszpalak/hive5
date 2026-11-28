@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { MAX_CHANNEL_TTL_DAYS, MIN_CHANNEL_TTL_DAYS, messageAttachmentsBodySchema, threadReplyOptionsSchema, chatSearchParamsSchema } from '@hive/contracts';
+import { MAX_CHANNEL_TTL_DAYS, MIN_CHANNEL_TTL_DAYS, answerChoiceBodySchema, chatSearchParamsSchema, messageAttachmentsBodySchema, threadReplyOptionsSchema } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import type { ChatActions } from './actions.ts';
 import type { AgentRunner } from './agent-runner.ts';
+import type { ChatChoices } from './choices.ts';
 import { MAX_BODY, type Chat } from './service.ts';
 
 const uuid = z.string().uuid();
@@ -67,7 +68,7 @@ const knowledgeBody = z.object({
   type: z.enum(['note', 'prd', 'adr', 'acceptance_criteria']).optional(),
 });
 
-export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunner, actions: ChatActions): void {
+export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunner, actions: ChatActions, choices: ChatChoices): void {
   const { app, auth } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
 
@@ -346,6 +347,18 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const { access } = await loadMessage(user.id, org.id, id);
     if (!access.canWrite) throw forbidden('Nie możesz przerwać tej odpowiedzi');
     return { cancelled: await runner.cancel(id) };
+  });
+
+  /** choice card (hive tool `ask_choices`): the answer is posted as the person's reply */
+  app.post('/messages/:id/choice', member, async (req, reply) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    await loadMessage(user.id, org.id, id);
+    const body = answerChoiceBodySchema.parse(req.body);
+    const result = await choices.answer(user.id, id, { keys: body.keys, ...(body.other ? { other: body.other } : {}) });
+    reply.code(201);
+    return { message: result.card, reply: result.reply };
   });
 
   // ---- actions ------------------------------------------------------------------------------

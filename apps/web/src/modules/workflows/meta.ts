@@ -32,7 +32,7 @@ export const PALETTE: WorkflowNodeKind[] = ['agent', 'approval', 'condition', 'a
 export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone: BadgeTone; ring: string; dot: string; icon: LucideIcon; text: string }> = {
   pending: { label: 'Oczekuje', tone: 'neutral', ring: 'border-border', dot: 'bg-status-idle', icon: Circle, text: 'text-subtle' },
   running: { label: 'W toku', tone: 'info', ring: 'border-status-working ring-4 ring-status-working/20', dot: 'bg-status-working animate-pulse', icon: LoaderCircle, text: 'text-status-working' },
-  blocked: { label: 'Czeka na człowieka', tone: 'warning', ring: 'border-status-blocked ring-4 ring-status-blocked/25', dot: 'bg-status-blocked animate-pulse', icon: Hand, text: 'text-warning' },
+  blocked: { label: 'Czeka na człowieka', tone: 'waiting', ring: 'border-status-blocked ring-4 ring-status-blocked/25', dot: 'bg-status-blocked animate-pulse', icon: Hand, text: 'text-waiting-ink' },
   needs_review: { label: 'Do przeglądu', tone: 'warning', ring: 'border-dashed border-(--wf-review) ring-4 ring-(--wf-review)/15', dot: 'bg-(--wf-review)', icon: SearchCheck, text: 'text-(--wf-review)' },
   succeeded: { label: 'Gotowe', tone: 'success', ring: 'border-status-done', dot: 'bg-status-done', icon: CircleCheckBig, text: 'text-success' },
   failed: { label: 'Błąd', tone: 'danger', ring: 'border-danger ring-4 ring-danger/15', dot: 'bg-danger', icon: CircleX, text: 'text-danger' },
@@ -42,7 +42,7 @@ export const STEP_STATUS_META: Record<WorkflowStepStatus, { label: string; tone:
 export const RUN_STATUS_META: Record<WorkflowRunStatus, { label: string; tone: BadgeTone }> = {
   pending: { label: 'Oczekuje', tone: 'neutral' },
   running: { label: 'W toku', tone: 'info' },
-  blocked: { label: 'Czeka na decyzję', tone: 'warning' },
+  blocked: { label: 'Czeka na decyzję', tone: 'waiting' },
   succeeded: { label: 'Zakończony', tone: 'success' },
   failed: { label: 'Błąd', tone: 'danger' },
   cancelled: { label: 'Anulowany', tone: 'neutral' },
