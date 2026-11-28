@@ -1,5 +1,6 @@
 import type {
   Actor,
+  AgentStatusLine,
   Attachment,
   Channel,
   ChannelNotificationLevel,
@@ -64,6 +65,10 @@ export interface DirectoryUser {
   name: string;
   email: string;
   avatarUrl: string | null;
+  /** F11: the person's status (expired ones are already left out) */
+  statusEmoji?: string | null;
+  statusText?: string;
+  statusExpiresAt?: IsoDate | null;
 }
 
 export interface DirectoryAgent {
@@ -75,6 +80,8 @@ export interface DirectoryAgent {
   status: string;
   /** skill slugs of the agent (the composer's „/” menu offers them) */
   skills: string[];
+  /** F11: the agent's `set_status` line */
+  statusLine?: AgentStatusLine | null;
 }
 
 export interface SearchHit {

@@ -1,4 +1,4 @@
-import type { Actor, Attachment, Channel, ChannelNotificationLevel, ChatConversationSummary, Id, IsoDate, Mention, Message, Reaction, Reminder, ThreadSubscriptionState, Transcript } from '@hive/contracts';
+import type { Actor, AgentStatusLine, Attachment, Channel, ChannelNotificationLevel, ChatConversationSummary, Id, IsoDate, Mention, Message, Reaction, Reminder, ThreadSubscriptionState, Transcript } from '@hive/contracts';
 
 /** Mirrors apps/server/src/modules/chat/types.ts (wire format of /api/chat). */
 export type ChannelMemberRole = 'owner' | 'member';
@@ -34,6 +34,10 @@ export interface DirectoryUser {
   name: string;
   email: string;
   avatarUrl: string | null;
+  /** F11 (older servers: absent) */
+  statusEmoji?: string | null;
+  statusText?: string;
+  statusExpiresAt?: IsoDate | null;
 }
 
 export interface DirectoryAgent {
@@ -45,6 +49,8 @@ export interface DirectoryAgent {
   status: string;
   /** skill slugs (older servers: absent) */
   skills?: string[];
+  /** F11: the agent's `set_status` line (older servers: absent) */
+  statusLine?: AgentStatusLine | null;
 }
 
 export interface Directory {

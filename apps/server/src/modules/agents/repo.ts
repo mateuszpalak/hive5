@@ -1,5 +1,7 @@
 import {
   DEFAULT_AGENT_INVOCATION_POLICY,
+  activeAgentStatus,
+  type AgentStatusLine,
   resolveRunPayer,
   type AgentGuardSettings,
   type AgentInvocationPolicy,
@@ -61,12 +63,25 @@ interface AgentRow {
   disabledBy: Id | null;
   guards: AgentGuardSettings | null;
   sessionResetAt?: IsoDate | null;
+  // F11 (214_agents_status_line.sql)
+  lineEmoji?: string | null;
+  lineText?: string | null;
+  lineExpiresAt?: IsoDate | null;
+  lineSetAt?: IsoDate | null;
+  lineRunId?: Id | null;
+}
+
+/** the stored status line, or null when there is none or it expired */
+export function statusLineOf(row: Pick<AgentRow, 'lineEmoji' | 'lineText' | 'lineExpiresAt' | 'lineSetAt' | 'lineRunId'>, now: Date = new Date()): AgentStatusLine | null {
+  if (!row.lineSetAt || (!row.lineEmoji && !row.lineText)) return null;
+  return activeAgentStatus({ emoji: row.lineEmoji ?? null, text: row.lineText ?? '', expiresAt: row.lineExpiresAt ?? null, setAt: row.lineSetAt, runId: row.lineRunId ?? null }, now);
 }
 
 function toAgent(row: AgentRow, forViewer: boolean): AgentDetails {
-  const { seenTurn, sessionResetAt: _r, ...rest } = row;
+  const { seenTurn, sessionResetAt: _r, lineEmoji: _le, lineText: _lt, lineExpiresAt: _lx, lineSetAt: _ls, lineRunId: _lr, ...rest } = row;
   return {
     ...rest,
+    statusLine: statusLineOf(row),
     ownerId: row.ownerId ?? row.authorId ?? null,
     invocationPolicy: row.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY,
     guards: guardSettingsOf(row.guards),
@@ -195,6 +210,32 @@ export async function setAgentStatus(
     WHERE id = ${agentId}
     RETURNING status, turn, org_id`;
   return row ?? null;
+}
+
+/** F11 `set_status`: set (or, with no emoji and text, clear) the agent's status line. */
+export async function setStatusLine(
+  db: Queryable,
+  agentId: Id,
+  input: { emoji: string | null; text: string; expiresAt: IsoDate | null; runId: Id | null },
+): Promise<AgentStatusLine | null> {
+  const clear = !input.emoji && !input.text;
+  const [row] = await db<AgentRow[]>`
+    UPDATE agents SET
+      line_emoji = ${clear ? null : input.emoji}, line_text = ${clear ? null : input.text},
+      line_expires_at = ${clear ? null : input.expiresAt}::timestamptz, line_set_at = ${clear ? null : db`now()`},
+      line_run_id = ${clear ? null : input.runId}
+    WHERE id = ${agentId}
+    RETURNING line_emoji, line_text, line_expires_at, line_set_at, line_run_id`;
+  return row ? statusLineOf(row) : null;
+}
+
+/** F11: the run ended — drop the status line it set unless that line has its own expiry. true = cleared. */
+export async function clearRunStatusLine(db: Queryable, agentId: Id, runId: Id): Promise<boolean> {
+  const rows = await db`
+    UPDATE agents SET line_emoji = NULL, line_text = NULL, line_expires_at = NULL, line_set_at = NULL, line_run_id = NULL
+    WHERE id = ${agentId} AND line_run_id = ${runId} AND line_expires_at IS NULL AND line_set_at IS NOT NULL
+    RETURNING id`;
+  return rows.length > 0;
 }
 
 // ---- runs ----------------------------------------------------------------------------------------

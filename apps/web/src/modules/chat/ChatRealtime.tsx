@@ -7,7 +7,7 @@ import { chatApi, chatKeys } from './api';
 import { applyMessage, patchChannel, patchMessage, removeMessage, setReactions } from './cache';
 import { useChatBadge } from './hooks';
 import { bumpActivity } from './ttl';
-import { activeChannel, activeConversation, setAgentActivity } from './store';
+import { activeChannel, activeConversation, setAgentActivity, setAgentBatching } from './store';
 import type { ChannelSummary, ChatMessage, ThreadData } from './types';
 
 /**
@@ -97,6 +97,9 @@ export function ChatRealtime() {
     if (runId) patchMessage(qc, channelId, messageId, (m) => (m.metadata?.['runId'] === runId ? m : { ...m, metadata: { ...m.metadata, runId } }));
   });
 
+  // idea F4: „… czeka na resztę…” while the agent waits out a burst of messages
+  useWsEvent('chat.agent.batching', (e) => setAgentBatching(e));
+
   useWsEvent('chat.message.deleted', ({ channelId, messageId, threadId }) => removeMessage(qc, channelId, messageId, threadId));
 
   useWsEvent('chat.reaction.changed', ({ channelId, messageId, reactions }) => setReactions(qc, channelId, messageId, reactions));
@@ -134,6 +137,7 @@ export function ChatRealtime() {
   useWsEvent('reminder.fired', refreshReminders);
   useWsEvent('agent.created', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   useWsEvent('agent.updated', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
+  useWsEvent('agent.status_line.changed', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   useWsEvent('org.member.added', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));
   // names and avatars of people come from the directory
   useWsEvent('user.profile.changed', () => void qc.invalidateQueries({ queryKey: chatKeys.directory(org.id) }));

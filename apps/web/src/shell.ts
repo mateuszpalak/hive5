@@ -4,8 +4,23 @@
  * import cycle with the eagerly-globbed module.tsx files.
  */
 export { useSession, type SessionValue } from './app/session';
-export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded } from './app/sidebar-parts';
+export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded, useSidebarExpandedSet } from './app/sidebar-parts';
 export { useSidebarFilter } from './app/sidebar-filter';
+export {
+  REST_GROUP,
+  arrangeGroups,
+  createGroup,
+  deleteGroup,
+  groupOf,
+  moveGroup,
+  moveItem,
+  newGroupId,
+  nudgeItem,
+  renameGroup,
+  useSidebarGroups,
+  type SidebarGroupsApi,
+} from './app/sidebar-groups';
+export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, SidebarTreeOverlay, itemMoveMenu, useGroupActions, type GroupCopy, type TreeContainer } from './app/SidebarTree';
 export { useSectionSidebarOpen } from './app/shell-layout';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
 export { RightPanel, useRightPanel, type RightPanelProps, type RightPanelState } from './app/right-panel';
@@ -31,6 +46,7 @@ export {
   type NoticeKind,
   type NoticeSlotProps,
   type AgentReplySlotProps,
+  type AgentDmSlotProps,
   type ModuleSlotName,
   type ModuleSlotProps,
   type ModuleSlotEntry,

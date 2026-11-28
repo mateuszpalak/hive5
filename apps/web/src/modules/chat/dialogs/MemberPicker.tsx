@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import type { Mention } from '@hive/contracts';
 import { usePresence } from '@/shell';
-import { Avatar, cn, Input } from '@/ui';
+import { Avatar, cn, Input, StatusMark } from '@/ui';
 import { filterCandidates, type MentionCandidate } from '../mentions';
 
 /** channel members are people and Hive5 agents (remote A2A agents are only mentioned) */
@@ -21,7 +21,10 @@ function Row({ c, selected, onToggle, disabled }: { c: MemberCandidate; selected
     >
       <Avatar name={c.name} src={c.avatar} slug={c.kind === 'agent' ? c.hint : null} size="sm" kind={c.kind} {...(c.kind === 'user' ? { status: presence } : {})} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{c.name}</span>
+        <span className="flex min-w-0 items-center gap-1.5 font-medium">
+          <span className="min-w-0 truncate">{c.name}</span>
+          <StatusMark status={c.status} />
+        </span>
         <span className="block truncate text-xs text-subtle">{c.kind === 'agent' ? `Agent · @${c.hint}` : c.hint}</span>
       </span>
       <span className={cn('grid size-5 place-items-center rounded-md border', selected ? 'border-accent bg-accent text-accent-fg' : 'border-border')}>

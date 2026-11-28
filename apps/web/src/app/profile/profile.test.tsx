@@ -18,7 +18,8 @@ vi.mock('../session', () => ({
 import { ProfileCardHost } from './ProfileCardHost';
 import { ProfileTrigger } from './ProfileTrigger';
 import { closeProfileCard } from './store';
-import { localTimeHint, offsetLabel, offsetMinutes, statusLine, timeZoneLabel } from './format';
+import { localTimeHint, offsetLabel, offsetMinutes, statusExpiry, statusLine, timeZoneLabel } from './format';
+import { StatusMark, StatusText, agentStatus, statusUntil } from '@/ui';
 import { profilePatch } from './OwnProfileCard';
 
 const ala = {
@@ -169,5 +170,67 @@ describe('profile format', () => {
     expect(profilePatch(base, { ...base })).toEqual({});
     expect(profilePatch(base, { ...base, name: ' Ala K ', timezone: 'Europe/Warsaw', statusEmoji: '🌴' })).toEqual({ name: 'Ala K', timezone: 'Europe/Warsaw', statusEmoji: '🌴' });
     expect(profilePatch({ ...base, avatarEmoji: '🦊', timezone: 'UTC' }, base)).toEqual({ avatarEmoji: null, timezone: null });
+  });
+});
+
+describe('F11: statuses with an expiry', () => {
+  // Thursday 27 Nov 2025, 13:00 local time
+  const now = new Date(2025, 10, 27, 13, 0, 0);
+
+  it('hides an expired status and says when it ends', () => {
+    const at = (h: number, m = 0, day = 27) => new Date(2025, 10, day, h, m).toISOString();
+    expect(statusLine({ statusEmoji: '📅', statusText: 'Na spotkaniu', statusExpiresAt: at(14) }, now)).toBe('📅 Na spotkaniu · do 14:00');
+    expect(statusLine({ statusEmoji: '📅', statusText: 'Na spotkaniu', statusExpiresAt: at(12) }, now)).toBeNull();
+    expect(statusUntil(at(23, 59), now)).toBe('do końca dnia');
+    expect(statusUntil(at(9, 30, 28), now)).toBe('do jutra, 09:30');
+    expect(statusUntil(at(23, 59, 30), now)).toBe('do niedzieli');
+    expect(statusUntil(at(10, 0, 20 + 15), now)).toMatch(/^do \d+ grudnia$/);
+    expect(statusUntil(null, now)).toBeNull();
+  });
+
+  it('turns the „Usuń status” choice into an expiry', () => {
+    expect(statusExpiry('never', '', now)).toBeNull();
+    expect(statusExpiry('keep', '', now)).toBeUndefined();
+    expect(new Date(statusExpiry('1h', '', now)!).getTime() - now.getTime()).toBe(3_600_000);
+    expect(new Date(statusExpiry('today', '', now)!)).toEqual(new Date(2025, 10, 27, 23, 59));
+    expect(new Date(statusExpiry('week', '', now)!)).toEqual(new Date(2025, 10, 30, 23, 59));
+    expect(new Date(statusExpiry('custom', '2025-11-27T16:30', now)!)).toEqual(new Date(2025, 10, 27, 16, 30));
+    // the past or an empty field is not a valid choice yet
+    expect(statusExpiry('custom', '2025-11-27T09:00', now)).toBeUndefined();
+    expect(statusExpiry('custom', '', now)).toBeUndefined();
+  });
+
+  it('sends the expiry only when it matters', () => {
+    const base = { name: 'Ala', title: '', timezone: '', statusEmoji: '', statusText: '', avatarEmoji: '', statusExpiry: 'never' as const, statusCustom: '', statusKeepAt: null };
+    // a new status for an hour
+    expect(profilePatch(base, { ...base, statusEmoji: '📅', statusText: 'Na spotkaniu', statusExpiry: '1h' }, now)).toEqual({
+      statusEmoji: '📅',
+      statusText: 'Na spotkaniu',
+      statusExpiresAt: new Date(now.getTime() + 3_600_000).toISOString(),
+    });
+    // a new status without an expiry: nothing extra (the server resets it)
+    expect(profilePatch(base, { ...base, statusText: 'W biurze' }, now)).toEqual({ statusText: 'W biurze' });
+    // editing the text keeps the saved expiry
+    const saved = { ...base, statusText: 'Na spotkaniu', statusExpiry: 'keep' as const, statusKeepAt: '2025-11-27T15:00:00.000Z' };
+    expect(profilePatch(saved, { ...saved, statusText: 'Na spotkaniu z klientem' }, now)).toEqual({ statusText: 'Na spotkaniu z klientem', statusExpiresAt: '2025-11-27T15:00:00.000Z' });
+    // „Nie usuwaj” drops the saved expiry
+    expect(profilePatch(saved, { ...saved, statusExpiry: 'never' }, now)).toEqual({ statusExpiresAt: null });
+    // clearing the status sends no expiry
+    expect(profilePatch(saved, { ...saved, statusText: '' }, now)).toEqual({ statusText: '' });
+  });
+
+  it('shows an agent status line as a mark and as text', () => {
+    const line = { emoji: '🔍', text: 'Przeglądam PR #42', expiresAt: null, setAt: now.toISOString(), runId: 'r1' };
+    const status = agentStatus({ statusLine: line });
+    render(
+      <>
+        <StatusMark status={status} />
+        <StatusText status={status} />
+      </>,
+    );
+    expect(screen.getAllByTitle('🔍 Przeglądam PR #42').map((e) => e.textContent)).toEqual(['🔍Status: 🔍 Przeglądam PR #42', 'Status: 🔍Przeglądam PR #42']);
+    expect(screen.getAllByText(/Status:/)).toHaveLength(2);
+    expect(agentStatus({ statusLine: { ...line, expiresAt: '2000-01-01T00:00:00Z' } })).toBeNull();
+    expect(agentStatus({ statusLine: null })).toBeNull();
   });
 });

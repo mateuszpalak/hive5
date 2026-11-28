@@ -132,6 +132,9 @@ a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
   `session.start` with `runAsKey: user:<id>`, an allowlisted env, `settingSources: []` and the
   agent's Hive5 skills as `pluginDirs`; tools through `POST /mcp/run` (run tokens `hive_run_…`).
   `HIVE_AGENT_RUNTIME=auto|core|sdk` (`sdk` = in-process Agent SDK fallback via the provider plugin).
+  Steering (`AgentsService.steerRun`, `POST /runs/:id/steer`) works for core and device runs; SDK
+  runs are turn based (409 `not_steerable`) — the chat then queues the message for the next turn
+  (idea F4, `apps/server/src/modules/chat/README.md` „Seria wiadomości”).
 - Device runs: `runners` module hub, `/ws/runner` protocol v2 (seq/ack, resume, approval relay,
   device-code pairing); the device is `hive-core runner` (desktop sidecar or standalone).
 - Docker: the daemon runs as root with an empty env inside `hive-server` (`docker/hive-entrypoint.sh`),

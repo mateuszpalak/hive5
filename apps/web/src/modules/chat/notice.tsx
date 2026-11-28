@@ -5,7 +5,7 @@ import { SendHorizontal } from 'lucide-react';
 import { messageChoices, type Id, type Message } from '@hive/contracts';
 import { isLinkOnScreen } from '@/lib/links';
 import { noticeIsland, useSession, useWsEvent, type IslandNotice, type NoticeSlotProps } from '@/shell';
-import { Avatar, Button, toast } from '@/ui';
+import { agentStatus, Avatar, Button, personStatus, StatusMark, toast } from '@/ui';
 import { chatApi } from './api';
 import { applyMessage } from './cache';
 import { choiceLock } from './choices';
@@ -55,14 +55,19 @@ function AuthorAvatar({ messageId }: { messageId: Id }) {
   const agent = m.author.kind === 'agent' ? dir?.agents.find((a) => a.id === m.author.id) : undefined;
   const person = m.author.kind === 'user' ? dir?.users.find((u) => u.id === m.author.id) : undefined;
   if (!agent && !person) return null;
+  // F11: the person's status / the agent's `set_status` line rides on the face (emoji, full text in the tooltip)
+  const status = agent ? agentStatus(agent) : personStatus(person);
   return (
-    <Avatar
-      name={agent?.name ?? person?.name ?? ''}
-      src={agent ? (agent.avatar ?? null) : (person?.avatarUrl ?? null)}
-      slug={agent?.slug ?? null}
-      kind={agent ? 'agent' : 'user'}
-      size="sm"
-    />
+    <span className="relative grid">
+      <Avatar
+        name={agent?.name ?? person?.name ?? ''}
+        src={agent ? (agent.avatar ?? null) : (person?.avatarUrl ?? null)}
+        slug={agent?.slug ?? null}
+        kind={agent ? 'agent' : 'user'}
+        size="sm"
+      />
+      <StatusMark status={status} className="absolute -right-1.5 -bottom-1 grid size-4 place-items-center rounded-full bg-sidebar text-[10px] ring-2 ring-sidebar" />
+    </span>
   );
 }
 

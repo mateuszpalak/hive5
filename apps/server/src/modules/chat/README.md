@@ -67,6 +67,47 @@ agenta lub `@<część e-maila przed @>` użytkownika są zamieniane na markup p
   eventem `chat.agent.activity`, na końcu `chat.message.updated` z treścią i `metadata.{runId,status}`.
 - Agent → agent (delegacja przez wzmiankę w odpowiedzi) do głębokości 3; agent nie wywołuje sam siebie.
 - `POST /messages/:id/cancel` przerywa trwającą odpowiedź. Brak modułu agentów → wiadomość systemowa.
+- **Seria wiadomości → jedna tura (idea F4).** Wiadomości osoby do agenta w jednej rozmowie (agent +
+  kanał + wątek / karta DM + osoba, `turnKey`) czekają na chwilę ciszy: `HIVE_CHAT_BATCH_MS`
+  (domyślnie 2000 ms, `0` = wyłączone; w testach domyślnie 0), po wiadomości zakończonej „?” tylko
+  600 ms, łącznie najwyżej 4 okna od pierwszej. Potem jedna tura z wszystkimi wiadomościami w prompcie
+  (`metadata.batchedIds` odpowiedzi), płaci ich nadawca. Na kanale „a jeszcze…” tej samej osoby bez
+  nowej wzmianki dołącza do serii. W trakcie event `chat.agent.batching {until}` („… czeka na resztę…”,
+  `until: null` czyści). Od razu (bez okna i bez sterowania) ruszają: odpowiedzi agentów (delegacja),
+  odpowiedzi na karty wyboru i komendy właściciela (`!stop` …).
+- **Wiadomość w trakcie tury → steer.** Kolejna wiadomość tej samej osoby w tej samej rozmowie, gdy tura
+  trwa, idzie do przebiegu przez `agents.steerRun` (sesje Hive5 Core i urządzenia: `session.send
+  {mode:'steer'}`); wiadomość dostaje `metadata.agentSteer {agentId, replyId, state:'steered'}`. Gdy
+  przebieg tego nie umie (SDK w procesie → 409 `not_steerable`, sesja jeszcze nie wstała, wiadomość
+  z załącznikami) — `state:'queued'` i agent odpowiada na nią zaraz po bieżącej turze (znacznik
+  znika, `agentSteer: null`). „Zatrzymaj” porzuca kolejkę. Wiadomość innej osoby nie trafia do cudzej
+  (płatnej przez kogoś innego) tury — ma własną.
+
+## Odpowiedzi bez @wzmianki (pomysł F3, `router.ts`)
+
+Opt-in per kanał (`chat_channels.agent_router`, domyślnie wyłączone; zmieniają właściciele kanału i
+administratorzy: `PATCH /channels/:id { agentRouter: { enabled, maxPerHour, topics } }`). Gdy jest
+włączone, wiadomość osoby na kanale bez żadnej wzmianki (ani osoby, ani agenta) przechodzi przez router:
+
+1. **Kandydaci z kodu (bez modelu):** agenci-członkowie kanału, których autor może wołać
+   (`canInvokeAgent`, `!off`), z sygnałami: temat agenta ustawiony w kanale, słowa z nazwy / roli /
+   opisu / umiejętności (prosty rdzeń 5 liter na odmianę), niedawny udział w wątku lub rozmowie.
+   Najwyżej 3. Brak sygnałów = brak kandydatów, nic nie jest wywoływane.
+2. **Ocena:** jedno wywołanie `agents.quickJudge` (najtańszy model providera, bez narzędzi, 1 tura) na
+   koncie autora wiadomości (PLQ-414). Brak konta lub wyczerpany limit → cichy `payer_skipped`.
+3. **Wybór:** najlepszy kandydat z oceną ≥ `ROUTER_SCORE_THRESHOLD` (0,6) dostaje zwykłą turę z
+   `metadata.routed {score, reason, decisionId}` (w UI „Odpowiada bez @wzmianki, bo: …”). Prompt mówi
+   mu, że może spasować: odpowiedź `[PASS]` usuwa placeholder i niczego nie publikuje (nic nie jest
+   pokazywane, dopóki tekst może jeszcze być `[PASS]`).
+
+Z oknem sklejania (F4, `HIVE_CHAT_BATCH_MS`): seria niezaadresowanych wiadomości jednej osoby w jednym
+miejscu to jedna decyzja routera i jedna tura (`metadata.batchedIds`); kolejne wiadomości tej osoby
+w trakcie tury z routera trafiają do niej (steer / kolejka), nigdy do tury innej osoby. `[PASS]` działa
+też dla tury ze sklejonych wiadomości.
+
+Limit tur na godzinę na kanał (`maxPerHour`, domyślnie 6) liczy wpisy `invoked` / `passed` /
+`agent_failed`. Każda decyzja trafia do `chat_router_decisions`; `GET /channels/:id/router-log` (tylko
+zarządzający kanałem) i dziennik w ustawieniach kanału, zakładka „Bez wzmianki”.
 
 ## Karty wyboru (`choices.ts`, narzędzie agentów `ask_choices`)
 - Agent kończy turę pytaniem z opcjami A–F (2–6, etykieta + opcjonalny opis), opcjonalnie „Inna odpowiedź…”
