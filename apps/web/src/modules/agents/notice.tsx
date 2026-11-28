@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Id } from '@hive/contracts';
 import type { IslandNotice, NoticeSlotProps } from '@/shell';
+import { agentStatus, StatusMark } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar } from './components';
@@ -32,7 +33,14 @@ function RunAgentAvatar({ runId }: { runId: Id }) {
   const { data: agents } = useAgents();
   const approval = pendingApprovalForRun(approvals, runId);
   const agent = approval ? agents?.find((a) => a.id === approval.agentId) : undefined;
-  return agent ? <AgentAvatar agent={agent} size="sm" /> : null;
+  if (!agent) return null;
+  return (
+    <span className="relative grid">
+      <AgentAvatar agent={agent} size="sm" />
+      {/* F11: the agent's `set_status` line as a mark on its face */}
+      <StatusMark status={agentStatus(agent)} className="absolute -right-1.5 -bottom-1 grid size-4 place-items-center rounded-full bg-sidebar text-[10px] ring-2 ring-sidebar" />
+    </span>
+  );
 }
 
 export function ApprovalNoticeActions({ notice, onResolved }: NoticeSlotProps) {

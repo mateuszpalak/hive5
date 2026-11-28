@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CatalogItemDetail, CatalogItemView } from '../marketplace/types';
 
-/** PLQ-413 — „Nowy agent”: first step „Z szablonu” / „Od zera”. */
+/** PLQ-413 — „Nowy agent”: first step „Z szablonu” / „Od zera”; since U6 the full form behind the dialog. */
 
 const view = (over: Partial<CatalogItemView> = {}): CatalogItemView => ({
   kind: 'agent',
@@ -165,7 +165,7 @@ describe('step logic', () => {
   });
 });
 
-describe('NewAgentPage', () => {
+describe('NewAgentPage (full form, „Wszystkie ustawienia”)', () => {
   it('asks first: from a template or from scratch', async () => {
     renderPage();
     const group = screen.getByRole('group', { name: 'Jak chcesz zacząć?' });
@@ -173,9 +173,9 @@ describe('NewAgentPage', () => {
     expect(screen.queryByRole('button', { name: /Wstecz/ })).toBeNull();
     expect(await screen.findByText('2 szablony w katalogu')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Z szablonu/ }));
-    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { start: 'template' } });
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { start: 'template', full: true } });
     fireEvent.click(screen.getByRole('button', { name: /Od zera/ }));
-    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { start: 'blank' } });
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { start: 'blank', full: true } });
   });
 
   it('template path: gallery shows templates with what they need, links to Marketplace', async () => {
@@ -189,9 +189,9 @@ describe('NewAgentPage', () => {
     expect(within(list).getByText('2 elementy do instalacji')).toBeTruthy();
     expect(screen.getByText(/Więcej w Marketplace/).closest('a')?.getAttribute('href')).toBe('/marketplace');
     fireEvent.click(within(list).getByText('QA Tester'));
-    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { start: 'template', template: 'qa-tester' } });
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { start: 'template', template: 'qa-tester', full: true } });
     fireEvent.click(screen.getByRole('button', { name: /Wstecz/ }));
-    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: {} });
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { full: true } });
   });
 
   it('template path: review is pre-filled and creates the agent with the template settings', async () => {
@@ -214,7 +214,7 @@ describe('NewAgentPage', () => {
     await waitFor(() => expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/$agentId', params: { agentId: 'a1' } }));
 
     fireEvent.click(screen.getByRole('button', { name: /Inne szablony/ }));
-    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { start: 'template' } });
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { start: 'template', full: true } });
   });
 
   it('template path: admins can install missing skills and apps from the review', async () => {
@@ -239,6 +239,6 @@ describe('NewAgentPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz agenta' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ name: 'Nowy', skills: [], apps: [], permissions: 'ask_first' })));
     fireEvent.click(screen.getByRole('button', { name: /Wstecz/ }));
-    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: {} });
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { full: true } });
   });
 });

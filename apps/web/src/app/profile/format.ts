@@ -1,4 +1,5 @@
 import type { OrgRole, User } from '@hive/contracts';
+import { personStatus, statusLabel } from '@/ui/status-line';
 
 export const ORG_ROLE_LABEL: Record<OrgRole, string> = { owner: 'Właściciel', admin: 'Administrator', member: 'Członek' };
 
@@ -74,10 +75,67 @@ export function localTimeHint(timeZone: string | null | undefined, myZone = brow
   return { time, diff: `${amount} ${d > 0 ? 'później' : 'wcześniej'} niż u Ciebie` };
 }
 
-/** the status line „🌴 Na urlopie do piątku” (null when none) */
-export function statusLine(user: Pick<User, 'statusEmoji' | 'statusText'>): string | null {
-  const text = [user.statusEmoji, user.statusText].filter(Boolean).join(' ').trim();
-  return text || null;
+/** the status line „🌴 Na urlopie · do piątku” (null when none or expired) */
+export function statusLine(user: Pick<User, 'statusEmoji' | 'statusText' | 'statusExpiresAt'>, now: Date = new Date()): string | null {
+  const s = personStatus(user, now);
+  return s ? statusLabel(s, now) : null;
+}
+
+/** „Usuń status”: when a new status ends */
+export type StatusExpiryChoice = 'keep' | 'never' | '30m' | '1h' | '4h' | 'today' | 'week' | 'custom';
+
+export const STATUS_EXPIRY_LABEL: Record<Exclude<StatusExpiryChoice, 'keep'>, string> = {
+  never: 'Nie usuwaj',
+  '30m': 'Za 30 minut',
+  '1h': 'Za 1 godzinę',
+  '4h': 'Za 4 godziny',
+  today: 'Do końca dnia',
+  week: 'Do końca tygodnia',
+  custom: 'Własny czas…',
+};
+
+/** end of the viewer's local day, stored as 23:59 (read back as „do końca dnia”) */
+function endOfDay(d: Date): Date {
+  const e = new Date(d);
+  e.setHours(23, 59, 0, 0);
+  return e;
+}
+
+/**
+ * The `statusExpiresAt` of a choice (ISO, null = never, undefined = keep / not valid yet).
+ * `custom` is a `datetime-local` value in the viewer's zone.
+ */
+export function statusExpiry(choice: StatusExpiryChoice, custom: string, now: Date = new Date()): string | null | undefined {
+  switch (choice) {
+    case 'keep':
+      return undefined;
+    case 'never':
+      return null;
+    case '30m':
+      return new Date(now.getTime() + 30 * 60_000).toISOString();
+    case '1h':
+      return new Date(now.getTime() + 60 * 60_000).toISOString();
+    case '4h':
+      return new Date(now.getTime() + 4 * 60 * 60_000).toISOString();
+    case 'today':
+      return endOfDay(now).toISOString();
+    case 'week': {
+      // Sunday evening of this week (Polish weeks end on Sunday)
+      const sunday = new Date(now);
+      sunday.setDate(now.getDate() + ((7 - now.getDay()) % 7));
+      return endOfDay(sunday).toISOString();
+    }
+    case 'custom': {
+      const t = custom ? new Date(custom) : null;
+      return t && !Number.isNaN(t.getTime()) && t.getTime() > now.getTime() ? t.toISOString() : undefined;
+    }
+  }
+}
+
+/** `datetime-local` value (local time, minutes) of a Date */
+export function toLocalInput(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 /** „3 marca 2025” (genitive month, reads after „od”) */

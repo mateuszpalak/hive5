@@ -29,6 +29,7 @@ import type {
   ProviderAccountStatus,
   ProviderLimits,
 } from './domain.ts';
+import type { AgentStatusLine } from './statuses.ts';
 import type { Device } from './runners.ts';
 import type { RemoteAgent, RemoteAgentTask } from './a2a.ts';
 import type { CoreSessionSummary } from './core.ts';
@@ -65,6 +66,8 @@ export interface HiveEventMap {
   'user.settings.changed': { userId: Id; settings: UserSettings };
   /** name, title, status, time zone or avatar changed (audience: the person's orgs) */
   'user.profile.changed': { user: User };
+  /** idea U8: sidebar groups changed — the person's own (`userId`, sent to them) or the org default (`userId: null`, the org) */
+  'sidebar.layout.changed': { orgId: Id; scope: 'channels' | 'agents'; userId: Id | null };
   notification: { notification: HiveNotification };
   /**
    * A notification held back from popups and toasts (e.g. an agent replying in a DM while the person
@@ -87,6 +90,11 @@ export interface HiveEventMap {
   /** what a streaming agent is doing right now (tool use) — null clears the indicator */
   /** `runId`: the run behind the reply, sent once it started (idea W1 — the work block streams live) */
   'chat.agent.activity': { channelId: Id; messageId: Id; agentId: Id; activity: string | null; runId?: Id };
+  /**
+   * idea F4: the agent waits a moment for the rest of a burst of messages before it answers them in
+   * one turn (`until` = when it starts at the latest). `until: null` clears the indicator.
+   */
+  'chat.agent.batching': { channelId: Id; threadId: Id | null; conversationId: Id | null; agentId: Id; userId: Id; until: IsoDate | null };
   /** PLQ-407: a tab of a private conversation was created / renamed / archived / closed by me */
   'chat.conversation.created': { conversation: ChatConversation };
   'chat.conversation.updated': { conversation: ChatConversation };
@@ -103,6 +111,8 @@ export interface HiveEventMap {
   'agent.proposal.changed': { proposalId: Id; agentId: Id; orgId: Id; status: 'pending' | 'accepted' | 'rejected' | 'superseded' };
   /** someone rated an agent reply (👍 / 👎) — the agent's owner + admins (stats), and the rater */
   'agent.feedback.changed': { agentId: Id; orgId: Id; messageId: Id; userId: Id };
+  /** F11: the agent's status line (`set_status`) was set, replaced or cleared — org */
+  'agent.status_line.changed': { agentId: Id; orgId: Id; statusLine: AgentStatusLine | null };
   'agent.status.changed': { agentId: Id; orgId: Id; status: AgentStatus; runId?: Id; reason?: string };
   'agent.run.started': { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id };
   /** v2: new Claude limits of a user (pulled or pushed by a run) — sent to that user */

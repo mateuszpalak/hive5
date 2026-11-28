@@ -4,7 +4,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { AlertCircle, Building2, Clock, Mail, ShieldCheck, Sparkles, UserCheck, Wrench } from 'lucide-react';
 import { AGENT_PERMISSION_LABELS, type AgentDetails, type Id } from '@hive/contracts';
 import { useAgentMood } from '@/lib/agent-mood';
-import { Avatar, Badge, Spinner, StatusDot, STATUS_LABEL, cn } from '@/ui';
+import { Avatar, Badge, Spinner, StatusDot, StatusText, STATUS_LABEL, agentStatus, cn } from '@/ui';
 import { useAgentProfile, useMemberProfile, useOrgMembers } from './api';
 import { ORG_ROLE_LABEL, localTimeHint, statusLine } from './format';
 import { AgentActions, InfoRow, PersonActions, PresenceLine, SlugBadges, useMinuteClock } from './parts';
@@ -245,6 +245,11 @@ function AgentCard({ agentId, titleId, anchor }: { agentId: Id; titleId: string;
           </div>
         </div>
       </div>
+      {agentStatus(agent) && (
+        <p className="mx-4 mb-3 flex rounded-lg bg-surface-2 px-3 py-2 text-sm text-fg ring-1 ring-border/60 ring-inset">
+          <StatusText status={agentStatus(agent)} until />
+        </p>
+      )}
       {agent.description && <p className="mx-4 mb-3 line-clamp-3 text-sm text-muted">{agent.description}</p>}
       <dl className="space-y-2.5 border-t border-border px-4 py-3">
         <InfoRow icon={<Sparkles />} label="Model">

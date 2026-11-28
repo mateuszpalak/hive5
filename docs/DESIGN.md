@@ -43,6 +43,20 @@ Every clickable control is one of three heights, defined once in `styles.css`:
 - It is drawn over the raster art with CSS: eyelids and a wing placed by each mascot's rig in
   `ui/mascots.ts`. Under `prefers-reduced-motion` nothing moves; the waiting cue stays as a still badge.
 
+## Chat appearance (per person)
+
+- Ustawienia → Wygląd (and „Wygląd rozmowy…” in the conversation ⋯ menu) set the layout (Płasko / Dymki),
+  text size (S / M / L), density and wallpaper. Stored in `UserSettings.chatAppearance`, read with
+  `chatAppearanceOf()`; it changes only what this person sees, on every device.
+- `MessageList` puts the choice on its box as `data-chat-*`; `MessageItem` marks its parts
+  (`data-chat-part="avatar|content|header|bubble|tools"`, `data-mine`, `data-grouped`). The look lives in
+  `modules/chat/appearance/appearance.css`, so new message parts get it for free: put text in the bubble,
+  cards (choices, approvals, work block, guest notes, attachments, reactions) under it.
+- Text size scales message text only, never the rest of the app. My bubbles are honey (`accent-soft`),
+  everyone else's are neutral paper; no state colours in bubbles.
+- Wallpapers stay faint enough that `subtle` text keeps ≥4.5:1 on their darkest pixel in both themes; check
+  that before making one stronger.
+
 ## Sounds
 
 - Eight short event sounds, all synthesized in `lib/sounds.ts` (no audio files), normalized to the same

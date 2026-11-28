@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, LogOut, UserMinus, UserPlus } from 'lucide-react';
 import type { Mention } from '@hive/contracts';
 import { ProfileTrigger, RunnerSelect, usePresence, useSession } from '@/shell';
-import { Avatar, Badge, Button, ConfirmDialog, Dialog, Field, Input, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
+import { Avatar, Badge, Button, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusText, Tabs, Textarea, agentStatus, personStatus, toast } from '@/ui';
+import { useDirectory } from '../hooks';
 import { chatApi, chatKeys } from '../api';
 import { patchChannel } from '../cache';
 import { isDirect } from '../format';
@@ -14,14 +15,17 @@ import { CHANNEL_NOTIFICATION_LEVEL_LABELS, CHANNEL_NOTIFICATION_LEVELS, default
 import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel } from '../components/NotificationMenu';
 import { afterDaysLabel } from '../ttl';
 import { MemberPicker } from './MemberPicker';
+import { RouterSettings } from './RouterSettings';
 import { TtlField } from './TtlField';
 
-type Tab = 'about' | 'members';
+type Tab = 'about' | 'members' | 'agents';
 /** 'runner' opens „Informacje” focused on where the agents work */
 type Initial = Tab | 'runner';
 
 function MemberRow({ m, canRemove, onRemove, isMe }: { m: ChannelMemberInfo; canRemove: boolean; onRemove: () => void; isMe: boolean }) {
   const presence = usePresence(m.kind === 'user' ? m.id : null);
+  const { data: directory } = useDirectory();
+  const status = m.kind === 'agent' ? agentStatus(directory?.agents.find((a) => a.id === m.id)) : personStatus(directory?.users.find((u) => u.id === m.id));
   return (
     <li className="flex items-center gap-3 px-3 py-2">
       <ProfileTrigger target={{ kind: m.kind, id: m.id }} name={m.name} labelled className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 hover:bg-surface-2">
@@ -30,7 +34,15 @@ function MemberRow({ m, canRemove, onRemove, isMe }: { m: ChannelMemberInfo; can
           <span className="block truncate text-sm font-medium">
             {m.name} {isMe && <span className="font-normal text-subtle">(Ty)</span>}
           </span>
-          <span className="block text-xs text-subtle">{m.kind === 'agent' ? 'Agent' : m.role === 'owner' ? 'Właściciel kanału' : 'Członek'}</span>
+          <span className="flex min-w-0 gap-1 text-xs text-subtle">
+            <span className="shrink-0">{m.kind === 'agent' ? 'Agent' : m.role === 'owner' ? 'Właściciel kanału' : 'Członek'}</span>
+            {status && (
+              <>
+                <span aria-hidden>·</span>
+                <StatusText status={status} className="text-muted" />
+              </>
+            )}
+          </span>
         </span>
       </ProfileTrigger>
       {m.kind === 'agent' && <Badge>agent</Badge>}
@@ -157,9 +169,13 @@ export function ChannelSettingsDialog({
           items={[
             { id: 'about', label: 'Informacje' },
             { id: 'members', label: 'Członkowie', badge: <span className="text-xs text-subtle">{channel.memberCount}</span> },
+            // idea F3: opt-in answers without an @mention (channels only)
+            ...(direct ? [] : [{ id: 'agents' as const, label: 'Bez wzmianki' }]),
           ]}
         />
-        {tab === 'about' ? (
+        {tab === 'agents' && !direct ? (
+          <RouterSettings channel={channel} canManage={canManage} members={members.data} />
+        ) : tab === 'about' ? (
           <div className="space-y-4">
             {!direct && (
               <>

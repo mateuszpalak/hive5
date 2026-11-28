@@ -1,3 +1,4 @@
+import type { ShownStatus } from '@/ui';
 import type { Mention } from '@hive/contracts';
 
 /**
@@ -80,6 +81,8 @@ export interface MentionCandidate {
   /** agent slug or e-mail */
   hint: string;
   avatar: string | null;
+  /** F11: their status, shown next to the name in the picker */
+  status?: ShownStatus | null;
 }
 
 /** people first, then the team's agents, then remote (A2A) agents — also the display groups */

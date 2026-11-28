@@ -35,11 +35,13 @@ import type {
 import type { Runner, RunnerOrphanHandler } from './runners.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
+import type { QuickJudgeInput, QuickJudgeResult } from './channel-router.ts';
 import type { CodeFileContent, CodeSearchResult, MessageSearchHit } from './search.ts';
 import type { TeamService } from './team.ts';
 import type { DashboardService } from './dashboard.ts';
 import type { InboxService } from './inbox.ts';
 import type { FeaturesService } from './features.ts';
+import type { OpenQuestion } from './statuses.ts';
 import type { CanvasDocument, CanvasRevision, CanvasRevisionSummary, CanvasWriteResult } from './canvas.ts';
 import type { ChatRemindersService } from './reminders.ts';
 import type { AgentsUsageService } from './agents-v3.ts';
@@ -127,6 +129,11 @@ export interface ChatService {
   /** v3 (PLAN §15.1 p.2): the person's reminders */
   reminders?: ChatRemindersService;
   /**
+   * U5: choice cards and „?” messages agents addressed to `personId` since `since` (answered ones only
+   * when answered after `answeredSince`), newest first — only from conversations `viewerId` can read.
+   */
+  agentQuestionsFor?(input: { orgId: Id; personId: Id; viewerId: Id; since: Date; answeredSince: Date; limit: number }): Promise<(Omit<OpenQuestion, 'agentName' | 'kind'> & { kind: 'choice' | 'message' })[]>;
+  /**
    * v3: create a public/private channel as `userId` (owner) — e.g. from a channel template
    * (PLAN §15.1 p.10) with an inactivity TTL (p.5). Same validation as POST /api/chat/channels.
    */
@@ -208,9 +215,20 @@ export interface AgentsService {
   getRun(runId: Id): Promise<AgentRun | null>;
   /** v2: stop a run (handoff deadlines, executor stopping work on their account) */
   cancelRun?(runId: Id, reason?: string): Promise<void>;
+  /**
+   * idea F4: deliver a message to a run in progress (the agent sees it at its next step). Throws
+   * (HTTP 409 `not_steerable`) when the run cannot take it — finished, not started yet, or an
+   * in-process SDK run (turn based); the caller then queues the message for the next turn.
+   */
+  steerRun?(runId: Id, text: string, author: { id: Id; name: string }): Promise<void>;
   /** v3 (PLAN §15.1 p.8): per-turn token use and cost — dashboard and other modules */
   usage?: AgentsUsageService;
   /** the agent proposes new instructions for itself (hive tool `propose_instructions_change`); the owner decides */
+  /**
+   * Idea F3: one small, tool-less call on the provider's cheapest model, paid by `payerUserId`
+   * (chat router scoring). Never falls back to another account.
+   */
+  quickJudge?(input: QuickJudgeInput): Promise<QuickJudgeResult>;
   proposeInstructionsChange?(input: { agentId: Id; runId: Id | null; actingUserId: Id; instructions: string; rationale: string }): Promise<{ proposalId: Id; ownerName: string | null }>;
 }
 

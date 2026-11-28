@@ -6,6 +6,7 @@ import { CoreBridge, coreSocketPath, runtimeMode } from './core-bridge.ts';
 import { agentsDashboard } from './dashboard.ts';
 import { createLearning, registerLearningRoutes } from './learning.ts';
 import { createProvidersService } from './providers.ts';
+import { createQuickJudge } from './quick-judge.ts';
 import * as repo from './repo.ts';
 import { registerRoutes } from './routes.ts';
 import { RunManager } from './runner.ts';
@@ -33,6 +34,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   // agents learn from people: feedback on replies, lessons, instruction proposals (learning.ts)
   const learning = createLearning(ctx, { service });
   service.proposeInstructionsChange = (input) => learning.proposals.create(input);
+  // idea F3: the chat router's scoring call (cheapest model, paid by the message author)
+  service.quickJudge = createQuickJudge(ctx, providers);
 
   ctx.services.provide('agents', service);
   ctx.services.provide('providers', providers);
