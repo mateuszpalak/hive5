@@ -23,6 +23,11 @@ export function AgentsRealtime() {
     invalidateList();
     void qc.invalidateQueries({ queryKey: agentKeys.detail(agentId) });
   });
+  // F11: `set_status` lines (set, replaced, cleared at the end of a run)
+  useWsEvent('agent.status_line.changed', ({ agentId }) => {
+    invalidateList();
+    void qc.invalidateQueries({ queryKey: agentKeys.detail(agentId) });
+  });
   // W2: a focused avatar subscribes to its run's stream; the finer moods (thinking / typing / tools) come from here
   useWsEvent('agent.run.event', ({ agentId, runId, event }) => noteRunEvent(agentId, runId, event));
   useWsEvent('agent.run.started', ({ agentId }) => void qc.invalidateQueries({ queryKey: agentKeys.runs(agentId) }));

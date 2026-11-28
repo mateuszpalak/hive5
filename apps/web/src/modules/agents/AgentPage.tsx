@@ -3,7 +3,7 @@ import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, PanelRight, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { AGENT_INVOCATION_MODE_LABELS, DEFAULT_AGENT_INVOCATION_POLICY, RUN_TRIGGER_LABELS } from '@hive/contracts';
 import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useRightPanel, useRunnerDeviceList, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spinner, Textarea, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentUsageCard } from './UsagePanel';
 import { AgentMemoryCard } from './AgentMemoryCard';
@@ -290,7 +290,13 @@ export function AgentPage() {
         {/* phones: the name keeps its room, the actions wrap to the next row */}
         <div className="min-w-[min(12rem,60%)] flex-1">
           <h1 className="truncate text-lg font-semibold">{agent.name}</h1>
-          <p className="truncate text-sm text-muted">{agent.role || 'Agent'}</p>
+          {agentStatus(agent) ? (
+            <p className="flex text-sm text-fg">
+              <StatusText status={agentStatus(agent)} until />
+            </p>
+          ) : (
+            <p className="truncate text-sm text-muted">{agent.role || 'Agent'}</p>
+          )}
         </div>
         {agent.disabledAt ? <Badge tone="danger">Wyłączony</Badge> : <AgentStatusBadge status={agent.status} />}
         {/* phones: no top bar, so the panel opens from here (as a sheet) */}

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useS
 import { AtSign, Paperclip, SendHorizontal, Square } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
 import { ws } from '@/shell';
-import { Avatar, Button, cn, Kbd } from '@/ui';
+import { Avatar, Button, cn, Kbd, StatusMark } from '@/ui';
 import { useMentionCandidates } from '../hooks';
 import { filesFromDataTransfer, hasFiles } from '../attachments/files';
 import { PendingAttachments } from '../attachments/PendingAttachments';
@@ -304,7 +304,10 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
                 className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm', i === activeIdx && 'bg-surface-2')}
               >
                 <Avatar name={c.name} src={c.avatar} slug={c.kind === 'agent' ? c.hint : null} size="xs" kind={c.kind === 'user' ? 'user' : 'agent'} />
-                <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
+                <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span className="min-w-0 truncate font-medium">{c.name}</span>
+                  <StatusMark status={c.status} />
+                </span>
                 <span className="truncate text-xs text-subtle">{c.kind === 'user' ? c.hint : `@${c.hint}`}</span>
               </button>
             </Fragment>

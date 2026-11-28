@@ -1,5 +1,15 @@
 import { z } from 'zod';
-import { CHOICE_KEYS, MAX_CHOICE_EXPIRY_MINUTES, MAX_CHOICE_OPTIONS, choicesFallbackText, type MessageChoices } from '@hive/contracts';
+import {
+  CHOICE_KEYS,
+  MAX_AGENT_STATUS_EXPIRY_MINUTES,
+  MAX_AGENT_STATUS_TEXT,
+  MAX_CHOICE_EXPIRY_MINUTES,
+  MAX_CHOICE_OPTIONS,
+  choicesFallbackText,
+  type AgentStatusLine,
+  type MessageChoices,
+  type OpenQuestion,
+} from '@hive/contracts';
 import type { Actor, AgentRunContext, Id, KnowledgeDoc, KnowledgeScope, KnowledgeSearchInput, KnowledgeService, KnowledgeWriteInput, TaskPriority, UpdateTaskInput } from '@hive/contracts';
 import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-sdk';
 import type { ServiceRegistry } from '../../sdk.ts';
@@ -23,6 +33,13 @@ export interface HiveToolsContext {
   requestApproval(input: { title: string; detail: string }): Promise<ApprovalOutcome>;
   /** v3 (PLAN §15.1 p.3b): what the run's provenance allows (default: everything — v2) */
   capabilities?: RunCapabilities;
+  /** F11 `set_status`: store the agent's status line for this run (absent = tool unavailable) */
+  setStatusLine?(input: { emoji: string | null; text: string; expiresAt: string | null }): Promise<AgentStatusLine | null>;
+  /**
+   * U5 `list_open_questions`: questions agents asked a person (`person`: user id, e-mail or name;
+   * absent = the person the run works for), filtered to what the acting user may read.
+   */
+  listOpenQuestions?(person: string | null): Promise<{ person: { id: Id; name: string } | null; questions: OpenQuestion[] }>;
 }
 
 const NO_AGENT_MEMORY = 'Ten przebieg nie ma dostępu do pamięci agenta ani jego prywatnej wiedzy — uruchomił go webhook, zdarzenie albo inna osoba niż właściciel agenta.';
@@ -523,5 +540,63 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       },
     }),
   ];
+  if (c.setStatusLine) {
+    const setStatusLine = c.setStatusLine;
+    tools.push(
+      defineTool({
+        name: 'set_status',
+        description:
+          'Ustaw swój krótki status widoczny dla całego zespołu obok Twojego imienia (np. emoji „🔍” i tekst „Przeglądam PR #42”). Bez expiresInMinutes status znika sam, gdy skończysz ten przebieg; z expiresInMinutes zostaje do tego czasu. Pusty tekst i brak emoji czyści status. Nie wpisuj w status prywatnych szczegółów z rozmowy — widzi go cała organizacja.',
+        // only the agent's own status — no external side effects
+        readOnly: true,
+        inputSchema: z.object({
+          text: z.string().trim().max(MAX_AGENT_STATUS_TEXT).describe(`co robisz, krótko (maks. ${MAX_AGENT_STATUS_TEXT} znaków); pusty = wyczyść status`),
+          emoji: z.string().trim().max(16).optional().describe('jedno emoji na początek statusu, np. 🔍, 🛠️, ⏳'),
+          expiresInMinutes: z.number().int().min(1).max(MAX_AGENT_STATUS_EXPIRY_MINUTES).optional().describe('status zostaje do tego czasu, także po końcu przebiegu'),
+        }),
+        handler: async (input) => {
+          const emoji = input.emoji && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(input.emoji) && !/[\s<>"'`]/.test(input.emoji) ? input.emoji : null;
+          if (input.emoji && !emoji) return fail('Pole emoji przyjmuje tylko jedno emoji.');
+          const text = input.text.replace(/\s+/g, ' ').trim();
+          const expiresAt = input.expiresInMinutes && (text || emoji) ? new Date(Date.now() + input.expiresInMinutes * 60_000).toISOString() : null;
+          const line = await setStatusLine({ emoji, text, expiresAt });
+          if (!line) return ok({ cleared: true });
+          return ok({ status: { emoji: line.emoji, text: line.text, expiresAt: line.expiresAt }, note: line.expiresAt ? 'Status zostanie do podanego czasu.' : 'Status zniknie, gdy skończysz ten przebieg.' });
+        },
+      }),
+    );
+  }
+  if (c.listOpenQuestions) {
+    const listOpenQuestions = c.listOpenQuestions;
+    tools.push(
+      defineTool({
+        name: 'list_open_questions',
+        description:
+          'Sprawdź, o co inni agenci (i Ty) pytali już daną osobę w ostatnich 7 dniach: karty wyboru, prośby o akceptację i pytania na czacie — z informacją, czy i jak odpowiedziała. Użyj, zanim o coś zapytasz, żeby nie dublować pytań. Widzisz tylko pytania z rozmów, które może czytać osoba, w imieniu której działasz.',
+        readOnly: true,
+        inputSchema: z.object({
+          person: z.string().trim().max(200).optional().describe('id, e-mail albo imię osoby; domyślnie osoba, dla której pracujesz'),
+        }),
+        handler: async (input) => {
+          const res = await listOpenQuestions(input.person || null);
+          if (!res.person) return fail('Nie znaleziono takiej osoby w organizacji.');
+          return ok({
+            person: res.person,
+            questions: res.questions.map((q) => ({
+              agent: q.agentName,
+              kind: q.kind,
+              question: q.question,
+              askedAt: q.askedAt,
+              where: q.where,
+              answered: q.answered,
+              answer: q.answer,
+              answeredAt: q.answeredAt,
+            })),
+            ...(res.questions.length === 0 ? { note: 'Brak otwartych ani niedawno rozstrzygniętych pytań do tej osoby.' } : {}),
+          });
+        },
+      }),
+    );
+  }
   return tools;
 }

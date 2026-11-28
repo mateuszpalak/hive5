@@ -1,5 +1,6 @@
 import type { RunPayer } from './payer.ts';
 import type { AgentGuardKind } from './agents-v3.ts';
+import type { AgentStatusLine } from './statuses.ts';
 /**
  * Shared domain types for Hive5.
  *
@@ -44,6 +45,8 @@ export interface User {
   statusEmoji?: string | null;
   /** short status, e.g. „Na urlopie do piątku” ('' = none) */
   statusText?: string;
+  /** F11: the status clears itself at this time (null = until changed) */
+  statusExpiresAt?: IsoDate | null;
   /** the avatar is the person's own choice, not the Google photo */
   avatarCustom?: boolean;
 }
@@ -352,6 +355,8 @@ export interface Agent {
   invocationPolicy?: AgentInvocationPolicy;
   /** `!off` / disabled by the owner — mentions do not start runs */
   disabledAt?: IsoDate | null;
+  /** F11: one-line status the agent set with `set_status` (null / absent = none) */
+  statusLine?: AgentStatusLine | null;
 }
 
 /**
