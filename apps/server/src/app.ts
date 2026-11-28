@@ -26,6 +26,7 @@ import { loadModules, type LoadedModules } from './core/modules.ts';
 import { writeAudit } from './core/audit.ts';
 import { HttpError, ServiceUnavailableError } from './core/errors.ts';
 import { createFeaturesService, loadPreviewFeatures, registerFeatureRoutes } from './core/features.ts';
+import { registerSidebarLayoutRoutes } from './core/sidebar-layouts.ts';
 import type { PreviewFeatureDescriptor } from '@hive/contracts';
 
 export const VERSION: string = (JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }).version;
@@ -168,6 +169,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   await registerAuthRoutes(app, { config, db, sessions, identity, google, log, version: VERSION });
   await registerCoreRoutes(app, { db, auth, identity, sessions, bus, hub, version: VERSION });
   await registerFeatureRoutes(app, { db, auth, identity, bus, service: features });
+  await registerSidebarLayoutRoutes(app, { db, auth, bus });
   hub.register(app, (token) => auth.verifyToken(token), { isSessionActive: (id) => sessions.isActive(id) });
   sessions.onRevoked((sessionId) => hub.closeSession(sessionId));
 
