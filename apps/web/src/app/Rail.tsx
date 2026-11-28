@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Re
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, LogOut, Monitor, Moon, Settings, Sun, WifiOff } from 'lucide-react';
+import { Check, ListChecks, LogOut, Monitor, Moon, Settings, Sun, WifiOff } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { logout } from '@/lib/auth';
 import { usePresence, useWsStatus } from '@/lib/hooks';
@@ -143,7 +143,7 @@ function LimitRings() {
 // ---- user ------------------------------------------------------------------------------------------
 
 function UserMenu() {
-  const { user } = useSession();
+  const { user, org, settings, updateSettings } = useSession();
   const presence = usePresence(user.id);
   const [theme, setTheme] = useTheme();
   const qc = useQueryClient();
@@ -153,6 +153,15 @@ function UserMenu() {
       items={[
         { type: 'label', label: `${user.name} · ${user.email}` },
         { label: 'Ustawienia', icon: <Settings />, onSelect: () => void navigate({ to: '/settings' }) },
+        {
+          // U7: brings back the onboarding bar on Pulpit (hidden, finished or for an older account)
+          label: 'Pierwsze kroki',
+          icon: <ListChecks />,
+          onSelect: () => {
+            void updateSettings({ onboarding: { ...(settings.onboarding ?? {}), [org.id]: { resumed: true } } });
+            void navigate({ to: '/dashboard' });
+          },
+        },
         { type: 'separator' },
         { label: 'Jasny motyw', icon: theme === 'light' ? <Check /> : <Sun />, onSelect: () => setTheme('light') },
         { label: 'Ciemny motyw', icon: theme === 'dark' ? <Check /> : <Moon />, onSelect: () => setTheme('dark') },

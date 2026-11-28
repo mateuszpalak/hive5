@@ -1,0 +1,235 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
+import { Check, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from 'lucide-react';
+import type { Id, OrgMembersResponse } from '@hive/contracts';
+import { api, coreKeys, useSession } from '@/shell';
+import { Button, cn, DEFAULT_MASCOT, toast } from '@/ui';
+import { useAgents, useProviderStatus } from '../agents/api';
+import { openNewAgent, teamTemplate } from '../agents/team-templates';
+import { useChannels } from '../chat/hooks';
+import { currentStep, onboardingPatch, onboardingStateOf, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent, type OnboardingStep, type OnboardingStepId } from './onboarding';
+import './onboarding.css';
+
+const PRODUCT_TEAM = teamTemplate('product');
+
+/** What the bee says at each step. */
+const SAYS: Record<OnboardingStepId | 'done', string> = {
+  claude: 'Cześć, poprowadzę Cię. Najpierw połącz konto Claude: agenci pracują na Twoim limicie.',
+  agent: 'Teraz zespół. Zespół produktowy to pięciu agentów, od rozpoznania problemu po recenzję kodu. Możesz też zacząć od jednego.',
+  dm: 'Napisz do agenta w jego rozmowie. Na górze znajdziesz listę rzeczy, które warto mu jeszcze ustawić.',
+  team: 'Hive5 działa najlepiej z ludźmi. Wyślij zespołowi link: dołączą przy pierwszym logowaniu.',
+  repo: 'Ostatni krok: projekt z repozytorium GitHub daje agentom kontekst Twojego kodu.',
+  done: 'Wszystko gotowe, ul pracuje. Przewodnik wróci, gdy wybierzesz „Pierwsze kroki” w menu konta.',
+};
+
+function useOnboardingFacts() {
+  const { org, projects } = useSession();
+  const claude = useProviderStatus('claude');
+  const agents = useAgents();
+  const channels = useChannels();
+  const members = useQuery({ queryKey: coreKeys.members(org.id), staleTime: 60_000, queryFn: () => api.get<OrgMembersResponse>(`/api/orgs/${org.id}/members`) });
+  const loading = claude.isLoading || agents.isLoading || channels.isLoading || members.isLoading;
+  const list = agents.data ?? [];
+  return {
+    loading,
+    agents: list,
+    steps: onboardingSteps({
+      claudeConnected: claude.data?.connected === true,
+      agents: list.length,
+      wroteToAgent: wroteToAgent(channels.data ?? [], list),
+      members: members.data?.members.length ?? 1,
+      repoProjects: repoProjects(projects),
+    }),
+  };
+}
+
+/** U7 — the „Pierwsze kroki” bar at the top of Pulpit. */
+export function OnboardingBar() {
+  const { org, user, settings, updateSettings } = useSession();
+  const state = onboardingStateOf(settings, org.id);
+  const { loading, steps, agents } = useOnboardingFacts();
+  const current = currentStep(steps);
+  const doneCount = steps.filter((s) => s.done).length;
+  const visible = !loading && shouldShowOnboarding({ state, userCreatedAt: user.createdAt, complete: current === null });
+  const hop = useHopOnProgress(doneCount, visible);
+  // „Napisz do agenta” goes to an agent I created in the dialog, else the first one in the team
+  const target = agents.find((a) => settings.agentSetup?.[a.id]) ?? agents[0] ?? null;
+  if (!visible) return null;
+
+  const hide = () => {
+    void updateSettings(onboardingPatch(settings, org.id, { dismissed: true })).catch((err: unknown) => toast.error('Nie udało się ukryć', { description: (err as Error).message }));
+    if (current) toast('Ukryto pierwsze kroki', { description: 'Wrócisz do nich z menu konta → Pierwsze kroki.' });
+  };
+
+  return (
+    <section aria-label="Pierwsze kroki w Hive5" className="relative mx-auto mb-4 max-w-6xl rounded-2xl border border-border bg-surface shadow-raised">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3 pr-12 pl-3 sm:flex-nowrap sm:gap-x-4 sm:pl-4">
+        <img
+          key={hop}
+          src={DEFAULT_MASCOT}
+          alt=""
+          draggable={false}
+          className={cn('size-11 shrink-0 object-contain drop-shadow-[0_4px_6px_rgb(120_53_15/0.2)] select-none sm:size-14', hop > 0 && 'onboarding-hop')}
+        />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold">
+            {current ? 'Pierwsze kroki' : 'Gotowe!'} <span className="font-normal text-muted tabular-nums">· {doneCount} z {steps.length}</span>
+          </h2>
+          <p className="text-sm text-pretty text-muted" aria-live="polite">
+            {SAYS[current?.id ?? 'done']}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-14">
+          {current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>Zamknij</Button>}
+        </div>
+        <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" aria-label="Ukryj pierwsze kroki" title="Ukryj (wrócisz z menu konta)" onClick={hide}>
+          <X className="size-4" />
+        </Button>
+      </div>
+      <ol aria-label="Kroki" className="flex items-stretch gap-1 overflow-x-auto border-t border-border px-2 py-1.5 scrollbar-thin">
+        {steps.map((s, i) => (
+          <StepItem key={s.id} step={s} index={i} current={s.id === current?.id} firstAgent={target} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The bee hops once each time a step ticks (not on first render; still under reduced motion). */
+function useHopOnProgress(done: number, visible: boolean): number {
+  const prev = useRef<number | null>(null);
+  const [hop, setHop] = useState(0);
+  useEffect(() => {
+    if (!visible) return;
+    if (prev.current !== null && done > prev.current) setHop((n) => n + 1);
+    prev.current = done;
+  }, [done, visible]);
+  return hop;
+}
+
+function useGo() {
+  const router = useRouter();
+  return (to: string) => router.history.push(to);
+}
+
+/** Open (or create) my DM with an agent and go there. */
+function useOpenDm() {
+  const go = useGo();
+  return async (agentId: Id) => {
+    try {
+      const { channel } = await api.post<{ channel: { id: Id } }>('/api/chat/dms', { members: [{ kind: 'agent', id: agentId }] });
+      go(`/chat/${channel.id}`);
+    } catch (err) {
+      toast.error('Nie udało się otworzyć rozmowy', { description: (err as Error).message });
+    }
+  };
+}
+
+const STEP_LINK: Partial<Record<OnboardingStepId, string>> = {
+  claude: '/settings?tab=ai-accounts',
+  team: '/settings?tab=org',
+  repo: '/settings?tab=projects',
+};
+
+function StepItem({ step, index, current, firstAgent }: { step: OnboardingStep; index: number; current: boolean; firstAgent: { id: Id } | null }) {
+  const go = useGo();
+  const openDm = useOpenDm();
+  const open = () => {
+    if (step.id === 'agent') openNewAgent(PRODUCT_TEAM ? { team: PRODUCT_TEAM.id } : {});
+    else if (step.id === 'dm') void (firstAgent ? openDm(firstAgent.id) : go('/agents'));
+    else go(STEP_LINK[step.id]!);
+  };
+  return (
+    <li className={cn('min-w-0', current ? 'flex-[2_1_auto]' : 'flex-1 max-sm:flex-none')}>
+      <button
+        type="button"
+        onClick={open}
+        aria-current={current ? 'step' : undefined}
+        className={cn(
+          'flex h-control-sm w-full items-center gap-2 rounded-lg px-2 text-left text-xs transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          current ? 'font-semibold text-fg' : step.done ? 'text-muted' : 'text-muted',
+        )}
+      >
+        <span
+          className={cn(
+            'grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums',
+            step.done ? 'bg-success-soft text-success' : current ? 'bg-accent text-accent-fg' : 'border border-border text-subtle',
+          )}
+          aria-hidden
+        >
+          {step.done ? <Check className="size-3" strokeWidth={3} /> : index + 1}
+        </span>
+        <span className={cn('truncate', !current && 'max-sm:sr-only')}>{step.label}</span>
+        <span className="sr-only">{step.done ? ' (zrobione)' : current ? ' (teraz)' : ''}</span>
+      </button>
+    </li>
+  );
+}
+
+function StepActions({ step, target }: { step: OnboardingStepId; target: { id: Id; name: string } | null }): ReactNode {
+  const go = useGo();
+  const openDm = useOpenDm();
+  const [opening, setOpening] = useState(false);
+  switch (step) {
+    case 'claude':
+      return (
+        <Button variant="primary" icon={<Sparkles className="size-4" />} onClick={() => go(STEP_LINK.claude!)}>
+          Połącz konto Claude
+        </Button>
+      );
+    case 'agent':
+      return (
+        <>
+          <Button variant="outline" onClick={() => openNewAgent()}>
+            Jeden agent
+          </Button>
+          {PRODUCT_TEAM && (
+            <Button variant="primary" icon={<Users className="size-4" />} onClick={() => openNewAgent({ team: PRODUCT_TEAM.id })}>
+              {PRODUCT_TEAM.name}
+            </Button>
+          )}
+        </>
+      );
+    case 'dm': {
+      const first = target;
+      if (!first) return null;
+      const write = async () => {
+        setOpening(true);
+        await openDm(first.id);
+        setOpening(false);
+      };
+      return (
+        <Button variant="primary" icon={<MessageSquare className="size-4" />} loading={opening} onClick={() => void write()}>
+          Napisz do: {first.name}
+        </Button>
+      );
+    }
+    case 'team':
+      return (
+        <>
+          <Button variant="outline" icon={<UserPlus className="size-4" />} onClick={() => go(STEP_LINK.team!)}>
+            Członkowie
+          </Button>
+          <Button
+            variant="primary"
+            icon={<Copy className="size-4" />}
+            onClick={() =>
+              void navigator.clipboard
+                ?.writeText(window.location.origin)
+                .then(() => toast.success('Skopiowano link do Hive5', { description: 'Wyślij go zespołowi. Nowe osoby dołączają przy pierwszym logowaniu.' }))
+                .catch(() => toast.error('Nie udało się skopiować linku', { description: window.location.origin }))
+            }
+          >
+            Skopiuj link
+          </Button>
+        </>
+      );
+    case 'repo':
+      return (
+        <Button variant="primary" icon={<Plug className="size-4" />} onClick={() => go(STEP_LINK.repo!)}>
+          Podłącz repozytorium
+        </Button>
+      );
+  }
+}
