@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_CHANNEL_TTL_DAYS, MIN_CHANNEL_TTL_DAYS, messageAttachmentsBodySchema, threadReplyOptionsSchema } from '@hive/contracts';
+import { MAX_CHANNEL_TTL_DAYS, MIN_CHANNEL_TTL_DAYS, messageAttachmentsBodySchema, threadReplyOptionsSchema, chatSearchParamsSchema } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import type { ChatActions } from './actions.ts';
@@ -399,8 +399,9 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
   app.get('/search', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    const q = z.object({ q: z.string().max(200).default(''), channelId: uuid.optional(), limit: z.coerce.number().int().min(1).max(100).optional() }).parse(req.query);
-    return { results: await chat.search(user.id, org.id, q.q, { ...(q.channelId ? { channelId: q.channelId } : {}), ...(q.limit ? { limit: q.limit } : {}) }) };
+    // operators: packages/contracts/src/chat-search.ts (from/in as ids, has/is/dates also inside q)
+    const { q, channelId, limit, ...filters } = chatSearchParamsSchema.parse(req.query);
+    return { results: await chat.search(user.id, org.id, q, { ...(channelId ? { channelId } : {}), ...(limit ? { limit } : {}), filters: stripUndefined(filters) }) };
   });
 }
 
