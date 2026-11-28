@@ -480,11 +480,30 @@ export interface ServerHelloResult {
 export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'replay' | 'herdr' | (string & {});
 
 /** `herdr.status` (docs/HIVE-CORE.md §17) */
+/** which herdr speaks on a socket: `core` = herdr core (`hc`, the Herdr app), `legacy` = herdr TUI <= 0.9 */
+export type CoreHerdrFlavor = 'core' | 'legacy';
+
+/** handshake result of one herdr socket */
+export interface CoreHerdrProbe {
+  name: string;
+  flavor: CoreHerdrFlavor;
+  socket: string;
+  ok: boolean;
+  /** herdr-core version (hc only) */
+  version: string | null;
+  error: string | null;
+}
+
 export interface CoreHerdrStatus {
   settings: DeviceHerdrSettings;
   /** a herdr server answered */
   available: boolean;
-  endpoints: { name: string; socket: string; default: boolean }[];
+  endpoints: { name: string; socket: string; default: boolean; flavor: CoreHerdrFlavor }[];
+  probes: CoreHerdrProbe[];
+  /** endpoint name new exports go to */
+  exportTarget: string | null;
+  /** socket paths looked at when nothing was found */
+  searched: string[];
   /** Hive5 sessions shown in herdr */
   exported: number;
   /** herdr sessions found */
