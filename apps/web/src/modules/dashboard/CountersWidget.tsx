@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { AlertTriangle, Bot, CheckCircle2, ChevronDown, GitPullRequest, KanbanSquare, Laptop, Workflow, Zap } from 'lucide-react';
 import type { DashboardData } from '@hive/contracts';
-import { cn } from '@/ui';
+import { Badge, cn, type BadgeTone } from '@/ui';
 import { countersHealth, plural, type HealthIssue } from './logic';
 
 /**
@@ -20,27 +20,25 @@ const openCount = (r: Record<string, number> | undefined) =>
     .filter(([k]) => k !== 'done')
     .reduce((s, [, n]) => s + n, 0);
 
-/** readable warning text on the honey tint (≥ 4.5:1 in both themes, whatever the raw token does) */
-const WARN = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
-const TILE_TONE: Record<Tone, string> = {
-  neutral: 'border-border bg-surface hover:border-subtle/60',
-  warning: 'border-warning/35 bg-accent-soft/60 hover:border-warning/60 dark:bg-accent-soft/40',
-  danger: 'border-danger/35 bg-danger-soft/60 hover:border-danger/60 dark:bg-danger-soft/50',
-};
-const VALUE_TONE: Record<Tone, string> = { neutral: 'text-fg', warning: WARN, danger: 'text-danger' };
+/** W3: tiles stay neutral surfaces; a problem shows only as a chip with an icon (amber = waits for a human) */
+const CHIP_TONE: Record<Exclude<Tone, 'neutral'>, BadgeTone> = { warning: 'waiting', danger: 'danger' };
 
 function PrimaryTile({ icon, label, metric, tone = 'neutral', footer, to }: { icon: ReactNode; label: string; metric: Metric; tone?: Tone; footer?: ReactNode; to: string }) {
   return (
-    <Link
-      to={to as never}
-      className={cn('group flex min-h-[8.25rem] min-w-0 flex-col rounded-xl border p-3.5 transition-colors sm:p-4', TILE_TONE[tone])}
-    >
-      <p className={cn('flex items-center gap-1.5 text-xs font-medium [&>svg]:size-3.5 [&>svg]:shrink-0', tone === 'neutral' ? 'text-muted' : VALUE_TONE[tone])}>
-        {icon}
-        <span className="truncate">{label}</span>
-      </p>
+    <Link to={to as never} className="group flex min-h-[8.25rem] min-w-0 flex-col rounded-xl border border-border bg-surface p-3.5 transition-colors hover:border-subtle/60 sm:p-4">
+      {tone === 'neutral' ? (
+        <p className="flex items-center gap-1.5 text-xs font-medium text-muted [&>svg]:size-3.5 [&>svg]:shrink-0">
+          {icon}
+          <span className="truncate">{label}</span>
+        </p>
+      ) : (
+        <Badge tone={CHIP_TONE[tone]} className="max-w-full self-start">
+          {icon}
+          <span className="truncate">{label}</span>
+        </Badge>
+      )}
       <div className="flex flex-1 flex-col justify-center py-2">
-        <p className={cn('text-3xl leading-none font-semibold tracking-tight tabular-nums sm:text-[2.5rem]', VALUE_TONE[tone])}>{metric.value}</p>
+        <p className="text-3xl leading-none font-semibold tracking-tight text-fg tabular-nums sm:text-[2.5rem]">{metric.value}</p>
         <p className="mt-1.5 text-xs leading-snug text-muted">{metric.caption}</p>
       </div>
       {footer && <div className="min-w-0 text-xs text-muted">{footer}</div>}
@@ -67,23 +65,22 @@ function ErrorTrend({ values }: { values: number[] }) {
   );
 }
 
-/** One chip per problem (no extra „Wymaga uwagi” pill — the chips already say it). */
+/** One chip per problem (no extra „Wymaga uwagi” pill — the chips already say it). Amber only when a person is awaited. */
+const WAITING_ISSUES = new Set(['agents', 'wf-blocked']);
+
 function HealthIssues({ issues }: { issues: HealthIssue[] }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-      {issues.map((i) => (
-        <Link
-          key={i.key}
-          to={i.to as never}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums transition-colors',
-            i.tone === 'danger' ? 'bg-danger-soft text-danger hover:bg-danger-soft/70' : cn('bg-accent-soft hover:bg-accent-soft/70', WARN),
-          )}
-        >
-          <AlertTriangle className="size-3.5" />
-          {i.label}
-        </Link>
-      ))}
+      {issues.map((i) => {
+        const tone: BadgeTone = i.tone === 'danger' ? 'danger' : WAITING_ISSUES.has(i.key) ? 'waiting' : 'warning';
+        return (
+          <Link key={i.key} to={i.to as never} className="rounded-md transition-opacity hover:opacity-80">
+            <Badge tone={tone} className="h-control-sm px-2.5 pointer-coarse:h-control-md">
+              {i.label}
+            </Badge>
+          </Link>
+        );
+      })}
     </span>
   );
 }
@@ -93,7 +90,7 @@ function SecondaryItem({ icon, label, children, to, tone }: { icon: ReactNode; l
     <>
       <span className="text-subtle [&>svg]:size-4">{icon}</span>
       <span className="text-muted">{label}</span>
-      <span className={cn('ml-auto truncate pl-2 font-medium tabular-nums sm:ml-0', tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : tone === 'ok' ? 'text-success' : 'text-fg')}>{children}</span>
+      <span className={cn('ml-auto truncate pl-2 font-medium tabular-nums sm:ml-0', tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-waiting-ink' : 'text-fg')}>{children}</span>
     </>
   );
   const cls = 'flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-sm';

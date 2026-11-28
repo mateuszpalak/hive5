@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { roleAtLeast, type AgentRunContext, type Id } from '@hive/contracts';
+import { approvalRisk, roleAtLeast, summarizeActivity, type AgentRunContext, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { activityFromEvents, type ActivityEvent } from './activity.ts';
@@ -15,6 +15,8 @@ import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
 import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
 import { guardSettingsOf } from './guards.ts';
+import { saveRejectionLesson, type LessonScope } from './lessons.ts';
+import { lessonNotifier } from './learning.ts';
 
 type Service = ReturnType<typeof createAgentsService>;
 
@@ -213,6 +215,27 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     return { runs: await visibleRuns(userId, org.role, { orgId: org.id, limit: q.limit, ...(q.mine === '1' ? { actingUserId: userId } : {}) }) };
   });
 
+  /**
+   * Idea W1: one-line summaries („5 kroków · Pliki, Terminal · 12 s”) of the runs behind agent
+   * replies on a chat page. Same visibility as reading the run (access.ts — a DM's runs only for
+   * its members, admins included); runs the viewer may not read are simply left out.
+   */
+  app.get('/runs/summaries', member, async (req) => {
+    const q = z.object({ ids: z.string().max(40 * 60) }).parse(req.query);
+    const ids = [...new Set(q.ids.split(',').map((s) => s.trim()).filter(Boolean))];
+    if (ids.length > 50 || ids.some((id) => !z.string().uuid().safeParse(id).success)) throw badRequest('Niepoprawna lista przebiegów');
+    const org = auth.org(req);
+    const userId = auth.user(req).id;
+    const inOrg = (await repo.getRuns(db, ids)).filter((r) => r.orgId === org.id);
+    const visible = await access.filter(userId, inOrg, org.role);
+    const events = await repo.listSummaryEvents(db, visible.map((r) => r.id));
+    const summaries = visible.map((run) => {
+      const rows = activityFromEvents(run.id, (events.get(run.id) ?? []).map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })), { cwd: run.cwd });
+      return summarizeActivity(rows, { id: run.id, status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt });
+    });
+    return { summaries };
+  });
+
   app.get('/runs/:runId', signedIn, async (req) => {
     const { run } = await runFor(req);
     const q = z.object({ after: z.coerce.number().int().min(-1).default(-1) }).parse(req.query);
@@ -303,6 +326,28 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     return { approvals: await repo.listApprovals(db, { orgId: org.id, status: 'pending', ...(showAll ? {} : { actingUserId: user.id }) }) };
   });
 
+  /**
+   * Approvals of agent turns started in a chat channel (idea F2: the card lives in the
+   * conversation). Every reader of the channel sees the card and its outcome; the tool arguments
+   * and the request details only the people who may decide (the acting user, admins) — the run
+   * may have used that person's private memory. Risk chips are computed here so they survive.
+   */
+  app.get('/approvals/channel/:channelId', member, async (req) => {
+    const { channelId } = idParam('channelId').parse(req.params) as { channelId: Id };
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const chat = ctx.services.optional('chat');
+    if (!chat || !(await chat.canRead(user.id, channelId))) throw notFound('Nie znaleziono kanału');
+    const isAdmin = roleAtLeast(org.role, 'admin');
+    const rows = await repo.listChannelApprovals(db, { orgId: org.id, channelId });
+    return {
+      approvals: rows.map((a) => {
+        const risk = approvalRisk(a);
+        return a.actingUserId === user.id || isAdmin ? { ...a, risk } : { ...a, input: null, detail: '', risk };
+      }),
+    };
+  });
+
   app.post('/approvals/:approvalId', signedIn, async (req) => {
     const { approvalId } = idParam('approvalId').parse(req.params) as { approvalId: Id };
     const body = decideApprovalBodySchema.parse(req.body);
@@ -314,7 +359,18 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     if (approval.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
     const decided = await approvals.decide(approval.id, { userId: user.id, decision: body.decision, comment: body.comment ?? null });
     if (!decided) throw badRequest('Ta prośba została już rozstrzygnięta');
-    return { approval: decided };
+    // the reason of a rejection is fed back to the agent (ApprovalOutcome.comment) and, unless the
+    // person opted out, kept as a lesson in memory (lessons.ts: owner → shared, anyone else → a suggestion for the owner)
+    let lesson: LessonScope | null = null;
+    if (decided.status === 'rejected' && decided.comment && body.lesson !== false) {
+      const agent = await repo.getAgent(db, decided.agentId).catch(() => null);
+      if (agent)
+        lesson = await saveRejectionLesson(ctx.services.optional('knowledge'), { approval: decided, agent, rejecterId: user.id, reason: decided.comment, notifyOwner: lessonNotifier(ctx, agent, user.id) }).catch((err: unknown) => {
+          ctx.log.warn({ err, approvalId: decided.id }, 'saving the rejection lesson failed');
+          return null;
+        });
+    }
+    return { approval: decided, lesson };
   });
 
   // ---- providers (Settings → Konta AI) ---------------------------------------------------------

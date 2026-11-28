@@ -57,6 +57,25 @@ describe('DecisionsWidget', () => {
     expect(screen.getByText('Masz chwilę?')).toBeTruthy();
   });
 
+  it('shows the risk chips of an agent approval and asks to hold on high risk (idea F2)', async () => {
+    post.mockResolvedValue({});
+    wrap(
+      <DecisionsWidget
+        decisions={[
+          decision('tool_approval', 'git push --force', { approvalId: 'a1', riskLevel: 'high', riskTraits: 'irreversible,external' }),
+          decision('tool_approval', 'ls', { approvalId: 'a2', riskLevel: 'low', riskTraits: '' }),
+        ]}
+        activity={[]}
+      />,
+    );
+    expect(screen.getByRole('list', { name: 'Wysokie ryzyko' }).textContent).toContain('nieodwracalne');
+    expect(screen.getAllByRole('button', { name: 'Zatwierdź' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /Przytrzymaj, aby zatwierdzić/ }));
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Zatwierdź' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/approvals/a2', { decision: 'approve' }));
+  });
+
   it('puts a failed run in the hero with its next step', async () => {
     post.mockResolvedValue({});
     wrap(<DecisionsWidget decisions={[]} activity={[failedRun]} />);

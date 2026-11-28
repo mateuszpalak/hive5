@@ -55,3 +55,33 @@ export function resolveAgentAvatar(avatar: string | null | undefined, slug?: str
   if (MASCOT_ART.has(mascot)) return { image: `/mascots/${mascot}.webp`, emoji: null, mascot };
   return { image: DEFAULT_MASCOT, emoji: src ?? CATALOG_MASCOTS[mascot] ?? null, mascot };
 }
+
+/** W2 — what an agent's plush bee is doing (see lib/agent-mood.ts for how it follows the agent) */
+export type AgentMood = 'idle' | 'thinking' | 'working' | 'typing' | 'waiting' | 'done';
+
+/**
+ * W2 — where each mascot's eyes and back wing sit, as % of the square image: [cx, cy, rx, ry] per eye
+ * (an eyelid overlay blinks over it) and [x, y] of the wing root (a small organza wing flutters there,
+ * behind the body). Measured on the 256 px art; an image without a rig only gets the body motion.
+ */
+export interface MascotRig {
+  eyes: readonly (readonly [number, number, number, number])[];
+  wing: readonly [number, number];
+}
+
+const RIGS: Readonly<Record<string, MascotRig>> = {
+  default: { eyes: [[65.6, 55.9, 7.0, 7.0], [79.7, 53.9, 3.5, 5.9]], wing: [14, 38] },
+  'bug-triager': { eyes: [[53.1, 53.5, 8.2, 7.8], [72.7, 48.4, 4.3, 6.2]], wing: [16, 60] },
+  'code-reviewer': { eyes: [[65.2, 46.1, 5.9, 6.2], [79.7, 43.4, 3.9, 5.5]], wing: [20, 28] },
+  implementer: { eyes: [[55.9, 48.0, 7.8, 7.4], [73.0, 46.1, 3.9, 5.9]], wing: [16, 62] },
+  'product-discovery': { eyes: [[67.6, 46.5, 7.0, 6.6], [83.2, 44.1, 3.1, 5.5]], wing: [15, 52] },
+  'qa-tester': { eyes: [[54.3, 51.6, 7.8, 7.0], [73.4, 47.3, 4.3, 5.9]], wing: [15, 60] },
+  'team-digest': { eyes: [[61.7, 50.8, 7.4, 7.0], [80.9, 47.3, 3.9, 6.6]], wing: [13, 50] },
+  'tech-planner': { eyes: [[69.5, 48.0, 7.8, 7.4], [87.1, 44.5, 3.9, 6.6]], wing: [17, 32] },
+};
+
+/** the rig of a resolved mascot image (`/mascots/<slug>.webp`), or null for any other image */
+export function mascotRig(image: string | null | undefined): MascotRig | null {
+  const m = image ? /^\/mascots\/([a-z0-9-]+)\.webp$/.exec(image) : null;
+  return (m && RIGS[m[1]!]) ?? null;
+}

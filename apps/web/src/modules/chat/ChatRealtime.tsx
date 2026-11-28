@@ -91,7 +91,11 @@ export function ChatRealtime() {
     if (done) setAgentActivity(messageId, null);
   });
 
-  useWsEvent('chat.agent.activity', ({ messageId, activity }) => setAgentActivity(messageId, activity));
+  useWsEvent('chat.agent.activity', ({ channelId, messageId, activity, runId }) => {
+    setAgentActivity(messageId, activity);
+    // idea W1: the run behind a streaming reply (its work block follows it live)
+    if (runId) patchMessage(qc, channelId, messageId, (m) => (m.metadata?.['runId'] === runId ? m : { ...m, metadata: { ...m.metadata, runId } }));
+  });
 
   useWsEvent('chat.message.deleted', ({ channelId, messageId, threadId }) => removeMessage(qc, channelId, messageId, threadId));
 

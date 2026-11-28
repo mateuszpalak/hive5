@@ -2,6 +2,7 @@ import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { ShieldCheck, Workflow } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { usePendingApprovals, useWorkflowsRealtime } from './api';
+import { ChatGateCard } from './ChatGateCard';
 import { GateRulesSettings } from './GateRulesSettings';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
@@ -19,7 +20,11 @@ function usePendingApprovalsBadge(): number {
 /** Workflow z bramkami akceptacji (PLAN §8). Editor and live run view are lazy (React Flow). */
 export default defineWebModule({
   id: 'workflows',
-  slots: { 'task.panel': [{ id: 'workflows.gate-rules', order: 10, component: TaskGateRules }] },
+  slots: {
+    'task.panel': [{ id: 'workflows.gate-rules', order: 10, component: TaskGateRules }],
+    // a gate posted into the chat: summary + „Otwórz i zdecyduj” (decided on the run page)
+    'chat.message.after': [{ id: 'workflows.gate-summary', order: 20, component: ChatGateCard }],
+  },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/workflows', component: WorkflowsPage, validateSearch: validateWorkflowsSearch }),
     createRoute({

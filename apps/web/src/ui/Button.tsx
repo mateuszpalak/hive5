@@ -14,12 +14,16 @@ const variants: Record<ButtonVariant, string> = {
   danger: 'bg-danger-solid text-white shadow-sm hover:brightness-110',
 };
 
+/**
+ * W4 — three control heights (styles.css `--control-sm|md|lg` = 32 / 40 / 48 px). `sm` and `icon-sm`
+ * grow to 40 on touch screens so every tap target stays ≥ 40 px; `lg` is for the screen's main action.
+ */
 const sizes: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-sm gap-1.5 rounded-lg',
-  md: 'h-9 px-4 text-sm gap-2 rounded-lg',
-  lg: 'h-11 px-5 text-base gap-2 rounded-xl',
-  icon: 'size-9 rounded-lg',
-  'icon-sm': 'size-7 rounded-md',
+  sm: 'h-control-sm px-3 text-sm gap-1.5 rounded-lg pointer-coarse:h-control-md',
+  md: 'h-control-md px-4 text-sm gap-2 rounded-lg',
+  lg: 'h-control-lg px-5 text-base gap-2 rounded-xl',
+  icon: 'size-control-md rounded-lg',
+  'icon-sm': 'size-control-sm rounded-lg pointer-coarse:size-control-md',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

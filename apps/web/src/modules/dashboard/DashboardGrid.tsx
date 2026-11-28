@@ -271,10 +271,10 @@ function SortableTile({
         }
         controls={
           <>
-            <Button size="icon-sm" variant="ghost" className="max-sm:size-9" data-widget-ctl={`${widget.id}:up`} aria-label={`Przesuń wyżej: ${widget.label}`} title="Przesuń wyżej" disabled={first} onClick={() => onStep(-1, 'up')}>
+            <Button size="icon-sm" variant="ghost" data-widget-ctl={`${widget.id}:up`} aria-label={`Przesuń wyżej: ${widget.label}`} title="Przesuń wyżej" disabled={first} onClick={() => onStep(-1, 'up')}>
               <ArrowUp className="size-4" />
             </Button>
-            <Button size="icon-sm" variant="ghost" className="max-sm:size-9" data-widget-ctl={`${widget.id}:down`} aria-label={`Przesuń niżej: ${widget.label}`} title="Przesuń niżej" disabled={last} onClick={() => onStep(1, 'down')}>
+            <Button size="icon-sm" variant="ghost" data-widget-ctl={`${widget.id}:down`} aria-label={`Przesuń niżej: ${widget.label}`} title="Przesuń niżej" disabled={last} onClick={() => onStep(1, 'down')}>
               <ArrowDown className="size-4" />
             </Button>
             <Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} aria-label={`Ukryj widżet ${widget.label}`} onClick={onHide}>

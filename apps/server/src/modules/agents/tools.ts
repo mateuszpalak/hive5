@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CHOICE_KEYS, MAX_CHOICE_EXPIRY_MINUTES, MAX_CHOICE_OPTIONS, choicesFallbackText, type MessageChoices } from '@hive/contracts';
 import type { Actor, AgentRunContext, Id, KnowledgeDoc, KnowledgeScope, KnowledgeSearchInput, KnowledgeService, KnowledgeWriteInput, TaskPriority, UpdateTaskInput } from '@hive/contracts';
 import { defineTool, type ToolDefinition, type ToolResult } from '@hive/plugin-sdk';
 import type { ServiceRegistry } from '../../sdk.ts';
@@ -441,6 +442,55 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         } catch (err) {
           return fail(err instanceof Error ? err.message : String(err));
         }
+      },
+    }),
+    defineTool({
+      name: 'ask_choices',
+      description:
+        'Zadaj osobie w tej rozmowie pytanie z gotowymi odpowiedziami (karta wyboru A–F, maks. 6 opcji, opcjonalnie „Inna odpowiedź…”). Używaj, gdy potrzebujesz decyzji spośród kilku jasnych wariantów — zamiast numerowanej listy w tekście. Po wywołaniu zakończ turę i nie powtarzaj opcji w odpowiedzi: wybór przyjdzie jako zwykła wiadomość tej osoby i uruchomi Cię ponownie.',
+      // asking is not a side effect; it must never itself require an approval
+      readOnly: true,
+      inputSchema: z.object({
+        question: z.string().min(1).max(500).describe('pytanie, krótko'),
+        options: z
+          .array(z.object({ label: z.string().min(1).max(120).describe('krótka etykieta'), description: z.string().max(300).optional().describe('jedno zdanie wyjaśnienia') }))
+          .min(2)
+          .max(MAX_CHOICE_OPTIONS)
+          .describe('2–6 opcji; dostaną litery A–F w tej kolejności'),
+        allowOther: z.boolean().default(true).describe('pozwól odpowiedzieć własnymi słowami'),
+        multiple: z.boolean().default(false).describe('można wybrać kilka opcji'),
+        answerBy: z.enum(['requester', 'anyone']).default('requester').describe('requester: odpowiada osoba, dla której pracujesz; anyone: każdy, kto może pisać w rozmowie'),
+        expiresInMinutes: z.number().int().min(1).max(MAX_CHOICE_EXPIRY_MINUTES).optional().describe('po tym czasie karta przestaje przyjmować odpowiedzi'),
+      }),
+      handler: async (input) => {
+        const chat = c.services.optional('chat');
+        if (!chat) return unavailable('chat');
+        const channelId = c.context.channelId;
+        if (!channelId) return fail('Karta wyboru działa tylko w rozmowie na czacie — ten przebieg nie pochodzi z rozmowy. Zadaj pytanie w odpowiedzi.');
+        const choices: MessageChoices = {
+          question: input.question,
+          options: input.options.map((o, i) => ({ key: CHOICE_KEYS[i]!, label: o.label, ...(o.description ? { description: o.description } : {}) })),
+          allowOther: input.allowOther,
+          multiple: input.multiple,
+          agentId: c.agent.id,
+          addressedTo: input.answerBy === 'anyone' ? null : c.actingUserId,
+          expiresAt: input.expiresInMinutes ? new Date(Date.now() + input.expiresInMinutes * 60_000).toISOString() : null,
+        };
+        const conversationId = c.context['conversationId'];
+        const message = await chat.postMessage({
+          channelId,
+          author: agentActor,
+          body: choicesFallbackText(choices.question, choices.options, choices.allowOther),
+          orgId: c.orgId,
+          onBehalfOf: c.actingUserId,
+          ...(c.context.threadId ? { threadId: c.context.threadId } : {}),
+          ...(typeof conversationId === 'string' ? { conversationId } : {}),
+          metadata: { agentRunId: c.runId, choices: choices as never },
+        });
+        return ok({
+          posted: { id: message.id, keys: choices.options.map((o) => o.key) },
+          note: 'Karta wyboru wysłana. Zakończ teraz turę bez powtarzania opcji — odpowiedź przyjdzie jako nowa wiadomość.',
+        });
       },
     }),
     defineTool({

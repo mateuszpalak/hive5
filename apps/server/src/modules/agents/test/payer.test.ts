@@ -5,6 +5,7 @@ import {
   payerBlockReason,
   resolveRunPayer,
   type AgentRunDetails,
+  type AgentRunWorkSummary,
   type AuthTokenResponse,
   type Channel,
   type ChatService,
@@ -295,5 +296,32 @@ describe('admins and private conversations (PLQ-414)', () => {
     const inChannel = await chatTurn(priv, bartek.user.id, 'hej');
     await inChannel.done;
     expect((await api('GET', `/api/agents/runs/${inChannel.runId}`, ala.token)).status).toBe(200);
+  });
+
+  it('W1: work summaries of chat replies follow the same rule (DM runs only for members)', async () => {
+    const dm = channel('dm', [bartek.user.id]);
+    const inDm = await chatTurn(dm, bartek.user.id, 'activity');
+    const pub = channel('public', [bartek.user.id]);
+    const inChannel = await chatTurn(pub, bartek.user.id, 'hej');
+    await Promise.all([inDm.done, inChannel.done]);
+    await t.bus.idle();
+    type Res = { summaries: AgentRunWorkSummary[] };
+    const ids = `${inDm.runId},${inChannel.runId},${crypto.randomUUID()}`;
+    const mine = await api<Res>('GET', `/api/agents/runs/summaries?ids=${ids}`, bartek.token);
+    expect(mine.status).toBe(200);
+    const dmSummary = mine.body.summaries.find((s) => s.runId === inDm.runId)!;
+    // Read ×2, Edit, npm test, guard — the final reply is not a step
+    expect(dmSummary).toMatchObject({ status: 'succeeded', steps: 5, errors: 2, current: null, single: null });
+    expect(dmSummary.tools.map((x) => [x.key, x.count])).toEqual([
+      ['files', 3],
+      ['tests', 1],
+    ]);
+    expect(mine.body.summaries.find((s) => s.runId === inChannel.runId)).toMatchObject({ steps: 0, tools: [] });
+    // the admin sees the public channel's run, never the DM's; another member the same
+    for (const token of [ala.token, cezary.token]) {
+      const other = await api<Res>('GET', `/api/agents/runs/summaries?ids=${ids}`, token);
+      expect(other.body.summaries.map((s) => s.runId)).toEqual([inChannel.runId]);
+    }
+    expect((await api('GET', '/api/agents/runs/summaries?ids=nie-uuid', bartek.token)).status).toBe(400);
   });
 });

@@ -121,9 +121,30 @@ export interface NotificationSoundSettings {
   dms?: boolean;
   /** a decision waiting for me: workflow gate / manual review, agent tool approval, handoff request */
   decisions?: boolean;
+  /** my own message went out (a quiet tick; off by default) */
+  sent?: boolean;
+  /** an approval I asked for (or gave) was granted */
+  approved?: boolean;
+  /** an agent run I started finished */
+  runDone?: boolean;
+  /** an agent run I started failed */
+  errors?: boolean;
+  /** someone accepted work I handed off to them */
+  handoffs?: boolean;
 }
 
-export const NOTIFICATION_SOUND_DEFAULTS: Required<NotificationSoundSettings> = { enabled: true, volume: 0.6, mentions: true, dms: true, decisions: true };
+export const NOTIFICATION_SOUND_DEFAULTS: Required<NotificationSoundSettings> = {
+  enabled: true,
+  volume: 0.6,
+  mentions: true,
+  dms: true,
+  decisions: true,
+  sent: false,
+  approved: true,
+  runDone: true,
+  errors: true,
+  handoffs: true,
+};
 
 export interface Me {
   user: User;

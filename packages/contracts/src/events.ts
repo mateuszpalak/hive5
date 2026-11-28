@@ -85,7 +85,8 @@ export interface HiveEventMap {
   /** streaming agent reply (partial text) attached to a placeholder message */
   'chat.message.streaming': { channelId: Id; messageId: Id; text: string; done: boolean };
   /** what a streaming agent is doing right now (tool use) — null clears the indicator */
-  'chat.agent.activity': { channelId: Id; messageId: Id; agentId: Id; activity: string | null };
+  /** `runId`: the run behind the reply, sent once it started (idea W1 — the work block streams live) */
+  'chat.agent.activity': { channelId: Id; messageId: Id; agentId: Id; activity: string | null; runId?: Id };
   /** PLQ-407: a tab of a private conversation was created / renamed / archived / closed by me */
   'chat.conversation.created': { conversation: ChatConversation };
   'chat.conversation.updated': { conversation: ChatConversation };

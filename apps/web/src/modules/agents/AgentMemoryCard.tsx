@@ -89,13 +89,13 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
                   <div className="flex flex-wrap items-center gap-2 text-xs text-subtle">
                     <span>{relativeTime(m.createdAt)}</span>
                     {m.tags.includes(LESSON_TAG) && (
-                      <Badge tone="accent" dot={false}>
+                      <Badge tone="neutral" dot={false}>
                         <GraduationCap className="size-3" aria-hidden />
                         Lekcja
                       </Badge>
                     )}
                     {isSuggestion(m) ? (
-                      <Badge tone="warning" dot={false}>
+                      <Badge tone="waiting">
                         Sugestia — czeka na Ciebie
                       </Badge>
                     ) : m.visibility === 'owner' ? (

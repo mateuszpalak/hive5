@@ -1,12 +1,20 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useNavigate } from '@tanstack/react-router';
 import { platform, ProfileTrigger, useSession } from '@/shell';
 import { cn } from '@/ui';
 import { markupToMarkdownLinks } from '../mentions';
+import { isBareLink, parsePermalink } from '../permalink';
+import { MessageRef } from './MessageRef';
 
 const urlTransform = (url: string) => (url.startsWith('mention:') ? url : defaultUrlTransform(url));
+
+function textOf(children: ReactNode): string {
+  if (typeof children === 'string' || typeof children === 'number') return String(children);
+  if (Array.isArray(children)) return children.map(textOf).join('');
+  return '';
+}
 
 /**
  * Chat message markdown (GFM, no raw HTML). Mention markup renders as pills (highlighted when it is
@@ -40,6 +48,10 @@ export const MessageBody = memo(function MessageBody({ body, className }: { body
             </span>
           );
         }
+        // U9: a pasted link to a message of this app renders as a pill (with the viewer's access)
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+        const permalink = parsePermalink(href, origin);
+        if (permalink && href && isBareLink(href, textOf(children))) return <MessageRef link={permalink} />;
         return (
           <a
             href={href}
@@ -47,7 +59,8 @@ export const MessageBody = memo(function MessageBody({ body, className }: { body
             onClick={(e) => {
               if (!href) return;
               e.preventDefault();
-              if (href.startsWith('/')) void navigate({ to: href });
+              if (permalink) void navigate({ to: '/chat/$channelId', params: { channelId: permalink.channelId }, search: permalink.search } as never);
+              else if (href.startsWith('/')) void navigate({ to: href });
               else void platform.openExternal(href);
             }}
           >

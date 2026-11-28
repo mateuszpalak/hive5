@@ -2,6 +2,7 @@ import type {
   Agent,
   AgentActivityRow,
   AgentApproval,
+  AgentRunWorkSummary,
   AgentGuardSettings,
   AgentInvocationPolicy,
   AgentTurnUsage,
@@ -56,7 +57,7 @@ export interface RunUsageResponse {
   turns: AgentTurnUsage[];
 }
 
-export type { AgentActivityRow, UsageTotals };
+export type { AgentActivityRow, AgentRunWorkSummary, UsageTotals };
 
 export type { ProviderAccountStatus, ProviderLimits, ProviderLoginStart };
 

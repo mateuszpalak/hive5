@@ -4,8 +4,6 @@ import {
   AGENT_FEEDBACK_REASONS,
   agentFeedbackBodySchema,
   decideInstructionProposalBodySchema,
-  LESSON_SUGGESTION_TAG,
-  LESSON_TAG,
   lessonFromFeedback,
   MAX_PROPOSED_INSTRUCTIONS,
   roleAtLeast,
@@ -22,6 +20,7 @@ import {
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
+import { isPendingSuggestion, saveLesson } from './lessons.ts';
 import { agentOwnerId } from './policy.ts';
 import * as repo from './repo.ts';
 import type { AgentDetails, AgentsServiceImpl } from './types.ts';
@@ -42,9 +41,28 @@ import type { AgentDetails, AgentsServiceImpl } from './types.ts';
 
 type Row = Record<string, unknown>;
 
-/** an owner-only lesson suggested by someone else — kept out of every run until the owner shares it */
-export function isPendingSuggestion(m: { visibility?: string; tags: string[] }): boolean {
-  return m.visibility === 'owner' && m.tags.includes(LESSON_SUGGESTION_TAG);
+export { isPendingSuggestion };
+
+/** tells the agent's owner that a lesson suggested by `giverId` waits for them */
+export function lessonNotifier(ctx: ModuleContext, agent: Pick<AgentDetails, 'id' | 'name'>, giverId: Id) {
+  return async (ownerId: Id, content: string): Promise<void> => {
+    if (ownerId === giverId) return;
+    const giver = await ctx.identity.getUser(giverId).catch(() => null);
+    await ctx.bus.emit(
+      'notification',
+      {
+        notification: {
+          id: crypto.randomUUID(),
+          kind: 'agent',
+          title: `${agent.name}: nowa sugestia lekcji`,
+          body: `${giver ? giver.name || giver.email : 'Ktoś z zespołu'}: ${content}`.slice(0, 300),
+          link: `/agents/${agent.id}`,
+          createdAt: new Date().toISOString(),
+        },
+      },
+      { audience: { users: [ownerId] } },
+    );
+  };
 }
 
 /**
@@ -123,50 +141,23 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       const [prev] = await db<{ memoryId: Id | null }[]>`SELECT memory_id FROM agent_feedback WHERE message_id = ${message.id} AND user_id = ${userId}`;
       await withdrawLesson(agent, userId, prev?.memoryId ?? null);
 
-      const isOwner = agentOwnerId(agent) === userId;
       const text = body.rating === 'down' ? lessonFromFeedback({ reasons, comment }) : null;
       let memoryId: Id | null = null;
       let lesson: AgentFeedbackResult['lesson'] = null;
-      const knowledge = ctx.services.optional('knowledge');
-      if (text && knowledge) {
-        try {
-          const memory = await knowledge.remember({
-            orgId: agent.orgId,
-            owner: { kind: 'agent', id: agent.id },
-            content: text,
-            tags: isOwner ? [LESSON_TAG] : [LESSON_TAG, LESSON_SUGGESTION_TAG],
-            visibility: isOwner ? 'team' : 'owner',
-          });
-          memoryId = memory.id;
-          lesson = isOwner ? 'shared' : 'suggested';
-        } catch (err) {
+      if (text) {
+        // one lesson mechanism for every source (lessons.ts): owner → shared, others → suggestion
+        const saved = await saveLesson(ctx.services.optional('knowledge'), { agent, giverId: userId, content: text, tags: ['ocena'], notifyOwner: lessonNotifier(ctx, agent, userId) }).catch((err: unknown) => {
           ctx.log.warn({ err, agentId: agent.id }, 'lesson not stored');
-        }
+          return null;
+        });
+        memoryId = saved?.memoryId ?? null;
+        lesson = saved?.state ?? null;
       }
       await db`
         INSERT INTO agent_feedback (org_id, agent_id, run_id, message_id, channel_id, user_id, rating, reasons, comment, memory_id)
         VALUES (${agent.orgId}, ${agent.id}, (SELECT id FROM agent_runs WHERE id = ${runId}), ${message.id}, ${message.channelId}, ${userId}, ${body.rating}, ${reasons}::text[], ${comment}, ${memoryId})
         ON CONFLICT (message_id, user_id) DO UPDATE SET
           rating = EXCLUDED.rating, reasons = EXCLUDED.reasons, comment = EXCLUDED.comment, memory_id = EXCLUDED.memory_id, updated_at = now()`;
-      if (lesson === 'suggested') {
-        const owner = agentOwnerId(agent);
-        if (owner && owner !== userId) {
-          await ctx.bus.emit(
-            'notification',
-            {
-              notification: {
-                id: crypto.randomUUID(),
-                kind: 'agent',
-                title: `${agent.name}: nowa sugestia lekcji`,
-                body: `${(await userName(userId)) ?? 'Ktoś z zespołu'}: ${text}`.slice(0, 300),
-                link: `/agents/${agent.id}`,
-                createdAt: new Date().toISOString(),
-              },
-            },
-            { audience: { users: [owner] } },
-          );
-        }
-      }
       await emitFeedback(agent, message.id, userId);
       return { rating: body.rating, lesson, memoryId };
     },
@@ -329,12 +320,15 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
           UPDATE agent_instruction_proposals SET status = 'rejected', decided_by = ${userId}, decided_at = now(), decision_note = ${reason}
           WHERE id = ${p.id} AND status = 'pending' RETURNING id`;
         if (!claimed) throw conflict('Ta propozycja jest już rozstrzygnięta.');
-        const knowledge = ctx.services.optional('knowledge');
-        if (reason && knowledge) {
-          // the owner / an admin decided: the lesson is shared like any other lesson of the owner
-          await knowledge
-            .remember({ orgId: agent.orgId, owner: { kind: 'agent', id: agent.id }, content: `Lekcja: odrzucono Twoją propozycję zmiany instrukcji. Powód: ${reason.replace(/\s+/g, ' ')}`, tags: [LESSON_TAG], visibility: 'team' })
-            .catch((err: unknown) => ctx.log.warn({ err }, 'rejection lesson not stored'));
+        if (reason) {
+          // same rule as every lesson (lessons.ts): the owner's reason is shared, an admin's waits for the owner
+          await saveLesson(ctx.services.optional('knowledge'), {
+            agent,
+            giverId: userId,
+            content: `Lekcja: odrzucono Twoją propozycję zmiany instrukcji. Powód: ${reason.replace(/\s+/g, ' ')}`,
+            tags: ['propozycja-instrukcji'],
+            notifyOwner: lessonNotifier(ctx, agent, userId),
+          }).catch((err: unknown) => ctx.log.warn({ err }, 'rejection lesson not stored'));
         }
         await ctx.audit({ orgId: agent.orgId, actor: { kind: 'user', id: userId }, action: 'agent.instructions.proposal.rejected', target: agent.id, data: { proposalId: p.id, withReason: Boolean(reason) } });
       }

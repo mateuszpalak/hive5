@@ -96,10 +96,10 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
     <section
       ref={ref}
       aria-labelledby={`proposal-${p.id}`}
-      className={cn('overflow-hidden rounded-2xl border bg-surface shadow-raised', highlighted ? 'border-accent/60 ring-2 ring-accent/25' : 'border-border')}
+      className={cn('overflow-hidden rounded-2xl border border-border bg-surface shadow-raised', highlighted && 'ring-2 ring-accent/40 ring-offset-2 ring-offset-bg')}
     >
-      <header className="flex items-start gap-3 border-b border-border bg-accent-soft/40 px-4 py-3 dark:bg-accent-soft/25">
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-hover ring-1 ring-inset ring-accent/20 dark:text-accent" aria-hidden>
+      <header className="flex items-start gap-3 border-b border-border px-4 py-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-muted ring-1 ring-inset ring-border" aria-hidden>
           <FileDiff className="size-[18px]" />
         </span>
         <div className="min-w-0 flex-1">
@@ -118,7 +118,15 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
             )}
           </p>
         </div>
-        {!pending && <Badge tone={p.status === 'accepted' ? 'success' : 'neutral'}>{p.status === 'accepted' ? 'Zaakceptowano' : p.status === 'rejected' ? 'Odrzucono' : 'Zastąpiona'}</Badge>}
+        {pending ? (
+          <Badge tone="waiting" className="shrink-0">
+            Czeka na decyzję
+          </Badge>
+        ) : (
+          <Badge tone={p.status === 'accepted' ? 'success' : 'neutral'} className="shrink-0">
+            {p.status === 'accepted' ? 'Zaakceptowano' : p.status === 'rejected' ? 'Odrzucono' : 'Zastąpiona'}
+          </Badge>
+        )}
       </header>
       <div className="space-y-3 p-4">
         {p.rationale && (
@@ -131,8 +139,8 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
           </div>
         )}
         {drifted && pending && (
-          <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-fg">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+          <p className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-fg">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
             Instrukcje zmieniły się od czasu tej propozycji. Różnice pokazujemy względem obecnych instrukcji — sprawdź, czy nie cofają nowszych zmian.
           </p>
         )}
@@ -333,7 +341,7 @@ export function ReplyStyleSettingsCard() {
               aria-checked={on}
               onClick={() => setStyle(o.id)}
               className={cn(
-                'flex flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+                'flex min-h-control-lg flex-col items-start gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
                 on ? 'border-accent/60 bg-accent-soft/60 dark:bg-accent/15' : 'border-border bg-surface hover:bg-surface-2',
               )}
             >
