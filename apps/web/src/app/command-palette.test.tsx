@@ -128,6 +128,26 @@ describe('⌘K palette', () => {
     expect(nav.push).toHaveBeenCalledWith('/knowledge/doc/d1');
   });
 
+  it('turns message operators into chips: autocomplete, filtered message search, Backspace removes', async () => {
+    renderShell();
+    press('k', { ctrlKey: true });
+    const input = await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…');
+    fireEvent.change(input, { target: { value: 'from:@al' } });
+    // the people autocomplete shows up as a palette group; picking keeps the palette open
+    fireEvent.click(await screen.findByText('ala@acme.example'));
+    expect(await screen.findByLabelText('Usuń filtr Autor: Ala Kowalska')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('Szukaj w wiadomościach…'), { target: { value: 'has:link ' } });
+    expect(await screen.findByLabelText('Usuń filtr Zawiera: link')).toBeTruthy();
+    await waitFor(() =>
+      expect(http.get).toHaveBeenCalledWith('/api/chat/search', { query: { q: '', from: 'user:u2', has: 'link', limit: 12 } }),
+    );
+    expect(await screen.findByText(/Brak wiadomości z tymi filtrami/)).toBeTruthy();
+    const field = screen.getByPlaceholderText('Szukaj w wiadomościach…');
+    fireEvent.keyDown(field, { key: 'Backspace' });
+    await waitFor(() => expect(screen.queryByLabelText('Usuń filtr Zawiera: link')).toBeNull());
+    expect(screen.getByLabelText('Usuń filtr Autor: Ala Kowalska')).toBeTruthy();
+  });
+
   it('Ctrl+Shift+K starts a new message: pick a person → open the DM', async () => {
     renderShell();
     press('K', { ctrlKey: true, shiftKey: true, code: 'KeyK' });

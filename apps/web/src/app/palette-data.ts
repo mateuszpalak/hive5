@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, FileText, FlaskConical, FolderKanban, Hash, KanbanSquare, Keyboard, Lock, MessageSquare, MessageSquareText, Monitor, Moon, Sun, User as UserIcon, Users, Workflow } from 'lucide-react';
-import type { Id, KnowledgeSearchHit, Mention, Task, WorkflowDefinition } from '@hive/contracts';
+import { freeText, parseChatSearch, type Id, type KnowledgeSearchHit, type Mention, type Task, type WorkflowDefinition } from '@hive/contracts';
 import type { PaletteCommand } from '@/module-api';
 import { api } from '@/lib/api';
 import { toast } from '@/ui';
@@ -10,6 +10,7 @@ import { GROUP, isDirectKind, type PaletteItem, type UnreadChannelLike } from '@
 import type { ThemePreference } from '@hive/contracts';
 import { useTheme } from '@/lib/theme';
 import { markdownToPlain } from '@/lib/plain-text';
+import { hasSearchInput, type ChatSearchQuery } from '@/lib/search-chips';
 import { webModules } from './modules';
 import { useSession } from './session';
 import { allNavItems } from './TopNav';
@@ -134,7 +135,7 @@ export interface PaletteData {
  * workflows, pages, commands) are always present; tasks, knowledge documents and messages come
  * from the server search endpoints for queries of 2+ characters.
  */
-export function usePaletteItems(open: boolean, query: string, extraCommands: PaletteItem[]): PaletteData {
+export function usePaletteItems(open: boolean, query: string, extraCommands: PaletteItem[], messageFilters?: ChatSearchQuery | null): PaletteData {
   const { user, org, project, projects, orgs, hasRole, setOrg, setProject, updateSettings } = useSession();
   const [, setTheme] = useTheme();
   const channels = useChatChannels(open);
@@ -147,8 +148,14 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
   });
   const registered = useRegisteredPaletteCommands();
 
-  const q = useDebounced(query.trim(), 160);
-  const remoteOn = open && q.length >= 2;
+  // operators (`from:@ala has:link`) only narrow the message results; the rest searches the words
+  const words = useMemo(() => freeText(parseChatSearch(query)), [query]);
+  const q = useDebounced(words.trim(), 160);
+  const filtered = !!messageFilters;
+  const remoteOn = open && q.length >= 2 && !filtered;
+  const messageKey = useDebounced(JSON.stringify(messageFilters ?? { q }), 160);
+  const messageQuery = useMemo(() => JSON.parse(messageKey) as ChatSearchQuery, [messageKey]);
+  const messagesOn = open && (filtered ? hasSearchInput(messageQuery) : messageQuery.q.length >= 2);
   const searchProjects = useMemo(() => (project ? [project] : projects.slice(0, 8)), [project, projects]);
 
   const tasks = useQuery({
@@ -174,9 +181,9 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
     staleTime: 15_000,
   });
   const messages = useQuery({
-    queryKey: ['palette', 'messages', org.id, q],
-    queryFn: () => api.get<{ results: MessageHit[] }>('/api/chat/search', { query: { q, limit: 5 } }).then((r) => r.results),
-    enabled: remoteOn,
+    queryKey: ['palette', 'messages', org.id, messageKey],
+    queryFn: () => api.get<{ results: MessageHit[] }>('/api/chat/search', { query: { ...messageQuery, limit: filtered ? 12 : 5 } }).then((r) => r.results),
+    enabled: messagesOn,
     staleTime: 15_000,
   });
 
@@ -243,26 +250,26 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
   }, [channels.data, directory.data, workflows.data, user.id, projects, project, orgs, org.id, moduleCommands, registered, extraCommands, hasRole, setOrg, setProject, setTheme, updateSettings]);
 
   const remote = useMemo<PaletteItem[]>(() => {
-    if (!remoteOn) return [];
     const out: PaletteItem[] = [];
-    for (const { task, prefix, projectName } of tasks.data ?? []) {
+    if (!remoteOn && !messagesOn) return out;
+    for (const { task, prefix, projectName } of remoteOn ? (tasks.data ?? []) : []) {
       const key = `${prefix}-${task.number}`;
       out.push({ key: `task:${task.id}`, kind: 'task', label: task.title, hint: `${key} · ${projectName}`, keywords: [key, `#${task.number}`], group: GROUP.tasks, to: `/tasks/${task.id}`, icon: KanbanSquare, serverRanked: true });
     }
-    for (const h of docs.data ?? []) {
+    for (const h of remoteOn ? (docs.data ?? []) : []) {
       out.push({ key: `doc:${h.doc.id}`, kind: 'doc', label: h.doc.title, hint: stripMarks(h.snippet).slice(0, 80) || undefined, keywords: h.doc.tags, group: GROUP.docs, to: `/knowledge/doc/${h.doc.id}`, icon: FileText, serverRanked: true });
     }
     const dir = directory.data;
-    for (const h of messages.data ?? []) {
+    for (const h of messagesOn ? (messages.data ?? []) : []) {
       const channel = channels.data?.find((c) => c.id === h.channel.id);
       const where = channel ? (isDirectKind(channel.kind) ? dmTitle(channel, user.id, dir) : `#${channel.name}`) : h.channel.name ? `#${h.channel.name}` : 'rozmowa';
       const search = new URLSearchParams({ message: h.message.id, ...(h.message.threadId ? { thread: h.message.threadId } : {}), ...(h.message.conversationId ? { c: h.message.conversationId } : {}) });
       out.push({ key: `msg:${h.message.id}`, kind: 'message', label: stripMarks(h.snippet) || markdownToPlain(h.message.body).slice(0, 80), hint: where, group: GROUP.messages, to: `/chat/${h.channel.id}?${search.toString()}`, icon: MessageSquareText, serverRanked: true });
     }
     return out;
-  }, [remoteOn, tasks.data, docs.data, messages.data, channels.data, directory.data, user.id]);
+  }, [remoteOn, messagesOn, tasks.data, docs.data, messages.data, channels.data, directory.data, user.id]);
 
-  const searching = remoteOn && (q !== query.trim() || tasks.isFetching || docs.isFetching || messages.isFetching);
+  const searching = (remoteOn && (q !== words.trim() || tasks.isFetching || docs.isFetching)) || (messagesOn && (messageKey !== JSON.stringify(messageFilters ?? { q }) || messages.isFetching));
   return { items: useMemo(() => [...local, ...remote], [local, remote]), searching };
 }
 
