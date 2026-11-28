@@ -38,6 +38,7 @@ import { findPlainHandles, parseMentions, previewText, resolvePlainMentions } fr
 import { ActivityTracker, ChatNotificationPrefs, autoMentionUserIds, markAutoMentions, realUserMentions } from './notifications.ts';
 import { ChatReminders } from './reminders.ts';
 import { renderTranscript } from './transcript.ts';
+import { agentQuestionsFor, type ChatQuestion } from './questions.ts';
 import type {
   ChatNotificationHints,
   ChannelMemberInfo,
@@ -343,7 +344,15 @@ export class Chat implements ChatService {
 
   async listUsers(orgId: Id): Promise<DirectoryUser[]> {
     const members = await this.#ctx.identity.listMembers(orgId);
-    return members.map((m) => ({ id: m.user.id, name: m.user.name, email: m.user.email, avatarUrl: m.user.avatarUrl }));
+    return members.map((m) => ({
+      id: m.user.id,
+      name: m.user.name,
+      email: m.user.email,
+      avatarUrl: m.user.avatarUrl,
+      statusEmoji: m.user.statusEmoji ?? null,
+      statusText: m.user.statusText ?? '',
+      statusExpiresAt: m.user.statusExpiresAt ?? null,
+    }));
   }
 
   /** Org agents via the agents service (cached 15 s); empty when the module is not loaded. */
@@ -354,7 +363,7 @@ export class Chat implements ChatService {
     if (!agents) return [];
     try {
       const list = await agents.listAgents(orgId);
-      const out = list.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status, skills: a.skills ?? [] }));
+      const out = list.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status, skills: a.skills ?? [], statusLine: a.statusLine ?? null }));
       this.#agentDirCache.set(orgId, { at: Date.now(), agents: out });
       return out;
     } catch (err) {
@@ -1134,6 +1143,12 @@ export class Chat implements ChatService {
   /** Merge keys into a message's metadata without broadcasting (the agent reply's `runId` while it streams) — internal. */
   async mergeMessageMetadata(messageId: Id, metadata: JsonObject): Promise<void> {
     await this.db`UPDATE chat_messages SET metadata = metadata || ${this.db.json(metadata as never)} WHERE id = ${messageId} AND deleted_at IS NULL`;
+  }
+
+  /** U5: questions agents asked `personId` recently, only from conversations `viewerId` can read. */
+  async agentQuestionsFor(input: { orgId: Id; personId: Id; viewerId: Id; since: Date; answeredSince: Date; limit: number }): Promise<ChatQuestion[]> {
+    if (!isUuid(input.orgId) || !isUuid(input.personId) || !isUuid(input.viewerId)) return [];
+    return agentQuestionsFor(this.db, input);
   }
 
   /** Merge metadata into a message and tell the clients on screen (internal, no permission checks). */

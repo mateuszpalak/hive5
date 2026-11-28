@@ -41,6 +41,7 @@ import type { TeamService } from './team.ts';
 import type { DashboardService } from './dashboard.ts';
 import type { InboxService } from './inbox.ts';
 import type { FeaturesService } from './features.ts';
+import type { OpenQuestion } from './statuses.ts';
 import type { CanvasDocument, CanvasRevision, CanvasRevisionSummary, CanvasWriteResult } from './canvas.ts';
 import type { ChatRemindersService } from './reminders.ts';
 import type { AgentsUsageService } from './agents-v3.ts';
@@ -127,6 +128,11 @@ export interface ChatService {
   searchMessages?(input: { orgId: Id; userId: Id; query: string; mode?: SearchMode; channelId?: Id; limit?: number }): Promise<MessageSearchHit[]>;
   /** v3 (PLAN §15.1 p.2): the person's reminders */
   reminders?: ChatRemindersService;
+  /**
+   * U5: choice cards and „?” messages agents addressed to `personId` since `since` (answered ones only
+   * when answered after `answeredSince`), newest first — only from conversations `viewerId` can read.
+   */
+  agentQuestionsFor?(input: { orgId: Id; personId: Id; viewerId: Id; since: Date; answeredSince: Date; limit: number }): Promise<(Omit<OpenQuestion, 'agentName' | 'kind'> & { kind: 'choice' | 'message' })[]>;
   /**
    * v3: create a public/private channel as `userId` (owner) — e.g. from a channel template
    * (PLAN §15.1 p.10) with an inactivity TTL (p.5). Same validation as POST /api/chat/channels.

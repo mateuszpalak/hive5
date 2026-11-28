@@ -23,7 +23,12 @@ export interface UpsertUserInput {
   googleSub?: string | null;
 }
 
-const USER_COLS = 'id, email, name, avatar_url, created_at, title, timezone, status_emoji, status_text, avatar_custom';
+/** an expired status reads as none (F11) — no sweep needed */
+const LIVE_STATUS = (t: string) =>
+  `CASE WHEN ${t}status_expires_at <= now() THEN NULL ELSE ${t}status_emoji END AS status_emoji, ` +
+  `CASE WHEN ${t}status_expires_at <= now() THEN '' ELSE ${t}status_text END AS status_text, ` +
+  `CASE WHEN ${t}status_expires_at <= now() THEN NULL ELSE ${t}status_expires_at END AS status_expires_at`;
+const USER_COLS = `id, email, name, avatar_url, created_at, title, timezone, ${LIVE_STATUS('')}, avatar_custom`;
 
 /** PATCH /api/me/profile (validated by updateProfileBodySchema) */
 export interface ProfilePatch {
@@ -32,6 +37,7 @@ export interface ProfilePatch {
   timezone?: string | null;
   statusEmoji?: string | null;
   statusText?: string;
+  statusExpiresAt?: string | null;
   avatarEmoji?: string | null;
 }
 
@@ -125,7 +131,7 @@ export class Identity {
   async listMembers(orgId: Id, onlyUserId?: Id): Promise<(OrgMember & { user: User })[]> {
     const rows = await this.#db<(OrgMember & Omit<User, 'id'>)[]>`
       SELECT m.org_id, m.user_id, m.role, m.joined_at,
-             u.email, u.name, u.avatar_url, u.created_at, u.title, u.timezone, u.status_emoji, u.status_text, u.avatar_custom
+             u.email, u.name, u.avatar_url, u.created_at, u.title, u.timezone, ${this.#db.unsafe(LIVE_STATUS('u.'))}, u.avatar_custom
       FROM org_members m JOIN users u ON u.id = m.user_id
       WHERE m.org_id = ${orgId} AND u.disabled_at IS NULL ${onlyUserId ? this.#db`AND m.user_id = ${onlyUserId}` : this.#db``}
       ORDER BY u.name`;
@@ -136,6 +142,8 @@ export class Identity {
   async updateProfile(userId: Id, patch: ProfilePatch): Promise<User | null> {
     const has = (k: keyof ProfilePatch) => Object.prototype.hasOwnProperty.call(patch, k);
     const db = this.#db;
+    // a new status without an expiry lasts until changed: an old expiry must not cut it short
+    const newStatus = (has('statusText') || has('statusEmoji')) && !has('statusExpiresAt');
     const [u] = await db<User[]>`
       UPDATE users SET
         name = ${has('name') ? db`${patch.name!}` : db`name`},
@@ -144,6 +152,7 @@ export class Identity {
         timezone = ${has('timezone') ? db`${patch.timezone ?? null}` : db`timezone`},
         status_emoji = ${has('statusEmoji') ? db`${patch.statusEmoji ?? null}` : db`status_emoji`},
         status_text = ${has('statusText') ? db`${patch.statusText ?? ''}` : db`status_text`},
+        status_expires_at = ${has('statusExpiresAt') ? db`${patch.statusExpiresAt ?? null}::timestamptz` : newStatus ? db`NULL` : db`status_expires_at`},
         avatar_url = ${has('avatarEmoji') ? (patch.avatarEmoji ? db`${patch.avatarEmoji}` : db`provider_avatar_url`) : db`avatar_url`},
         avatar_custom = ${has('avatarEmoji') ? db`${Boolean(patch.avatarEmoji)}` : db`avatar_custom`}
       WHERE id = ${userId} AND disabled_at IS NULL
