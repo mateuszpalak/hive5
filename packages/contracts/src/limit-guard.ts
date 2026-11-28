@@ -1,0 +1,175 @@
+import { z } from 'zod';
+import type { Id, IsoDate, ProviderLimits } from './domain.ts';
+
+/**
+ * Two brakes that protect the payer's Claude limit (PLQ-414 „the caller pays”).
+ *
+ * F7 — **pause at 95 % of the limit.** While a run works, the payer's 5-hour and weekly windows are
+ * watched (limits pushed by the run, the stored snapshot). When one reaches `LIMIT_PAUSE_PERCENT`,
+ * the run stops at the next step boundary (after a tool result or a finished turn), keeps its
+ * provider session and waits in `blocked` for the person: continue now (spend the rest), hand the
+ * work off („Zleć wykonanie…”), resume automatically when the window resets, or cancel.
+ *
+ * F12 — **autonomy brake for agent ↔ agent chains.** Agents that call each other in a conversation
+ * without a human message in between may do at most `maxRuns` runs, or use `maxFiveHourPercent`
+ * of the payer's 5-hour window, before the chain waits for a person („Kontynuuj (+N)” /
+ * „Zatrzymaj łańcuch”). Only runs paid by the same payer in the same chain count. Defaults per org
+ * (Ustawienia → Agenci, admins) with per-channel overrides.
+ */
+
+export const LIMIT_PAUSE_PERCENT = 95;
+
+/**
+ * Work longer than this „pracuje w tle”: it keeps running on the server / device when the person
+ * closes the app, and they are notified when it ends (also for chat replies).
+ */
+export const BACKGROUND_RUN_MS = 60_000;
+
+export interface LimitPauseWindow {
+  id: string;
+  label: string;
+  usedPercent: number;
+  resetsAt: IsoDate | null;
+}
+
+/**
+ * The 5-hour / weekly window at or above `threshold` % (whose reset is still ahead), the fuller one
+ * first. Null when every window is below it or unknown.
+ */
+export function limitPauseWindow(limits: Pick<ProviderLimits, 'windows'> | null | undefined, threshold = LIMIT_PAUSE_PERCENT, now: Date = new Date()): LimitPauseWindow | null {
+  let hit: LimitPauseWindow | null = null;
+  for (const w of limits?.windows ?? []) {
+    if (w.id !== 'five_hour' && w.id !== 'seven_day') continue;
+    if (typeof w.usedPercent !== 'number' || w.usedPercent < threshold) continue;
+    if (w.resetsAt && new Date(w.resetsAt).getTime() <= now.getTime()) continue;
+    if (!hit || w.usedPercent > hit.usedPercent) hit = { id: w.id, label: w.label, usedPercent: w.usedPercent, resetsAt: w.resetsAt };
+  }
+  return hit;
+}
+
+export type LimitPauseStatus = 'pending' | 'scheduled' | 'continued' | 'handed_off' | 'cancelled' | 'resumed';
+
+/** A run paused at 95 % of its payer's limit — the card in the conversation / on Pulpit. */
+export interface LimitPause {
+  id: Id;
+  runId: Id;
+  agentId: Id;
+  agentName: string;
+  orgId: Id;
+  /** whose limit (PLQ-414 payer) */
+  payerId: Id;
+  payerName: string | null;
+  /** the person behind the run (acting user) */
+  actingUserId: Id;
+  windowId: string;
+  windowLabel: string;
+  usedPercent: number;
+  resetsAt: IsoDate | null;
+  status: LimitPauseStatus;
+  /** „Wznów po odnowieniu”: when the run continues by itself */
+  resumeAt: IsoDate | null;
+  decidedBy: Id | null;
+  decidedAt: IsoDate | null;
+  createdAt: IsoDate;
+  /** title of the run (chat: the person's message) */
+  title: string;
+  /** set when the run belongs to a chat conversation */
+  chat: { channelId: Id; threadId: Id | null; triggerMessageId: Id | null; conversationId: Id | null } | null;
+}
+
+export const LIMIT_PAUSE_ACTIONS = ['continue', 'after_reset', 'handed_off', 'cancel'] as const;
+export type LimitPauseAction = (typeof LIMIT_PAUSE_ACTIONS)[number];
+
+export const limitPauseDecisionSchema = z.object({
+  action: z.enum(LIMIT_PAUSE_ACTIONS),
+  /** handed_off: the „Zleć wykonanie…” request that took the work over */
+  handoffId: z.string().uuid().optional(),
+});
+export type LimitPauseDecision = z.input<typeof limitPauseDecisionSchema>;
+
+// ---- F12: chain brake ---------------------------------------------------------------------------
+
+export interface AgentChainLimits {
+  /** agent-triggered runs allowed before the chain asks a person */
+  maxRuns: number;
+  /** share of the payer's 5-hour window the chain may use before it asks */
+  maxFiveHourPercent: number;
+}
+
+export const DEFAULT_AGENT_CHAIN_LIMITS: AgentChainLimits = { maxRuns: 6, maxFiveHourPercent: 15 };
+
+export const agentChainLimitsSchema = z.object({
+  maxRuns: z.number().int().min(1).max(100),
+  maxFiveHourPercent: z.number().int().min(1).max(100),
+});
+
+/** Ustawienia → Agenci: the org default and per-channel overrides */
+export interface AgentChainSettings {
+  org: AgentChainLimits;
+  /** true when the org never saved its own values (the defaults apply) */
+  orgIsDefault: boolean;
+  channels: { channelId: Id; channelName: string; limits: AgentChainLimits }[];
+}
+
+export const agentChainSettingsBodySchema = z.object({
+  org: agentChainLimitsSchema.optional(),
+  /** null limits = remove the channel's override */
+  channels: z.array(z.object({ channelId: z.string().uuid(), limits: agentChainLimitsSchema.nullable() })).max(200).optional(),
+});
+export type AgentChainSettingsBody = z.input<typeof agentChainSettingsBodySchema>;
+
+export type ChainBrakeStatus = 'pending' | 'continued' | 'stopped';
+
+export interface ChainStep {
+  runId: Id;
+  agentId: Id;
+  agentName: string;
+  /** who triggered this run: the person (first step) or the agent that mentioned it */
+  calledBy: { kind: 'user' | 'agent'; id: Id; name: string };
+  status: string;
+  costUsd: number;
+}
+
+/** An agent ↔ agent chain that waits for a person — the card in the conversation / on Pulpit. */
+export interface ChainBrake {
+  id: Id;
+  orgId: Id;
+  channelId: Id;
+  channelName: string;
+  /** root human message of the chain */
+  chainId: Id;
+  payerId: Id;
+  payerName: string | null;
+  status: ChainBrakeStatus;
+  /** what stopped the chain */
+  reason: 'runs' | 'percent';
+  /** agent-triggered runs so far / allowed (before the decision) */
+  runCount: number;
+  allowedRuns: number;
+  /** share of the 5-hour window the chain used (null: unknown) / allowed */
+  percentUsed: number | null;
+  allowedPercent: number;
+  /** the payer's 5-hour window used now (null: no reading) — shown when the chain's share is unknown */
+  payerFiveHourPercent: number | null;
+  costUsd: number;
+  steps: ChainStep[];
+  /** the agent reply that would trigger the next runs, and the agents it called */
+  triggerMessageId: Id;
+  pendingAgentIds: Id[];
+  pendingAgentNames: string[];
+  /** „Kontynuuj (+N)” adds this many runs (the configured maxRuns) */
+  grant: number;
+  decidedBy: Id | null;
+  decidedAt: IsoDate | null;
+  createdAt: IsoDate;
+}
+
+export const chainBrakeDecisionSchema = z.object({ action: z.enum(['continue', 'stop']) });
+export type ChainBrakeDecision = z.input<typeof chainBrakeDecisionSchema>;
+
+/** Used share of a window between two readings (a reset in between counts what was left before it). */
+export function windowShareUsed(start: { usedPercent: number; resetsAt: string | null }, now: { usedPercent: number; resetsAt: string | null }): number {
+  const reset = start.resetsAt && now.resetsAt && new Date(now.resetsAt).getTime() > new Date(start.resetsAt).getTime() + 60_000;
+  const used = reset ? 100 - start.usedPercent + now.usedPercent : now.usedPercent - start.usedPercent;
+  return Math.max(0, Math.round(used * 10) / 10);
+}

@@ -230,6 +230,12 @@ export interface AgentsService {
    */
   quickJudge?(input: QuickJudgeInput): Promise<QuickJudgeResult>;
   proposeInstructionsChange?(input: { agentId: Id; runId: Id | null; actingUserId: Id; instructions: string; rationale: string }): Promise<{ proposalId: Id; ownerName: string | null }>;
+  /**
+   * F12: may these agents run now in this agent ↔ agent chain (agents mentioned by an agent reply)?
+   * `allowed: false` — the chain used its allowance and waits for the payer (a brake card was posted);
+   * „Kontynuuj” emits `agent.chain.continued` with the runs to start.
+   */
+  checkChain?(input: { orgId: Id; channelId: Id; chainId: Id; payerId: Id; triggerMessageId: Id; agentIds: Id[] }): Promise<{ allowed: boolean }>;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -15,6 +15,8 @@ import type { AgentApproval } from './types';
 
 function runIdOf(notice: IslandNotice): Id | null {
   if (notice.kind !== 'approval' || !notice.link) return null;
+  // F7: a run paused at the limit has its own card (limit-guard.tsx `LimitNoticeActions`)
+  if (/[?&]limitPause=/.test(notice.link)) return null;
   return /^\/agents\/runs\/([^/?#]+)/.exec(notice.link)?.[1] ?? null;
 }
 

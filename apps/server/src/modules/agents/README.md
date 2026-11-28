@@ -212,6 +212,33 @@ and agent pages and in the agents overview; Pulpit and Skrzynka show the same ri
     person's preference does not change the shared agent for others. The owner is notified.
 
 
+## Limit protection: pause at 95 % (F7) and the chain brake (F12)
+
+Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contracts/src/limit-guard.ts`.
+
+- **Pause at 95 % of the payer's limit** (`runner.ts` `#atStepBoundary` / `#park`, `limit-pause.ts`): limits pushed
+  by the run (`rate_limit`) and the stored snapshot (re-read every 20 s at step boundaries) are watched; when the
+  payer's 5-hour or weekly window reaches `LIMIT_PAUSE_PERCENT` (95), the session is interrupted after the
+  current tool result / turn and the run **parks**: no session, status `blocked`, provider session id kept, an
+  `agent_run_pauses` row, `agent.limit_pause.changed`, a decision notification (sound) to the acting user and the
+  payer, an `limit_pause` decision on Pulpit. `POST /api/agents/limit-pauses/:id/decide {action}` (acting user,
+  payer, admin): `continue` („Kontynuuj teraz” — resumes the same run and provider session with
+  `LIMIT_RESUME_PROMPT`, no second pause in this run), `after_reset` (`resume_at` = reset + 1 min; a 30 s sweeper
+  continues it, `HIVE_LIMIT_PAUSE_SWEEP_MS`), `handed_off` (after „Zleć wykonanie…” of the run; ends it), `cancel`.
+  Paused runs survive restarts (kept out of `recoverInterruptedRuns`, core re-attach and device orphan handling);
+  `cancel` of a paused run settles its pause. `HIVE_LIMIT_PAUSE=0` disables pausing.
+  Card routes: `GET /limit-pauses/channel/:channelId`, `GET /runs/:runId/limit-pause`.
+- **Background work**: a run longer than `BACKGROUND_RUN_MS` (60 s) notifies its person when it ends, also from a
+  chat („skończył pracę w tle”); the chat work block shows „pracuje w tle”.
+- **Chain brake** (`chain-brake.ts`): the chat asks `agents.checkChain` before runs triggered by an agent's reply.
+  A chain = the human message it started from (`context.chainId`) + the payer; agent-triggered runs are reserved
+  atomically (`agent_chains.used_runs`). Over `maxRuns` (default 6) or `maxFiveHourPercent` (default 15 % of the
+  payer's 5-hour window since the first agent → agent call) the runs wait on an `agent_chain_brakes` card
+  (`agent.chain_brake.changed`, `chain_brake` decision on Pulpit). `POST /chain-brakes/:id/decide {continue|stop}`
+  (payer or admin): continue grants `maxRuns` more runs (and the same share of the window again) and emits
+  `agent.chain.continued` — the chat starts the waiting runs; stop ends the chain. Settings: `GET/PUT
+  /api/agents/chain-settings` (org default + per-channel overrides; PUT for admins) — Ustawienia → Agenci →
+  „Autonomia agentów”.
 ## Status lines and open questions (F11, U5)
 
 - **`set_status`** (hive tool, read-only): `{text, emoji?, expiresInMinutes?}` sets the agent's one-line

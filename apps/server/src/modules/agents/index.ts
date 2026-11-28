@@ -2,9 +2,12 @@ import { RUNNER_RESUME_GRACE_MS } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import { ApprovalCenter } from './approvals.ts';
+import { createChainBrakes } from './chain-brake.ts';
 import { CoreBridge, coreSocketPath, runtimeMode } from './core-bridge.ts';
 import { agentsDashboard } from './dashboard.ts';
 import { createLearning, registerLearningRoutes } from './learning.ts';
+import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
+import { registerLimitRoutes } from './limit-routes.ts';
 import { createProvidersService } from './providers.ts';
 import { createQuickJudge } from './quick-judge.ts';
 import * as repo from './repo.ts';
@@ -20,7 +23,11 @@ import './types.ts';
  * Claude provider plugin with the acting user's account, Hive5 tools as in-process MCP, skills and
  * guidelines, approvals, and the "Konta AI" provider account API. Routes: /api/agents/*.
  */
+/** F7: how often due „Wznów po odnowieniu” pauses are continued */
+const PAUSE_SWEEP_MS = 30_000;
+
 export async function register(ctx: ModuleContext): Promise<void> {
+  let pauseTimer: NodeJS.Timeout | null = null;
   const providers = createProvidersService(ctx);
   const approvals = new ApprovalCenter(ctx.db, ctx.bus);
   const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
@@ -34,6 +41,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
   // agents learn from people: feedback on replies, lessons, instruction proposals (learning.ts)
   const learning = createLearning(ctx, { service });
   service.proposeInstructionsChange = (input) => learning.proposals.create(input);
+  // F12: the autonomy brake of agent ↔ agent chains (asked by the chat before agent-triggered runs)
+  const chains = createChainBrakes(ctx, { providers });
+  service.checkChain = (input) => chains.check(input).then((r) => ({ allowed: r.allowed }));
   // idea F3: the chat router's scoring call (cheapest model, paid by the message author)
   service.quickJudge = createQuickJudge(ctx, providers);
 
@@ -72,9 +82,17 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   registerRoutes(ctx, { service, runs, approvals, providers });
   registerLearningRoutes(ctx, learning);
+  registerLimitRoutes(ctx, { runs, chains });
 
   ctx.onReady(async () => {
-    ctx.services.optional('dashboard')?.register(agentsDashboard(ctx.db, { proposals: (orgId, userId) => learning.proposals.decisionsFor(orgId, userId) }));
+    ctx.services.optional('dashboard')?.register(
+      agentsDashboard(ctx.db, {
+        proposals: (orgId, userId) => learning.proposals.decisionsFor(orgId, userId),
+        // F7 / F12: paused runs and braked agent chains wait for the person
+        limitPauses: (orgId, userId) => pauseDecisions(ctx.db, orgId, userId),
+        chainBrakes: (orgId, userId) => chains.decisionsFor(orgId, userId),
+      }),
+    );
     // hive-core sessions survived the restart: re-attach them before failing the rest
     const kept = await runs.reattachCoreRuns().catch((err: unknown) => {
       ctx.log.error({ err }, 're-attaching hive-core runs failed');
@@ -87,12 +105,29 @@ export async function register(ctx: ModuleContext): Promise<void> {
       runners.setOrphanHandler((input) => runs.adoptDeviceRun(input));
       keptDevice = await runs.keepDeviceRuns(RUNNER_RESUME_GRACE_MS);
     }
-    const recovered = await repo.recoverInterruptedRuns(ctx.db, [...kept, ...keptDevice]);
+    // F7: runs paused near their payer's limit have no session — they keep waiting for their decision
+    const paused = await pausedRunIds(ctx.db).catch(() => [] as string[]);
+    const recovered = await repo.recoverInterruptedRuns(ctx.db, [...kept, ...keptDevice, ...paused]);
     if (recovered) ctx.log.warn({ recovered }, 'marked runs interrupted by a restart as failed');
     await tokens.cleanup().catch(() => 0);
+    // F7: „Wznów po odnowieniu” — continue the paused runs whose window has reset
+    if (process.env['HIVE_LIMIT_PAUSE_SWEEP'] !== '0') {
+      let sweeping = false;
+      pauseTimer = setInterval(() => {
+        if (sweeping) return;
+        sweeping = true;
+        void runs
+          .resumeDuePauses()
+          .then((n) => n && ctx.log.info({ resumed: n }, 'paused runs resumed after the limit reset'))
+          .catch((err: unknown) => ctx.log.warn({ err }, 'resuming paused runs failed'))
+          .finally(() => (sweeping = false));
+      }, Number(process.env['HIVE_LIMIT_PAUSE_SWEEP_MS']) >= 100 ? Number(process.env['HIVE_LIMIT_PAUSE_SWEEP_MS']) : PAUSE_SWEEP_MS);
+      pauseTimer.unref();
+    }
   });
 
   ctx.onClose(async () => {
+    if (pauseTimer) clearInterval(pauseTimer);
     await runs.close();
     await approvals.close();
     await core?.close();
