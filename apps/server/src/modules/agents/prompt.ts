@@ -74,7 +74,11 @@ export function buildSystemPrompt(input: PromptInput): string {
       ? `Workspace: git worktree repozytorium projektu w \`${ws.cwd}\`${ws.branch ? ` na gałęzi \`${ws.branch}\`` : ''}. Commituj na tej gałęzi; nie wypychaj zmian bez polecenia.`
       : `Workspace: \`${ws.cwd}\`.`,
   );
-  if (input.context.channelId) ctxLines.push('Uruchomiono z rozmowy na czacie — Twoja odpowiedź trafi do tej rozmowy.');
+  if (input.context.channelId) {
+    ctxLines.push('Uruchomiono z rozmowy na czacie — Twoja odpowiedź trafi do tej rozmowy.');
+    if (input.tools.some((t) => t.name === 'ask_choices'))
+      ctxLines.push('Gdy potrzebujesz od osoby decyzji spośród kilku jasnych wariantów, zadaj pytanie narzędziem `ask_choices` (karta z przyciskami A–F) zamiast listy w tekście i zakończ turę. Nie używaj go do pytań otwartych ani gdy możesz rozsądnie zdecydować sam.');
+  }
   if (input.context.workflowRunId) ctxLines.push(`Jesteś krokiem workflow (przebieg ${input.context.workflowRunId}${input.context.workflowNodeId ? `, węzeł ${input.context.workflowNodeId}` : ''}).`);
   ctxLines.push(`Data: ${(input.now ?? new Date()).toISOString().slice(0, 10)}.`);
 

@@ -29,6 +29,8 @@ Agenci (PLAN §4) i konta AI użytkowników (PLAN §5): definicje agentów, stat
   (resume the provider session of the previous run with the same key, agent and user), `runnerTarget` (`server` | `my-device` | `device:<id>`).
 - **Accounts**: `CLAUDE_CONFIG_DIR = <HIVE_DATA_DIR>/users/<userId>/claude`; runs fail fast when the acting user has no connected account.
 - **Status**: raw `agents.status` + `turn`; per-user `agent_seen.seen_turn` turns `done` into `idle` (`POST /:id/seen`).
+- **Choice cards**: `ask_choices` posts a question with lettered options (A–F) into the run's conversation (read-only tool, no
+  approval); the person's answer comes back as their chat reply and starts the next turn (see `chat/README.md`).
 - **Approvals**: `ask_first` tool calls and the `request_approval` tool create `agent_approvals` rows; run/agent become
   `blocked`; `POST /api/agents/approvals/:id {decision, comment}` (acting user or admin).
 - **Live stream**: WS topic `agent.run:<runId>` (`agent.run.event`); transcript `GET /api/agents/runs/:runId` (all events except text deltas).
