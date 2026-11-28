@@ -73,6 +73,8 @@ export interface DirectoryAgent {
   avatar: string | null;
   role: string;
   status: string;
+  /** skill slugs of the agent (the composer's „/” menu offers them) */
+  skills: string[];
 }
 
 export interface SearchHit {
