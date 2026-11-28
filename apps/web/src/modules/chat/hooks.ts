@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { Id } from '@hive/contracts';
 import { useSession } from '@/shell';
+import { agentStatus, personStatus } from '@/ui';
 import { chatApi, chatKeys } from './api';
 import { badgeTotal, makeLookup, type NameLookup } from './format';
 import type { MentionCandidate } from './mentions';
@@ -70,10 +71,10 @@ export function useMentionCandidates(): MentionCandidate[] {
   return useMemo(() => {
     const agentSlugs = new Set((data?.agents ?? []).map((a) => a.slug));
     return [
-      ...(data?.agents ?? []).map((a) => ({ kind: 'agent' as const, id: a.id, name: a.name, hint: a.slug, avatar: a.avatar })),
+      ...(data?.agents ?? []).map((a) => ({ kind: 'agent' as const, id: a.id, name: a.name, hint: a.slug, avatar: a.avatar, status: agentStatus(a) })),
       // a Hive5 agent with the same slug wins (the a2a module skips such handles too)
       ...(remote ?? []).filter((r) => !agentSlugs.has(r.slug)).map((r) => ({ kind: 'remote' as const, id: r.id, name: r.name, hint: r.slug, avatar: null })),
-      ...(data?.users ?? []).filter((u) => u.id !== user.id).map((u) => ({ kind: 'user' as const, id: u.id, name: u.name, hint: u.email, avatar: u.avatarUrl })),
+      ...(data?.users ?? []).filter((u) => u.id !== user.id).map((u) => ({ kind: 'user' as const, id: u.id, name: u.name, hint: u.email, avatar: u.avatarUrl, status: personStatus(u) })),
     ];
   }, [data, remote, user.id]);
 }

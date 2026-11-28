@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Me, OrgMember, Project, User } from './domain.ts';
+import { statusExpiresAtSchema } from './statuses.ts';
 
 /** Error body returned by every failing API call. */
 export interface ApiErrorBody {
@@ -105,6 +106,7 @@ export const updateProfileBodySchema = z
     timezone: z.string().trim().max(64).refine(isValidTimeZone, 'Nieznana strefa czasowa').nullable(),
     statusEmoji: profileEmoji.nullable(),
     statusText: z.string().trim().max(100),
+    statusExpiresAt: statusExpiresAtSchema,
     avatarEmoji: profileEmoji.nullable(),
   })
   .partial()

@@ -5,7 +5,7 @@ import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircl
 import { AGENT_REPLY_STYLE_LABELS, AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationSummary, type Id } from '@hive/contracts';
 import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
 import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useSession, useTyping, useWsTopic } from '@/shell';
-import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
+import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
 import { patchChannel } from './cache';
@@ -355,6 +355,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const canModerate = hasRole('admin') || canManage;
   const peer = dmPeer(channel, user.id);
   const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
+  // F11: the DM header says what the other side is up to
+  const peerStatus = agentPeer ? agentStatus(agentPeer) : peer?.kind === 'user' ? personStatus(directory?.users.find((u) => u.id === peer.id)) : null;
   // F10: „Prosto / Technicznie” — the person's own setting (Ustawienia → profil), for every agent
   const replyStyle = agentReplyStyleOf(userSettings);
   const setReplyStyle = (s: AgentReplyStyle | null) =>
@@ -472,7 +474,13 @@ function ChannelView({ channelId }: { channelId: Id }) {
           )}
           <button type="button" className="min-w-24 flex-1 text-left" onClick={() => setSettings('about')}>
             <h1 className="truncate text-[15px] font-semibold">{title}</h1>
-            {(channel.topic || agentPeer) && <p className="truncate text-xs text-muted">{channel.topic || agentPeer?.role}</p>}
+            {peerStatus ? (
+              <p className="flex text-xs text-muted">
+                <StatusText status={peerStatus} until />
+              </p>
+            ) : (
+              (channel.topic || agentPeer) && <p className="truncate text-xs text-muted">{channel.topic || agentPeer?.role}</p>
+            )}
           </button>
           <div className="flex shrink-0 items-center gap-1">
             {!direct && <ModuleSlot name="channel.header" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}

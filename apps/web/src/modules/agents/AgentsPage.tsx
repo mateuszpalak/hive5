@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Bot, Plus, Search, ShieldCheck, Sparkles } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, ILLUSTRATIONS, Input, PageHeader, Spinner } from '@/ui';
+import { Badge, Button, Card, EmptyState, ILLUSTRATIONS, Input, PageHeader, Spinner, StatusText, agentStatus } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, AgentStatusBadge } from './components';
@@ -22,6 +22,11 @@ function AgentCard({ agent }: { agent: AgentDetails }) {
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{agent.name}</p>
           <p className="line-clamp-2 text-sm text-muted">{agent.role || agent.description || 'Agent bez opisu roli'}</p>
+          {agentStatus(agent) && (
+            <p className="mt-1 flex text-sm text-fg">
+              <StatusText status={agentStatus(agent)} />
+            </p>
+          )}
         </div>
         <AgentStatusBadge status={agent.status} />
       </div>
