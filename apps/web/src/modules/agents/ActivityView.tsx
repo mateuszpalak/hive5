@@ -24,7 +24,7 @@ import { foldActivity, type ActivityItem } from './activity';
 
 /** PLAN §15.1 p.13 — the run as readable rows „czynność · obiekt · wynik”. */
 
-const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
+export const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
   read: BookOpen,
   searched: Search,
   edited: FilePen,
