@@ -32,6 +32,7 @@ export const OTHER_SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'newline', keys: 'shift+enter', label: 'Nowa linia w wiadomości', group: 'Czat' },
   { id: 'save', keys: 'mod+s', label: 'Zapisz (dokument wiedzy, workflow)', group: 'Ogólne' },
   { id: 'submit', keys: 'mod+enter', label: 'Wyślij komentarz lub formularz', group: 'Ogólne' },
+  { id: 'choice', keys: 'a', label: 'Odpowiedz na kartę wyboru agenta (A–F, gdy karta jest zaznaczona albo ostatnia w rozmowie)', group: 'Czat' },
   { id: 'close', keys: 'escape', label: 'Zamknij okno lub panel', group: 'Ogólne' },
   // PLQ-407: tabs of private conversations (⌘T / ⌘W / ⌘1–9 belong to the browser)
   { id: 'tab-new', keys: 'mod+alt+t', label: 'Nowa rozmowa w wiadomości prywatnej (karta)', group: 'Czat' },
