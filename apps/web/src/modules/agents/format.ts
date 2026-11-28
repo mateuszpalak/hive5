@@ -67,7 +67,7 @@ export function duration(startIso: string, endIso: string | null, now = Date.now
 export const RUN_STATUS: Record<RunStatus, { label: string; tone: BadgeTone }> = {
   queued: { label: 'W kolejce', tone: 'neutral' },
   running: { label: 'W toku', tone: 'info' },
-  blocked: { label: 'Czeka na decyzję', tone: 'warning' },
+  blocked: { label: 'Czeka na decyzję', tone: 'waiting' },
   waiting_for_runner: { label: 'Czeka na urządzenie', tone: 'warning' },
   succeeded: { label: 'Zakończony', tone: 'success' },
   failed: { label: 'Błąd', tone: 'danger' },
@@ -147,6 +147,30 @@ export interface UsageTotalsLike {
 
 export const totalTokens = (t: Pick<UsageTotalsLike, 'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'>): number =>
   t.inputTokens + t.outputTokens + t.cacheReadTokens + t.cacheWriteTokens;
+
+// ---- idea W1: the work block under a chat reply ------------------------------------------------
+
+/** "0,4 s" · "12 s" · "3 min 5 s" · "1 godz. 2 min" */
+export function shortDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  if (ms < 10_000) return `${(Math.max(ms, 100) / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} s`;
+  if (ms < MIN) return `${Math.round(ms / 1000)} s`;
+  if (ms < HOUR) {
+    const s = Math.round((ms % MIN) / 1000);
+    return s ? `${Math.floor(ms / MIN)} min ${s} s` : `${Math.floor(ms / MIN)} min`;
+  }
+  return `${Math.floor(ms / HOUR)} godz. ${Math.round((ms % HOUR) / MIN)} min`;
+}
+
+export function spanMs(startIso: string, endIso: string | null, now = Date.now()): number {
+  return (endIso ? Date.parse(endIso) : now) - Date.parse(startIso);
+}
+
+/** "14:02:07" */
+export function clockTime(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
 
 /** "3 tury · 12,3 tys. tokenów · $0,042" */
 export function formatTotals(t: UsageTotalsLike): string {

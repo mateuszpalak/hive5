@@ -65,6 +65,7 @@
     updatePlayback();
   }
 
+  var faces = [];
   function draw() {
     for (var i = 0; i < count; i++) {
       var bee = bees[i];
@@ -82,7 +83,13 @@
       var x = holeX + reach * (span * sine + route[3] * farSide);
       var y = holeY - rise * farSide;
       var turn = span * cosine + route[3] * sine / 2;
-      var yaw = clamp(turn * 4, -1, 1);
+      // Flip facing at once (with hysteresis) instead of squeezing scaleX through 0: a 2D sprite seen
+      // edge-on looks like paper. A short squash-and-stretch hides the flip.
+      var st = faces[i] || (faces[i] = { dir: turn < 0 ? -1 : 1, at: -1e9 });
+      if (turn * st.dir < -0.06) { st.dir = -st.dir; st.at = clock; }
+      var since = (clock - st.at) / 180;
+      var pop = since < 1 ? Math.sin(since * Math.PI) * 0.14 : 0;
+      var yaw = st.dir * (1 - pop);
       var bank = clamp(Math.atan2(-rise * sine / 2, Math.abs(reach * turn)) * 27, -12, 12) * yaw;
       var depth = 1.10 - 0.40 * farSide;
       var scale = (0.08 + 0.92 * envelope) * depth;
@@ -92,7 +99,7 @@
       bee.style.zIndex = cosine < 0 ? 1 : 3;
       bee.style.transform = 'translate3d(' + (x - beeWidth / 2) + 'px,' +
         (y + bob - beeHeight / 2) + 'px,0) rotate(' + bank + 'deg) scale(' +
-        (scale * yaw) + ',' + scale + ')';
+        (scale * yaw) + ',' + (scale * (1 + pop * 0.5)) + ')';
     }
     drawArrival();
   }

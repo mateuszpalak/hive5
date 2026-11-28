@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
 import type { ChatMessageSlotProps } from '@/shell';
-import { Button } from '@/ui';
+import { Badge, Button } from '@/ui';
 import { usePendingApprovals } from './api';
 
 /** `workflow_approval` system post (approval DM of a gate): its run, node and gate approval ids. */
@@ -43,10 +43,13 @@ function GateSummary({ runId, nodeId, approvalId }: { runId: string; nodeId: str
     );
   return (
     <section aria-label={`Bramka akceptacji: ${pending.title}`} className="mt-1.5 flex max-w-2xl flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-3 shadow-raised">
-      <ShieldCheck className="size-5 shrink-0 text-warning" aria-hidden />
+      <ShieldCheck className="size-5 shrink-0 text-waiting-ink" aria-hidden />
       <div className="min-w-0 flex-1 basis-48">
         <p className="truncate font-medium text-fg">{pending.title}</p>
         <p className="truncate text-xs text-muted">
+          <Badge tone="waiting" className="mr-1.5">
+            Czeka na Ciebie
+          </Badge>
           Bramka akceptacji · {pending.workflowName}
           {pending.requiredArtifacts.length ? ` · wymaga: ${pending.requiredArtifacts.join(', ')}` : ''}
         </p>

@@ -1,0 +1,130 @@
+/*
+ * W2 — the living mascot (Avatar `mood`). Overlays on the raster plush bee: eyelids over the eyes, a
+ * small organza wing behind the body, and slow body poses. Only the avatar in focus gets a mood; lists
+ * show a status dot. Every loop here stops under prefers-reduced-motion (the „waiting” cue stays, still).
+ *
+ *   idle      breathes, blinks every few seconds
+ *   thinking  a slow head tilt, as if looking around
+ *   working   wings busy, a light bob (tools running)
+ *   typing    eyes narrowed in focus, wings busy (text streaming)
+ *   waiting   leans in a little, a honey hand cue nudges twice now and then (waits for a person)
+ *   done      one happy bounce, then rests
+ */
+
+.mascot-pose {
+  transform-origin: 50% 88%;
+  will-change: auto;
+}
+
+.mascot-lid {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(120% 90% at 50% 15%, #f9cc95 0%, #efb173 70%, #e4a062 100%);
+  box-shadow: inset 0 -1.5px 0 rgb(92 50 18 / 0.78);
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  pointer-events: none;
+}
+
+.mascot-wing {
+  position: absolute;
+  width: 34%;
+  height: 34%;
+  transform-origin: 85% 85%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease-out;
+}
+
+.mascot-cue {
+  transform-origin: 50% 100%;
+}
+
+/* ---- idle: breathe + blink ---- */
+@keyframes mascot-breathe {
+  0%,
+  100% { transform: scale(1); }
+  50% { transform: scale(1.022) translateY(-0.6%); }
+}
+@keyframes mascot-blink {
+  0%,
+  93%,
+  100% { transform: scaleY(0); }
+  95.5%,
+  96.5% { transform: scaleY(1); }
+}
+[data-mood='idle'] > .mascot-pose { animation: mascot-breathe 4.8s ease-in-out infinite; }
+[data-mood] .mascot-lid { animation: mascot-blink 5.6s linear infinite; animation-delay: var(--mascot-phase, 0s); }
+
+/* ---- thinking: look around ---- */
+@keyframes mascot-ponder {
+  0%,
+  100% { transform: rotate(0deg) translateX(0); }
+  22% { transform: rotate(-5deg) translateX(-1.5%); }
+  48% { transform: rotate(-4deg) translateX(-1%); }
+  72% { transform: rotate(4deg) translateX(1.5%); }
+}
+[data-mood='thinking'] > .mascot-pose { animation: mascot-ponder 4.2s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+
+/* ---- working / typing: busy wings, a light bob; typing narrows the eyes ---- */
+@keyframes mascot-flutter {
+  from { transform: rotate(-16deg) scaleY(0.92); }
+  to { transform: rotate(10deg) scaleY(1); }
+}
+@keyframes mascot-busy {
+  0%,
+  100% { transform: translateY(0); }
+  50% { transform: translateY(-1.8%); }
+}
+@keyframes mascot-squint {
+  0%,
+  90%,
+  100% { transform: scaleY(0.42); }
+  94%,
+  95% { transform: scaleY(1); }
+}
+[data-mood='working'] > .mascot-pose,
+[data-mood='typing'] > .mascot-pose { animation: mascot-busy 0.9s ease-in-out infinite; }
+[data-mood='working'] .mascot-wing,
+[data-mood='typing'] .mascot-wing { opacity: 0.85; animation: mascot-flutter 0.16s ease-in-out infinite alternate; }
+[data-mood='typing'] .mascot-lid { animation: mascot-squint 4.4s linear infinite; animation-delay: var(--mascot-phase, 0s); }
+
+/* ---- waiting for a person: lean in, a honey cue nudges ---- */
+@keyframes mascot-lean {
+  0%,
+  100% { transform: rotate(0deg); }
+  50% { transform: rotate(3deg) translateY(-1%); }
+}
+@keyframes mascot-nudge {
+  0%,
+  70%,
+  100% { transform: scale(1) rotate(0deg); }
+  76% { transform: scale(1.14) rotate(-10deg); }
+  82% { transform: scale(1) rotate(6deg); }
+  88% { transform: scale(1.1) rotate(-6deg); }
+  94% { transform: scale(1) rotate(0deg); }
+}
+[data-mood='waiting'] > .mascot-pose { animation: mascot-lean 3.6s ease-in-out infinite; }
+[data-mood='waiting'] .mascot-cue { animation: mascot-nudge 3.6s ease-out infinite; }
+
+/* ---- done: one happy bounce ---- */
+@keyframes mascot-hop {
+  0% { transform: translateY(0) scale(1, 1); }
+  14% { transform: translateY(0) scale(1.05, 0.94); }
+  38% { transform: translateY(-11%) scale(0.97, 1.04); }
+  62% { transform: translateY(0) scale(1.04, 0.96); }
+  78% { transform: translateY(-3%) scale(1, 1); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+[data-mood='done'] > .mascot-pose { animation: mascot-hop 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1 both; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-mood] > .mascot-pose,
+  [data-mood] .mascot-lid,
+  [data-mood] .mascot-wing,
+  [data-mood] .mascot-cue {
+    animation: none !important;
+  }
+  [data-mood] .mascot-wing { opacity: 0; }
+  [data-mood='typing'] .mascot-lid { transform: scaleY(0.42); }
+}

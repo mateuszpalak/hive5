@@ -9,6 +9,7 @@ import {
   type Id,
   type IsoDate,
   type RunProvenance,
+  type RunStatus,
   type RunTriggerKind,
 } from './domain.ts';
 
@@ -313,6 +314,112 @@ export interface AgentActivityRow {
   detail?: { added?: number; removed?: number; exitCode?: number; passed?: number; failed?: number; count?: number; /** `asked`: the tool row the permission request is about (shown right before it) */ forRowId?: string };
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
+}
+
+/**
+ * Idea W1 — the run behind an agent's chat reply in one line: „5 kroków · Pliki, Terminal · 12 s”.
+ * Computed from the activity rows (no storage of its own): by the server for many runs at once
+ * (`GET /api/agents/runs/summaries`) and by the web client from live `agent.activity.row` updates.
+ */
+export interface AgentWorkTool {
+  /** `files`, `terminal`, … or `tool:<name>` for other tools (MCP servers, skills) */
+  key: string;
+  label: string;
+  /** steps that used it */
+  count: number;
+}
+
+export interface AgentRunWorkSummary {
+  runId: Id;
+  status: RunStatus;
+  startedAt: IsoDate;
+  finishedAt: IsoDate | null;
+  /** activity rows without the final reply */
+  steps: number;
+  errors: number;
+  /** deduplicated, in order of first use */
+  tools: AgentWorkTool[];
+  /** the step in progress (waiting for a decision, else running) */
+  current: AgentActivityRow | null;
+  /** the only step when `steps === 1` — the line shows it instead of „1 krok” */
+  single: AgentActivityRow | null;
+}
+
+const WORK_TOOL_LABELS: Record<string, string> = {
+  files: 'Pliki',
+  search: 'Wyszukiwanie',
+  terminal: 'Terminal',
+  tests: 'Testy',
+  web: 'Internet',
+  subagent: 'Podagent',
+  knowledge: 'Wiedza',
+  tasks: 'Zadania',
+  memory: 'Pamięć',
+  canvas: 'Dokument kanału',
+  code: 'Kod',
+};
+
+/** The tool family a step used (`null` for thoughts, replies, approvals, guards and errors). */
+export function activityTool(row: Pick<AgentActivityRow, 'verb' | 'object'>): { key: string; label: string } | null {
+  const object = row.object ?? '';
+  const known = (key: string) => ({ key, label: WORK_TOOL_LABELS[key]! });
+  switch (row.verb) {
+    case 'thought':
+    case 'replied':
+    case 'asked':
+    case 'guarded':
+    case 'failed':
+      return null;
+    case 'ran':
+      return known('terminal');
+    case 'tested':
+      return known('tests');
+    case 'fetched':
+      return known('web');
+    case 'delegated':
+      return known('subagent');
+    default:
+      break;
+  }
+  if (/^(wiedza|dokument wiedzy)/.test(object)) return known('knowledge');
+  if (/^(zadanie|lista zadań)/.test(object)) return known('tasks');
+  if (object === 'pamięć') return known('memory');
+  if (object === 'dokument kanału') return known('canvas');
+  if (/^(kod:|plik )/.test(object)) return known('code');
+  if (row.verb === 'searched') return known('search');
+  if (row.verb !== 'called') return known('files');
+  // „github: create_issue” → github; „skill: review” → Skill; a bare tool name stays as it is
+  const server = /^([^:\s]+):\s/.exec(object)?.[1];
+  if (server === 'skill') return { key: 'tool:skill', label: 'Skill' };
+  const name = server ?? (object || 'narzędzie');
+  return { key: `tool:${name}`, label: name };
+}
+
+export function summarizeActivity(
+  rows: readonly AgentActivityRow[],
+  run: { id: Id; status: RunStatus; startedAt: IsoDate; finishedAt: IsoDate | null },
+): AgentRunWorkSummary {
+  const steps = rows.filter((r) => r.verb !== 'replied');
+  const tools = new Map<string, AgentWorkTool>();
+  for (const r of steps) {
+    const t = activityTool(r);
+    if (!t) continue;
+    const seen = tools.get(t.key);
+    if (seen) seen.count += 1;
+    else tools.set(t.key, { ...t, count: 1 });
+  }
+  const current = steps.findLast((r) => r.status === 'blocked') ?? steps.findLast((r) => r.status === 'running') ?? null;
+  return {
+    runId: run.id,
+    status: run.status,
+    startedAt: run.startedAt,
+    finishedAt: run.finishedAt,
+    steps: steps.length,
+    errors: steps.filter((r) => r.status === 'error').length,
+    tools: [...tools.values()],
+    current,
+    single: steps.length === 1 ? steps[0]! : null,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

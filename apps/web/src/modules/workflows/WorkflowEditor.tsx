@@ -274,7 +274,7 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
         <Link to="/workflows" className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label="Wróć do listy workflow">
           <ArrowLeft className="size-4" />
         </Link>
-        <Input aria-label="Nazwa workflow" value={name} onChange={(e) => setName(e.target.value)} className="h-9 w-full max-w-xs flex-1 font-semibold sm:w-auto" />
+        <Input aria-label="Nazwa workflow" value={name} onChange={(e) => setName(e.target.value)} className="w-full max-w-xs flex-1 font-semibold sm:w-auto" />
         <Badge>v{detail.workflow.version}</Badge>
         {detail.workflow.source === 'marketplace' && (
           <Badge title="Aktualizacja z Marketplace nadpisze lokalne zmiany">

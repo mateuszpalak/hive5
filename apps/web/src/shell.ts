@@ -26,6 +26,7 @@ export {
   type ChatMessageSlotProps,
   type TaskSlotProps,
   type CatalogIconSlotProps,
+  type AgentReplySlotProps,
   type ModuleSlotName,
   type ModuleSlotProps,
   type ModuleSlotEntry,

@@ -115,7 +115,7 @@ export function TagsInput({ value, onChange, id }: { value: string[]; onChange: 
     }
   };
   return (
-    <div className="flex min-h-9 flex-wrap items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
+    <div className="flex min-h-control-md flex-wrap items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
       {value.map((t) => (
         <span key={t} className="inline-flex items-center gap-1 rounded-md bg-surface-2 py-0.5 pr-1 pl-1.5 text-xs">
           #{t}

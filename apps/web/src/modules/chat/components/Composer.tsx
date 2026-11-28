@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from 'react';
-import { AtSign, Paperclip, SendHorizontal } from 'lucide-react';
+import { AtSign, Paperclip, SendHorizontal, Square } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
 import { ws } from '@/shell';
 import { Avatar, Button, cn, Kbd } from '@/ui';
@@ -8,6 +8,8 @@ import { filesFromDataTransfer, hasFiles } from '../attachments/files';
 import { PendingAttachments } from '../attachments/PendingAttachments';
 import { usePendingUploads } from '../attachments/usePendingUploads';
 import { activeMentionQuery, filterCandidates, insertMention, MENTION_GROUP_LABEL, toMarkup, type MentionCandidate, type PickedMention } from '../mentions';
+import { activeSlashQuery, filterCommands, parseSlash, type SlashCommand } from '../slash';
+import { SlashMenu } from './SlashMenu';
 
 export interface ComposerProps {
   channelId: Id;
@@ -26,6 +28,10 @@ export interface ComposerProps {
   compact?: boolean;
   /** imperative access (drop zone of the conversation adds files) */
   ref?: Ref<ComposerHandle>;
+  /** „/” menu: actions and skills of the agents here (none = no menu) */
+  commands?: SlashCommand[];
+  /** an agent is working on a turn I may stop: with an empty composer Send becomes „Zatrzymaj · Esc” */
+  stop?: { title: string; onStop: () => void } | null;
 }
 
 export interface ComposerHandle {
@@ -37,7 +43,7 @@ const DRAFTS = new Map<string, { text: string; mentions: PickedMention[] }>();
 const TYPING_EVERY_MS = 2500;
 
 /** Message composer: autosizing textarea, Enter to send, @mention autocomplete, typing signal, drafts per conversation, file attachments (button, paste, drag & drop). */
-export function Composer({ channelId, threadId = null, conversationId = null, placeholder, disabled, initial, onCancel, onSubmit, autoFocus, submitLabel, compact, ref: handleRef }: ComposerProps) {
+export function Composer({ channelId, threadId = null, conversationId = null, placeholder, disabled, initial, onCancel, onSubmit, autoFocus, submitLabel, compact, ref: handleRef, commands, stop }: ComposerProps) {
   const draftKey = initial ? null : `${channelId}:${threadId ?? ''}${conversationId && !threadId ? `:${conversationId}` : ''}`;
   const draft = draftKey ? DRAFTS.get(draftKey) : undefined;
   const [text, setText] = useState(initial?.text ?? draft?.text ?? '');
@@ -56,11 +62,14 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
 
   useImperativeHandle(handleRef, () => ({ addFiles: (files) => withFiles && !disabled && uploads.add(files), focus: () => ref.current?.focus() }), [withFiles, disabled, uploads.add]);
 
-  const query = activeMentionQuery(text, caret);
+  const slashQuery = commands?.length && !initial ? activeSlashQuery(text, caret) : null;
+  const slashOpen = slashQuery !== null && dismissedAt !== -1 && !disabled;
+  const slashOptions: SlashCommand[] = slashOpen ? filterCommands(commands!, slashQuery) : [];
+  const query = slashQuery !== null ? null : activeMentionQuery(text, caret);
   const open = !!query && dismissedAt !== query.start && !disabled;
   const options: MentionCandidate[] = open ? filterCandidates(candidates, query.query) : [];
 
-  useEffect(() => setActiveIdx(0), [query?.query]);
+  useEffect(() => setActiveIdx(0), [query?.query, slashQuery]);
 
   // keep the draft when switching conversations
   useEffect(() => {
@@ -98,12 +107,65 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
     });
   };
 
+  const placeCaret = (el: HTMLTextAreaElement | null, at: number) => {
+    setCaret(at);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(at, at);
+    });
+  };
+
+  const chooseCommand = (c: SlashCommand) => {
+    const el = ref.current;
+    // the first word (`/za…`) is replaced, the text after it stays
+    const rest = text.replace(/^\/\S*\s?/, '');
+    if (c.insert) {
+      const next = `${c.insert.text}${rest}`;
+      setText(next);
+      const m = c.insert.mention;
+      if (m) setPicked((p) => (p.some((x) => x.id === m.id && x.kind === m.kind) ? p : [...p, m]));
+      placeCaret(el, c.insert.text.length);
+      return;
+    }
+    if (c.instant) {
+      setText(rest);
+      void runCommand(c, rest);
+      placeCaret(el, 0);
+      return;
+    }
+    const head = `/${c.name} `;
+    setText(`${head}${rest}`);
+    placeCaret(el, head.length + rest.length);
+  };
+
+  const runCommand = async (c: SlashCommand, rest: string) => {
+    const body = toMarkup(rest, picked);
+    const keep = (await c.run?.({ text: rest, body, mentions: picked.filter((m) => body.includes(`(${m.kind}:${m.id})`)) })) === false;
+    if (!keep) {
+      setText('');
+      setPicked([]);
+      if (draftKey) DRAFTS.delete(draftKey);
+    }
+  };
+
   const files = withFiles ? uploads.ready : [];
   const canSend = (!!text.trim() || files.length > 0) && !(withFiles && uploads.uploading) && !disabled;
+  // typing a new message while the agent works still sends normally
+  const stopping = !!stop && !initial && !disabled && !text.trim() && files.length === 0 && !(withFiles && uploads.uploading);
 
   const submit = async () => {
     const trimmed = text.trim();
     if (!canSend || sending) return;
+    const slash = commands?.length && !initial && files.length === 0 ? parseSlash(trimmed, commands) : null;
+    if (slash) {
+      setSending(true);
+      try {
+        await runCommand(slash.command, slash.rest);
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     const body = toMarkup(trimmed, picked);
     setSending(true);
     try {
@@ -121,6 +183,23 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
+    if (slashOpen && slashOptions.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveIdx((i) => (i + (e.key === 'ArrowDown' ? 1 : slashOptions.length - 1)) % slashOptions.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        chooseCommand(slashOptions[activeIdx] ?? slashOptions[0]!);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setDismissedAt(-1);
+        return;
+      }
+    }
     if (open && options.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -141,6 +220,12 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
     if (e.key === 'Escape' && onCancel) {
       e.preventDefault();
       onCancel();
+      return;
+    }
+    // U1: Esc in an empty composer stops the agent working on my turn
+    if (e.key === 'Escape' && stopping) {
+      e.preventDefault();
+      stop!.onStop();
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -199,6 +284,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
 
   return (
     <div className="relative" onDragOver={onDragOver} onDragEnter={onDragOver} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)} onDrop={onDrop}>
+      {slashOpen && slashOptions.length > 0 && <SlashMenu options={slashOptions} activeIdx={activeIdx} onHover={setActiveIdx} onChoose={chooseCommand} />}
       {open && options.length > 0 && (
         <div role="listbox" aria-label="Wspomnij osobę lub agenta" className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm animate-pop-in rounded-xl border border-border bg-surface p-1 shadow-pop">
           {options.map((c, i) => (
@@ -227,7 +313,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
       )}
       <div
         className={cn(
-          'rounded-xl border border-border bg-surface px-2 py-1.5 shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-ring/25',
+          'min-h-control-lg rounded-xl border border-border bg-surface px-2 py-[7px] shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-ring/25',
           disabled && 'opacity-60',
           dragging && 'border-accent bg-accent-soft/40 ring-2 ring-ring/25',
         )}
@@ -243,7 +329,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
               title="Dodaj pliki (możesz też wkleić lub upuścić)"
               onClick={() => fileInput.current?.click()}
               disabled={disabled}
-              className="mb-0.5 shrink-0"
+              className="shrink-0"
             >
               <Paperclip className="size-4" />
             </Button>
@@ -262,7 +348,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
             />
           </>
         )}
-        <Button variant="ghost" size="icon-sm" aria-label="Wspomnij" title="Wspomnij (@)" onClick={startMention} disabled={disabled} className="mb-0.5 shrink-0">
+        <Button variant="ghost" size="icon-sm" aria-label="Wspomnij" title="Wspomnij (@)" onClick={startMention} disabled={disabled} className="shrink-0">
           <AtSign className="size-4" />
         </Button>
         <textarea
@@ -272,19 +358,22 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
           disabled={disabled}
           placeholder={placeholder ?? 'Napisz wiadomość…'}
           aria-label={placeholder ?? 'Wiadomość'}
+          {...(slashOpen && slashOptions.length ? { 'aria-controls': 'composer-slash-menu', 'aria-activedescendant': `composer-slash-${activeIdx}` } : {})}
           onChange={(e) => {
             setText(e.target.value);
             setCaret(e.target.selectionStart ?? e.target.value.length);
-            setDismissedAt((d) => (d !== null && activeMentionQuery(e.target.value, e.target.selectionStart ?? 0)?.start === d ? d : null));
+            setDismissedAt((d) =>
+              d === -1 ? (e.target.value.startsWith('/') ? d : null) : d !== null && activeMentionQuery(e.target.value, e.target.selectionStart ?? 0)?.start === d ? d : null,
+            );
             signalTyping();
           }}
           onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          className={cn('max-h-60 min-h-[36px] flex-1 resize-none bg-transparent px-1 py-1.5 text-[15px] leading-6 text-fg outline-none placeholder:text-subtle', compact && 'min-h-[32px] py-1')}
+          className="max-h-60 min-h-control-sm flex-1 resize-none bg-transparent px-1 py-1 text-[15px] leading-6 text-fg outline-none placeholder:text-subtle pointer-coarse:min-h-control-md pointer-coarse:py-2"
         />
         {initial ? (
-          <div className="mb-0.5 flex shrink-0 gap-1">
+          <div className="flex shrink-0 gap-1">
             <Button variant="ghost" size="sm" onClick={onCancel}>
               Anuluj
             </Button>
@@ -292,6 +381,20 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
               {submitLabel ?? 'Zapisz'}
             </Button>
           </div>
+        ) : stopping ? (
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Zatrzymaj (Esc)"
+            title={stop!.title}
+            onClick={stop!.onStop}
+            data-testid="composer-stop"
+            className="mb-0.5 h-7 shrink-0 gap-1.5 rounded-md px-2 text-[13px]"
+          >
+            <Square className="size-3 fill-current" aria-hidden />
+            Zatrzymaj
+            <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted sm:inline">Esc</kbd>
+          </Button>
         ) : (
           <Button
             variant={canSend ? 'primary' : 'ghost'}
@@ -301,7 +404,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
             loading={sending}
             disabled={!canSend}
             onClick={() => void submit()}
-            className="mb-0.5 shrink-0"
+            className="shrink-0"
           >
             <SendHorizontal className="size-4" />
           </Button>
@@ -315,7 +418,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
       )}
       {!compact && (
         <p className="mt-1 hidden px-1 text-[11px] text-subtle md:block">
-          <Kbd>Enter</Kbd> wyślij · <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> nowa linia · <Kbd>@</Kbd> wzmianka · markdown{withFiles ? ' · pliki: wklej lub upuść' : ''}
+          <Kbd>Enter</Kbd> wyślij · <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> nowa linia · <Kbd>@</Kbd> wzmianka{commands?.length ? <> · <Kbd>/</Kbd> polecenia</> : null} · markdown{withFiles ? ' · pliki: wklej lub upuść' : ''}
         </p>
       )}
     </div>

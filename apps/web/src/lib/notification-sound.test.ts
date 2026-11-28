@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOTIFICATION_SOUND_DEFAULTS } from '@hive/contracts';
-import { MIN_GAP_MS, buzz, resetBuzzThrottle, shouldBuzz, soundCategory, soundPrefs, type BuzzContext } from './notification-sound';
-import { normalizeBuffer } from './sounds';
+import { MIN_GAP_MS, SENT_GAP_MS, SOUND_TOGGLE, buzz, notificationSound, play, resetBuzzThrottle, shouldBuzz, shouldPlay, soundCategory, soundPrefs, type BuzzContext } from './notification-sound';
+import { normalizeBuffer, normalizeShortTerm, SOUND_EVENTS, SOUNDS } from './sounds';
 
 const ctx = (over: Partial<BuzzContext> = {}): BuzzContext => ({
   prefs: { ...NOTIFICATION_SOUND_DEFAULTS },
@@ -12,8 +12,8 @@ const ctx = (over: Partial<BuzzContext> = {}): BuzzContext => ({
 });
 
 describe('soundPrefs', () => {
-  it('defaults: on, 60%, all three important events', () => {
-    expect(soundPrefs({})).toEqual({ enabled: true, volume: 0.6, mentions: true, dms: true, decisions: true });
+  it('defaults: on, 60%, every event except my own „sent” tick', () => {
+    expect(soundPrefs({})).toEqual({ enabled: true, volume: 0.6, mentions: true, dms: true, decisions: true, sent: false, approved: true, runDone: true, errors: true, handoffs: true });
   });
   it('keeps stored values and clamps a broken volume', () => {
     expect(soundPrefs({ notificationSound: { enabled: false, dms: false, volume: 3 } })).toMatchObject({ enabled: false, dms: false, mentions: true, volume: 1 });
@@ -86,5 +86,62 @@ describe('normalizeBuffer', () => {
     spike[10] = 0.5;
     normalizeBuffer({ numberOfChannels: 1, getChannelData: () => spike });
     expect(Math.max(...spike)).toBeCloseTo(0.7, 5);
+  });
+});
+
+describe('W6 event sounds', () => {
+  beforeEach(() => resetBuzzThrottle());
+  it('every event has a synthesized sound, a switch and a short duration', () => {
+    expect(SOUND_EVENTS).toHaveLength(8);
+    for (const e of SOUND_EVENTS) {
+      expect(SOUNDS[e].duration).toBeLessThanOrEqual(1);
+      expect(SOUNDS[e].level).toBeGreaterThan(0);
+      expect(SOUNDS[e].level).toBeLessThanOrEqual(1);
+      expect(soundPrefs({})).toHaveProperty(SOUND_TOGGLE[e]);
+    }
+  });
+  it('notifications map to mention / dm / decision', () => {
+    expect(notificationSound('mention')).toBe('mention');
+    expect(notificationSound('dm')).toBe('dm');
+    expect(notificationSound('approval')).toBe('decision');
+    expect(notificationSound('task')).toBeNull();
+  });
+  it('the sent tick plays only in the focused window and only when switched on', () => {
+    const on = { ...NOTIFICATION_SOUND_DEFAULTS, sent: true };
+    expect(shouldPlay('sent', null, ctx())).toBe(false); // off by default
+    expect(shouldPlay('sent', null, ctx({ prefs: on }))).toBe(true);
+    expect(shouldPlay('sent', null, ctx({ prefs: on, foreground: false }))).toBe(false);
+  });
+  it('a finished run is silent while I look at it, and respects its switch', () => {
+    expect(shouldPlay('runDone', '/agents/runs/r1', ctx())).toBe(true);
+    expect(shouldPlay('runDone', '/agents/runs/r1', ctx({ pathname: '/agents/runs/r1' }))).toBe(false);
+    expect(shouldPlay('error', '/agents/runs/r1', ctx({ prefs: { ...NOTIFICATION_SOUND_DEFAULTS, errors: false } }))).toBe(false);
+    expect(shouldPlay('handoff', null, ctx({ foreground: false, nativeAllowed: false }))).toBe(false);
+  });
+  it('the sent tick has its own short gap and never holds back the shared throttle', () => {
+    const player = vi.fn(() => true);
+    expect(play('sent', 0.5, 1_000, player)).toBe(true);
+    expect(play('sent', 0.5, 1_000 + SENT_GAP_MS - 1, player)).toBe(false);
+    expect(play('mention', 0.5, 1_100, player)).toBe(true);
+    expect(play('approved', 0.5, 1_200, player)).toBe(false); // shared gap after the mention
+    expect(player).toHaveBeenCalledWith('mention', 0.5);
+  });
+});
+
+describe('normalizeShortTerm', () => {
+  it('brings a short tick and a long tone to the same short-term loudness', () => {
+    const sr = 1000;
+    const tick = new Float32Array(400);
+    for (let i = 0; i < 60; i++) tick[i] = Math.sin(i) * 0.05;
+    const tone = new Float32Array(1000).map((_, i) => Math.sin(i / 3) * 0.3);
+    const window = (ch: Float32Array) => {
+      let best = 0;
+      for (let i = 0; i + 50 <= ch.length; i++) best = Math.max(best, Math.sqrt(ch.slice(i, i + 50).reduce((s, v) => s + v * v, 0) / 50));
+      return best;
+    };
+    normalizeShortTerm({ numberOfChannels: 1, sampleRate: sr, getChannelData: () => tick });
+    normalizeShortTerm({ numberOfChannels: 1, sampleRate: sr, getChannelData: () => tone });
+    expect(window(tick)).toBeCloseTo(window(tone), 2);
+    expect(Math.max(...tone.map(Math.abs))).toBeLessThanOrEqual(0.7 + 1e-6);
   });
 });
