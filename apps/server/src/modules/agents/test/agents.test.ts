@@ -243,6 +243,64 @@ describe('runs', () => {
     expect(detail.body.events.map((e) => e.type)).toEqual(['status', 'approval_request', 'status', 'status', 'message', 'done']);
   });
 
+  it('lists the approvals of a chat channel with risk chips and keeps a rejection reason as a lesson (idea F2)', async () => {
+    const remembered: Parameters<KnowledgeService['remember']>[0][] = [];
+    const origRemember = fakeKnowledge.remember;
+    fakeKnowledge.remember = async (i) => {
+      remembered.push(i);
+      return origRemember(i);
+    };
+    try {
+      const agent = await createAgent(member.token, { name: 'W czacie' });
+      const channelId = crypto.randomUUID();
+      const triggerId = crypto.randomUUID();
+      const handle = await t.services.agents.runAgent(agent.id, { prompt: 'approve', actingUserId: member.user.id, context: { channelId, chatMessageId: triggerId } });
+      const requested = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === handle.runId);
+      await t.bus.idle();
+
+      // no chat module here: a stand-in that lets only the member and the owner read the channel
+      const readers = new Set([member.user.id, owner.user.id]);
+      t.services.provide('chat', { canRead: async (userId: string, id: string) => id === channelId && readers.has(userId), getChannel: async () => null, getMessage: async () => null } as never);
+      const eve = await t.login('ewa-f2@example.com', 'Ewa');
+      expect((await api('GET', `/api/agents/approvals/channel/${channelId}`, eve.token)).status).toBe(404);
+      readers.add(eve.user.id);
+
+      const mine = await api<{ approvals: AgentApproval[] }>('GET', `/api/agents/approvals/channel/${channelId}`, member.token);
+      expect(mine.status).toBe(200);
+      expect(mine.body.approvals).toHaveLength(1);
+      expect(mine.body.approvals[0]).toMatchObject({ id: requested.approval.id, status: 'pending', tool: 'Bash', risk: { level: 'low', traits: [] }, chat: { channelId, triggerMessageId: triggerId, threadId: null } });
+      expect(mine.body.approvals[0]!.input).toEqual({ command: 'ls' });
+      // a reader who may not decide sees the card and its status, not the tool arguments
+      const seen = await api<{ approvals: AgentApproval[] }>('GET', `/api/agents/approvals/channel/${channelId}`, eve.token);
+      expect(seen.body.approvals[0]).toMatchObject({ id: requested.approval.id, input: null, detail: '', risk: { level: 'low' } });
+
+      // the agent's owner (its author) rejects with a reason → the agent's shared memory
+      const rejected = await api<{ approval: AgentApproval; lesson: string | null }>('POST', `/api/agents/approvals/${requested.approval.id}`, member.token, { decision: 'reject', comment: 'Nie listuj katalogu domowego' });
+      expect(rejected.status).toBe(200);
+      expect(rejected.body).toMatchObject({ approval: { status: 'rejected', comment: 'Nie listuj katalogu domowego' }, lesson: 'agent' });
+      expect(remembered.at(-1)).toMatchObject({ owner: { kind: 'agent', id: agent.id }, visibility: 'team', tags: ['lekcja', 'odmowa'] });
+      expect(remembered.at(-1)!.content).toContain('Powód odmowy: Nie listuj katalogu domowego');
+      expect((await handle.done).result).toBe('rejected');
+      const after = await api<{ approvals: AgentApproval[] }>('GET', `/api/agents/approvals/channel/${channelId}`, eve.token);
+      expect(after.body.approvals[0]).toMatchObject({ status: 'rejected', decidedBy: member.user.id });
+
+      // an admin who does not own the agent: the lesson stays in their own memory; opt-out saves nothing
+      const second = await t.services.agents.runAgent(agent.id, { prompt: 'approve', actingUserId: member.user.id, context: { channelId } });
+      const asked = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === second.runId);
+      const byAdmin = await api<{ lesson: string | null }>('POST', `/api/agents/approvals/${asked.approval.id}`, owner.token, { decision: 'reject', comment: 'Za wcześnie' });
+      expect(byAdmin.body.lesson).toBe('personal');
+      expect(remembered.at(-1)).toMatchObject({ owner: { kind: 'user', id: owner.user.id }, tags: ['lekcja', 'odmowa', `agent:${agent.slug}`] });
+      const third = await t.services.agents.runAgent(agent.id, { prompt: 'approve', actingUserId: member.user.id });
+      const asked3 = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === third.runId);
+      const count = remembered.length;
+      const optOut = await api<{ lesson: string | null }>('POST', `/api/agents/approvals/${asked3.approval.id}`, member.token, { decision: 'reject', comment: 'Nie', lesson: false });
+      expect(optOut.body.lesson).toBeNull();
+      expect(remembered).toHaveLength(count);
+    } finally {
+      fakeKnowledge.remember = origRemember;
+    }
+  });
+
   it('fails clearly when the acting user has no connected account', async () => {
     fakeState().connected = false;
     const agent = await createAgent(member.token, { name: 'Bez konta' });

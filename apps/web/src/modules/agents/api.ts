@@ -26,6 +26,9 @@ export const agentKeys = {
   run: (runId: Id) => ['agents', 'run', runId] as const,
   options: (orgId: Id) => ['agents', 'options', orgId] as const,
   approvals: (orgId: Id) => ['agents', 'approvals', orgId] as const,
+  /** approvals of agent turns in one chat channel (cards in the conversation) */
+  chatApprovals: (channelId: Id) => ['agents', 'chat-approvals', channelId] as const,
+  chatApprovalsAll: ['agents', 'chat-approvals'] as const,
   providers: ['agents', 'providers'] as const,
   providerStatus: (provider: string) => ['agents', 'provider-status', provider] as const,
   providerLimits: (provider: string) => ['agents', 'provider-limits', provider] as const,
@@ -215,16 +218,34 @@ export function useRunnerDevices() {
   });
 }
 
+/** Where the server kept the lesson from a rejection reason (null: no reason / not saved). */
+export type LessonScope = 'agent' | 'personal';
+
 export function useDecideApproval() {
   const qc = useQueryClient();
   const { org } = useSession();
   return useMutation({
-    mutationFn: async (input: { id: Id; decision: 'approve' | 'reject'; comment?: string }) =>
-      (await api.post<{ approval: AgentApproval }>(`/api/agents/approvals/${input.id}`, { decision: input.decision, ...(input.comment ? { comment: input.comment } : {}) })).approval,
-    onSuccess: (approval) => {
+    mutationFn: async (input: { id: Id; decision: 'approve' | 'reject'; comment?: string; lesson?: boolean }) =>
+      api.post<{ approval: AgentApproval; lesson: LessonScope | null }>(`/api/agents/approvals/${input.id}`, {
+        decision: input.decision,
+        ...(input.comment ? { comment: input.comment } : {}),
+        ...(input.lesson === false ? { lesson: false } : {}),
+      }),
+    onSuccess: ({ approval }) => {
       void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) });
       void qc.invalidateQueries({ queryKey: agentKeys.run(approval.runId) });
+      void qc.invalidateQueries({ queryKey: agentKeys.chatApprovalsAll });
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
+  });
+}
+
+/** Approvals (pending and decided) of the agent turns in a chat channel. */
+export function useChannelApprovals(channelId: Id) {
+  return useQuery({
+    queryKey: agentKeys.chatApprovals(channelId),
+    queryFn: async () => (await api.get<{ approvals: AgentApproval[] }>(`/api/agents/approvals/channel/${channelId}`)).approvals,
+    staleTime: 30_000,
   });
 }
 
