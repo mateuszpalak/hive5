@@ -14,6 +14,7 @@ import { Composer } from './Composer';
 import { GuestBadge, GuestNote, isGuestReply } from './GuestNote';
 import { SteerMark, steerMark } from './SteerMark';
 import { MessageBody } from './MessageBody';
+import { RoutedNote } from './RoutedNote';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
 export const EMOJIS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🎉', '🔥', '👀', '✅', '❌', '🙏', '🚀', '💯', '🤔', '👏', '😅', '🙌', '⚠️', '🐛', '💡', '📌', '⏳', '🤖'];
@@ -299,6 +300,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
                 </div>
               )}
               {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}
+              {!preview && <RoutedNote m={m} />}
               {!preview && m.author.kind === 'agent' && m.author.id && (
                 <ModuleSlot name="chat.agent-reply" props={{ messageId: m.id, channelId: m.channelId, agentId: m.author.id, runId, streaming }} />
               )}

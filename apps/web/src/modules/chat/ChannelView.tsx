@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Palette, Search, Server, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Palette, Route, Search, Server, Users } from 'lucide-react';
 import { AGENT_REPLY_STYLE_LABELS, AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationSummary, type Id } from '@hive/contracts';
 import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
 import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useSession, useTyping, useWsTopic } from '@/shell';
@@ -90,7 +90,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const typing = useTyping(channelId);
   const batching = useAgentBatching(channelId, null, conversationId);
   const send = useSendMessage(channelId, null, { conversationId });
-  const [settings, setSettings] = useState<null | 'about' | 'members' | 'runner'>(null);
+  const [settings, setSettings] = useState<null | 'about' | 'members' | 'runner' | 'agents'>(null);
   const [handoff, setHandoff] = useState<{ prompt: string; agentId: Id | null } | null>(null);
   const post = usePostMessage(channelId, null, { conversationId });
   const [searching, setSearching] = useState(false);
@@ -485,6 +485,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
               items={[
                 { label: direct ? 'Szczegóły rozmowy' : 'Szczegóły kanału', icon: <Info />, onSelect: () => setSettings('about') },
                 ...(!direct ? [{ label: 'Członkowie', icon: <Users />, hint: channel.memberCount, onSelect: () => setSettings('members') } satisfies MenuItem] : []),
+                // idea F3: opt-in answers without an @mention
+                ...(!direct ? [{ label: 'Odpowiedzi bez @wzmianki…', icon: <Route />, ...(channel.agentRouter?.enabled ? { hint: 'wł.' } : {}), onSelect: () => setSettings('agents') } satisfies MenuItem] : []),
                 ...(showRunner ? [{ label: 'Gdzie pracują agenci…', icon: <Server />, onSelect: () => setSettings('runner') } satisfies MenuItem] : []),
                 ...(agentPeer && isMember ? [{ label: 'Zleć wykonanie…', icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } satisfies MenuItem] : []),
                 { label: 'Wygląd rozmowy…', icon: <Palette />, onSelect: () => setAppearanceOpen(true) },

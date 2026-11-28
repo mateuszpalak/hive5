@@ -1,5 +1,6 @@
 import type { RunPayer } from './payer.ts';
 import type { AgentGuardKind } from './agents-v3.ts';
+import type { ChannelRouterSettings } from './channel-router.ts';
 import type { ChatAppearance } from './chat-appearance.ts';
 /**
  * Shared domain types for Hive5.
@@ -202,6 +203,8 @@ export interface Channel {
   archiveReason?: ChannelArchiveReason | null;
   /** channel-template slug the channel was created from */
   templateSlug?: string | null;
+  /** idea F3: agents may answer messages without an @mention (opt-in, off by default) */
+  agentRouter?: ChannelRouterSettings;
 }
 
 /** `manual` = archived by a person, `ttl` = auto-archived after the inactivity TTL */
