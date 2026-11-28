@@ -8,6 +8,7 @@ import { buildRows, firstUnreadId, type NameLookup } from '../format';
 import type { ChatMessage, Directory } from '../types';
 import { MessageItem, type MessageActions } from './MessageItem';
 import { jumpLabel, summarizeUnseen } from '../unseen';
+import { chatFrameProps, useChatAppearance } from '../appearance/appearance';
 
 export interface MessageListProps {
   messages: ChatMessage[];
@@ -41,6 +42,8 @@ function offsetIn(el: HTMLElement, node: Element): number {
 export function MessageList(props: MessageListProps) {
   const { messages, lookup, directory, actions, canWrite, canModerate, lastReadAt, hasMore, loadingMore, onLoadMore, highlightId, header, empty, inThread, resetKey } = props;
   const { user } = useSession();
+  const [appearance] = useChatAppearance();
+  const frame = chatFrameProps(appearance);
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const prevHeight = useRef(0);
@@ -188,7 +191,7 @@ export function MessageList(props: MessageListProps) {
   const summary = useMemo(() => summarizeUnseen(messages, unseen, user.id, lookup), [messages, unseen, user.id, lookup]);
 
   return (
-    <div className="relative min-h-0 flex-1">
+    <div {...frame} className={cn('relative min-h-0 flex-1', frame.className)}>
       <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain scrollbar-thin" role="log" aria-live="polite" aria-label="Wiadomości">
         <div className="flex min-h-full flex-col justify-end pb-2">
           {hasMore ? (
