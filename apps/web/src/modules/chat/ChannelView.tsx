@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Server, Users } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
-import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, useSession, useTyping, useWsTopic } from '@/shell';
+import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useSession, useTyping, useWsTopic } from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
@@ -53,18 +53,19 @@ export function ChannelPage() {
   return <ChannelView key={channelId} channelId={channelId} />;
 }
 
-function ChannelIcon({ channel, me }: { channel: ChannelSummary; me: Id }) {
+function ChannelIcon({ channel, me, size = 'sm' }: { channel: ChannelSummary; me: Id; size?: 'xs' | 'sm' }) {
   const { data } = useDirectory();
-  if (channel.kind === 'public') return <Hash className="size-5 text-muted" />;
-  if (channel.kind === 'private') return <Lock className="size-5 text-muted" />;
+  const icon = size === 'xs' ? 'size-4 text-current' : 'size-5 text-muted';
+  if (channel.kind === 'public') return <Hash className={icon} />;
+  if (channel.kind === 'private') return <Lock className={icon} />;
   const peer = dmPeer(channel, me);
-  if (!peer) return <Users className="size-5 text-muted" />;
+  if (!peer) return <Users className={icon} />;
   if (peer.kind === 'agent') {
     const a = data?.agents.find((x) => x.id === peer.id);
-    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size="sm" />;
+    return <Avatar name={a?.name ?? 'Agent'} src={a?.avatar ?? null} slug={a?.slug ?? null} kind="agent" size={size} />;
   }
   const u = data?.users.find((x) => x.id === peer.id);
-  return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size="sm" />;
+  return <Avatar name={u?.name ?? '?'} src={u?.avatarUrl ?? null} size={size} />;
 }
 
 function ChannelView({ channelId }: { channelId: Id }) {
@@ -330,6 +331,18 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const canAttach = canWrite && isMember && !channel.archivedAt;
   // where the agents of this conversation run — lives in the details dialog, not the header
   const showRunner = isMember && !channel.archivedAt && (!direct || Boolean(agentPeer));
+  const tabsProps = {
+    list: tabList,
+    activeId: conversationId,
+    canWrite: canWrite && !channel.archivedAt,
+    creating: createTab.isPending,
+    onSelect: (id: Id | null) => id !== conversationId && selectTab(id),
+    onNew: () => createTab.mutate(),
+    onRename: (c: ChatConversationSummary, t: string) => updateTab.mutate({ conversation: c, patch: { title: t } }),
+    onClose: closeTab,
+    onArchive: archiveTab,
+    onReopen: reopenTab,
+  };
   // files dropped anywhere on the conversation go to the composer
   const dropZone = canAttach
     ? {
@@ -382,7 +395,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
       <h2 className="text-xl font-bold">{currentTab ? conversationLabel(currentTab) : direct ? title : `#${channel.name}`}</h2>
       <p className="mt-1 text-sm text-muted">
         {currentTab
-          ? `Osobna rozmowa z ${title}${agentPeer ? ' — z własnym kontekstem agenta' : ''}. Pozostałe karty znajdziesz nad wiadomościami.`
+          ? `Osobna rozmowa z ${title}${agentPeer ? ' — z własnym kontekstem agenta' : ''}. Pozostałe karty znajdziesz na pasku kart u góry.`
           : agentPeer
           ? `To początek rozmowy z agentem ${agentPeer.name}${agentPeer.role ? ` (${agentPeer.role})` : ''}. Agent odpowie na każdą Twoją wiadomość.`
           : direct
@@ -441,18 +454,13 @@ function ChannelView({ channelId }: { channelId: Id }) {
         </header>
         {!direct && <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="mx-4 mt-2 self-start" />}
         {tabsEnabled && (
-          <ConversationTabs
-            list={tabList}
-            activeId={conversationId}
-            canWrite={canWrite && !channel.archivedAt}
-            creating={createTab.isPending}
-            onSelect={(id) => id !== conversationId && selectTab(id)}
-            onNew={() => createTab.mutate()}
-            onRename={(c, t) => updateTab.mutate({ conversation: c, patch: { title: t } })}
-            onClose={closeTab}
-            onArchive={archiveTab}
-            onReopen={reopenTab}
-          />
+          <>
+            {/* desktop: browser-style tabs in the window's title bar; phones (no top bar): a strip above the messages */}
+            <TopBarSlot name="center">
+              <ConversationTabs variant="bar" peer={{ name: title, avatar: <ChannelIcon channel={channel} me={user.id} size="xs" /> }} {...tabsProps} />
+            </TopBarSlot>
+            <ConversationTabs className="md:hidden" {...tabsProps} />
+          </>
         )}
 
         {messages.isLoading || (conversationId && tabsEnabled && !tabList) ? (

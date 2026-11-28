@@ -135,7 +135,7 @@ describe('ConversationTabs', () => {
     const h = handlers();
     const l = list([conv('a', { title: 'Budżet', titleSource: 'manual' }), conv('x', { title: 'Stara', hidden: true }), conv('z', { title: 'Archiwum', archivedAt: '2026-11-03T00:00:00Z' })]);
     render(<ConversationTabs list={l} activeId="a" canWrite {...h} />);
-    fireEvent.doubleClick(screen.getByRole('tab', { name: 'Budżet' }));
+    fireEvent.doubleClick(screen.getByRole('tab', { name: /^Budżet/ }));
     const input = screen.getByRole('textbox', { name: 'Nazwa rozmowy' });
     fireEvent.change(input, { target: { value: 'Budżet 2027' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -154,5 +154,29 @@ describe('ConversationTabs', () => {
     expect(screen.queryByRole('button', { name: 'Nowa rozmowa' })).toBeNull();
     fireEvent.doubleClick(screen.getByRole('tab', { name: 'A' }));
     expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('title-bar variant: peer avatar + name on the active tab, every open tab in the menu', () => {
+    const h = handlers();
+    const l = list([conv('a', { title: 'Bugi do poprawki' }), conv('b', { title: 'Budżet', unread: 1 }), conv('x', { title: 'Stara', hidden: true })]);
+    render(<ConversationTabs variant="bar" peer={{ name: 'Bug Fixer', avatar: <span data-testid="peer-avatar" /> }} list={l} activeId="a" canWrite {...h} />);
+    // the peer prefix is decoration: tab names stay the conversation titles
+    const active = screen.getByRole('tab', { name: 'Bugi do poprawki' });
+    expect(active.getAttribute('aria-selected')).toBe('true');
+    expect(active.textContent).toBe('Bug Fixer·Bugi do poprawki');
+    expect(screen.getByRole('tab', { name: /^Budżet/ }).textContent).toBe('Budżet');
+    expect(screen.getAllByTestId('peer-avatar')).toHaveLength(3);
+
+    fireEvent.doubleClick(screen.getByRole('tab', { name: /^Budżet/ }));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Nazwa rozmowy' }), { key: 'Escape' });
+    expect(h.onRename).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Karty rozmowy/ }));
+    expect(screen.getByText('Otwarte karty')).toBeTruthy();
+    expect(screen.getByText('Zamknięte karty')).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Budżet/ }));
+    expect(h.onSelect).toHaveBeenCalledWith('b');
+    fireEvent.click(screen.getByRole('button', { name: 'Nowa rozmowa' }));
+    expect(h.onNew).toHaveBeenCalled();
   });
 });
