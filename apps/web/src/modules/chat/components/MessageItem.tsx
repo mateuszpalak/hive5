@@ -12,6 +12,7 @@ import { useAgentActivity } from '../store';
 import type { ChatMessage, Directory } from '../types';
 import { Composer } from './Composer';
 import { GuestBadge, GuestNote, isGuestReply } from './GuestNote';
+import { SteerMark, steerMark } from './SteerMark';
 import { MessageBody } from './MessageBody';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
@@ -44,6 +45,8 @@ export interface MessageItemProps {
   inThread?: boolean;
   /** reply also sent to the channel: the start of its thread when that is not right above */
   threadRootPreview?: string | null;
+  /** W5: a sample in the appearance preview — no actions, no module cards, no requests */
+  preview?: boolean;
 }
 
 function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose: () => void }) {
@@ -136,7 +139,7 @@ function PayerBlocked({ m, payerId, lookup, me }: { m: ChatMessage; payerId: Id 
   );
 }
 
-export const MessageItem = memo(function MessageItem({ message: m, compact, lookup, directory, actions, canWrite, canModerate, highlighted, inThread, threadRootPreview = null }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({ message: m, compact, lookup, directory, actions, canWrite, canModerate, highlighted, inThread, threadRootPreview = null, preview = false }: MessageItemProps) {
   const { user } = useSession();
   const [editing, setEditing] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -147,8 +150,9 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
   const payerId = messagePayerId(m);
   const guest = isGuestReply(m);
+  const steer = steerMark(m);
   // private 👍 / 👎 on agent replies (AgentFeedback.tsx) — never a public 👎 count
-  const rateable = isRateableAgentReply(m);
+  const rateable = !preview && isRateableAgentReply(m);
   const rating = useMyRating(m.channelId, m.id, rateable);
   const rate = useRateAgentReply(m);
   const [improve, setImprove] = useState(false);
@@ -173,7 +177,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
 
   if (m.deletedAt) {
     return (
-      <div className="px-4 py-1 md:px-5">
+      <div className="px-4 py-1 md:px-5" data-chat-row="" data-deleted="" {...(mine ? { 'data-mine': '' } : {})}>
         <div className="flex items-center gap-3 pl-12 text-sm text-subtle italic">Wiadomość została usunięta</div>
         {!inThread && m.replyCount > 0 && actions.onReply && <ThreadSummary m={m} onOpen={() => actions.onReply?.(m)} />}
       </div>
@@ -182,14 +186,14 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
 
   if (system) {
     return (
-      <div className={cn('group px-4 py-1 md:px-5', highlighted && 'bg-accent-soft/60 dark:bg-accent/10')} data-message-id={m.id}>
+      <div className={cn('group px-4 py-1 md:px-5', highlighted && 'bg-accent-soft/60 dark:bg-accent/10')} data-message-id={m.id} data-chat-row="" data-system="">
         <div className="flex items-start gap-3 pl-1 text-sm text-muted">
           <span className="w-9 shrink-0 text-right text-[11px] leading-6 text-subtle" title={fullDateLabel(m.createdAt)}>
             {timeLabel(m.createdAt)}
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1" data-chat-part="content">
             <MessageBody body={m.body} className="text-sm text-muted" />
-            <MessageCards m={m} />
+            {!preview && <MessageCards m={m} />}
           </div>
         </div>
       </div>
@@ -211,6 +215,11 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   return (
     <div
       data-message-id={m.id}
+      data-chat-row=""
+      {...(mine ? { 'data-mine': '' } : {})}
+      {...(compact ? { 'data-grouped': '' } : {})}
+      {...(highlighted ? { 'data-highlighted': '' } : {})}
+      {...(editing ? { 'data-editing': '' } : {})}
       className={cn(
         'group relative px-4 transition-colors hover:bg-surface-2/60 md:px-5',
         compact ? 'py-0.5' : 'pt-2 pb-0.5',
@@ -218,8 +227,8 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
         m.pending && 'opacity-60',
       )}
     >
-      <div className="flex gap-3">
-        <div className="w-9 shrink-0">
+      <div className="flex gap-3" data-chat-part="layout">
+        <div className="w-9 shrink-0" data-chat-part="avatar">
           {compact ? (
             <span className="block pt-1 text-right text-[10px] text-subtle opacity-0 group-hover:opacity-100" title={fullDateLabel(m.createdAt)}>
               {timeLabel(m.createdAt)}
@@ -230,7 +239,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
             </ProfileTrigger>
           )}
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1" data-chat-part="content">
           {m.alsoSentToChannel && m.threadId && !inThread && (
             <button type="button" onClick={() => actions.onReply?.(m)} title="Pokaż wątek" className="mb-0.5 inline-flex max-w-full items-center gap-1 text-xs text-subtle hover:text-fg">
               <CornerDownRight className="size-3 shrink-0" />
@@ -244,7 +253,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
             </button>
           )}
           {!compact && (
-            <div className="flex items-baseline gap-2">
+            <div className="flex items-baseline gap-2" data-chat-part="header">
               <ProfileTrigger target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }} name={name} labelled className="min-w-0 truncate font-semibold text-fg underline-offset-2 hover:underline">
                 {name}
               </ProfileTrigger>
@@ -277,8 +286,8 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               {choices ? (
                 <ChoiceCard message={m} choices={choices} lookup={lookup} canWrite={canWrite} />
               ) : m.body ? (
-                <div className="relative">
-                  <MessageBody body={m.body} />
+                <div className="relative" data-chat-part="bubble">
+                  <MessageBody body={m.body} className="chat-msg-text" />
                   {streaming && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}
                 </div>
               ) : streaming ? (
@@ -290,12 +299,13 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
                 </div>
               )}
               {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}
-              {m.author.kind === 'agent' && m.author.id && (
+              {!preview && m.author.kind === 'agent' && m.author.id && (
                 <ModuleSlot name="chat.agent-reply" props={{ messageId: m.id, channelId: m.channelId, agentId: m.author.id, runId, streaming }} />
               )}
-              {m.author.kind === 'agent' && <MessageCards m={m} />}
+              {!preview && m.author.kind === 'agent' && <MessageCards m={m} />}
               {!streaming && <PayerBlocked m={m} payerId={payerId} lookup={lookup} me={user.id} />}
               {guest && !streaming && <GuestNote m={m} lookup={lookup} />}
+              {steer && <SteerMark mark={steer} lookup={lookup} />}
               {m.editedAt && <span className="text-[11px] text-subtle">(edytowano)</span>}
               {m.alsoSentToChannel && inThread && <span className="ml-1 text-[11px] text-subtle">(wysłano też na kanał)</span>}
               {m.failed && (
@@ -339,8 +349,9 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
         </div>
       </div>
 
-      {!editing && !m.pending && (
+      {!editing && !m.pending && !preview && (
         <div
+          data-chat-part="tools"
           className={cn(
             'absolute -top-3 right-3 flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5 shadow-sm transition-opacity',
             'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100',

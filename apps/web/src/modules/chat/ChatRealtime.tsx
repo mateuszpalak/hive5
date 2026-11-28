@@ -7,7 +7,7 @@ import { chatApi, chatKeys } from './api';
 import { applyMessage, patchChannel, patchMessage, removeMessage, setReactions } from './cache';
 import { useChatBadge } from './hooks';
 import { bumpActivity } from './ttl';
-import { activeChannel, activeConversation, setAgentActivity } from './store';
+import { activeChannel, activeConversation, setAgentActivity, setAgentBatching } from './store';
 import type { ChannelSummary, ChatMessage, ThreadData } from './types';
 
 /**
@@ -96,6 +96,9 @@ export function ChatRealtime() {
     // idea W1: the run behind a streaming reply (its work block follows it live)
     if (runId) patchMessage(qc, channelId, messageId, (m) => (m.metadata?.['runId'] === runId ? m : { ...m, metadata: { ...m.metadata, runId } }));
   });
+
+  // idea F4: „… czeka na resztę…” while the agent waits out a burst of messages
+  useWsEvent('chat.agent.batching', (e) => setAgentBatching(e));
 
   useWsEvent('chat.message.deleted', ({ channelId, messageId, threadId }) => removeMessage(qc, channelId, messageId, threadId));
 

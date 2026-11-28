@@ -67,6 +67,21 @@ agenta lub `@<część e-maila przed @>` użytkownika są zamieniane na markup p
   eventem `chat.agent.activity`, na końcu `chat.message.updated` z treścią i `metadata.{runId,status}`.
 - Agent → agent (delegacja przez wzmiankę w odpowiedzi) do głębokości 3; agent nie wywołuje sam siebie.
 - `POST /messages/:id/cancel` przerywa trwającą odpowiedź. Brak modułu agentów → wiadomość systemowa.
+- **Seria wiadomości → jedna tura (idea F4).** Wiadomości osoby do agenta w jednej rozmowie (agent +
+  kanał + wątek / karta DM + osoba, `turnKey`) czekają na chwilę ciszy: `HIVE_CHAT_BATCH_MS`
+  (domyślnie 2000 ms, `0` = wyłączone; w testach domyślnie 0), po wiadomości zakończonej „?” tylko
+  600 ms, łącznie najwyżej 4 okna od pierwszej. Potem jedna tura z wszystkimi wiadomościami w prompcie
+  (`metadata.batchedIds` odpowiedzi), płaci ich nadawca. Na kanale „a jeszcze…” tej samej osoby bez
+  nowej wzmianki dołącza do serii. W trakcie event `chat.agent.batching {until}` („… czeka na resztę…”,
+  `until: null` czyści). Od razu (bez okna i bez sterowania) ruszają: odpowiedzi agentów (delegacja),
+  odpowiedzi na karty wyboru i komendy właściciela (`!stop` …).
+- **Wiadomość w trakcie tury → steer.** Kolejna wiadomość tej samej osoby w tej samej rozmowie, gdy tura
+  trwa, idzie do przebiegu przez `agents.steerRun` (sesje Hive5 Core i urządzenia: `session.send
+  {mode:'steer'}`); wiadomość dostaje `metadata.agentSteer {agentId, replyId, state:'steered'}`. Gdy
+  przebieg tego nie umie (SDK w procesie → 409 `not_steerable`, sesja jeszcze nie wstała, wiadomość
+  z załącznikami) — `state:'queued'` i agent odpowiada na nią zaraz po bieżącej turze (znacznik
+  znika, `agentSteer: null`). „Zatrzymaj” porzuca kolejkę. Wiadomość innej osoby nie trafia do cudzej
+  (płatnej przez kogoś innego) tury — ma własną.
 
 ## Karty wyboru (`choices.ts`, narzędzie agentów `ask_choices`)
 - Agent kończy turę pytaniem z opcjami A–F (2–6, etykieta + opcjonalny opis), opcjonalnie „Inna odpowiedź…”

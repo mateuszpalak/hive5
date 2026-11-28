@@ -90,6 +90,25 @@ export function useSidebarExpanded(id: string): [boolean, () => void] {
   return [open, toggle];
 }
 
+/** `useSidebarExpanded` for a dynamic set of lists (e.g. one per channel category): ids are `${prefix}.${key}`. */
+export function useSidebarExpandedSet(prefix: string): [(key: string) => boolean, (key: string) => void] {
+  const [, bump] = useState(0);
+  const isExpanded = (key: string) => readExpanded(`${prefix}.${key}`);
+  const toggle = (key: string) => {
+    const id = `${prefix}.${key}`;
+    try {
+      const list = new Set(JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]') as string[]);
+      if (list.has(id)) list.delete(id);
+      else list.add(id);
+      localStorage.setItem(EXPANDED_KEY, JSON.stringify([...list]));
+    } catch {
+      /* storage unavailable (private mode) */
+    }
+    bump((n) => n + 1);
+  };
+  return [isExpanded, toggle];
+}
+
 /** „+6 więcej” / „Pokaż mniej” row under a collapsed list. */
 export function SidebarMore({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
   if (!expanded && hidden <= 0) return null;

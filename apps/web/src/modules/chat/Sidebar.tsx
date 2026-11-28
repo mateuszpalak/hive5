@@ -2,17 +2,30 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { BellRing, Hash, Lock, Plus, Search, Users } from 'lucide-react';
 import {
+  arrangeGroups,
   collapseList,
   moduleMenuItems,
+  nudgeItem,
+  REST_GROUP,
   SidebarAddButton,
   SidebarHeading,
   SidebarItem,
   SidebarMore,
+  SidebarTree,
+  SidebarTreeGroup,
+  SidebarTreeItem,
+  SidebarTreeMore,
+  SidebarTreeOverlay,
+  useGroupActions,
   usePresence,
   useSession,
   useSidebarExpanded,
+  useSidebarExpandedSet,
   useSidebarFilter,
+  useSidebarGroups,
+  type GroupCopy,
   type SidebarFilter,
+  type TreeContainer,
 } from '@/shell';
 import { Avatar, Button, CountBadge, Menu, StatusMark, agentStatus, cn, personStatus } from '@/ui';
 import { DEFAULT_MASCOT } from '@/ui/mascots';
@@ -144,53 +157,152 @@ export function UnreadSection() {
   );
 }
 
+/** „+” on the „Kanały” heading */
+function AddChannelMenu() {
+  const navigate = useNavigate();
+  return (
+    <Menu
+      align="end"
+      items={[
+        { label: 'Utwórz kanał', icon: <Hash />, onSelect: () => openChatDialog('create-channel') },
+        ...moduleMenuItems('channel.create').map((it) => ({ label: it.label, icon: it.icon ? <it.icon /> : undefined, onSelect: () => void navigate({ to: it.to }) })),
+        { label: 'Przeglądaj kanały', icon: <Search />, onSelect: () => openChatDialog('browse-channels') },
+        { label: 'Przypomnienia', icon: <BellRing />, onSelect: () => void navigate({ to: '/chat/reminders' }) },
+      ]}
+      trigger={(p) => (
+        <Button {...p} tabIndex={-1} variant="ghost" size="icon-sm" aria-label="Dodaj kanał" title="Dodaj kanał" className="size-6 text-sidebar-muted hover:bg-sidebar-hover hover:text-white">
+          <Plus className="size-3.5" />
+        </Button>
+      )}
+    />
+  );
+}
+
+/** idea U8: channel categories — the copy of the shared group tree */
+const CATEGORY_COPY: GroupCopy = {
+  moveTo: 'Przenieś do kategorii',
+  none: 'Bez kategorii',
+  create: 'Nowa kategoria',
+  remove: 'Usuń kategorię',
+  removed: (name) => `Usunięto kategorię „${name}”`,
+  reset: 'Przywróć domyślne kategorie',
+  publish: 'Ustaw moje kategorie jako domyślne',
+  unpublish: 'Usuń domyślne kategorie',
+  published: 'Twoje kategorie są teraz domyślne w organizacji',
+  emptyHint: 'Przeciągnij tu kanał',
+};
+
+/** „2 nieprzeczytane” (screen readers: the badge of a collapsed category) */
+export function unreadChannelsLabel(n: number): string {
+  if (n === 1) return '1 nieprzeczytany kanał';
+  const tens = n % 100;
+  const few = n % 10 >= 2 && n % 10 <= 4 && (tens < 12 || tens > 14);
+  return `${n} ${few ? 'nieprzeczytane kanały' : 'nieprzeczytanych kanałów'}`;
+}
+
+/**
+ * „Kanały” with the person's categories (idea U8): each category is a collapsible group with its own
+ * „+N więcej”, a collapsed one shows how many of its channels are unread. Channels outside every
+ * category stay under „Kanały”. Unread channels live in „Nieprzeczytane” above, whatever their category.
+ */
 export function ChannelsSection() {
   const { channels: all, isLoading } = useVisibleChannels();
   const navigate = useNavigate();
   const active = useActiveChannelId();
   const reminders = useReminderSummary().data;
   const onReminders = useRouterState({ select: (s) => s.location.pathname === '/chat/reminders' });
-  const [expanded, toggle] = useSidebarExpanded('chat.channels');
-  // unread channels live in „Nieprzeczytane” above
-  const channels = useMemo(() => all.filter((c) => !isUnread(c, active)), [all, active]);
-  const { shown, hidden } = expanded ? { shown: channels, hidden: 0 } : collapseList(channels, LIST_LIMIT, (c) => c.id === active);
+  const sg = useSidebarGroups('channels');
+  const actions = useGroupActions(sg, CATEGORY_COPY);
+  const [isExpanded, toggleExpanded] = useSidebarExpandedSet('chat.category');
+  const [restExpanded, toggleRest] = useSidebarExpanded('chat.channels');
+
+  const arranged = useMemo(() => arrangeGroups(all, sg.groups, (c) => c.id), [all, sg.groups]);
+  const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
+
+  // what each group lists: read channels (unread ones are pinned above), cut to „+N więcej”
+  const blocks = [
+    ...arranged.groups.map(({ group, members }) => ({ id: group.id, kind: 'custom' as const, group, members, expanded: isExpanded(group.id), toggle: () => toggleExpanded(group.id) })),
+    { id: REST_GROUP, kind: 'rest' as const, group: null, members: arranged.rest, expanded: restExpanded, toggle: toggleRest },
+  ].map((b) => {
+    const read = b.members.filter((c) => !isUnread(c, active));
+    const cut = b.expanded ? { shown: read, hidden: 0 } : collapseList(read, LIST_LIMIT, (c) => c.id === active);
+    return { ...b, ...cut, unread: b.members.length - read.length, collapsed: sg.isCollapsed(b.id) };
+  });
+  const containers: TreeContainer[] = blocks.map((b) => ({ id: b.id, kind: b.kind, collapsed: b.collapsed, ids: b.collapsed ? [] : b.shown.map((c) => c.id) }));
+  const rest = blocks[blocks.length - 1]!;
   const showReminders = (reminders?.due ?? 0) > 0 || onReminders;
+  const open = (id: string) => void navigate({ to: '/chat/$channelId', params: { channelId: id } });
+
+  const row = (c: ChannelSummary, groupId: string, kind: 'custom' | 'rest') => (
+    <SidebarTreeItem
+      key={c.id}
+      id={c.id}
+      groupId={groupId}
+      kind={kind}
+      name={c.name}
+      active={c.id === active}
+      icon={c.kind === 'private' ? <Lock /> : <Hash />}
+      label={<Label text={c.name} unread={false} />}
+      muted={c.id !== active}
+      onOpen={() => open(c.id)}
+      menu={actions.itemMenu(c.id, [{ label: 'Otwórz', icon: <Hash />, onSelect: () => open(c.id) }])}
+      {...(kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, c.id, delta)) } : {})}
+    />
+  );
+
   return (
     <div>
-      <SidebarHeading
-        action={
-          <Menu
-            align="end"
-            items={[
-              { label: 'Utwórz kanał', icon: <Hash />, onSelect: () => openChatDialog('create-channel') },
-              ...moduleMenuItems('channel.create').map((it) => ({ label: it.label, icon: it.icon ? <it.icon /> : undefined, onSelect: () => void navigate({ to: it.to }) })),
-              { label: 'Przeglądaj kanały', icon: <Search />, onSelect: () => openChatDialog('browse-channels') },
-              { label: 'Przypomnienia', icon: <BellRing />, onSelect: () => void navigate({ to: '/chat/reminders' }) },
-            ]}
-            trigger={(p) => (
-              <Button {...p} variant="ghost" size="icon-sm" aria-label="Dodaj kanał" title="Dodaj kanał" className="size-6 text-sidebar-muted hover:bg-sidebar-hover hover:text-white">
-                <Plus className="size-3.5" />
-              </Button>
-            )}
-          />
+      <SidebarTree
+        label="Kanały"
+        groups={sg.groups}
+        onGroupsChange={(next) => sg.setGroups(next)}
+        containers={containers}
+        renderOverlay={(drag) =>
+          drag.type === 'item' ? (
+            <SidebarTreeOverlay icon={byId.get(drag.id)?.kind === 'private' ? <Lock /> : <Hash />} label={byId.get(drag.id)?.name ?? ''} />
+          ) : (
+            <SidebarTreeOverlay label={sg.groups.find((g) => g.id === drag.id)?.name ?? ''} heading />
+          )
         }
       >
-        Kanały
-      </SidebarHeading>
-      <div className="space-y-px">
-        {isLoading && <p className="px-2 py-1 text-sm text-sidebar-muted">Wczytywanie…</p>}
-        {shown.map((c) => (
-          <SidebarItem
-            key={c.id}
-            active={c.id === active}
-            icon={c.kind === 'private' ? <Lock /> : <Hash />}
-            label={<Label text={c.name} unread={false} />}
-            muted={c.id !== active}
-            onClick={() => void navigate({ to: '/chat/$channelId', params: { channelId: c.id } })}
-          />
-        ))}
-        <SidebarMore hidden={hidden} expanded={expanded} onToggle={toggle} />
-        {(hidden === 0 || expanded) && <SidebarItem icon={<Search />} label="Przeglądaj kanały" muted onClick={() => openChatDialog('browse-channels')} />}
+        {(order, dragging) =>
+          blocks.map((b) => {
+            const ids = order(b.id);
+            const items = ids.map((id) => byId.get(id)).filter((c): c is ChannelSummary => !!c);
+            const isRest = b.kind === 'rest';
+            return (
+              <SidebarTreeGroup
+                key={b.id}
+                id={b.id}
+                kind={b.kind}
+                name={isRest ? 'Kanały' : b.group!.name}
+                collapsed={b.collapsed}
+                onCollapsedChange={(v) => sg.setCollapsed(b.id, v)}
+                badge={b.unread}
+                badgeLabel={unreadChannelsLabel(b.unread)}
+                ids={ids}
+                dragging={!!dragging}
+                emptyHint={CATEGORY_COPY.emptyHint}
+                menu={isRest ? actions.layoutMenu() : actions.groupMenu(b.group!)}
+                {...(isRest
+                  ? { action: <AddChannelMenu /> }
+                  : {
+                      renaming: actions.renaming === b.id,
+                      onRename: actions.rename(b.id),
+                      onStartRename: () => actions.setRenaming(b.id),
+                      onMove: actions.move(b.id),
+                    })}
+              >
+                {isRest && isLoading && <p className="px-2 py-1 text-sm text-sidebar-muted">Wczytywanie…</p>}
+                {items.map((c) => row(c, b.id, b.kind))}
+                {!dragging && <SidebarTreeMore hidden={b.hidden} expanded={b.expanded} onToggle={b.toggle} />}
+              </SidebarTreeGroup>
+            );
+          })
+        }
+      </SidebarTree>
+      <div className="mt-px space-y-px">
+        {(rest.collapsed || rest.hidden === 0 || rest.expanded) && <SidebarItem icon={<Search />} label="Przeglądaj kanały" muted onClick={() => openChatDialog('browse-channels')} />}
         {showReminders && (
           <SidebarItem
             active={onReminders}

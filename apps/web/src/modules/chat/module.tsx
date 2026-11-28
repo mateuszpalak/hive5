@@ -4,6 +4,7 @@ import { defineWebModule } from '@/shell';
 import { ChannelPage, ChatIndexPage } from './ChannelView';
 import { ChatRealtime } from './ChatRealtime';
 import { NotificationSettingsCard } from './components/NotificationSettingsCard';
+import { ChatAppearanceCard } from './appearance/ChatAppearanceCard';
 import { openChatDialog } from './store';
 import { RemindersPage } from './reminders/RemindersPage';
 import { ChatDialogs } from './dialogs/ChatDialogs';
@@ -43,7 +44,11 @@ export default defineWebModule({
     { id: 'chat.dms', nav: '/chat', order: 20, component: DirectMessagesSection, filters: ['all', 'dm', 'agents'] },
   ],
   useSidebarCounts: useChatSidebarCounts,
-  settingsCards: [{ id: 'chat.notifications', slot: 'notifications', order: 10, component: NotificationSettingsCard }],
+  settingsCards: [
+    { id: 'chat.notifications', slot: 'notifications', order: 10, component: NotificationSettingsCard },
+    // W5: layout, text size, density and wallpaper of the chat (Ustawienia → Wygląd)
+    { id: 'chat.appearance', slot: 'appearance', order: 10, component: ChatAppearanceCard },
+  ],
   paletteCommands: [
     { id: 'chat.create-channel', label: 'Utwórz kanał', group: 'Czat', icon: Hash, keywords: ['nowy kanał', 'channel'], run: () => openChatDialog('create-channel') },
     { id: 'chat.browse-channels', label: 'Przeglądaj kanały', group: 'Czat', icon: Search, keywords: ['dołącz', 'channels'], run: () => openChatDialog('browse-channels') },
