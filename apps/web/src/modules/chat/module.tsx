@@ -8,6 +8,7 @@ import { ChatAppearanceCard } from './appearance/ChatAppearanceCard';
 import { openChatDialog } from './store';
 import { RemindersPage } from './reminders/RemindersPage';
 import { ChatDialogs } from './dialogs/ChatDialogs';
+import { ChatNoticeActions, ChatNoticeAvatar, ChoiceNoticeWatcher } from './notice';
 import { useChatBadge } from './hooks';
 import { ChannelsSection, DirectMessagesSection, UnreadSection, useChatSidebarCounts } from './Sidebar';
 
@@ -16,6 +17,7 @@ function ChatBackground() {
     <>
       <ChatRealtime />
       <ChatDialogs />
+      <ChoiceNoticeWatcher />
     </>
   );
 }
@@ -54,5 +56,10 @@ export default defineWebModule({
     { id: 'chat.browse-channels', label: 'Przeglądaj kanały', group: 'Czat', icon: Search, keywords: ['dołącz', 'channels'], run: () => openChatDialog('browse-channels') },
     { id: 'chat.reminders', label: 'Przypomnienia', group: 'Czat', icon: BellRing, keywords: ['przypomnij', 'reminders', 'później'], to: '/chat/reminders' },
   ],
+  // idea U4: faces, quick replies and choice cards in the Notice Island
+  slots: {
+    'notice.avatar': [{ id: 'chat.author', order: 10, component: ChatNoticeAvatar }],
+    'notice.actions': [{ id: 'chat.reply', order: 10, component: ChatNoticeActions }],
+  },
   Background: ChatBackground,
 });

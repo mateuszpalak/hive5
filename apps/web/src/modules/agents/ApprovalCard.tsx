@@ -61,12 +61,18 @@ export function ApprovalCard({
   showAgent = false,
   compact = false,
   inChat = false,
+  bare = false,
+  onDecided,
 }: {
   approval: AgentApproval;
   showAgent?: boolean;
   compact?: boolean;
   /** inside a chat conversation: details collapsed, tighter */
   inChat?: boolean;
+  /** no card chrome of its own and no leading icon (inside another surface: the Notice Island) */
+  bare?: boolean;
+  /** after my decision was saved */
+  onDecided?: (decision: 'approve' | 'reject') => void;
 }) {
   const { user } = useSession();
   const navigate = useNavigate();
@@ -91,6 +97,7 @@ export function ApprovalCard({
       {
         onSuccess: ({ lesson }) => {
           setRejecting(false);
+          onDecided?.(decision);
           toast.success(decision === 'approve' ? 'Zatwierdzono' : 'Odrzucono', lesson ? { description: LESSON_DONE[lesson] } : undefined);
         },
         onError: (err) => toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message }),
@@ -107,10 +114,10 @@ export function ApprovalCard({
     <section
       aria-label={`Prośba agenta o ${approval.kind === 'tool' ? 'zgodę' : 'decyzję'}: ${approval.title}`}
       // docs/DESIGN.md: a neutral card; waiting and high risk are chips, never a tint or a coloured border
-      className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}
+      className={cn(!bare && 'rounded-xl border border-border bg-surface shadow-raised', !bare && (inChat ? 'p-3' : 'p-4'))}
     >
       <div className="flex items-start gap-3">
-        {showAgent && agent ? <AgentAvatar agent={agent} size="sm" /> : <Hand className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />}
+        {bare ? null : showAgent && agent ? <AgentAvatar agent={agent} size="sm" /> : <Hand className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />}
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <p className="text-xs text-muted">
