@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useRouterState } from '@tanstack/react-router';
 import { AlertCircle, Building2, Clock, Mail, ShieldCheck, Sparkles, UserCheck, Wrench } from 'lucide-react';
 import { AGENT_PERMISSION_LABELS, type AgentDetails, type Id } from '@hive/contracts';
+import { useAgentMood } from '@/lib/agent-mood';
 import { Avatar, Badge, Spinner, StatusDot, STATUS_LABEL, cn } from '@/ui';
 import { useAgentProfile, useMemberProfile, useOrgMembers } from './api';
 import { ORG_ROLE_LABEL, localTimeHint, statusLine } from './format';
@@ -224,6 +225,7 @@ function AgentCard({ agentId, titleId, anchor }: { agentId: Id; titleId: string;
   const q = useAgentProfile(agentId);
   const members = useOrgMembers();
   const agent = q.data?.agent;
+  const mood = useAgentMood(agentId, agent?.status);
   if (!agent) return <CardState loading={q.isLoading} error={q.error} />;
   const ownerId = agent.ownerId ?? agent.authorId;
   const owner = ownerId ? members.data?.members.find((m) => m.userId === ownerId) : undefined;
@@ -231,7 +233,7 @@ function AgentCard({ agentId, titleId, anchor }: { agentId: Id; titleId: string;
   return (
     <div>
       <div className="flex items-start gap-3 p-4 pb-3">
-        <Avatar name={agent.name} src={agent.avatar} slug={agent.slug} kind="agent" size="xl" />
+        <Avatar name={agent.name} src={agent.avatar} slug={agent.slug} kind="agent" size="xl" mood={mood} />
         <div className="min-w-0 flex-1 pt-0.5">
           <h2 id={titleId} className="flex flex-wrap items-baseline gap-x-2 font-display text-lg leading-tight font-bold break-words">
             {agent.name}
