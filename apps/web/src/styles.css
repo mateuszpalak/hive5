@@ -98,6 +98,26 @@
   --color-status-review: #6d3fd6;
   --color-status-done: #16a34a;
   --color-status-idle: #a8a196;
+  /*
+   * W3 — „waiting for a human” is the only state that may carry amber outside the brand accent
+   * (decisions, approvals, an agent blocked on me). Fill for the chip, an ink that stays ≥4.5:1 on
+   * it and on every neutral surface. Everything else is a neutral surface + a chip with an icon.
+   */
+  --color-waiting-soft: #fcefd0;
+  --color-waiting-ink: #8a4306;
+
+  /*
+   * W4 — the control ruler: every clickable control is one of three heights. sm (32) dense toolbars,
+   * filters and secondary actions; md (40) the default for buttons, inputs, selects and tabs; lg (48)
+   * the screen's main action and the chat composer. On touch screens (pointer: coarse) sm grows to
+   * md so nothing tappable is under 40 px. Use `h-control-*`, `size-control-*`, `min-h-control-*`.
+   */
+  --control-sm: 2rem;
+  --control-md: 2.5rem;
+  --control-lg: 3rem;
+  --spacing-control-sm: var(--control-sm);
+  --spacing-control-md: var(--control-md);
+  --spacing-control-lg: var(--control-lg);
 
   --radius-xl: 0.875rem;
 
@@ -169,6 +189,8 @@
   --color-status-blocked: #f5a524;
   --color-status-review: #b39cfb;
   --color-status-idle: #6f695f;
+  --color-waiting-soft: #3a2a0c;
+  --color-waiting-ink: #f6c35e;
   --shadow-raised: 0 1px 0 rgb(255 255 255 / 0.035) inset, 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-lifted: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 14px 30px -12px rgb(0 0 0 / 0.75), 0 2px 6px rgb(0 0 0 / 0.35);
   --shadow-pop: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 24px 48px -12px rgb(0 0 0 / 0.75), 0 4px 12px rgb(0 0 0 / 0.45);

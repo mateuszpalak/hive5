@@ -67,7 +67,7 @@ export function duration(startIso: string, endIso: string | null, now = Date.now
 export const RUN_STATUS: Record<RunStatus, { label: string; tone: BadgeTone }> = {
   queued: { label: 'W kolejce', tone: 'neutral' },
   running: { label: 'W toku', tone: 'info' },
-  blocked: { label: 'Czeka na decyzję', tone: 'warning' },
+  blocked: { label: 'Czeka na decyzję', tone: 'waiting' },
   waiting_for_runner: { label: 'Czeka na urządzenie', tone: 'warning' },
   succeeded: { label: 'Zakończony', tone: 'success' },
   failed: { label: 'Błąd', tone: 'danger' },
