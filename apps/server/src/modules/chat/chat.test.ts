@@ -23,18 +23,21 @@ let orgId: string;
 const AGENT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 let agent: Agent;
 const runs: { agentId: string; options: RunAgentOptions }[] = [];
-let agentScript: (opts: RunAgentOptions) => { events: AgentRunEvent[]; result: AgentRunResult };
+/** `delayMs`: when the fake run emits its events after it started (default 5 ms; 0 = the next turn of the event loop) */
+let agentScript: (opts: RunAgentOptions) => { events: AgentRunEvent[]; result: AgentRunResult; delayMs?: number };
 /** the agents module refuses the next call (invocation policy, PLAN §15.1 p.3c) */
 let refuseNext: string | null = null;
 
-function fakeHandle(agentId: string, script: { events: AgentRunEvent[]; result: AgentRunResult }): AgentRunHandle {
+function fakeHandle(agentId: string, script: { events: AgentRunEvent[]; result: AgentRunResult; delayMs?: number }): AgentRunHandle {
   const listeners = new Set<(e: AgentRunEvent) => void>();
   let resolve!: (r: AgentRunResult) => void;
   const done = new Promise<AgentRunResult>((r) => (resolve = r));
-  setTimeout(() => {
+  const emit = () => {
     for (const e of script.events) for (const l of listeners) l(e);
     resolve(script.result);
-  }, 5);
+  };
+  if (script.delayMs === 0) setImmediate(emit);
+  else setTimeout(emit, script.delayMs ?? 5);
   return {
     runId: script.result.runId,
     agentId,
@@ -422,6 +425,22 @@ describe('agents in chat', () => {
     const final = await finished;
     expect(final.text).toContain('Zaczynam');
     expect(final.text).toContain('Brak konta Claude');
+    await t.bus.idle();
+  });
+
+  it('keeps the events a run emits right after it started (no gap before the subscription)', async () => {
+    // a real run streams from the moment runAgent returns and onEvent does not replay: the chat
+    // must subscribe before its own awaits (run id metadata, membership), or the start is lost
+    agentScript = () => ({
+      events: [{ type: 'text_delta', text: 'Pierwsze słowa' }, { type: 'text_delta', text: ' i reszta' }],
+      result: { runId: crypto.randomUUID(), status: 'failed', result: null, error: 'Przerwane' },
+      delayMs: 0,
+    });
+    const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', bob.token, { members: [{ kind: 'agent', id: AGENT_ID }] })).body.channel;
+    const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === dm.id && p.done);
+    await api('POST', `/channels/${dm.id}/messages`, bob.token, { body: 'start' });
+    const final = await finished;
+    expect(final.text).toContain('Pierwsze słowa i reszta');
     await t.bus.idle();
   });
 
