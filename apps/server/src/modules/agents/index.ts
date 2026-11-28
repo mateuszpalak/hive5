@@ -4,6 +4,7 @@ import { createRunAccess } from './access.ts';
 import { ApprovalCenter } from './approvals.ts';
 import { CoreBridge, coreSocketPath, runtimeMode } from './core-bridge.ts';
 import { agentsDashboard } from './dashboard.ts';
+import { createLearning, registerLearningRoutes } from './learning.ts';
 import { createProvidersService } from './providers.ts';
 import * as repo from './repo.ts';
 import { registerRoutes } from './routes.ts';
@@ -29,6 +30,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens });
   registerRunMcp(ctx, { tokens, toolsFor: (runId) => runs.toolsForRun(runId) });
   const service = createAgentsService(ctx, { runs, providers });
+  // agents learn from people: feedback on replies, lessons, instruction proposals (learning.ts)
+  const learning = createLearning(ctx, { service });
+  service.proposeInstructionsChange = (input) => learning.proposals.create(input);
 
   ctx.services.provide('agents', service);
   ctx.services.provide('providers', providers);
@@ -64,9 +68,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
 
   registerRoutes(ctx, { service, runs, approvals, providers });
+  registerLearningRoutes(ctx, learning);
 
   ctx.onReady(async () => {
-    ctx.services.optional('dashboard')?.register(agentsDashboard(ctx.db));
+    ctx.services.optional('dashboard')?.register(agentsDashboard(ctx.db, { proposals: (orgId, userId) => learning.proposals.decisionsFor(orgId, userId) }));
     // hive-core sessions survived the restart: re-attach them before failing the rest
     const kept = await runs.reattachCoreRuns().catch((err: unknown) => {
       ctx.log.error({ err }, 're-attaching hive-core runs failed');

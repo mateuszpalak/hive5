@@ -4,6 +4,7 @@ import { defineWebModule } from '@/shell';
 import { AgentsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
+import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from './learning';
 import { validateNewAgentSearch } from './new-agent';
 import './types';
 
@@ -19,9 +20,20 @@ export default defineWebModule({
   navItems: [{ to: '/agents', label: 'Agenci', icon: Bot, order: 15, useBadge: useAgentsWaiting }],
   sidebarSections: [{ id: 'agents.list', nav: '/agents', order: 10, component: AgentsSection }],
   settingsPanels: [{ id: 'ai-accounts', label: 'Konta AI', icon: Sparkles, order: 10, component: AiAccountsPanel }],
+  // „Prosto / Technicznie” — how agents answer this person (F10)
+  settingsCards: [{ id: 'agents.reply-style', slot: 'profile', order: 500, component: ReplyStyleSettingsCard }],
+  // the diff of an agent's instruction proposal in Skrzynka (F8)
+  slots: { 'dashboard.decision': [{ id: 'agents.instructions-proposal', order: 10, component: ProposalDecisionSlot }] },
   paletteCommands: [
     { id: 'agents.new', label: 'Nowy agent', group: 'Agenci', icon: Bot, keywords: ['agent', 'utwórz', 'dodaj', 'new agent'], to: '/agents/new' },
     { id: 'agents.new-from-template', label: 'Nowy agent z szablonu', group: 'Agenci', icon: LayoutTemplate, keywords: ['agent', 'szablon', 'template', 'marketplace'], to: '/agents/new?start=template' },
   ],
-  Background: AgentsRealtime,
+  Background: function AgentsBackground() {
+    return (
+      <>
+        <AgentsRealtime />
+        <LearningRealtime />
+      </>
+    );
+  },
 });

@@ -8,7 +8,7 @@ import { createUsageService } from './usage.ts';
  * the person may see (their own / executed for them / org-level runs), and (v3, PLAN §15.1 p.8)
  * the token use and cost of agent turns — the viewer's own, or the whole org for admins.
  */
-export function agentsDashboard(db: Queryable): DashboardContributor {
+export function agentsDashboard(db: Queryable, extra: { proposals?: (orgId: Id, userId: Id) => Promise<DashboardDecision[]> } = {}): DashboardContributor {
   const usage = createUsageService(db);
   return {
     id: 'agents',
@@ -29,6 +29,8 @@ export function agentsDashboard(db: Queryable): DashboardContributor {
         ref: { approvalId: a.id, runId: a.runId },
         from: a.agentName,
       }));
+      // the agent proposes new instructions for itself — its owner decides (learning.ts)
+      if (extra.proposals) decisions.push(...(await extra.proposals(q.orgId, q.userId)));
 
       const busy = await db<{ id: Id; name: string; status: 'working' | 'blocked'; statusRunId: Id | null }[]>`
         SELECT id, name, status, status_run_id FROM agents
