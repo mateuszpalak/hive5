@@ -2,15 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Command } from 'cmdk';
 import { useRouter, useRouterState } from '@tanstack/react-router';
-import { ArrowDown, CheckCheck, CornerDownLeft, MessageSquarePlus, Search, X } from 'lucide-react';
-import type { Id, Mention } from '@hive/contracts';
+import { ArrowDown, CalendarDays, CheckCheck, CornerDownLeft, Hash, MessageSquarePlus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { freeText, parseChatSearch, type Id, type Mention } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { onOpenCommandPalette, openShortcutsHelp, type PaletteMode } from '@/lib/commands';
 import { GROUP, adjacentUnread, channelIdFromPath, groupItems, hasUnread, kindLabel, rankPalette, sidebarOrder, type PaletteItem } from '@/lib/palette';
 import { loadRecents, recordRecent, type RecentEntry, type RecentKind } from '@/lib/recents';
 import { detectMac, shortcutKeys } from '@/lib/shortcuts';
+import { chipAriaLabel, chipKey, type ChipContext, type ChipSuggestion } from '@/lib/search-chips';
+import { HAS_ICON, IS_ICON, SearchChipPill, useSearchChips } from '@/lib/search-chips-ui';
 import { Avatar, CountBadge, Spinner, cn, toast } from '@/ui';
-import { useChatChannels, useMarkChannelRead, useNewMessageItems, usePaletteItems } from './palette-data';
+import { useChatChannels, useChatDirectory, useMarkChannelRead, useNewMessageItems, usePaletteItems } from './palette-data';
 import { useSession } from './session';
 
 const IS_MAC = detectMac();
@@ -52,21 +54,30 @@ const RECENT_KIND: Partial<Record<PaletteItem['kind'], RecentKind>> = {
 };
 
 export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteMode; onModeChange: (m: PaletteMode) => void; onClose: () => void }) {
-  const { org } = useSession();
+  const { org, user } = useSession();
   const navigateTo = useNavigateTo();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const [query, setQuery] = useState('');
+  const [peopleQuery, setPeopleQuery] = useState('');
   const [recents, setRecents] = useState<RecentEntry[]>(() => loadRecents(org.id));
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const markRead = useMarkChannelRead();
   const channels = useChatChannels();
+  const directory = useChatDirectory(mode === 'search');
+  // search mode: message operators (from:@ala has:link …) become chips in the input
+  const chipCtx = useMemo<ChipContext>(() => ({ me: user.id, directory: directory.data, channels: channels.data }), [user.id, directory.data, channels.data]);
+  const chips = useSearchChips(chipCtx);
+  const query = mode === 'search' ? chips.text : peopleQuery;
+  const setQuery = mode === 'search' ? chips.setText : setPeopleQuery;
+  const filtered = mode === 'search' && chips.chips.length > 0;
 
   useEffect(() => setRecents(loadRecents(org.id)), [org.id]);
+  const clearChips = chips.clear;
   useEffect(() => {
-    setQuery('');
+    setPeopleQuery('');
+    clearChips();
     inputRef.current?.focus();
-  }, [mode]);
+  }, [mode, clearChips]);
 
   // restore focus to where it was when the palette closes
   useEffect(() => {
@@ -96,7 +107,12 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
     return out;
   }, [channels.data, currentChannelId, markRead, onModeChange]);
 
-  const search = usePaletteItems(mode === 'search', query, contextCommands);
+  const search = usePaletteItems(mode === 'search', query, contextCommands, filtered ? chips.query : null);
+  const pickChip = chips.pick;
+  const filterItems = useMemo<PaletteItem[]>(
+    () => (mode === 'search' ? chips.suggestions.map((sg) => suggestionItem(sg, () => pickChip(sg))) : []),
+    [mode, chips.suggestions, pickChip],
+  );
 
   const openDm = useCallback(
     async (member: Mention, label: string) => {
@@ -117,9 +133,17 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
   const people = useNewMessageItems(mode === 'new-message', openDm);
 
   const groups = useMemo(() => {
-    if (mode === 'search') return rankPalette(query, search.items, recents);
+    if (mode === 'search') {
+      const filters = filterItems.length ? [{ heading: FILTER_GROUP, items: filterItems }] : [];
+      // typing an operator value (from:@al): its suggestions first; a bare word that could start one: last
+      const filtersFirst = chips.suggestions[0]?.type === 'chip';
+      const ranked = filtered
+        ? [{ heading: `${GROUP.messages} · ${chips.chips.map(chipAriaLabel).join(', ')}`, items: search.items.filter((i) => i.kind === 'message') }].filter((g) => g.items.length)
+        : rankPalette(freeText(parseChatSearch(query)), search.items, recents);
+      return filtersFirst ? [...filters, ...ranked] : [...ranked, ...filters];
+    }
     return query.trim() ? rankPalette(query, people, [], { perGroup: 50 }) : groupItems(people);
-  }, [mode, query, search.items, people, recents]);
+  }, [mode, query, search.items, people, recents, filterItems, filtered, chips.suggestions, chips.chips]);
 
   const select = async (item: PaletteItem) => {
     if (busy) return;
@@ -146,7 +170,7 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
   };
 
   const searching = mode === 'search' && search.searching;
-  const placeholder = mode === 'search' ? 'Szukaj kanałów, osób, zadań, dokumentów…' : 'Do kogo chcesz napisać?';
+  const placeholder = mode === 'search' ? (filtered ? 'Szukaj w wiadomościach…' : 'Szukaj kanałów, osób, zadań, dokumentów…') : 'Do kogo chcesz napisać?';
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-start justify-center p-0 sm:px-4 sm:pt-[12vh]">
@@ -171,6 +195,9 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
             } else if (e.key === 'Backspace' && !query && mode === 'new-message') {
               e.preventDefault();
               onModeChange('search');
+            } else if (e.key === 'Backspace' && !query && mode === 'search' && chips.chips.length) {
+              e.preventDefault();
+              chips.removeLast();
             }
           }}
         >
@@ -178,6 +205,20 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
             {searching || busy ? <Spinner className="size-4 shrink-0" /> : <Search className="size-4 shrink-0 text-muted" />}
             {mode === 'new-message' && (
               <span className="shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">Nowa wiadomość</span>
+            )}
+            {filtered && (
+              <span className="flex max-w-[60%] shrink-0 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:none]" aria-label="Aktywne filtry wiadomości">
+                {chips.chips.map((c) => (
+                  <SearchChipPill
+                    key={chipKey(c)}
+                    chip={c}
+                    onRemove={() => {
+                      chips.remove(chipKey(c));
+                      inputRef.current?.focus();
+                    }}
+                  />
+                ))}
+              </span>
             )}
             <Command.Input
               ref={inputRef}
@@ -193,7 +234,15 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
           </div>
           <Command.List className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 scrollbar-thin sm:max-h-[calc(70vh-6.5rem)]">
             <Command.Empty className="px-3 py-8 text-center text-sm text-muted">
-              {searching ? 'Szukam…' : mode === 'search' ? (query.trim() ? `Brak wyników dla „${query.trim()}”` : 'Zacznij pisać, aby wyszukać') : 'Nie znaleziono osoby ani agenta'}
+              {searching
+                ? 'Szukam…'
+                : mode === 'search'
+                  ? filtered
+                    ? 'Brak wiadomości z tymi filtrami. Usuń któryś (× albo Backspace w pustym polu).'
+                    : query.trim()
+                      ? `Brak wyników dla „${query.trim()}”`
+                      : 'Zacznij pisać, aby wyszukać'
+                  : 'Nie znaleziono osoby ani agenta'}
             </Command.Empty>
             {groups.map((g) => (
               <Command.Group key={g.heading} heading={g.heading} className="mb-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-subtle">
@@ -245,4 +294,16 @@ function PaletteRow({ item, value, showKind, onSelect }: { item: PaletteItem; va
       {item.shortcut && <ShortcutKeys keys={item.shortcut} className="hidden sm:inline-flex" />}
     </Command.Item>
   );
+}
+
+const FILTER_GROUP = 'Filtry wiadomości';
+
+/** An operator autocomplete entry as a palette row (picking it keeps the palette open). */
+function suggestionItem(sg: ChipSuggestion, pick: () => void): PaletteItem {
+  const base = { key: `filter:${sg.key}`, kind: 'command' as const, label: sg.label, group: FILTER_GROUP, run: () => (pick(), 'keep-open' as const) };
+  if (sg.type === 'operator') return { ...base, hint: sg.hint, icon: SlidersHorizontal };
+  const c = sg.chip;
+  const avatar = sg.avatar ? { avatar: { name: sg.avatar.name, src: sg.avatar.src, kind: sg.avatar.kind } } : {};
+  const icon = c.op === 'has' ? HAS_ICON[c.value] : c.op === 'is' ? IS_ICON[c.value] : c.op === 'in' ? Hash : CalendarDays;
+  return { ...base, ...(sg.hint ? { hint: sg.hint } : {}), ...avatar, icon };
 }
