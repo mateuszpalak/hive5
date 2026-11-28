@@ -231,6 +231,10 @@ interface Turn {
   cancelled: boolean;
   /** messages that arrived meanwhile and could not be steered in */
   queued: Message[];
+  /** messages steered into this turn (their `agentSteer` points at its reply) */
+  steered: Id[];
+  /** the reply was removed (a routed pass, a choice card as the whole answer…) */
+  replyGone: boolean;
   /** steers in flight, in order */
   chain: Promise<void>;
 }
@@ -434,7 +438,7 @@ export class AgentRunner {
   }
 
   #newTurn(key: string): Turn {
-    const turn: Turn = { replyId: null, runId: null, cancelled: false, queued: [], chain: Promise.resolve() };
+    const turn: Turn = { replyId: null, runId: null, cancelled: false, queued: [], steered: [], replyGone: false, chain: Promise.resolve() };
     this.#turns.set(key, turn);
     return turn;
   }
@@ -464,6 +468,8 @@ export class AgentRunner {
       await this.runTurn(agentId, messages, actingUserId, 0, turn, routed);
     } finally {
       await turn.chain;
+      // a message must never point at a reply that does not exist
+      if (turn.replyGone && turn.steered.length) await Promise.all(turn.steered.map((id) => this.#chat.annotateMessage(id, { agentSteer: null }).catch(() => {})));
       if (this.#turns.get(key) === turn) this.#turns.delete(key);
     }
     if (!turn.queued.length) return;
@@ -487,6 +493,7 @@ export class AgentRunner {
       try {
         await agents.steerRun(runId, steerText(name, message.body), { id: actingUserId, name });
         const mark: AgentSteerMark = { agentId, replyId: turn.replyId, state: 'steered' };
+        turn.steered.push(message.id);
         await this.#chat.annotateMessage(message.id, { agentSteer: { ...mark } });
         return;
       } catch (err) {
@@ -654,6 +661,7 @@ export class AgentRunner {
     // the conversation — only the router log says what happened
     if (routed && ((status === 'succeeded' && isRouterPass(body)) || runId === null)) {
       await this.#router?.settle(routed.decisionId, runId === null ? 'agent_failed' : 'passed', runId === null ? (error ?? undefined) : undefined);
+      if (turn) turn.replyGone = true;
       await this.#chat.discardPlaceholder(placeholder.id);
       await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: '', done: true }, { audience });
       await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
@@ -661,6 +669,7 @@ export class AgentRunner {
     }
     // the turn ended with a choice card and nothing else to say: the card is the answer
     if (status === 'succeeded' && !body && runId && (await this.#chat.runPostedChoices(runId))) {
+      if (turn) turn.replyGone = true;
       await this.#chat.discardPlaceholder(placeholder.id);
       await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: '', done: true }, { audience });
       await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
