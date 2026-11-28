@@ -111,7 +111,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
       <div className="space-y-3">
         <div className="relative">
           <div
-            className="flex min-h-10 flex-wrap items-center gap-1 rounded-lg border border-border bg-surface py-1.5 pr-1.5 pl-2.5 transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25"
+            className="flex min-h-control-md flex-wrap items-center gap-1 rounded-lg border border-border bg-surface py-1.5 pr-1.5 pl-2.5 transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25"
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) {
                 e.preventDefault();
@@ -157,7 +157,7 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
                   inputRef.current?.focus();
                 }}
                 aria-label="Wyczyść wyszukiwanie"
-                className="ml-auto grid size-7 shrink-0 place-items-center rounded-md text-subtle hover:bg-surface-2 hover:text-fg"
+                className="ml-auto grid size-control-sm shrink-0 place-items-center rounded-lg text-subtle hover:bg-surface-2 hover:text-fg"
               >
                 <X className="size-4" />
               </button>

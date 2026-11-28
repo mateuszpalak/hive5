@@ -8,6 +8,7 @@ import type {
   AgentFormValues,
   AgentOptionsResponse,
   AgentRunDetails,
+  AgentRunWorkSummary,
   AgentUsageResponse,
   RunUsageResponse,
   ProviderAccountStatus,
@@ -26,12 +27,16 @@ export const agentKeys = {
   run: (runId: Id) => ['agents', 'run', runId] as const,
   options: (orgId: Id) => ['agents', 'options', orgId] as const,
   approvals: (orgId: Id) => ['agents', 'approvals', orgId] as const,
+  /** approvals of agent turns in one chat channel (cards in the conversation) */
+  chatApprovals: (channelId: Id) => ['agents', 'chat-approvals', channelId] as const,
+  chatApprovalsAll: ['agents', 'chat-approvals'] as const,
   providers: ['agents', 'providers'] as const,
   providerStatus: (provider: string) => ['agents', 'provider-status', provider] as const,
   providerLimits: (provider: string) => ['agents', 'provider-limits', provider] as const,
   usage: (agentId: Id, days: number) => ['agents', 'usage', agentId, days] as const,
   runUsage: (runId: Id) => ['agents', 'run-usage', runId] as const,
   activity: (runId: Id) => ['agents', 'activity', runId] as const,
+  workSummary: (runId: Id) => ['agents', 'work-summary', runId] as const,
 };
 
 export function useAgents() {
@@ -141,10 +146,52 @@ export function useRunUsage(runId: Id) {
 }
 
 /** PLAN §15.1 p.13 — readable activity rows of a run */
-export function useRunActivity(runId: Id) {
+export function useRunActivity(runId: Id, enabled = true) {
   return useQuery({
     queryKey: agentKeys.activity(runId),
+    enabled,
     queryFn: async () => (await api.get<{ rows: AgentActivityRow[] }>(`/api/agents/runs/${runId}/activity`)).rows,
+  });
+}
+
+// ---- idea W1: the work block under an agent's chat reply -------------------------------------
+
+const SUMMARY_BATCH = 50;
+let queued = new Map<Id, ((s: AgentRunWorkSummary | null) => void)[]>();
+let batchTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function flushSummaries(): Promise<void> {
+  const batch = queued;
+  queued = new Map();
+  batchTimer = null;
+  const ids = [...batch.keys()];
+  for (let i = 0; i < ids.length; i += SUMMARY_BATCH) {
+    const chunk = ids.slice(i, i + SUMMARY_BATCH);
+    // a run the viewer may not read (another person's DM) is simply missing from the answer
+    const found = await api
+      .get<{ summaries: AgentRunWorkSummary[] }>('/api/agents/runs/summaries', { query: { ids: chunk.join(',') } })
+      .then((r) => new Map(r.summaries.map((s) => [s.runId, s])))
+      .catch(() => new Map<Id, AgentRunWorkSummary>());
+    for (const id of chunk) for (const resolve of batch.get(id) ?? []) resolve(found.get(id) ?? null);
+  }
+}
+
+/** Summaries of the replies on screen are fetched together (one request per ~50 runs). */
+export function loadWorkSummary(runId: Id): Promise<AgentRunWorkSummary | null> {
+  return new Promise((resolve) => {
+    const waiting = queued.get(runId);
+    if (waiting) waiting.push(resolve);
+    else queued.set(runId, [resolve]);
+    batchTimer ??= setTimeout(() => void flushSummaries(), 16);
+  });
+}
+
+export function useWorkSummary(runId: Id | null) {
+  return useQuery({
+    queryKey: agentKeys.workSummary(runId ?? ''),
+    enabled: Boolean(runId),
+    staleTime: 60_000,
+    queryFn: () => loadWorkSummary(runId!),
   });
 }
 
@@ -215,16 +262,34 @@ export function useRunnerDevices() {
   });
 }
 
+/** Where the server kept the lesson from a rejection reason (null: no reason / not saved). */
+export type LessonScope = 'agent' | 'personal';
+
 export function useDecideApproval() {
   const qc = useQueryClient();
   const { org } = useSession();
   return useMutation({
-    mutationFn: async (input: { id: Id; decision: 'approve' | 'reject'; comment?: string }) =>
-      (await api.post<{ approval: AgentApproval }>(`/api/agents/approvals/${input.id}`, { decision: input.decision, ...(input.comment ? { comment: input.comment } : {}) })).approval,
-    onSuccess: (approval) => {
+    mutationFn: async (input: { id: Id; decision: 'approve' | 'reject'; comment?: string; lesson?: boolean }) =>
+      api.post<{ approval: AgentApproval; lesson: LessonScope | null }>(`/api/agents/approvals/${input.id}`, {
+        decision: input.decision,
+        ...(input.comment ? { comment: input.comment } : {}),
+        ...(input.lesson === false ? { lesson: false } : {}),
+      }),
+    onSuccess: ({ approval }) => {
       void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) });
       void qc.invalidateQueries({ queryKey: agentKeys.run(approval.runId) });
+      void qc.invalidateQueries({ queryKey: agentKeys.chatApprovalsAll });
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
+  });
+}
+
+/** Approvals (pending and decided) of the agent turns in a chat channel. */
+export function useChannelApprovals(channelId: Id) {
+  return useQuery({
+    queryKey: agentKeys.chatApprovals(channelId),
+    queryFn: async () => (await api.get<{ approvals: AgentApproval[] }>(`/api/agents/approvals/channel/${channelId}`)).approvals,
+    staleTime: 30_000,
   });
 }
 

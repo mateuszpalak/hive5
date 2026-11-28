@@ -119,6 +119,8 @@ export const startRunBodySchema = z.object({
 export const decideApprovalBodySchema = z.object({
   decision: z.enum(['approve', 'reject']),
   comment: z.string().trim().max(4000).optional(),
+  /** reject with a comment: keep it as a lesson in memory (default true; lessons.ts) */
+  lesson: z.boolean().optional(),
 });
 
 export const loginCompleteBodySchema = z.object({

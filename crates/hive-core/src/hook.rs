@@ -65,7 +65,8 @@ fn s(v: Option<&Value>) -> String {
 }
 
 fn is_post_message(tool: &str) -> bool {
-    tool.starts_with("mcp__") && tool.ends_with("__post_message")
+    // a chat answer posted by a tool: a message or a choice card (`ask_choices`)
+    tool.starts_with("mcp__") && (tool.ends_with("__post_message") || tool.ends_with("__ask_choices"))
 }
 
 pub fn render_todos(todos: &[TodoItem]) -> String {
@@ -329,6 +330,10 @@ mod tests {
         assert!(handle(&sp, &mut st, &json!({"hook_event_name": "Stop"})).is_none());
         handle(&sp, &mut st, &json!({"hook_event_name": "UserPromptSubmit"}));
         handle(&sp, &mut st, &json!({"hook_event_name": "PostToolUse", "tool_name": "mcp__hive__post_message", "tool_input": {"body": "x"}}));
+        assert!(handle(&sp, &mut st, &json!({"hook_event_name": "Stop"})).is_none());
+        // a choice card counts as the answer too
+        handle(&sp, &mut st, &json!({"hook_event_name": "UserPromptSubmit"}));
+        handle(&sp, &mut st, &json!({"hook_event_name": "PostToolUse", "tool_name": "mcp__hive__ask_choices", "tool_input": {"question": "x"}}));
         assert!(handle(&sp, &mut st, &json!({"hook_event_name": "Stop"})).is_none());
     }
 

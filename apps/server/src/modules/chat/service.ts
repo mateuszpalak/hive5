@@ -349,7 +349,7 @@ export class Chat implements ChatService {
     if (!agents) return [];
     try {
       const list = await agents.listAgents(orgId);
-      const out = list.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status }));
+      const out = list.map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status, skills: a.skills ?? [] }));
       this.#agentDirCache.set(orgId, { at: Date.now(), agents: out });
       return out;
     } catch (err) {
@@ -1109,6 +1109,36 @@ export class Chat implements ChatService {
         ...this.activity.hints(uid),
       };
       await this.#ctx.bus.emit(quiet ? 'notification.quiet' : 'notification', { notification }, { audience: { users: [uid] } });
+    }
+  }
+
+  /** Merge keys into a message's metadata without broadcasting (the agent reply's `runId` while it streams) — internal. */
+  async mergeMessageMetadata(messageId: Id, metadata: JsonObject): Promise<void> {
+    await this.db`UPDATE chat_messages SET metadata = metadata || ${this.db.json(metadata as never)} WHERE id = ${messageId} AND deleted_at IS NULL`;
+  }
+
+  /** Did the agent run post a choice card (hive tool `ask_choices`)? */
+  async runPostedChoices(runId: Id): Promise<boolean> {
+    const [row] = await this.db<{ found: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM chat_messages WHERE metadata->>'agentRunId' = ${runId} AND metadata ? 'choices' AND deleted_at IS NULL) AS found`;
+    return row?.found ?? false;
+  }
+
+  /** Remove an agent reply placeholder that ended up empty — internal, no permission checks. */
+  async discardPlaceholder(messageId: Id): Promise<void> {
+    const existing = await this.getMessage(messageId);
+    if (!existing || existing.deletedAt) return;
+    const channel = (await this.getChannelRow(existing.channelId))!;
+    await this.db.begin(async (tx) => {
+      await tx`DELETE FROM chat_messages WHERE id = ${messageId}`;
+      if (existing.threadId)
+        await tx`UPDATE chat_messages SET reply_count = (SELECT count(*)::int FROM chat_messages r WHERE r.thread_id = ${existing.threadId} AND r.deleted_at IS NULL)
+          WHERE id = ${existing.threadId}`;
+    });
+    await this.#ctx.bus.emit('chat.message.deleted', { channelId: existing.channelId, messageId, threadId: existing.threadId }, { audience: this.audience(channel) });
+    if (existing.threadId) {
+      const root = await this.getMessage(existing.threadId);
+      if (root) await this.#ctx.bus.emit('chat.message.updated', { message: root }, { audience: this.audience(channel) });
     }
   }
 

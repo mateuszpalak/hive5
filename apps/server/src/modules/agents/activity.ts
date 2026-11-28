@@ -385,6 +385,10 @@ export class ActivityTracker {
           object = 'pamięć';
           collapsedKind = 'read';
           break;
+        case 'ask_choices':
+          verb = 'asked';
+          object = clip(s(f(input, 'question')), 120);
+          break;
         case 'request_approval':
           verb = 'asked';
           object = clip(s(f(input, 'title')), 120);

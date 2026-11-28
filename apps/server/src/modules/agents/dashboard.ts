@@ -1,4 +1,4 @@
-import { roleAtLeast, type DashboardActivityItem, type DashboardContributor, type DashboardDecision, type Id } from '@hive/contracts';
+import { approvalRisk, riskToRef, roleAtLeast, type DashboardActivityItem, type DashboardContributor, type DashboardDecision, type Id } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 import { createUsageService } from './usage.ts';
 
@@ -13,8 +13,8 @@ export function agentsDashboard(db: Queryable): DashboardContributor {
   return {
     id: 'agents',
     async collect(q) {
-      const approvals = await db<{ id: Id; runId: Id; title: string; detail: string; createdAt: string; agentName: string; projectId: Id | null }[]>`
-        SELECT ap.id, ap.run_id, ap.title, ap.detail, ap.created_at, a.name AS agent_name, r.context ->> 'projectId' AS project_id
+      const approvals = await db<{ id: Id; runId: Id; kind: 'tool' | 'request'; tool: string | null; input: unknown; title: string; detail: string; createdAt: string; agentName: string; projectId: Id | null }[]>`
+        SELECT ap.id, ap.run_id, ap.kind, ap.tool, ap.input, ap.title, ap.detail, ap.created_at, a.name AS agent_name, r.context ->> 'projectId' AS project_id
         FROM agent_approvals ap JOIN agents a ON a.id = ap.agent_id JOIN agent_runs r ON r.id = ap.run_id
         WHERE ap.org_id = ${q.orgId} AND ap.status = 'pending' AND ap.acting_user_id = ${q.userId}
         ORDER BY ap.created_at DESC LIMIT 50`;
@@ -26,7 +26,8 @@ export function agentsDashboard(db: Queryable): DashboardContributor {
         link: `/agents/runs/${a.runId}`,
         createdAt: a.createdAt,
         projectId: a.projectId,
-        ref: { approvalId: a.id, runId: a.runId },
+        // risk chips + hold-to-confirm on Pulpit / Skrzynka, the same as the chat card (idea F2)
+        ref: { approvalId: a.id, runId: a.runId, ...riskToRef(approvalRisk(a)) },
         from: a.agentName,
       }));
 

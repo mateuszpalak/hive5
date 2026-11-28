@@ -52,3 +52,16 @@ Replies are posted by the web straight to `POST /api/chat/channels/:id/messages`
 time zone). Usage comes from `agents.usage.report` when available, else from `agent_turn_usage`
 plus `agent_runs.usage` for runs without turn rows. Owners and admins see the whole org, members
 their own turns.
+
+## „Poproś agenta” and „Od ostatniej wizyty” (web only)
+
+Both are widgets of the dashboard grid (hide / move like the rest) and need no server code:
+
+- **Poproś agenta** opens the agent's DM (`POST /api/chat/dms`), a new conversation tab
+  (`POST /api/chat/channels/:id/conversations`, titled from the request's first line) and posts the
+  request there as the person, so the run goes on their Claude limit. The picker remembers the last
+  agent per org in `UserSettings.dashboard.askAgentId`; „Zostań na Pulpicie” (`askStay`) follows the
+  run from chat WS events instead of navigating. Shortcut: `/` on the dashboard.
+- **Od ostatniej wizyty** is assembled in the browser from `GET /api/dashboard` (decisions + activity),
+  grouped, collapsed and deduplicated, with no model call. „Oznacz jako przejrzane” stores the feed's
+  `generatedAt` per org in `UserSettings.dashboard.recapSeenAt`; without it the recap covers 24 h.

@@ -1,5 +1,6 @@
 import type {
   Actor,
+  AnswerChoiceBody,
   ChannelNotificationLevel,
   ChatConversationSummary,
   Id,
@@ -88,6 +89,8 @@ export const chatApi = {
   remove: (id: Id) => api.delete<void>(`${B}/messages/${id}`),
   react: (id: Id, emoji: string) => api.post<{ reactions: Reaction[] }>(`${B}/messages/${id}/reactions`, { emoji }).then((r) => r.reactions),
   cancelAgent: (id: Id) => api.post<{ cancelled: boolean }>(`${B}/messages/${id}/cancel`),
+  /** choice card: the answer is posted as the person's reply (returns the closed card + the reply) */
+  answerChoice: (id: Id, body: AnswerChoiceBody) => api.post<{ message: ChatMessage; reply: ChatMessage }>(`${B}/messages/${id}/choice`, body),
   /** `query`: free text + operator filters (see @/lib/search-chips chatSearchQuery) */
   search: (query: { q: string; from?: string; in?: string; has?: string; is?: string; after?: string; before?: string }, limit?: number) =>
     api.get<{ results: SearchHit[] }>(`${B}/search`, { query: { ...query, limit } }).then((r) => r.results),

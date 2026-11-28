@@ -108,7 +108,7 @@ export function LabelsInput({ value, onChange, suggestions = [], id }: { value: 
   };
   const available = suggestions.filter((s) => !value.some((v) => v.toLowerCase() === s.toLowerCase()));
   return (
-    <div className="flex min-h-9 flex-wrap items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
+    <div className="flex min-h-control-md flex-wrap items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
       {value.map((l) => (
         <LabelChip key={l} label={l} onRemove={() => onChange(value.filter((x) => x !== l))} />
       ))}

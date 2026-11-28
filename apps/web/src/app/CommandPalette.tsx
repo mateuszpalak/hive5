@@ -226,7 +226,7 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
               onValueChange={setQuery}
               placeholder={placeholder}
               autoFocus
-              className="h-12 min-w-0 flex-1 bg-transparent text-[15px] text-fg placeholder:text-subtle focus:outline-none"
+              className="h-control-lg min-w-0 flex-1 bg-transparent text-[15px] text-fg placeholder:text-subtle focus:outline-none"
             />
             <button type="button" onClick={onClose} aria-label="Zamknij" className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 sm:hidden">
               <X className="size-4" />
