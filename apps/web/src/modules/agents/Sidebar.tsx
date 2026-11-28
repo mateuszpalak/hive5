@@ -1,7 +1,22 @@
 import { useMemo } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Bot } from 'lucide-react';
-import { SidebarAddButton, SidebarHeading, SidebarItem } from '@/shell';
+import {
+  arrangeGroups,
+  nudgeItem,
+  REST_GROUP,
+  SidebarAddButton,
+  SidebarHeading,
+  SidebarItem,
+  SidebarTree,
+  SidebarTreeGroup,
+  SidebarTreeItem,
+  SidebarTreeOverlay,
+  useGroupActions,
+  useSidebarGroups,
+  type GroupCopy,
+  type TreeContainer,
+} from '@/shell';
 import { CountBadge, StatusDot } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { AgentAvatar } from './components';
@@ -31,9 +46,34 @@ export function useAgentsWaiting(): number {
 
 const ORDER: Record<AgentDetails['status'], number> = { blocked: 0, working: 1, done: 2, idle: 3 };
 
+/** idea U8: agent groups — the copy of the shared group tree */
+const GROUP_COPY: GroupCopy = {
+  moveTo: 'Przenieś do grupy',
+  none: 'Bez grupy',
+  create: 'Nowa grupa',
+  remove: 'Usuń grupę',
+  removed: (name) => `Usunięto grupę „${name}”`,
+  reset: 'Przywróć domyślne grupy',
+  publish: 'Ustaw moje grupy jako domyślne',
+  unpublish: 'Usuń domyślne grupy',
+  published: 'Twoje grupy agentów są teraz domyślne w organizacji',
+  emptyHint: 'Przeciągnij tu agenta',
+};
+
+/** the automatic group on top: agents running right now (they leave their own group while they work) */
+export const WORKING_GROUP = '__working';
+
+/** „2 czekają na Ciebie” (screen readers: the badge of a collapsed group) */
+export function waitingAgentsLabel(n: number): string {
+  if (n === 1) return '1 agent czeka na Ciebie';
+  return `${n} agentów czeka na Ciebie`;
+}
+
 /**
- * The Agenci section sidebar: every agent with a live status (herdr pattern: blocked first; hover /
- * long-press = peek). The list has the panel to itself, so nothing collapses into „+N więcej”.
+ * The Agenci section sidebar: every agent with a live status (herdr pattern; hover / long-press =
+ * peek), in the person's groups (idea U8) under an automatic „Pracują teraz” group. A collapsed
+ * group shows how many of its agents wait for you. The list has the panel to itself, so nothing
+ * collapses into „+N więcej”.
  */
 export function AgentsSection() {
   const { data: agents, isLoading } = useAgents();
@@ -41,39 +81,109 @@ export function AgentsSection() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const activeId = /^\/agents\/([0-9a-f-]{36})/i.exec(pathname)?.[1] ?? null;
+  const sg = useSidebarGroups('agents');
+  const actions = useGroupActions(sg, GROUP_COPY);
   const pendingByAgent = useMemo(() => {
     const m = new Map<string, number>();
     for (const a of approvals ?? []) m.set(a.agentId, (m.get(a.agentId) ?? 0) + 1);
     return m;
   }, [approvals]);
   const sorted = useMemo(() => [...(agents ?? [])].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name, 'pl')), [agents]);
+  const byId = useMemo(() => new Map(sorted.map((a) => [a.id, a])), [sorted]);
+  const arranged = useMemo(() => arrangeGroups(sorted, sg.groups, (a) => a.id), [sorted, sg.groups]);
+
+  const working = sorted.filter((a) => a.status === 'working');
+  const waiting = (list: AgentDetails[]) => list.filter((a) => a.status === 'blocked' || (pendingByAgent.get(a.id) ?? 0) > 0).length;
+  const idle = (list: AgentDetails[]) => list.filter((a) => a.status !== 'working');
+  const blocks = [
+    ...(working.length ? [{ id: WORKING_GROUP, kind: 'auto' as const, name: 'Pracują teraz', group: null, members: working }] : []),
+    ...arranged.groups.map(({ group, members }) => ({ id: group.id, kind: 'custom' as const, name: group.name, group, members: idle(members) })),
+    { id: REST_GROUP, kind: 'rest' as const, name: sg.groups.length ? 'Pozostali agenci' : 'Wszyscy agenci', group: null, members: idle(arranged.rest) },
+  ].map((b) => ({ ...b, collapsed: sg.isCollapsed(b.id), waiting: waiting(b.members) }));
+  const containers: TreeContainer[] = blocks.map((b) => ({ id: b.id, kind: b.kind, collapsed: b.collapsed, ids: b.collapsed ? [] : b.members.map((a) => a.id) }));
+  const open = (id: string) => void navigate({ to: '/agents/$agentId', params: { agentId: id } });
+
+  const row = (agent: AgentDetails, groupId: string, kind: 'custom' | 'rest' | 'auto') => {
+    const pending = pendingByAgent.get(agent.id) ?? 0;
+    return (
+      <AgentPeek key={agent.id} agent={agent}>
+        <SidebarTreeItem
+          id={agent.id}
+          groupId={groupId}
+          kind={kind}
+          name={agent.name}
+          active={agent.id === activeId}
+          icon={<AgentAvatar agent={agent} size="xs" />}
+          label={<span className={agent.status === 'done' || agent.status === 'blocked' ? 'font-semibold text-white' : undefined}>{agent.name}</span>}
+          muted={agent.status === 'idle' && agent.id !== activeId}
+          trailing={pending > 0 ? <CountBadge count={pending} /> : agent.status === 'working' ? <WorkingBee /> : agent.status !== 'idle' ? <StatusDot status={agent.status} /> : undefined}
+          onOpen={() => open(agent.id)}
+          menu={actions.itemMenu(agent.id, [{ label: 'Otwórz', icon: <Bot />, onSelect: () => open(agent.id) }])}
+          {...(kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, agent.id, delta)) } : {})}
+        />
+      </AgentPeek>
+    );
+  };
+
+  if (!isLoading && sorted.length === 0) {
+    return (
+      <div>
+        <SidebarHeading action={<SidebarAddButton label="Nowy agent" onClick={() => void navigate({ to: '/agents/new' })} />}>Wszyscy agenci</SidebarHeading>
+        <SidebarItem icon={<Bot />} label="Utwórz pierwszego agenta" muted onClick={() => void navigate({ to: '/agents/new' })} />
+      </div>
+    );
+  }
 
   return (
-    <div>
-      <SidebarHeading action={<SidebarAddButton label="Nowy agent" onClick={() => void navigate({ to: '/agents/new' })} />}>
-        <button type="button" className="uppercase hover:text-white" onClick={() => void navigate({ to: '/agents' })}>
-          Wszyscy agenci
-        </button>
-      </SidebarHeading>
-      <div className="space-y-px">
-        {isLoading && <p className="px-2 py-1 text-sm text-sidebar-muted">Wczytywanie…</p>}
-        {!isLoading && sorted.length === 0 && <SidebarItem icon={<Bot />} label="Utwórz pierwszego agenta" muted onClick={() => void navigate({ to: '/agents/new' })} />}
-        {sorted.map((agent) => {
-          const pending = pendingByAgent.get(agent.id) ?? 0;
+    <SidebarTree
+      label="Agenci"
+      groups={sg.groups}
+      onGroupsChange={(next) => sg.setGroups(next)}
+      containers={containers}
+      renderOverlay={(drag) => {
+        if (drag.type === 'group') return <SidebarTreeOverlay label={sg.groups.find((g) => g.id === drag.id)?.name ?? ''} heading />;
+        const agent = byId.get(drag.id);
+        return <SidebarTreeOverlay icon={agent ? <AgentAvatar agent={agent} size="xs" /> : <Bot />} label={agent?.name ?? ''} />;
+      }}
+    >
+      {(order, dragging) =>
+        blocks.map((b) => {
+          const ids = order(b.id);
+          const items = ids.map((id) => byId.get(id)).filter((a): a is AgentDetails => !!a);
           return (
-            <AgentPeek key={agent.id} agent={agent}>
-            <SidebarItem
-              active={agent.id === activeId}
-              icon={<AgentAvatar agent={agent} size="xs" />}
-              label={<span className={agent.status === 'done' || agent.status === 'blocked' ? 'font-semibold text-white' : undefined}>{agent.name}</span>}
-              muted={agent.status === 'idle' && agent.id !== activeId}
-              trailing={pending > 0 ? <CountBadge count={pending} /> : agent.status === 'working' ? <WorkingBee /> : agent.status !== 'idle' ? <StatusDot status={agent.status} /> : undefined}
-              onClick={() => void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } })}
-            />
-            </AgentPeek>
+            <SidebarTreeGroup
+              key={b.id}
+              id={b.id}
+              kind={b.kind}
+              name={b.name}
+              collapsed={b.collapsed}
+              onCollapsedChange={(v) => sg.setCollapsed(b.id, v)}
+              badge={b.kind === 'auto' ? b.members.length : b.waiting}
+              badgeLabel={b.kind === 'auto' ? `${b.members.length} w pracy` : waitingAgentsLabel(b.waiting)}
+              ids={ids}
+              dragging={!!dragging}
+              emptyHint={GROUP_COPY.emptyHint}
+              {...(b.kind === 'rest'
+                ? {
+                    menu: [{ label: 'Lista wszystkich agentów', icon: <Bot />, onSelect: () => void navigate({ to: '/agents' }) }, { type: 'separator' as const }, ...actions.layoutMenu()],
+                    action: <SidebarAddButton label="Nowy agent" onClick={() => void navigate({ to: '/agents/new' })} />,
+                  }
+                : b.kind === 'custom'
+                  ? {
+                      menu: actions.groupMenu(b.group!),
+                      renaming: actions.renaming === b.id,
+                      onRename: actions.rename(b.id),
+                      onStartRename: () => actions.setRenaming(b.id),
+                      onMove: actions.move(b.id),
+                    }
+                  : {})}
+            >
+              {b.kind === 'rest' && isLoading && <p className="px-2 py-1 text-sm text-sidebar-muted">Wczytywanie…</p>}
+              {items.map((a) => row(a, b.id, b.kind))}
+            </SidebarTreeGroup>
           );
-        })}
-      </div>
-    </div>
+        })
+      }
+    </SidebarTree>
   );
 }
