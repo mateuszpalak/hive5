@@ -106,7 +106,30 @@ export interface UserSettings {
   previewFeatures?: Record<string, boolean>;
   /** how agents answer this person („Prosto / Technicznie”, see agent-learning.ts); absent = the agent's own style */
   agentReplyStyle?: 'simple' | 'technical';
+  /** U7: the „Pierwsze kroki” bar on Pulpit, per org (absent = shown to new users until every step is done) */
+  onboarding?: Record<Id, OnboardingState>;
+  /** U6: setup checklists of agents this person created in the „Nowy agent” dialog (agent id → state) */
+  agentSetup?: Record<Id, AgentSetupState>;
   [key: string]: unknown;
+}
+
+export interface OnboardingState {
+  /** hidden with „Ukryj” (brought back from the account menu → „Pierwsze kroki”) */
+  dismissed?: boolean;
+  /** reopened from the account menu: shown even for older accounts and once everything is done */
+  resumed?: boolean;
+}
+
+/** The optional steps a new agent's checklist offers after the two-step dialog (U6). */
+export const AGENT_SETUP_STEPS = ['instructions', 'skills', 'apps', 'permissions', 'project', 'first-task'] as const;
+export type AgentSetupStep = (typeof AGENT_SETUP_STEPS)[number];
+
+export interface AgentSetupState {
+  createdAt: IsoDate;
+  /** steps the person saved in their editor even when the agent's settings don't show it (e.g. kept the default permissions) */
+  done?: AgentSetupStep[];
+  dismissed?: boolean;
+  collapsed?: boolean;
 }
 
 /** When the notification sound plays — off for plain channel messages, threads, tasks and status updates. */
