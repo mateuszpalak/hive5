@@ -17,6 +17,8 @@ export const SHELL_SHORTCUTS = [
   { id: 'prev-unread', keys: 'alt+arrowup', label: 'Poprzedni nieprzeczytany kanał', group: 'Nawigacja' },
   { id: 'next-unread', keys: 'alt+arrowdown', label: 'Następny nieprzeczytany kanał', group: 'Nawigacja' },
   { id: 'mark-read', keys: 'escape', label: 'Oznacz bieżący kanał jako przeczytany', group: 'Czat' },
+  // ⌘B stays free for bold in text fields (and is Firefox's bookmarks sidebar)
+  { id: 'toggle-sidebar', keys: 'mod+\\', label: 'Pokaż / ukryj panel boczny', group: 'Nawigacja' },
   { id: 'help', keys: 'mod+/', label: 'Lista skrótów klawiaturowych', group: 'Ogólne' },
 ] as const satisfies readonly ShortcutDef[];
 
@@ -58,6 +60,7 @@ function parse(keys: string): ParsedShortcut {
 const CODE_OF: Record<string, string> = {
   k: 'KeyK',
   '/': 'Slash',
+  '\\': 'Backslash',
   s: 'KeyS',
   // ⌥ changes the typed character on macOS (⌥T = †), so tab shortcuts match the physical key
   t: 'KeyT',

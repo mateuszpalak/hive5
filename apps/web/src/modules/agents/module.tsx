@@ -1,7 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { Bot, LayoutTemplate, Sparkles } from 'lucide-react';
 import { defineWebModule } from '@/shell';
-import { AgentsSection, useAgentSidebarCounts } from './Sidebar';
+import { AgentsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
 import { validateNewAgentSearch } from './new-agent';
@@ -16,8 +16,8 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId', component: lazyRouteComponent(() => import('./AgentPage'), 'AgentPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId/edit', component: lazyRouteComponent(() => import('./AgentForm'), 'AgentEditorPage') }),
   ],
-  sidebarSections: [{ id: 'agents.list', order: 30, component: AgentsSection, filters: ['all', 'agents'] }],
-  useSidebarCounts: useAgentSidebarCounts,
+  navItems: [{ to: '/agents', label: 'Agenci', icon: Bot, order: 15, useBadge: useAgentsWaiting }],
+  sidebarSections: [{ id: 'agents.list', nav: '/agents', order: 10, component: AgentsSection }],
   settingsPanels: [{ id: 'ai-accounts', label: 'Konta AI', icon: Sparkles, order: 10, component: AiAccountsPanel }],
   paletteCommands: [
     { id: 'agents.new', label: 'Nowy agent', group: 'Agenci', icon: Bot, keywords: ['agent', 'utwórz', 'dodaj', 'new agent'], to: '/agents/new' },

@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { MessageSquare } from 'lucide-react';
 import type { Project } from '@hive/contracts';
-import type { NavItem } from '@/module-api';
+import type { NavItem, SidebarSection } from '@/module-api';
+import { matchesShortcut, SHELL_SHORTCUTS } from '@/lib/shortcuts';
 import { draftOf, projectPatch } from './EditProjectDialog';
-import { allNavItems, sidebarNavItems, splitBottomNav } from './TopNav';
+import { sidebarSections } from './modules';
+import { activeNavItem, resetSidebarCollapsedCache, toggleSidebarCollapsed } from './shell-layout';
+import { sectionBlocks } from './Sidebar';
+import { allNavItems, railNavItems, splitBottomNav } from './TopNav';
 
 const item = (to: string): NavItem => ({ to, label: to, icon: MessageSquare, order: 0 });
 
@@ -17,21 +21,93 @@ describe('bottom navigation', () => {
   });
 });
 
-describe('desktop sidebar navigation (PLQ-408)', () => {
-  it('leaves out items the sidebar reaches another way', () => {
-    const items = [item('/dashboard'), { ...item('/chat'), sidebar: false as const }, item('/tasks'), { ...item('/settings'), sidebar: false as const }];
-    expect(sidebarNavItems(items).map((i) => i.to)).toEqual(['/dashboard', '/tasks']);
+describe('icon rail', () => {
+  it('leaves out items marked rail: false (they sit in the rail footer)', () => {
+    const items = [item('/dashboard'), item('/chat'), item('/tasks'), { ...item('/settings'), rail: false as const }];
+    expect(railNavItems(items).map((i) => i.to)).toEqual(['/dashboard', '/chat', '/tasks']);
   });
 
-  it('hides Czat and Ustawienia from the sidebar but keeps them for the phone bar, ⌘K and the home page', () => {
-    const all = allNavItems.map((i) => i.to);
-    const sidebar = sidebarNavItems(allNavItems).map((i) => i.to);
-    expect(all).toEqual(expect.arrayContaining(['/chat', '/settings']));
-    expect(sidebar).not.toContain('/chat');
-    expect(sidebar).not.toContain('/settings');
-    expect(sidebar.length).toBeGreaterThan(0);
-    // phone: Czat stays first in the bottom bar (no conversation list without opening the drawer)
+  it('stacks every section incl. Czat and Agenci; Ustawienia goes to the footer', () => {
+    const rail = railNavItems().map((i) => i.to);
+    expect(rail).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files', '/marketplace']));
+    expect(rail).not.toContain('/settings');
+    expect(rail.indexOf('/chat')).toBeLessThan(rail.indexOf('/agents'));
+    // phone: Czat stays in the bottom bar (no conversation list without opening the drawer)
     expect(splitBottomNav(allNavItems).primary.map((i) => i.to)).toContain('/chat');
+  });
+});
+
+describe('active rail section', () => {
+  const items = [item('/dashboard'), { ...item('/chat'), match: ['/channels', '/canvas'] }, item('/agents'), item('/knowledge'), item('/settings')];
+  const at = (path: string) => activeNavItem(path, items)?.to ?? null;
+
+  it('matches the item path and its sub-pages', () => {
+    expect(at('/chat')).toBe('/chat');
+    expect(at('/chat/0b6c9f7e-3a7d-4c1e-9a55-1f2e3d4c5b6a')).toBe('/chat');
+    expect(at('/agents/new')).toBe('/agents');
+    expect(at('/knowledge/doc/x/edit')).toBe('/knowledge');
+  });
+
+  it('honours extra `match` prefixes and ignores look-alike paths', () => {
+    expect(at('/channels/new')).toBe('/chat');
+    expect(at('/canvas/abc')).toBe('/chat');
+    expect(at('/agentsx')).toBeNull();
+    expect(at('/people/u1')).toBeNull();
+  });
+
+  it('prefers the longest prefix', () => {
+    const nested = [item('/knowledge'), item('/knowledge/code')];
+    expect(activeNavItem('/knowledge/code', nested)?.to).toBe('/knowledge/code');
+    expect(activeNavItem('/knowledge/memory', nested)?.to).toBe('/knowledge');
+  });
+});
+
+describe('section sidebar blocks', () => {
+  const block = (id: string, nav: string, order: number): SidebarSection => ({ id, nav, order, component: () => null });
+
+  it('picks only the blocks of the active section', () => {
+    const blocks = [block('chat.unread', '/chat', 5), block('chat.channels', '/chat', 10), block('agents.list', '/agents', 10)];
+    expect(sectionBlocks('/chat', blocks).map((b) => b.id)).toEqual(['chat.unread', 'chat.channels']);
+    expect(sectionBlocks('/agents', blocks).map((b) => b.id)).toEqual(['agents.list']);
+    expect(sectionBlocks('/dashboard', blocks)).toEqual([]);
+    expect(sectionBlocks(null, blocks)).toEqual([]);
+  });
+
+  it('gives Czat, Agenci, Zadania and Wiedza a sidebar and leaves Pulpit full width', () => {
+    expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.unread', 'chat.channels', 'chat.dms']);
+    expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.list']);
+    expect(sectionBlocks('/tasks').length).toBeGreaterThan(0);
+    expect(sectionBlocks('/knowledge').length).toBeGreaterThan(0);
+    expect(sectionBlocks('/dashboard')).toEqual([]);
+  });
+
+  it('every block belongs to a rail section', () => {
+    const navs = new Set(allNavItems.map((i) => i.to));
+    for (const s of sidebarSections) expect(navs, s.id).toContain(s.nav);
+  });
+});
+
+describe('collapsed section sidebar', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetSidebarCollapsedCache();
+  });
+
+  it('is remembered per user on this device', () => {
+    toggleSidebarCollapsed('u1');
+    expect(localStorage.getItem('hive.sidebar.collapsed.u1')).toBe('1');
+    expect(localStorage.getItem('hive.sidebar.collapsed.u2')).toBeNull();
+    resetSidebarCollapsedCache();
+    toggleSidebarCollapsed('u1');
+    expect(localStorage.getItem('hive.sidebar.collapsed.u1')).toBeNull();
+  });
+
+  it('⌘\\ / Ctrl+\\ is the toggle shortcut — not ⌘B (bold in text fields)', () => {
+    const ev = (over: Partial<KeyboardEvent>) => ({ key: '\\', code: 'Backslash', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...over }) as KeyboardEvent;
+    expect(matchesShortcut(ev({ metaKey: true }), 'mod+\\', true)).toBe(true);
+    expect(matchesShortcut(ev({ ctrlKey: true }), 'mod+\\', false)).toBe(true);
+    expect(matchesShortcut(ev({ metaKey: true, key: 'b', code: 'KeyB' }), 'mod+\\', true)).toBe(false);
+    expect(SHELL_SHORTCUTS.map((s) => s.keys as string)).not.toContain('mod+b');
   });
 });
 

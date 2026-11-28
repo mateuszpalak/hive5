@@ -11,8 +11,11 @@ import { platform } from '@/platform';
 import { toast } from '@/ui';
 import { moduleBackgrounds } from './modules';
 import { useSession } from './session';
-import { Sidebar } from './Sidebar';
-import { BottomNav, TopNav } from './TopNav';
+import { DrawerSidebar, SectionSidebar, sectionBlocks } from './Sidebar';
+import { allNavItems, BottomNav, TopNav } from './TopNav';
+import { Rail } from './Rail';
+import { TopBar } from './TopBar';
+import { activeNavItem, SectionSidebarContext, useSidebarCollapsed } from './shell-layout';
 import { CommandPaletteHost } from './CommandPalette';
 import { ProfileCardHost } from './profile/ProfileCardHost';
 import { StatusBar } from './status-bar/StatusBar';
@@ -48,16 +51,33 @@ function NotificationBridge() {
   return null;
 }
 
-/** Authenticated app layout: sidebar (drawer on phones) + top nav + routed content. */
+const CHAT_ITEM = allNavItems.find((i) => i.to === '/chat') ?? null;
+
+/**
+ * Authenticated app layout.
+ *
+ * Desktop / tablet (md+), drawn on window chrome (translucent on macOS):
+ *
+ *   ┌──────────────────────────── TopBar (title bar row, slots) ────────────────────────────┐
+ *   │ Rail │ SectionSidebar (active section, collapsible) │ content: <main> + StatusBar     │
+ *   └───────────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * Phones: TopNav header + content + BottomNav; the drawer shows the active section's lists.
+ */
 export function Shell() {
   const { settings } = useSession();
   useSyncedTheme(settings.theme);
   const [drawer, setDrawer] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setDrawer(false), [pathname]);
+  const active = activeNavItem(pathname, allNavItems);
+  const hasSidebar = sectionBlocks(active?.to).length > 0;
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+  const sidebarOpen = hasSidebar && !collapsed;
 
   return (
-    <div className="flex h-full overflow-hidden">
+    <SectionSidebarContext.Provider value={sidebarOpen}>
+    <div className="sidebar-vibrant flex h-full flex-col overflow-hidden bg-sidebar">
       <a
         href="#main"
         onClick={(e) => {
@@ -68,20 +88,27 @@ export function Shell() {
       >
         Przejdź do treści
       </a>
-      <Sidebar className="sidebar-vibrant hidden md:flex" />
-      {drawer && (
-        <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={() => setDrawer(false)} />
-          <Sidebar className="relative z-10 animate-pop-in shadow-pop safe-area-pad" />
+      <TopBar hasSidebar={hasSidebar} collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
+      <div className="flex min-h-0 flex-1">
+        <div className="hidden h-full text-sidebar-fg md:flex">
+          <Rail active={active} />
+          <SectionSidebar item={active} open={sidebarOpen} />
         </div>
-      )}
-      <div className="flex min-w-0 flex-1 flex-col bg-bg">
-        <TopNav onOpenSidebar={() => setDrawer(true)} />
-        <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
-          <Outlet />
-        </main>
-        <StatusBar />
-        <BottomNav />
+        {drawer && (
+          <div className="fixed inset-0 z-40 md:hidden">
+            <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={() => setDrawer(false)} />
+            <DrawerSidebar item={active} chat={CHAT_ITEM} className="relative z-10 animate-pop-in shadow-pop safe-area-pad" />
+          </div>
+        )}
+        {/* the content sheet: opaque, its top-left corner rounded against the chrome */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg md:rounded-tl-xl md:border-t md:border-l md:border-border/60">
+          <TopNav onOpenSidebar={() => setDrawer(true)} />
+          <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
+            <Outlet />
+          </main>
+          <StatusBar />
+          <BottomNav />
+        </div>
       </div>
       <NotificationBridge />
       <GlobalShortcuts />
@@ -93,5 +120,6 @@ export function Shell() {
         <Component key={id} />
       ))}
     </div>
+    </SectionSidebarContext.Provider>
   );
 }
