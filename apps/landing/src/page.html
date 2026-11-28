@@ -169,13 +169,14 @@ img.ag { object-fit: cover; background: #fde68a; }
 .side .nav-m .it svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; opacity: .8; }
 .side .badge { margin-left: auto; background: var(--honey); color: #1a1204; font: 600 .62rem/1 var(--mono); padding: .15rem .35rem; border-radius: 999px; }
 .side .me { display: flex; align-items: center; gap: .45rem; border-top: 1px solid #262a36; padding: .55rem .45rem .1rem; }
-.side .av { width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, #60a5fa, #a78bfa); }
+.side .av { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
 .chat { display: flex; flex-direction: column; min-width: 0; }
 .chat-head { padding: .75rem 1rem; border-bottom: 1px solid var(--line); font-weight: 600; font-size: .9rem; display: flex; gap: .5rem; align-items: baseline; }
 .chat-head small { color: var(--muted); font-weight: 400; font-size: .78rem; }
 .msgs { display: grid; gap: .9rem; padding: 1rem; font-size: .86rem; align-content: start; }
 .msg { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: .65rem; }
 .msg .pic { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #60a5fa, #a78bfa); }
+.msg .pic.me { border-radius: 50%; object-fit: cover; background: none; }
 .msg .pic.bot { background: var(--honey); display: grid; place-items: center; color: #1a1204; font: 700 .7rem/1 var(--display); }
 .msg .who { font-weight: 600; font-size: .82rem; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
 .msg .who small { color: var(--muted); font-weight: 400; }
@@ -363,15 +364,15 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
               <div class="it"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16"/><rect x="10" y="4" width="5" height="10"/><rect x="17" y="4" width="4" height="13"/></svg><span data-i18n="m.tasks">Zadania</span></div>
               <div class="it"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/></svg>Workflow</div>
             </div>
-            <div class="me"><span class="av"></span> Mateusz</div>
+            <div class="me"><img class="av" src="img/mati.jpg" alt=""> Mati</div>
           </aside>
           <div class="chat">
             <div class="chat-head"># sklep-web <small data-i18n="m.topic">checkout i płatności</small></div>
             <div class="msgs">
               <div class="msg">
-                <span class="pic"></span>
+                <img class="pic me" src="img/mati.jpg" alt="">
                 <div>
-                  <div class="who">Mateusz <small>10:42</small></div>
+                  <div class="who">Mati <small>10:42</small></div>
                   <p><span class="mention">@code-reviewer</span> <span data-i18n="m.ask">rzuć okiem na PR #128 (nowy checkout) zanim pójdzie na produkcję</span></p>
                 </div>
               </div>
