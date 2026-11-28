@@ -4,7 +4,7 @@ import type { HiveNotification } from '@hive/contracts';
 import { clientId, nativeNotificationAllowed } from '@/lib/activity';
 import { useWsEvent } from '@/lib/hooks';
 import { isLinkOnScreen } from '@/lib/links';
-import { buzz, shouldBuzz, soundPrefs } from '@/lib/notification-sound';
+import { notificationSound, play, shouldBuzz, soundPrefs } from '@/lib/notification-sound';
 import { installAudioUnlock } from '@/lib/sounds';
 import { useSyncedTheme } from '@/lib/theme';
 import { platform } from '@/platform';
@@ -21,17 +21,19 @@ import { CommandPaletteHost } from './CommandPalette';
 import { ProfileCardHost } from './profile/ProfileCardHost';
 import { StatusBar } from './status-bar/StatusBar';
 import { ActivityHeartbeat, GlobalShortcuts, RecentsTracker } from './GlobalShortcuts';
+import { SoundBridge } from './SoundBridge';
 
 function NotificationBridge() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { settings } = useSession();
   useEffect(() => installAudioUnlock(), []);
-  /** PLQ-411: the bee buzz for mentions, DMs and decisions (throttled; silent when on screen) */
+  /** PLQ-411 / W6: a sound for mentions, DMs and decisions (throttled; silent when on screen) */
   const maybeBuzz = (notification: HiveNotification, foreground: boolean): boolean => {
     const prefs = soundPrefs(settings);
+    const event = notificationSound(notification.kind);
     const nativeAllowed = nativeNotificationAllowed(notification, { thisDeviceFocused: false, clientId });
-    return shouldBuzz(notification, { prefs, foreground, pathname, nativeAllowed }) && buzz(prefs.volume);
+    return !!event && shouldBuzz(notification, { prefs, foreground, pathname, nativeAllowed }) && play(event, prefs.volume);
   };
   useWsEvent('notification.quiet', ({ notification }) => void maybeBuzz(notification, platform.isForeground()));
   useWsEvent('notification', ({ notification }) => {
@@ -117,6 +119,7 @@ export function Shell() {
         </div>
       </div>
       <NotificationBridge />
+      <SoundBridge />
       <GlobalShortcuts />
       <CommandPaletteHost />
       <ProfileCardHost />

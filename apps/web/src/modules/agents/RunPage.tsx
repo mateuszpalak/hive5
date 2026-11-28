@@ -20,11 +20,12 @@ function ToolCall({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> })
   const [open, setOpen] = useState(false);
   const { name, server } = splitToolName(item.name);
   return (
-    <div className={cn('rounded-lg border text-sm', item.isError ? 'border-danger/40 bg-danger-soft/30' : 'border-border bg-surface')}>
+    <div className={cn('rounded-lg border text-sm', 'border-border bg-surface')}>
       <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 px-3 py-2 text-left" aria-expanded={open}>
         {item.done ? item.isError ? <AlertTriangle className="size-4 shrink-0 text-danger" /> : <Wrench className="size-4 shrink-0 text-muted" /> : <Spinner className="size-4 shrink-0" />}
         <span className="font-mono text-[13px] font-medium">{name}</span>
         {server && <Badge>{server}</Badge>}
+        {item.done && item.isError && <Badge tone="danger">Błąd</Badge>}
         <span className="min-w-0 flex-1 truncate text-xs text-muted">{preview(item.input, 100)}</span>
         <ChevronDown className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-180')} />
       </button>
@@ -209,7 +210,7 @@ export function RunPage() {
         <Button variant="ghost" size="icon" aria-label="Wróć do agenta" onClick={() => (agent ? void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } }) : void navigate({ to: '/agents' }))}>
           <ArrowLeft className="size-4" />
         </Button>
-        {agent && <AgentAvatar agent={agent} size="md" withStatus />}
+        {agent && <AgentAvatar agent={agent} size="md" withStatus live runId={active ? run.id : null} />}
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{agent?.name ?? 'Agent'}</p>
           <p className="truncate text-xs text-muted">
@@ -246,9 +247,9 @@ export function RunPage() {
 
       {status === 'waiting_for_runner' && <WaitingForRunner runId={run.id} runner={run.runner} canAct={run.actingUserId === user.id || hasRole('admin')} />}
       {status === 'blocked' && data.approvals.length > 0 && (
-        <div role="alert" className="space-y-2 border-b border-status-blocked/40 bg-accent-soft/20 px-3 py-3 sm:px-6">
+        <div role="alert" className="space-y-2 border-b border-status-blocked/40 bg-waiting-soft/40 px-3 py-3 sm:px-6">
           <p className="flex items-center gap-2 text-sm font-medium">
-            <Hand className="size-4 text-warning" />
+            <Hand className="size-4 text-waiting-ink" />
             {run.actingUserId === user.id ? 'Agent czeka na Twoją decyzję' : 'Agent czeka na decyzję osoby, która go uruchomiła'}
           </p>
           {data.approvals.map((a) => (
@@ -333,8 +334,8 @@ function WaitingForRunner({ runId, runner, canAct }: { runId: string; runner: st
       },
     );
   return (
-    <div role="status" className="flex flex-wrap items-center gap-3 border-b border-warning/30 bg-warning/10 px-3 py-2.5 text-sm sm:px-6">
-      <Laptop className="size-4 shrink-0 text-warning" />
+    <div role="status" className="flex flex-wrap items-center gap-3 border-b border-border bg-surface-2 px-3 py-2.5 text-sm sm:px-6">
+      <Laptop className="size-4 shrink-0 text-muted" />
       <p className="min-w-0 flex-1">
         {device ? `Urządzenie „${device.name}” jest offline.` : 'Urządzenie, na którym ma działać agent, jest offline.'} Przebieg wystartuje automatycznie, gdy aplikacja Hive5 na nim się połączy (Ustawienia → Urządzenia → „Udostępniaj to urządzenie”) — albo przenieś go na serwer.
       </p>

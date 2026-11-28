@@ -1,11 +1,12 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListTodo, MessageSquareReply, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
-import type { Id } from '@hive/contracts';
+import { messageChoices, type Id } from '@hive/contracts';
 import { HandoffButton, ModuleSlot, ProfileTrigger, useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
 import { AttachmentList } from '../attachments/AttachmentList';
+import { ChoiceCard } from './ChoiceCard';
 import { useAgentActivity } from '../store';
 import type { ChatMessage, Directory } from '../types';
 import { Composer } from './Composer';
@@ -146,6 +147,8 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const payerId = messagePayerId(m);
   const guest = isGuestReply(m);
   const runId = typeof m.metadata?.['runId'] === 'string' ? (m.metadata['runId'] as Id) : null;
+  // an agent's question with lettered options (hive tool `ask_choices`); the body is its text fallback
+  const choices = m.author.kind === 'agent' ? messageChoices(m.metadata) : null;
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
 
   if (m.deletedAt) {
@@ -247,7 +250,9 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
             </div>
           ) : (
             <>
-              {m.body ? (
+              {choices ? (
+                <ChoiceCard message={m} choices={choices} lookup={lookup} canWrite={canWrite} />
+              ) : m.body ? (
                 <div className="relative">
                   <MessageBody body={m.body} />
                   {streaming && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}

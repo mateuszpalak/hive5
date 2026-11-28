@@ -1,10 +1,10 @@
 export { cn } from './cn';
 export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from './Button';
-export { Input, Textarea, Select, Field, Switch } from './Input';
+export { Input, Textarea, Select, Field, Switch, type ControlSize } from './Input';
 export { Dialog, ConfirmDialog, type DialogProps } from './Dialog';
 export { Menu, type MenuItem } from './Menu';
 export { Avatar, avatarTone, initials, type AvatarProps } from './Avatar';
-export { CATALOG_MASCOTS, DEFAULT_MASCOT, MASCOT_ART, isImageAvatar, resolveAgentAvatar, type ResolvedAvatar } from './mascots';
+export { CATALOG_MASCOTS, DEFAULT_MASCOT, MASCOT_ART, isImageAvatar, mascotRig, resolveAgentAvatar, type AgentMood, type MascotRig, type ResolvedAvatar } from './mascots';
 export { Badge, badgeVariant, CountBadge, StatusDot, STATUS_LABEL, type BadgeProps, type BadgeTone, type BadgeVariant } from './Badge';
 export { Tabs, type TabItem } from './Tabs';
 export { Markdown } from './Markdown';

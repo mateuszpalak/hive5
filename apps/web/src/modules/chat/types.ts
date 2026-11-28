@@ -43,6 +43,8 @@ export interface DirectoryAgent {
   avatar: string | null;
   role: string;
   status: string;
+  /** skill slugs (older servers: absent) */
+  skills?: string[];
 }
 
 export interface Directory {

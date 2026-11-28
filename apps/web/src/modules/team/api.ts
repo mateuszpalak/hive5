@@ -51,8 +51,8 @@ export function useCancelHandoff() {
   });
 }
 
-export const HANDOFF_STATUS: Record<HandoffStatus, { label: string; tone: 'neutral' | 'accent' | 'success' | 'danger' | 'info' | 'warning' }> = {
-  pending: { label: 'Czeka na decyzję', tone: 'warning' },
+export const HANDOFF_STATUS: Record<HandoffStatus, { label: string; tone: 'neutral' | 'accent' | 'success' | 'danger' | 'info' | 'warning' | 'waiting' }> = {
+  pending: { label: 'Czeka na decyzję', tone: 'waiting' },
   accepted: { label: 'Przyjęte', tone: 'info' },
   running: { label: 'W toku', tone: 'accent' },
   done: { label: 'Gotowe', tone: 'success' },

@@ -33,9 +33,9 @@ export function GateRulesCard({
   const green = card.satisfied || status === 'approved';
   const requirements = orderedRequirements(card);
   return (
-    <section aria-label="Karta reguł bramki" className={cn('rounded-lg border', green ? 'border-success/40 bg-success-soft/40' : 'border-border bg-surface-2/40')}>
+    <section aria-label="Karta reguł bramki" className="rounded-lg border border-border bg-surface">
       <header className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
-        {green ? <ShieldCheck className="size-4 shrink-0 text-success" /> : <ShieldAlert className="size-4 shrink-0 text-warning" />}
+        {green ? <ShieldCheck className="size-4 shrink-0 text-success" /> : <ShieldAlert className="size-4 shrink-0 text-waiting-ink" />}
         <span className="min-w-0 flex-1 text-sm font-medium">{cardHeadline(card, status)}</span>
         {onRefresh && status === 'pending' && (
           <Button size="icon-sm" variant="ghost" aria-label="Sprawdź ponownie" title="Sprawdź ponownie (np. stan CI)" loading={refreshing} onClick={onRefresh} icon={<RefreshCw className="size-3.5" />} />

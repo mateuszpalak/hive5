@@ -68,6 +68,22 @@ agenta lub `@<część e-maila przed @>` użytkownika są zamieniane na markup p
 - Agent → agent (delegacja przez wzmiankę w odpowiedzi) do głębokości 3; agent nie wywołuje sam siebie.
 - `POST /messages/:id/cancel` przerywa trwającą odpowiedź. Brak modułu agentów → wiadomość systemowa.
 
+## Karty wyboru (`choices.ts`, narzędzie agentów `ask_choices`)
+- Agent kończy turę pytaniem z opcjami A–F (2–6, etykieta + opcjonalny opis), opcjonalnie „Inna odpowiedź…”
+  i wielokrotnym wyborem. Karta to zwykła wiadomość agenta z `metadata.choices` (`MessageChoices` z
+  `@hive/contracts`); `body` to tekstowa wersja (transkrypty, wyszukiwanie, powiadomienia). Trafia do rozmowy
+  przebiegu: wątek i karta DM (PLQ-407) jak `post_message`. Przebieg spoza czatu dostaje błąd narzędzia.
+- Kto odpowiada: `answerBy: requester` (domyślnie) — tylko osoba, dla której agent pracuje
+  (`addressedTo` = acting user, także na kanałach); `anyone` — każdy, kto może pisać w rozmowie.
+  Opcjonalnie `expiresInMinutes` (`expiresAt`), po którym karta nie przyjmuje odpowiedzi.
+- `POST /messages/:id/choice` zajmuje kartę warunkowym `UPDATE` (pierwsza odpowiedź wygrywa,
+  `metadata.choices.answer`), potem publikuje odpowiedź jako wiadomość osoby (`B. Postgres`,
+  `metadata.choiceAnswer {messageId, agentId, keys}` — ustawia ją tylko serwer). Runner traktuje ją jak
+  wiadomość do pytającego agenta (także bez wzmianki na kanale), więc kolejna tura rusza na limicie
+  odpowiadającej osoby (PLQ-414 `caller`). Błąd publikacji zwalnia kartę.
+- Tura, która zakończyła się samą kartą (pusty tekst), nie zostawia pustej odpowiedzi: placeholder jest
+  usuwany (`discardPlaceholder`).
+
 ## Serwis `chat` (ChatService + rozszerzenia)
 `postMessage` (także jako agent/system; agent spoza kanału publicznego zostaje dodany), `getThreadTranscript`,
 `getChannelUserIds`, `ensureDirectChannel`, oraz `getChannel`, `getMessage`, `addMembers`, `canRead`.
@@ -92,6 +108,7 @@ bez członkostwa).
 | POST | `/messages/:id/reactions` | `{emoji}` (przełącza) |
 | POST | `/messages/:id/task` | `{projectId, title?, description?, includeThread, priority?, assignee?, startWorkflowId?}` → `tasks.createTask` |
 | POST | `/messages/:id/knowledge` | `{scope: org|project|user, projectId?, title?, note?, tags?, includeThread}` → `knowledge.write` |
+| POST | `/messages/:id/choice` | odpowiedź na kartę wyboru `{keys?, other?}` → `201 {message (karta), reply}`; 403 gdy pytanie jest do innej osoby, 409 gdy już odpowiedziano / wygasło |
 | GET | `/task-options` | agenci + workflow (jeśli serwis workflows udostępnia listę) |
 | GET | `/search?q=&channelId=` | full-text (prefiksy dla zwykłych zapytań, składnia websearch dla `"…"`, `-`, `OR`), także nazwy/treść załączników |
 | GET | `/attachments/config` | `{maxBytes, perMessage}` |

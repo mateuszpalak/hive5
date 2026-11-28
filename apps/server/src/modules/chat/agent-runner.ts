@@ -26,6 +26,15 @@ export function answersAsGuest(channelKind: string, isMember: boolean): boolean 
   return isDirectKind(channelKind) && !isMember;
 }
 
+/** The agent a person's reply to a choice card is addressed to. */
+export function choiceAnswerAgent(message: Pick<Message, 'author' | 'metadata'>): Id | null {
+  if (message.author.kind !== 'user') return null;
+  const ref = message.metadata['choiceAnswer'];
+  if (!ref || typeof ref !== 'object' || Array.isArray(ref)) return null;
+  const agentId = (ref as Record<string, unknown>)['agentId'];
+  return typeof agentId === 'string' ? agentId : null;
+}
+
 /** Max chain of agent → agent mentions started from one human message. */
 export const MAX_AGENT_DEPTH = 3;
 const STREAM_THROTTLE_MS = 120;
@@ -151,6 +160,10 @@ export class AgentRunner {
     if (!channel || channel.archivedAt) return none;
     const self = message.author.kind === 'agent' ? message.author.id : null;
     const ids = new Set<Id>(message.mentions.filter((m) => m.kind === 'agent' && m.id !== self).map((m) => m.id));
+    // the answer to a choice card is addressed to the agent that asked (`metadata.choiceAnswer`
+    // is set only by POST /messages/:id/choice, never by the client)
+    const answered = choiceAnswerAgent(message);
+    if (answered && answered !== self) ids.add(answered);
     if (channel.kind === 'dm' && message.author.kind === 'user') {
       const rows = await this.#chat.db<{ memberId: Id }[]>`
         SELECT member_id FROM chat_channel_members WHERE channel_id = ${channel.id} AND member_kind = 'agent'`;
@@ -290,6 +303,13 @@ export class AgentRunner {
     // the message carries `payerBlocked` and the chat offers „Zleć wykonanie…” to the payer
     const blocked: PayerBlockReason | null = status === 'failed' && runId ? payerBlockReason(error) : null;
     let body = acc.text || result?.trim() || '';
+    // the turn ended with a choice card and nothing else to say: the card is the answer
+    if (status === 'succeeded' && !body && runId && (await this.#chat.runPostedChoices(runId))) {
+      await this.#chat.discardPlaceholder(placeholder.id);
+      await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: '', done: true }, { audience });
+      await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
+      return null;
+    }
     if (status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Odpowiedź przerwana._`;
     else if (blocked) body = `${body}${body ? '\n\n' : ''}> ⚠️ ${payerBlockedText(blocked, nameOf(trigger.author))}`;
     else if (status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ Agent nie mógł odpowiedzieć: ${error ?? 'nieznany błąd'}`;
