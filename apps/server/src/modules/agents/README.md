@@ -29,8 +29,12 @@ Agenci (PLAN §4) i konta AI użytkowników (PLAN §5): definicje agentów, stat
   (resume the provider session of the previous run with the same key, agent and user), `runnerTarget` (`server` | `my-device` | `device:<id>`).
 - **Accounts**: `CLAUDE_CONFIG_DIR = <HIVE_DATA_DIR>/users/<userId>/claude`; runs fail fast when the acting user has no connected account.
 - **Status**: raw `agents.status` + `turn`; per-user `agent_seen.seen_turn` turns `done` into `idle` (`POST /:id/seen`).
+- **Choice cards**: `ask_choices` posts a question with lettered options (A–F) into the run's conversation (read-only tool, no
+  approval); the person's answer comes back as their chat reply and starts the next turn (see `chat/README.md`).
 - **Approvals**: `ask_first` tool calls and the `request_approval` tool create `agent_approvals` rows; run/agent become
-  `blocked`; `POST /api/agents/approvals/:id {decision, comment}` (acting user or admin).
+  `blocked`; `POST /api/agents/approvals/:id {decision, comment, lesson?}` (acting user or admin). Approvals do not
+  expire: they stay pending until decided or until the run ends (then `cancelled`), so the cards show how long the
+  request has waited, not a countdown. See „Approvals in the conversation” below.
 - **Live stream**: WS topic `agent.run:<runId>` (`agent.run.event`); transcript `GET /api/agents/runs/:runId` (all events except text deltas).
 - **Marketplace**: `marketplace.installed|updated|uninstalled` with `kind: agent` create/update/archive agents
   (`source: marketplace`); app tools via `automations.appTools` (includes the project ↔ repo / Sentry mapping), falling back to `marketplace.getAppTools`.
@@ -151,7 +155,9 @@ back camelCased — the mapper reads both spellings).
   The channel never shows a 👎 count: the chat renders 👎 only to the rater (a 👎 emoji on an agent reply opens
   „Co poprawić?” instead of a public reaction). Totals, reasons and comments: `GET /api/agents/:agentId/feedback`
   (owner and admins).
-- **Lessons** — a 👎 with reasons or a comment is written to the agent's memory through the knowledge service
+- **Lessons — one mechanism** (`lessons.ts` `saveLesson`) for every source: a 👎 with reasons or a comment (tag
+  `ocena`), a rejected approval (`odmowa`), a rejected instruction proposal (`propozycja-instrukcji`). Written to the
+  agent's memory through the knowledge service
   (PR #20 visibility): from the agent's **owner** → `team` (tag `lekcja`, every run uses it at once); from
   **anyone else** → an owner-only memory tagged `lekcja` + `sugestia` that **no run uses** (filtered in the
   prompt assembly) until the owner accepts it („Zatwierdź” = share with the team) or drops it. We do not store
@@ -165,4 +171,43 @@ back camelCased — the mapper reads both spellings).
   The owner (and admins) see it on the agent page and as an `instructions_proposal` decision in Pulpit /
   Skrzynka; `POST /api/agents/proposals/:id/decide` `{ decision, instructions?, reason? }` applies the (edited)
   text through `updateAgent` with an audit entry (`agent.instructions.proposal.accepted|rejected`); a rejection
-  reason becomes a team lesson.
+  reason becomes a lesson (shared when the owner rejects, a suggestion for the owner when an admin does).
+
+## Approvals in the conversation (idea F2)
+
+The approval card is one shared web component (`web/modules/agents/ApprovalCard.tsx`) used in the chat, on the run
+and agent pages and in the agents overview; Pulpit and Skrzynka show the same risk chips and hold-to-confirm.
+
+- **In the chat**: `GET /api/agents/approvals/channel/:channelId` lists the approvals (pending and decided, newest
+  100) of runs whose `context.channelId` is the channel, with `chat: {threadId, triggerMessageId, conversationId}`.
+  The web slot `chat.message.after` renders them under the agent's reply to that trigger. Every reader of the
+  channel sees the card and its outcome; `input` and `detail` are withheld from people who may not decide (the run
+  may have used the acting user's private memory). Decided cards collapse to a one-line outcome.
+- **Workflow gates** posted into a chat (`metadata.kind = 'workflow_approval'`) get only a summary card with
+  „Otwórz i zdecyduj”: gates are decided on their run page (rules, checklist, other approvers).
+- **Risk traits** (`@hive/contracts` `approvalRisk`, computed by the server for chat cards and dashboard refs):
+
+  | tool category | how it is read | traits it can raise |
+  | --- | --- | --- |
+  | `Bash` | the command text | produkcja (`deploy`, `prod`, `kubectl apply`, `terraform apply`, push to main/release), nieodwracalne (`rm -r/-f`, force push, `reset --hard`, `DROP/TRUNCATE/DELETE FROM`, `terraform destroy`), wychodzi poza firmę (`curl`, `wget`, `ssh`, `scp`, `git push`, `npm publish`, `gh pr/issue`), koszt (`terraform apply`, cloud `create`, `kubectl scale`, `stripe`, publish) |
+  | `Write` / `Edit` / `MultiEdit` / `NotebookEdit` | the file path | produkcja (`.env`, `prod*`, `deploy*`, `infra/`, `terraform/`, `k8s/`, `helm/`, `.github/workflows/`, `*.tf`), nieodwracalne (`Write` over `.env` / secrets / credentials) |
+  | `WebFetch` / `WebSearch` | — | wychodzi poza firmę |
+  | MCP / app tools (`mcp__<server>__<tool>`) | the tool name | by verbs: deploy/release → produkcja; delete/remove/drop/merge/revoke → nieodwracalne; send/email/publish/share/comment → wychodzi poza firmę; pay/invoice/purchase/subscribe → koszt; contact/customer/crm → dane osobowe. Any non-read tool of an integration other than `hive` → wychodzi poza firmę |
+  | `request_approval` | title + detail (Polish and English keywords) | all five |
+  | any tool | all argument values | dane osobowe (e-mail, PESEL, Polish phone number, IBAN) |
+
+  Level: **high** with „produkcja” or „nieodwracalne”, or with two traits or more; **medium** with one; **low**
+  without. High risk is approved by press-and-hold (1.2 s, progress ring; Space/Enter can be held; under
+  `prefers-reduced-motion` a second click confirms instead). The traits are a hint for the person deciding, never a
+  permission check.
+- **Rejection reason** (optional) goes back to the agent in the current turn (`request_approval` result, Hive5 Core
+  and device runners: the deny message) — the in-process SDK fallback's plugin contract returns a boolean, so there the
+  reason reaches the agent through the lesson only. Unless the person unticks „Zapamiętaj jako lekcję”, the reason is
+  stored as a lesson (`lessons.ts`, tags `lekcja`, `odmowa`) with the same rule as every other lesson (see
+  „Agents learn from people”):
+  - rejected by the agent's **owner** (`ownerId ?? authorId`) → the agent's memory, shared with the team (`team`) —
+    the owner shapes how the shared agent behaves for everyone;
+  - rejected by anyone else (the acting user, an admin) → a **suggestion for the owner** in the agent's memory
+    (`owner` visibility, tag `sugestia`): no run uses it until the owner accepts („Zatwierdź”) or drops it, so one
+    person's preference does not change the shared agent for others. The owner is notified.
+

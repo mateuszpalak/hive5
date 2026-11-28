@@ -74,7 +74,7 @@ export function FeedbackButtons({ rating, onUp, onDown }: { rating: AgentFeedbac
         aria-pressed={rating === 'up'}
         aria-label="Dobra odpowiedź"
         title="Dobra odpowiedź — ocenę widzisz tylko Ty i właściciel agenta"
-        className={cn(rating === 'up' && 'bg-success-soft text-success hover:bg-success-soft hover:text-success')}
+        className={cn(rating === 'up' && 'text-success hover:text-success')}
         onClick={onUp}
       >
         <ThumbsUp className="size-4" fill={rating === 'up' ? 'currentColor' : 'none'} />
@@ -85,7 +85,7 @@ export function FeedbackButtons({ rating, onUp, onDown }: { rating: AgentFeedbac
         aria-pressed={rating === 'down'}
         aria-label="Słaba odpowiedź — co poprawić?"
         title="Słaba odpowiedź — powiedz agentowi, co poprawić (prywatnie)"
-        className={cn(rating === 'down' && 'bg-danger-soft text-danger hover:bg-danger-soft hover:text-danger')}
+        className={cn(rating === 'down' && 'text-danger hover:text-danger')}
         onClick={onDown}
       >
         <ThumbsDown className="size-4" fill={rating === 'down' ? 'currentColor' : 'none'} />
@@ -157,7 +157,7 @@ export function FeedbackPanel({ m, agentName, onClose }: { m: Pick<ChatMessage, 
               aria-pressed={on}
               onClick={() => toggle(r)}
               className={cn(
-                'h-7 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+                'h-control-sm rounded-lg border px-3 text-xs font-medium pointer-coarse:h-control-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
                 on ? 'border-accent/60 bg-accent-soft text-fg dark:bg-accent/15' : 'border-border bg-surface text-muted hover:bg-surface-2 hover:text-fg',
               )}
             >

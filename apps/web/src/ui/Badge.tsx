@@ -1,50 +1,59 @@
-import type { HTMLAttributes } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
+import { CircleAlert, CircleCheck, Hand, TriangleAlert } from 'lucide-react';
 import type { AgentStatus, PresenceStatus } from '@hive/contracts';
 import { cn } from './cn';
 
 /**
- * Badge tones collapse into three calm visual variants:
+ * Badge tones collapse into three calm visual variants (W3 — neutral surfaces, state only in a chip):
  * - **neutral** (`neutral`, default) — metadata, provenance, tags, counts ("Marketplace", "Linear", "v2", skills).
  * - **accent** (`accent`) — the one thing worth noticing: yours / new / featured. Use sparingly.
- * - **status** (`success` | `warning` | `danger` | `info`) — a state that carries meaning; rendered as a quiet
- *   pill with a coloured dot (`info` = in progress / running). Don't use status tones for decoration.
+ * - **status** (`success` | `warning` | `danger` | `info` | `waiting`) — a state that carries meaning. A
+ *   neutral chip whose leading icon carries the colour (✓ success, ⚠ warning, ! danger, a dot for
+ *   „in progress”), so the state reads without colour too.
+ *
+ * Amber belongs to exactly one state: `waiting` — something waits for a human (a decision, an approval,
+ * an agent blocked on you). It is the only chip with a tinted fill. Cards and rows never take a state tint.
  */
-export type BadgeTone = 'neutral' | 'accent' | 'success' | 'danger' | 'info' | 'warning';
+export type BadgeTone = 'neutral' | 'accent' | 'success' | 'danger' | 'info' | 'warning' | 'waiting';
 export type BadgeVariant = 'neutral' | 'accent' | 'status';
 
 export function badgeVariant(tone: BadgeTone): BadgeVariant {
   return tone === 'neutral' || tone === 'accent' ? tone : 'status';
 }
 
-const base = 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums whitespace-nowrap ring-1 ring-inset [&>svg]:size-3 [&:has(>svg)>[data-dot]]:hidden';
+const base =
+  'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums whitespace-nowrap ring-1 ring-inset [&>svg]:size-3 [&>svg]:shrink-0 [&:has(>svg:not([data-dot]))>[data-dot]]:hidden';
 
 const tones: Record<BadgeTone, string> = {
   neutral: 'bg-surface-2 text-muted ring-border/70',
   accent: 'bg-accent-soft text-accent-hover ring-accent/25',
-  success: 'bg-success-soft/60 text-fg/80 ring-success/20',
-  danger: 'bg-danger-soft/70 text-danger ring-danger/25',
-  info: 'bg-surface-2 text-fg/80 ring-border/70',
-  warning: 'bg-accent-soft/70 text-fg/85 ring-warning/25',
+  success: 'bg-surface text-fg/85 ring-border',
+  danger: 'bg-surface text-danger ring-danger/30',
+  info: 'bg-surface text-fg/85 ring-border',
+  warning: 'bg-surface text-fg/85 ring-border',
+  waiting: 'bg-waiting-soft text-waiting-ink ring-status-blocked/35',
 };
 
-const dots: Partial<Record<BadgeTone, string>> = {
-  success: 'bg-success',
-  danger: 'bg-danger',
-  info: 'bg-status-working',
-  warning: 'bg-warning',
+/** the leading mark of each status tone (hidden when the badge brings its own icon) */
+const marks: Partial<Record<BadgeTone, ReactNode>> = {
+  success: <CircleCheck data-dot aria-hidden className="text-success" />,
+  danger: <CircleAlert data-dot aria-hidden />,
+  warning: <TriangleAlert data-dot aria-hidden className="text-muted" />,
+  waiting: <Hand data-dot aria-hidden />,
+  info: <span data-dot aria-hidden className="size-1.5 shrink-0 rounded-full bg-status-working" />,
 };
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone;
-  /** status tones show a leading dot; pass false when the badge already has an icon */
+  /** status tones show a leading icon; pass false when the badge already has its own */
   dot?: boolean;
 }
 
 export function Badge({ tone = 'neutral', dot, className, children, ...rest }: BadgeProps) {
-  const dotClass = dots[tone];
+  const mark = marks[tone];
   return (
-    <span data-variant={badgeVariant(tone)} className={cn(base, tones[tone], className)} {...rest}>
-      {dotClass && (dot ?? true) && <span aria-hidden data-dot className={cn('size-1.5 shrink-0 rounded-full', dotClass)} />}
+    <span data-variant={badgeVariant(tone)} data-tone={tone} className={cn(base, tones[tone], className)} {...rest}>
+      {mark && (dot ?? true) && mark}
       {children}
     </span>
   );

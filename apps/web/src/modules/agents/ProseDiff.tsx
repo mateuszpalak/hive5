@@ -125,7 +125,7 @@ export function ProseDiff({ before, after, className }: { before: string; after:
               role="radio"
               aria-checked={mode === m}
               onClick={() => setMode(m)}
-              className={cn('rounded px-2 py-0.5 font-medium transition-colors', mode === m ? 'bg-accent-soft text-fg dark:bg-accent/20' : 'text-muted hover:text-fg')}
+              className={cn('h-control-sm rounded px-2.5 font-medium transition-colors pointer-coarse:h-control-md', mode === m ? 'bg-accent-soft text-fg dark:bg-accent/20' : 'text-muted hover:text-fg')}
             >
               {m === 'words' ? 'Słowa' : 'Linie'}
             </button>

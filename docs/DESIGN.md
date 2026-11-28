@@ -1,0 +1,54 @@
+# Hive5 design rules
+
+Short, enforceable rules for the shared design layer (`apps/web/src/styles.css`, `apps/web/src/ui/*`).
+The look itself is honey gold, plush felt bees, warm paper neutrals; these rules keep it calm.
+
+## State lives in a chip, never in the card
+
+- Cards, rows, tiles and panels are **neutral surfaces** (`bg-surface` / `bg-surface-2`, `border-border`).
+  No state-tinted backgrounds (green, red, amber fills) and no state-coloured borders on a card.
+- A state is shown by a **chip with an icon and a word**: `<Badge tone="…">` from `ui/Badge.tsx`.
+  The icon carries the colour (✓ green for success, ! red for an error, ⚠ for a caution, a blue dot for
+  „in progress”), so the state also reads without colour.
+- **Amber means one thing: something waits for a person.** A decision, an approval, an agent or a
+  workflow blocked on you. Use `tone="waiting"` (the only tinted chip: `bg-waiting-soft text-waiting-ink`
+  with a hand icon) and the `waiting-*` tokens. Everything else that used to be amber (needs
+  configuration, not installed, experimental) is `tone="warning"`: a neutral chip with a caution icon.
+- Honey (`accent`) stays the brand: the primary button, selection, unread counters, focus rings.
+- Alerts that stop work (an error banner, a failed request) may keep a soft danger tint; that is a
+  message, not a card.
+
+## Three control heights
+
+Every clickable control is one of three heights, defined once in `styles.css`:
+
+| Token | Height | Use |
+| --- | --- | --- |
+| `--control-sm` (`h-control-sm`) | 32 px | dense toolbars, filters, secondary actions in rows |
+| `--control-md` (`h-control-md`) | 40 px | the default: buttons, inputs, selects, tabs |
+| `--control-lg` (`h-control-lg`) | 48 px | the screen's main action, the chat composer, the command palette |
+
+- `Button` (`sm` / `md` / `lg`, `icon-sm` / `icon`), `Input` / `Select` (`controlSize`) and `Tabs`
+  (underline = md, pill = sm) already follow it. Don't set `h-7` / `h-8` / `h-9` on them; pick a size.
+- On touch screens (`pointer: coarse`) `sm` grows to 40 px, so nothing tappable is under 40 px.
+- Pills (`rounded-full`) are for non-clickable labels; clickable chips use `h-control-sm`.
+
+## The living mascot
+
+- An agent's plush bee follows its state: idle breathes and blinks, thinking tilts its head, working
+  and typing flutter a wing (typing also narrows the eyes), waiting leans in with a honey hand cue,
+  done hops once.
+- Only the avatar **in focus** moves (agent page header, run page, profile card: `AgentAvatar live`
+  or `Avatar mood`). Lists show a still bee and, at most, a status dot.
+- It is drawn over the raster art with CSS: eyelids and a wing placed by each mascot's rig in
+  `ui/mascots.ts`. Under `prefers-reduced-motion` nothing moves; the waiting cue stays as a still badge.
+
+## Sounds
+
+- Eight short event sounds, all synthesized in `lib/sounds.ts` (no audio files), normalized to the same
+  short-term loudness: sent (tick), mention (bzz + bell), DM (soft bzz), decision (double bzz),
+  approval granted (two bells), run finished (honey drop), run failed (low buzz), handoff accepted
+  (two notes).
+- Each has its own switch in Ustawienia → Powiadomienia → Dźwięki, under one master switch and volume.
+- They never play for what is on screen, at most once per 3 s across tabs (the „sent” tick has its own
+  short gap), and only after the first user gesture (autoplay policy).

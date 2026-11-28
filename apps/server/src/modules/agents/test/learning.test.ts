@@ -4,6 +4,7 @@ import { lessonFromFeedback, type AgentFeedbackResult, type AgentFeedbackSummary
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { buildSystemPrompt } from '../prompt.ts';
 import { isPendingSuggestion, replyStylePerson } from '../learning.ts';
+import { lessonState, saveLesson } from '../lessons.ts';
 import { fakeState, writeFakePlugins } from './fake-provider.ts';
 
 /** Agents learn from people: private feedback → lessons, reply style per person, instruction proposals. */
@@ -23,6 +24,22 @@ describe('learning (pure)', () => {
     expect(isPendingSuggestion({ visibility: 'owner', tags: ['lekcja', 'sugestia'] })).toBe(true);
     expect(isPendingSuggestion({ visibility: 'team', tags: ['lekcja', 'sugestia'] })).toBe(false);
     expect(isPendingSuggestion({ visibility: 'owner', tags: ['lekcja'] })).toBe(false);
+  });
+
+  it('one lesson rule for every source: the owner shares, anyone else suggests', async () => {
+    expect(lessonState({ ownerId: A, authorId: null }, A)).toBe('shared');
+    expect(lessonState({ ownerId: null, authorId: A }, A)).toBe('shared');
+    expect(lessonState({ ownerId: A, authorId: 'x' }, 'x')).toBe('suggested');
+    const calls: unknown[] = [];
+    const knowledge = { remember: async (i: unknown) => (calls.push(i), { id: 'm1' }) as never };
+    const notified: string[] = [];
+    const agent = { id: 'ag', orgId: 'o', name: 'X', ownerId: A, authorId: null };
+    expect(await saveLesson(knowledge, { agent, giverId: 'u2', content: ' Krócej ', tags: ['odmowa'], notifyOwner: async (o) => void notified.push(o) })).toEqual({ state: 'suggested', memoryId: 'm1' });
+    expect(calls[0]).toEqual({ orgId: 'o', owner: { kind: 'agent', id: 'ag' }, content: 'Krócej', tags: ['lekcja', 'odmowa', 'sugestia'], visibility: 'owner' });
+    expect(notified).toEqual([A]);
+    expect(await saveLesson(knowledge, { agent, giverId: A, content: 'Krócej' })).toEqual({ state: 'shared', memoryId: 'm1' });
+    expect(calls[1]).toMatchObject({ tags: ['lekcja'], visibility: 'team' });
+    expect(await saveLesson(knowledge, { agent, giverId: A, content: '  ' })).toBeNull();
   });
 
   it('reply style follows the person behind the run, never a webhook', () => {
@@ -127,7 +144,7 @@ describe('feedback on agent replies (F9)', () => {
     expect(down.body.feedback.lesson).toBe('shared');
     const mine = (await memories(ala.token)).find((x) => x.id === down.body.feedback.memoryId)!;
     expect(mine.visibility).toBe('team');
-    expect(mine.tags).toEqual(['lekcja']);
+    expect(mine.tags).toEqual(['lekcja', 'ocena']);
     expect(mine.content).toContain('Skracaj do 3 zdań');
     // everyone who calls the agent sees (and runs use) the shared lesson
     expect((await memories(bartek.token)).some((x) => x.id === mine.id)).toBe(true);
