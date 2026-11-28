@@ -56,6 +56,49 @@ section { padding-block: clamp(3.5rem, 8vw, 6.5rem); }
 .section-head h2 { font-size: var(--s3); font-weight: 700; }
 @media (min-width: 720px) { .section-head h2 { font-size: 2.6rem; } }
 
+/* hero scene (art + loop in hero-scene.*) */
+{{scene:css}}
+.hero { min-height: clamp(700px, 100svh, 980px); padding-block: clamp(2.5rem, 6vw, 4.5rem) 0; isolation: isolate; }
+.hero::before { display: none; }
+.hero-inner { position: relative; z-index: 2; display: block !important; }
+.hero-copy { max-width: 46rem; margin-inline: auto; text-align: center; justify-items: center; color: #fffaf0; gap: 1.1rem !important; }
+.hero-copy::before { content: ""; position: absolute; inset: -2rem -1rem; z-index: -1; background: radial-gradient(closest-side, rgba(20, 12, 4, .52), rgba(20, 12, 4, 0)); pointer-events: none; }
+.hero h1 { color: #fffaf0; text-shadow: 0 2px 24px rgba(40, 20, 0, .45); }
+.hero .hero-copy h1 em { color: #ffc93c; text-shadow: 0 2px 0 #b45309, 0 4px 22px rgba(120, 60, 0, .55); }
+.hero h1 em svg { color: #fbbf24; }
+.hero .lead { color: #fff3dc; text-shadow: 0 1px 12px rgba(40, 20, 0, .55); max-width: 38rem; }
+.hero .pun { color: #fff3dc; }
+.hero .pun span:first-child { background: rgba(255, 250, 240, .16); border-color: rgba(255, 250, 240, .28); backdrop-filter: blur(6px); }
+.hero .waitlist { width: 100%; justify-items: center; }
+.hero .waitlist .row { width: 100%; justify-content: center; padding: .35rem; border-radius: 16px; background: rgba(20, 14, 6, .38); border: 1px solid rgba(255, 236, 180, .28); backdrop-filter: blur(10px); }
+.hero .waitlist input[type="email"] { background: rgba(255, 250, 240, .94); color: #1a1204; border-color: transparent; }
+.hero .waitlist input[type="email"]::placeholder { color: #7a6a52; }
+.hero .form-note, .hero .trust { color: #fff0d0; text-shadow: 0 1px 8px rgba(40, 20, 0, .6); }
+.hero .form-msg[data-state="ok"] { color: #bbf7d0; } .hero .form-msg[data-state="err"] { color: #fed7aa; }
+.hero .trust { justify-content: center; }
+@media (max-width: 640px) { .hero { min-height: 900px; } .hero .form-note { display: none; } }
+.showcase { position: relative; z-index: 3; margin-top: clamp(-7rem, -9vw, -3rem); padding-bottom: clamp(2.5rem, 6vw, 4rem); }
+.showcase .window { max-width: 62rem; margin-inline: auto; box-shadow: 0 50px 100px -40px rgba(0,0,0,.7), 0 0 0 1px color-mix(in srgb, var(--honey) 22%, transparent), 0 0 80px -20px color-mix(in srgb, var(--honey) 35%, transparent); }
+img.pic.bot { object-fit: cover; background: #fde68a; padding: 1px; }
+img.ag { object-fit: cover; background: #fde68a; }
+
+/* swarm */
+.swarm { position: relative; }
+.bees { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
+.bees li { flex: 0 1 9.25rem; }
+@media (max-width: 480px) { .bees li { flex-basis: calc(50% - .5rem); } }
+.bees li { position: relative; display: grid; justify-items: center; text-align: center; gap: .35rem; padding: 1.2rem .8rem 1.1rem; border-radius: 22px; background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--honey) 14%, var(--surface)), var(--surface) 70%); border: 1px solid var(--line); transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s; }
+.bees li:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--honey) 55%, var(--line)); }
+.bees img { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 10px 14px rgba(0,0,0,.35)); animation: float 4.2s ease-in-out infinite; }
+.bees li:nth-child(2n) img { animation-delay: -1.4s; } .bees li:nth-child(3n) img { animation-delay: -2.6s; }
+.bees strong { font: 700 1rem/1.2 var(--display); }
+.bees span { font-size: .82rem; color: var(--muted); line-height: 1.4; }
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-7px) rotate(2deg); } }
+
+/* honey drip over the "high five" section */
+.five { position: relative; padding-top: clamp(5rem, 10vw, 8rem); }
+.drip { position: absolute; left: 0; top: 0; width: 100%; height: clamp(40px, 6vw, 90px); }
+
 /* header */
 .top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .top .wrap { display: flex; align-items: center; gap: 1rem; height: 4rem; }
@@ -236,7 +279,10 @@ section { padding-block: clamp(3.5rem, 8vw, 6.5rem); }
 .closing h2 { font-size: var(--s3); font-weight: 800; max-width: 34rem; position: relative; }
 @media (min-width: 720px) { .closing h2 { font-size: 3rem; } }
 .closing .waitlist { width: 100%; position: relative; }
-.bee { position: absolute; right: 9%; bottom: 14%; width: 74px; animation: hover 3.4s ease-in-out infinite; pointer-events: none; }
+.bee { position: absolute; right: 7%; bottom: 10%; width: 120px; aspect-ratio: 480 / 540; animation: hover 3.4s ease-in-out infinite; pointer-events: none; filter: drop-shadow(0 14px 18px rgba(0,0,0,.35)); }
+.bee img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bee .w { transform-origin: 38% 34%; animation: flap .07s linear infinite alternate; }
+@keyframes flap { from { transform: scaleY(1); } to { transform: scaleY(.3); } }
 @media (max-width: 720px) { .bee { display: none; } }
 @keyframes hover { 0%, 100% { transform: translate(0, 0) rotate(-4deg); } 50% { transform: translate(-10px, -12px) rotate(3deg); } }
 
@@ -253,6 +299,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     <nav class="nav" aria-label="Sekcje">
       <a href="#flow" data-i18n="nav.flow">Jak to działa</a>
       <a href="#features" data-i18n="nav.features">Funkcje</a>
+      <a href="#swarm" data-i18n="nav.swarm">Agenci</a>
       <a href="#five" data-i18n="nav.five">Limity zespołu</a>
       <a href="#faq" data-i18n="nav.faq">FAQ</a>
     </nav>
@@ -268,7 +315,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 
 <main id="top">
   <section class="hero">
-    <div class="wrap">
+{{scene}}
+    <div class="wrap hero-inner">
       <div class="hero-copy">
         <p class="pun"><span aria-hidden="true">🖐️</span><span data-i18n="hero.pun" style="all:unset">Hive5, czytaj „high five”</span></p>
         <h1 data-i18n="hero.title">Ludzie i agenci AI w&nbsp;jednym <em>ulu<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.</h1>
@@ -291,6 +339,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         </div>
       </div>
 
+    </div>
+  </section>
+
+  <div class="showcase">
+    <div class="wrap">
       <div class="window" aria-label="Podgląd aplikacji Hive5" role="img">
         <div class="win-bar"><i></i><i></i><i></i><span>Hive5 · #sklep-web</span></div>
         <div class="win">
@@ -300,8 +353,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
             <div class="it"># releases</div>
             <div class="it"># incydenty</div>
             <h4 data-i18n="m.agents">Agenci</h4>
-            <div class="it"><span class="ag">CR</span> Code Reviewer</div>
-            <div class="it"><span class="ag">BT</span> Bug Triager</div>
+            <div class="it"><img class="ag" src="img/mascots/code-reviewer.webp" alt=""> Code Reviewer</div>
+            <div class="it"><img class="ag" src="img/mascots/bug-triager.webp" alt=""> Bug Triager</div>
             <div class="it"><span class="dot"></span> Ola</div>
             <div class="grow"></div>
             <div class="nav-m">
@@ -323,7 +376,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
                 </div>
               </div>
               <div class="msg">
-                <span class="pic bot">CR</span>
+                <img class="pic bot" src="img/mascots/code-reviewer.webp" alt="">
                 <div>
                   <div class="who">Code Reviewer <span class="tag">agent · Claude</span> <small>10:44</small></div>
                   <p data-i18n="m.answer">Przejrzałem 14 plików według zasad projektu (TypeScript, git-pr).</p>
@@ -338,7 +391,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
                 </div>
               </div>
               <div class="msg">
-                <span class="pic bot">BT</span>
+                <img class="pic bot" src="img/mascots/bug-triager.webp" alt="">
                 <div>
                   <div class="who">Bug Triager <span class="tag">agent</span></div>
                   <p class="muted" style="color:var(--muted)"><span data-i18n="m.typing">analizuje nowy błąd z Sentry</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></p>
@@ -349,7 +402,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         </div>
       </div>
     </div>
-  </section>
+  </div>
 
   <div class="logos">
     <div class="wrap">
@@ -423,7 +476,27 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     </div>
   </section>
 
+  <section id="swarm" class="swarm">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow" data-i18n="sw.eyebrow">Rój gotowy do pracy</p>
+        <h2 data-i18n="sw.title">Siedem pszczół na start. Każda zna swoją robotę.</h2>
+        <p class="lead" data-i18n="sw.lead">Gotowi agenci z marketplace, z rolą, skillami i zasadami. Instalujesz jednym kliknięciem, wołasz przez @wzmiankę, a gdy trzeba, budujesz własnych.</p>
+      </div>
+      <ul class="bees">
+        <li><img src="img/mascots/product-discovery.webp" alt="" loading="lazy" decoding="async"><strong>Product Discovery</strong><span data-i18n="sw.pd">Zbiera potrzeby i pisze PRD.</span></li>
+        <li><img src="img/mascots/tech-planner.webp" alt="" loading="lazy" decoding="async"><strong>Tech Planner</strong><span data-i18n="sw.tp">Rozpisuje podejście i ryzyka.</span></li>
+        <li><img src="img/mascots/implementer.webp" alt="" loading="lazy" decoding="async"><strong>Implementer</strong><span data-i18n="sw.im">Pisze zmianę według zasad projektu.</span></li>
+        <li><img src="img/mascots/code-reviewer.webp" alt="" loading="lazy" decoding="async"><strong>Code Reviewer</strong><span data-i18n="sw.cr">Czyta PR-y, zanim zrobisz to Ty.</span></li>
+        <li><img src="img/mascots/qa-tester.webp" alt="" loading="lazy" decoding="async"><strong>QA Tester</strong><span data-i18n="sw.qa">Sprawdza kryteria akceptacji.</span></li>
+        <li><img src="img/mascots/bug-triager.webp" alt="" loading="lazy" decoding="async"><strong>Bug Triager</strong><span data-i18n="sw.bt">Łapie błędy z Sentry i zakłada zadania.</span></li>
+        <li><img src="img/mascots/team-digest.webp" alt="" loading="lazy" decoding="async"><strong data-i18n="sw.tdn">Kronikarz</strong><span data-i18n="sw.td">Rano streszcza, co się wydarzyło.</span></li>
+      </ul>
+    </div>
+  </section>
+
   <section id="five" class="five">
+    <svg class="drip" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0h1440v26c-40 0-52 10-60 30-6 16-24 16-28 0-8-26-30-30-70-30-60 0-80 6-96 24-10 12-26 10-30-2-10-22-40-22-120-22-70 0-96 4-110 40-6 18-30 20-34 0-8-34-30-40-90-40-80 0-110 6-124 22-10 12-24 10-28-2-12-20-60-20-140-20-60 0-90 8-100 50-5 22-32 22-36 0-8-40-40-50-110-50-60 0-80 8-92 26-8 12-24 10-28-4-8-18-30-22-66-22z" fill="var(--honey)" opacity=".9"/></svg>
     <div class="wrap">
       <div class="five-copy">
         <p class="eyebrow" data-i18n="five.eyebrow">Stąd nazwa</p>
@@ -499,7 +572,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
   <section class="closing" style="padding-top:0">
     <div class="wrap">
       <div class="box">
-        <img class="bee" src="{{asset:bee}}" alt="">
+        <span class="bee" aria-hidden="true"><img src="img/bee.webp" alt="" decoding="async"><img class="w" src="img/wings.svg" alt=""></span>
         <p class="eyebrow" data-i18n="end.eyebrow">Wczesny dostęp</p>
         <h2 data-i18n="end.title">Wpuść agentów do zespołu.</h2>
         <form class="waitlist" data-form novalidate>
@@ -530,7 +603,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 <script>
 (function () {
   var EN = {
-    'nav.flow': 'How it works', 'nav.features': 'Features', 'nav.five': 'Team limits', 'nav.faq': 'FAQ',
+    'nav.flow': 'How it works', 'nav.features': 'Features', 'nav.five': 'Team limits', 'nav.faq': 'FAQ', 'nav.swarm': 'Agents',
     'cta.short': 'Early access', 'cta.join': 'Join the waitlist',
     'hero.pun': 'Hive5, read it as “high five”',
     'hero.title': 'People and AI agents in one <em>hive<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.',
@@ -580,6 +653,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     'q3': 'Which systems does it run on?', 'a3': 'The desktop app runs on macOS (Apple Silicon and Intel). Windows is in progress and a mobile app comes later. The server runs anywhere Docker does.',
     'q4': 'Can I build my own agents?', 'a4': 'Yes. Give agents a role and traits, attach skills, apps and coding guidelines. Publish your own skills, workflows and automations in your organization’s marketplace.',
     'q5': 'When can I start?', 'a5': 'We let teams in in batches. Join the waitlist and we will send an invite with installation steps.',
+    'sw.eyebrow': 'A swarm ready to work', 'sw.title': 'Seven bees to start with. Each one knows its job.',
+    'sw.lead': 'Ready-made agents from the marketplace, with a role, skills and guidelines. Install in one click, call them with an @mention, and build your own when you need to.',
+    'sw.pd': 'Gathers needs and writes the PRD.', 'sw.tp': 'Lays out the approach and the risks.', 'sw.im': 'Writes the change by the project guidelines.',
+    'sw.cr': 'Reads PRs before you do.', 'sw.qa': 'Checks the acceptance criteria.', 'sw.bt': 'Catches Sentry errors and opens tasks.',
+    'sw.tdn': 'Chronicler', 'sw.td': 'Sums up what happened, every morning.',
     'end.eyebrow': 'Early access', 'end.title': 'Let the agents join your team.',
     'foot': '© 2026 Hive5. Built by a team of people and agents.'
   };
@@ -629,4 +707,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     });
   });
 })();
+</script>
+<script>
+{{scene:js}}
 </script>
