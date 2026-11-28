@@ -66,3 +66,22 @@ Every clickable control is one of three heights, defined once in `styles.css`:
 - Each has its own switch in Ustawienia → Powiadomienia → Dźwięki, under one master switch and volume.
 - They never play for what is on screen, at most once per 3 s across tabs (the „sent” tick has its own
   short gap), and only after the first user gesture (autoplay policy).
+- „On screen” means the same path **and** the same DM tab (`?c=`): a message in another tab of the
+  open conversation still rings and still reaches the Notice Island (`lib/links.ts`).
+
+## Notice Island
+
+- What needs me while I'm elsewhere (mentions, DMs and agent replies, thread replies, approvals and
+  other decisions, choice cards addressed to me, handoff requests) goes to the **Notice Island**
+  (`app/notice-island`), not to a toast. Toasts stay for every other app message (saved, failed…).
+- Desktop / browser md+: a dark chrome pill (`bg-sidebar`, 40 px, the one clickable pill) hanging
+  just **under** the top bar, centred on the window. It never covers the bar, so the DM tabs in the
+  bar's `center` slot stay usable. Phones: the same pill as a full-width banner at the top.
+- Hover (after a short settle), click or ⌥⌘N opens it into a card on `bg-surface`; actions come from
+  modules through `notice.avatar` / `notice.actions` and reuse the real components (ApprovalCard with
+  hold-to-confirm, ChoiceCard), drawn `bare` — no card inside the card. „Otwórz” goes to the source.
+- Several notices queue: a count on the pill, ←/→ and arrows in the card. A waiting decision keeps the
+  stage; plain messages queue behind it. Messages leave 8 s after being shown (never while hovered,
+  focused or in a hidden window); decisions stay until resolved or put off with „Później”.
+- Esc collapses and returns focus; each arrival is announced once (polite). Motion: the pill drops
+  out of the title bar, the card unrolls downward; reduced motion: a plain fade.

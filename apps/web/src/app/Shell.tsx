@@ -22,10 +22,13 @@ import { ProfileCardHost } from './profile/ProfileCardHost';
 import { StatusBar } from './status-bar/StatusBar';
 import { ActivityHeartbeat, GlobalShortcuts, RecentsTracker } from './GlobalShortcuts';
 import { SoundBridge } from './SoundBridge';
+import { NoticeIsland } from './notice-island/NoticeIsland';
+import { noticeFromNotification, pushNotice } from './notice-island/store';
 
 function NotificationBridge() {
   const navigate = useNavigate();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // path + query: another tab of the open DM (`?c=`) is not „on screen”
+  const here = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
   const { settings } = useSession();
   useEffect(() => installAudioUnlock(), []);
   /** PLQ-411 / W6: a sound for mentions, DMs and decisions (throttled; silent when on screen) */
@@ -33,18 +36,30 @@ function NotificationBridge() {
     const prefs = soundPrefs(settings);
     const event = notificationSound(notification.kind);
     const nativeAllowed = nativeNotificationAllowed(notification, { thisDeviceFocused: false, clientId });
-    return !!event && shouldBuzz(notification, { prefs, foreground, pathname, nativeAllowed }) && play(event, prefs.volume);
+    return !!event && shouldBuzz(notification, { prefs, foreground, pathname: here, nativeAllowed }) && play(event, prefs.volume);
   };
-  useWsEvent('notification.quiet', ({ notification }) => void maybeBuzz(notification, platform.isForeground()));
+  useWsEvent('notification.quiet', ({ notification }) => {
+    void maybeBuzz(notification, platform.isForeground());
+    // an agent's reply in another conversation: no toast or popup, but the island shows it (U4)
+    const notice = noticeFromNotification(notification);
+    if (notice && !isLinkOnScreen(notification.link, here)) pushNotice(notice);
+  });
   useWsEvent('notification', ({ notification }) => {
     const link = notification.link;
     const foreground = platform.isForeground();
     // already looking at it (e.g. the DM where the message arrived): no toast, no native popup
-    if (foreground && isLinkOnScreen(link, pathname)) return;
+    if (foreground && isLinkOnScreen(link, here)) return;
     const buzzed = maybeBuzz(notification, foreground);
     // PLAN §15.1 p.6: no native popup while I'm active in Hive5 on another device
     if (nativeNotificationAllowed(notification, { thisDeviceFocused: foreground, clientId })) {
       void platform.notify({ title: notification.title, body: notification.body, ...(link ? { link } : {}), ...(buzzed ? { silent: true } : {}) });
+    }
+    // idea U4: what needs me (mentions, DMs, decisions, handoffs) goes to the Notice Island, where
+    // I can answer in place; every other app message stays a toast
+    const notice = noticeFromNotification(notification);
+    if (notice) {
+      pushNotice(notice);
+      return;
     }
     toast.info(notification.title, {
       description: notification.body,
@@ -119,6 +134,7 @@ export function Shell() {
         </div>
       </div>
       <NotificationBridge />
+      <NoticeIsland />
       <SoundBridge />
       <GlobalShortcuts />
       <CommandPaletteHost />
