@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { roleAtLeast, type AgentRunContext, type Id } from '@hive/contracts';
+import { roleAtLeast, summarizeActivity, type AgentRunContext, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { activityFromEvents, type ActivityEvent } from './activity.ts';
@@ -211,6 +211,27 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const q = z.object({ mine: z.enum(['0', '1']).optional(), limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
     const userId = auth.user(req).id;
     return { runs: await visibleRuns(userId, org.role, { orgId: org.id, limit: q.limit, ...(q.mine === '1' ? { actingUserId: userId } : {}) }) };
+  });
+
+  /**
+   * Idea W1: one-line summaries („5 kroków · Pliki, Terminal · 12 s”) of the runs behind agent
+   * replies on a chat page. Same visibility as reading the run (access.ts — a DM's runs only for
+   * its members, admins included); runs the viewer may not read are simply left out.
+   */
+  app.get('/runs/summaries', member, async (req) => {
+    const q = z.object({ ids: z.string().max(40 * 60) }).parse(req.query);
+    const ids = [...new Set(q.ids.split(',').map((s) => s.trim()).filter(Boolean))];
+    if (ids.length > 50 || ids.some((id) => !z.string().uuid().safeParse(id).success)) throw badRequest('Niepoprawna lista przebiegów');
+    const org = auth.org(req);
+    const userId = auth.user(req).id;
+    const inOrg = (await repo.getRuns(db, ids)).filter((r) => r.orgId === org.id);
+    const visible = await access.filter(userId, inOrg, org.role);
+    const events = await repo.listSummaryEvents(db, visible.map((r) => r.id));
+    const summaries = visible.map((run) => {
+      const rows = activityFromEvents(run.id, (events.get(run.id) ?? []).map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })), { cwd: run.cwd });
+      return summarizeActivity(rows, { id: run.id, status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt });
+    });
+    return { summaries };
   });
 
   app.get('/runs/:runId', signedIn, async (req) => {

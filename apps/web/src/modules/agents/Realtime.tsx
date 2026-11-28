@@ -25,6 +25,8 @@ export function AgentsRealtime() {
   useWsEvent('agent.run.finished', ({ agentId, runId }) => {
     void qc.invalidateQueries({ queryKey: agentKeys.runs(agentId) });
     void qc.invalidateQueries({ queryKey: agentKeys.run(runId) });
+    void qc.invalidateQueries({ queryKey: agentKeys.workSummary(runId) });
+    void qc.invalidateQueries({ queryKey: agentKeys.activity(runId) });
   });
   useWsEvent('agent.approval.requested', () => void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) }));
   useWsEvent('agent.approval.decided', () => void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) }));

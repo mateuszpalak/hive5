@@ -262,6 +262,10 @@ export class AgentRunner {
       });
       active.handle = handle;
       runId = handle.runId;
+      // idea W1: the reply shows its run (steps, tools, time) while it streams — clients on screen
+      // get the id now, a reload reads it from the placeholder
+      await this.#chat.mergeMessageMetadata(placeholder.id, { runId }).catch(() => {});
+      void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null, runId }, { audience });
       // in a channel the agent becomes a member where it was mentioned — only once a run really
       // started (a refused call, PLAN §15.1 p.3c, or `!off` leaves the channel untouched; owner
       // commands like `!stop` are not a conversation with the agent). Never in a private
