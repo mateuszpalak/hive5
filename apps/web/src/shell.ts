@@ -8,6 +8,7 @@ export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseLis
 export { useSidebarFilter } from './app/sidebar-filter';
 export { useSectionSidebarOpen } from './app/shell-layout';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
+export { RightPanel, useRightPanel, type RightPanelProps, type RightPanelState } from './app/right-panel';
 export { CreateProjectDialog } from './app/CreateProjectDialog';
 export { ComingSoon } from './app/ComingSoon';
 export {
