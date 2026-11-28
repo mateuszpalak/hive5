@@ -148,4 +148,24 @@ describe('router with batching (F3 × F4)', () => {
     expect(messages.every((m) => m.author.kind === 'user')).toBe(true);
     expect((await log(ch))[0]).toMatchObject({ outcome: 'passed' });
   });
+  it('a routed turn that passes clears the markers of messages steered into it', async () => {
+    const ch = await routedChannel('rb-pass-steer');
+    hold = true;
+    reply = '[PASS]';
+    await send(bob.token, ch.id, 'testy regresji przeszły');
+    await until(() => runs.length === 1);
+    const getMsg = async (id: string) => (await api<{ message: Message }>('GET', `/messages/${id}`, ala.token)).body.message;
+    const msgs = async () => (await api<{ messages: Message[] }>('GET', `/channels/${ch.id}/messages`, ala.token)).body.messages;
+    await until(async () => (await msgs()).some((m) => m.metadata['runId'] === runs[0]!.runId));
+    const more = await send(bob.token, ch.id, 'i smoke też');
+    await until(() => steers.length === 1);
+    await until(async () => (await getMsg(more.id)).metadata['agentSteer'] != null);
+    const cleared = t.bus.waitFor('chat.message.updated', (p) => p.message.id === more.id && p.message.metadata['agentSteer'] == null);
+    runs[0]!.finish();
+    await cleared;
+    await t.bus.idle();
+    expect((await getMsg(more.id)).metadata['agentSteer'] ?? null).toBeNull();
+    expect((await msgs()).every((m) => m.author.kind === 'user')).toBe(true);
+    expect((await log(ch))[0]).toMatchObject({ outcome: 'passed' });
+  });
 });
