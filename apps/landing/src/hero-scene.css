@@ -1,0 +1,241 @@
+.scene {
+  --hive-size: clamp(150px, 22vmin, 280px);
+  --hive-bottom: 18%;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  isolation: isolate;
+  container-type: inline-size;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg, #0c0e13);
+}
+
+.scene::after {
+  content: "";
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    var(--bg, #0c0e13),
+    transparent 10%,
+    transparent 78%,
+    var(--bg, #0c0e13)
+  );
+}
+
+.scene .scene-camera,
+.scene .scene-plate,
+.scene .scene-pollen {
+  position: absolute;
+  inset: 0;
+}
+
+.scene .scene-camera {
+  transform-origin: 50% 63%;
+  transform: scale(1.03);
+  animation: hive5-camera 30s ease-in-out infinite alternate;
+}
+
+.scene .scene-plate {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 63%;
+}
+
+.scene .scene-camera::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 70% at 50% 62%, transparent 55%, #5a320a40);
+}
+
+.scene .scene-sun {
+  position: absolute;
+  left: var(--sun-x, 47.5%);
+  top: var(--sun-y, 44%);
+}
+
+.scene .scene-glow {
+  position: absolute;
+  width: clamp(120px, 27vw, 460px);
+  aspect-ratio: 1;
+  transform: translate3d(-50%, -50%, 0);
+  background: radial-gradient(circle closest-side, #ffdfa975, #ffca7430 42%, transparent);
+  opacity: .5;
+  animation: hive5-glow 12s ease-in-out infinite alternate;
+}
+
+.scene .scene-ray {
+  position: absolute;
+  left: -55px;
+  top: 0;
+  width: 110px;
+  height: clamp(160px, 55vh, 650px);
+  transform-origin: 50% 0;
+  background: radial-gradient(ellipse 50% 64% at 50% 4%, #ffe0a43b, transparent);
+  --ray-start: 22deg;
+  --ray-end: 27deg;
+  transform: rotate(var(--ray-start));
+  animation: hive5-ray 18s ease-in-out infinite alternate;
+}
+
+.scene .scene-ray-secondary {
+  --ray-start: -36deg;
+  --ray-end: -30deg;
+  opacity: .6;
+  animation-duration: 23s;
+  animation-delay: -9s;
+}
+
+.scene .scene-pollen i {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #fff6d6;
+  box-shadow: 0 0 6px 2px #ffecaa80;
+  opacity: 0;
+  animation: hive5-pollen var(--duration) ease-in-out var(--delay) infinite;
+}
+
+.scene .scene-hive,
+.scene .scene-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: var(--hive-bottom);
+  width: var(--hive-size);
+  translate: -50% 0;
+}
+
+.scene .scene-shadow {
+  bottom: calc(var(--hive-bottom) - var(--hive-size) * .08);
+  width: calc(var(--hive-size) * 1.2);
+  height: calc(var(--hive-size) * .22);
+  background: radial-gradient(ellipse closest-side, #3c280073, transparent);
+}
+
+.scene .scene-hive {
+  z-index: 2;
+  aspect-ratio: 600 / 598;
+  transform-origin: 50% 94%;
+}
+
+.scene .scene-hive img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.scene .scene-sparks {
+  position: absolute;
+  left: 48.4%;
+  top: 77.5%;
+  opacity: 0;
+}
+
+.scene .scene-sparks i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px;
+  border-radius: 50%;
+  background: #fff3c4;
+  box-shadow: 0 0 6px 1px #ffe696ba;
+}
+
+.scene .scene-bee {
+  position: absolute;
+  z-index: 3;
+  left: var(--x);
+  top: var(--y);
+  width: calc(var(--hive-size) * .34);
+  aspect-ratio: 480 / 540;
+  transform: translate3d(-50%, -50%, 0) scaleX(var(--face));
+}
+
+.scene .scene-bee-extra {
+  display: none;
+}
+
+.scene.scene-flight .scene-bee {
+  display: block;
+  left: 0;
+  top: 0;
+}
+
+.scene .scene-bee img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.scene .scene-body {
+  filter: drop-shadow(0 6px 10px #3c1e004d);
+}
+
+.scene .scene-wings {
+  transform-origin: 38% 34%;
+  animation: hive5-flap 90ms ease-in-out var(--delay) infinite alternate;
+}
+
+.scene:not(.scene-running) .scene-camera,
+.scene:not(.scene-running) .scene-glow,
+.scene:not(.scene-running) .scene-ray,
+.scene:not(.scene-running) .scene-pollen i,
+.scene:not(.scene-running) .scene-wings {
+  animation-play-state: paused;
+}
+
+@container (max-width: 640px) {
+  .scene .scene-hive,
+  .scene .scene-shadow,
+  .scene .scene-bee {
+    --hive-size: clamp(96px, 28cqw, 144px);
+    --hive-bottom: 13%;
+  }
+
+  .scene.scene-flight .scene-bee-extra {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene .scene-camera,
+  .scene .scene-glow,
+  .scene .scene-ray,
+  .scene .scene-pollen i,
+  .scene .scene-wings {
+    animation: none;
+  }
+}
+
+@keyframes hive5-camera {
+  from { transform: translate3d(0, 0, 0) scale(1.03); }
+  to { transform: translate3d(-.6%, .4%, 0) scale(1.08); }
+}
+
+@keyframes hive5-glow {
+  to { opacity: .77; transform: translate3d(-50%, -50%, 0) scale(1.09); }
+}
+
+@keyframes hive5-ray {
+  to { transform: rotate(var(--ray-end)); }
+}
+
+@keyframes hive5-pollen {
+  0% { opacity: 0; transform: translate3d(0, 0, 0); }
+  30% { opacity: .58; }
+  70% { opacity: .38; }
+  100% { opacity: 0; transform: translate3d(19px, -28px, 0); }
+}
+
+@keyframes hive5-flap {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(.34); }
+}

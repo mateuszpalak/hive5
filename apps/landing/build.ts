@@ -4,7 +4,7 @@
  *   node apps/landing/build.ts --preview <file>  -> one self-contained fragment (no <html>/<head> wrapper) for previews
  * src/page.html holds the content; placeholders: {{icon:<logo key from apps/web/src/modules/marketplace/logos/data.ts>}}, {{glyph:<name>}}, {{asset:bee}}.
  */
-import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOGOS } from '../web/src/modules/marketplace/logos/data.ts';
@@ -23,9 +23,19 @@ const glyphs: Record<string, string> = {
   dash: cell('<rect x="1.5" y="1.5" width="6" height="7" rx="1"/><rect x="10.5" y="1.5" width="6" height="4" rx="1"/><rect x="10.5" y="8.5" width="6" height="8" rx="1"/><rect x="1.5" y="11.5" width="6" height="5" rx="1"/>'),
 };
 
+const part = (f: string) => (existsSync(join(root, 'src', f)) ? readFileSync(join(root, 'src', f), 'utf8') : '');
+const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png' };
+/** Preview fragments have no file server next to them, so img/* references become data URIs. */
+const inlineImages = (html: string) =>
+  html.replace(/(["'(])img\/([\w./-]+\.(webp|svg|png))/g, (_, q: string, f: string, ext: string) =>
+    `${q}data:${MIME[ext]};base64,${readFileSync(join(root, 'public/img', f)).toString('base64')}`);
+
 function render(): string {
   const bee = `data:image/svg+xml;base64,${readFileSync(join(root, 'src/bee.svg')).toString('base64')}`;
   return readFileSync(join(root, 'src/page.html'), 'utf8')
+    .replace('{{scene:css}}', () => part('hero-scene.css'))
+    .replace('{{scene:js}}', () => part('hero-scene.js'))
+    .replace('{{scene}}', () => part('hero-scene.html'))
     .replace(/\{\{icon:([a-z]+)\}\}/g, (_, k: string) => {
       const i = icons[k];
       if (!i) throw new Error(`unknown icon ${k}`);
@@ -69,7 +79,7 @@ function page(body: string): string {
 const args = process.argv.slice(2);
 const html = render();
 if (args[0] === '--preview') {
-  writeFileSync(args[1]!, html);
+  writeFileSync(args[1]!, inlineImages(html));
   console.log(`preview -> ${args[1]}`);
 } else {
   const dist = join(root, 'dist');
@@ -77,5 +87,6 @@ if (args[0] === '--preview') {
   const full = page(html);
   writeFileSync(join(dist, 'index.html'), full);
   for (const f of ['favicon.svg', '_headers']) copyFileSync(join(root, 'public', f), join(dist, f));
+  cpSync(join(root, 'public/img'), join(dist, 'img'), { recursive: true });
   console.log(`built -> ${join(dist, 'index.html')}`);
 }

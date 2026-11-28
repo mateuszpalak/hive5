@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1080">
+  <defs>
+    <radialGradient id="w" cx=".6" cy=".85" r=".95">
+      <stop offset="0" stop-color="#fffaf0" stop-opacity=".95"/>
+      <stop offset=".55" stop-color="#e0f2fe" stop-opacity=".72"/>
+      <stop offset="1" stop-color="#bae6fd" stop-opacity=".5"/>
+    </radialGradient>
+  </defs>
+  <g stroke="#fff7e0" stroke-opacity=".9" stroke-width="6" stroke-dasharray="14 12" stroke-linecap="round" fill="url(#w)">
+    <ellipse cx="265" cy="225" rx="105" ry="175" transform="rotate(-40 265 225)"/>
+    <ellipse cx="405" cy="210" rx="88" ry="155" transform="rotate(-12 405 210)"/>
+  </g>
+  <g fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="5" stroke-linecap="round">
+    <path d="M345 370Q285 260 195 120"/><path d="M385 365Q402 250 398 70"/>
+  </g>
+</svg>
