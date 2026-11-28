@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { BellRing, MonitorSmartphone, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { BellRing, MonitorSmartphone, Play, Volume1, Volume2, VolumeX } from 'lucide-react';
 import type { NotificationSoundSettings, UserSettings } from '@hive/contracts';
-import { MIN_GAP_MS, soundPrefs } from '@/lib/notification-sound';
-import { previewBeeBuzz } from '@/lib/sounds';
+import { MIN_GAP_MS, SOUND_TOGGLE, soundPrefs } from '@/lib/notification-sound';
+import { previewSound, type SoundEvent } from '@/lib/sounds';
 import { platform } from '@/platform';
-import { Badge, Button, Card, CardHeader, Switch, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, cn, Switch, toast } from '@/ui';
 import { useSession } from './session';
 
 type Permission = 'granted' | 'denied' | 'default' | 'unsupported' | 'native';
@@ -60,22 +60,26 @@ export function NotificationKindsCard() {
   );
 }
 
-type SoundToggle = 'mentions' | 'dms' | 'decisions';
-
-const SOUND_EVENTS: { id: SoundToggle; label: string; description: string }[] = [
-  { id: 'mentions', label: 'Wzmianki', description: 'Ktoś oznaczył Cię (@Ty) w kanale lub wątku.' },
-  { id: 'dms', label: 'Wiadomości prywatne', description: 'Ktoś pisze do Ciebie albo agent odpowiada w Twojej rozmowie.' },
-  { id: 'decisions', label: 'Decyzje', description: 'Bramka workflow, zgoda na narzędzie agenta, prośba o przejęcie pracy.' },
+/** W6: one row per event sound, in the order they matter (what waits for me first, my own tick last) */
+const SOUND_ROWS: { event: SoundEvent; label: string; sound: string; description: string }[] = [
+  { event: 'mention', label: 'Wzmianki', sound: 'bzz z dzwoneczkiem', description: 'Ktoś oznaczył Cię (@Ty) w kanale lub wątku.' },
+  { event: 'dm', label: 'Wiadomości prywatne', sound: 'miękkie bzz', description: 'Ktoś pisze do Ciebie albo agent odpowiada w Twojej rozmowie.' },
+  { event: 'decision', label: 'Decyzje', sound: 'podwójne bzz', description: 'Bramka workflow, zgoda na narzędzie agenta, prośba o przejęcie pracy.' },
+  { event: 'approved', label: 'Zgoda udzielona', sound: 'jasny dzwonek', description: 'Prośba Twojego agenta została zatwierdzona.' },
+  { event: 'runDone', label: 'Agent skończył', sound: 'kropla miodu', description: 'Przebieg, który uruchomiłeś, zakończył się powodzeniem.' },
+  { event: 'error', label: 'Błąd agenta', sound: 'niskie bzz', description: 'Przebieg, który uruchomiłeś, się nie udał.' },
+  { event: 'handoff', label: 'Przejęcie pracy', sound: 'dwa tony', description: 'Ktoś przyjął pracę, którą mu zleciłeś.' },
+  { event: 'sent', label: 'Wysłana wiadomość', sound: 'tyk', description: 'Ciche tyknięcie po wysłaniu wiadomości, tylko w tym oknie.' },
 ];
 
 const VOLUME_SAVE_DELAY_MS = 400;
 
-/** Ustawienia → Powiadomienia → Dźwięk (PLQ-411): the bee buzz, per user (server settings). */
+/** Ustawienia → Powiadomienia → Dźwięki (PLQ-411, W6): eight synthesized event sounds, per user (server settings). */
 export function NotificationSoundCard() {
   const { settings, updateSettings } = useSession();
   const prefs = soundPrefs(settings);
   const [volume, setVolume] = useState(prefs.volume);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState<SoundEvent | null>(null);
   const [blocked, setBlocked] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // a delayed volume save must not undo a switch flipped in the meantime
@@ -93,12 +97,12 @@ export function NotificationSoundCard() {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => save({ volume: v }), VOLUME_SAVE_DELAY_MS);
   };
-  const preview = async () => {
-    setPlaying(true);
+  const preview = async (event: SoundEvent) => {
+    setPlaying(event);
     try {
-      setBlocked(!(await previewBeeBuzz(volume)));
+      setBlocked(!(await previewSound(event, volume)));
     } finally {
-      setTimeout(() => setPlaying(false), 900);
+      setTimeout(() => setPlaying((p) => (p === event ? null : p)), 700);
     }
   };
 
@@ -108,9 +112,9 @@ export function NotificationSoundCard() {
   return (
     <Card>
       <CardHeader
-        title="Dźwięk powiadomień"
-        description={`Krótkie, ciche bzyczenie pszczoły przy ważnych sprawach. Milczy, gdy masz daną rozmowę przed oczami, i gra najwyżej raz na ${MIN_GAP_MS / 1000} sekundy.`}
-        actions={<Switch checked={prefs.enabled} label={prefs.enabled ? 'Wyłącz dźwięk powiadomień' : 'Włącz dźwięk powiadomień'} onChange={(on) => save({ enabled: on })} />}
+        title="Dźwięki"
+        description={`Krótkie, ciche dźwięki ula przy ważnych sprawach. Milczą, gdy masz daną rzecz przed oczami, i grają najwyżej raz na ${MIN_GAP_MS / 1000} sekundy.`}
+        actions={<Switch checked={prefs.enabled} label={prefs.enabled ? 'Wyłącz dźwięki' : 'Włącz dźwięki'} onChange={(on) => save({ enabled: on })} />}
       />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border px-4 py-3">
         <label htmlFor="notification-volume" className="text-sm font-medium">
@@ -133,21 +137,34 @@ export function NotificationSoundCard() {
           />
           <span className="w-10 text-right text-sm tabular-nums text-muted">{percent}%</span>
         </div>
-        <Button variant="outline" size="sm" icon={<Volume2 className="size-4" />} disabled={volume === 0} loading={playing} onClick={() => void preview()}>
-          Odsłuchaj
-        </Button>
         {blocked && <p className="basis-full text-sm text-muted">Ta przeglądarka nie odtwarza dźwięku — sprawdź, czy karta Hive5 nie jest wyciszona.</p>}
       </div>
-      <ul className="divide-y divide-border" aria-label="Kiedy bzyczy">
-        {SOUND_EVENTS.map((k) => (
-          <li key={k.id} className={off ? 'flex items-start gap-3 px-4 py-3 opacity-60' : 'flex items-start gap-3 px-4 py-3'}>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{k.label}</p>
-              <p className="text-sm text-muted">{k.description}</p>
-            </div>
-            <Switch checked={prefs[k.id]} disabled={off} label={`Dźwięk — ${k.label}: ${prefs[k.id] ? 'wyłącz' : 'włącz'}`} onChange={(on) => save({ [k.id]: on })} />
-          </li>
-        ))}
+      <ul className="divide-y divide-border" aria-label="Kiedy gra dźwięk">
+        {SOUND_ROWS.map((row) => {
+          const key = SOUND_TOGGLE[row.event];
+          return (
+            <li key={row.event} className={cn('flex items-center gap-3 px-4 py-3', off && 'opacity-60')}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Odsłuchaj: ${row.label} (${row.sound})`}
+                title={`Odsłuchaj: ${row.sound}`}
+                disabled={volume === 0}
+                loading={playing === row.event}
+                onClick={() => void preview(row.event)}
+              >
+                <Play className="size-3.5" />
+              </Button>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">
+                  {row.label} <span className="font-normal text-muted">· {row.sound}</span>
+                </p>
+                <p className="text-sm text-muted">{row.description}</p>
+              </div>
+              <Switch checked={prefs[key]} disabled={off} label={`Dźwięk — ${row.label}: ${prefs[key] ? 'wyłącz' : 'włącz'}`} onChange={(on) => save({ [key]: on })} />
+            </li>
+          );
+        })}
       </ul>
     </Card>
   );
