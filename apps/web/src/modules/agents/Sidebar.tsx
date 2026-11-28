@@ -21,6 +21,7 @@ import { CountBadge, StatusDot } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { AgentAvatar } from './components';
 import { AgentPeek } from './Peek';
+import { openNewAgent } from './team-templates';
 import type { AgentDetails } from './types';
 import './working-bee.css';
 
@@ -128,8 +129,8 @@ export function AgentsSection() {
   if (!isLoading && sorted.length === 0) {
     return (
       <div>
-        <SidebarHeading action={<SidebarAddButton label="Nowy agent" onClick={() => void navigate({ to: '/agents/new' })} />}>Wszyscy agenci</SidebarHeading>
-        <SidebarItem icon={<Bot />} label="Utwórz pierwszego agenta" muted onClick={() => void navigate({ to: '/agents/new' })} />
+        <SidebarHeading action={<SidebarAddButton label="Nowy agent" onClick={() => openNewAgent()} />}>Wszyscy agenci</SidebarHeading>
+        <SidebarItem icon={<Bot />} label="Utwórz pierwszego agenta" muted onClick={() => openNewAgent()} />
       </div>
     );
   }
@@ -166,7 +167,7 @@ export function AgentsSection() {
               {...(b.kind === 'rest'
                 ? {
                     menu: [{ label: 'Lista wszystkich agentów', icon: <Bot />, onSelect: () => void navigate({ to: '/agents' }) }, { type: 'separator' as const }, ...actions.layoutMenu()],
-                    action: <SidebarAddButton label="Nowy agent" onClick={() => void navigate({ to: '/agents/new' })} />,
+                    action: <SidebarAddButton label="Nowy agent" onClick={() => openNewAgent()} />,
                   }
                 : b.kind === 'custom'
                   ? {
