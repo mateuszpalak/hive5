@@ -28,7 +28,7 @@ function intervalFromEnv(name: string, fallback: number): number {
 export async function register(ctx: ModuleContext): Promise<void> {
   const chat = new Chat(ctx);
   const router = new ChannelRouter(ctx, chat);
-  const runner = new AgentRunner(ctx, chat, router);
+  const runner = new AgentRunner(ctx, chat, { router });
   const actions = new ChatActions(ctx, chat);
   const choices = new ChatChoices(ctx, chat);
 

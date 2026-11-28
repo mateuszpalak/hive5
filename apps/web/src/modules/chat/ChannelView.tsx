@@ -24,7 +24,7 @@ import { SaveKnowledgeDialog } from './dialogs/SaveKnowledgeDialog';
 import { SearchDialog } from './dialogs/SearchDialog';
 import { channelTitle, dmPeer, isDirect } from './format';
 import { useChannelDetails, useChannels, useChannelSummary, useConversations, useDirectory, useLookup, useMessages } from './hooks';
-import { activeChannel, activeConversation, lastChannel, lastTab, rememberChannel, rememberTab } from './store';
+import { activeChannel, activeConversation, lastChannel, lastTab, rememberChannel, rememberTab, useAgentBatching } from './store';
 import { afterDaysLabel } from './ttl';
 import type { ChannelSummary, ChatMessage, ConversationList } from './types';
 import { useChatActions, usePostMessage, useSendMessage } from './useChatActions';
@@ -87,6 +87,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const currentTab = conversationId ? tabList?.conversations.find((c) => c.id === conversationId) : undefined;
   const messages = useMessages(channelId, conversationId);
   const typing = useTyping(channelId);
+  const batching = useAgentBatching(channelId, null, conversationId);
   const send = useSendMessage(channelId, null, { conversationId });
   const [settings, setSettings] = useState<null | 'about' | 'members' | 'runner' | 'agents'>(null);
   const [handoff, setHandoff] = useState<{ prompt: string; agentId: Id | null } | null>(null);
@@ -568,7 +569,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             </div>
           ) : (
             <>
-              <TypingLine entries={typing} lookup={lookup} />
+              <TypingLine entries={typing} lookup={lookup} waiting={batching} />
               <Composer
                 ref={composerRef}
                 channelId={channelId}
