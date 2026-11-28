@@ -1,6 +1,7 @@
 import type { RunPayer } from './payer.ts';
 import type { AgentGuardKind } from './agents-v3.ts';
 import type { AgentStatusLine } from './statuses.ts';
+import type { ChannelRouterSettings } from './channel-router.ts';
 import type { ChatAppearance } from './chat-appearance.ts';
 /**
  * Shared domain types for Hive5.
@@ -110,9 +111,32 @@ export interface UserSettings {
   previewFeatures?: Record<string, boolean>;
   /** how agents answer this person („Prosto / Technicznie”, see agent-learning.ts); absent = the agent's own style */
   agentReplyStyle?: 'simple' | 'technical';
+  /** U7: the „Pierwsze kroki” bar on Pulpit, per org (absent = shown to new users until every step is done) */
+  onboarding?: Record<Id, OnboardingState>;
+  /** U6: setup checklists of agents this person created in the „Nowy agent” dialog (agent id → state) */
+  agentSetup?: Record<Id, AgentSetupState>;
   /** W5: how the chat looks for this person (layout, text size, density, wallpaper); read it with chatAppearanceOf() */
   chatAppearance?: Partial<ChatAppearance>;
   [key: string]: unknown;
+}
+
+export interface OnboardingState {
+  /** hidden with „Ukryj” (brought back from the account menu → „Pierwsze kroki”) */
+  dismissed?: boolean;
+  /** reopened from the account menu: shown even for older accounts and once everything is done */
+  resumed?: boolean;
+}
+
+/** The optional steps a new agent's checklist offers after the two-step dialog (U6). */
+export const AGENT_SETUP_STEPS = ['instructions', 'skills', 'apps', 'permissions', 'project', 'first-task'] as const;
+export type AgentSetupStep = (typeof AGENT_SETUP_STEPS)[number];
+
+export interface AgentSetupState {
+  createdAt: IsoDate;
+  /** steps the person saved in their editor even when the agent's settings don't show it (e.g. kept the default permissions) */
+  done?: AgentSetupStep[];
+  dismissed?: boolean;
+  collapsed?: boolean;
 }
 
 /** When the notification sound plays — off for plain channel messages, threads, tasks and status updates. */
@@ -205,6 +229,8 @@ export interface Channel {
   archiveReason?: ChannelArchiveReason | null;
   /** channel-template slug the channel was created from */
   templateSlug?: string | null;
+  /** idea F3: agents may answer messages without an @mention (opt-in, off by default) */
+  agentRouter?: ChannelRouterSettings;
 }
 
 /** `manual` = archived by a person, `ttl` = auto-archived after the inactivity TTL */

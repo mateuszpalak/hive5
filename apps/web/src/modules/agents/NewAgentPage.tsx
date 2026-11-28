@@ -1,17 +1,19 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Bot, Check, Download, ExternalLink, PencilLine, Plug, ScrollText, ShieldCheck, Sparkles, Store } from 'lucide-react';
-import { api, useSession } from '@/shell';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ArrowRight, Bot, Check, Download, ExternalLink, PencilLine, Plug, ScrollText, Sparkles, Store } from 'lucide-react';
+import { useSession } from '@/shell';
 import { Badge, Button, cn, DEFAULT_MASCOT, EmptyState, PageHeader, Spinner } from '@/ui';
-import { mkKeys, useItem, useItems } from '../marketplace/api';
+import { useItem, useItems } from '../marketplace/api';
 import { InstallDialog } from '../marketplace/InstallDialog';
 import type { CatalogItemDetail, CatalogItemView, CatalogKind, DependencyView } from '../marketplace/types';
 import { AgentForm } from './AgentForm';
+import { AgentsPage } from './AgentsPage';
 import { agentKeys, useAgents } from './api';
 import { AgentAvatar } from './components';
-import { PERMISSIONS } from './format';
-import { missingDependencies, newAgentStep, previousSearch, searchFor, templateFields, valuesFromTemplate, type NewAgentSearch, type NewAgentStep } from './new-agent';
+import { missingDependencies, newAgentStep, previousSearch, searchFor, takeFullFormDraft, templateFields, valuesFromTemplate, type NewAgentSearch, type NewAgentStep } from './new-agent';
+import { NeedsList, useTemplateDetails } from './template-parts';
+import { openNewAgent } from './team-templates';
 import type { AgentDetails } from './types';
 
 const STEP_TEXT: Record<NewAgentStep, string> = {
@@ -25,12 +27,29 @@ const BACK_LABEL: Record<NewAgentStep, string> = { choose: '', gallery: 'Wstecz'
 
 const KIND_ICON: Partial<Record<CatalogKind, ReactNode>> = { skill: <Sparkles />, app: <Plug />, agent: <Bot />, guideline: <ScrollText /> };
 
-/** /agents/new — the first step asks: from a template or from scratch (PLQ-413). */
+/**
+ * /agents/new — opens the two-step „Nowy agent” dialog over the agents list (U6); every entry point
+ * (⌘K, links, empty states) keeps working. `?full=1` is the full form („Wszystkie ustawienia”).
+ */
+export function NewAgentRoute() {
+  const search = useSearch({ strict: false }) as NewAgentSearch;
+  const navigate = useNavigate();
+  const full = search.full === true;
+  useEffect(() => {
+    if (full) return;
+    openNewAgent(search.template ? { template: search.template } : search.start === 'blank' ? { start: 'blank' } : {});
+    void navigate({ to: '/agents', replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [full]);
+  return full ? <NewAgentPage /> : <AgentsPage />;
+}
+
+/** The full form for a new agent: first from a template or from scratch (PLQ-413), then every setting. */
 export function NewAgentPage() {
   const search = useSearch({ strict: false }) as NewAgentSearch;
   const navigate = useNavigate();
   const step = newAgentStep(search);
-  const go = (next: NewAgentSearch) => void navigate({ to: '/agents/new', search: next });
+  const go = (next: NewAgentSearch) => void navigate({ to: '/agents/new', search: { ...next, full: true } });
   const back = previousSearch(step);
   const onSaved = (a: AgentDetails) => void navigate({ to: '/agents/$agentId', params: { agentId: a.id } });
 
@@ -47,11 +66,16 @@ export function NewAgentPage() {
           {step === 'choose' && <StartChooser onPick={(s) => go(searchFor(s))} />}
           {step === 'gallery' && <TemplateGallery onPick={(slug) => go(searchFor('template', slug))} />}
           {step === 'template' && search.template && <TemplateReview key={search.template} slug={search.template} onSaved={onSaved} />}
-          {step === 'blank' && <AgentForm onSaved={onSaved} />}
+          {step === 'blank' && <BlankForm onSaved={onSaved} />}
         </div>
       </div>
     </div>
   );
+}
+
+function BlankForm({ onSaved }: { onSaved: (a: AgentDetails) => void }) {
+  const [draft] = useState(() => takeFullFormDraft(null));
+  return <AgentForm {...(draft ? { initial: draft } : {})} onSaved={onSaved} />;
 }
 
 /** Three catalog mascots peeking out of the „Z szablonu” option. */
@@ -113,18 +137,6 @@ function StartOption({ title, description, meta, art, onClick, autoFocus }: { ti
   );
 }
 
-/** Details of every agent template (role, needs) — the same cache entries as the marketplace item page. */
-function useTemplateDetails(items: CatalogItemView[]) {
-  const { org } = useSession();
-  return useQueries({
-    queries: items.map((i) => ({
-      queryKey: mkKeys.item(org.id, 'agent', i.slug),
-      queryFn: () => api.get<{ item: CatalogItemDetail }>(`/api/marketplace/items/agent/${i.slug}`).then((r) => r.item),
-      staleTime: 60_000,
-    })),
-  });
-}
-
 function TemplateGallery({ onPick }: { onPick: (slug: string) => void }) {
   const items = useItems('agent');
   const list = items.data ?? [];
@@ -161,33 +173,6 @@ function TemplateGallery({ onPick }: { onPick: (slug: string) => void }) {
         </Link>
       </p>
     </div>
-  );
-}
-
-function NeedsList({ skills, apps, permissions, missing, inTeam }: { skills: string[]; apps: string[]; permissions: keyof typeof PERMISSIONS | null; missing: number; inTeam: boolean }) {
-  return (
-    <span className="flex flex-wrap gap-1">
-      {inTeam && <Badge tone="success">W zespole</Badge>}
-      {permissions && (
-        <Badge>
-          <ShieldCheck className="size-3" />
-          {PERMISSIONS[permissions].label}
-        </Badge>
-      )}
-      {skills.length > 0 && (
-        <Badge>
-          <Sparkles className="size-3" />
-          {skills.length === 1 ? '1 skill' : `${skills.length} skille`}
-        </Badge>
-      )}
-      {apps.map((a) => (
-        <Badge key={a}>
-          <Plug className="size-3" />
-          {a}
-        </Badge>
-      ))}
-      {missing > 0 && <Badge tone="warning">{missing === 1 ? '1 element do instalacji' : `${missing} elementy do instalacji`}</Badge>}
-    </span>
   );
 }
 
@@ -247,6 +232,8 @@ function TemplateReview({ slug, onSaved }: { slug: string; onSaved: (a: AgentDet
   const item = useItem('agent', slug);
   const agents = useAgents();
   const [installing, setInstalling] = useState<DependencyView | null>(null);
+  // „Wszystkie ustawienia” in the dialog carries what was already typed there
+  const [draft] = useState(() => takeFullFormDraft(slug));
   const isAdmin = hasRole('admin');
 
   if (item.isLoading) return <Spinner className="mx-auto my-12 size-6" />;
@@ -303,7 +290,7 @@ function TemplateReview({ slug, onSaved }: { slug: string; onSaved: (a: AgentDet
         )}
       </section>
 
-      <AgentForm initial={valuesFromTemplate(detail)} onSaved={onSaved} />
+      <AgentForm initial={draft ?? valuesFromTemplate(detail)} onSaved={onSaved} />
 
       {installing && (
         <InstallDialog

@@ -43,6 +43,7 @@ export {
   type CatalogIconSlotProps,
   type DecisionSlotProps,
   type AgentReplySlotProps,
+  type AgentDmSlotProps,
   type ModuleSlotName,
   type ModuleSlotProps,
   type ModuleSlotEntry,

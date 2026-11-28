@@ -7,6 +7,7 @@ import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar, AgentStatusBadge } from './components';
 import { PERMISSIONS, relativeTime } from './format';
 import type { AgentDetails } from './types';
+import { openNewAgent } from './team-templates';
 
 function AgentCard({ agent }: { agent: AgentDetails }) {
   const navigate = useNavigate();
@@ -54,7 +55,6 @@ function AgentCard({ agent }: { agent: AgentDetails }) {
 }
 
 export function AgentsPage() {
-  const navigate = useNavigate();
   const { data: agents, isLoading, error } = useAgents();
   const { data: approvals } = useApprovals();
   const [query, setQuery] = useState('');
@@ -71,7 +71,7 @@ export function AgentsPage() {
         description="Członkowie zespołu AI — każdy z rolą, cechami, skillami i dostępem do aplikacji."
         icon={<Bot />}
         actions={
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/agents/new' })}>
+          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openNewAgent()}>
             Nowy agent
           </Button>
         }
@@ -110,7 +110,7 @@ export function AgentsPage() {
               description={query ? 'Zmień wyszukiwaną frazę.' : 'Utwórz agenta z własną rolą i instrukcjami albo zaproś gotowego z Marketplace.'}
               action={
                 !query && (
-                  <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/agents/new' })}>
+                  <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => openNewAgent()}>
                     Nowy agent
                   </Button>
                 )
