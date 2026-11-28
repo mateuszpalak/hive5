@@ -72,6 +72,12 @@ export interface DashboardActivityItem {
   at: IsoDate;
   status?: 'succeeded' | 'failed' | 'cancelled' | 'info';
   projectId?: Id | null;
+  /** „Oznacz jako przejrzane” of „Od ostatniej wizyty”, per org (server time of the dashboard data) */
+  recapSeenAt?: Record<Id, IsoDate>;
+  /** the agent last asked from „Poproś agenta”, per org (the picker's default) */
+  askAgentId?: Record<Id, Id>;
+  /** „Zostań na Pulpicie” after sending from „Poproś agenta” */
+  askStay?: boolean;
 }
 
 export interface DashboardQuery {
@@ -111,11 +117,16 @@ export interface DashboardData {
   generatedAt: IsoDate;
 }
 
-export type DashboardWidgetId = 'decisions' | 'counters' | 'limits' | 'activity' | 'agents' | 'reminders' | 'usage';
+export type DashboardWidgetId = 'ask' | 'decisions' | 'counters' | 'recap' | 'limits' | 'activity' | 'agents' | 'reminders' | 'usage';
 
+/** Default order. A widget missing from a saved layout is placed after its predecessor here (first when none). */
 export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
+  /** „Poproś agenta”: start a request in the agent's DM, in a new conversation tab */
+  { id: 'ask', label: 'Poproś agenta' },
   { id: 'decisions', label: 'Wymaga Twojej decyzji' },
   { id: 'counters', label: 'Liczniki i stan' },
+  /** „Od ostatniej wizyty”: what changed since the person last marked the recap as seen */
+  { id: 'recap', label: 'Od ostatniej wizyty' },
   { id: 'agents', label: 'Agenci pracujący teraz' },
   { id: 'limits', label: 'Moje limity Claude' },
   { id: 'activity', label: 'Ostatnia aktywność' },
@@ -129,4 +140,10 @@ export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
 export interface DashboardSettings {
   widgets?: { id: DashboardWidgetId; visible: boolean }[];
   projectId?: Id | null;
+  /** „Oznacz jako przejrzane” of „Od ostatniej wizyty”, per org (server time of the dashboard data) */
+  recapSeenAt?: Record<Id, IsoDate>;
+  /** the agent last asked from „Poproś agenta”, per org (the picker's default) */
+  askAgentId?: Record<Id, Id>;
+  /** „Zostań na Pulpicie” after sending from „Poproś agenta” */
+  askStay?: boolean;
 }

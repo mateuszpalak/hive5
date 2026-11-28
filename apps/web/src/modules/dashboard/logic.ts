@@ -4,16 +4,31 @@ import { DASHBOARD_WIDGETS, type DashboardActivityItem, type DashboardCounters, 
 export type WidgetId = DashboardWidgetId;
 export const WIDGETS: { id: WidgetId; label: string }[] = DASHBOARD_WIDGETS;
 
-/** Widget order + visibility from UserSettings.dashboard (new widgets appear at the end, visible). */
+/**
+ * Widget order + visibility from UserSettings.dashboard. A widget the saved layout doesn't know yet appears
+ * (visible) right after the widget that precedes it in the default order, or first when nothing does — so
+ * „Poproś agenta” lands on top and „Od ostatniej wizyty” next to the counters, not at the bottom.
+ */
 export function resolveWidgets(settings: DashboardSettings | undefined): ResolvedWidget[] {
   const saved = (settings?.widgets ?? []) as { id: WidgetId; visible: boolean }[];
   const known = new Map(WIDGETS.map((w) => [w.id, w.label]));
-  const out: { id: WidgetId; label: string; visible: boolean }[] = [];
+  const out: ResolvedWidget[] = [];
   for (const w of saved) {
     const label = known.get(w.id);
     if (label && !out.some((x) => x.id === w.id)) out.push({ id: w.id, label, visible: w.visible });
   }
-  for (const w of WIDGETS) if (!out.some((x) => x.id === w.id)) out.push({ ...w, visible: true });
+  WIDGETS.forEach((w, i) => {
+    if (out.some((x) => x.id === w.id)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      const k = out.findIndex((x) => x.id === WIDGETS[j]!.id);
+      if (k >= 0) {
+        at = k + 1;
+        break;
+      }
+    }
+    out.splice(at, 0, { ...w, visible: true });
+  });
   return out;
 }
 
@@ -30,7 +45,9 @@ export type WidgetSpan = 'full' | 'half';
 
 /** Natural width on the two-column (lg) grid: the decision hero and the counters strip need the full row. */
 export const WIDGET_SPAN: Record<WidgetId, WidgetSpan> = {
+  ask: 'full',
   decisions: 'full',
+  recap: 'half',
   counters: 'full',
   agents: 'half',
   limits: 'half',
