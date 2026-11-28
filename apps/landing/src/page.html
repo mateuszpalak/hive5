@@ -84,10 +84,11 @@ img.ag { object-fit: cover; background: #fde68a; }
 
 /* swarm */
 .swarm { position: relative; }
-.bees { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
-.bees li { flex: 0 1 9.25rem; }
-@media (max-width: 480px) { .bees li { flex-basis: calc(50% - .5rem); } }
-.bees li { position: relative; display: grid; justify-items: center; text-align: center; gap: .35rem; padding: 1.2rem .8rem 1.1rem; border-radius: 22px; background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--honey) 14%, var(--surface)), var(--surface) 70%); border: 1px solid var(--line); transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s; }
+.bees { list-style: none; margin: 0 auto; padding: 0; max-width: 56rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
+/* 7 cards: 4 + 3 (centred) from tablet up, 2 per row with the last centred on phones */
+.bees li { flex: 0 0 calc((100% - 3rem) / 4); min-width: 0; }
+@media (max-width: 639px) { .bees li { flex-basis: calc((100% - 1rem) / 2); } }
+.bees li { position: relative; display: grid; align-content: start; justify-items: center; text-align: center; gap: .35rem; padding: 1.2rem .8rem 1.1rem; border-radius: 22px; background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--honey) 14%, var(--surface)), var(--surface) 70%); border: 1px solid var(--line); transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s; }
 .bees li:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--honey) 55%, var(--line)); }
 .bees img { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 10px 14px rgba(0,0,0,.35)); animation: float 4.2s ease-in-out infinite; }
 .bees li:nth-child(2n) img { animation-delay: -1.4s; } .bees li:nth-child(3n) img { animation-delay: -2.6s; }
@@ -169,13 +170,14 @@ img.ag { object-fit: cover; background: #fde68a; }
 .side .nav-m .it svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; opacity: .8; }
 .side .badge { margin-left: auto; background: var(--honey); color: #1a1204; font: 600 .62rem/1 var(--mono); padding: .15rem .35rem; border-radius: 999px; }
 .side .me { display: flex; align-items: center; gap: .45rem; border-top: 1px solid #262a36; padding: .55rem .45rem .1rem; }
-.side .av { width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, #60a5fa, #a78bfa); }
+.side .av { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
 .chat { display: flex; flex-direction: column; min-width: 0; }
 .chat-head { padding: .75rem 1rem; border-bottom: 1px solid var(--line); font-weight: 600; font-size: .9rem; display: flex; gap: .5rem; align-items: baseline; }
 .chat-head small { color: var(--muted); font-weight: 400; font-size: .78rem; }
 .msgs { display: grid; gap: .9rem; padding: 1rem; font-size: .86rem; align-content: start; }
 .msg { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: .65rem; }
 .msg .pic { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #60a5fa, #a78bfa); }
+.msg .pic.me { border-radius: 50%; object-fit: cover; background: none; }
 .msg .pic.bot { background: var(--honey); display: grid; place-items: center; color: #1a1204; font: 700 .7rem/1 var(--display); }
 .msg .who { font-weight: 600; font-size: .82rem; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
 .msg .who small { color: var(--muted); font-weight: 400; }
@@ -334,7 +336,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         </form>
         <div class="trust">
           <span data-i18n="trust.1">Twój serwer albo Twój laptop</span>
-          <span data-i18n="trust.2">Twoja subskrypcja Claude</span>
+          <span data-i18n="trust.2">Twoja subskrypcja AI</span>
           <span data-i18n="trust.3">Logowanie przez Google</span>
         </div>
       </div>
@@ -363,15 +365,15 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
               <div class="it"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16"/><rect x="10" y="4" width="5" height="10"/><rect x="17" y="4" width="4" height="13"/></svg><span data-i18n="m.tasks">Zadania</span></div>
               <div class="it"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/></svg>Workflow</div>
             </div>
-            <div class="me"><span class="av"></span> Mateusz</div>
+            <div class="me"><img class="av" src="img/mati.jpg" alt=""> Mati</div>
           </aside>
           <div class="chat">
             <div class="chat-head"><span data-i18n="m.ch1"># sklep-web</span> <small data-i18n="m.topic">checkout i płatności</small></div>
             <div class="msgs">
               <div class="msg">
-                <span class="pic"></span>
+                <img class="pic me" src="img/mati.jpg" alt="">
                 <div>
-                  <div class="who">Mateusz <small>10:42</small></div>
+                  <div class="who">Mati <small>10:42</small></div>
                   <p><span class="mention">@code-reviewer</span> <span data-i18n="m.ask">rzuć okiem na PR #128 (nowy checkout) zanim pójdzie na produkcję</span></p>
                 </div>
               </div>
@@ -501,7 +503,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <div class="five-copy">
         <p class="eyebrow" data-i18n="five.eyebrow">Stąd nazwa</p>
         <h2 data-i18n="five.title">Skończył Ci się limit? Przybij piątkę koledze.</h2>
-        <p class="lead" data-i18n="five.lead">Za zgodą zespołu widzicie nawzajem swoje limity sesji Claude. Gdy Ty jesteś na zerze, a ktoś ma zapas, przekazujesz mu zadanie.</p>
+        <p class="lead" data-i18n="five.lead">Za zgodą zespołu widzicie nawzajem swoje limity u dostawców AI (dziś w Claude). Gdy Ty jesteś na zerze, a ktoś ma zapas, przekazujesz mu zadanie.</p>
         <ul>
           <li data-i18n="five.1">Udostępnianie limitów jest dobrowolne i włączasz je w ustawieniach.</li>
           <li data-i18n="five.2">Kolega akceptuje albo odrzuca. Nic nie dzieje się bez jego zgody.</li>
@@ -540,12 +542,12 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <div class="runs">
         <article class="run">
           <h3 data-i18n="r1.t">Serwer zespołu</h3>
-          <p data-i18n="r1.d">Workflow i automatyzacje działają dalej po zamknięciu komputera. Każdy użytkownik ma osobne konto systemowe i własne logowanie do Claude.</p>
+          <p data-i18n="r1.d">Workflow i automatyzacje działają dalej po zamknięciu komputera. Każdy użytkownik ma osobne konto systemowe i własne logowanie do dostawcy AI.</p>
           <code><span class="k">docker compose</span> up -d</code>
         </article>
         <article class="run">
           <h3 data-i18n="r2.t">Twoje urządzenie</h3>
-          <p data-i18n="r2.d">Rozmowa z agentem i kodowanie na Twoim Macu, w Twoim repozytorium, z Twoim Claude Code. Sparuj urządzenie w ustawieniach i wybierz je przy zadaniu.</p>
+          <p data-i18n="r2.d">Rozmowa z agentem i kodowanie na Twoim Macu, w Twoim repozytorium, z Twoim narzędziem do kodowania, np. Claude Code. Sparuj urządzenie w ustawieniach i wybierz je przy zadaniu.</p>
           <code><span class="k">hive-core</span> pair --server https://…</code>
         </article>
       </div>
@@ -560,7 +562,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         <h2 data-i18n="faq.title">Najczęstsze pytania</h2>
       </div>
       <div class="faq">
-        <details><summary data-i18n="q1">Czy potrzebuję własnego klucza API?</summary><p data-i18n="a1">Nie musisz. Logujesz się do Claude jak w Claude Code i korzystasz ze swojej subskrypcji. Hive5 pokazuje Twoje limity w ustawieniach. Integracja z dostawcą to osobna wtyczka, aktualizowana niezależnie od aplikacji.</p></details>
+        <details><summary data-i18n="q1">Czy potrzebuję własnego klucza API?</summary><p data-i18n="a1">Nie musisz. Logujesz się swoim kontem u dostawcy AI i korzystasz ze swojej subskrypcji. Dziś obsługujemy Claude (logowanie jak w Claude Code). Wkrótce dołączą kolejni dostawcy, najpierw OpenAI Codex. Każdy dostawca to osobna wtyczka z marketplace, aktualizowana niezależnie od aplikacji. Hive5 pokazuje Twoje limity w ustawieniach.</p></details>
         <details><summary data-i18n="q2">Gdzie są moje dane?</summary><p data-i18n="a2">Na Twoim serwerze. Hive5 instalujesz u siebie (Docker i Postgres), a aplikacja desktopowa łączy się tylko z nim. Kod, który agent pisze lokalnie, zostaje na Twoim urządzeniu.</p></details>
         <details><summary data-i18n="q3">Na jakich systemach działa?</summary><p data-i18n="a3">Aplikacja desktopowa jest na macOS (Apple Silicon i Intel). Wersja na Windows jest w przygotowaniu, a aplikacja mobilna pojawi się później. Serwer działa wszędzie, gdzie jest Docker.</p></details>
         <details><summary data-i18n="q4">Czy mogę stworzyć własnych agentów?</summary><p data-i18n="a4">Tak. Agentom nadajesz rolę i cechy, przypinasz skille, aplikacje i zasady kodowania. Własne skille, workflow i automatyzacje publikujesz w marketplace swojej organizacji.</p></details>
@@ -610,7 +612,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     'hero.lead': 'Team chat, agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. From idea to deploy and bug fix, in one macOS app.',
     'form.label': 'Email address', 'form.ph': 'you@company.example',
     'form.note': 'We will write when we open more seats. No spam, unsubscribe in one click.',
-    'trust.1': 'Your server or your laptop', 'trust.2': 'Your Claude subscription', 'trust.3': 'Sign in with Google',
+    'trust.1': 'Your server or your laptop', 'trust.2': 'Your own AI subscription', 'trust.3': 'Sign in with Google',
     'form.company': 'Company',
     'aria.nav': 'Sections', 'aria.lang': 'Language', 'aria.window': 'Hive5 app preview', 'aria.limits': 'Example team limits',
     'm.wintitle': 'Hive5 · #web-shop', 'm.ch1': '# web-shop', 'm.ch3': '# incidents', 'p.ola': 'Olivia',
@@ -640,18 +642,18 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     'f5.t': 'The company’s second brain', 'f5.d': 'Requirements, decisions, artifacts and guidelines in one place, available to people and agents over MCP and A2A. Plus a private memory for every person.',
     'f6.t': 'Dashboard: what matters now', 'f6.d': 'Decisions waiting for you, open errors, agent work and limits, on one screen as soon as you open the app.',
     'five.eyebrow': 'Where the name comes from', 'five.title': 'Out of limits? High five a teammate.',
-    'five.lead': 'With your team’s consent you can see each other’s Claude session limits. When you are at zero and someone has room to spare, you hand them the task.',
+    'five.lead': 'With your team’s consent you can see each other’s AI provider limits (Claude today). When you are at zero and someone has room to spare, you hand them the task.',
     'five.1': 'Sharing limits is opt-in, you turn it on in settings.',
     'five.2': 'Your teammate accepts or declines. Nothing runs without their consent.',
     'five.3': 'The work runs on their account and their device, and the result comes back to your task.',
     'lim.title': 'Team limits · Claude', 'lim.you': 'You', 'lim.out': 'no limit left', 'lim.free': 'available',
     'lim.handoff': 'Hand task HIV-214 “Idempotency key in payments” to Olivia', 'lim.send': 'Ask',
     'runs.eyebrow': 'Where agents work', 'runs.title': 'On the server when you close your laptop. On your laptop when you want the code with you.',
-    'r1.t': 'Team server', 'r1.d': 'Workflows and automations keep running after you close your computer. Every user gets a separate system account and their own Claude login.',
-    'r2.t': 'Your device', 'r2.d': 'Chat with an agent and code on your Mac, in your repository, with your Claude Code. Pair the device in settings and pick it for a task.',
+    'r1.t': 'Team server', 'r1.d': 'Workflows and automations keep running after you close your computer. Every user gets a separate system account and their own login to the AI provider.',
+    'r2.t': 'Your device', 'r2.d': 'Chat with an agent and code on your Mac, in your repository, with your own coding tool, such as Claude Code. Pair the device in settings and pick it for a task.',
     'core.1': 'a lightweight Rust daemon that runs agents and terminals', 'core.2': 'Permission prompts come back to the app',
     'faq.title': 'Frequently asked questions',
-    'q1': 'Do I need my own API key?', 'a1': 'No. You sign in to Claude the way you do in Claude Code and use your subscription. Hive5 shows your limits in settings. The provider integration is a separate plugin that updates independently of the app.',
+    'q1': 'Do I need my own API key?', 'a1': 'No. You sign in with your AI provider account and use your own subscription. Today we support Claude (sign in the way you do in Claude Code). More providers are on the way, with OpenAI Codex next. Each provider is a separate marketplace plugin that updates independently of the app. Hive5 shows your limits in settings.',
     'q2': 'Where is my data?', 'a2': 'On your server. You install Hive5 yourself (Docker and Postgres) and the desktop app connects only to it. Code an agent writes locally stays on your device.',
     'q3': 'Which systems does it run on?', 'a3': 'The desktop app runs on macOS (Apple Silicon and Intel). Windows is in progress and a mobile app comes later. The server runs anywhere Docker does.',
     'q4': 'Can I build my own agents?', 'a4': 'Yes. Give agents a role and traits, attach skills, apps and coding guidelines. Publish your own skills, workflows and automations in your organization’s marketplace.',
