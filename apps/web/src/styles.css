@@ -541,3 +541,22 @@
   --color-surface-2: var(--color-sidebar-hover);
   --color-accent-soft: var(--color-sidebar-active);
 }
+
+/*
+ * W5 — chat wallpapers (Ustawienia → Wygląd, rules in modules/chat/appearance/appearance.css).
+ * Faint enough that every text token the chat uses (fg, muted, subtle, link, info, danger) stays
+ * ≥4.5:1 on their darkest pixel in both themes: the comb is the page comb under a surface veil, the
+ * meadow is the splash scene (sky → sunrise haze → grass) reduced to a whisper.
+ */
+:root {
+  --chat-wall-veil: color-mix(in srgb, var(--color-surface) 52%, transparent);
+  --chat-wall-sky: #eef4f9;
+  --chat-wall-haze: #fcf3e1;
+  --chat-wall-grass: #eef4e6;
+}
+.dark {
+  --chat-wall-veil: color-mix(in srgb, var(--color-surface) 50%, transparent);
+  --chat-wall-sky: #13171c;
+  --chat-wall-haze: #1b170f;
+  --chat-wall-grass: #131811;
+}

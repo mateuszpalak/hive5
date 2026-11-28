@@ -1,4 +1,4 @@
-import { Component, createContext, useContext, useEffect, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { Component, createContext, useContext, useEffect, useId, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Building2, ChevronRight, Download, FlaskConical, FolderKanban, KeyRound, Monitor, MonitorSmartphone, Moon, Palette, Pencil, Plus, Sun, Trash2, User as UserIcon, type LucideIcon } from 'lucide-react';
@@ -36,6 +36,7 @@ const THEMES: { id: ThemePreference; label: string; icon: LucideIcon }[] = [
 
 /** what each section is for — the landing page lists the ones this person can open, in this order */
 const SECTION_HINT: Record<string, string> = {
+  appearance: 'Motyw, dymki, rozmiar tekstu i tapeta rozmów',
   notifications: 'Co Cię powiadamia i na którym urządzeniu',
   'ai-accounts': 'Konto Claude, na którym pracują Twoi agenci',
   devices: 'Komputery, na których mogą pracować agenci',
@@ -45,9 +46,54 @@ const SECTION_HINT: Record<string, string> = {
   tokens: 'Dostęp dla Claude Code i własnych skryptów',
 };
 
-function ProfilePanel() {
-  const { org, projects, hasRole, updateSettings } = useSession();
+/** light / dark / follow the system — in the profile overview and in Wygląd */
+function ThemePicker() {
+  const { updateSettings } = useSession();
   const [theme, setTheme] = useTheme();
+  const id = useId();
+  return (
+    <>
+      <span id={id} className="text-sm font-medium">
+        Motyw
+      </span>
+      <div role="radiogroup" aria-labelledby={id} className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="radio"
+            aria-checked={theme === t.id}
+            onClick={() => {
+              setTheme(t.id);
+              void updateSettings({ theme: t.id });
+            }}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
+              theme === t.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
+            )}
+          >
+            <t.icon aria-hidden />
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Wygląd: the app theme here, the chat look from the chat module (`appearance` slot) */
+function AppearancePanel() {
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <ThemePicker />
+      </div>
+    </Card>
+  );
+}
+
+function ProfilePanel() {
+  const { org, projects, hasRole } = useSession();
   const openSection = useContext(OpenSection);
   const panels = settingsPanelDefs(hasRole);
   const sections = Object.keys(SECTION_HINT).flatMap((id) => panels.filter((p) => p.id === id)); // in SECTION_HINT order
@@ -62,30 +108,7 @@ function ProfilePanel() {
             {ROLE_LABEL[org.role]} · {org.name}
           </Badge>
           <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden />
-          <span id="theme-label" className="text-sm font-medium">
-            Motyw
-          </span>
-          <div role="radiogroup" aria-labelledby="theme-label" className="inline-flex rounded-lg border border-border bg-surface-2 p-0.5">
-            {THEMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="radio"
-                aria-checked={theme === t.id}
-                onClick={() => {
-                  setTheme(t.id);
-                  void updateSettings({ theme: t.id });
-                }}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors [&>svg]:size-4',
-                  theme === t.id ? 'bg-surface font-medium text-fg shadow-raised ring-1 ring-border' : 'text-muted hover:text-fg',
-                )}
-              >
-                <t.icon aria-hidden />
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <ThemePicker />
         </div>
       </Card>
       {sections.length > 0 && (
@@ -424,6 +447,7 @@ function NotificationsPanel() {
 
 const CORE_PANELS: PanelDef[] = [
   { id: 'profile', label: 'Przegląd i profil', icon: UserIcon, group: 'account', component: withSlot('profile', ProfilePanel) },
+  { id: 'appearance', label: 'Wygląd', icon: Palette, group: 'account', component: withSlot('appearance', AppearancePanel) },
   { id: 'notifications', label: 'Powiadomienia', icon: Bell, group: 'account', component: NotificationsPanel },
   { id: 'tokens', label: 'Tokeny API', icon: KeyRound, group: 'account', component: TokensPanel },
   { id: 'org', label: 'Członkowie', icon: Building2, group: 'team', component: OrgPanel },
