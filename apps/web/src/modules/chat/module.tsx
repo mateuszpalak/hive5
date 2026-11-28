@@ -34,13 +34,13 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/chat/reminders', component: RemindersPage }),
     createRoute({ getParentRoute: () => parent, path: '/chat/$channelId', component: ChannelPage, validateSearch: validateChatSearch }),
   ],
-  // desktop: the sidebar's Nieprzeczytane / Kanały / Wiadomości sections are the chat navigation
-  navItems: [{ to: '/chat', label: 'Czat', icon: MessageSquare, order: 10, useBadge: useChatBadge, sidebar: false }],
+  // desktop: the Czat section sidebar holds Nieprzeczytane / Kanały / Wiadomości (+ the filter switch)
+  navItems: [{ to: '/chat', label: 'Czat', icon: MessageSquare, order: 10, useBadge: useChatBadge, match: ['/channels', '/canvas'] }],
   sidebarSections: [
     // the sidebar filter switch: „Nieprzeczytane” narrows to each filter itself (and is the whole list under Nieprzeczytane / Wzmianki)
-    { id: 'chat.unread', order: 5, component: UnreadSection, filters: ['all', 'unread', 'mentions', 'dm', 'agents'] },
-    { id: 'chat.channels', order: 10, component: ChannelsSection },
-    { id: 'chat.dms', order: 20, component: DirectMessagesSection, filters: ['all', 'dm', 'agents'] },
+    { id: 'chat.unread', nav: '/chat', order: 5, component: UnreadSection, filters: ['all', 'unread', 'mentions', 'dm', 'agents'] },
+    { id: 'chat.channels', nav: '/chat', order: 10, component: ChannelsSection },
+    { id: 'chat.dms', nav: '/chat', order: 20, component: DirectMessagesSection, filters: ['all', 'dm', 'agents'] },
   ],
   useSidebarCounts: useChatSidebarCounts,
   settingsCards: [{ id: 'chat.notifications', slot: 'notifications', order: 10, component: NotificationSettingsCard }],

@@ -521,7 +521,7 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/tasks/$taskId', component: TaskPage }),
   ],
   navItems: [{ to: '/tasks', label: 'Zadania', icon: KanbanSquare, order: 20 }],
-  sidebarSections: [],      // { id, order, component } — rendered in the left sidebar
+  sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? } — section sidebar next to the rail
   settingsPanels: [],       // { id, label, icon, order, minRole?, component } — tabs in /settings
   Provider: undefined,      // context provider around the authenticated app
   Background: undefined,    // mounted once (global listeners, badge sync …)
@@ -532,8 +532,14 @@ export default defineWebModule({
   For heavy pages (React Flow, kanban) lazy-load components: `component: lazyRouteComponent(() => import('./WorkflowEditor'))`.
 - Route params: `const { taskId } = useParams({ strict: false }) as { taskId: string }`.
   Links: `<Link to="/tasks/$taskId" params={{ taskId }}>`.
-- Nav order: Czat 10, Zadania 20, Workflow 30, Automatyzacje 40, Wiedza 50, Marketplace 60
-  (Ustawienia is core). Sidebar order: Kanały 10, Wiadomości 20, Agenci 30.
+- Desktop shell: icon rail (every nav item; badges from `useBadge`; Ustawienia, Claude limit rings and the
+  user menu in its footer) + section sidebar (only the `sidebarSections` whose `nav` is the active rail
+  item; none → the page takes the full width; collapsible with ⌘\, remembered per user/device) + a top
+  bar (sidebar toggle, org / project switcher, search, and `<TopBarSlot name="center|actions|panel">` for
+  screens). `NavItem.match` adds path prefixes to a section; `useSectionSidebarOpen()` tells a page the
+  sidebar is showing.
+- Nav order: Pulpit 1, Czat 10, Agenci 15, Zadania 20, Workflow 30, Automatyzacje 40, Wiedza 50, Pliki 55, Marketplace 60
+  (Ustawienia is core). Czat sidebar order: Nieprzeczytane 5, Kanały 10, Wiadomości 20.
 - **Import only from `@/shell`, `@/ui`, `@hive/contracts` and your own module.** `@/shell` exports:
   `useSession()` (`user`, `org`, `orgs`, `projects`, `project` (current or null), `setProject`,
   `hasRole`, `settings`, `updateSettings`), `api` (`get/post/put/patch/delete`, sends cookie or
