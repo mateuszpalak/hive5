@@ -23,5 +23,6 @@ export * from './agent-learning.ts';
 export * from './approval-risk.ts';
 export * from './choices.ts';
 export * from './chat-search.ts';
+export * from './channel-router.ts';
 export * from './chat-appearance.ts';
 export * from './sidebar-groups.ts';

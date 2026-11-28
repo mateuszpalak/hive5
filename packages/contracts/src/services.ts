@@ -35,6 +35,7 @@ import type {
 import type { Runner, RunnerOrphanHandler } from './runners.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
+import type { QuickJudgeInput, QuickJudgeResult } from './channel-router.ts';
 import type { CodeFileContent, CodeSearchResult, MessageSearchHit } from './search.ts';
 import type { TeamService } from './team.ts';
 import type { DashboardService } from './dashboard.ts';
@@ -217,6 +218,11 @@ export interface AgentsService {
   /** v3 (PLAN §15.1 p.8): per-turn token use and cost — dashboard and other modules */
   usage?: AgentsUsageService;
   /** the agent proposes new instructions for itself (hive tool `propose_instructions_change`); the owner decides */
+  /**
+   * Idea F3: one small, tool-less call on the provider's cheapest model, paid by `payerUserId`
+   * (chat router scoring). Never falls back to another account.
+   */
+  quickJudge?(input: QuickJudgeInput): Promise<QuickJudgeResult>;
   proposeInstructionsChange?(input: { agentId: Id; runId: Id | null; actingUserId: Id; instructions: string; rationale: string }): Promise<{ proposalId: Id; ownerName: string | null }>;
 }
 
