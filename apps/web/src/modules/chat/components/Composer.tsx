@@ -227,7 +227,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
       )}
       <div
         className={cn(
-          'rounded-xl border border-border bg-surface px-2 py-1.5 shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-ring/25',
+          'min-h-control-lg rounded-xl border border-border bg-surface px-2 py-[7px] shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-ring/25',
           disabled && 'opacity-60',
           dragging && 'border-accent bg-accent-soft/40 ring-2 ring-ring/25',
         )}
@@ -243,7 +243,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
               title="Dodaj pliki (możesz też wkleić lub upuścić)"
               onClick={() => fileInput.current?.click()}
               disabled={disabled}
-              className="mb-0.5 shrink-0"
+              className="shrink-0"
             >
               <Paperclip className="size-4" />
             </Button>
@@ -262,7 +262,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
             />
           </>
         )}
-        <Button variant="ghost" size="icon-sm" aria-label="Wspomnij" title="Wspomnij (@)" onClick={startMention} disabled={disabled} className="mb-0.5 shrink-0">
+        <Button variant="ghost" size="icon-sm" aria-label="Wspomnij" title="Wspomnij (@)" onClick={startMention} disabled={disabled} className="shrink-0">
           <AtSign className="size-4" />
         </Button>
         <textarea
@@ -281,10 +281,10 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
           onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          className={cn('max-h-60 min-h-[36px] flex-1 resize-none bg-transparent px-1 py-1.5 text-[15px] leading-6 text-fg outline-none placeholder:text-subtle', compact && 'min-h-[32px] py-1')}
+          className="max-h-60 min-h-control-sm flex-1 resize-none bg-transparent px-1 py-1 text-[15px] leading-6 text-fg outline-none placeholder:text-subtle pointer-coarse:min-h-control-md pointer-coarse:py-2"
         />
         {initial ? (
-          <div className="mb-0.5 flex shrink-0 gap-1">
+          <div className="flex shrink-0 gap-1">
             <Button variant="ghost" size="sm" onClick={onCancel}>
               Anuluj
             </Button>
@@ -301,7 +301,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
             loading={sending}
             disabled={!canSend}
             onClick={() => void submit()}
-            className="mb-0.5 shrink-0"
+            className="shrink-0"
           >
             <SendHorizontal className="size-4" />
           </Button>

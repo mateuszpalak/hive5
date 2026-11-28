@@ -18,8 +18,8 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   dm: <MessageSquare />,
 };
 
-/** readable warning text on the honey tint (≥ 4.5:1 in both themes, whatever the raw token does) */
-const WARN_TEXT = 'text-[color-mix(in_oklab,var(--color-warning)_80%,var(--color-fg))]';
+/** W3: amber marks only what waits for this person; everything else is a neutral surface */
+const WARN_TEXT = 'text-waiting-ink';
 
 const ROW = 'flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 transition-colors hover:bg-surface-2/60 sm:px-6';
 const ICON = 'grid size-9 shrink-0 place-items-center rounded-xl [&>svg]:size-[18px]';
@@ -45,8 +45,8 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
   const f = failed.length;
   if (n === 0 && f === 0) {
     return (
-      <section aria-labelledby="dash-decisions" className="flex items-center gap-4 rounded-2xl border border-success/25 bg-success-soft/50 px-4 py-4 sm:px-6 sm:py-5 dark:bg-success-soft/40">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-success-soft text-success ring-1 ring-success/20 sm:size-12">
+      <section aria-labelledby="dash-decisions" className="flex items-center gap-4 rounded-2xl border border-border bg-surface px-4 py-4 sm:px-6 sm:py-5">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-surface-2 text-success ring-1 ring-border sm:size-12">
           <CheckCircle2 className="size-6" />
         </span>
         <div className="min-w-0">
@@ -64,12 +64,12 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
       aria-labelledby="dash-decisions"
       className={cn(
         'overflow-hidden rounded-2xl border bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-14px_rgb(120_53_15/0.3)] dark:shadow-[0_8px_28px_-14px_rgb(0_0_0/0.6)]',
-        n > 0 ? 'border-accent/45' : 'border-danger/30',
+        'border-border',
       )}
     >
-      <div className={cn('flex items-center gap-4 px-4 py-4 sm:px-6', n > 0 ? 'bg-accent-soft/60 dark:bg-accent-soft/45' : 'bg-danger-soft/50 dark:bg-danger-soft/40')}>
+      <div className="flex items-center gap-4 px-4 py-4 sm:px-6">
         <span
-          className={cn('grid size-12 shrink-0 place-items-center rounded-2xl text-2xl font-semibold tabular-nums shadow-sm sm:size-14 sm:text-[1.75rem]', n > 0 ? 'bg-accent text-accent-fg' : 'bg-danger text-white')}
+          className={cn('grid size-12 shrink-0 place-items-center rounded-2xl text-2xl font-semibold tabular-nums sm:size-14 sm:text-[1.75rem]', n > 0 ? 'bg-waiting-soft text-waiting-ink ring-1 ring-status-blocked/35 ring-inset' : 'bg-surface-2 text-danger ring-1 ring-border ring-inset')}
           aria-hidden
         >
           {n > 0 ? (n > 99 ? '99+' : n) : f}
@@ -125,7 +125,7 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
   const gateLink = gateDecisionLink(d);
   return (
     <li className={ROW}>
-      <span className={cn(ICON, urgent ? cn('bg-accent-soft', WARN_TEXT) : 'bg-info-soft text-info')} aria-hidden>
+      <span className={cn(ICON, urgent ? cn('bg-waiting-soft', WARN_TEXT) : 'bg-surface-2 text-muted')} aria-hidden>
         {DECISION_ICON[d.kind]}
       </span>
       <div className="min-w-0 flex-1 basis-48">
@@ -138,7 +138,7 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
           )}
         </p>
         <p className="mt-0.5 truncate text-xs text-muted">
-          <span className={cn('font-medium', urgent ? WARN_TEXT : 'text-info')}>{DECISION_LABEL[d.kind]}</span>
+          <span className={cn('font-medium', urgent ? WARN_TEXT : 'text-fg/80')}>{DECISION_LABEL[d.kind]}</span>
           {[d.from, d.detail, relativeTime(d.createdAt)].filter(Boolean).map((part, i) => (
             <span key={i}> · {part}</span>
           ))}
@@ -173,7 +173,7 @@ function FailedRunRow({ r }: { r: FailedRun }) {
   const connect = r.next === 'connect-claude';
   return (
     <li className={ROW}>
-      <span className={cn(ICON, 'bg-danger-soft text-danger')} aria-hidden>
+      <span className={cn(ICON, 'bg-surface-2 text-danger')} aria-hidden>
         <XCircle />
       </span>
       <div className="min-w-0 flex-1 basis-48">

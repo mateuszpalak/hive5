@@ -21,7 +21,8 @@ function ChannelRow({ channel }: { channel: ChannelSummary }) {
       </span>
       <Select
         aria-label={`Powiadomienia z kanału ${channel.name}`}
-        className="h-8 w-auto shrink-0 pr-8 text-xs"
+        controlSize="sm"
+        className="w-auto shrink-0 pr-8 text-xs"
         value={value}
         onChange={(e) => set(e.target.value === DEFAULT_VALUE ? null : (e.target.value as ChannelNotificationLevel))}
       >
