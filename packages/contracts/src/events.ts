@@ -66,6 +66,8 @@ export interface HiveEventMap {
   'user.settings.changed': { userId: Id; settings: UserSettings };
   /** name, title, status, time zone or avatar changed (audience: the person's orgs) */
   'user.profile.changed': { user: User };
+  /** idea U8: sidebar groups changed — the person's own (`userId`, sent to them) or the org default (`userId: null`, the org) */
+  'sidebar.layout.changed': { orgId: Id; scope: 'channels' | 'agents'; userId: Id | null };
   notification: { notification: HiveNotification };
   /**
    * A notification held back from popups and toasts (e.g. an agent replying in a DM while the person
@@ -88,6 +90,11 @@ export interface HiveEventMap {
   /** what a streaming agent is doing right now (tool use) — null clears the indicator */
   /** `runId`: the run behind the reply, sent once it started (idea W1 — the work block streams live) */
   'chat.agent.activity': { channelId: Id; messageId: Id; agentId: Id; activity: string | null; runId?: Id };
+  /**
+   * idea F4: the agent waits a moment for the rest of a burst of messages before it answers them in
+   * one turn (`until` = when it starts at the latest). `until: null` clears the indicator.
+   */
+  'chat.agent.batching': { channelId: Id; threadId: Id | null; conversationId: Id | null; agentId: Id; userId: Id; until: IsoDate | null };
   /** PLQ-407: a tab of a private conversation was created / renamed / archived / closed by me */
   'chat.conversation.created': { conversation: ChatConversation };
   'chat.conversation.updated': { conversation: ChatConversation };

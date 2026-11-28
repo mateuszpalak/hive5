@@ -1,6 +1,7 @@
 import type { RunPayer } from './payer.ts';
 import type { AgentGuardKind } from './agents-v3.ts';
 import type { AgentStatusLine } from './statuses.ts';
+import type { ChatAppearance } from './chat-appearance.ts';
 /**
  * Shared domain types for Hive5.
  *
@@ -109,6 +110,8 @@ export interface UserSettings {
   previewFeatures?: Record<string, boolean>;
   /** how agents answer this person („Prosto / Technicznie”, see agent-learning.ts); absent = the agent's own style */
   agentReplyStyle?: 'simple' | 'technical';
+  /** W5: how the chat looks for this person (layout, text size, density, wallpaper); read it with chatAppearanceOf() */
+  chatAppearance?: Partial<ChatAppearance>;
   [key: string]: unknown;
 }
 
