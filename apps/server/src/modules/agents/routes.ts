@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { roleAtLeast, summarizeActivity, type AgentRunContext, type Id } from '@hive/contracts';
+import { approvalRisk, roleAtLeast, summarizeActivity, type AgentRunContext, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { activityFromEvents, type ActivityEvent } from './activity.ts';
@@ -15,6 +15,7 @@ import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
 import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
 import { guardSettingsOf } from './guards.ts';
+import { saveRejectionLesson, type LessonScope } from './lessons.ts';
 
 type Service = ReturnType<typeof createAgentsService>;
 
@@ -324,6 +325,28 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     return { approvals: await repo.listApprovals(db, { orgId: org.id, status: 'pending', ...(showAll ? {} : { actingUserId: user.id }) }) };
   });
 
+  /**
+   * Approvals of agent turns started in a chat channel (idea F2: the card lives in the
+   * conversation). Every reader of the channel sees the card and its outcome; the tool arguments
+   * and the request details only the people who may decide (the acting user, admins) — the run
+   * may have used that person's private memory. Risk chips are computed here so they survive.
+   */
+  app.get('/approvals/channel/:channelId', member, async (req) => {
+    const { channelId } = idParam('channelId').parse(req.params) as { channelId: Id };
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const chat = ctx.services.optional('chat');
+    if (!chat || !(await chat.canRead(user.id, channelId))) throw notFound('Nie znaleziono kanału');
+    const isAdmin = roleAtLeast(org.role, 'admin');
+    const rows = await repo.listChannelApprovals(db, { orgId: org.id, channelId });
+    return {
+      approvals: rows.map((a) => {
+        const risk = approvalRisk(a);
+        return a.actingUserId === user.id || isAdmin ? { ...a, risk } : { ...a, input: null, detail: '', risk };
+      }),
+    };
+  });
+
   app.post('/approvals/:approvalId', signedIn, async (req) => {
     const { approvalId } = idParam('approvalId').parse(req.params) as { approvalId: Id };
     const body = decideApprovalBodySchema.parse(req.body);
@@ -335,7 +358,18 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     if (approval.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
     const decided = await approvals.decide(approval.id, { userId: user.id, decision: body.decision, comment: body.comment ?? null });
     if (!decided) throw badRequest('Ta prośba została już rozstrzygnięta');
-    return { approval: decided };
+    // the reason of a rejection is fed back to the agent (ApprovalOutcome.comment) and, unless the
+    // person opted out, kept as a lesson in memory (lessons.ts: whose memory)
+    let lesson: LessonScope | null = null;
+    if (decided.status === 'rejected' && decided.comment && body.lesson !== false) {
+      const agent = await repo.getAgent(db, decided.agentId).catch(() => null);
+      if (agent)
+        lesson = await saveRejectionLesson(ctx.services.optional('knowledge'), { approval: decided, agent, rejecterId: user.id, reason: decided.comment }).catch((err: unknown) => {
+          ctx.log.warn({ err, approvalId: decided.id }, 'saving the rejection lesson failed');
+          return null;
+        });
+    }
+    return { approval: decided, lesson };
   });
 
   // ---- providers (Settings → Konta AI) ---------------------------------------------------------

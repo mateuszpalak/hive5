@@ -32,8 +32,13 @@ export function AgentsRealtime() {
     void qc.invalidateQueries({ queryKey: agentKeys.workSummary(runId) });
     void qc.invalidateQueries({ queryKey: agentKeys.activity(runId) });
   });
-  useWsEvent('agent.approval.requested', () => void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) }));
-  useWsEvent('agent.approval.decided', () => void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) }));
+  const invalidateApprovals = () => {
+    void qc.invalidateQueries({ queryKey: agentKeys.approvals(org.id) });
+    // only channels with a mounted card refetch (idea F2: approvals in the conversation)
+    void qc.invalidateQueries({ queryKey: agentKeys.chatApprovalsAll });
+  };
+  useWsEvent('agent.approval.requested', invalidateApprovals);
+  useWsEvent('agent.approval.decided', invalidateApprovals);
   // Konta AI lists the providers installed in the org's marketplace
   const providerInstall = ({ kind }: { kind: string }) => {
     if (kind === 'provider') void qc.invalidateQueries({ queryKey: agentKeys.providers });

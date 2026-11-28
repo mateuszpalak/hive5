@@ -467,6 +467,20 @@ export async function decideApprovalRow(db: Queryable, id: Id, input: { status: 
   return row ?? null;
 }
 
+/** Approvals of runs started from a chat channel (newest first), with the chat turn they belong to. */
+export async function listChannelApprovals(db: Queryable, filter: { orgId: Id; channelId: Id; limit?: number }): Promise<AgentApproval[]> {
+  const rows = await db<(AgentApproval & { chatThreadId: Id | null; chatMessageId: Id | null; chatConversationId: Id | null })[]>`
+    SELECT ap.*, r.context ->> 'threadId' AS chat_thread_id, r.context ->> 'chatMessageId' AS chat_message_id,
+           r.context ->> 'conversationId' AS chat_conversation_id
+    FROM agent_approvals ap JOIN agent_runs r ON r.id = ap.run_id
+    WHERE ap.org_id = ${filter.orgId} AND r.context ->> 'channelId' = ${filter.channelId}
+    ORDER BY ap.created_at DESC LIMIT ${filter.limit ?? 100}`;
+  return rows.map(({ chatThreadId, chatMessageId, chatConversationId, ...a }) => ({
+    ...a,
+    chat: { channelId: filter.channelId, threadId: chatThreadId, triggerMessageId: chatMessageId, conversationId: chatConversationId },
+  }));
+}
+
 export async function listApprovals(db: Queryable, filter: { orgId: Id; actingUserId?: Id; runId?: Id; status?: ApprovalStatus }): Promise<AgentApproval[]> {
   return db<AgentApproval[]>`
     SELECT * FROM agent_approvals WHERE org_id = ${filter.orgId}

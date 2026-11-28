@@ -167,7 +167,10 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
           <span className="w-9 shrink-0 text-right text-[11px] leading-6 text-subtle" title={fullDateLabel(m.createdAt)}>
             {timeLabel(m.createdAt)}
           </span>
-          <MessageBody body={m.body} className="text-sm text-muted" />
+          <div className="min-w-0 flex-1">
+            <MessageBody body={m.body} className="text-sm text-muted" />
+            <MessageCards m={m} />
+          </div>
         </div>
       </div>
     );
@@ -269,6 +272,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               {m.author.kind === 'agent' && m.author.id && (
                 <ModuleSlot name="chat.agent-reply" props={{ messageId: m.id, channelId: m.channelId, agentId: m.author.id, runId, streaming }} />
               )}
+              {m.author.kind === 'agent' && <MessageCards m={m} />}
               {!streaming && <PayerBlocked m={m} payerId={payerId} lookup={lookup} me={user.id} />}
               {guest && !streaming && <GuestNote m={m} lookup={lookup} />}
               {m.editedAt && <span className="text-[11px] text-subtle">(edytowano)</span>}
@@ -354,6 +358,16 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
     </div>
   );
 });
+
+/** Cards other modules put under a message (agent approvals, workflow gates — `chat.message.after`). */
+function MessageCards({ m }: { m: ChatMessage }) {
+  return (
+    <ModuleSlot
+      name="chat.message.after"
+      props={{ messageId: m.id, channelId: m.channelId, threadId: m.threadId, author: { kind: m.author.kind, id: m.author.id ?? null }, metadata: m.metadata ?? {}, streaming: m.metadata?.['streaming'] === true }}
+    />
+  );
+}
 
 function ThreadSummary({ m, onOpen }: { m: ChatMessage; onOpen: () => void }) {
   return (

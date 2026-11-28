@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLink, FileText, GitBranch, Keyboard, MailOpen, Mail, MessageSquare, Send, ShieldAlert } from 'lucide-react';
-import type { InboxFilter, InboxItem, InboxResponse } from '@hive/contracts';
+import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
 import { api, useSession, useWsEvent } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, RiskChips, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import { INBOX_SHORTCUTS, INBOX_TABS, KIND_LABEL, SNOOZE_PRESETS, customSnoozeTime, decisionOf, inboxKeyAction, moveSelection, relativeTime, snoozeTime, stateRef, tabLabel } from './inbox-logic';
 import type { ConversationResponse } from './types';
@@ -439,13 +439,20 @@ export function InboxDetail({
         ) : (
           <div className="space-y-4 p-4 text-sm">
             {item.preview ? <p className="whitespace-pre-wrap break-words">{item.preview}</p> : <p className="text-muted">Brak szczegółów.</p>}
+            {decision && decision.kind === 'tool_approval' && <RiskChips risk={riskFromRef(decision.ref)} />}
             {decision && (
               <div className="flex flex-wrap gap-2">
-                {decisionActions(decision).map((a) => (
-                  <Button key={a.id} variant={a.tone === 'primary' ? 'primary' : 'outline'} loading={act.isPending && act.variables === a.id} disabled={act.isPending} onClick={() => act.mutate(a.id)}>
-                    {a.label}
-                  </Button>
-                ))}
+                {decisionActions(decision).map((a) =>
+                  a.id === 'approve' && decision.kind === 'tool_approval' && riskFromRef(decision.ref)?.level === 'high' ? (
+                    <HoldButton key={a.id} size="md" loading={act.isPending && act.variables === a.id} disabled={act.isPending} hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić" confirmLabel="Na pewno zatwierdź" onConfirm={() => act.mutate(a.id)}>
+                      Przytrzymaj, aby zatwierdzić
+                    </HoldButton>
+                  ) : (
+                    <Button key={a.id} variant={a.tone === 'primary' ? 'primary' : 'outline'} loading={act.isPending && act.variables === a.id} disabled={act.isPending} onClick={() => act.mutate(a.id)}>
+                      {a.label}
+                    </Button>
+                  ),
+                )}
                 {gateDecisionLink(decision) ? (
                   <Button variant="primary" icon={<ShieldAlert className="size-4" />} onClick={() => router.history.push(gateDecisionLink(decision)!)}>
                     Otwórz i zdecyduj

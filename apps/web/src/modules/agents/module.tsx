@@ -4,6 +4,7 @@ import { defineWebModule } from '@/shell';
 import { AgentsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
+import { ChatApprovals } from './ChatApprovals';
 import { AgentWorkBlock } from './WorkBlock';
 import { validateNewAgentSearch } from './new-agent';
 import './types';
@@ -25,6 +26,10 @@ export default defineWebModule({
     { id: 'agents.new-from-template', label: 'Nowy agent z szablonu', group: 'Agenci', icon: LayoutTemplate, keywords: ['agent', 'szablon', 'template', 'marketplace'], to: '/agents/new?start=template' },
   ],
   // idea W1: „N kroków · narzędzia · czas” under an agent's reply in chat
-  slots: { 'chat.agent-reply': [{ id: 'agents.work-block', order: 10, component: AgentWorkBlock }] },
+  slots: {
+    'chat.agent-reply': [{ id: 'agents.work-block', order: 10, component: AgentWorkBlock }],
+    // idea F2: approval cards right in the chat conversation where the agent works
+    'chat.message.after': [{ id: 'agents.approvals', order: 10, component: ChatApprovals }],
+  },
   Background: AgentsRealtime,
 });
