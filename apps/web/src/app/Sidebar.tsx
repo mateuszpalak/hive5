@@ -1,45 +1,63 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from '@tanstack/react-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Building2, Check, ChevronsUpDown, FolderKanban, LogOut, Monitor, Moon, Plus, Search, Settings, Sun, Wifi, WifiOff } from 'lucide-react';
-import type { Project } from '@hive/contracts';
-import { api } from '@/lib/api';
-import { logout } from '@/lib/auth';
+import { Building2, Check, ChevronsUpDown, FolderKanban, Plus, Search } from 'lucide-react';
+import type { NavItem, SidebarSection } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { detectMac, formatShortcut } from '@/lib/shortcuts';
-import { usePresence, useWsStatus } from '@/lib/hooks';
-import { coreKeys } from '@/lib/query';
-import { useTheme } from '@/lib/theme';
-import { ws } from '@/lib/ws';
-import { Avatar, Button, cn, Dialog, Field, Input, Menu, Textarea, toast } from '@/ui';
+import { cn, Menu } from '@/ui';
 export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded } from './sidebar-parts';
+export { CreateProjectDialog } from './CreateProjectDialog';
+import { CreateProjectDialog } from './CreateProjectDialog';
 import { sidebarSections } from './modules';
 import { useSession } from './session';
 import { Logo } from './Logo';
 import { useSidebarFilter } from './sidebar-filter';
 import { SIDEBAR_PANEL_ID, SidebarFilters, sidebarTabId } from './SidebarFilters';
-import { SidebarNav } from './TopNav';
 
-function OrgProjectSwitcher() {
+/** The section sidebar's blocks of a rail section (`SidebarSection.nav`), in order. */
+export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = sidebarSections): SidebarSection[] {
+  return nav ? sections.filter((s) => s.nav === nav) : [];
+}
+
+export const SECTION_SIDEBAR_ID = 'section-sidebar';
+
+// ---- org / project switcher ------------------------------------------------------------------------
+
+/**
+ * Org and project pickers. `bar`: compact, in the desktop top bar (always in view, whatever the
+ * section and even with the sidebar hidden); `panel`: stacked, at the top of the phone drawer.
+ */
+export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
   const { org, orgs, projects, project, setOrg, setProject, hasRole } = useSession();
   const [creating, setCreating] = useState(false);
+  const bar = variant === 'bar';
   return (
-    <div className="space-y-1 px-2 pt-3">
+    <div className={bar ? 'flex min-w-0 items-center gap-0.5' : 'space-y-1 px-2 pt-3'}>
       <Menu
         items={[
           { type: 'label', label: 'Organizacje' },
           ...orgs.map((o) => ({ label: o.name, icon: o.id === org.id ? <Check /> : <Building2 />, onSelect: () => setOrg(o.id) })),
         ]}
         trigger={(p) => (
-          <button {...p} type="button" className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-hover">
-            <Logo className="size-7" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-display text-base font-extrabold tracking-[-0.01em] text-white">{org.name}</span>
-            </span>
-            <ChevronsUpDown className="size-4 text-sidebar-muted" />
+          <button
+            {...p}
+            type="button"
+            aria-label={`Organizacja: ${org.name}`}
+            className={cn(
+              'flex min-w-0 items-center text-left hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              bar ? 'h-7 gap-1.5 rounded-md px-1.5' : 'w-full gap-2.5 rounded-lg px-2 py-1.5',
+            )}
+          >
+            <Logo className={bar ? 'size-5 shrink-0' : 'size-7 shrink-0'} />
+            <span className={cn('min-w-0 truncate font-display font-extrabold tracking-[-0.01em] text-white', bar ? 'max-w-40 text-sm' : 'flex-1 text-base')}>{org.name}</span>
+            <ChevronsUpDown className={cn('shrink-0 text-sidebar-muted', bar ? 'size-3.5' : 'size-4')} aria-hidden />
           </button>
         )}
       />
+      {bar && (
+        <span aria-hidden className="px-0.5 text-sm text-white/20">
+          /
+        </span>
+      )}
       <Menu
         items={[
           { label: 'Wszystkie projekty', icon: project === null ? <Check /> : <FolderKanban />, onSelect: () => setProject(null) },
@@ -48,10 +66,18 @@ function OrgProjectSwitcher() {
           ...(hasRole('admin') ? [{ type: 'separator' as const }, { label: 'Nowy projekt…', icon: <Plus />, onSelect: () => setCreating(true) }] : []),
         ]}
         trigger={(p) => (
-          <button {...p} type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-sm text-sidebar-fg hover:bg-sidebar-hover">
-            <FolderKanban className="size-4 text-sidebar-muted" />
-            <span className="min-w-0 flex-1 truncate">{project?.name ?? 'Wszystkie projekty'}</span>
-            <ChevronsUpDown className="size-3.5 text-sidebar-muted" />
+          <button
+            {...p}
+            type="button"
+            aria-label={`Projekt: ${project?.name ?? 'Wszystkie projekty'}`}
+            className={cn(
+              'flex min-w-0 items-center gap-2 text-left text-sm text-sidebar-fg hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              bar ? 'h-7 rounded-md px-1.5' : 'w-full rounded-lg px-2 py-1',
+            )}
+          >
+            <FolderKanban className="size-4 shrink-0 text-sidebar-muted" aria-hidden />
+            <span className={cn('min-w-0 truncate', bar ? 'max-w-48' : 'flex-1')}>{project?.name ?? 'Wszystkie projekty'}</span>
+            <ChevronsUpDown className="size-3.5 shrink-0 text-sidebar-muted" aria-hidden />
           </button>
         )}
       />
@@ -60,113 +86,31 @@ function OrgProjectSwitcher() {
   );
 }
 
-export function CreateProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { org, setProject } = useSession();
-  const qc = useQueryClient();
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const create = useMutation({
-    mutationFn: () => api.post<{ project: Project }>('/api/projects', { name, description }),
-    onSuccess: ({ project }) => {
-      void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) });
-      setProject(project.id);
-      toast.success(`Utworzono projekt ${project.name}`);
-      setName('');
-      setDescription('');
-      onClose();
-    },
-    onError: (err) => toast.error('Nie udało się utworzyć projektu', { description: (err as Error).message }),
-  });
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Nowy projekt"
-      description="Projekt grupuje repozytorium, zadania, workflow i wiedzę."
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Anuluj
-          </Button>
-          <Button variant="primary" loading={create.isPending} disabled={!name.trim()} onClick={() => create.mutate()}>
-            Utwórz
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="Nazwa">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder="np. Sklep internetowy" data-autofocus />}</Field>
-        <Field label="Opis">{(p) => <Textarea {...p} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
-      </div>
-    </Dialog>
-  );
-}
-
-function UserFooter() {
-  const { user } = useSession();
-  const presence = usePresence(user.id);
-  const status = useWsStatus();
-  const [theme, setTheme] = useTheme();
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-  return (
-    <div className="flex items-center gap-1 border-t border-white/5 p-2">
-      <Menu
-        items={[
-          { type: 'label', label: user.email },
-          { label: 'Ustawienia', icon: <Settings />, onSelect: () => void navigate({ to: '/settings' }) },
-          { type: 'separator' },
-          { label: 'Jasny motyw', icon: theme === 'light' ? <Check /> : <Sun />, onSelect: () => setTheme('light') },
-          { label: 'Ciemny motyw', icon: theme === 'dark' ? <Check /> : <Moon />, onSelect: () => setTheme('dark') },
-          { label: 'Systemowy', icon: theme === 'system' ? <Check /> : <Monitor />, onSelect: () => setTheme('system') },
-          { type: 'separator' },
-          {
-            label: 'Wyloguj',
-            icon: <LogOut />,
-            danger: true,
-            onSelect: () =>
-              void logout().then(() => {
-                ws.stop();
-                qc.setQueryData(coreKeys.me, null);
-                qc.clear();
-              }),
-          },
-        ]}
-        trigger={(p) => (
-          <button {...p} type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-hover">
-            <Avatar name={user.name} src={user.avatarUrl} size="sm" status={presence === 'offline' ? 'online' : presence} />
-            <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-fg">{user.name}</span>
-          </button>
-        )}
-      />
-      <span
-        title={status === 'open' ? 'Połączono' : 'Brak połączenia — ponawiam…'}
-        className={cn('grid size-8 place-items-center', status === 'open' ? 'text-sidebar-muted' : 'text-warning')}
-      >
-        {status === 'open' ? <Wifi className="size-4" /> : <WifiOff className="size-4 animate-pulse" />}
-      </span>
-    </div>
-  );
-}
-
 const IS_MAC = detectMac();
 
 /** Opens the ⌘K palette — discoverable entry point for people who don't know the shortcut. */
-function SearchButton() {
+export function SearchButton({ variant }: { variant: 'bar' | 'panel' }) {
+  const bar = variant === 'bar';
   return (
-    <div className="px-2 pt-2">
+    <div className={bar ? 'shrink-0' : 'px-2 pt-2'}>
       <button
         type="button"
+        aria-label="Szukaj i przechodź"
         onClick={() => openCommandPalette('search')}
-        className="flex w-full items-center gap-2 rounded-lg bg-white/5 px-2 py-1.5 text-left text-sm text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-fg"
+        className={cn(
+          'flex items-center gap-2 rounded-lg bg-white/5 text-left text-sm text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-sidebar-fg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          bar ? 'h-7 px-2 lg:w-56' : 'w-full px-2 py-1.5',
+        )}
       >
-        <Search className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">Szukaj i przechodź…</span>
-        <kbd className="hidden font-sans text-[11px] text-sidebar-muted md:inline">{formatShortcut('mod+k', IS_MAC)}</kbd>
+        <Search className="size-4 shrink-0" aria-hidden />
+        <span className={cn('min-w-0 flex-1 truncate', bar && 'hidden lg:inline')}>Szukaj i przechodź…</span>
+        <kbd className={cn('font-sans text-[11px] text-sidebar-muted', bar ? 'hidden lg:inline' : 'hidden md:inline')}>{formatShortcut('mod+k', IS_MAC)}</kbd>
       </button>
     </div>
   );
 }
+
+// ---- section content -------------------------------------------------------------------------------
 
 /** true while the element scrolls and its end is out of view — drives the „more below” fade */
 function useMoreBelow<T extends HTMLElement>() {
@@ -189,37 +133,84 @@ function useMoreBelow<T extends HTMLElement>() {
   return [ref, more] as const;
 }
 
-/** Left sidebar: org/project switcher, search, filter switch, module sections (channels, DMs, agents …), main navigation, user footer. */
-export function Sidebar({ className }: { className?: string }) {
-  const [sectionsRef, moreBelow] = useMoreBelow<HTMLElement>();
+/** Title, filter switch (when a block declares filters) and the blocks of one rail section. */
+function SectionContent({ item, blocks }: { item: NavItem; blocks: SidebarSection[] }) {
+  const [listRef, moreBelow] = useMoreBelow<HTMLElement>();
   const [filter] = useSidebarFilter();
-  const sections = sidebarSections.filter((s) => filter === 'all' || s.filters?.includes(filter));
+  const filtered = blocks.some((b) => b.filters);
+  const shown = filtered ? blocks.filter((b) => filter === 'all' || b.filters?.includes(filter)) : blocks;
+  const list = shown.map(({ id, component: Block }) => <Block key={id} />);
   return (
-    <aside className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
-      {/* macOS desktop: room for the traffic lights + a handle to drag the window (styles.css) */}
-      <div className="titlebar-inset" data-tauri-drag-region />
-      <OrgProjectSwitcher />
-      <SearchButton />
-      <SidebarFilters />
+    <>
+      <h2 className="truncate px-4 pt-3 pb-1 font-display text-[15px] font-extrabold tracking-[-0.01em] text-white">{item.label}</h2>
+      {filtered && <SidebarFilters />}
       <nav
-        ref={sectionsRef}
-        aria-label="Rozmowy"
+        ref={listRef}
+        aria-label={item.label}
         data-more-below={moreBelow || undefined}
         className={cn(
           'mt-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 scrollbar-thin',
-          // sections continue below the fold (e.g. Agenci): fade the edge so the list doesn't read as ending there
+          // the list continues below the fold: fade the edge so it doesn't read as ending there
           moreBelow && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-3rem),transparent)]',
         )}
       >
-        <div id={SIDEBAR_PANEL_ID} role="tabpanel" aria-labelledby={sidebarTabId(filter)} className="space-y-4">
-          {sections.map(({ id, component: Section }) => (
-            <Section key={id} />
-          ))}
-        </div>
+        {filtered ? (
+          <div id={SIDEBAR_PANEL_ID} role="tabpanel" aria-labelledby={sidebarTabId(filter)} className="space-y-4">
+            {list}
+          </div>
+        ) : (
+          list
+        )}
       </nav>
-      <SidebarNav />
-      <UserFooter />
-    </aside>
+    </>
   );
 }
 
+/**
+ * Desktop section sidebar next to the rail: only the active section's lists. Hidden (width → 0,
+ * `inert`) when collapsed or when the section has no blocks — the content then takes the full width.
+ */
+export function SectionSidebar({ item, open }: { item: NavItem | null; open: boolean }) {
+  const blocks = sectionBlocks(item?.to);
+  const show = open && !!item && blocks.length > 0;
+  // keep the last section's content while the panel slides shut
+  const last = useRef<{ item: NavItem; blocks: SidebarSection[] } | null>(null);
+  if (item && blocks.length) last.current = { item, blocks };
+  const content = show ? { item: item!, blocks } : last.current;
+  return (
+    <div
+      id={SECTION_SIDEBAR_ID}
+      inert={!show}
+      aria-hidden={!show || undefined}
+      data-open={show || undefined}
+      className={cn(
+        'h-full shrink-0 overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+        show ? 'w-64' : 'w-0',
+      )}
+    >
+      {content && (
+        <aside aria-label={`${content.item.label} — panel boczny`} className="flex h-full w-64 flex-col text-sidebar-fg">
+          <SectionContent key={content.item.to} item={content.item} blocks={content.blocks} />
+        </aside>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Phone drawer: org/project switcher, search and the active section's lists — or the chat lists
+ * when the section has none (the drawer is how phones reach conversations).
+ */
+export function DrawerSidebar({ item, chat, className }: { item: NavItem | null; chat: NavItem | null; className?: string }) {
+  const own = sectionBlocks(item?.to);
+  const [shownItem, blocks] = item && own.length ? [item, own] : chat ? [chat, sectionBlocks(chat.to)] : [null, []];
+  return (
+    <aside aria-label="Panel boczny" className={cn('flex h-full w-64 flex-col bg-sidebar text-sidebar-fg', className)}>
+      {/* macOS phone-width window: room for the traffic lights */}
+      <div className="titlebar-inset" data-tauri-drag-region />
+      <OrgProjectSwitcher variant="panel" />
+      <SearchButton variant="panel" />
+      {shownItem && blocks.length > 0 && <SectionContent key={shownItem.to} item={shownItem} blocks={blocks} />}
+    </aside>
+  );
+}

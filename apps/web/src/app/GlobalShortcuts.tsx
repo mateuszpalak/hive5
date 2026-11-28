@@ -11,24 +11,25 @@ import { Dialog, toast } from '@/ui';
 import { ShortcutKeys, useNavigateTo } from './CommandPalette';
 import { useChatChannels, useMarkChannelRead } from './palette-data';
 import { useSession } from './session';
+import { toggleSidebarCollapsed } from './shell-layout';
 
 const IS_MAC = detectMac();
 
 /**
  * Global keyboard shortcuts of the shell (PLAN §15.1 p.1):
  * ⌘K palette · ⇧⌘K new message · Alt+↑/↓ previous/next unread conversation · Esc mark the open
- * conversation as read · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
+ * conversation as read · ⌘\ show / hide the section sidebar · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
  */
 export function GlobalShortcuts() {
-  const { project } = useSession();
+  const { project, user } = useSession();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigateTo = useNavigateTo();
   const channels = useChatChannels();
   const markRead = useMarkChannelRead();
 
   // the handler reads the latest values without re-binding on every render
-  const state = useRef({ pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead });
-  state.current = { pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead };
+  const state = useRef({ pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead, userId: user.id });
+  state.current = { pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead, userId: user.id };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -50,6 +51,11 @@ export function GlobalShortcuts() {
         return;
       }
       if (isModalOpen()) return;
+      if (matchesShortcut(e, 'mod+\\', IS_MAC)) {
+        e.preventDefault();
+        toggleSidebarCollapsed(s.userId);
+        return;
+      }
       const up = matchesShortcut(e, 'alt+arrowup', IS_MAC);
       if (up || matchesShortcut(e, 'alt+arrowdown', IS_MAC)) {
         // in editors outside the chat ⌥↑/⌥↓ keep their text meaning (macOS: paragraph jump)
