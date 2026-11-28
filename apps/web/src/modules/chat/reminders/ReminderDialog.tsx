@@ -23,7 +23,7 @@ export function ReminderDialog() {
 
   useEffect(() => {
     if (!state) return;
-    setNote(state.mode === 'snooze' ? state.reminder.note : '');
+    setNote(state.mode === 'snooze' ? state.reminder.note : state.mode === 'note' ? (state.note ?? '') : '');
     setChoice(state.mode === 'note' ? 'tomorrow' : '1h');
     const inAnHour = new Date(Date.now() + 3_600_000);
     inAnHour.setMinutes(0, 0, 0);

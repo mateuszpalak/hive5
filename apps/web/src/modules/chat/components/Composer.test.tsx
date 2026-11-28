@@ -119,3 +119,73 @@ describe('Composer attachments', () => {
     await vi.waitFor(() => expect(uploads.map((u) => u.file.name)).toEqual(['z.txt']));
   });
 });
+
+describe('Composer „/” commands and stop (U1, U2)', () => {
+  const commands = (run = vi.fn()) => [
+    { name: 'zadanie', title: 'Utwórz zadanie', description: 'z tekstu', group: 'actions' as const, run },
+    { name: 'zleć', aliases: ['zlec'], title: 'Zleć wykonanie…', description: 'handoff', group: 'actions' as const, run: vi.fn() },
+    {
+      name: 'raport',
+      title: 'Code Reviewer',
+      description: 'skill',
+      group: 'skills' as const,
+      insert: { text: '@Code Reviewer użyj skilla „raport”: ', mention: { kind: 'agent' as const, id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Code Reviewer' } },
+    },
+  ];
+
+  it('opens the menu on „/”, filters fuzzily and runs the picked command with the text after it', async () => {
+    const run = vi.fn();
+    const onSubmit = vi.fn();
+    render(<Composer channelId="s1" onSubmit={onSubmit} commands={commands(run)} />);
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '/', selectionStart: 1 } });
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    fireEvent.change(box, { target: { value: '/zlc', selectionStart: 4 } });
+    expect(screen.getAllByRole('option')[0]!.textContent).toContain('/zleć');
+    fireEvent.change(box, { target: { value: '/zad', selectionStart: 4 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(box.value).toBe('/zadanie ');
+    expect(screen.queryByRole('listbox', { name: 'Polecenia' })).toBeNull();
+    fireEvent.change(box, { target: { value: '/zadanie Raport za listopad', selectionStart: 27 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(run).toHaveBeenCalledWith({ text: 'Raport za listopad', body: 'Raport za listopad', mentions: [] }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(box.value).toBe(''));
+  });
+
+  it('inserts a skill request with the agent mention; Esc closes the menu; unknown „/x” is sent as text', async () => {
+    const onSubmit = vi.fn();
+    render(<Composer channelId="s2" onSubmit={onSubmit} commands={commands()} />);
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '/rap', selectionStart: 4 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(box.value).toBe('@Code Reviewer użyj skilla „raport”: ');
+    fireEvent.change(box, { target: { value: '@Code Reviewer użyj skilla „raport”: Q3', selectionStart: 40 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith('@[Code Reviewer](agent:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa) użyj skilla „raport”: Q3', []));
+    fireEvent.change(box, { target: { value: '/etc', selectionStart: 4 } });
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(screen.queryByRole('listbox', { name: 'Polecenia' })).toBeNull();
+    fireEvent.change(box, { target: { value: '/etc/hosts', selectionStart: 10 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith('/etc/hosts', []));
+  });
+
+  it('turns Send into „Zatrzymaj · Esc” while an agent works; typing still sends', async () => {
+    const onStop = vi.fn();
+    const onSubmit = vi.fn();
+    render(<Composer channelId="s3" onSubmit={onSubmit} stop={{ title: 'Zatrzymaj odpowiedź: Code Reviewer (Esc)', onStop }} />);
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    expect(screen.getByRole('button', { name: 'Zatrzymaj (Esc)' })).toBeTruthy();
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(onStop).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('composer-stop'));
+    expect(onStop).toHaveBeenCalledTimes(2);
+    fireEvent.change(box, { target: { value: 'jeszcze jedno', selectionStart: 13 } });
+    expect(screen.queryByTestId('composer-stop')).toBeNull();
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(onStop).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith('jeszcze jedno', []));
+  });
+});

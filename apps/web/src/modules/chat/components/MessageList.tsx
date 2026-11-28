@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown } from 'lucide-react';
+import { ArrowDown, AtSign } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Button, Spinner } from '@/ui';
+import { Button, cn, Spinner } from '@/ui';
 import { markdownToPlain } from '@/lib/plain-text';
 import { buildRows, firstUnreadId, type NameLookup } from '../format';
 import type { ChatMessage, Directory } from '../types';
 import { MessageItem, type MessageActions } from './MessageItem';
+import { jumpLabel, summarizeUnseen } from '../unseen';
 
 export interface MessageListProps {
   messages: ChatMessage[];
@@ -29,6 +30,12 @@ export interface MessageListProps {
 }
 
 const NEAR_BOTTOM_PX = 120;
+/** room left above a long reply that stops the follow (the sticky day label sits there) */
+const READ_FROM_TOP_PX = 44;
+
+function offsetIn(el: HTMLElement, node: Element): number {
+  return node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+}
 
 /** Scrollable message list: sticks to the bottom, loads older pages at the top, keeps the scroll anchor. */
 export function MessageList(props: MessageListProps) {
@@ -40,6 +47,13 @@ export function MessageList(props: MessageListProps) {
   const prevFirstId = useRef<string | null>(null);
   const prevLastId = useRef<string | null>(null);
   const [showJump, setShowJump] = useState(false);
+  // U3: messages that arrived below while I read higher up
+  const [unseen, setUnseen] = useState<Id[]>([]);
+  // agent reply that arrived while I followed the bottom: once it is taller than the view, the
+  // follow stops at its beginning so it reads from the top instead of yanking to its end
+  const followReply = useRef<Id | null>(null);
+  // a smooth jump to the bottom is under way (its scroll events must not bring the button back)
+  const jumping = useRef(0);
   // the "Nowe" divider is fixed when the conversation opens (messages arriving later are not "new")
   const anchor = useRef<{ key: string; id: string | null } | null>(null);
   if (anchor.current?.key !== resetKey) anchor.current = { key: resetKey, id: firstUnreadId(messages, user.id, lastReadAt) };
@@ -65,8 +79,27 @@ export function MessageList(props: MessageListProps) {
     atBottom.current = true;
     prevFirstId.current = null;
     prevLastId.current = null;
+    followReply.current = null;
     setShowJump(false);
+    setUnseen([]);
   }, [resetKey]);
+
+  /** keep to the bottom — unless the reply being followed would scroll past its own beginning */
+  const follow = (el: HTMLDivElement) => {
+    const id = followReply.current;
+    const node = id ? el.querySelector(`[data-message-id="${CSS.escape(id)}"]`) : null;
+    if (node) {
+      const top = offsetIn(el, node) - READ_FROM_TOP_PX;
+      if (top < el.scrollHeight - el.clientHeight) {
+        el.scrollTop = top;
+        atBottom.current = false;
+        followReply.current = null;
+        setShowJump(true);
+        return;
+      }
+    }
+    el.scrollTop = el.scrollHeight;
+  };
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -77,11 +110,23 @@ export function MessageList(props: MessageListProps) {
       // older messages were prepended → keep the visual anchor
       el.scrollTop += el.scrollHeight - prevHeight.current;
     } else if (atBottom.current) {
-      el.scrollTop = el.scrollHeight;
+      const lastMsg = messages.at(-1);
+      if (last !== prevLastId.current && prevLastId.current) followReply.current = lastMsg?.author.kind === 'agent' ? lastMsg.id : null;
+      follow(el);
     } else if (last !== prevLastId.current) {
       const lastMsg = messages.at(-1);
-      if (lastMsg?.author.kind === 'user' && lastMsg.author.id === user.id) el.scrollTop = el.scrollHeight;
-      else setShowJump(true);
+      if (lastMsg?.author.kind === 'user' && lastMsg.author.id === user.id) {
+        el.scrollTop = el.scrollHeight;
+        atBottom.current = true;
+        followReply.current = null;
+        setUnseen([]);
+        setShowJump(false);
+      } else {
+        const from = messages.findIndex((m) => m.id === prevLastId.current);
+        const fresh = (from >= 0 ? messages.slice(from + 1) : lastMsg ? [lastMsg] : []).filter((m) => !(m.author.kind === 'user' && m.author.id === user.id)).map((m) => m.id);
+        if (fresh.length) setUnseen((u) => [...u, ...fresh.filter((id) => !u.includes(id))]);
+        setShowJump(true);
+      }
     }
     prevHeight.current = el.scrollHeight;
     prevFirstId.current = first;
@@ -95,7 +140,7 @@ export function MessageList(props: MessageListProps) {
     const inner = el.firstElementChild;
     if (!inner) return;
     const ro = new ResizeObserver(() => {
-      if (atBottom.current) el.scrollTop = el.scrollHeight;
+      if (atBottom.current) follow(el);
       prevHeight.current = el.scrollHeight;
     });
     ro.observe(inner);
@@ -106,9 +151,14 @@ export function MessageList(props: MessageListProps) {
   useEffect(() => {
     if (!highlightId) return;
     const node = scroller.current?.querySelector(`[data-message-id="${CSS.escape(highlightId)}"]`);
-    if (node) {
+    const el = scroller.current;
+    if (node && el) {
       atBottom.current = false;
-      node.scrollIntoView({ block: 'center' });
+      followReply.current = null;
+      // a long message opened from a link starts at its beginning
+      if ((node as HTMLElement).offsetHeight > el.clientHeight * 0.8) el.scrollTop = offsetIn(el, node) - READ_FROM_TOP_PX;
+      else node.scrollIntoView({ block: 'center' });
+      setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight >= NEAR_BOTTOM_PX);
     }
   }, [highlightId, messages.length]);
 
@@ -117,17 +167,25 @@ export function MessageList(props: MessageListProps) {
     if (!el) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     atBottom.current = distance < NEAR_BOTTOM_PX;
-    if (atBottom.current) setShowJump(false);
+    if (atBottom.current) {
+      jumping.current = 0;
+      setShowJump(false);
+      setUnseen((u) => (u.length ? [] : u));
+    } else if (distance > el.clientHeight && Date.now() > jumping.current) setShowJump(true);
     if (el.scrollTop < 300 && hasMore && !loadingMore) onLoadMore?.();
   };
 
   const jump = () => {
     const el = scroller.current;
     if (!el) return;
+    jumping.current = Date.now() + 1500;
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     atBottom.current = true;
+    followReply.current = null;
     setShowJump(false);
+    setUnseen([]);
   };
+  const summary = useMemo(() => summarizeUnseen(messages, unseen, user.id, lookup), [messages, unseen, user.id, lookup]);
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -173,9 +231,23 @@ export function MessageList(props: MessageListProps) {
           })}
         </div>
       </div>
-      {showJump && (
-        <Button variant="primary" size="sm" onClick={jump} className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-pop" icon={<ArrowDown className="size-4" />}>
-          Nowe wiadomości
+      {(showJump || summary.count > 0) && (
+        <Button
+          variant={summary.mentionsMe ? 'danger' : summary.count ? 'primary' : 'outline'}
+          size="sm"
+          onClick={jump}
+          aria-label={jumpLabel(summary)}
+          title={jumpLabel(summary)}
+          data-testid="jump-to-latest"
+          className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 animate-pop-in rounded-full pr-2.5 pl-3 shadow-pop"
+          icon={summary.mentionsMe ? <AtSign className="size-4" /> : <ArrowDown className="size-4" />}
+        >
+          Do najnowszych
+          {summary.count > 0 && (
+            <span className={cn('ml-0.5 min-w-5 rounded-full px-1.5 text-center text-xs leading-5 font-semibold tabular-nums', summary.mentionsMe ? 'bg-white/20' : 'bg-accent-fg/10')} aria-hidden>
+              {summary.count > 99 ? '99+' : summary.count}
+            </span>
+          )}
         </Button>
       )}
     </div>
