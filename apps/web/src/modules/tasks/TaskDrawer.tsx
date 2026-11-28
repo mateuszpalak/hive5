@@ -80,7 +80,7 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
         <span className="font-mono text-xs text-muted">{key}</span>
         <SourceBadge kind={task.source.kind} />
         {task.source.url && (
-          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" icon={<ExternalLink className="size-3.5" />} onClick={() => void platform.openExternal(task.source.url!)}>
+          <Button variant="ghost" size="sm" className="px-2 text-xs" icon={<ExternalLink className="size-3.5" />} onClick={() => void platform.openExternal(task.source.url!)}>
             {linearIdentifier ?? 'Otwórz źródło'}
           </Button>
         )}
@@ -109,22 +109,22 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
 
           <dl className="grid grid-cols-[7rem_1fr] items-center gap-x-3 gap-y-2.5 text-sm">
             <Prop label="Status">
-              <StatusSelect value={task.status} onChange={(status) => update.mutate({ status })} columns={columns} className="h-8" />
+              <StatusSelect value={task.status} onChange={(status) => update.mutate({ status })} columns={columns} className="h-control-sm" />
             </Prop>
             <Prop label="Priorytet">
-              <PrioritySelect value={task.priority} onChange={(priority) => update.mutate({ priority })} className="h-8" />
+              <PrioritySelect value={task.priority} onChange={(priority) => update.mutate({ priority })} className="h-control-sm" />
             </Prop>
             <Prop label="Przypisanie">
               <div className="flex items-center gap-2">
                 <ActorAvatar actor={task.assignee} size="sm" />
-                <AssigneeSelect value={task.assignee} onChange={(assignee) => update.mutate({ assignee })} className="h-8" />
+                <AssigneeSelect value={task.assignee} onChange={(assignee) => update.mutate({ assignee })} className="h-control-sm" />
               </div>
             </Prop>
             <Prop label="Etykiety">
               <LabelsInput value={task.labels} onChange={(labels) => update.mutate({ labels })} suggestions={labelSuggestions} />
             </Prop>
             <Prop label="Termin">
-              <DueDateField className="h-8" aria-label="Termin" value={dateInputValue(task.dueAt)} onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })} />
+              <DueDateField className="h-control-sm" aria-label="Termin" value={dateInputValue(task.dueAt)} onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })} />
             </Prop>
             <Prop label="Utworzone">
               <span className="flex items-center gap-2 text-muted">

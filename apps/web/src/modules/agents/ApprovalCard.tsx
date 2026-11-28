@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Check, ExternalLink, Hand, X } from 'lucide-react';
 import { useSession } from '@/shell';
-import { Button, Card, Markdown, Textarea, toast } from '@/ui';
+import { Badge, Button, Card, Markdown, Textarea, toast } from '@/ui';
 import { useAgents, useDecideApproval } from './api';
 import { AgentAvatar } from './components';
 import { pretty, relativeTime } from './format';
@@ -29,9 +29,9 @@ export function ApprovalCard({ approval, showAgent = false, compact = false }: {
     );
 
   return (
-    <Card className="border-status-blocked/50 bg-accent-soft/30 p-4">
+    <Card className="p-4">
       <div className="flex items-start gap-3">
-        {showAgent && agent ? <AgentAvatar agent={agent} size="sm" /> : <Hand className="mt-0.5 size-5 shrink-0 text-warning" />}
+        {showAgent && agent ? <AgentAvatar agent={agent} size="sm" /> : <Hand className="mt-0.5 size-5 shrink-0 text-waiting-ink" />}
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <p className="text-xs text-muted">
@@ -39,6 +39,9 @@ export function ApprovalCard({ approval, showAgent = false, compact = false }: {
               {approval.kind === 'tool' ? 'prosi o zgodę na operację' : 'prosi o decyzję'} · {relativeTime(approval.createdAt)}
             </p>
             <p className="font-medium break-words">{approval.title}</p>
+            <Badge tone="waiting" className="mt-1.5">
+              {canDecide ? 'Czeka na Ciebie' : 'Czeka na decyzję'}
+            </Badge>
           </div>
           {approval.detail && !compact && (
             <div className="max-h-64 overflow-y-auto rounded-lg bg-surface p-3 text-sm scrollbar-thin">

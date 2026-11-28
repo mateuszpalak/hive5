@@ -58,7 +58,7 @@ export function useReminderActions() {
 
 export type ReminderDialogState =
   | { mode: 'message'; message: ChatMessage }
-  | { mode: 'note' }
+  | { mode: 'note'; note?: string }
   | { mode: 'snooze'; reminder: Reminder }
   | null;
 
