@@ -28,6 +28,11 @@ import { DecisionsWidget } from './DecisionsWidget';
 import { AgentsWidget } from './AgentsWidget';
 import { RemindersWidget, UsageWidget } from './V3Widgets';
 import { LimitsWidget } from './LimitsWidget';
+import { AskAgentWidget } from './AskAgentWidget';
+import { RecapWidget } from './RecapWidget';
+import { detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
+
+const IS_MAC = detectMac();
 
 type DashboardTab = 'overview' | 'inbox';
 const TAB_KEY = 'hive.dashboard.tab';
@@ -106,9 +111,28 @@ export function DashboardPage() {
     setDraft(null);
   };
 
+  // „/” on the dashboard puts the cursor in „Poproś agenta” (outside text fields and dialogs)
+  const askInput = useRef<HTMLTextAreaElement | null>(null);
+  const askOn = tab === 'overview' && !editing && widgets.some((w) => w.id === 'ask' && w.visible);
+  useEffect(() => {
+    if (!askOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || !matchesShortcut(e, '/', IS_MAC) || isEditableTarget(e.target) || isModalOpen()) return;
+      if (!askInput.current) return;
+      e.preventDefault();
+      askInput.current.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [askOn]);
+
   const render = (id: WidgetId): ReactNode => {
     if (!data) return null;
     switch (id) {
+      case 'ask':
+        return <AskAgentWidget key={id} settings={dash} onSave={saveDash} defaultProjectId={projectId} {...(editing ? {} : { inputRef: askInput })} />;
+      case 'recap':
+        return <RecapWidget key={id} data={data} settings={dash} onSave={saveDash} />;
       case 'reminders':
         return <RemindersWidget key={id} />;
       case 'usage':
