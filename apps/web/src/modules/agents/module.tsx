@@ -4,11 +4,14 @@ import { defineWebModule } from '@/shell';
 import { AgentsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
+import { ChatApprovals } from './ChatApprovals';
 import { validateNewAgentSearch } from './new-agent';
 import './types';
 
 export default defineWebModule({
   id: 'agents',
+  // idea F2: approval cards right in the chat conversation where the agent works
+  slots: { 'chat.message.after': [{ id: 'agents.approvals', order: 10, component: ChatApprovals }] },
   routes: (parent) => [
     createRoute({ getParentRoute: () => parent, path: '/agents', component: lazyRouteComponent(() => import('./AgentsPage'), 'AgentsPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/new', component: lazyRouteComponent(() => import('./NewAgentPage'), 'NewAgentPage'), validateSearch: validateNewAgentSearch }),

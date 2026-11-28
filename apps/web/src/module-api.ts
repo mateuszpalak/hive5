@@ -147,10 +147,25 @@ export interface CatalogIconSlotProps {
 }
 
 /**
+ * Props of `chat.message.after`: one chat message (agent reply or system post), rendered under its
+ * body. Entries decide themselves whether the message is theirs (agent approvals, workflow gates)
+ * and render nothing otherwise.
+ */
+export interface ChatMessageSlotProps {
+  messageId: Id;
+  channelId: Id;
+  threadId: Id | null;
+  author: { kind: 'user' | 'agent' | 'system'; id: Id | null };
+  metadata: Record<string, unknown>;
+  streaming: boolean;
+}
+
+/**
  * Extension points rendered by one module and filled by others (`<ModuleSlot>` from '@/shell'):
  * - `channel.header` — buttons / chips in a channel header (canvas button, pinned workflows)
  * - `channel.panel`  — side dock next to the messages (channel canvas)
  * - `task.panel`     — cards on the task page (gate rules card)
+ * - `chat.message.after` — cards under a chat message (agent approvals, workflow gate summary)
  * - `catalog.icon`   — the marketplace's logo of an app/provider (Settings → Konta AI, Integracje); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
@@ -159,6 +174,7 @@ export interface ModuleSlotProps {
   'channel.panel': ChannelSlotProps;
   'task.panel': TaskSlotProps;
   'catalog.icon': CatalogIconSlotProps;
+  'chat.message.after': ChatMessageSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
 

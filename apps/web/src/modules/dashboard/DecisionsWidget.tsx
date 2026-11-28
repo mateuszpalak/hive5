@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { ArrowRight, AtSign, CheckCircle2, ClipboardCheck, Eye, Handshake, KeyRound, MessageSquare, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
-import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
+import { riskFromRef, type DashboardActivityItem, type DashboardDecision } from '@hive/contracts';
 import { api } from '@/shell';
-import { Badge, Button, cn, toast } from '@/ui';
+import { Badge, Button, cn, HoldButton, RiskChips, toast } from '@/ui';
 import { relativeTime } from './inbox-logic';
 import { actionRequest, DECISION_LABEL, decisionActions, failedRuns, gateDecisionLink, plural, splitDecisions, type DecisionAction, type FailedRun } from './logic';
 
@@ -123,6 +123,8 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
   const urgent = URGENT_KINDS.includes(d.kind);
   const actions = decisionActions(d);
   const gateLink = gateDecisionLink(d);
+  // agent tool approvals: the same risk chips and hold-to-confirm as the chat card (idea F2)
+  const risk = d.kind === 'tool_approval' ? riskFromRef(d.ref) : null;
   return (
     <li className={ROW}>
       <span className={cn(ICON, urgent ? cn('bg-accent-soft', WARN_TEXT) : 'bg-info-soft text-info')} aria-hidden>
@@ -137,6 +139,7 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
             </Badge>
           )}
         </p>
+        <RiskChips risk={risk} className="mt-1" />
         <p className="mt-0.5 truncate text-xs text-muted">
           <span className={cn('font-medium', urgent ? WARN_TEXT : 'text-info')}>{DECISION_LABEL[d.kind]}</span>
           {[d.from, d.detail, relativeTime(d.createdAt)].filter(Boolean).map((part, i) => (
@@ -145,11 +148,17 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
         </p>
       </div>
       <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
-        {actions.map((a) => (
-          <Button key={a.id} size="sm" variant={a.tone === 'primary' ? 'primary' : 'ghost'} loading={act.isPending && act.variables === a.id} disabled={act.isPending} onClick={() => act.mutate(a.id)}>
-            {a.label}
-          </Button>
-        ))}
+        {actions.map((a) =>
+          a.id === 'approve' && risk?.level === 'high' ? (
+            <HoldButton key={a.id} loading={act.isPending && act.variables === a.id} disabled={act.isPending} hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić" confirmLabel="Na pewno zatwierdź" onConfirm={() => act.mutate(a.id)}>
+              Przytrzymaj, aby zatwierdzić
+            </HoldButton>
+          ) : (
+            <Button key={a.id} size="sm" variant={a.tone === 'primary' ? 'primary' : 'ghost'} loading={act.isPending && act.variables === a.id} disabled={act.isPending} onClick={() => act.mutate(a.id)}>
+              {a.label}
+            </Button>
+          ),
+        )}
         <Button size="sm" variant={actions.length ? 'outline' : 'primary'} icon={<ArrowRight className="size-4" />} onClick={() => router.history.push(gateLink ?? d.link)}>
           {gateLink ? 'Otwórz i zdecyduj' : 'Otwórz'}
         </Button>
