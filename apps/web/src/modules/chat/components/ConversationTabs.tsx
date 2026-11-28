@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Archive, ArchiveRestore, MoreHorizontal, Pencil, Plus, RotateCcw, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Archive, ArchiveRestore, Check, ChevronDown, MoreHorizontal, Pencil, Plus, RotateCcw, X } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { detectMac, formatShortcut } from '@/lib/shortcuts';
-import { Button, cn, CountBadge, Menu, type MenuItem } from '@/ui';
+import { TopBarButton } from '@/shell';
+import { Button, cn, CountBadge, Menu, Spinner, type MenuItem } from '@/ui';
 import { conversationLabel, MAIN_TAB_LABEL } from '../conversations';
 import type { ConversationList } from '../types';
 
@@ -16,6 +17,14 @@ export interface ConversationTabsProps {
   activeId: Id | null;
   canWrite: boolean;
   creating?: boolean;
+  /**
+   * `strip` (default) — a compact bar above the messages (phones);
+   * `bar` — browser-style tabs in the desktop window's title bar (the top bar's center slot).
+   */
+  variant?: 'strip' | 'bar';
+  /** `bar`: who the conversation is with — the avatar on each tab, the name on the active one */
+  peer?: { name: string; avatar: ReactNode };
+  className?: string;
   onSelect(id: Id | null): void;
   onNew(): void;
   onRename(conversation: ChatConversationSummary, title: string): void;
@@ -31,13 +40,16 @@ export function openTabs(list: ConversationList | undefined, activeId: Id | null
 }
 
 /**
- * PLQ-407: tab bar of a private conversation — „Główna” (the existing history) and separate
- * conversations. Scrolls sideways on narrow screens; the ⋯ menu holds the tab actions and the
- * closed / archived tabs.
+ * PLQ-407: tabs of a private conversation — „Główna” (the existing history) and separate
+ * conversations. Scroll sideways when they don't fit; the menu next to them holds the tab actions,
+ * every open tab (to reach the ones scrolled away) and the closed / archived tabs.
  */
-export function ConversationTabs({ list, activeId, canWrite, creating, onSelect, onNew, onRename, onClose, onArchive, onReopen }: ConversationTabsProps) {
+export function ConversationTabs(props: ConversationTabsProps) {
+  const { list, activeId, canWrite, creating, variant = 'strip', peer, className, onSelect, onNew, onRename, onClose, onArchive, onReopen } = props;
+  const bar = variant === 'bar';
   const [renaming, setRenaming] = useState<Id | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const fades = useScrollFades(scroller);
   const tabs = openTabs(list, activeId);
   const active = tabs.find((c) => c.id === activeId) ?? null;
   const closed = (list?.conversations ?? []).filter((c) => c.hidden && !c.archivedAt && c.id !== activeId);
@@ -58,6 +70,7 @@ export function ConversationTabs({ list, activeId, canWrite, creating, onSelect,
     requestAnimationFrame(() => scroller.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus());
   };
 
+  const reopenItems = (items: ChatConversationSummary[], icon: ReactNode): MenuItem[] => items.map((c) => ({ label: conversationLabel(c), icon, onSelect: () => onReopen(c) }));
   const menu: MenuItem[] = [
     ...(active && canWrite
       ? ([
@@ -67,41 +80,98 @@ export function ConversationTabs({ list, activeId, canWrite, creating, onSelect,
         ] satisfies MenuItem[])
       : []),
     ...(active && !canWrite ? ([{ label: 'Zamknij kartę', icon: <X />, onSelect: () => onClose(active) }] satisfies MenuItem[]) : []),
-    ...(active && (closed.length || archived.length) ? [{ type: 'separator' } as const] : []),
-    ...(closed.length ? [{ type: 'label', label: 'Zamknięte karty' } as const, ...closed.map((c) => ({ label: conversationLabel(c), icon: <RotateCcw />, onSelect: () => onReopen(c) }))] : []),
-    ...(archived.length ? [{ type: 'label', label: 'Archiwalne' } as const, ...archived.map((c) => ({ label: conversationLabel(c), icon: <ArchiveRestore />, onSelect: () => onReopen(c) }))] : []),
-    ...(!active && !closed.length && !archived.length ? [{ label: 'Brak zamkniętych i archiwalnych rozmów', onSelect: () => {}, disabled: true }] : []),
+    // the title bar has no room for a scrollbar: every open tab is one click away here
+    ...(bar && tabs.length
+      ? ([
+          ...(active ? [{ type: 'separator' } as const] : []),
+          { type: 'label', label: 'Otwarte karty' },
+          ...[null, ...tabs].map((c, i) => ({
+            label: c ? conversationLabel(c) : MAIN_TAB_LABEL,
+            icon: (c?.id ?? null) === activeId ? <Check /> : <span aria-hidden className="block size-4" />,
+            hint: i < 9 ? formatShortcut(`mod+alt+${i + 1}`, IS_MAC) : undefined,
+            onSelect: () => onSelect(c?.id ?? null),
+          })),
+        ] satisfies MenuItem[])
+      : []),
+    ...((active || (bar && tabs.length)) && (closed.length || archived.length) ? [{ type: 'separator' } as const] : []),
+    ...(closed.length ? [{ type: 'label', label: 'Zamknięte karty' } as const, ...reopenItems(closed, <RotateCcw />)] : []),
+    ...(archived.length ? [{ type: 'label', label: 'Archiwalne' } as const, ...reopenItems(archived, <ArchiveRestore />)] : []),
+    ...(!active && !closed.length && !archived.length && !(bar && tabs.length) ? [{ label: 'Brak zamkniętych i archiwalnych rozmów', onSelect: () => {}, disabled: true }] : []),
   ];
 
-  return (
-    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border pr-2 pl-2 md:pl-3">
-      <div ref={scroller} role="tablist" aria-label="Rozmowy" className="flex min-w-0 [scrollbar-width:none] flex-1 items-center gap-0.5 overflow-x-auto">
-        <Tab label={MAIN_TAB_LABEL} selected={activeId === null} unread={list?.main.unread ?? 0} mentions={list?.main.mentions ?? 0} onSelect={() => onSelect(null)} onKeyDown={(e) => onTabKey(e, 0)} />
-        {tabs.map((c, i) =>
-          renaming === c.id ? (
-            <RenameInput
-              key={c.id}
-              initial={c.titleSource === 'manual' ? c.title : c.title || ''}
-              onDone={(title) => {
-                setRenaming(null);
-                if (title !== null && title !== c.title) onRename(c, title);
-              }}
-            />
-          ) : (
-            <Tab
-              key={c.id}
-              label={conversationLabel(c)}
-              selected={c.id === activeId}
-              unread={c.unread}
-              mentions={c.mentions}
-              archived={Boolean(c.archivedAt)}
-              onSelect={() => onSelect(c.id)}
-              onKeyDown={(e) => onTabKey(e, i + 1)}
-              onRename={canWrite ? () => setRenaming(c.id) : undefined}
-              onClose={() => onClose(c)}
-            />
-          ),
+  const tabProps = (c: ChatConversationSummary | null, index: number) => ({
+    bar,
+    peer,
+    label: c ? conversationLabel(c) : MAIN_TAB_LABEL,
+    selected: (c?.id ?? null) === activeId,
+    unread: c ? c.unread : (list?.main.unread ?? 0),
+    mentions: c ? c.mentions : (list?.main.mentions ?? 0),
+    archived: Boolean(c?.archivedAt),
+    onSelect: () => onSelect(c?.id ?? null),
+    onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => onTabKey(e, index),
+    onRename: c && canWrite ? () => setRenaming(c.id) : undefined,
+    onClose: c ? () => onClose(c) : undefined,
+  });
+
+  const tabEls = [
+    <Tab key="main" {...tabProps(null, 0)} />,
+    ...tabs.map((c, i) =>
+      renaming === c.id ? (
+        <RenameInput
+          key={c.id}
+          bar={bar}
+          initial={c.title || ''}
+          onDone={(title) => {
+            setRenaming(null);
+            if (title !== null && title !== c.title) onRename(c, title);
+          }}
+        />
+      ) : (
+        <Tab key={c.id} {...tabProps(c, i + 1)} />
+      ),
+    ),
+  ];
+
+  const menuLabel = 'Karty rozmowy: opcje, zamknięte i archiwalne';
+  if (bar) {
+    return (
+      <div className={cn('flex h-full min-w-0 items-center gap-0.5', className)}>
+        <div
+          ref={scroller}
+          role="tablist"
+          aria-label="Rozmowy"
+          onScroll={fades.update}
+          // a mouse wheel scrolls the tabs sideways
+          onWheel={(e) => {
+            if (scroller.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) scroller.current.scrollLeft += e.deltaY;
+          }}
+          style={fadeMask(fades)}
+          className="flex h-full min-w-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
+        >
+          {tabEls}
+        </div>
+        {canWrite && (
+          <TopBarButton aria-label="Nowa rozmowa" title={`Nowa rozmowa (${formatShortcut(NEW_TAB_KEYS, IS_MAC)})`} onClick={onNew} disabled={creating} aria-busy={creating || undefined}>
+            {creating ? <Spinner className="size-3.5" /> : <Plus />}
+          </TopBarButton>
         )}
+        <Menu
+          align="start"
+          items={menu}
+          trigger={(p) => (
+            <TopBarButton {...p} aria-label={menuLabel} title="Wszystkie karty, zamknięte i archiwalne">
+              <ChevronDown />
+            </TopBarButton>
+          )}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className={cn('flex h-10 shrink-0 items-center gap-1 border-b border-border pr-2 pl-2 md:pl-3', className)}>
+      <div ref={scroller} role="tablist" aria-label="Rozmowy" className="flex min-w-0 [scrollbar-width:none] flex-1 items-center gap-0.5 overflow-x-auto">
+        {tabEls}
       </div>
       {canWrite && (
         <Button variant="ghost" size="icon-sm" aria-label="Nowa rozmowa" title={`Nowa rozmowa (${formatShortcut(NEW_TAB_KEYS, IS_MAC)})`} onClick={onNew} loading={creating}>
@@ -112,7 +182,7 @@ export function ConversationTabs({ list, activeId, canWrite, creating, onSelect,
         align="end"
         items={menu}
         trigger={(p) => (
-          <Button {...p} variant="ghost" size="icon-sm" aria-label="Karty rozmowy: opcje, zamknięte i archiwalne" title="Opcje kart, zamknięte i archiwalne">
+          <Button {...p} variant="ghost" size="icon-sm" aria-label={menuLabel} title="Opcje kart, zamknięte i archiwalne">
             <MoreHorizontal className="size-4" />
           </Button>
         )}
@@ -121,7 +191,45 @@ export function ConversationTabs({ list, activeId, canWrite, creating, onSelect,
   );
 }
 
+type Fades = { left: boolean; right: boolean; update: () => void };
+
+/** whether the scroller has tabs hidden past its left / right edge */
+function useScrollFades(ref: RefObject<HTMLElement | null>): Fades {
+  const [state, setState] = useState({ left: false, right: false });
+  const update = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setState((s) => (s.left === left && s.right === right ? s : { left, right }));
+  }, [ref]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    update();
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    // tabs coming and going change the content width, not the scroller's
+    const mo = new MutationObserver(update);
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [ref, update]);
+  return { ...state, update };
+}
+
+const FADE = '28px';
+function fadeMask({ left, right }: Fades): CSSProperties | undefined {
+  if (!left && !right) return undefined;
+  const mask = `linear-gradient(to right, ${left ? 'transparent' : '#000'}, #000 ${left ? FADE : '0px'}, #000 calc(100% - ${right ? FADE : '0px'}), ${right ? 'transparent' : '#000'})`;
+  return { maskImage: mask, WebkitMaskImage: mask };
+}
+
 function Tab(props: {
+  bar: boolean;
+  peer?: { name: string; avatar: ReactNode };
   label: string;
   selected: boolean;
   unread: number;
@@ -132,8 +240,77 @@ function Tab(props: {
   onRename?: () => void;
   onClose?: () => void;
 }) {
-  const { label, selected, unread, mentions, archived, onSelect, onKeyDown, onRename, onClose } = props;
+  const { bar, peer, label, selected, unread, mentions, archived, onSelect, onKeyDown, onRename, onClose } = props;
   const showUnread = !selected && unread > 0;
+  const unreadMark =
+    showUnread &&
+    (mentions > 0 ? (
+      <CountBadge count={mentions} className="h-4 min-w-4 px-1 text-[10px] shadow-none" />
+    ) : (
+      <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={`${unread} nieprzeczytanych`} />
+    ));
+
+  if (bar) {
+    return (
+      <div
+        role="presentation"
+        className={cn(
+          'group relative flex h-7 shrink-0 items-center rounded-md transition-colors duration-150',
+          selected ? 'bg-sidebar-active shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]' : 'hover:bg-sidebar-hover',
+        )}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selected}
+          tabIndex={selected ? 0 : -1}
+          title={peer ? `${peer.name} · ${label}` : label}
+          onClick={onSelect}
+          onKeyDown={onKeyDown}
+          onDoubleClick={onRename}
+          className={cn(
+            'flex h-7 items-center gap-1.5 rounded-md pr-2.5 pl-1.5 text-[13px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            selected ? 'max-w-[18rem]' : 'max-w-[11rem]',
+            onClose && selected && 'pr-7',
+            selected ? 'text-white' : showUnread ? 'font-medium text-sidebar-fg' : 'text-sidebar-muted group-hover:text-sidebar-fg',
+          )}
+        >
+          {peer && (
+            <span aria-hidden className={cn('flex shrink-0 transition-opacity', !selected && 'opacity-70 group-hover:opacity-100')}>
+              {peer.avatar}
+            </span>
+          )}
+          {archived && <Archive className="size-3.5 shrink-0 opacity-70" aria-hidden />}
+          <span className="min-w-0 truncate">
+            {selected && peer && (
+              <span aria-hidden className="font-semibold">
+                {peer.name}
+                <span className="px-1 font-normal text-sidebar-muted">·</span>
+              </span>
+            )}
+            <span className={cn(selected && peer && 'text-sidebar-fg')}>{label}</span>
+          </span>
+          {unreadMark}
+        </button>
+        {onClose && (
+          <button
+            type="button"
+            aria-label={`Zamknij kartę „${label}”`}
+            title={`Zamknij kartę (${formatShortcut(CLOSE_TAB_KEYS, IS_MAC)})`}
+            onClick={onClose}
+            tabIndex={selected ? 0 : -1}
+            className={cn(
+              'absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded text-sidebar-muted transition-opacity hover:bg-white/10 hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              selected ? 'opacity-100' : 'bg-sidebar-hover opacity-0 group-hover:opacity-100',
+            )}
+          >
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div role="presentation" className={cn('group relative flex shrink-0 items-center rounded-lg transition-colors', selected ? 'bg-surface-2' : 'hover:bg-surface-2/70')}>
       <button
@@ -154,7 +331,7 @@ function Tab(props: {
       >
         {archived && <Archive className="size-3.5 shrink-0 text-muted" aria-hidden />}
         <span className="truncate">{label}</span>
-        {showUnread && (mentions > 0 ? <CountBadge count={mentions} className="h-4 min-w-4 px-1 text-[10px]" /> : <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={`${unread} nieprzeczytanych`} />)}
+        {unreadMark}
       </button>
       {onClose && (
         <button
@@ -175,7 +352,7 @@ function Tab(props: {
   );
 }
 
-function RenameInput({ initial, onDone }: { initial: string; onDone(title: string | null): void }) {
+function RenameInput({ initial, bar, onDone }: { initial: string; bar: boolean; onDone(title: string | null): void }) {
   const [value, setValue] = useState(initial);
   const done = useRef(false);
   const finish = (title: string | null) => {
@@ -203,7 +380,12 @@ function RenameInput({ initial, onDone }: { initial: string; onDone(title: strin
           finish(null);
         }
       }}
-      className="h-8 w-44 shrink-0 rounded-lg border border-accent bg-surface px-2.5 text-[13px] font-semibold text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+      className={cn(
+        'shrink-0 outline-none',
+        bar
+          ? 'h-7 w-44 rounded-md border border-accent bg-sidebar-hover px-2 text-[13px] text-white placeholder:text-sidebar-muted selection:bg-accent/40 focus-visible:ring-2 focus-visible:ring-accent/40'
+          : 'h-8 w-44 rounded-lg border border-accent bg-surface px-2.5 text-[13px] font-semibold text-fg focus-visible:ring-2 focus-visible:ring-accent/40',
+      )}
     />
   );
 }
