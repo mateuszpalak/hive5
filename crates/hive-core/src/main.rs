@@ -218,8 +218,11 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum HerdrCmd {
-    /// opt-in, reachable herdr servers, counts
-    Status,
+    /// opt-in, the herdr found (socket, version), counts, last error
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
     /// agent sessions running in herdr
     Ls {
         #[arg(long)]
@@ -732,12 +735,14 @@ enum Input {
 
 /// `hive-core attach`: follow a session live. Terminal: screen + output (`--control` types,
 /// Ctrl-] detaches). Agent: transcript; with `--control` typed lines go to the agent and
-/// `/t` `/n` answer the oldest approval. Inside herdr (`HERDR_ENV=1`) the session's state is
-/// reported to the pane (docs/HIVE-CORE.md §17).
+/// `/t` `/n` answer the oldest approval. Inside herdr the session's state is reported to it
+/// (herdr core: OSC 7501 on our own output; herdr TUI, `HERDR_ENV=1`: `herdr pane report-agent`;
+/// docs/HIVE-CORE.md §17).
 async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
     use base64::Engine;
+    use hive_core::herdr::Reporter;
     use std::io::Write;
-    let reporter = hive_core::herdr::Reporter::from_env();
+    let reporter = Reporter::from_env();
     let mode = |control: bool| json!({"sessionId": id, "mode": if control { "control" } else { "observe" }, "force": force});
     let (r, control) = match c.call("session.attach", mode(control)).await {
         Ok(v) => (v, control),
@@ -754,12 +759,30 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
     let attachment = r["attachmentId"].as_str().unwrap_or("").to_string();
     let is_terminal = r["session"]["kind"] == "terminal";
     let mut tracked = Tracked::from_session(&r["session"]);
-    let report = |t: &Tracked| {
-        if let Some(rep) = &reporter {
-            rep.spawn(rep.report_args(id, &t.status, t.message(), hive_core::herdr::next_seq()));
+    let session_name = r["session"]["name"].as_str().filter(|n| !n.trim().is_empty()).map(str::to_string);
+    let title = session_name.clone().unwrap_or_else(|| format!("Hive5 {id}"));
+    // herdr core: reports travel on our own output, never inside a half-written sequence
+    let mut gate = hive_core::herdr::OutputGate::default();
+    let mut pending_osc: Option<Vec<u8>> = None;
+    let mut out = std::io::stdout();
+    let report = |t: &Tracked, out: &mut std::io::Stdout, gate: &hive_core::herdr::OutputGate, pending: &mut Option<Vec<u8>>| match &reporter {
+        Some(Reporter::Pane(rep)) => rep.spawn(rep.report_args(id, &t.status, t.message(), hive_core::herdr::next_seq())),
+        Some(Reporter::Core) => {
+            let osc = hive_core::herdr::osc_report(&t.status, Some(&title), t.message());
+            if gate.safe() {
+                let _ = out.write_all(&osc);
+                let _ = out.flush();
+                *pending = None;
+            } else {
+                *pending = Some(osc);
+            }
         }
+        None => {}
     };
-    report(&tracked);
+    if matches!(reporter, Some(Reporter::Core)) {
+        let _ = out.write_all(&hive_core::herdr::osc_title(&title));
+    }
+    report(&tracked, &mut out, &gate, &mut pending_osc);
     let filter = if is_terminal {
         json!({"sessionIds": [id], "types": ["session.status", "session.exited", "session.removed", "approval.requested", "approval.resolved"]})
     } else {
@@ -769,7 +792,6 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
         Ok(v) => v["subscriptionId"].as_str().unwrap_or("").to_string(),
         Err(e) => return fail(e),
     };
-    let mut out = std::io::stdout();
     if is_terminal {
         let _ = out.write_all(b"\x1b[2J\x1b[H");
         for (i, l) in r["screen"]["lines"].as_array().cloned().unwrap_or_default().iter().enumerate() {
@@ -780,7 +802,7 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
         }
         let _ = out.flush();
     } else {
-        let name = r["session"]["name"].as_str().unwrap_or("");
+        let name = session_name.as_deref().unwrap_or("");
         eprintln!("Sesja Hive5 {id}{}", if name.is_empty() { String::new() } else { format!(" · {name}") });
         let transcript = c.call("session.read", json!({"sessionId": id, "format": "transcript"})).await.ok();
         if let Some(t) = transcript.as_ref().and_then(|t| t["text"].as_str()).filter(|t| !t.trim().is_empty()) {
@@ -830,7 +852,7 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
                             print_agent_event(ev, &mut streamed);
                         }
                         if tracked.apply(ev) {
-                            report(&tracked);
+                            report(&tracked, &mut out, &gate, &mut pending_osc);
                         }
                         if !is_terminal && matches!(ev["type"].as_str(), Some("session.exited" | "session.removed")) {
                             break;
@@ -839,6 +861,12 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
                     Some("terminal.output") if n["params"]["attachmentId"] == attachment.as_str() => {
                         if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(n["params"]["dataBase64"].as_str().unwrap_or("")) {
                             let _ = out.write_all(&bytes);
+                            gate.feed(&bytes);
+                            if gate.safe() {
+                                if let Some(osc) = pending_osc.take() {
+                                    let _ = out.write_all(&osc);
+                                }
+                            }
                             let _ = out.flush();
                         }
                     }
@@ -866,7 +894,7 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
         }
     }
     let _ = c.call("session.detach", json!({"attachmentId": attachment})).await;
-    if let Some(rep) = &reporter {
+    if let Some(Reporter::Pane(rep)) = &reporter {
         rep.run_blocking(rep.release_args(hive_core::herdr::next_seq()));
     }
     eprintln!("\r\n[odłączono]");
@@ -897,10 +925,46 @@ async fn agent_input(c: &mut Client, id: &str, t: &Tracked, line: &str) -> Resul
     Ok(())
 }
 
+/// `hive-core herdr status` for people
+fn herdr_status_text(h: &Value) -> String {
+    let onoff = |b: &Value| if b.as_bool() == Some(true) { "wł." } else { "wył." };
+    let mut out = format!("Pokaż sesje w herdr: {} · Pokaż sesje z herdr: {}\n", onoff(&h["settings"]["export"]), onoff(&h["settings"]["import"]));
+    let probes = h["probes"].as_array().cloned().unwrap_or_default();
+    if h["settings"]["export"] != true && h["settings"]["import"] != true {
+        out.push_str("Integracja wyłączona — włącz ją w Ustawienia → Urządzenia (albo: hive-core herdr set --export on --import on).\n");
+    } else if probes.is_empty() {
+        out.push_str("herdr: nie znaleziono\n");
+        for p in h["searched"].as_array().into_iter().flatten() {
+            out.push_str(&format!("  szukano: {}\n", p.as_str().unwrap_or("")));
+        }
+    }
+    for p in probes {
+        let what = match p["flavor"].as_str() {
+            Some("core") => format!("herdr core (hc){}", p["version"].as_str().map(|v| format!(" {v}")).unwrap_or_default()),
+            _ => "herdr (TUI)".to_string(),
+        };
+        let state = if p["ok"] == true { "odpowiada".to_string() } else { format!("nie odpowiada — {}", p["error"].as_str().unwrap_or("?")) };
+        let target = if h["exportTarget"] == p["name"] { " · tu trafiają sesje Hive5" } else { "" };
+        out.push_str(&format!("herdr: {what}, {state}{target}\n  socket: {}\n", p["socket"].as_str().unwrap_or("")));
+    }
+    out.push_str(&format!("W herdr: {} · z herdr: {}\n", h["exported"].as_u64().unwrap_or(0), h["imported"].as_u64().unwrap_or(0)));
+    if let Some(e) = h["lastError"].as_str() {
+        out.push_str(&format!("Ostatni błąd: {e}\n"));
+    }
+    out
+}
+
 /// `hive-core herdr …`
 async fn herdr_command(c: &mut Client, cmd: HerdrCmd) -> Result<(), ClientError> {
     match cmd {
-        HerdrCmd::Status => print_json(&c.call("herdr.status", json!({})).await?),
+        HerdrCmd::Status { json } => {
+            let v = c.call("herdr.status", json!({})).await?;
+            if json {
+                print_json(&v);
+            } else {
+                print!("{}", herdr_status_text(&v["herdr"]));
+            }
+        }
         HerdrCmd::Ls { json } => {
             let v = c.call("herdr.sessions", json!({})).await?;
             if json {

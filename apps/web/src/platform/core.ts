@@ -5,7 +5,7 @@
  * browser and on mobile `available` is false and every call rejects with CoreUnavailableError.
  */
 import type { UnlistenFn } from '@tauri-apps/api/event';
-import type { CoreRunnerInfo, CoreSessionLifecycle, CoreSessionStatus, Id } from '@hive/contracts';
+import type { CoreRunnerInfo, CoreSessionLifecycle, CoreSessionStatus, DeviceHerdrSettings, Id } from '@hive/contracts';
 
 export interface CoreSettings {
   /** "Działaj w tle po zamknięciu aplikacji" */
@@ -78,6 +78,29 @@ export interface CoreScreen {
   lines: string[];
   cursor: { row: number; col: number; visible: boolean };
   title?: string | null;
+}
+
+/** one herdr socket the local daemon found (`herdr.status`): `core` = herdr core (`hc`, the Herdr app), `legacy` = herdr TUI */
+export interface LocalHerdrProbe {
+  name: string;
+  flavor: 'core' | 'legacy';
+  socket: string;
+  ok: boolean;
+  version: string | null;
+  error: string | null;
+}
+
+/** `herdr.status` of the local daemon (docs/HIVE-CORE.md §17) */
+export interface LocalHerdrStatus {
+  settings: DeviceHerdrSettings;
+  available: boolean;
+  /** absent on hive-core builds older than herdr core support */
+  probes?: LocalHerdrProbe[];
+  exportTarget?: string | null;
+  searched?: string[];
+  exported: number;
+  imported: number;
+  lastError: string | null;
 }
 
 export type AttachMode = 'observe' | 'control';
@@ -174,6 +197,16 @@ export class PlatformCore {
 
   async runnerStatus(): Promise<CoreRunnerInfo> {
     return (await this.call<{ runner: CoreRunnerInfo }>('runner.status')).runner;
+  }
+
+  /** herdr integration on this computer: the herdr found, counts, last error */
+  async herdrStatus(): Promise<LocalHerdrStatus> {
+    return (await this.call<{ herdr: LocalHerdrStatus }>('herdr.status')).herdr;
+  }
+
+  /** local herdr opt-in (used when the server cannot store the device setting) */
+  async configureHerdr(settings: DeviceHerdrSettings): Promise<LocalHerdrStatus> {
+    return (await this.call<{ herdr: LocalHerdrStatus }>('herdr.configure', settings)).herdr;
   }
 
   async listSessions(): Promise<LocalCoreSession[]> {

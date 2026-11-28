@@ -46,6 +46,10 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "terminal.resize",
     "runner.status",
     "runner.disable",
+    // herdr integration (§17): diagnostics in Ustawienia → Urządzenia, and the local opt-in
+    // when the server is too old to store the device setting
+    "herdr.status",
+    "herdr.configure",
 ];
 
 pub fn method_allowed(method: &str) -> bool {
@@ -784,6 +788,8 @@ mod tests {
         assert!(!method_allowed("runner.configure")); // only through core_runner_configure (keychain)
         assert!(!method_allowed("session.start"));
         assert!(!method_allowed("server.stop"));
+        assert!(method_allowed("herdr.status"));
+        assert!(!method_allowed("herdr.read")); // herdr screens reach the web UI only through the owner's server
     }
 
     #[test]

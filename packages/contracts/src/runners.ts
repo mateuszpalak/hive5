@@ -185,10 +185,10 @@ export type LocalSessionStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unkn
 
 /** An agent session the device found in herdr (reported by hive-core, kept in server memory). */
 export interface LocalSession {
-  /** `herdr:<herdr session>:<pane id>` — unique per device */
+  /** `herdr:<herdr session>:<pane id or hc terminal address>` — unique per device */
   id: string;
   source: 'herdr';
-  /** herdr session name (`default` or a named one) */
+  /** herdr session: `hc` / `hc-<session>` for herdr core (the Herdr app), `default` / a name for the herdr TUI */
   herdrSession: string;
   paneId: string;
   workspaceId: string;

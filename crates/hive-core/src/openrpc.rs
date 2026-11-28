@@ -280,12 +280,24 @@ fn schemas() -> Value {
             &[
                 ("settings", r("HerdrSettings")),
                 ("available", s("boolean")),
-                ("endpoints", json!({"type": "array", "items": obj(&[("name", s("string")), ("socket", s("string")), ("default", s("boolean"))], &["name", "socket", "default"])})),
+                (
+                    "endpoints",
+                    json!({"type": "array", "items": obj(&[("name", s("string")), ("socket", s("string")), ("default", s("boolean")), ("flavor", enum_of(&["core", "legacy"]))], &["name", "socket", "default", "flavor"])}),
+                ),
+                (
+                    "probes",
+                    json!({"type": "array", "items": obj(
+                        &[("name", s("string")), ("flavor", enum_of(&["core", "legacy"])), ("socket", s("string")), ("ok", s("boolean")), ("version", nullable(s("string"))), ("error", nullable(s("string")))],
+                        &["name", "flavor", "socket", "ok", "version", "error"],
+                    )}),
+                ),
+                ("exportTarget", nullable(s("string"))),
+                ("searched", json!({"type": "array", "items": s("string")})),
                 ("exported", s("integer")),
                 ("imported", s("integer")),
                 ("lastError", nullable(s("string"))),
             ],
-            &["settings", "available", "endpoints", "exported", "imported", "lastError"],
+            &["settings", "available", "endpoints", "probes", "exportTarget", "searched", "exported", "imported", "lastError"],
         ),
         "LocalSession": obj(
             &[
@@ -525,14 +537,14 @@ pub fn document() -> Value {
         method("herdr.status", "herdr integration state (§17): opt-in, reachable herdr servers, exported / imported counts.", vec![], obj(&[("herdr", r("HerdrStatus"))], &["herdr"]), &[]),
         method(
             "herdr.sessions",
-            "Agent panes of the user's herdr servers (import must be on).",
+            "Agents of the user's herdr (herdr core terminals that report a status, herdr TUI agent panes; import must be on).",
             vec![],
             obj(&[("available", s("boolean")), ("sessions", json!({"type": "array", "items": r("LocalSession")})), ("error", nullable(s("string")))], &["available", "sessions", "error"]),
             &[],
         ),
         method(
             "herdr.read",
-            "Recent text of an imported herdr pane (pane.read).",
+            "Recent text of an imported herdr agent (hc terminal.read / herdr pane.read).",
             vec![param("sessionId", s("string"), true), param("lines", s("integer"), false)],
             obj(&[("text", s("string"))], &["text"]),
             &["InvalidState"],
