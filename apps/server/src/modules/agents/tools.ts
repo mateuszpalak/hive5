@@ -424,6 +424,27 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       },
     }),
     defineTool({
+      name: 'propose_instructions_change',
+      description:
+        'Zaproponuj zmianę własnych instrukcji (np. po korekcie od człowieka albo gdy widzisz regułę, której brakuje). Podaj PEŁNY nowy tekst instrukcji i krótkie uzasadnienie. Nic się nie zmienia od razu: właściciel agenta zobaczy różnice i zaakceptuje, poprawi albo odrzuci propozycję. Nowa propozycja zastępuje wcześniejszą, jeszcze nierozstrzygniętą.',
+      // only a proposal — a person decides; never needs a tool approval itself
+      readOnly: true,
+      inputSchema: z.object({
+        instructions: z.string().min(1).max(50_000).describe('pełny nowy tekst instrukcji (markdown) — zachowaj to, co ma zostać bez zmian'),
+        rationale: z.string().min(1).max(4000).describe('dlaczego ta zmiana: co poszło nie tak albo czego brakuje (1–3 zdania)'),
+      }),
+      handler: async (input) => {
+        const agents = c.services.optional('agents');
+        if (!agents?.proposeInstructionsChange) return unavailable('agents');
+        try {
+          const r = await agents.proposeInstructionsChange({ agentId: c.agent.id, runId: c.runId, actingUserId: c.actingUserId, instructions: input.instructions, rationale: input.rationale });
+          return ok({ proposalId: r.proposalId, status: 'pending', note: `Propozycja czeka na decyzję ${r.ownerName ? `właściciela (${r.ownerName})` : 'właściciela agenta'}. Do tego czasu obowiązują dotychczasowe instrukcje.` });
+        } catch (err) {
+          return fail(err instanceof Error ? err.message : String(err));
+        }
+      },
+    }),
+    defineTool({
       name: 'ask_choices',
       description:
         'Zadaj osobie w tej rozmowie pytanie z gotowymi odpowiedziami (karta wyboru A–F, maks. 6 opcji, opcjonalnie „Inna odpowiedź…”). Używaj, gdy potrzebujesz decyzji spośród kilku jasnych wariantów — zamiast numerowanej listy w tekście. Po wywołaniu zakończ turę i nie powtarzaj opcji w odpowiedzi: wybór przyjdzie jako zwykła wiadomość tej osoby i uruchomi Cię ponownie.',

@@ -11,6 +11,7 @@ vi.mock('@/shell', () => ({
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: (...a: unknown[]) => put(...a) },
   useSession: () => ({ org: { id: 'org-1' }, projects: [{ id: 'p1', name: 'Płatności' }] }),
   useWsEvent: vi.fn(),
+  ModuleSlot: () => null,
 }));
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push } }) }));
 

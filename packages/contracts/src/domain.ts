@@ -104,6 +104,8 @@ export interface UserSettings {
   notificationSound?: NotificationSoundSettings;
   /** v3 (PLAN §15.1 p.7): per-user preview feature toggles (feature id → on/off); absent = default */
   previewFeatures?: Record<string, boolean>;
+  /** how agents answer this person („Prosto / Technicznie”, see agent-learning.ts); absent = the agent's own style */
+  agentReplyStyle?: 'simple' | 'technical';
   [key: string]: unknown;
 }
 

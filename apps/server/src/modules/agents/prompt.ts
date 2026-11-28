@@ -1,4 +1,4 @@
-import type { AgentPermissionMode, AgentRunContext, MemoryItem } from '@hive/contracts';
+import { AGENT_REPLY_STYLE_PROMPT, type AgentPermissionMode, type AgentReplyStyle, type AgentRunContext, type MemoryItem } from '@hive/contracts';
 
 /** Everything the system prompt is built from (gathered by the runner, pure here for testing). */
 export interface PromptInput {
@@ -23,6 +23,8 @@ export interface PromptInput {
   skills: { name: string; description: string }[];
   tools: { name: string; description: string }[];
   workspace: { cwd: string; kind: 'worktree' | 'scratch' | 'custom'; branch?: string | null };
+  /** „Prosto / Technicznie” of the person who triggered the run (Ustawienia → profil); null = not set */
+  replyStyle?: AgentReplyStyle | null;
   now?: Date;
 }
 
@@ -109,7 +111,15 @@ export function buildSystemPrompt(input: PromptInput): string {
     section('Twoja pamięć', memoryText(input.agentMemories)),
     section('Skille', skillsText),
     section('Narzędzia', toolsText),
-    section('Styl', 'Odpowiadaj po polsku (chyba że użytkownik pisze w innym języku), konkretnie i w markdown. Na końcu krótko podsumuj, co zrobiłeś.'),
+    section(
+      'Styl',
+      [
+        'Odpowiadaj po polsku (chyba że użytkownik pisze w innym języku), konkretnie i w markdown. Na końcu krótko podsumuj, co zrobiłeś.',
+        input.replyStyle ? `Ta osoba wybrała styl odpowiedzi: ${AGENT_REPLY_STYLE_PROMPT[input.replyStyle]}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    ),
   ]
     .filter(Boolean)
     .join('\n\n');

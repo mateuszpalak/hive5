@@ -16,6 +16,7 @@ import type { createAgentsService } from './service.ts';
 import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
 import { guardSettingsOf } from './guards.ts';
 import { saveRejectionLesson, type LessonScope } from './lessons.ts';
+import { lessonNotifier } from './learning.ts';
 
 type Service = ReturnType<typeof createAgentsService>;
 
@@ -359,12 +360,12 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const decided = await approvals.decide(approval.id, { userId: user.id, decision: body.decision, comment: body.comment ?? null });
     if (!decided) throw badRequest('Ta prośba została już rozstrzygnięta');
     // the reason of a rejection is fed back to the agent (ApprovalOutcome.comment) and, unless the
-    // person opted out, kept as a lesson in memory (lessons.ts: whose memory)
+    // person opted out, kept as a lesson in memory (lessons.ts: owner → shared, anyone else → a suggestion for the owner)
     let lesson: LessonScope | null = null;
     if (decided.status === 'rejected' && decided.comment && body.lesson !== false) {
       const agent = await repo.getAgent(db, decided.agentId).catch(() => null);
       if (agent)
-        lesson = await saveRejectionLesson(ctx.services.optional('knowledge'), { approval: decided, agent, rejecterId: user.id, reason: decided.comment }).catch((err: unknown) => {
+        lesson = await saveRejectionLesson(ctx.services.optional('knowledge'), { approval: decided, agent, rejecterId: user.id, reason: decided.comment, notifyOwner: lessonNotifier(ctx, agent, user.id) }).catch((err: unknown) => {
           ctx.log.warn({ err, approvalId: decided.id }, 'saving the rejection lesson failed');
           return null;
         });

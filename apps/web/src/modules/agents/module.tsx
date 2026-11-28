@@ -4,6 +4,7 @@ import { defineWebModule } from '@/shell';
 import { AgentsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
+import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from './learning';
 import { ChatApprovals } from './ChatApprovals';
 import { AgentWorkBlock } from './WorkBlock';
 import { validateNewAgentSearch } from './new-agent';
@@ -21,6 +22,8 @@ export default defineWebModule({
   navItems: [{ to: '/agents', label: 'Agenci', icon: Bot, order: 15, useBadge: useAgentsWaiting }],
   sidebarSections: [{ id: 'agents.list', nav: '/agents', order: 10, component: AgentsSection }],
   settingsPanels: [{ id: 'ai-accounts', label: 'Konta AI', icon: Sparkles, order: 10, component: AiAccountsPanel }],
+  // „Prosto / Technicznie” — how agents answer this person (F10)
+  settingsCards: [{ id: 'agents.reply-style', slot: 'profile', order: 500, component: ReplyStyleSettingsCard }],
   paletteCommands: [
     { id: 'agents.new', label: 'Nowy agent', group: 'Agenci', icon: Bot, keywords: ['agent', 'utwórz', 'dodaj', 'new agent'], to: '/agents/new' },
     { id: 'agents.new-from-template', label: 'Nowy agent z szablonu', group: 'Agenci', icon: LayoutTemplate, keywords: ['agent', 'szablon', 'template', 'marketplace'], to: '/agents/new?start=template' },
@@ -30,6 +33,15 @@ export default defineWebModule({
     'chat.agent-reply': [{ id: 'agents.work-block', order: 10, component: AgentWorkBlock }],
     // idea F2: approval cards right in the chat conversation where the agent works
     'chat.message.after': [{ id: 'agents.approvals', order: 10, component: ChatApprovals }],
+    // F8: the diff of an agent's instruction proposal in Skrzynka
+    'dashboard.decision': [{ id: 'agents.instructions-proposal', order: 10, component: ProposalDecisionSlot }],
   },
-  Background: AgentsRealtime,
+  Background: function AgentsBackground() {
+    return (
+      <>
+        <AgentsRealtime />
+        <LearningRealtime />
+      </>
+    );
+  },
 });

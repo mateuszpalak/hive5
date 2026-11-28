@@ -6,6 +6,7 @@ import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
 import { AttachmentList } from '../attachments/AttachmentList';
+import { FeedbackButtons, FeedbackPanel, isRateableAgentReply, MyRatingMark, useMyRating, useRateAgentReply } from './AgentFeedback';
 import { ChoiceCard } from './ChoiceCard';
 import { useAgentActivity } from '../store';
 import type { ChatMessage, Directory } from '../types';
@@ -146,6 +147,25 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
   const payerId = messagePayerId(m);
   const guest = isGuestReply(m);
+  // private 👍 / 👎 on agent replies (AgentFeedback.tsx) — never a public 👎 count
+  const rateable = isRateableAgentReply(m);
+  const rating = useMyRating(m.channelId, m.id, rateable);
+  const rate = useRateAgentReply(m);
+  const [improve, setImprove] = useState(false);
+  const rateUp = () => {
+    setImprove(false);
+    rate.mutate({ rating: rating === 'up' ? null : 'up' });
+  };
+  const rateDown = () => {
+    if (rating === 'down' && !improve) {
+      rate.mutate({ rating: null });
+      return;
+    }
+    if (rating !== 'down') rate.mutate({ rating: 'down' });
+    setImprove(true);
+  };
+  const react = (emoji: string) => (rateable && emoji === '👎' ? rateDown() : actions.onReact(m, emoji));
+  const reactions = rateable ? m.reactions.filter((r) => r.emoji !== '👎') : m.reactions;
   const runId = typeof m.metadata?.['runId'] === 'string' ? (m.metadata['runId'] as Id) : null;
   // an agent's question with lettered options (hive tool `ask_choices`); the body is its text fallback
   const choices = m.author.kind === 'agent' ? messageChoices(m.metadata) : null;
@@ -233,6 +253,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               <time className="shrink-0 text-xs text-subtle" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>
                 {timeLabel(m.createdAt)}
               </time>
+              {rating && <MyRatingMark rating={rating} />}
               {payerId && !m.metadata?.['payerBlocked'] && <PayerLabel payerId={payerId} lookup={lookup} me={user.id} />}
             </div>
           )}
@@ -289,9 +310,10 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               )}
             </>
           )}
-          {m.reactions.length > 0 && (
+          {improve && rateable && <FeedbackPanel m={m} agentName={name} onClose={() => setImprove(false)} />}
+          {reactions.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1">
-              {m.reactions.map((r) => {
+              {reactions.map((r) => {
                 const reacted = r.userIds.includes(user.id);
                 const who = r.userIds.map((id) => lookup.userName(id)).join(', ');
                 return (
@@ -322,12 +344,13 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
           className={cn(
             'absolute -top-3 right-3 flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5 shadow-sm transition-opacity',
             'opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100',
-            (picker || highlighted) && 'opacity-100',
+            (picker || highlighted || improve) && 'opacity-100',
           )}
         >
+          {rateable && <FeedbackButtons rating={rating} onUp={rateUp} onDown={rateDown} />}
           {canWrite &&
-            QUICK_REACTIONS.slice(0, 3).map((e) => (
-              <button key={e} type="button" className="hidden size-7 place-items-center rounded-md text-base hover:bg-surface-2 sm:grid" onClick={() => actions.onReact(m, e)} aria-label={`Reakcja ${e}`}>
+            (rateable ? QUICK_REACTIONS.slice(1, 3) : QUICK_REACTIONS.slice(0, 3)).map((e) => (
+              <button key={e} type="button" className="hidden size-7 place-items-center rounded-md text-base hover:bg-surface-2 sm:grid" onClick={() => react(e)} aria-label={`Reakcja ${e}`}>
                 {e}
               </button>
             ))}
@@ -336,7 +359,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               <Button variant="ghost" size="icon-sm" aria-label="Dodaj reakcję" title="Dodaj reakcję" onClick={() => setPicker((p) => !p)}>
                 <SmilePlus className="size-4" />
               </Button>
-              {picker && <EmojiPicker onPick={(e) => actions.onReact(m, e)} onClose={() => setPicker(false)} />}
+              {picker && <EmojiPicker onPick={react} onClose={() => setPicker(false)} />}
             </div>
           )}
           {actions.onReply && !inThread && (

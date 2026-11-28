@@ -262,8 +262,8 @@ export function useRunnerDevices() {
   });
 }
 
-/** Where the server kept the lesson from a rejection reason (null: no reason / not saved). */
-export type LessonScope = 'agent' | 'personal';
+/** What happened to the lesson from a rejection reason (server lessons.ts; null: no reason / not saved). */
+export type LessonScope = 'shared' | 'suggested';
 
 export function useDecideApproval() {
   const qc = useQueryClient();

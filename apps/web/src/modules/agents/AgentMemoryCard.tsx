@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Lock, Share2, Users } from 'lucide-react';
-import type { Id, MemoryItem } from '@hive/contracts';
+import { Check, GraduationCap, Lock, Share2, Trash2, Users } from 'lucide-react';
+import { LESSON_SUGGESTION_TAG, LESSON_TAG, type Id, type MemoryItem } from '@hive/contracts';
 import { api } from '@/shell';
 import { Badge, Button, Card, CardHeader, Spinner, toast } from '@/ui';
 import { relativeTime } from './format';
@@ -38,9 +38,20 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
     },
     onError: (err) => toast.error('Nie udało się udostępnić', { description: (err as Error).message }),
   });
+  // a lesson somebody suggested from a 👎 — the owner accepts (shares) or drops it
+  const drop = useMutation({
+    mutationFn: (id: Id) => api.delete(`/api/knowledge/memories/${id}`, { query: { agentId } }),
+    onSuccess: () => {
+      toast.success('Odrzucono sugestię');
+      void qc.invalidateQueries({ queryKey: memoryKey(agentId) });
+    },
+    onError: (err) => toast.error('Nie udało się odrzucić', { description: (err as Error).message }),
+  });
   const data = query.data;
   const memories = sortAgentMemories(data?.memories ?? []);
-  const privateCount = memories.filter((m) => m.visibility === 'owner').length;
+  const isSuggestion = (m: MemoryItem) => m.visibility === 'owner' && m.tags.includes(LESSON_SUGGESTION_TAG);
+  const suggestions = memories.filter(isSuggestion).length;
+  const privateCount = memories.filter((m) => m.visibility === 'owner' && !isSuggestion(m)).length;
 
   return (
     <Card>
@@ -61,6 +72,11 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
           <p className="text-sm text-muted">Agent jeszcze niczego nie zapamiętał.</p>
         ) : (
           <>
+            {data?.canShare && suggestions > 0 && (
+              <p className="mb-2 text-xs text-muted">
+                {suggestions === 1 ? '1 lekcja od zespołu czeka' : `${suggestions} lekcje od zespołu czekają`} na Twoją decyzję — agent zacznie z nich korzystać po zatwierdzeniu.
+              </p>
+            )}
             {data?.canShare && privateCount > 0 && (
               <p className="mb-2 text-xs text-muted">
                 {privateCount === 1 ? '1 wpis jest prywatny' : `${privateCount} wpisy prywatne`} — widzisz je tylko Ty i tylko Twoje przebiegi z nich korzystają.
@@ -72,7 +88,17 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
                   <p className="line-clamp-4 text-sm whitespace-pre-wrap break-words">{m.content}</p>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-subtle">
                     <span>{relativeTime(m.createdAt)}</span>
-                    {m.visibility === 'owner' ? (
+                    {m.tags.includes(LESSON_TAG) && (
+                      <Badge tone="neutral" dot={false}>
+                        <GraduationCap className="size-3" aria-hidden />
+                        Lekcja
+                      </Badge>
+                    )}
+                    {isSuggestion(m) ? (
+                      <Badge tone="waiting">
+                        Sugestia — czeka na Ciebie
+                      </Badge>
+                    ) : m.visibility === 'owner' ? (
                       <Badge tone="warning" dot={false}>
                         <Lock className="size-3" aria-hidden />
                         Prywatny (tylko właściciel)
@@ -83,7 +109,17 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
                         Zespół
                       </Badge>
                     )}
-                    {data?.canShare && m.visibility === 'owner' && (
+                    {data?.canShare && isSuggestion(m) && (
+                      <span className="ml-auto flex gap-1">
+                        <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} loading={drop.isPending && drop.variables === m.id} onClick={() => drop.mutate(m.id)}>
+                          Odrzuć
+                        </Button>
+                        <Button size="sm" variant="outline" icon={<Check className="size-3.5" />} loading={share.isPending && share.variables === m.id} onClick={() => share.mutate(m.id)}>
+                          Zatwierdź
+                        </Button>
+                      </span>
+                    )}
+                    {data?.canShare && m.visibility === 'owner' && !isSuggestion(m) && (
                       <Button
                         size="sm"
                         variant="ghost"

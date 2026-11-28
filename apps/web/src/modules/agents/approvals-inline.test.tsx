@@ -46,7 +46,7 @@ beforeEach(() => {
   get.mockImplementation(async (url: string) => (url === '/api/agents' ? { agents } : { approvals: [] }));
   post.mockImplementation(async (_url: string, body: { decision: string; comment?: string }) => ({
     approval: { ...base, status: body.decision === 'approve' ? 'approved' : 'rejected', comment: body.comment ?? null },
-    lesson: body.comment ? 'agent' : null,
+    lesson: body.comment ? 'shared' : null,
   }));
 });
 afterEach(() => {

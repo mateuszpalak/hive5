@@ -19,6 +19,7 @@ export * from './channel-templates.ts';
 export * from './inbox.ts';
 export * from './features.ts';
 export * from './payer.ts';
+export * from './agent-learning.ts';
 export * from './approval-risk.ts';
 export * from './choices.ts';
 export * from './chat-search.ts';

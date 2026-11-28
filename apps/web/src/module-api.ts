@@ -181,6 +181,13 @@ export interface ChatMessageSlotProps {
  * - `catalog.icon`   — the marketplace's logo of an app/provider (Settings → Konta AI, Integracje); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
+/** Props of `dashboard.decision`: extra content of a decision in the Skrzynka details panel. */
+export interface DecisionSlotProps {
+  decision: { kind: string; ref: Record<string, string> };
+  /** the decision was made in the slot (the host refreshes its list) */
+  onDecided: () => void;
+}
+
 export interface ModuleSlotProps {
   'channel.header': ChannelSlotProps;
   'channel.panel': ChannelSlotProps;
@@ -188,6 +195,7 @@ export interface ModuleSlotProps {
   'catalog.icon': CatalogIconSlotProps;
   'chat.message.after': ChatMessageSlotProps;
   'chat.agent-reply': AgentReplySlotProps;
+  'dashboard.decision': DecisionSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
 

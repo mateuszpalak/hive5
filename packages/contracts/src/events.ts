@@ -99,6 +99,10 @@ export interface HiveEventMap {
   'agent.provider.changed': { userId: Id; provider: string; status: ProviderAccountStatus };
   'agent.created': { agent: Agent };
   'agent.updated': { agent: Agent };
+  /** an agent proposed new instructions for itself, or the proposal was decided — owner + admins */
+  'agent.proposal.changed': { proposalId: Id; agentId: Id; orgId: Id; status: 'pending' | 'accepted' | 'rejected' | 'superseded' };
+  /** someone rated an agent reply (👍 / 👎) — the agent's owner + admins (stats), and the rater */
+  'agent.feedback.changed': { agentId: Id; orgId: Id; messageId: Id; userId: Id };
   'agent.status.changed': { agentId: Id; orgId: Id; status: AgentStatus; runId?: Id; reason?: string };
   'agent.run.started': { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id };
   /** v2: new Claude limits of a user (pulled or pushed by a run) — sent to that user */
