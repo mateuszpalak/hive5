@@ -16,6 +16,10 @@ interface ChoiceCardProps {
   choices: MessageChoices;
   lookup: NameLookup;
   canWrite: boolean;
+  /** no card chrome of its own (inside another surface: the Notice Island) */
+  bare?: boolean;
+  /** after my answer was posted */
+  onAnswered?: () => void;
 }
 
 /**
@@ -23,7 +27,7 @@ interface ChoiceCardProps {
  * letter while the card has focus — or while it is the last message and nobody is typing. The
  * answer is posted as the person's reply; the card then shows it and stays read-only.
  */
-export function ChoiceCard({ message: m, choices, lookup, canWrite }: ChoiceCardProps) {
+export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false, onAnswered }: ChoiceCardProps) {
   const { user } = useSession();
   const qc = useQueryClient();
   const questionId = useId();
@@ -63,6 +67,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite }: ChoiceCard
       const res = await chatApi.answerChoice(m.id, { keys, ...(text ? { other: text } : {}) });
       applyMessage(qc, res.message);
       applyMessage(qc, res.reply);
+      onAnswered?.();
     } catch (err) {
       toast.error('Nie udało się wysłać odpowiedzi', { description: (err as Error).message });
     } finally {
@@ -134,7 +139,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite }: ChoiceCard
       aria-describedby={hint ? hintId : undefined}
       data-choice-card={open ? 'open' : 'closed'}
       onKeyDown={onCardKey}
-      className="mt-1 max-w-xl rounded-xl border border-border bg-surface p-3 sm:p-4"
+      className={cn(!bare && 'mt-1 max-w-xl rounded-xl border border-border bg-surface p-3 sm:p-4')}
     >
       <p id={questionId} className="text-[15px] leading-snug font-semibold text-balance text-fg">
         {choices.question}

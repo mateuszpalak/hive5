@@ -40,6 +40,8 @@ export const OTHER_SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'tab-new', keys: 'mod+alt+t', label: 'Nowa rozmowa w wiadomości prywatnej (karta)', group: 'Czat' },
   { id: 'tab-close', keys: 'mod+alt+w', label: 'Zamknij kartę rozmowy', group: 'Czat' },
   { id: 'tab-switch', keys: 'mod+alt+1', label: 'Przejdź do karty rozmowy 1–9 (1 = Główna)', group: 'Czat' },
+  // idea U4: the Notice Island at the top of the window (⌥N types „˜” on macOS: matched by the key)
+  { id: 'notice-island', keys: 'mod+alt+n', label: 'Powiadomienie na górze okna: rozwiń i odpowiedz (Esc zwija, ←/→ kolejka)', group: 'Ogólne' },
 ];
 
 export function detectMac(nav: Pick<Navigator, 'platform' | 'userAgent'> | undefined = typeof navigator === 'undefined' ? undefined : navigator): boolean {
@@ -70,6 +72,7 @@ const CODE_OF: Record<string, string> = {
   // ⌥ changes the typed character on macOS (⌥T = †), so tab shortcuts match the physical key
   t: 'KeyT',
   w: 'KeyW',
+  n: 'KeyN',
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), `Digit${i + 1}`])),
 };
 

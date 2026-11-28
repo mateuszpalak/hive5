@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Users } from 'lucide-react';
 import { defineWebModule, useWsEvent } from '@/shell';
 import { TeamSettingsPanel } from './SettingsPanel';
+import { HandoffNoticeActions, HandoffNoticeAvatar } from './notice';
 
 /** keep team views fresh: handoff requests and limit changes arrive over WS */
 function TeamRealtime() {
@@ -18,5 +19,10 @@ export default defineWebModule({
   id: 'team',
   routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/team', component: lazyRouteComponent(() => import('./TeamPage'), 'TeamPage') })],
   settingsPanels: [{ id: 'team', label: 'Limity zespołu', icon: Users, order: 12, component: TeamSettingsPanel }],
+  // idea U4: accept / decline a handoff request in the Notice Island
+  slots: {
+    'notice.avatar': [{ id: 'team.handoff', order: 30, component: HandoffNoticeAvatar }],
+    'notice.actions': [{ id: 'team.handoff', order: 30, component: HandoffNoticeActions }],
+  },
   Background: TeamRealtime,
 });

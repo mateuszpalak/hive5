@@ -69,6 +69,7 @@ export interface BuzzContext {
   prefs: SoundPrefs;
   /** this window is visible and focused */
   foreground: boolean;
+  /** the current location: path with its query (the `?c=` tab of a DM counts, see isLinkOnScreen) */
   pathname: string;
   /** a native/browser popup may be shown on this device (false while I'm active on another one) */
   nativeAllowed: boolean;

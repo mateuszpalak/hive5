@@ -36,7 +36,8 @@ function lastActiveTab(): boolean {
  */
 export function SoundBridge() {
   const { user, settings } = useSession();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // path + query: a message in another tab of the open DM (`?c=`) is not on screen
+  const pathname = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
   const myRuns = useRef(new Set<Id>());
 
   useEffect(() => {

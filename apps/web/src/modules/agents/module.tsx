@@ -7,6 +7,7 @@ import { AiAccountsPanel } from './AiAccountsPanel';
 import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from './learning';
 import { ChatApprovals } from './ChatApprovals';
 import { AgentWorkBlock } from './WorkBlock';
+import { ApprovalNoticeActions, ApprovalNoticeAvatar } from './notice';
 import { validateNewAgentSearch } from './new-agent';
 import './types';
 
@@ -35,6 +36,9 @@ export default defineWebModule({
     'chat.message.after': [{ id: 'agents.approvals', order: 10, component: ChatApprovals }],
     // F8: the diff of an agent's instruction proposal in Skrzynka
     'dashboard.decision': [{ id: 'agents.instructions-proposal', order: 10, component: ProposalDecisionSlot }],
+    // idea U4: approve / reject an agent's request right in the Notice Island
+    'notice.avatar': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeAvatar }],
+    'notice.actions': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeActions }],
   },
   Background: function AgentsBackground() {
     return (
