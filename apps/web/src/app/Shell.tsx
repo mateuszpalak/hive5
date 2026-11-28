@@ -15,6 +15,7 @@ import { DrawerSidebar, SectionSidebar, sectionBlocks } from './Sidebar';
 import { allNavItems, BottomNav, TopNav } from './TopNav';
 import { Rail } from './Rail';
 import { TopBar } from './TopBar';
+import { registerRightPanelHost } from './right-panel';
 import { activeNavItem, SectionSidebarContext, useSidebarCollapsed } from './shell-layout';
 import { CommandPaletteHost } from './CommandPalette';
 import { ProfileCardHost } from './profile/ProfileCardHost';
@@ -59,7 +60,8 @@ const CHAT_ITEM = allNavItems.find((i) => i.to === '/chat') ?? null;
  * Desktop / tablet (md+), drawn on window chrome (translucent on macOS):
  *
  *   ┌──────────────────────────── TopBar (title bar row, slots) ────────────────────────────┐
- *   │ Rail │ SectionSidebar (active section, collapsible) │ content: <main> + StatusBar     │
+ *   │ Rail │ SectionSidebar (active section, collapsible) │ content: <main> │ RightPanel    │
+ *   │      │                                               │          StatusBar             │
  *   └───────────────────────────────────────────────────────────────────────────────────────┘
  *
  * Phones: TopNav header + content + BottomNav; the drawer shows the active section's lists.
@@ -103,9 +105,13 @@ export function Shell() {
         {/* the content sheet: opaque, its top-left corner rounded against the chrome */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg md:rounded-tl-xl md:border-t md:border-l md:border-border/60">
           <TopNav onOpenSidebar={() => setDrawer(true)} />
-          <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
-            <Outlet />
-          </main>
+          {/* <main> and the screen's right panel (RightPanel: overlay, or its own column on xl+) */}
+          <div className="relative flex min-h-0 flex-1 overflow-hidden">
+            <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
+              <Outlet />
+            </main>
+            <div ref={registerRightPanelHost} data-right-panel-host className="contents" />
+          </div>
           <StatusBar />
           <BottomNav />
         </div>
