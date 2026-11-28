@@ -38,7 +38,7 @@ export const chatKeys = {
   conversations: (channelId: Id) => ['chat', 'conversations', channelId] as const,
   thread: (rootId: Id) => ['chat', 'thread', rootId] as const,
   transcript: (messageId: Id, thread: boolean) => ['chat', 'transcript', messageId, thread] as const,
-  search: (orgId: Id, q: string) => ['chat', 'search', orgId, q] as const,
+  search: (orgId: Id, q: unknown) => ['chat', 'search', orgId, q] as const,
   taskOptions: (orgId: Id) => ['chat', 'task-options', orgId] as const,
   attachmentConfig: () => ['chat', 'attachments', 'config'] as const,
   /** v3: reminders (private to me) */
@@ -88,7 +88,9 @@ export const chatApi = {
   remove: (id: Id) => api.delete<void>(`${B}/messages/${id}`),
   react: (id: Id, emoji: string) => api.post<{ reactions: Reaction[] }>(`${B}/messages/${id}/reactions`, { emoji }).then((r) => r.reactions),
   cancelAgent: (id: Id) => api.post<{ cancelled: boolean }>(`${B}/messages/${id}/cancel`),
-  search: (q: string, channelId?: Id) => api.get<{ results: SearchHit[] }>(`${B}/search`, { query: { q, channelId } }).then((r) => r.results),
+  /** `query`: free text + operator filters (see @/lib/search-chips chatSearchQuery) */
+  search: (query: { q: string; from?: string; in?: string; has?: string; is?: string; after?: string; before?: string }, limit?: number) =>
+    api.get<{ results: SearchHit[] }>(`${B}/search`, { query: { ...query, limit } }).then((r) => r.results),
   taskOptions: () => api.get<TaskOptions>(`${B}/task-options`),
   attachmentConfig: () => api.get<{ maxBytes: number; perMessage: number }>(`${B}/attachments/config`),
   discardAttachment: (id: Id) => api.delete<void>(`${B}/attachments/${id}`),
