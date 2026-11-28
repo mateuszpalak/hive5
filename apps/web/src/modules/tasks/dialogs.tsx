@@ -109,7 +109,7 @@ export function CreateTaskDialog({
           <Field label="Kolumna">{(p) => <StatusSelect {...p} value={status} onChange={setStatus} columns={columns} />}</Field>
           <Field label="Priorytet">{(p) => <PrioritySelect {...p} value={priority} onChange={setPriority} />}</Field>
           <Field label="Przypisanie">{(p) => <AssigneeSelect {...p} value={assignee} onChange={setAssignee} />}</Field>
-          <Field label="Termin">{(p) => <DueDateField {...p} className="h-9" value={due} onChange={setDue} />}</Field>
+          <Field label="Termin">{(p) => <DueDateField {...p} className="h-control-md" value={due} onChange={setDue} />}</Field>
         </div>
         <Field label="Etykiety">{(p) => <LabelsInput id={p.id} value={labels} onChange={setLabels} suggestions={labelSuggestions} />}</Field>
         {workflows.data?.available && workflows.data.workflows.length > 0 && (

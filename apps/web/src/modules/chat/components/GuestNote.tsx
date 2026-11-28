@@ -66,7 +66,7 @@ export function GuestNote({ m, lookup }: { m: ChatMessage; lookup: NameLookup })
         {who ? `Gość zaproszony @wzmianką przez ${who}` : 'Gość zaproszony @wzmianką'} tylko do tej wiadomości — nie dołączył do rozmowy.
       </span>
       {target && target.length > 0 && target.length <= 8 && (
-        <Button variant="ghost" size="sm" className="h-7 max-w-full min-w-0 px-2 text-xs text-fg" title="Osobna rozmowa grupowa — ta rozmowa zostaje bez zmian" icon={<UserPlus className="size-3.5" aria-hidden />} loading={start.isPending} onClick={() => start.mutate()}>
+        <Button variant="ghost" size="sm" className="max-w-full min-w-0 px-2 text-xs text-fg" title="Osobna rozmowa grupowa — ta rozmowa zostaje bez zmian" icon={<UserPlus className="size-3.5" aria-hidden />} loading={start.isPending} onClick={() => start.mutate()}>
           <span className="truncate">Utwórz rozmowę grupową z @{guestName}</span>
         </Button>
       )}
