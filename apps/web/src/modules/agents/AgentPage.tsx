@@ -9,6 +9,7 @@ import { AgentUsageCard } from './UsagePanel';
 import { AgentMemoryCard } from './AgentMemoryCard';
 import { AgentFeedbackCard, AgentProposals } from './learning';
 import { ApprovalCard } from './ApprovalCard';
+import { AgentSetupCard, AgentSetupResume } from './AgentSetup';
 import { AgentAvatar, AgentStatusBadge, RunStatusBadge } from './components';
 import { duration, PERMISSIONS, relativeTime, runTitle } from './format';
 import type { AgentDetails, AgentRunDetails } from './types';
@@ -85,7 +86,7 @@ function RunRow({ run }: { run: AgentRunDetails }) {
   );
 }
 
-function StartRun({ agent }: { agent: AgentDetails }) {
+function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped to put the cursor in the prompt (setup checklist „Pierwsze zadanie”) */ focusSignal?: number }) {
   const { project, projects } = useSession();
   const navigate = useNavigate();
   const start = useStartRun(agent.id);
@@ -96,10 +97,10 @@ function StartRun({ agent }: { agent: AgentDetails }) {
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const wantsTask = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['task'] !== undefined });
   useEffect(() => {
-    if (!wantsTask) return;
+    if (!wantsTask && !focusSignal) return;
     promptRef.current?.focus({ preventScroll: true });
     promptRef.current?.scrollIntoView({ block: 'center' });
-  }, [wantsTask]);
+  }, [wantsTask, focusSignal]);
   const submit = () => {
     if (!prompt.trim()) return;
     start.mutate(
@@ -227,6 +228,7 @@ function Details({ agent }: { agent: AgentDetails }) {
             ))}
           </div>
         )}
+        <AgentSetupResume agent={agent} />
         <p className="text-xs text-subtle">
           {agent.source === 'marketplace' ? `Z Marketplace (${agent.sourceSlug}) · wersja ${agent.version}` : `Własny agent · wersja ${agent.version}`}
         </p>
@@ -265,6 +267,7 @@ export function AgentPage() {
   const { data: approvals } = useApprovals();
   const seen = useMarkSeen();
   const panel = useRightPanel(AGENT_PANEL_ID);
+  const [taskFocus, setTaskFocus] = useState(0);
   const agent = data?.agent;
 
   // looking at the agent marks its latest turn as seen (done → idle)
@@ -335,7 +338,8 @@ export function AgentPage() {
             <ApprovalCard key={a.id} approval={a} />
           ))}
           <AgentProposals agent={agent} canManage={canManage} />
-          <StartRun agent={agent} />
+          {canManage && <AgentSetupCard agent={agent} onFirstTask={() => setTaskFocus((n) => n + 1)} />}
+          <StartRun agent={agent} focusSignal={taskFocus} />
           <Card>
             <CardHeader title="Historia pracy" description={list.length ? undefined : 'Agent jeszcze nic nie zrobił.'} />
             {list.length > 0 && (

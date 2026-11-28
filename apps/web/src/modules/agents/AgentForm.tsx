@@ -218,10 +218,73 @@ export function Picker({ options, value, onChange, icon, emptyText, kindLabel }:
   );
 }
 
-export function AgentForm({ agent, initial, onSaved }: { agent?: AgentDetails | null; /** pre-filled values for a new agent (e.g. from a template) */ initial?: AgentFormValues; onSaved: (a: AgentDetails) => void }) {
-  const { projects, user } = useSession();
-  const options = useAgentOptions();
+/** „Uprawnienia”: what the agent may change without asking (shared by the form and the setup checklist). */
+export function PermissionsField({ value, onChange }: { value: AgentFormValues['permissions']; onChange: (v: AgentFormValues['permissions']) => void }) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-1.5 text-sm font-medium">Uprawnienia</legend>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {(Object.keys(PERMISSIONS) as AgentFormValues['permissions'][]).map((mode) => (
+          <label key={mode} className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors', value === mode ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2')}>
+            <span className="flex items-center gap-2 text-sm font-medium">
+              <input type="radio" name="permissions" value={mode} checked={value === mode} onChange={() => onChange(mode)} className="accent-[var(--color-accent)]" />
+              {PERMISSIONS[mode].label}
+            </span>
+            <span className="text-xs text-muted">{PERMISSIONS[mode].description}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** „Zakres wiedzy” + „Gdzie działa” (shared by the form and the setup checklist). */
+export function WhereFields({ knowledgeScope, runnerTarget, onChange }: { knowledgeScope: AgentFormValues['knowledgeScope']; runnerTarget: string; onChange: (patch: Partial<Pick<AgentFormValues, 'knowledgeScope' | 'runnerTarget'>>) => void }) {
+  const { projects } = useSession();
   const devices = useRunnerDevices();
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Zakres wiedzy" help="Z jakiej wiedzy agent korzysta domyślnie.">
+        {(p) => (
+          <Select
+            {...p}
+            value={knowledgeScope.kind === 'project' ? knowledgeScope.projectId : 'org'}
+            onChange={(e) => onChange({ knowledgeScope: e.target.value === 'org' ? { kind: 'org' } : { kind: 'project', projectId: e.target.value } })}
+          >
+            <option value="org">Cała organizacja</option>
+            {projects.map((pr) => (
+              <option key={pr.id} value={pr.id}>
+                Projekt: {pr.name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <Field
+        label="Gdzie działa"
+        help={runnerTarget === 'server' ? 'Na serwerze Hive5 — działa także po zamknięciu laptopa.' : 'Na urządzeniu z Ustawienia → Urządzenia; gdy jest offline, przebieg czeka (albo przenieś go na serwer).'}
+      >
+        {(p) => (
+          <Select {...p} value={runnerTarget} onChange={(e) => onChange({ runnerTarget: e.target.value })}>
+            <option value="server">Serwer Hive5</option>
+            <option value="my-device">Moje urządzenie (dowolne online)</option>
+            {(devices.data ?? []).map((d) => (
+              <option key={d.id} value={`device:${d.id}`}>
+                Urządzenie: {d.name}
+                {d.online ? '' : ' (offline)'}
+              </option>
+            ))}
+            {runnerTarget.startsWith('device:') && !(devices.data ?? []).some((d) => `device:${d.id}` === runnerTarget) && <option value={runnerTarget}>Nieznane urządzenie</option>}
+          </Select>
+        )}
+      </Field>
+    </div>
+  );
+}
+
+export function AgentForm({ agent, initial, onSaved }: { agent?: AgentDetails | null; /** pre-filled values for a new agent (e.g. from a template) */ initial?: AgentFormValues; onSaved: (a: AgentDetails) => void }) {
+  const { user } = useSession();
+  const options = useAgentOptions();
   const save = useSaveAgent(agent?.id);
   const [v, setV] = useState<AgentFormValues>(() => (agent ? defaultValues(agent) : (initial ?? defaultValues())));
   const [nameError, setNameError] = useState<string | null>(null);
@@ -345,56 +408,8 @@ export function AgentForm({ agent, initial, onSaved }: { agent?: AgentDetails | 
             )}
           </Field>
         </div>
-        <fieldset className="space-y-2">
-          <legend className="mb-1.5 text-sm font-medium">Uprawnienia</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {(Object.keys(PERMISSIONS) as AgentFormValues['permissions'][]).map((mode) => (
-              <label key={mode} className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors', v.permissions === mode ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2')}>
-                <span className="flex items-center gap-2 text-sm font-medium">
-                  <input type="radio" name="permissions" value={mode} checked={v.permissions === mode} onChange={() => set('permissions', mode)} className="accent-[var(--color-accent)]" />
-                  {PERMISSIONS[mode].label}
-                </span>
-                <span className="text-xs text-muted">{PERMISSIONS[mode].description}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Zakres wiedzy" help="Z jakiej wiedzy agent korzysta domyślnie.">
-            {(p) => (
-              <Select
-                {...p}
-                value={v.knowledgeScope.kind === 'project' ? v.knowledgeScope.projectId : 'org'}
-                onChange={(e) => set('knowledgeScope', e.target.value === 'org' ? { kind: 'org' } : { kind: 'project', projectId: e.target.value })}
-              >
-                <option value="org">Cała organizacja</option>
-                {projects.map((pr) => (
-                  <option key={pr.id} value={pr.id}>
-                    Projekt: {pr.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field
-            label="Gdzie działa"
-            help={v.runnerTarget === 'server' ? 'Na serwerze Hive5 — działa także po zamknięciu laptopa.' : 'Na urządzeniu z Ustawienia → Urządzenia; gdy jest offline, przebieg czeka (albo przenieś go na serwer).'}
-          >
-            {(p) => (
-              <Select {...p} value={v.runnerTarget} onChange={(e) => set('runnerTarget', e.target.value)}>
-                <option value="server">Serwer Hive5</option>
-                <option value="my-device">Moje urządzenie (dowolne online)</option>
-                {(devices.data ?? []).map((d) => (
-                  <option key={d.id} value={`device:${d.id}`}>
-                    Urządzenie: {d.name}
-                    {d.online ? '' : ' (offline)'}
-                  </option>
-                ))}
-                {v.runnerTarget.startsWith('device:') && !(devices.data ?? []).some((d) => `device:${d.id}` === v.runnerTarget) && <option value={v.runnerTarget}>Nieznane urządzenie</option>}
-              </Select>
-            )}
-          </Field>
-        </div>
+        <PermissionsField value={v.permissions} onChange={(p) => set('permissions', p)} />
+        <WhereFields knowledgeScope={v.knowledgeScope} runnerTarget={v.runnerTarget} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
       </Section>
 
       <Section title="Bezpieczniki" description="Kto może uruchamiać agenta i co pilnuje, żeby kończył pracę.">

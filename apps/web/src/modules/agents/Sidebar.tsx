@@ -5,6 +5,7 @@ import { SidebarAddButton, SidebarHeading, SidebarItem } from '@/shell';
 import { CountBadge, StatusDot } from '@/ui';
 import { useAgents, useApprovals } from './api';
 import { AgentAvatar } from './components';
+import { openNewAgent } from './team-templates';
 import { AgentPeek } from './Peek';
 import type { AgentDetails } from './types';
 import './working-bee.css';
@@ -50,14 +51,14 @@ export function AgentsSection() {
 
   return (
     <div>
-      <SidebarHeading action={<SidebarAddButton label="Nowy agent" onClick={() => void navigate({ to: '/agents/new' })} />}>
+      <SidebarHeading action={<SidebarAddButton label="Nowy agent" onClick={() => openNewAgent()} />}>
         <button type="button" className="uppercase hover:text-white" onClick={() => void navigate({ to: '/agents' })}>
           Wszyscy agenci
         </button>
       </SidebarHeading>
       <div className="space-y-px">
         {isLoading && <p className="px-2 py-1 text-sm text-sidebar-muted">Wczytywanie…</p>}
-        {!isLoading && sorted.length === 0 && <SidebarItem icon={<Bot />} label="Utwórz pierwszego agenta" muted onClick={() => void navigate({ to: '/agents/new' })} />}
+        {!isLoading && sorted.length === 0 && <SidebarItem icon={<Bot />} label="Utwórz pierwszego agenta" muted onClick={() => openNewAgent()} />}
         {sorted.map((agent) => {
           const pending = pendingByAgent.get(agent.id) ?? 0;
           return (

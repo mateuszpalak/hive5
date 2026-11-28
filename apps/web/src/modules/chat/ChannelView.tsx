@@ -504,6 +504,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             <ConversationTabs className="md:hidden" {...tabsProps} />
           </>
         )}
+        {agentPeer && isMember && !channel.archivedAt && <ModuleSlot name="chat.dm.top" props={{ channelId: channel.id, agentId: agentPeer.id, focusComposer: () => composerRef.current?.focus() }} />}
 
         {messages.isLoading || (conversationId && tabsEnabled && !tabList) ? (
           <div className="grid flex-1 place-items-center">
