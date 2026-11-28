@@ -25,6 +25,7 @@ export {
   type ChannelSlotProps,
   type TaskSlotProps,
   type CatalogIconSlotProps,
+  type AgentReplySlotProps,
   type ModuleSlotName,
   type ModuleSlotProps,
   type ModuleSlotEntry,
