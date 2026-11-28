@@ -178,6 +178,7 @@ export interface ChatMessageSlotProps {
  * - `channel.panel`  — side dock next to the messages (channel canvas)
  * - `task.panel`     — cards on the task page (gate rules card)
  * - `chat.message.after` — cards under a chat message (agent approvals, workflow gate summary)
+ * - `notice.avatar` / `notice.actions` — the face and in-place actions of a Notice Island notice
  * - `catalog.icon`   — the marketplace's logo of an app/provider (Settings → Konta AI, Integracje); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
@@ -188,7 +189,38 @@ export interface DecisionSlotProps {
   onDecided: () => void;
 }
 
+/**
+ * Idea U4 — something that needs me while I'm elsewhere, shown in the Notice Island at the top of
+ * the window (app/notice-island). Decisions (`sticky`) stay until they are resolved or dismissed.
+ */
+export type NoticeKind = 'mention' | 'dm' | 'thread' | 'approval' | 'handoff' | 'decision' | 'choice';
+
+export interface IslandNotice {
+  /** dedupe key: `chat:<messageId>`, `run:<runId>`, `handoff:<id>`, `n:<notification id>` */
+  key: string;
+  kind: NoticeKind;
+  title: string;
+  body: string;
+  /** in-app path of the source („Otwórz”); also decides whether it is already on screen */
+  link: string | null;
+  createdAt: string;
+  /** waits for my decision: never auto-dismissed */
+  sticky: boolean;
+}
+
+/**
+ * Props of `notice.avatar` / `notice.actions`: the face and the in-place actions of a notice.
+ * Entries decide themselves whether the notice is theirs (by `kind` / `link`) and render nothing
+ * otherwise. `onResolved` removes the notice (answered, approved, accepted, or decided elsewhere).
+ */
+export interface NoticeSlotProps {
+  notice: IslandNotice;
+  onResolved: () => void;
+}
+
 export interface ModuleSlotProps {
+  'notice.avatar': NoticeSlotProps;
+  'notice.actions': NoticeSlotProps;
   'channel.header': ChannelSlotProps;
   'channel.panel': ChannelSlotProps;
   'task.panel': TaskSlotProps;

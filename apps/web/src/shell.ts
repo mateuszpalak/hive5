@@ -27,6 +27,9 @@ export {
   type TaskSlotProps,
   type CatalogIconSlotProps,
   type DecisionSlotProps,
+  type IslandNotice,
+  type NoticeKind,
+  type NoticeSlotProps,
   type AgentReplySlotProps,
   type ModuleSlotName,
   type ModuleSlotProps,
@@ -44,6 +47,7 @@ export { queryClient, coreKeys } from './lib/query';
 export { platform } from './platform';
 export { useFeature, useFeatures, useFeatureState, FeatureGate, isFeatureOn, featureKeys } from './lib/features';
 export { PublishButton } from './app/PublishDialog';
+export { noticeIsland } from './app/notice-island/store';
 export { ProfileTrigger, type ProfileTriggerProps } from './app/profile/ProfileTrigger';
 export { openProfileCard, closeProfileCard, type ProfileTarget } from './app/profile/store';
 export type { PublishPayload } from './lib/publish';
