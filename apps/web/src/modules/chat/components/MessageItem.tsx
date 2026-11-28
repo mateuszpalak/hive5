@@ -12,6 +12,7 @@ import { useAgentActivity } from '../store';
 import type { ChatMessage, Directory } from '../types';
 import { Composer } from './Composer';
 import { GuestBadge, GuestNote, isGuestReply } from './GuestNote';
+import { SteerMark, steerMark } from './SteerMark';
 import { MessageBody } from './MessageBody';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
@@ -147,6 +148,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
   const payerId = messagePayerId(m);
   const guest = isGuestReply(m);
+  const steer = steerMark(m);
   // private 👍 / 👎 on agent replies (AgentFeedback.tsx) — never a public 👎 count
   const rateable = isRateableAgentReply(m);
   const rating = useMyRating(m.channelId, m.id, rateable);
@@ -296,6 +298,7 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               {m.author.kind === 'agent' && <MessageCards m={m} />}
               {!streaming && <PayerBlocked m={m} payerId={payerId} lookup={lookup} me={user.id} />}
               {guest && !streaming && <GuestNote m={m} lookup={lookup} />}
+              {steer && <SteerMark mark={steer} lookup={lookup} />}
               {m.editedAt && <span className="text-[11px] text-subtle">(edytowano)</span>}
               {m.alsoSentToChannel && inThread && <span className="ml-1 text-[11px] text-subtle">(wysłano też na kanał)</span>}
               {m.failed && (

@@ -77,6 +77,9 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
     async cancelRun(runId: Id, reason?: string) {
       await runs.cancel(runId, reason);
     },
+    async steerRun(runId: Id, text: string, author: { id: Id; name: string }) {
+      await runs.steer(runId, text, author);
+    },
 
     async createAgent(orgId: Id, rawInput: AgentInput, actingUserId: Id | null, source?: { source: AgentDetails['source']; sourceSlug?: string | null; version?: string }) {
       const input = agentInputSchema.parse(rawInput);
