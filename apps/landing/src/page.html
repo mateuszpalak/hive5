@@ -296,7 +296,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><polygon points="32,7.6 57.7,26.3 47.9,56.4 16.1,56.4 6.3,26.3" fill="url(#lg)"/><polygon points="32,21.9 44.1,30.7 39.5,44.9 24.5,44.9 19.9,30.7" fill="#16181d"/></svg>
       <span>Hive<b>5</b></span>
     </a>
-    <nav class="nav" aria-label="Sekcje">
+    <nav class="nav" aria-label="Sekcje" data-i18n-aria="aria.nav">
       <a href="#flow" data-i18n="nav.flow">Jak to działa</a>
       <a href="#features" data-i18n="nav.features">Funkcje</a>
       <a href="#swarm" data-i18n="nav.swarm">Agenci</a>
@@ -304,7 +304,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <a href="#faq" data-i18n="nav.faq">FAQ</a>
     </nav>
     <div class="top-actions">
-      <div class="lang" role="group" aria-label="Język / Language">
+      <div class="lang" role="group" aria-label="Język" data-i18n-aria="aria.lang">
         <button type="button" data-lang="pl" aria-pressed="true">PL</button>
         <button type="button" data-lang="en" aria-pressed="false">EN</button>
       </div>
@@ -323,7 +323,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         <p class="lead" data-i18n="hero.lead">Czat zespołu, agenci z rolami i skillami, workflow z bramkami akceptacji, kanban zsynchronizowany z Linearem i wspólna wiedza firmy. Od pomysłu do wdrożenia i naprawy błędów, w jednej aplikacji na macOS.</p>
         <form class="waitlist" id="join" data-form novalidate>
           <div class="row">
-            <label class="hp" for="w-company">Firma</label>
+            <label class="hp" for="w-company" data-i18n="form.company">Firma</label>
             <input class="hp" id="w-company" name="company" tabindex="-1" autocomplete="off">
             <label class="hp" for="w-email" data-i18n="form.label">Adres e-mail</label>
             <input id="w-email" name="email" type="email" required autocomplete="email" placeholder="ty@firma.example" data-i18n-ph="form.ph">
@@ -344,18 +344,18 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 
   <div class="showcase">
     <div class="wrap">
-      <div class="window" aria-label="Podgląd aplikacji Hive5" role="img">
-        <div class="win-bar"><i></i><i></i><i></i><span>Hive5 · #sklep-web</span></div>
+      <div class="window" aria-label="Podgląd aplikacji Hive5" data-i18n-aria="aria.window" role="img">
+        <div class="win-bar"><i></i><i></i><i></i><span data-i18n="m.wintitle">Hive5 · #sklep-web</span></div>
         <div class="win">
           <aside class="side" aria-hidden="true">
             <h4 data-i18n="m.channels">Kanały</h4>
-            <div class="it on"># sklep-web</div>
+            <div class="it on" data-i18n="m.ch1"># sklep-web</div>
             <div class="it"># releases</div>
-            <div class="it"># incydenty</div>
+            <div class="it" data-i18n="m.ch3"># incydenty</div>
             <h4 data-i18n="m.agents">Agenci</h4>
             <div class="it"><img class="ag" src="img/mascots/code-reviewer.webp" alt=""> Code Reviewer</div>
             <div class="it"><img class="ag" src="img/mascots/bug-triager.webp" alt=""> Bug Triager</div>
-            <div class="it"><span class="dot"></span> Ola</div>
+            <div class="it"><span class="dot"></span> <span data-i18n="p.ola">Ola</span></div>
             <div class="grow"></div>
             <div class="nav-m">
               <div class="it"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg><span data-i18n="m.dash">Pulpit</span><span class="badge">3</span></div>
@@ -366,7 +366,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
             <div class="me"><span class="av"></span> Mateusz</div>
           </aside>
           <div class="chat">
-            <div class="chat-head"># sklep-web <small data-i18n="m.topic">checkout i płatności</small></div>
+            <div class="chat-head"><span data-i18n="m.ch1"># sklep-web</span> <small data-i18n="m.topic">checkout i płatności</small></div>
             <div class="msgs">
               <div class="msg">
                 <span class="pic"></span>
@@ -508,7 +508,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
           <li data-i18n="five.3">Praca idzie na jego koncie i jego urządzeniu, a wynik wraca do Twojego zadania.</li>
         </ul>
       </div>
-      <div class="limits" aria-label="Przykładowe limity zespołu">
+      <div class="limits" aria-label="Przykładowe limity zespołu" data-i18n-aria="aria.limits">
         <h4 data-i18n="lim.title">Limity zespołu · Claude</h4>
         <div class="person">
           <span class="av" style="background:linear-gradient(135deg,#60a5fa,#a78bfa)"></span>
@@ -518,7 +518,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         </div>
         <div class="person">
           <span class="av" style="background:linear-gradient(135deg,#34d399,#22d3ee)"></span>
-          <div><div class="name">Ola</div>
+          <div><div class="name" data-i18n="p.ola">Ola</div>
             <div class="bars"><div class="bar">5h<i><b class="cool" style="width:12%"></b></i>12%</div><div class="bar">7d<i><b class="cool" style="width:31%"></b></i>31%</div></div></div>
           <span class="state free" data-i18n="lim.free">wolne</span>
         </div>
@@ -577,7 +577,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         <h2 data-i18n="end.title">Wpuść agentów do zespołu.</h2>
         <form class="waitlist" data-form novalidate>
           <div class="row">
-            <label class="hp" for="w-company2">Firma</label>
+            <label class="hp" for="w-company2" data-i18n="form.company">Firma</label>
             <input class="hp" id="w-company2" name="company" tabindex="-1" autocomplete="off">
             <label class="hp" for="w-email2" data-i18n="form.label">Adres e-mail</label>
             <input id="w-email2" name="email" type="email" required autocomplete="email" placeholder="ty@firma.example" data-i18n-ph="form.ph">
@@ -611,6 +611,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     'form.label': 'Email address', 'form.ph': 'you@company.example',
     'form.note': 'We will write when we open more seats. No spam, unsubscribe in one click.',
     'trust.1': 'Your server or your laptop', 'trust.2': 'Your Claude subscription', 'trust.3': 'Sign in with Google',
+    'form.company': 'Company',
+    'aria.nav': 'Sections', 'aria.lang': 'Language', 'aria.window': 'Hive5 app preview', 'aria.limits': 'Example team limits',
+    'm.wintitle': 'Hive5 · #web-shop', 'm.ch1': '# web-shop', 'm.ch3': '# incidents', 'p.ola': 'Olivia',
     'm.channels': 'Channels', 'm.agents': 'Agents', 'm.dash': 'Dashboard', 'm.chat': 'Chat', 'm.tasks': 'Tasks', 'm.topic': 'checkout and payments',
     'm.ask': 'take a look at PR #128 (new checkout) before it goes to production',
     'm.answer': 'I reviewed 14 files against the project guidelines (TypeScript, git-pr).',
@@ -642,7 +645,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     'five.2': 'Your teammate accepts or declines. Nothing runs without their consent.',
     'five.3': 'The work runs on their account and their device, and the result comes back to your task.',
     'lim.title': 'Team limits · Claude', 'lim.you': 'You', 'lim.out': 'no limit left', 'lim.free': 'available',
-    'lim.handoff': 'Hand task HIV-214 “Idempotency key in payments” to Ola', 'lim.send': 'Ask',
+    'lim.handoff': 'Hand task HIV-214 “Idempotency key in payments” to Olivia', 'lim.send': 'Ask',
     'runs.eyebrow': 'Where agents work', 'runs.title': 'On the server when you close your laptop. On your laptop when you want the code with you.',
     'r1.t': 'Team server', 'r1.d': 'Workflows and automations keep running after you close your computer. Every user gets a separate system account and their own Claude login.',
     'r2.t': 'Your device', 'r2.d': 'Chat with an agent and code on your Mac, in your repository, with your Claude Code. Pair the device in settings and pick it for a task.',
@@ -669,6 +672,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
   var nodes = document.querySelectorAll('[data-i18n]');
   nodes.forEach(function (n) { PL[n.getAttribute('data-i18n')] = n.innerHTML; });
   var phNodes = document.querySelectorAll('[data-i18n-ph]');
+  var ariaNodes = document.querySelectorAll('[data-i18n-aria]');
+  var PL_ARIA = {};
+  ariaNodes.forEach(function (n) { PL_ARIA[n.getAttribute('data-i18n-aria')] = n.getAttribute('aria-label'); });
   var lang = 'pl';
 
   function setLang(l) {
@@ -676,6 +682,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     var dict = lang === 'en' ? EN : PL;
     nodes.forEach(function (n) { var k = n.getAttribute('data-i18n'); if (dict[k] != null) n.innerHTML = dict[k]; });
     phNodes.forEach(function (n) { n.placeholder = lang === 'en' ? EN['form.ph'] : 'ty@firma.example'; });
+    ariaNodes.forEach(function (n) { var k = n.getAttribute('data-i18n-aria'); var v = lang === 'en' ? EN[k] : PL_ARIA[k]; if (v != null) n.setAttribute('aria-label', v); });
     document.documentElement.lang = lang;
     document.querySelectorAll('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang)); });
     try { localStorage.setItem('hive5.lang', lang); } catch (e) {}
