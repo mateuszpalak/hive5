@@ -147,6 +147,32 @@ failures never folded). Live: `agent.activity.row` on topic `agent.run:<runId>` 
 updated in place by id); `GET /runs/:runId/activity` replays the stored events (database rows come
 back camelCased — the mapper reads both spellings).
 
+## Agents learn from people (`learning.ts`, migration 209)
+
+- **Private 👍 / 👎 on agent replies** — `PUT /api/agents/feedback` `{ messageId, rating, reasons, comment }`,
+  `DELETE /api/agents/feedback/:messageId`, `GET /api/agents/feedback/mine?channelId=` (the rater's own marks).
+  Stored in `agent_feedback` (one row per message and person, linked to the run from the message's `runId`).
+  The channel never shows a 👎 count: the chat renders 👎 only to the rater (a 👎 emoji on an agent reply opens
+  „Co poprawić?” instead of a public reaction). Totals, reasons and comments: `GET /api/agents/:agentId/feedback`
+  (owner and admins).
+- **Lessons — one mechanism** (`lessons.ts` `saveLesson`) for every source: a 👎 with reasons or a comment (tag
+  `ocena`), a rejected approval (`odmowa`), a rejected instruction proposal (`propozycja-instrukcji`). Written to the
+  agent's memory through the knowledge service
+  (PR #20 visibility): from the agent's **owner** → `team` (tag `lekcja`, every run uses it at once); from
+  **anyone else** → an owner-only memory tagged `lekcja` + `sugestia` that **no run uses** (filtered in the
+  prompt assembly) until the owner accepts it („Zatwierdź” = share with the team) or drops it. We do not store
+  it in the giver's private memory: the lesson is about the agent and its owner keeps control of what it learns.
+  Withdrawing or changing a 👎 removes its lesson unless the owner already accepted it.
+- **Reply style per person** — `UserSettings.agentReplyStyle` (`simple` | `technical`, absent = the agent's own
+  style). The prompt assembly adds one line for the person behind the run (acting user / provenance actor;
+  never for webhooks or events).
+- **Instruction proposals** — hive tool `propose_instructions_change { instructions, rationale }` (read-only: it
+  changes nothing) creates a row in `agent_instruction_proposals`; a newer proposal supersedes an open one.
+  The owner (and admins) see it on the agent page and as an `instructions_proposal` decision in Pulpit /
+  Skrzynka; `POST /api/agents/proposals/:id/decide` `{ decision, instructions?, reason? }` applies the (edited)
+  text through `updateAgent` with an audit entry (`agent.instructions.proposal.accepted|rejected`); a rejection
+  reason becomes a lesson (shared when the owner rejects, a suggestion for the owner when an admin does).
+
 ## Approvals in the conversation (idea F2)
 
 The approval card is one shared web component (`web/modules/agents/ApprovalCard.tsx`) used in the chat, on the run
@@ -177,10 +203,11 @@ and agent pages and in the agents overview; Pulpit and Skrzynka show the same ri
 - **Rejection reason** (optional) goes back to the agent in the current turn (`request_approval` result, Hive5 Core
   and device runners: the deny message) — the in-process SDK fallback's plugin contract returns a boolean, so there the
   reason reaches the agent through the lesson only. Unless the person unticks „Zapamiętaj jako lekcję”, the reason is
-  stored as a memory (`lessons.ts`, tags `lekcja`, `odmowa`):
+  stored as a lesson (`lessons.ts`, tags `lekcja`, `odmowa`) with the same rule as every other lesson (see
+  „Agents learn from people”):
   - rejected by the agent's **owner** (`ownerId ?? authorId`) → the agent's memory, shared with the team (`team`) —
     the owner shapes how the shared agent behaves for everyone;
-  - rejected by anyone else (the acting user, an admin) → **that person's own memory** (tag `agent:<slug>`): injected
-    into the agent's prompt only in runs they start themselves, so one person's preference does not change the shared
-    agent for others (PLQ-414 visibility rules).
+  - rejected by anyone else (the acting user, an admin) → a **suggestion for the owner** in the agent's memory
+    (`owner` visibility, tag `sugestia`): no run uses it until the owner accepts („Zatwierdź”) or drops it, so one
+    person's preference does not change the shared agent for others. The owner is notified.
 

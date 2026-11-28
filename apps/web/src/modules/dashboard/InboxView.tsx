@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useRouter } from '@tanstack/react-router';
 import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLink, FileText, GitBranch, Keyboard, MailOpen, Mail, MessageSquare, Send, ShieldAlert } from 'lucide-react';
 import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
-import { api, useSession, useWsEvent } from '@/shell';
+import { api, ModuleSlot, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, RiskChips, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import { INBOX_SHORTCUTS, INBOX_TABS, KIND_LABEL, SNOOZE_PRESETS, customSnoozeTime, decisionOf, inboxKeyAction, moveSelection, relativeTime, snoozeTime, stateRef, tabLabel } from './inbox-logic';
@@ -440,6 +440,8 @@ export function InboxDetail({
           <div className="space-y-4 p-4 text-sm">
             {item.preview ? <p className="whitespace-pre-wrap break-words">{item.preview}</p> : <p className="text-muted">Brak szczegółów.</p>}
             {decision && decision.kind === 'tool_approval' && <RiskChips risk={riskFromRef(decision.ref)} />}
+            {/* modules add the content of their decisions here (e.g. the diff of agent instructions) */}
+            {decision && <ModuleSlot name="dashboard.decision" props={{ decision, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard', org.id] }) }} />}
             {decision && (
               <div className="flex flex-wrap gap-2">
                 {decisionActions(decision).map((a) =>

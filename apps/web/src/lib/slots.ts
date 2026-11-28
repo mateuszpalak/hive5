@@ -13,7 +13,7 @@ import type { ModuleMenuItem, ModuleMenuName, ModuleSlotEntry, ModuleSlotName, M
 
 type Registry = { [K in ModuleSlotName]: (ModuleSlotEntry<K> & { moduleId: string })[] };
 
-const empty = (): Registry => ({ 'channel.header': [], 'channel.panel': [], 'task.panel': [], 'catalog.icon': [], 'chat.agent-reply': [], 'chat.message.after': [] });
+const empty = (): Registry => ({ 'channel.header': [], 'channel.panel': [], 'task.panel': [], 'catalog.icon': [], 'chat.agent-reply': [], 'chat.message.after': [], 'dashboard.decision': [] });
 let registry: Registry = empty();
 let menus: Record<ModuleMenuName, ModuleMenuItem[]> = { 'channel.create': [] };
 

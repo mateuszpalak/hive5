@@ -58,7 +58,7 @@ export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager
     await ctx.bus.emit(type, { agent }, { audience: { org: agent.orgId } });
   }
 
-  const service = {
+  const service: AgentsServiceImpl & { archiveAgent(agentId: Id): Promise<void>; archiveMarketplaceAgents(orgId: Id, slug: string): Promise<number> } = {
     async runAgent(agentId: Id, options: Parameters<AgentsServiceImpl['runAgent']>[1]): Promise<AgentRunHandle> {
       return runs.start(agentId, options);
     },

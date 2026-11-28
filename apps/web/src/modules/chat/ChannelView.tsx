@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Server, Users } from 'lucide-react';
-import type { ChatConversationSummary, Id } from '@hive/contracts';
+import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Server, Users } from 'lucide-react';
+import { AGENT_REPLY_STYLE_LABELS, AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationSummary, type Id } from '@hive/contracts';
 import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
 import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useSession, useTyping, useWsTopic } from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
@@ -70,7 +70,7 @@ function ChannelIcon({ channel, me, size = 'sm' }: { channel: ChannelSummary; me
 }
 
 function ChannelView({ channelId }: { channelId: Id }) {
-  const { org, user, hasRole } = useSession();
+  const { org, user, hasRole, settings: userSettings, updateSettings } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as ChatSearch;
@@ -352,6 +352,20 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const canModerate = hasRole('admin') || canManage;
   const peer = dmPeer(channel, user.id);
   const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
+  // F10: „Prosto / Technicznie” — the person's own setting (Ustawienia → profil), for every agent
+  const replyStyle = agentReplyStyleOf(userSettings);
+  const setReplyStyle = (s: AgentReplyStyle | null) =>
+    void updateSettings({ agentReplyStyle: s } as Record<string, unknown>).then(
+      () => toast.success(s ? `Agenci odpowiedzą Ci: ${AGENT_REPLY_STYLE_LABELS[s].toLowerCase()}` : 'Agenci odpowiedzą Ci swoim stylem'),
+      (err: unknown) => toast.error('Nie udało się zapisać stylu odpowiedzi', { description: err instanceof Error ? err.message : String(err) }),
+    );
+  const styleIcon = (on: boolean) => (on ? <Check /> : <span className="block size-4" aria-hidden />);
+  const replyStyleItems: MenuItem[] = [
+    { type: 'separator' },
+    { type: 'label', label: 'Jak agenci mają Ci odpowiadać' },
+    { label: 'Jak agent uzna', icon: styleIcon(replyStyle === null), onSelect: () => setReplyStyle(null) },
+    ...AGENT_REPLY_STYLES.map((s): MenuItem => ({ label: AGENT_REPLY_STYLE_LABELS[s], icon: styleIcon(replyStyle === s), onSelect: () => setReplyStyle(s) })),
+  ];
   const placeholder = direct ? `Napisz do ${title}` : `Napisz na #${channel.name}`;
   const tabArchived = Boolean(currentTab?.archivedAt);
   const stop = runs.length ? { title: stopTitle(runs, lookup), onStop: stopRuns } : null;
@@ -470,6 +484,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
                 ...(!direct ? [{ label: 'Członkowie', icon: <Users />, hint: channel.memberCount, onSelect: () => setSettings('members') } satisfies MenuItem] : []),
                 ...(showRunner ? [{ label: 'Gdzie pracują agenci…', icon: <Server />, onSelect: () => setSettings('runner') } satisfies MenuItem] : []),
                 ...(agentPeer && isMember ? [{ label: 'Zleć wykonanie…', icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } satisfies MenuItem] : []),
+                ...(agentPeer ? replyStyleItems : []),
               ]}
               trigger={(p) => (
                 <Button {...p} variant="ghost" size="icon-sm" aria-label="Więcej opcji rozmowy" title="Więcej">

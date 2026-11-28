@@ -133,6 +133,11 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'>): DecisionAct
 
 /** where a gate is decided: its run page, opened on that gate's decision card */
 export function gateDecisionLink(d: Pick<DashboardDecision, 'kind' | 'ref'>): string | null {
+  // the diff of proposed agent instructions is read (and edited) on the agent page
+  if (d.kind === 'instructions_proposal') {
+    const { agentId, proposalId } = d.ref;
+    return agentId && proposalId ? `/agents/${encodeURIComponent(agentId)}?proposal=${encodeURIComponent(proposalId)}` : null;
+  }
   if (d.kind !== 'workflow_gate') return null;
   const runId = d.ref['runId'];
   const nodeId = d.ref['nodeId'];
@@ -164,12 +169,14 @@ export const DECISION_LABEL: Record<DashboardDecision['kind'], string> = {
   handoff: 'Prośba o wykonanie',
   mention: 'Wzmianka',
   dm: 'Wiadomość',
+  instructions_proposal: 'Zmiana instrukcji agenta',
 };
 
 /** WS events that change what the dashboard shows */
 export const DASHBOARD_EVENTS = [
   'agent.approval.requested',
   'agent.approval.decided',
+  'agent.proposal.changed',
   'agent.status.changed',
   'agent.run.finished',
   'workflow.run.updated',

@@ -45,8 +45,8 @@ export function useCanDecide(approval: Pick<AgentApproval, 'actingUserId'>): boo
 }
 
 const LESSON_DONE: Record<LessonScope, string> = {
-  agent: 'Powód zapisany jako lekcja w pamięci agenta.',
-  personal: 'Powód zapisany jako lekcja w Twojej pamięci.',
+  shared: 'Powód zapisany jako lekcja we wspólnej pamięci agenta.',
+  suggested: 'Powód trafił do właściciela agenta jako sugestia lekcji — agent użyje jej po zatwierdzeniu.',
 };
 
 /**
@@ -178,7 +178,7 @@ export function ApprovalCard({
                 <span>
                   Zapamiętaj jako lekcję
                   <span className="block text-xs text-muted">
-                    {isOwner ? 'W pamięci agenta, wspólnej dla zespołu.' : 'W Twojej pamięci: agent weźmie ją pod uwagę, gdy go wywołasz.'} Agent dostanie powód od razu.
+                    {isOwner ? 'W pamięci agenta, wspólnej dla zespołu.' : 'Jako sugestia dla właściciela agenta: zacznie działać, gdy ją zatwierdzi.'} Agent dostanie powód od razu.
                   </span>
                 </span>
               </label>

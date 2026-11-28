@@ -46,6 +46,9 @@ describe('dashboard widgets', () => {
     expect(decisionActions({ kind: 'tool_approval' }).map((a) => a.id)).toEqual(['approve', 'reject']);
     expect(gateDecisionLink({ kind: 'workflow_gate', ref: { runId: 'r', nodeId: 'gate 1' } })).toBe('/workflows/runs/r?gate=gate%201');
     expect(gateDecisionLink({ kind: 'tool_approval', ref: { runId: 'r', nodeId: 'n' } })).toBeNull();
+    // an agent's proposal to change its instructions is decided on the agent page (diff + edit)
+    expect(gateDecisionLink({ kind: 'instructions_proposal', ref: { agentId: 'a', proposalId: 'p' } })).toBe('/agents/a?proposal=p');
+    expect(decisionActions({ kind: 'instructions_proposal' })).toEqual([]);
     expect(actionRequest({ kind: 'workflow_gate', ref: { runId: 'r', nodeId: 'gate 1' } }, 'reject')).toEqual({ path: '/api/workflows/runs/r/approvals/gate%201', body: { decision: 'reject' } });
     expect(actionRequest({ kind: 'tool_approval', ref: { approvalId: 'a' } }, 'approve')).toEqual({ path: '/api/agents/approvals/a', body: { decision: 'approve' } });
     expect(actionRequest({ kind: 'handoff', ref: { handoffId: 'h' } }, 'decline')).toEqual({ path: '/api/team/handoffs/h/decide', body: { decision: 'reject' } });

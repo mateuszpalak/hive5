@@ -210,6 +210,8 @@ export interface AgentsService {
   cancelRun?(runId: Id, reason?: string): Promise<void>;
   /** v3 (PLAN §15.1 p.8): per-turn token use and cost — dashboard and other modules */
   usage?: AgentsUsageService;
+  /** the agent proposes new instructions for itself (hive tool `propose_instructions_change`); the owner decides */
+  proposeInstructionsChange?(input: { agentId: Id; runId: Id | null; actingUserId: Id; instructions: string; rationale: string }): Promise<{ proposalId: Id; ownerName: string | null }>;
 }
 
 // ---------------------------------------------------------------------------------------------
