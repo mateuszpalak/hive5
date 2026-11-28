@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListTodo, MessageSquareReply, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
+import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListTodo, MessageSquareReply, MoreHorizontal, PauseCircle, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import { messageChoices, type Id } from '@hive/contracts';
 import { HandoffButton, ModuleSlot, ProfileTrigger, useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
@@ -82,9 +82,18 @@ function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose
 }
 
 /** `withTool: false` — the work block under the reply already shows the current step (idea W1) */
-function StreamingIndicator({ messageId, withTool = true }: { messageId: Id; withTool?: boolean }) {
+function StreamingIndicator({ messageId, withTool = true, paused = false }: { messageId: Id; withTool?: boolean; paused?: boolean }) {
   const tool = useAgentActivity(messageId);
   const activity = withTool ? tool : null;
+  // F7: the run stopped at 95 % of the payer's limit and waits for a decision (card under the reply)
+  if (paused) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm text-muted">
+        <PauseCircle className="size-4 text-waiting-ink" aria-hidden />
+        Wstrzymano przy limicie — czeka na decyzję
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-2 text-sm text-muted">
       <span className="inline-flex gap-0.5" aria-hidden>
@@ -146,6 +155,8 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const [picker, setPicker] = useState(false);
   const mine = m.author.kind === 'user' && m.author.id === user.id;
   const streaming = m.metadata?.['streaming'] === true;
+  // F7: the run behind this reply is paused at 95 % of the payer's limit
+  const limitPaused = streaming && m.metadata?.['limitPaused'] === true;
   const system = m.author.kind === 'system';
   const name = lookup.actorName(m.author);
   const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
@@ -289,14 +300,14 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               ) : m.body ? (
                 <div className="relative" data-chat-part="bubble">
                   <MessageBody body={m.body} className="chat-msg-text" />
-                  {streaming && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}
+                  {streaming && !limitPaused && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}
                 </div>
               ) : streaming ? (
-                <StreamingIndicator messageId={m.id} withTool={!runId} />
+                <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} />
               ) : null}
               {streaming && m.body && (
                 <div className="mt-0.5">
-                  <StreamingIndicator messageId={m.id} withTool={!runId} />
+                  <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} />
                 </div>
               )}
               {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}

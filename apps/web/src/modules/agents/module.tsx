@@ -1,11 +1,12 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Bot, LayoutTemplate, Sparkles, Users } from 'lucide-react';
+import { Bot, Gauge, LayoutTemplate, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { AgentsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
 import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from './learning';
 import { ChatApprovals } from './ChatApprovals';
+import { AgentAutonomyPanel, ChatLimitCards, LimitGuardRealtime, LimitNoticeActions } from './limit-guard';
 import { AgentWorkBlock } from './WorkBlock';
 import { ApprovalNoticeActions, ApprovalNoticeAvatar } from './notice';
 import { validateNewAgentSearch } from './new-agent';
@@ -25,7 +26,11 @@ export default defineWebModule({
   ],
   navItems: [{ to: '/agents', label: 'Agenci', icon: Bot, order: 15, useBadge: useAgentsWaiting }],
   sidebarSections: [{ id: 'agents.list', nav: '/agents', order: 10, component: AgentsSection }],
-  settingsPanels: [{ id: 'ai-accounts', label: 'Konta AI', icon: Sparkles, order: 10, component: AiAccountsPanel }],
+  settingsPanels: [
+    { id: 'ai-accounts', label: 'Konta AI', icon: Sparkles, order: 10, component: AiAccountsPanel },
+    // F12 / F7: the chain brake (org default, channel overrides) and the limit pause — admins
+    { id: 'agents-autonomy', label: 'Autonomia agentów', icon: Gauge, order: 15, minRole: 'admin', component: AgentAutonomyPanel },
+  ],
   // „Prosto / Technicznie” — how agents answer this person (F10)
   settingsCards: [{ id: 'agents.reply-style', slot: 'profile', order: 500, component: ReplyStyleSettingsCard }],
   paletteCommands: [
@@ -37,20 +42,29 @@ export default defineWebModule({
   slots: {
     'chat.agent-reply': [{ id: 'agents.work-block', order: 10, component: AgentWorkBlock }],
     // idea F2: approval cards right in the chat conversation where the agent works
-    'chat.message.after': [{ id: 'agents.approvals', order: 10, component: ChatApprovals }],
+    'chat.message.after': [
+      { id: 'agents.approvals', order: 10, component: ChatApprovals },
+      // F7 / F12: „Wstrzymano przy 95% limitu” and „Agenci rozmawiają ze sobą od N kroków”
+      { id: 'agents.limit-guard', order: 20, component: ChatLimitCards },
+    ],
     // U6: what is left to set up, pinned at the top of a new agent's DM
     'chat.dm.top': [{ id: 'agents.setup', order: 10, component: AgentSetupDmSlot }],
     // F8: the diff of an agent's instruction proposal in Skrzynka
     'dashboard.decision': [{ id: 'agents.instructions-proposal', order: 10, component: ProposalDecisionSlot }],
     // idea U4: approve / reject an agent's request right in the Notice Island
     'notice.avatar': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeAvatar }],
-    'notice.actions': [{ id: 'agents.approval', order: 20, component: ApprovalNoticeActions }],
+    'notice.actions': [
+      { id: 'agents.approval', order: 20, component: ApprovalNoticeActions },
+      // F7 / F12: the pause and chain brake cards wait on a person — decide them in the island
+      { id: 'agents.limit-guard', order: 25, component: LimitNoticeActions },
+    ],
   },
   Background: function AgentsBackground() {
     return (
       <>
         <AgentsRealtime />
         <LearningRealtime />
+        <LimitGuardRealtime />
         <NewAgentDialogHost />
       </>
     );

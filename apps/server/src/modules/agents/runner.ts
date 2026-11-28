@@ -5,7 +5,10 @@ import {
   agentReplyStyleOf,
   canUseOwnerCommands,
   CORE_LABELS,
+  BACKGROUND_RUN_MS,
   exhaustedLimitWindow,
+  LIMIT_PAUSE_PERCENT,
+  limitPauseWindow,
   parseRunnerTarget,
   resolveRunPayer,
   roleAtLeast,
@@ -16,6 +19,9 @@ import {
   type AgentRunResult,
   type Attachment,
   type Id,
+  type LimitPause,
+  type LimitPauseWindow,
+  type ProviderLimits,
   type RunInput,
   type MemoryItem,
   type RunAgentOptions,
@@ -53,6 +59,7 @@ import { aggregateStatus } from './status.ts';
 import { buildHiveTools, type HiveToolsContext } from './tools.ts';
 import { listOpenQuestions, MAX_OPEN_QUESTIONS, openQuestionsText } from './open-questions.ts';
 import { isPendingSuggestion, replyStylePerson } from './learning.ts';
+import { createPause, duePauses, openPauseOf, pauseLink, pauseNoticeLink, settlePause } from './limit-pause.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 
@@ -69,6 +76,19 @@ import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
  */
 
 const KEEP_FINISHED_MS = 10 * 60_000;
+/** F7: how often (at step boundaries) a run re-reads its payer's stored limits */
+const LIMIT_CHECK_MS = 20_000;
+/** F7: a due „Wznów po odnowieniu” whose limits still read as used up is retried after this */
+const RESUME_RETRY_MS = 10 * 60_000;
+
+/** F7: the turn a paused run continues with (its provider session is resumed) */
+export const LIMIT_RESUME_PROMPT =
+  'Twoja praca została wstrzymana, bo limit Claude osoby, na której koncie działasz, doszedł do 95%. Teraz możesz kontynuować: dokończ zadanie od miejsca, w którym przerwano (sprawdź stan katalogu roboczego i to, co już zrobiono).';
+
+/** F7: a paused run without a session to resume starts over with the original prompt and this note */
+function limitRestartPrompt(prompt: string): string {
+  return `${prompt}\n\n(Uwaga: poprzednia próba tej pracy została wstrzymana przy 95% limitu Claude. Sprawdź, co już zostało zrobione w katalogu roboczym, i dokończ zadanie.)`;
+}
 
 /** In-memory live run: buffers events for late subscribers and exposes the AgentRunHandle API. */
 export class LiveRun implements AgentRunHandle {
@@ -86,11 +106,25 @@ export class LiveRun implements AgentRunHandle {
   #finished = false;
   #resolve!: (r: AgentRunResult) => void;
   status: RunStatus = 'queued';
+  /** when the run started (rehydrated runs: from the row) — long runs notify at the end */
+  startedAt = Date.now();
   blocked = 0;
   session: ProviderSession | null = null;
   /** device runs: the execution on the device (steer / interrupt) */
   execution: RunnerExecution | null = null;
   cancelReason: string | null = null;
+  /** F7: the payer's window seen at or above 95 % (pushed mid-turn) — the run pauses at the next step boundary */
+  limitHit: LimitPauseWindow | null = null;
+  /** F7: the run is being stopped at a step boundary because of `limitHit` */
+  limitPausing: LimitPauseWindow | null = null;
+  /** F7: the run waits (no session) for a decision on its pause */
+  parked = false;
+  /** F7: „Kontynuuj teraz” — the person accepted spending the rest of the window */
+  limitOverride = false;
+  limitCheckedAt = 0;
+  /** F7: provider session a continued run resumes, and the key of its new execution */
+  resumeSessionId: string | null = null;
+  executionKey: string | null = null;
 
   constructor(input: { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id | null }) {
     this.runId = input.runId;
@@ -662,6 +696,14 @@ export class RunManager {
   }
 
   async cancel(runId: Id, reason?: string): Promise<boolean> {
+    // F7: a run paused near the payer's limit has no session — settle its pause and finish it
+    if (await this.isParked(runId)) {
+      const pause = await openPauseOf(this.#d.ctx.db, runId);
+      const settled = pause ? await settlePause(this.#d.ctx.db, pause.id, 'cancelled', { by: null }) : null;
+      if (settled) await this.emitPause(settled);
+      await this.endPaused(runId, reason ?? 'Anulowano');
+      return true;
+    }
     let live = this.#live.get(runId);
     if (!live || live.status === 'waiting_for_runner') {
       // a waiting run has nothing executing: finish it right away (also after a restart)
@@ -706,7 +748,8 @@ export class RunManager {
     // device runs keep going on the device; the next server process adopts them when it reconnects
     const onDevice = active.filter((r) => this.#deviceRuns.has(r.runId));
     for (const r of onDevice) this.#d.approvals.detachRun(r.runId);
-    const rest = active.filter((r) => !this.#coreRuns.has(r.runId) && !this.#deviceRuns.has(r.runId));
+    // F7: a paused run has nothing executing — it waits in the database for its decision
+    const rest = active.filter((r) => !this.#coreRuns.has(r.runId) && !this.#deviceRuns.has(r.runId) && !r.parked);
     await Promise.all(rest.map((r) => this.cancel(r.runId, 'Serwer jest zamykany')));
     await Promise.race([Promise.all(rest.map((r) => r.done)), new Promise((r) => setTimeout(r, 10_000))]);
   }
@@ -752,7 +795,7 @@ export class RunManager {
   }
 
   /** Event/status plumbing shared by the server and device runners (same event format everywhere). */
-  #io(live: LiveRun, agent: Pick<AgentDetails, 'id'>, startSeq = 0): RunIO {
+  #io(live: LiveRun, agent: Pick<AgentDetails, 'id' | 'provider'>, startSeq = 0): RunIO {
     const { ctx } = this.#d;
     const { runId } = live;
     let seq = startSeq;
@@ -767,6 +810,7 @@ export class RunManager {
         // limits pushed by the CLI (hive-core / device / SDK runs) feed the executor's limits
         if (event.type === 'rate_limit') {
           void this.#d.providers.recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits).catch((err: unknown) => ctx.log.warn({ err, runId }, 'recording pushed limits failed'));
+          this.#noteLimits(live, event.limits);
         }
         // PLAN §15.1 p.8: every usage report is one turn
         if (event.type === 'usage') this.#recordUsage(live, agent.id, event.usage);
@@ -776,6 +820,8 @@ export class RunManager {
         const n = seq++;
         persistChain = persistChain.then(() => repo.insertRunEvent(ctx.db, runId, n, event)).catch((err: unknown) => ctx.log.warn({ err, runId }, 'persisting run event failed'));
         this.#trackActivity(runId, agent.id, n, event);
+        // F7: a finished tool call or turn is a safe place to stop when the payer's limit is nearly gone
+        if (event.type === 'tool_result' || event.type === 'usage') void this.#atStepBoundary(live, agent);
       },
       setStatus: async (status: RunStatus) => {
         live.status = status;
@@ -817,6 +863,9 @@ export class RunManager {
     const { ctx } = this.#d;
     const { runId } = live;
     if (live.finished) return;
+    // F7: the run was stopped at a step boundary near the payer's limit — it waits instead of ending
+    if (live.limitPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out);
+    live.limitPausing = null;
     const { status, result, error, usage } = out;
     io.emit({ type: 'done', result, status });
     await io.flush();
@@ -852,11 +901,14 @@ export class RunManager {
     );
     live.finish({ runId, status, result, error });
 
-    const fromChat = Boolean(options.context.channelId) || Boolean(options.context.workflowRunId);
+    // F7: long work keeps going when the person closes the app — they hear about the end of it
+    const background = Date.now() - live.startedAt >= BACKGROUND_RUN_MS;
+    const fromChat = (Boolean(options.context.channelId) && !background) || Boolean(options.context.workflowRunId);
     if (status === 'failed') {
       await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name}: błąd`, body: error ?? '', link: `/agents/runs/${runId}` });
     } else if (status === 'succeeded' && !fromChat) {
-      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name} skończył pracę`, body: (result ?? '').slice(0, 200), link: `/agents/runs/${runId}` });
+      const link = background && channelId ? pauseLink({ runId, chat: { channelId, threadId: null, triggerMessageId: null, conversationId: typeof options.context['conversationId'] === 'string' ? options.context['conversationId'] : null } }) : `/agents/runs/${runId}`;
+      await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name} skończył pracę${background ? ' w tle' : ''}`, body: (result ?? '').slice(0, 200), link });
     }
     setTimeout(() => {
       if (this.#live.get(runId) === live) {
@@ -895,6 +947,146 @@ export class RunManager {
     const who = live.executorUserId === live.actingUserId ? 'Twój limit' : `Limit wykonawcy (${user?.name || user?.email || 'inna osoba'})`;
     const at = new Date(window.resetsAt).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     return `${who} Claude jest wyczerpany (${window.label}, odnowienie ${at}). Agent działa na limicie osoby, która go wywołała — zleć wykonanie komuś z wolnym limitem („Zleć wykonanie…”) albo poczekaj na odnowienie.`;
+  }
+
+  // ---- F7: pause at 95 % of the payer's limit (packages/contracts/src/limit-guard.ts) ---------------
+
+  /** Limits pushed mid-turn (`rate_limit`): remembered, acted on at the next step boundary. */
+  #noteLimits(live: LiveRun, limits: ProviderLimits): void {
+    if (live.limitOverride) return;
+    const hit = limitPauseWindow(limits);
+    if (hit) live.limitHit = hit;
+  }
+
+  /**
+   * After a tool result or a finished turn: when the payer's 5-hour or weekly window reached 95 %,
+   * stop the run here (interrupt the session; `#finalize` parks it instead of ending it).
+   */
+  async #atStepBoundary(live: LiveRun, agent: Pick<AgentDetails, 'id' | 'provider'>): Promise<void> {
+    if (process.env['HIVE_LIMIT_PAUSE'] === '0') return;
+    const idle = () => live.limitOverride || live.limitPausing !== null || live.parked || live.finished || live.abort.signal.aborted;
+    if (idle()) return;
+    let hit = live.limitHit;
+    if (!hit && Date.now() - live.limitCheckedAt >= LIMIT_CHECK_MS) {
+      live.limitCheckedAt = Date.now();
+      const limits = (await this.#d.providers.latestLimits([live.executorUserId], agent.provider || 'claude').catch(() => null))?.get(live.executorUserId) ?? null;
+      hit = limitPauseWindow(limits);
+    }
+    if (!hit || idle()) return;
+    live.limitPausing = hit;
+    live.limitHit = null;
+    this.#ios.get(live.runId)?.emit({ type: 'thinking', text: `Limit Claude (${hit.label}) doszedł do ${Math.round(hit.usedPercent)}% — wstrzymuję pracę po zakończonym kroku.` });
+    await live.session?.interrupt().catch(() => {});
+    await live.execution?.interrupt(`Wstrzymano przy ${LIMIT_PAUSE_PERCENT}% limitu`).catch(() => {});
+  }
+
+  /** The stopped run waits for a person: no session, status `blocked`, a pause card. */
+  async #park(live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }): Promise<void> {
+    const { ctx } = this.#d;
+    const { runId } = live;
+    const hit = live.limitPausing!;
+    live.limitPausing = null;
+    live.parked = true;
+    live.session = null;
+    live.execution = null;
+    if (out.providerSessionId) await repo.updateRun(ctx.db, runId, { providerSessionId: out.providerSessionId });
+    this.#runTools.delete(runId);
+    this.#deviceRuns.delete(runId);
+    const core = this.#coreRuns.get(runId);
+    if (core) {
+      this.#coreRuns.delete(runId);
+      this.#d.core?.unbind(runId);
+      // the Claude session stays on disk (provider_session_id): the continuation resumes it
+      if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
+    }
+    await this.#d.approvals.cancelRun(runId).catch(() => {});
+    const pause = await createPause(ctx.db, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit });
+    await io.setStatus('blocked');
+    io.emit({ type: 'thinking', text: `Wstrzymano przy ${pause.usedPercent}% limitu (${hit.label}). Praca czeka na decyzję: kontynuować teraz, zlecić wykonanie albo wznowić po odnowieniu limitu.` });
+    await io.flush();
+    await this.emitPause(pause);
+    const payer = live.executorUserId === live.actingUserId ? 'Twój limit' : `Limit ${pause.payerName ?? 'wykonawcy'}`;
+    for (const userId of new Set([live.actingUserId, live.executorUserId])) {
+      await this.#notify(userId, { kind: 'approval', title: `${agent.name}: wstrzymano przy ${pause.usedPercent}% limitu`, body: `${payer} Claude (${hit.label}) jest prawie wyczerpany. ${pause.title}`, link: pauseNoticeLink(pause) });
+    }
+  }
+
+  /** `agent.limit_pause.changed` to the conversation (chat runs) and the people of the run. */
+  async emitPause(pause: LimitPause): Promise<void> {
+    const users = { users: [...new Set([pause.actingUserId, pause.payerId])] };
+    await this.#d.ctx.bus.emit('agent.limit_pause.changed', { pause }, { audience: pause.chat ? [{ channel: pause.chat.channelId }, users] : users });
+  }
+
+  /** Is the run waiting on a limit pause (in this process or, after a restart, in the database)? */
+  async isParked(runId: Id): Promise<boolean> {
+    const live = this.#live.get(runId);
+    if (live) return live.parked && !live.finished;
+    return (await openPauseOf(this.#d.ctx.db, runId)) !== null;
+  }
+
+  /**
+   * Continue a paused run: „Kontynuuj teraz” (`now`: the rest of the window may be used) or the
+   * window reset (`reset`). The provider session is resumed; the same run goes on (same chat reply).
+   */
+  async continuePaused(runId: Id, mode: 'now' | 'reset'): Promise<void> {
+    const { ctx } = this.#d;
+    const h = await this.#rehydrate(runId);
+    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'not_paused', 'Ten przebieg nie jest wstrzymany');
+    const { live, agent, run, io } = h;
+    const exhausted = await this.#payerExhausted(live, agent);
+    if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
+    const [row] = await ctx.db<{ providerSessionId: string | null }[]>`SELECT provider_session_id FROM agent_runs WHERE id = ${runId}`;
+    live.parked = false;
+    live.limitOverride = mode === 'now';
+    live.limitHit = null;
+    live.limitCheckedAt = Date.now();
+    live.resumeSessionId = row?.providerSessionId ?? null;
+    live.executionKey = `${runId}:${Date.now().toString(36)}`;
+    io.emit({ type: 'thinking', text: mode === 'now' ? 'Kontynuuję pracę na pozostałym limicie.' : 'Limit się odnowił — wznawiam pracę.' });
+    const options = {
+      prompt: live.resumeSessionId ? LIMIT_RESUME_PROMPT : limitRestartPrompt(run.prompt),
+      actingUserId: run.actingUserId,
+      executorUserId: live.executorUserId,
+      context: run.context,
+      ...(run.model ? { model: run.model } : {}),
+    };
+    const exec = run.runner.startsWith('device:') ? this.#executeOnDevice(live, agent, options, io) : this.#executeOnServer(live, agent, options, io);
+    void exec.catch((err: unknown) => ctx.log.error({ err, runId }, 'continuing a paused run crashed'));
+  }
+
+  /** End a paused run without continuing it (cancelled, or handed off to someone else). */
+  async endPaused(runId: Id, reason: string): Promise<void> {
+    const h = await this.#rehydrate(runId);
+    if (!h || h.live.finished || FINISHED_STATUSES.has(h.run.status)) return;
+    h.live.parked = false;
+    h.live.cancelReason = reason;
+    await this.#finalize(h.live, h.agent, h.io, { status: 'cancelled', result: null, error: reason, usage: null }, { actingUserId: h.run.actingUserId, context: h.run.context });
+  }
+
+  /** „Wznów po odnowieniu”: continue the pauses whose window has reset (minute sweeper). */
+  async resumeDuePauses(): Promise<number> {
+    const { ctx } = this.#d;
+    let resumed = 0;
+    for (const due of await duePauses(ctx.db)) {
+      const claimed = await settlePause(ctx.db, due.id, 'resumed', { by: null, from: ['scheduled'] });
+      if (!claimed) continue;
+      try {
+        await this.continuePaused(due.runId, 'reset');
+        await this.emitPause(claimed);
+        resumed++;
+      } catch (err) {
+        if (err instanceof HttpError && err.code === 'limit_exhausted') {
+          // the stored limits still say „used up” (no fresh reading yet): try again a bit later
+          const again = await settlePause(ctx.db, due.id, 'scheduled', { by: null, resumeAt: new Date(Date.now() + RESUME_RETRY_MS).toISOString(), from: ['resumed'] });
+          if (again) await this.emitPause(again);
+        } else {
+          ctx.log.warn({ err, runId: due.runId }, 'resuming a paused run failed');
+          const gone = await settlePause(ctx.db, due.id, 'cancelled', { by: null, from: ['resumed'] });
+          if (gone) await this.emitPause(gone);
+        }
+      }
+    }
+    return resumed;
   }
 
   /** Human approval for a run (ask_first tool calls, request_approval, device/core prompts). */
@@ -988,9 +1180,10 @@ export class RunManager {
 
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skills, tools));
       const resumeSessionId =
-        typeof options.context['conversationKey'] === 'string' && caps.resume
+        live.resumeSessionId ??
+        (typeof options.context['conversationKey'] === 'string' && caps.resume
           ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
-          : null;
+          : null);
       const guards = await this.#guards(agent, options);
 
       const plugin = await providers.plugin(agent.provider);
@@ -1035,8 +1228,8 @@ export class RunManager {
       } else {
         status = 'failed';
         error = err instanceof Error ? err.message : String(err);
-        if (!(err instanceof RunError) && !(err instanceof HttpError)) ctx.log.error({ err, runId }, 'agent run failed');
-        emit({ type: 'error', message: error });
+        if (!(err instanceof RunError) && !(err instanceof HttpError) && !live.limitPausing) ctx.log.error({ err, runId }, 'agent run failed');
+        if (!live.limitPausing) emit({ type: 'error', message: error });
       }
     } finally {
       await session?.close().catch(() => {});
@@ -1204,9 +1397,10 @@ export class RunManager {
       const skillHints = skills.map((sk, i) => ({ name: sk.name, description: `${sk.description} (instrukcje: .claude/skills/${found[i]?.slug ?? sk.name}/SKILL.md)` }));
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skillHints, set.tools));
       const resumeSessionId =
-        typeof options.context['conversationKey'] === 'string' && this.#caps(options).resume
+        live.resumeSessionId ??
+        (typeof options.context['conversationKey'] === 'string' && this.#caps(options).resume
           ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
-          : null;
+          : null);
       const guards = await this.#guards(agent, options);
       const tokens = this.#d.tokens;
       if (!tokens) throw new Error('run tokens unavailable');
@@ -1235,7 +1429,7 @@ export class RunManager {
         kind: 'agent',
         name: `${agent.name}`.slice(0, 80),
         cwd: workspace.cwd,
-        idempotencyKey: runId,
+        idempotencyKey: live.executionKey ?? runId,
         labels: {
           [CORE_LABELS.runId]: runId,
           [CORE_LABELS.agentId]: agent.id,
@@ -1361,7 +1555,7 @@ export class RunManager {
         void (async () => {
           await approvals.cancelRun(runId).catch(() => {});
           if (outcome.claudeSessionId) await repo.updateRun(ctx.db, runId, { providerSessionId: outcome.claudeSessionId });
-          if (status === 'failed' && outcome.error) io.emit({ type: 'error', message: outcome.error });
+          if (status === 'failed' && outcome.error && !live.limitPausing) io.emit({ type: 'error', message: outcome.error });
           await this.#finalize(live, agent, io, {
             status,
             result: outcome.result,
@@ -1463,9 +1657,10 @@ export class RunManager {
       const workspace: WorkspaceInfo = { cwd: 'lokalne repozytorium projektu na urządzeniu', kind: 'custom', branch: null };
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], tools));
       const resumeSessionId =
-        typeof options.context['conversationKey'] === 'string' && this.#caps(options).resume
+        live.resumeSessionId ??
+        (typeof options.context['conversationKey'] === 'string' && this.#caps(options).resume
           ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
-          : null;
+          : null);
       const projectId = options.context.projectId ?? null;
       const project = projectId ? await ctx.identity.getProject(projectId).catch(() => null) : null;
       // the device reaches Hive5 tools through the run-scoped remote MCP
@@ -1492,7 +1687,7 @@ export class RunManager {
         attachments: this.#runAttachments(pendingAttachments(options)),
         maxTurns: options.maxTurns ?? 60,
         systemPromptMode: 'append',
-        idempotencyKey: live.runId,
+        idempotencyKey: live.executionKey ?? live.runId,
         recoveryPrompt: CORE_RECOVERY_PROMPT,
         guards: await this.#guards(agent, options),
       };
@@ -1592,7 +1787,10 @@ export class RunManager {
    */
   async keepDeviceRuns(graceMs: number): Promise<Id[]> {
     const { ctx } = this.#d;
-    const rows = await ctx.db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE runtime = 'device' AND status IN ('running', 'blocked')`;
+    // F7: paused runs wait without a device session (their pause keeps them)
+    const rows = await ctx.db<{ id: Id }[]>`
+      SELECT id FROM agent_runs r WHERE runtime = 'device' AND status IN ('running', 'blocked')
+        AND NOT EXISTS (SELECT 1 FROM agent_run_pauses p WHERE p.run_id = r.id AND p.status IN ('pending', 'scheduled'))`;
     if (!rows.length) return [];
     for (const r of rows) this.#orphanDeviceRuns.add(r.id);
     setTimeout(() => {
@@ -1653,6 +1851,7 @@ export class RunManager {
     if (!live) {
       live = new LiveRun({ runId, agentId: run.agentId, orgId: run.orgId, actingUserId: run.actingUserId, executorUserId: run.executorUserId ?? null });
       live.status = run.status;
+      live.startedAt = new Date(run.startedAt).getTime() || Date.now();
       this.#live.set(runId, live);
     }
     if (!io) {
@@ -1723,6 +1922,10 @@ export class RunManager {
   /** Extra instruction for a run in progress (device runs and hive-core runs; SDK runs are turn based). */
   async steer(runId: Id, text: string, author?: { id: Id; name: string }): Promise<void> {
     const live = this.#live.get(runId);
+    // F7: a run paused (or pausing) near the payer's limit takes no corrections — the chat queues them for the next turn
+    if (live && (live.parked || live.limitPausing) || (!live && (await openPauseOf(this.#d.ctx.db, runId)))) {
+      throw new HttpError(409, 'run_paused', 'Ten przebieg jest wstrzymany przy limicie — wiadomość trafi do następnej tury');
+    }
     if (!live?.execution) throw new HttpError(409, 'not_steerable', 'Tego przebiegu nie można korygować w trakcie (zakończył się albo działa w trybie bez korekt)');
     // the human correction is part of the run's history (transcript + audit), recorded first
     const io = this.#ios.get(runId);

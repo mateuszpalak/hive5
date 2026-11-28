@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ChainBrake, LimitPause } from './limit-guard.ts';
 import type {
   Agent,
   AgentRunEvent,
@@ -119,6 +120,12 @@ export interface HiveEventMap {
   'agent.provider.limits': { userId: Id; provider: string; limits: ProviderLimits };
   'agent.run.event': { runId: Id; agentId: Id; event: AgentRunEvent };
   'agent.run.finished': { runId: Id; agentId: Id; status: RunStatus; result: string | null; error: string | null };
+  /** F7: a run paused at 95 % of its payer's limit, or the pause was decided */
+  'agent.limit_pause.changed': { pause: LimitPause };
+  /** F12: an agent ↔ agent chain waits for a person, or it was decided */
+  'agent.chain_brake.changed': { brake: ChainBrake };
+  /** F12 (server only): „Kontynuuj (+N)” — the chat starts the runs the chain was stopped at */
+  'agent.chain.continued': { brakeId: Id; orgId: Id; channelId: Id; triggerMessageId: Id; agentIds: Id[] };
   /** a device runner connected / disconnected / was registered, renamed, shared or revoked */
   'runner.device.changed': { device: Device };
   /** herdr sessions of a device changed (audience: who sees the device) */
