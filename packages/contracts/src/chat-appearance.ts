@@ -1,0 +1,48 @@
+import type { UserSettings } from './domain.ts';
+
+/**
+ * W5 — how the chat looks for one person (Ustawienia → Wygląd, and „Wygląd rozmowy” in the
+ * conversation menu). Stored in `UserSettings.chatAppearance`, so it follows the person to every
+ * device; it never changes what others see.
+ */
+export type ChatLayout = 'flat' | 'bubbles';
+export type ChatTextSize = 's' | 'm' | 'l';
+export type ChatDensity = 'comfortable' | 'compact';
+export type ChatWallpaper = 'none' | 'honeycomb' | 'meadow';
+
+export interface ChatAppearance {
+  layout: ChatLayout;
+  textSize: ChatTextSize;
+  density: ChatDensity;
+  wallpaper: ChatWallpaper;
+}
+
+export const CHAT_LAYOUTS = ['flat', 'bubbles'] as const satisfies readonly ChatLayout[];
+export const CHAT_TEXT_SIZES = ['s', 'm', 'l'] as const satisfies readonly ChatTextSize[];
+export const CHAT_DENSITIES = ['comfortable', 'compact'] as const satisfies readonly ChatDensity[];
+export const CHAT_WALLPAPERS = ['none', 'honeycomb', 'meadow'] as const satisfies readonly ChatWallpaper[];
+
+/** what everyone sees until they change it: today's flat rows */
+export const CHAT_APPEARANCE_DEFAULTS: ChatAppearance = { layout: 'flat', textSize: 'm', density: 'comfortable', wallpaper: 'none' };
+
+export const CHAT_LAYOUT_LABELS: Record<ChatLayout, string> = { flat: 'Płasko', bubbles: 'Dymki' };
+export const CHAT_TEXT_SIZE_LABELS: Record<ChatTextSize, string> = { s: 'S', m: 'M', l: 'L' };
+/** spoken names for the S / M / L buttons */
+export const CHAT_TEXT_SIZE_NAMES: Record<ChatTextSize, string> = { s: 'Mały tekst', m: 'Średni tekst', l: 'Duży tekst' };
+export const CHAT_DENSITY_LABELS: Record<ChatDensity, string> = { comfortable: 'Komfortowo', compact: 'Kompaktowo' };
+export const CHAT_WALLPAPER_LABELS: Record<ChatWallpaper, string> = { none: 'Brak', honeycomb: 'Plaster miodu', meadow: 'Łąka' };
+
+const pick = <T extends string>(allowed: readonly T[], v: unknown, fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
+
+/** the person's chat look; missing or unknown values fall back to the defaults one by one */
+export function chatAppearanceOf(settings: Pick<UserSettings, 'chatAppearance'> | null | undefined): ChatAppearance {
+  const raw: unknown = settings?.chatAppearance;
+  const s = raw && typeof raw === 'object' ? (raw as Partial<Record<keyof ChatAppearance, unknown>>) : {};
+  const d = CHAT_APPEARANCE_DEFAULTS;
+  return {
+    layout: pick(CHAT_LAYOUTS, s.layout, d.layout),
+    textSize: pick(CHAT_TEXT_SIZES, s.textSize, d.textSize),
+    density: pick(CHAT_DENSITIES, s.density, d.density),
+    wallpaper: pick(CHAT_WALLPAPERS, s.wallpaper, d.wallpaper),
+  };
+}

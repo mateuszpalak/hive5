@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Route, Search, Server, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Palette, Route, Search, Server, Users } from 'lucide-react';
 import { AGENT_REPLY_STYLE_LABELS, AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationSummary, type Id } from '@hive/contracts';
 import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
 import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useSession, useTyping, useWsTopic } from '@/shell';
@@ -19,6 +19,7 @@ import { TtlCountdown } from './components/TtlCountdown';
 import { ThreadPanel } from './components/ThreadPanel';
 import { TypingLine } from './components/TypingLine';
 import { ChannelSettingsDialog } from './dialogs/ChannelSettingsDialog';
+import { ChatAppearanceDialog } from './appearance/ChatAppearanceDialog';
 import { CreateTaskDialog } from './dialogs/CreateTaskDialog';
 import { SaveKnowledgeDialog } from './dialogs/SaveKnowledgeDialog';
 import { SearchDialog } from './dialogs/SearchDialog';
@@ -93,6 +94,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const [handoff, setHandoff] = useState<{ prompt: string; agentId: Id | null } | null>(null);
   const post = usePostMessage(channelId, null, { conversationId });
   const [searching, setSearching] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const composerRef = useRef<ComposerHandle>(null);
   const [dropping, setDropping] = useState(false);
 
@@ -487,6 +489,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
                 ...(!direct ? [{ label: 'Odpowiedzi bez @wzmianki…', icon: <Route />, ...(channel.agentRouter?.enabled ? { hint: 'wł.' } : {}), onSelect: () => setSettings('agents') } satisfies MenuItem] : []),
                 ...(showRunner ? [{ label: 'Gdzie pracują agenci…', icon: <Server />, onSelect: () => setSettings('runner') } satisfies MenuItem] : []),
                 ...(agentPeer && isMember ? [{ label: 'Zleć wykonanie…', icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } satisfies MenuItem] : []),
+                { label: 'Wygląd rozmowy…', icon: <Palette />, onSelect: () => setAppearanceOpen(true) },
                 ...(agentPeer ? replyStyleItems : []),
               ]}
               trigger={(p) => (
@@ -616,6 +619,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
           onClose={() => setHandoff(null)}
         />
       )}
+      <ChatAppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
       <SearchDialog open={searching} onClose={() => setSearching(false)} channelId={channelId} channelLabel={direct ? 'tej rozmowie' : `#${channel.name}`} />
       <CreateTaskDialog message={dialogs.taskFor} channel={channel} onClose={() => dialogs.setTaskFor(null)} />
       <SaveKnowledgeDialog message={dialogs.knowledgeFor} channel={channel} onClose={() => dialogs.setKnowledgeFor(null)} />
