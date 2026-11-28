@@ -425,6 +425,22 @@ describe('agents in chat', () => {
     await t.bus.idle();
   });
 
+  it('W1: the streaming reply knows its run (activity event + placeholder metadata)', async () => {
+    const runId = crypto.randomUUID();
+    agentScript = () => ({ events: [{ type: 'message', text: 'OK' }], result: { runId, status: 'succeeded', result: 'OK', error: null } });
+    const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', ala.token, { members: [{ kind: 'agent', id: AGENT_ID }] })).body.channel;
+    const started = t.bus.waitFor('chat.agent.activity', (p) => p.channelId === dm.id && p.runId === runId);
+    const finished = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === dm.id && p.done);
+    await api('POST', `/channels/${dm.id}/messages`, ala.token, { body: 'zrób coś' });
+    const activity = await started;
+    expect(activity.activity).toBeNull();
+    // the placeholder carries the run id before the reply is finalized
+    const placeholder = await api<{ message: Message }>('GET', `/messages/${activity.messageId}`, ala.token);
+    expect(placeholder.body.message.metadata['runId']).toBe(runId);
+    await finished;
+    await t.bus.idle();
+  });
+
   it('PLQ-414: the caller pays; an exhausted limit offers a handoff instead of a fallback', async () => {
     runs.length = 0;
     agentScript = () => ({ events: [], result: { runId: crypto.randomUUID(), status: 'succeeded', result: 'Plan gotowy', error: null } });

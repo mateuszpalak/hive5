@@ -1109,6 +1109,11 @@ export class Chat implements ChatService {
     }
   }
 
+  /** Merge keys into a message's metadata without broadcasting (the agent reply's `runId` while it streams) — internal. */
+  async mergeMessageMetadata(messageId: Id, metadata: JsonObject): Promise<void> {
+    await this.db`UPDATE chat_messages SET metadata = metadata || ${this.db.json(metadata as never)} WHERE id = ${messageId} AND deleted_at IS NULL`;
+  }
+
   /** Did the agent run post a choice card (hive tool `ask_choices`)? */
   async runPostedChoices(runId: Id): Promise<boolean> {
     const [row] = await this.db<{ found: boolean }[]>`
