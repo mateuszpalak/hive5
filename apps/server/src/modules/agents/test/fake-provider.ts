@@ -10,6 +10,7 @@ import type { ProviderSessionOptions } from '@hive/plugin-sdk';
  *   "approve"             → asks for a tool approval and answers with the decision
  *   "wait"                → runs until cancelled
  *   "fail"                → reports an error
+ *   "long"                → many tool steps (40 ms apart) until done or interrupted (F7 pause)
  */
 
 export interface FakeClaudeState {
@@ -47,6 +48,7 @@ export default defineProviderPlugin((host) => ({
   createSession: async (ctx, options) => {
     state().sessions.push({ ...options, configDir: ctx.configDir });
     let id = options.resumeSessionId ?? null;
+    let interrupted = false;
     return {
       get id() { return id; },
       async *run(prompt, runOpts = {}) {
@@ -101,6 +103,21 @@ export default defineProviderPlugin((host) => ({
           yield { type: 'done', result: 'Poprawione', status: 'succeeded' };
           return;
         }
+        if (prompt === 'long') {
+          interrupted = false;
+          for (let i = 0; i < 25; i++) {
+            yield { type: 'tool_use', id: 's' + i, name: 'Read', input: { file_path: options.cwd + '/f' + i } };
+            yield { type: 'tool_result', id: 's' + i, output: 'ok', isError: false };
+            await new Promise((r) => setTimeout(r, 40));
+            if (interrupted || runOpts.signal?.aborted) {
+              yield { type: 'done', result: null, status: 'cancelled' };
+              return;
+            }
+          }
+          yield { type: 'message', text: 'Długa praca skończona' };
+          yield { type: 'done', result: 'Długa praca skończona', status: 'succeeded' };
+          return;
+        }
         if (prompt === 'fail') {
           yield { type: 'error', message: 'Coś poszło nie tak' };
           yield { type: 'done', result: null, status: 'failed' };
@@ -110,7 +127,7 @@ export default defineProviderPlugin((host) => ({
         yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 3 } };
         yield { type: 'done', result: 'Cześć! ' + prompt, status: 'succeeded' };
       },
-      interrupt: async () => {},
+      interrupt: async () => { interrupted = true; },
       close: async () => {},
     };
   },

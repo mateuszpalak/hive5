@@ -22,7 +22,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { AGENT_ACTIVITY_VERB_LABELS, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
+import { AGENT_ACTIVITY_VERB_LABELS, BACKGROUND_RUN_MS, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
 import { useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
 import { cn, Spinner } from '@/ui';
 import { foldActivity, mergeActivity, type ActivityItem } from './activity';
@@ -175,7 +175,10 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
   const blocked = s.status === 'blocked' || s.current?.status === 'blocked';
   const failed = !active && s.status === 'failed';
   const cancelled = !active && s.status === 'cancelled';
-  const time = shortDuration(spanMs(s.startedAt, active ? null : s.finishedAt, now));
+  const elapsed = spanMs(s.startedAt, active ? null : s.finishedAt, now);
+  const time = shortDuration(elapsed);
+  // F7: long work goes on on the server / device when the app is closed; the person is notified at the end
+  const background = active && !blocked && elapsed >= BACKGROUND_RUN_MS;
   const single = !active && s.single;
   const tools = single ? [] : s.tools;
 
@@ -206,6 +209,11 @@ function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { sum
         <span className="min-w-0 truncate font-medium text-fg">{headline}</span>
       )}
       {active && s.steps > 0 && <Sep>{stepCount(s.steps)}</Sep>}
+      {background && (
+        <Sep className="text-fg/80">
+          <span title="Możesz zamknąć aplikację — praca trwa dalej, a gdy się skończy, dostaniesz powiadomienie.">pracuje w tle</span>
+        </Sep>
+      )}
       {single && single.outcome && <Sep className={cn('max-w-40 truncate', single.status === 'error' && 'text-danger')}>{single.outcome}</Sep>}
       {tools.length > 0 && <ToolList tools={tools} />}
       {s.errors > 0 && !single && !failed && <Sep className="text-danger">{countOf(s.errors, 'błąd', 'błędy', 'błędów')}</Sep>}

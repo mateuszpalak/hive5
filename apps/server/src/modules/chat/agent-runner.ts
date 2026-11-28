@@ -35,8 +35,22 @@ export function choiceAnswerAgent(message: Pick<Message, 'author' | 'metadata'>)
   return typeof agentId === 'string' ? agentId : null;
 }
 
-/** Max chain of agent → agent mentions started from one human message. */
-export const MAX_AGENT_DEPTH = 3;
+/**
+ * Hard ceiling of agent → agent mentions started from one human message. The chain's autonomy brake
+ * (F12, agents module `checkChain`: N runs or X % of the payer's 5-hour window, then a card asks the
+ * person) stops chains long before this; it only guards against a brake that is unavailable.
+ */
+export const MAX_AGENT_DEPTH = 24;
+
+/**
+ * F12: the chain a message belongs to — the human message it started from. A person's message
+ * starts a new chain; an agent reply carries its chain in `metadata.chainId` (null: from before).
+ */
+export function chainIdOf(message: Pick<Message, 'id' | 'author' | 'metadata'>): Id | null {
+  if (message.author.kind === 'user') return message.id;
+  const chainId = message.metadata['chainId'];
+  return typeof chainId === 'string' && chainId ? chainId : null;
+}
 const STREAM_THROTTLE_MS = 120;
 
 /**
@@ -136,6 +150,8 @@ export class AgentRunner {
   readonly #ctx: ModuleContext;
   readonly #chat: Chat;
   readonly #active = new Map<Id, ActiveRun>();
+  /** replies whose run ended and that this process is finalizing right now (not orphans) */
+  readonly #finishing = new Set<Id>();
 
   constructor(ctx: ModuleContext, chat: Chat) {
     this.#ctx = ctx;
@@ -175,7 +191,33 @@ export class AgentRunner {
   async handleMessage(message: Message): Promise<void> {
     const { agentIds, actingUserId, depth } = await this.targetsFor(message);
     if (!actingUserId || agentIds.length === 0) return;
+    // F12: agents calling each other without a human message in between — the chain's autonomy brake
+    if (message.author.kind === 'agent' && !(await this.#chainAllows(message, actingUserId, agentIds))) return;
     await Promise.all(agentIds.map((agentId) => this.runTurn(agentId, message, actingUserId, depth)));
+  }
+
+  /** F12: „Kontynuuj (+N)” on a braked chain — start the runs it stopped at (still addressed by the message). */
+  async continueChain(message: Message, agentIds: Id[]): Promise<void> {
+    const { agentIds: targets, actingUserId, depth } = await this.targetsFor(message);
+    if (!actingUserId) return;
+    const ids = agentIds.filter((id) => targets.includes(id));
+    await Promise.all(ids.map((agentId) => this.runTurn(agentId, message, actingUserId, depth)));
+  }
+
+  async #chainAllows(message: Message, payerId: Id, agentIds: Id[]): Promise<boolean> {
+    const chainId = chainIdOf(message);
+    const agents = this.#ctx.services.optional('agents');
+    if (!chainId || !agents?.checkChain) return true;
+    const channel = await this.#chat.getChannelRow(message.channelId);
+    if (!channel) return false;
+    try {
+      const verdict = await agents.checkChain({ orgId: channel.orgId, channelId: channel.id, chainId, payerId, triggerMessageId: message.id, agentIds });
+      return verdict.allowed;
+    } catch (err) {
+      // the brake is a safeguard, not a gate: when it cannot answer, MAX_AGENT_DEPTH still bounds the chain
+      this.#ctx.log.warn({ err, messageId: message.id }, 'agent chain brake unavailable');
+      return true;
+    }
   }
 
   async runTurn(agentId: Id, trigger: Message, actingUserId: Id, depth: number): Promise<ChatMessage | null> {
@@ -197,6 +239,7 @@ export class AgentRunner {
     if (!agent || agent.orgId !== channel.orgId) return null;
 
     const threadId = trigger.threadId;
+    const chainId = chainIdOf(trigger);
     const guest = answersAsGuest(channel.kind, Boolean(await this.#chat.getMember(channel.id, 'agent', agentId)));
     // PLQ-407: a tab of a private conversation is a separate conversation for the agent too
     const conversationId = trigger.conversationId ?? null;
@@ -221,7 +264,7 @@ export class AgentRunner {
       author: { kind: 'agent', id: agentId },
       body: '',
       // a guest's reply is labelled as such; the human who sent the message invited (and pays for) it
-      metadata: { streaming: true, actingUserId, agentDepth: depth + 1, inReplyTo: trigger.id, ...(guest ? { guest: true, invitedBy: actingUserId } : {}) },
+      metadata: { streaming: true, actingUserId, agentDepth: depth + 1, inReplyTo: trigger.id, ...(chainId ? { chainId } : {}), ...(guest ? { guest: true, invitedBy: actingUserId } : {}) },
       deferAgentMembership: true,
       conversationId,
     });
@@ -270,6 +313,8 @@ export class AgentRunner {
           ...(isDirectKind(channel.kind) ? { conversationKey: chatConversationKey(channel.id, conversationId), ...(conversationId ? { conversationId } : {}) } : {}),
           transcript,
           chatMessageId: trigger.id,
+          // F12: runs of one agent ↔ agent chain (counted by the chain's autonomy brake)
+          ...(chainId ? { chainId } : {}),
           runTitle: chatRunTitle(channel, trigger.body),
         },
       });
@@ -296,6 +341,7 @@ export class AgentRunner {
       error = (err as Error).message || 'Nieznany błąd';
     } finally {
       if (timer) clearTimeout(timer);
+      this.#finishing.add(placeholder.id);
       this.#active.delete(placeholder.id);
     }
 
@@ -308,6 +354,7 @@ export class AgentRunner {
       await this.#chat.discardPlaceholder(placeholder.id);
       await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: '', done: true }, { audience });
       await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
+      this.#finishing.delete(placeholder.id);
       return null;
     }
     if (status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Odpowiedź przerwana._`;
@@ -321,6 +368,7 @@ export class AgentRunner {
     const final = await this.#chat.finalizeMessage(placeholder.id, body, { streaming: false, runId, status, ...(paid ? { payerId: actingUserId } : {}), ...(blocked ? { payerBlocked: blocked } : {}) });
     await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: final?.body ?? body, done: true }, { audience });
     await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
+    this.#finishing.delete(placeholder.id);
     // the finished reply may mention other agents (delegation) — bounded by MAX_AGENT_DEPTH
     if (final && status === 'succeeded') await this.handleMessage(final);
     return final;
@@ -342,6 +390,29 @@ export class AgentRunner {
       this.#ctx.log.warn({ err, messageId: trigger.id }, 'attachment input failed');
       return { promptSuffix: `Załączniki: ${trigger.attachments.map((a) => a.name).join(', ')}.`, inlined: [] };
     }
+  }
+
+  /**
+   * F7: the placeholder of a run nobody in this process streams into any more (the run was paused
+   * near the payer's limit, the server restarted, then it continued) — finish it with the result.
+   */
+  async finishOrphanReply(runId: Id, done: { status: string; result: string | null; error: string | null }): Promise<void> {
+    const [row] = await this.#chat.db<{ id: Id }[]>`
+      SELECT id FROM chat_messages WHERE metadata ->> 'runId' = ${runId} AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
+    if (!row || this.#active.has(row.id) || this.#finishing.has(row.id)) return;
+    const message = await this.#chat.getMessage(row.id);
+    if (!message) return;
+    const channel = await this.#chat.getChannelRow(message.channelId);
+    if (!channel) return;
+    let body = message.body.trim() || done.result?.trim() || '';
+    if (done.status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Odpowiedź przerwana._`;
+    else if (done.status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ Agent nie mógł odpowiedzieć: ${done.error ?? 'nieznany błąd'}`;
+    else if (!body) body = '_(brak odpowiedzi)_';
+    const payerId = typeof message.metadata['actingUserId'] === 'string' ? message.metadata['actingUserId'] : null;
+    const final = await this.#chat.finalizeMessage(message.id, body, { streaming: false, runId, status: done.status, ...(payerId ? { payerId } : {}) });
+    const audience = this.#chat.audience(channel);
+    await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: message.id, text: final?.body ?? body, done: true }, { audience });
+    if (final && done.status === 'succeeded') await this.handleMessage(final);
   }
 
   /** Cancel the run streaming into `messageId`. Returns false when nothing is running. */

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { ArrowRight, AtSign, CheckCircle2, ClipboardCheck, Eye, FileDiff, Handshake, KeyRound, MessageSquare, RotateCcw, ShieldCheck, XCircle } from 'lucide-react';
+import { ArrowRight, AtSign, CheckCircle2, ClipboardCheck, Eye, FileDiff, Handshake, KeyRound, MessageSquare, PauseCircle, RotateCcw, ShieldCheck, Waypoints, XCircle } from 'lucide-react';
 import { riskFromRef, type DashboardActivityItem, type DashboardDecision } from '@hive/contracts';
 import { api } from '@/shell';
 import { Badge, Button, cn, HoldButton, RiskChips, toast } from '@/ui';
@@ -17,6 +17,8 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   mention: <AtSign />,
   dm: <MessageSquare />,
   instructions_proposal: <FileDiff />,
+  limit_pause: <PauseCircle />,
+  chain_brake: <Waypoints />,
 };
 
 /** W3: amber marks only what waits for this person; everything else is a neutral surface */
@@ -104,7 +106,7 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
   );
 }
 
-const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate'];
+const URGENT_KINDS: DashboardDecision['kind'][] = ['handoff', 'tool_approval', 'workflow_gate', 'limit_pause', 'chain_brake'];
 
 function DecisionRow({ d }: { d: DashboardDecision }) {
   const qc = useQueryClient();
@@ -116,7 +118,7 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
       return api.post(req.path, req.body);
     },
     onSuccess: (_r, action) => {
-      toast.success(action === 'reject' || action === 'decline' ? 'Odrzucono' : 'Zapisano decyzję');
+      toast.success(action === 'reject' || action === 'decline' ? 'Odrzucono' : action === 'stop' ? 'Zatrzymano łańcuch' : 'Zapisano decyzję');
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
     onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }),

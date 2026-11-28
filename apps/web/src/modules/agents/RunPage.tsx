@@ -10,6 +10,7 @@ import { agentKeys, useCancelRun, useMarkSeen, useRun, useRunActivity, useRunner
 import { RunUsageSummary } from './UsagePanel';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApprovalCard } from './ApprovalCard';
+import { RunLimitPause } from './limit-guard';
 import { AgentAvatar, RunStatusBadge } from './components';
 import { duration, formatUsage, preview, pretty, relativeTime, runTitle } from './format';
 import { RunWhereBadge, SteerBox } from './RunWhere';
@@ -246,6 +247,8 @@ export function RunPage() {
       </div>
 
       {status === 'waiting_for_runner' && <WaitingForRunner runId={run.id} runner={run.runner} canAct={run.actingUserId === user.id || hasRole('admin')} />}
+      {/* F7: the run stopped at 95 % of its payer's limit and waits for a decision */}
+      {status === 'blocked' && data.approvals.length === 0 && <RunLimitPause runId={run.id} blocked className="border-b border-border px-3 py-3 sm:px-6" />}
       {status === 'blocked' && data.approvals.length > 0 && (
         <div role="alert" className="space-y-2 border-b border-status-blocked/40 bg-waiting-soft/40 px-3 py-3 sm:px-6">
           <p className="flex items-center gap-2 text-sm font-medium">

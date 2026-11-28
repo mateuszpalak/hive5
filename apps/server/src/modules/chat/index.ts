@@ -45,6 +45,19 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
   });
 
+  // F12: „Kontynuuj (+N)” on a braked agent chain — the runs it waited with start now
+  ctx.bus.on('agent.chain.continued', async ({ channelId, triggerMessageId, agentIds }) => {
+    const message = await chat.getMessage(triggerMessageId);
+    if (!message || message.channelId !== channelId || message.deletedAt) return;
+    await runner.continueChain(message, agentIds);
+  });
+
+  // F7: a run that outlived its chat turn (paused near the limit, then the server restarted) still
+  // ends in the conversation: its streaming placeholder gets the result
+  ctx.bus.on('agent.run.finished', async ({ runId, status, result, error }) => {
+    await runner.finishOrphanReply(runId, { status, result, error });
+  });
+
   // new org members join the default channels
   ctx.bus.on('org.member.added', async ({ member }) => {
     await chat.ensureDefaults(member.orgId, member.userId);

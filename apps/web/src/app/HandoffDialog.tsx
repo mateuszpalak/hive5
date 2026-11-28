@@ -49,6 +49,7 @@ export function HandoffDialog({
   prompt: initialPrompt,
   needsPrompt,
   executorId: preselected,
+  onSent,
   onClose,
 }: {
   target: HandoffTarget;
@@ -59,6 +60,8 @@ export function HandoffDialog({
   prompt?: string;
   /** ask for an instruction (chat / manual) */
   needsPrompt?: boolean;
+  /** the request was sent (e.g. a paused run marks itself handed off) */
+  onSent?: (handoff: Handoff) => void;
   onClose: () => void;
 }) {
   const { org } = useSession();
@@ -84,6 +87,7 @@ export function HandoffDialog({
     onSuccess: ({ handoff }) => {
       void qc.invalidateQueries({ queryKey: ['team'] });
       toast.success(handoff.status === 'pending' ? `Wysłano prośbę do ${handoff.executorName}` : `${handoff.executorName} przyjął(a) zlecenie automatycznie`);
+      onSent?.(handoff);
       onClose();
     },
     onError: (err) => toast.error('Nie udało się zlecić wykonania', { description: (err as Error).message }),
