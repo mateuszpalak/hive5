@@ -223,3 +223,12 @@ Kod: `conversations.ts`, migracja `106_chat_conversations.sql`.
   `activeClientIds` powiadomień — do `HiveNotification`.
 - `files` w `HiveServices` jest deklarowany przez `modules/files/types.ts` (declaration merging) —
   do przeniesienia do `packages/contracts/src/services.ts`.
+
+## Agent ↔ agent chains (F12) and orphan replies (F7)
+
+- Every agent reply carries `metadata.chainId` (the human message the chain started from) and the run context gets
+  `chainId`. Before starting runs for agents mentioned by an agent reply the runner asks
+  `agents.checkChain`; a refused chain waits on the brake card, and `agent.chain.continued` starts the waiting
+  runs (`AgentRunner.continueChain`). `MAX_AGENT_DEPTH` (24) is only a hard ceiling behind the brake.
+- A run that outlives its chat turn (paused near the limit, then the server restarted) still finishes its reply:
+  `agent.run.finished` → `finishOrphanReply` fills the streaming placeholder.

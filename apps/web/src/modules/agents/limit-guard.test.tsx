@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ChainBrake, LimitPause } from '@hive/contracts';
+
+const post = vi.fn();
+const get = vi.fn();
+let session = { user: { id: 'u1' }, org: { id: 'o1' }, admin: false };
+vi.mock('@/shell', () => ({
+  api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
+  useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
+  useWsEvent: () => {},
+  HandoffDialog: ({ onSent }: { onSent?: (h: { id: string }) => void }) => (
+    <button type="button" onClick={() => onSent?.({ id: '33333333-3333-4333-8333-333333333333' })}>
+      wyślij zlecenie
+    </button>
+  ),
+}));
+
+import { actionRequest, decisionActions } from '../dashboard/logic';
+import { chainCostLine, ChainBrakeCard, limitCardsFor, LimitPauseCard, pauseLimitLine } from './limit-guard';
+
+const now = Date.parse('2026-11-28T12:00:00Z');
+const pause: LimitPause = {
+  id: 'p1',
+  runId: 'r1',
+  agentId: 'ag1',
+  agentName: 'Pracuś',
+  orgId: 'o1',
+  payerId: 'u1',
+  payerName: 'Ala',
+  actingUserId: 'u1',
+  windowId: 'five_hour',
+  windowLabel: 'Sesja (5 godzin)',
+  usedPercent: 96,
+  resetsAt: new Date(now + (2 * 60 + 10) * 60_000).toISOString(),
+  status: 'pending',
+  resumeAt: null,
+  decidedBy: null,
+  decidedAt: null,
+  createdAt: new Date(now - 60_000).toISOString(),
+  title: 'Wzmianka w #ogolny: przejrzyj repo',
+  chat: { channelId: 'c1', threadId: null, triggerMessageId: 'm0', conversationId: null },
+};
+const brake: ChainBrake = {
+  id: 'b1',
+  orgId: 'o1',
+  channelId: 'c1',
+  channelName: 'ogolny',
+  chainId: 'm0',
+  payerId: 'u1',
+  payerName: 'Ala',
+  status: 'pending',
+  reason: 'runs',
+  runCount: 6,
+  allowedRuns: 6,
+  percentUsed: 9,
+  allowedPercent: 15,
+  costUsd: 0.42,
+  steps: [
+    { runId: 'r1', agentId: 'ag1', agentName: 'Pracuś', calledBy: { kind: 'user', id: 'u1', name: 'Ala' }, status: 'succeeded', costUsd: 0.1 },
+    { runId: 'r2', agentId: 'ag2', agentName: 'Pomocnik', calledBy: { kind: 'agent', id: 'ag1', name: 'Pracuś' }, status: 'succeeded', costUsd: 0.32 },
+  ],
+  triggerMessageId: 'm9',
+  pendingAgentIds: ['ag1'],
+  pendingAgentNames: ['Pracuś'],
+  grant: 6,
+  decidedBy: null,
+  decidedAt: null,
+  createdAt: new Date(now).toISOString(),
+};
+
+const wrap = (ui: React.ReactNode) => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+};
+
+beforeEach(() => {
+  session = { user: { id: 'u1' }, org: { id: 'o1' }, admin: false };
+  post.mockImplementation(async () => ({}));
+});
+afterEach(() => {
+  cleanup();
+  post.mockReset();
+  get.mockReset();
+});
+
+describe('limit guard helpers', () => {
+  it('describes what is left of the window and when it renews', () => {
+    expect(pauseLimitLine(pause, now)).toMatch(/^Sesja \(5 godzin\): zostało 4% · odnowi się dziś \d\d:\d\d \(za 2 h 10 min\)$/);
+    expect(pauseLimitLine({ ...pause, resetsAt: null }, now)).toBe('Sesja (5 godzin): zostało 4% · czas odnowienia nieznany');
+    expect(chainCostLine(brake)).toBe('koszt dotąd $0,42 · 9% okna 5 h (próg 15%) · 6 z 6 przebiegów');
+  });
+
+  it('puts the pause of the run under its reply and the brake under the reply that called the agents', () => {
+    const reply = { messageId: 'm9', author: { kind: 'agent' as const, id: 'ag1' }, metadata: { runId: 'r1' } };
+    expect(limitCardsFor(reply, [pause, { ...pause, id: 'p2', runId: 'other' }], [brake])).toEqual({ pauses: [pause], brakes: [brake] });
+    expect(limitCardsFor({ ...reply, author: { kind: 'user', id: 'u1' } }, [pause], [brake])).toEqual({ pauses: [], brakes: [] });
+  });
+
+  it('Pulpit offers the decisions in place', () => {
+    const p = { kind: 'limit_pause' as const, ref: { pauseId: 'p1', runId: 'r1' } };
+    expect(decisionActions(p).map((a) => a.label)).toEqual(['Kontynuuj teraz', 'Wznów po odnowieniu']);
+    expect(actionRequest(p, 'after_reset')).toEqual({ path: '/api/agents/limit-pauses/p1/decide', body: { action: 'after_reset' } });
+    const b = { kind: 'chain_brake' as const, ref: { brakeId: 'b1', channelId: 'c1', grant: '6' } };
+    expect(decisionActions(b).map((a) => a.label)).toEqual(['Kontynuuj (+6)', 'Zatrzymaj łańcuch']);
+    expect(actionRequest(b, 'stop')).toEqual({ path: '/api/agents/chain-brakes/b1/decide', body: { action: 'stop' } });
+  });
+});
+
+describe('LimitPauseCard', () => {
+  it('waits for the person with four ways forward; „Zleć wykonanie…” marks the pause handed off', async () => {
+    wrap(<LimitPauseCard pause={pause} inChat />);
+    expect(screen.getByText('Wstrzymano przy 95% limitu')).toBeTruthy();
+    expect(screen.getByText('Czeka na Ciebie')).toBeTruthy();
+    for (const label of ['Kontynuuj teraz', 'Zleć wykonanie…', 'Wznów po odnowieniu', 'Anuluj']) expect(screen.getByRole('button', { name: label })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kontynuuj teraz' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/limit-pauses/p1/decide', { action: 'continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zleć wykonanie…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'wyślij zlecenie' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/limit-pauses/p1/decide', { action: 'handed_off', handoffId: '33333333-3333-4333-8333-333333333333' }));
+  });
+
+  it('a scheduled pause shows when it resumes; others only see who decides; decided ones shrink to a line', () => {
+    const { rerender } = wrap(<LimitPauseCard pause={{ ...pause, status: 'scheduled', resumeAt: pause.resetsAt }} />);
+    expect(screen.getByText(/Wznowi się/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Wznów po odnowieniu' })).toBeNull();
+    session = { user: { id: 'u9' }, org: { id: 'o1' }, admin: false };
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <LimitPauseCard pause={pause} />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Kontynuuj teraz' })).toBeNull();
+    expect(screen.getByText('Czeka na decyzję')).toBeTruthy();
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <LimitPauseCard pause={{ ...pause, status: 'handed_off' }} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText(/Przekazano do wykonania innej osobie/)).toBeTruthy();
+  });
+});
+
+describe('ChainBrakeCard', () => {
+  it('shows who called whom, the cost, and continues with +N', async () => {
+    wrap(<ChainBrakeCard brake={brake} inChat />);
+    expect(screen.getByText('Agenci rozmawiają ze sobą od 6 kroków — kontynuować?')).toBeTruthy();
+    const chain = screen.getByRole('list', { name: 'Kto kogo wywołał' });
+    expect(chain.textContent).toContain('AlaPracuś');
+    expect(chain.textContent).toContain('PracuśPomocnik');
+    expect(chain.textContent).toContain('czeka');
+    fireEvent.click(screen.getByRole('button', { name: 'Kontynuuj (+6)' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/chain-brakes/b1/decide', { action: 'continue' }));
+  });
+});

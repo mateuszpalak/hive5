@@ -106,10 +106,10 @@ export function positionLabel(list: { id: string; label: string; visible: boolea
   return w && i >= 0 ? `${w.label}: pozycja ${i + 1} z ${visible.length}.` : '';
 }
 
-export type DecisionAction = { id: 'approve' | 'reject' | 'accept' | 'decline' | 'complete'; label: string; tone: 'primary' | 'ghost' };
+export type DecisionAction = { id: 'approve' | 'reject' | 'accept' | 'decline' | 'complete' | 'continue' | 'after_reset' | 'stop'; label: string; tone: 'primary' | 'ghost' };
 
 /** buttons offered right on the dashboard for a decision (the rest: „Otwórz”) */
-export function decisionActions(d: Pick<DashboardDecision, 'kind'>): DecisionAction[] {
+export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: DashboardDecision['ref'] }): DecisionAction[] {
   switch (d.kind) {
     // a gate is decided only on its run page, where its rules, checklist and other approvers are visible
     case 'workflow_gate':
@@ -126,6 +126,18 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'>): DecisionAct
       ];
     case 'human_task':
       return [{ id: 'complete', label: 'Oznacz jako wykonane', tone: 'primary' }];
+    // F7: a run paused at 95 % of the limit („Zleć wykonanie…” and „Anuluj” are on its card)
+    case 'limit_pause':
+      return [
+        { id: 'continue', label: 'Kontynuuj teraz', tone: 'primary' },
+        { id: 'after_reset', label: 'Wznów po odnowieniu', tone: 'ghost' },
+      ];
+    // F12: an agent ↔ agent chain waits for the payer
+    case 'chain_brake':
+      return [
+        { id: 'continue', label: d.ref?.['grant'] ? `Kontynuuj (+${d.ref['grant']})` : 'Kontynuuj', tone: 'primary' },
+        { id: 'stop', label: 'Zatrzymaj łańcuch', tone: 'ghost' },
+      ];
     default:
       return [];
   }
@@ -156,6 +168,10 @@ export function actionRequest(d: Pick<DashboardDecision, 'kind' | 'ref'>, action
       return r['handoffId'] ? { path: `/api/team/handoffs/${r['handoffId']}/decide`, body: { decision: action === 'accept' ? 'accept' : 'reject' } } : null;
     case 'human_task':
       return r['runId'] && r['nodeId'] ? { path: `/api/workflows/runs/${r['runId']}/steps/${encodeURIComponent(r['nodeId'])}/complete`, body: {} } : null;
+    case 'limit_pause':
+      return r['pauseId'] ? { path: `/api/agents/limit-pauses/${r['pauseId']}/decide`, body: { action: action === 'after_reset' ? 'after_reset' : 'continue' } } : null;
+    case 'chain_brake':
+      return r['brakeId'] ? { path: `/api/agents/chain-brakes/${r['brakeId']}/decide`, body: { action: action === 'stop' ? 'stop' : 'continue' } } : null;
     default:
       return null;
   }
@@ -170,6 +186,8 @@ export const DECISION_LABEL: Record<DashboardDecision['kind'], string> = {
   mention: 'Wzmianka',
   dm: 'Wiadomość',
   instructions_proposal: 'Zmiana instrukcji agenta',
+  limit_pause: 'Wstrzymano przy limicie',
+  chain_brake: 'Łańcuch agentów',
 };
 
 /** WS events that change what the dashboard shows */
@@ -177,6 +195,8 @@ export const DASHBOARD_EVENTS = [
   'agent.approval.requested',
   'agent.approval.decided',
   'agent.proposal.changed',
+  'agent.limit_pause.changed',
+  'agent.chain_brake.changed',
   'agent.status.changed',
   'agent.run.finished',
   'workflow.run.updated',

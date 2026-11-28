@@ -371,7 +371,7 @@ type PanelGroup = 'account' | 'team' | 'agents' | 'integrations' | 'app';
 const GROUP_LABEL: Record<PanelGroup, string> = { account: 'Twoje konto', team: 'Zespół', agents: 'Agenci', integrations: 'Integracje', app: 'Aplikacja' };
 const GROUP_ORDER: PanelGroup[] = ['account', 'team', 'agents', 'integrations', 'app'];
 /** where module sections go (by what people look for, not by which module adds them); unknown → Integracje */
-const MODULE_GROUP: Record<string, PanelGroup> = { team: 'team', 'ai-accounts': 'agents', devices: 'agents', a2a: 'agents', 'workflows-gate-rules': 'agents' };
+const MODULE_GROUP: Record<string, PanelGroup> = { team: 'team', 'ai-accounts': 'agents', 'agents-autonomy': 'agents', devices: 'agents', a2a: 'agents', 'workflows-gate-rules': 'agents' };
 
 interface PanelDef {
   id: string;
