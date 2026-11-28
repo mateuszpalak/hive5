@@ -172,12 +172,24 @@ export interface ChatMessageSlotProps {
 }
 
 /**
+ * Props of `chat.dm.top`: pinned above the messages of a DM with an agent (the agents module's
+ * setup checklist, idea U6). Entries decide themselves whether to show anything.
+ */
+export interface AgentDmSlotProps {
+  channelId: Id;
+  agentId: Id;
+  /** puts the cursor in the conversation's composer */
+  focusComposer: () => void;
+}
+
+/**
  * Extension points rendered by one module and filled by others (`<ModuleSlot>` from '@/shell'):
  * - `chat.agent-reply` — under an agent's reply in chat (the agents module's work block, idea W1)
  * - `channel.header` — buttons / chips in a channel header (canvas button, pinned workflows)
  * - `channel.panel`  — side dock next to the messages (channel canvas)
  * - `task.panel`     — cards on the task page (gate rules card)
  * - `chat.message.after` — cards under a chat message (agent approvals, workflow gate summary)
+ * - `chat.dm.top`    — pinned above the messages of a DM with an agent (new agent's setup checklist)
  * - `catalog.icon`   — the marketplace's logo of an app/provider (Settings → Konta AI, Integracje); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
@@ -195,6 +207,7 @@ export interface ModuleSlotProps {
   'catalog.icon': CatalogIconSlotProps;
   'chat.message.after': ChatMessageSlotProps;
   'chat.agent-reply': AgentReplySlotProps;
+  'chat.dm.top': AgentDmSlotProps;
   'dashboard.decision': DecisionSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;

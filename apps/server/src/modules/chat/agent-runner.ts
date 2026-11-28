@@ -1,9 +1,10 @@
-import { payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type Message, type PayerBlockReason } from '@hive/contracts';
+import { channelRouterSettings, isRouterPass, mayBecomeRouterPass, payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type Message, type MessageRouting, type PayerBlockReason } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import type { Chat, ChatMessage } from './service.ts';
 import { renderTranscript } from './transcript.ts';
 import { MENTION_RE, stripMentionMarkup } from './mentions.ts';
 import { isDirectKind } from './conversations.ts';
+import { routable, routedPromptNote, type ChannelRouter } from './router.ts';
 
 /** Provider-session key of a chat conversation: one per DM tab (`main` = the main tab). */
 export function chatConversationKey(channelId: Id, conversationId: Id | null): string {
@@ -87,6 +88,8 @@ export function buildAgentPrompt(input: {
   attachments?: string;
   /** mentioned in a private conversation it is not part of: answers this one message only */
   guest?: boolean;
+  /** idea F3: picked by the channel router (no @mention) — why, and that it may pass */
+  routedReason?: string;
 }): string {
   const burst = [...(input.earlier ?? []), input.trigger.body].map((b) => stripMentionMarkup(b) || '(wiadomość bez tekstu — tylko załączniki)');
   const many = burst.length > 1;
@@ -115,6 +118,7 @@ export function buildAgentPrompt(input: {
       : [`Odpowiedz na ostatnią wiadomość od ${input.trigger.authorName}${where}:`, '', burst[0]!]),
     '',
     ...(input.attachments ? [input.attachments, ''] : []),
+    ...(input.routedReason !== undefined ? [routedPromptNote(input.routedReason), ''] : []),
     'Twoja odpowiedź zostanie opublikowana w czacie jako wiadomość markdown — pisz zwięźle, w języku rozmówcy.',
   ].join('\n');
 }
@@ -127,9 +131,9 @@ export function payerBlockedText(reason: PayerBlockReason, callerName: string): 
 }
 
 /** Title of a chat-started run for lists: the person's message, not the wrapper prompt. */
-export function chatRunTitle(channel: { kind: string; name: string }, body: string): string {
+export function chatRunTitle(channel: { kind: string; name: string }, body: string, routed = false): string {
   const text = stripMentionMarkup(body).replace(/\s+/g, ' ').trim();
-  const where = channel.kind === 'public' || channel.kind === 'private' ? `Wzmianka w #${channel.name}` : 'Wiadomość prywatna';
+  const where = channel.kind === 'public' || channel.kind === 'private' ? (routed ? `Bez wzmianki w #${channel.name}` : `Wzmianka w #${channel.name}`) : 'Wiadomość prywatna';
   const short = text.length > 160 ? `${text.slice(0, 159)}…` : text;
   return short ? `${where}: ${short}` : `${where} (załączniki)`;
 }
@@ -165,6 +169,11 @@ export function batchWindowFromEnv(env: NodeJS.ProcessEnv, isTest: boolean): num
 /** One conversation of one person with one agent: DM tab / channel / thread (the payer is part of it). */
 export function turnKey(agentId: Id, m: Pick<Message, 'channelId' | 'threadId' | 'conversationId'>, actingUserId: Id): string {
   return `${agentId}|${m.channelId}|${m.threadId ?? '-'}|${m.conversationId ?? 'main'}|${actingUserId}`;
+}
+
+/** One person in one place (channel / thread / tab) — routing bursts and routed turns (idea F3). */
+export function placeKey(m: Pick<Message, 'channelId' | 'threadId' | 'conversationId'>, actingUserId: Id): string {
+  return `${m.channelId}|${m.threadId ?? '-'}|${m.conversationId ?? 'main'}|${actingUserId}`;
 }
 
 /** What a running agent gets when the person writes again mid-turn. */
@@ -206,6 +215,15 @@ interface Batch {
   timer: NodeJS.Timeout | null;
 }
 
+/** idea F3: unaddressed messages of one person in one place, waiting for one routing decision */
+interface RouteBatch {
+  place: string;
+  actingUserId: Id;
+  messages: Message[];
+  firstAt: number;
+  timer: NodeJS.Timeout | null;
+}
+
 /** the turn in progress of one person's conversation with an agent */
 interface Turn {
   replyId: Id | null;
@@ -213,6 +231,10 @@ interface Turn {
   cancelled: boolean;
   /** messages that arrived meanwhile and could not be steered in */
   queued: Message[];
+  /** messages steered into this turn (their `agentSteer` points at its reply) */
+  steered: Id[];
+  /** the reply was removed (a routed pass, a choice card as the whole answer…) */
+  replyGone: boolean;
   /** steers in flight, in order */
   chain: Promise<void>;
 }
@@ -229,11 +251,16 @@ export class AgentRunner {
   readonly #turns = new Map<string, Turn>();
   readonly #batchMs: number;
   #closed = false;
+  /** idea F3: the channel router, its bursts of unaddressed messages and routed turns in progress */
+  readonly #router: ChannelRouter | null;
+  readonly #routeBatches = new Map<string, RouteBatch>();
+  readonly #routedTurns = new Map<string, Id>();
 
-  constructor(ctx: ModuleContext, chat: Chat, options: { batchMs?: number } = {}) {
+  constructor(ctx: ModuleContext, chat: Chat, options: { batchMs?: number; router?: ChannelRouter | null } = {}) {
     this.#ctx = ctx;
     this.#chat = chat;
     this.#batchMs = options.batchMs ?? batchWindowFromEnv(process.env, ctx.config.env === 'test');
+    this.#router = options.router ?? null;
   }
 
   /** Which agents should answer this message? */
@@ -279,8 +306,81 @@ export class AgentRunner {
         if (channel && !isDirectKind(channel.kind)) for (const b of joins) this.#addToBatch(b, message);
       }
     }
-    if (!actingUserId || agentIds.length === 0) return;
+    if (!actingUserId) return;
+    if (agentIds.length === 0) {
+      // idea F3: nobody was addressed — the channel's opt-in router may pick one agent
+      if (message.author.kind === 'user' && depth === 0 && this.#router) await this.#unaddressed(message, actingUserId);
+      return;
+    }
     await Promise.all(agentIds.map((agentId) => this.#dispatch(agentId, message, actingUserId, depth)));
+  }
+
+  /**
+   * Idea F3 + F4: an unaddressed message goes into the person's routed turn in progress in that
+   * place (steered or queued — never into another person's turn), else into a burst that the router
+   * decides once (one decision, one turn) when the person pauses.
+   */
+  async #unaddressed(message: Message, actingUserId: Id): Promise<void> {
+    // it already joined a burst the person addressed to an agent here
+    if ([...this.#batches.values()].some((b) => b.messages.some((m) => m.id === message.id))) return;
+    const place = placeKey(message, actingUserId);
+    const routedAgent = this.#routedTurns.get(place);
+    if (routedAgent) {
+      await this.#dispatch(routedAgent, message, actingUserId, 0);
+      return;
+    }
+    const channel = await this.#chat.getChannelRow(message.channelId);
+    if (!channel || !routable(message, channel, { words: false }) || !channelRouterSettings(channel.agentRouter).enabled) return;
+    const pending = this.#routeBatches.get(place);
+    if (pending) {
+      this.#addToRouteBatch(pending, message);
+      return;
+    }
+    if (this.#batchMs <= 0) {
+      await this.#routeBurst(place, [message], actingUserId);
+      return;
+    }
+    const batch: RouteBatch = { place, actingUserId, messages: [], firstAt: Date.now(), timer: null };
+    this.#routeBatches.set(place, batch);
+    this.#addToRouteBatch(batch, message);
+  }
+
+  #addToRouteBatch(batch: RouteBatch, message: Message): void {
+    if (batch.messages.some((m) => m.id === message.id)) return;
+    batch.messages.push(message);
+    if (batch.timer) clearTimeout(batch.timer);
+    batch.timer = setTimeout(() => void this.#flushRouteBatch(batch), batchDelay(message.body, Date.now() - batch.firstAt, this.#batchMs));
+    batch.timer.unref?.();
+  }
+
+  async #flushRouteBatch(batch: RouteBatch): Promise<void> {
+    if (this.#routeBatches.get(batch.place) !== batch) return;
+    this.#routeBatches.delete(batch.place);
+    try {
+      const current = (await Promise.all(batch.messages.map((m) => this.#chat.getMessage(m.id).catch(() => null)))).filter((m): m is ChatMessage => m !== null && !m.deletedAt);
+      if (this.#closed || !current.length) return;
+      await this.#routeBurst(batch.place, current, batch.actingUserId);
+    } catch (err) {
+      this.#ctx.log.error({ err }, 'routed agent turn failed');
+    }
+  }
+
+  /** One routing decision for the burst, then one turn of the picked agent for all its messages. */
+  async #routeBurst(place: string, messages: Message[], actingUserId: Id): Promise<void> {
+    const pick = await this.#router!.route(messages);
+    if (!pick || this.#closed) return;
+    const key = turnKey(pick.agentId, messages.at(-1)!, actingUserId);
+    // the person @mentioned that agent meanwhile: that turn answers, no routed one on top
+    if (this.#turns.has(key) || this.#batches.has(key)) {
+      await this.#router!.settle(pick.routing.decisionId, 'agent_failed', 'Ta osoba rozmawia już z agentem w tym miejscu');
+      return;
+    }
+    this.#routedTurns.set(place, pick.agentId);
+    try {
+      await this.#startTurn(key, this.#newTurn(key), pick.agentId, messages, actingUserId, pick.routing);
+    } finally {
+      if (this.#routedTurns.get(place) === pick.agentId) this.#routedTurns.delete(place);
+    }
   }
 
   /**
@@ -338,7 +438,7 @@ export class AgentRunner {
   }
 
   #newTurn(key: string): Turn {
-    const turn: Turn = { replyId: null, runId: null, cancelled: false, queued: [], chain: Promise.resolve() };
+    const turn: Turn = { replyId: null, runId: null, cancelled: false, queued: [], steered: [], replyGone: false, chain: Promise.resolve() };
     this.#turns.set(key, turn);
     return turn;
   }
@@ -363,11 +463,13 @@ export class AgentRunner {
   }
 
   /** Run a person's turn for `messages`; what arrived meanwhile and was not steered in goes next. */
-  async #startTurn(key: string, turn: Turn, agentId: Id, messages: Message[], actingUserId: Id): Promise<void> {
+  async #startTurn(key: string, turn: Turn, agentId: Id, messages: Message[], actingUserId: Id, routed: MessageRouting | null = null): Promise<void> {
     try {
-      await this.runTurn(agentId, messages, actingUserId, 0, turn);
+      await this.runTurn(agentId, messages, actingUserId, 0, turn, routed);
     } finally {
       await turn.chain;
+      // a message must never point at a reply that does not exist
+      if (turn.replyGone && turn.steered.length) await Promise.all(turn.steered.map((id) => this.#chat.annotateMessage(id, { agentSteer: null }).catch(() => {})));
       if (this.#turns.get(key) === turn) this.#turns.delete(key);
     }
     if (!turn.queued.length) return;
@@ -375,7 +477,9 @@ export class AgentRunner {
     await Promise.all(turn.queued.map((m) => this.#chat.annotateMessage(m.id, { agentSteer: null }).catch(() => {})));
     if (turn.cancelled || this.#closed) return;
     const current = (await Promise.all(turn.queued.map((m) => this.#chat.getMessage(m.id).catch(() => null)))).filter((m): m is ChatMessage => m !== null && !m.deletedAt);
-    if (current.length && !this.#turns.has(key)) await this.#startTurn(key, this.#newTurn(key), agentId, current, actingUserId);
+    // after a routed turn the follow-up stays routed (it may pass) unless the person @mentioned the agent
+    const followRouted = routed && current.every((m) => !m.mentions.some((x) => x.kind === 'agent' && x.id === agentId)) ? routed : null;
+    if (current.length && !this.#turns.has(key)) await this.#startTurn(key, this.#newTurn(key), agentId, current, actingUserId, followRouted);
   }
 
   /** Deliver a message to the running turn, or keep it for the next one (with a visible note). */
@@ -389,6 +493,7 @@ export class AgentRunner {
       try {
         await agents.steerRun(runId, steerText(name, message.body), { id: actingUserId, name });
         const mark: AgentSteerMark = { agentId, replyId: turn.replyId, state: 'steered' };
+        turn.steered.push(message.id);
         await this.#chat.annotateMessage(message.id, { agentSteer: { ...mark } });
         return;
       } catch (err) {
@@ -403,7 +508,7 @@ export class AgentRunner {
     }
   }
 
-  async runTurn(agentId: Id, triggers: Message | Message[], actingUserId: Id, depth: number, turn?: Turn): Promise<ChatMessage | null> {
+  async runTurn(agentId: Id, triggers: Message | Message[], actingUserId: Id, depth: number, turn?: Turn, routed: MessageRouting | null = null): Promise<ChatMessage | null> {
     const batch = Array.isArray(triggers) ? triggers : [triggers];
     const trigger = batch.at(-1)!;
     const earlier = batch.slice(0, -1);
@@ -442,6 +547,7 @@ export class AgentRunner {
       ...(earlier.length ? { earlier: earlier.map((m) => m.body) } : {}),
       inThread: threadId !== null,
       guest,
+      ...(routed ? { routedReason: routed.reason } : {}),
       ...(attachmentInput.promptSuffix ? { attachments: attachmentInput.promptSuffix } : {}),
     });
 
@@ -458,6 +564,7 @@ export class AgentRunner {
         inReplyTo: trigger.id,
         ...(earlier.length ? { batchedIds: batch.map((m) => m.id) } : {}),
         ...(guest ? { guest: true, invitedBy: actingUserId } : {}),
+        ...(routed ? { routed: { ...routed } } : {}),
       },
       deferAgentMembership: true,
       conversationId,
@@ -481,6 +588,8 @@ export class AgentRunner {
       if (event.type === 'tool_result')
         void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
       if (!acc.push(event)) return;
+      // a routed agent may answer just „[PASS]” — nothing is shown until the text can't be one
+      if (routed && mayBecomeRouterPass(acc.text)) return;
       const wait = STREAM_THROTTLE_MS - (Date.now() - lastEmit);
       if (wait <= 0) flush();
       else timer ??= setTimeout(flush, wait);
@@ -508,7 +617,8 @@ export class AgentRunner {
           ...(isDirectKind(channel.kind) ? { conversationKey: chatConversationKey(channel.id, conversationId), ...(conversationId ? { conversationId } : {}) } : {}),
           transcript,
           chatMessageId: trigger.id,
-          runTitle: chatRunTitle(channel, batch.map((m) => m.body).join(' · ')),
+          runTitle: chatRunTitle(channel, batch.map((m) => m.body).join(' · '), routed !== null),
+          ...(routed ? { routedBy: { decisionId: routed.decisionId, score: routed.score } } : {}),
         },
       });
       active.handle = handle;
@@ -547,8 +657,19 @@ export class AgentRunner {
     // the message carries `payerBlocked` and the chat offers „Zleć wykonanie…” to the payer
     const blocked: PayerBlockReason | null = status === 'failed' && runId ? payerBlockReason(error) : null;
     let body = acc.text || result?.trim() || '';
+    // idea F3: a routed turn that passed, or never started (refused, no module), leaves no trace in
+    // the conversation — only the router log says what happened
+    if (routed && ((status === 'succeeded' && isRouterPass(body)) || runId === null)) {
+      await this.#router?.settle(routed.decisionId, runId === null ? 'agent_failed' : 'passed', runId === null ? (error ?? undefined) : undefined);
+      if (turn) turn.replyGone = true;
+      await this.#chat.discardPlaceholder(placeholder.id);
+      await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: '', done: true }, { audience });
+      await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
+      return null;
+    }
     // the turn ended with a choice card and nothing else to say: the card is the answer
     if (status === 'succeeded' && !body && runId && (await this.#chat.runPostedChoices(runId))) {
+      if (turn) turn.replyGone = true;
       await this.#chat.discardPlaceholder(placeholder.id);
       await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: '', done: true }, { audience });
       await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
@@ -605,6 +726,8 @@ export class AgentRunner {
     this.#closed = true;
     for (const batch of this.#batches.values()) if (batch.timer) clearTimeout(batch.timer);
     this.#batches.clear();
+    for (const batch of this.#routeBatches.values()) if (batch.timer) clearTimeout(batch.timer);
+    this.#routeBatches.clear();
     await Promise.allSettled([...this.#active.keys()].map((id) => this.cancel(id)));
   }
 }
