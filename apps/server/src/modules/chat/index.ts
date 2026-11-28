@@ -3,6 +3,7 @@ import { chatDashboard } from './dashboard.ts';
 import { ChatActions } from './actions.ts';
 import { AgentRunner } from './agent-runner.ts';
 import { registerAttachmentRoutes } from './attachment-routes.ts';
+import { ChatChoices } from './choices.ts';
 import { registerRoutes } from './routes.ts';
 import { Chat } from './service.ts';
 import './types.ts';
@@ -27,6 +28,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const chat = new Chat(ctx);
   const runner = new AgentRunner(ctx, chat);
   const actions = new ChatActions(ctx, chat);
+  const choices = new ChatChoices(ctx, chat);
 
   ctx.services.provide('chat', chat);
 
@@ -48,7 +50,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     await chat.ensureDefaults(member.orgId, member.userId);
   });
 
-  registerRoutes(ctx, chat, runner, actions);
+  registerRoutes(ctx, chat, runner, actions, choices);
   registerV3Routes(ctx, chat);
   await registerAttachmentRoutes(ctx, chat.attachments);
 
