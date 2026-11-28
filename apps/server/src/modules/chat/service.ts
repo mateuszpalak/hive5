@@ -1117,6 +1117,15 @@ export class Chat implements ChatService {
     await this.db`UPDATE chat_messages SET metadata = metadata || ${this.db.json(metadata as never)} WHERE id = ${messageId} AND deleted_at IS NULL`;
   }
 
+  /** Merge metadata into a message and tell the clients on screen (internal, no permission checks). */
+  async annotateMessage(messageId: Id, metadata: JsonObject): Promise<void> {
+    await this.mergeMessageMetadata(messageId, metadata);
+    const message = await this.getMessage(messageId);
+    if (!message || message.deletedAt) return;
+    const channel = await this.getChannelRow(message.channelId);
+    if (channel) await this.#ctx.bus.emit('chat.message.updated', { message }, { audience: this.audience(channel) });
+  }
+
   /** Did the agent run post a choice card (hive tool `ask_choices`)? */
   async runPostedChoices(runId: Id): Promise<boolean> {
     const [row] = await this.db<{ found: boolean }[]>`
