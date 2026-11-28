@@ -68,6 +68,27 @@ agenta lub `@<część e-maila przed @>` użytkownika są zamieniane na markup p
 - Agent → agent (delegacja przez wzmiankę w odpowiedzi) do głębokości 3; agent nie wywołuje sam siebie.
 - `POST /messages/:id/cancel` przerywa trwającą odpowiedź. Brak modułu agentów → wiadomość systemowa.
 
+## Odpowiedzi bez @wzmianki (pomysł F3, `router.ts`)
+
+Opt-in per kanał (`chat_channels.agent_router`, domyślnie wyłączone; zmieniają właściciele kanału i
+administratorzy: `PATCH /channels/:id { agentRouter: { enabled, maxPerHour, topics } }`). Gdy jest
+włączone, wiadomość osoby na kanale bez żadnej wzmianki (ani osoby, ani agenta) przechodzi przez router:
+
+1. **Kandydaci z kodu (bez modelu):** agenci-członkowie kanału, których autor może wołać
+   (`canInvokeAgent`, `!off`), z sygnałami: temat agenta ustawiony w kanale, słowa z nazwy / roli /
+   opisu / umiejętności (prosty rdzeń 5 liter na odmianę), niedawny udział w wątku lub rozmowie.
+   Najwyżej 3. Brak sygnałów = brak kandydatów, nic nie jest wywoływane.
+2. **Ocena:** jedno wywołanie `agents.quickJudge` (najtańszy model providera, bez narzędzi, 1 tura) na
+   koncie autora wiadomości (PLQ-414). Brak konta lub wyczerpany limit → cichy `payer_skipped`.
+3. **Wybór:** najlepszy kandydat z oceną ≥ `ROUTER_SCORE_THRESHOLD` (0,6) dostaje zwykłą turę z
+   `metadata.routed {score, reason, decisionId}` (w UI „Odpowiada bez @wzmianki, bo: …”). Prompt mówi
+   mu, że może spasować: odpowiedź `[PASS]` usuwa placeholder i niczego nie publikuje (nic nie jest
+   pokazywane, dopóki tekst może jeszcze być `[PASS]`).
+
+Limit tur na godzinę na kanał (`maxPerHour`, domyślnie 6) liczy wpisy `invoked` / `passed` /
+`agent_failed`. Każda decyzja trafia do `chat_router_decisions`; `GET /channels/:id/router-log` (tylko
+zarządzający kanałem) i dziennik w ustawieniach kanału, zakładka „Bez wzmianki”.
+
 ## Karty wyboru (`choices.ts`, narzędzie agentów `ask_choices`)
 - Agent kończy turę pytaniem z opcjami A–F (2–6, etykieta + opcjonalny opis), opcjonalnie „Inna odpowiedź…”
   i wielokrotnym wyborem. Karta to zwykła wiadomość agenta z `metadata.choices` (`MessageChoices` z

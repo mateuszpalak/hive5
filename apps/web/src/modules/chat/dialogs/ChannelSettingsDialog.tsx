@@ -14,9 +14,10 @@ import { CHANNEL_NOTIFICATION_LEVEL_LABELS, CHANNEL_NOTIFICATION_LEVELS, default
 import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel } from '../components/NotificationMenu';
 import { afterDaysLabel } from '../ttl';
 import { MemberPicker } from './MemberPicker';
+import { RouterSettings } from './RouterSettings';
 import { TtlField } from './TtlField';
 
-type Tab = 'about' | 'members';
+type Tab = 'about' | 'members' | 'agents';
 /** 'runner' opens „Informacje” focused on where the agents work */
 type Initial = Tab | 'runner';
 
@@ -157,9 +158,13 @@ export function ChannelSettingsDialog({
           items={[
             { id: 'about', label: 'Informacje' },
             { id: 'members', label: 'Członkowie', badge: <span className="text-xs text-subtle">{channel.memberCount}</span> },
+            // idea F3: opt-in answers without an @mention (channels only)
+            ...(direct ? [] : [{ id: 'agents' as const, label: 'Bez wzmianki' }]),
           ]}
         />
-        {tab === 'about' ? (
+        {tab === 'agents' && !direct ? (
+          <RouterSettings channel={channel} canManage={canManage} members={members.data} />
+        ) : tab === 'about' ? (
           <div className="space-y-4">
             {!direct && (
               <>

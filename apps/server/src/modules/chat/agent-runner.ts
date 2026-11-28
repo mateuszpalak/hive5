@@ -1,9 +1,10 @@
-import { payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type Message, type PayerBlockReason } from '@hive/contracts';
+import { isRouterPass, mayBecomeRouterPass, payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type Message, type MessageRouting, type PayerBlockReason } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import type { Chat, ChatMessage } from './service.ts';
 import { renderTranscript } from './transcript.ts';
 import { MENTION_RE, stripMentionMarkup } from './mentions.ts';
 import { isDirectKind } from './conversations.ts';
+import { routedPromptNote, type ChannelRouter } from './router.ts';
 
 /** Provider-session key of a chat conversation: one per DM tab (`main` = the main tab). */
 export function chatConversationKey(channelId: Id, conversationId: Id | null): string {
@@ -85,6 +86,8 @@ export function buildAgentPrompt(input: {
   attachments?: string;
   /** mentioned in a private conversation it is not part of: answers this one message only */
   guest?: boolean;
+  /** idea F3: picked by the channel router (no @mention) — why, and that it may pass */
+  routedReason?: string;
 }): string {
   return [
     `Jesteś agentem „${input.agentName}” w czacie zespołu Hive5 (${input.where}).`,
@@ -102,6 +105,7 @@ export function buildAgentPrompt(input: {
     stripMentionMarkup(input.trigger.body) || '(wiadomość bez tekstu — tylko załączniki)',
     '',
     ...(input.attachments ? [input.attachments, ''] : []),
+    ...(input.routedReason !== undefined ? [routedPromptNote(input.routedReason), ''] : []),
     'Twoja odpowiedź zostanie opublikowana w czacie jako wiadomość markdown — pisz zwięźle, w języku rozmówcy.',
   ].join('\n');
 }
@@ -114,9 +118,9 @@ export function payerBlockedText(reason: PayerBlockReason, callerName: string): 
 }
 
 /** Title of a chat-started run for lists: the person's message, not the wrapper prompt. */
-export function chatRunTitle(channel: { kind: string; name: string }, body: string): string {
+export function chatRunTitle(channel: { kind: string; name: string }, body: string, routed = false): string {
   const text = stripMentionMarkup(body).replace(/\s+/g, ' ').trim();
-  const where = channel.kind === 'public' || channel.kind === 'private' ? `Wzmianka w #${channel.name}` : 'Wiadomość prywatna';
+  const where = channel.kind === 'public' || channel.kind === 'private' ? (routed ? `Bez wzmianki w #${channel.name}` : `Wzmianka w #${channel.name}`) : 'Wiadomość prywatna';
   const short = text.length > 160 ? `${text.slice(0, 159)}…` : text;
   return short ? `${where}: ${short}` : `${where} (załączniki)`;
 }
@@ -136,10 +140,12 @@ export class AgentRunner {
   readonly #ctx: ModuleContext;
   readonly #chat: Chat;
   readonly #active = new Map<Id, ActiveRun>();
+  readonly #router: ChannelRouter | null;
 
-  constructor(ctx: ModuleContext, chat: Chat) {
+  constructor(ctx: ModuleContext, chat: Chat, router: ChannelRouter | null = null) {
     this.#ctx = ctx;
     this.#chat = chat;
+    this.#router = router;
   }
 
   /** Which agents should answer this message? */
@@ -174,11 +180,17 @@ export class AgentRunner {
 
   async handleMessage(message: Message): Promise<void> {
     const { agentIds, actingUserId, depth } = await this.targetsFor(message);
-    if (!actingUserId || agentIds.length === 0) return;
+    if (!actingUserId) return;
+    if (agentIds.length === 0) {
+      // idea F3: nobody was addressed — the channel's opt-in router may pick one agent
+      const pick = message.author.kind === 'user' && this.#router ? await this.#router.route(message) : null;
+      if (pick) await this.runTurn(pick.agentId, message, actingUserId, depth, pick.routing);
+      return;
+    }
     await Promise.all(agentIds.map((agentId) => this.runTurn(agentId, message, actingUserId, depth)));
   }
 
-  async runTurn(agentId: Id, trigger: Message, actingUserId: Id, depth: number): Promise<ChatMessage | null> {
+  async runTurn(agentId: Id, trigger: Message, actingUserId: Id, depth: number, routed: MessageRouting | null = null): Promise<ChatMessage | null> {
     const channel = await this.#chat.getChannelRow(trigger.channelId);
     if (!channel) return null;
     const agents = this.#ctx.services.optional('agents');
@@ -212,6 +224,7 @@ export class AgentRunner {
       trigger: { authorName: nameOf(trigger.author), body: trigger.body },
       inThread: threadId !== null,
       guest,
+      ...(routed ? { routedReason: routed.reason } : {}),
       ...(attachmentInput.promptSuffix ? { attachments: attachmentInput.promptSuffix } : {}),
     });
 
@@ -221,7 +234,7 @@ export class AgentRunner {
       author: { kind: 'agent', id: agentId },
       body: '',
       // a guest's reply is labelled as such; the human who sent the message invited (and pays for) it
-      metadata: { streaming: true, actingUserId, agentDepth: depth + 1, inReplyTo: trigger.id, ...(guest ? { guest: true, invitedBy: actingUserId } : {}) },
+      metadata: { streaming: true, actingUserId, agentDepth: depth + 1, inReplyTo: trigger.id, ...(guest ? { guest: true, invitedBy: actingUserId } : {}), ...(routed ? { routed: { ...routed } } : {}) },
       deferAgentMembership: true,
       conversationId,
     });
@@ -243,6 +256,8 @@ export class AgentRunner {
       if (event.type === 'tool_result')
         void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
       if (!acc.push(event)) return;
+      // a routed agent may answer just „[PASS]” — nothing is shown until the text can't be one
+      if (routed && mayBecomeRouterPass(acc.text)) return;
       const wait = STREAM_THROTTLE_MS - (Date.now() - lastEmit);
       if (wait <= 0) flush();
       else timer ??= setTimeout(flush, wait);
@@ -270,7 +285,8 @@ export class AgentRunner {
           ...(isDirectKind(channel.kind) ? { conversationKey: chatConversationKey(channel.id, conversationId), ...(conversationId ? { conversationId } : {}) } : {}),
           transcript,
           chatMessageId: trigger.id,
-          runTitle: chatRunTitle(channel, trigger.body),
+          runTitle: chatRunTitle(channel, trigger.body, routed !== null),
+          ...(routed ? { routedBy: { decisionId: routed.decisionId, score: routed.score } } : {}),
         },
       });
       active.handle = handle;
@@ -303,6 +319,15 @@ export class AgentRunner {
     // the message carries `payerBlocked` and the chat offers „Zleć wykonanie…” to the payer
     const blocked: PayerBlockReason | null = status === 'failed' && runId ? payerBlockReason(error) : null;
     let body = acc.text || result?.trim() || '';
+    // idea F3: a routed turn that passed, or never started (refused, no module), leaves no trace in
+    // the conversation — only the router log says what happened
+    if (routed && ((status === 'succeeded' && isRouterPass(body)) || runId === null)) {
+      await this.#router?.settle(routed.decisionId, runId === null ? 'agent_failed' : 'passed', runId === null ? (error ?? undefined) : undefined);
+      await this.#chat.discardPlaceholder(placeholder.id);
+      await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: '', done: true }, { audience });
+      await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
+      return null;
+    }
     // the turn ended with a choice card and nothing else to say: the card is the answer
     if (status === 'succeeded' && !body && runId && (await this.#chat.runPostedChoices(runId))) {
       await this.#chat.discardPlaceholder(placeholder.id);
