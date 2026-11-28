@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
-import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { Bot, ChevronRight, Laptop, PanelRight, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { AGENT_INVOCATION_MODE_LABELS, DEFAULT_AGENT_INVOCATION_POLICY, RUN_TRIGGER_LABELS } from '@hive/contracts';
-import { PublishButton, RunnerSelect, runnerLabel, useRunnerDeviceList, useSession } from '@/shell';
+import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useRightPanel, useRunnerDeviceList, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spinner, Textarea, toast } from '@/ui';
 import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentUsageCard } from './UsagePanel';
@@ -158,12 +158,14 @@ function StartRun({ agent }: { agent: AgentDetails }) {
   );
 }
 
+/** the agent page's right panel: profile, whose limits it runs on, memory (hidden by default) */
+export const AGENT_PANEL_ID = 'agent';
+
 function Details({ agent }: { agent: AgentDetails }) {
   const [showInstructions, setShowInstructions] = useState(false);
   const devices = useRunnerDeviceList();
   return (
     <Card>
-      <CardHeader title="Profil agenta" />
       <dl className="space-y-3 p-4 text-sm">
         {agent.description && <p className="text-muted">{agent.description}</p>}
         {agent.traits.length > 0 && (
@@ -261,6 +263,7 @@ export function AgentPage() {
     );
   const { data: approvals } = useApprovals();
   const seen = useMarkSeen();
+  const panel = useRightPanel(AGENT_PANEL_ID);
   const agent = data?.agent;
 
   // looking at the agent marks its latest turn as seen (done → idle)
@@ -282,11 +285,18 @@ export function AgentPage() {
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
         <AgentAvatar agent={agent} size="lg" withStatus />
-        <div className="min-w-0 flex-1">
+        {/* phones: the name keeps its room, the actions wrap to the next row */}
+        <div className="min-w-[min(12rem,60%)] flex-1">
           <h1 className="truncate text-lg font-semibold">{agent.name}</h1>
           <p className="truncate text-sm text-muted">{agent.role || 'Agent'}</p>
         </div>
         {agent.disabledAt ? <Badge tone="danger">Wyłączony</Badge> : <AgentStatusBadge status={agent.status} />}
+        {/* phones: no top bar, so the panel opens from here (as a sheet) */}
+        {!panel.desktop && (
+          <Button variant="outline" icon={<PanelRight className="size-4" />} onClick={panel.toggle} aria-label="Pokaż profil agenta" aria-haspopup="dialog">
+            Profil
+          </Button>
+        )}
         {canManage && !agent.disabledAt && (
           <Button variant="ghost" icon={<PowerOff className="size-4" />} loading={toggle.isPending} onClick={() => setDisabled(true)} title="Agent przestanie odpowiadać na wzmianki i działać w workflow (jak !off)">
             <span className="hidden sm:inline">Wyłącz</span>
@@ -318,30 +328,28 @@ export function AgentPage() {
         </div>
       )}
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto grid w-full max-w-6xl gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 space-y-4">
-            {pending.map((a) => (
-              <ApprovalCard key={a.id} approval={a} />
-            ))}
-            <StartRun agent={agent} />
-            <Card>
-              <CardHeader title="Historia pracy" description={list.length ? undefined : 'Agent jeszcze nic nie zrobił.'} />
-              {list.length > 0 && (
-                <ul className="divide-y divide-border">
-                  {list.map((r) => (
-                    <RunRow key={r.id} run={r} />
-                  ))}
-                </ul>
-              )}
-            </Card>
-          </div>
-          <div className="min-w-0 space-y-4">
-            <Details agent={agent} />
-            <AgentUsageCard agent={agent} />
-            <AgentMemoryCard agentId={agent.id} />
-          </div>
+        <div className="mx-auto w-full max-w-4xl space-y-4 p-4 sm:p-6">
+          {pending.map((a) => (
+            <ApprovalCard key={a.id} approval={a} />
+          ))}
+          <StartRun agent={agent} />
+          <Card>
+            <CardHeader title="Historia pracy" description={list.length ? undefined : 'Agent jeszcze nic nie zrobił.'} />
+            {list.length > 0 && (
+              <ul className="divide-y divide-border">
+                {list.map((r) => (
+                  <RunRow key={r.id} run={r} />
+                ))}
+              </ul>
+            )}
+          </Card>
         </div>
       </div>
+      <RightPanel id={AGENT_PANEL_ID} title="Profil agenta">
+        <Details agent={agent} />
+        <AgentUsageCard agent={agent} />
+        <AgentMemoryCard agentId={agent.id} />
+      </RightPanel>
     </div>
   );
 }

@@ -12,13 +12,14 @@ import { ShortcutKeys, useNavigateTo } from './CommandPalette';
 import { useChatChannels, useMarkChannelRead } from './palette-data';
 import { useSession } from './session';
 import { toggleSidebarCollapsed } from './shell-layout';
+import { toggleActiveRightPanel } from './right-panel';
 
 const IS_MAC = detectMac();
 
 /**
  * Global keyboard shortcuts of the shell (PLAN §15.1 p.1):
  * ⌘K palette · ⇧⌘K new message · Alt+↑/↓ previous/next unread conversation · Esc mark the open
- * conversation as read · ⌘\ show / hide the section sidebar · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
+ * conversation as read · ⌘\ show / hide the section sidebar · ⌥⌘\ show / hide the screen's right panel · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
  */
 export function GlobalShortcuts() {
   const { project, user } = useSession();
@@ -51,6 +52,10 @@ export function GlobalShortcuts() {
         return;
       }
       if (isModalOpen()) return;
+      if (matchesShortcut(e, 'mod+alt+\\', IS_MAC)) {
+        if (toggleActiveRightPanel(s.userId)) e.preventDefault();
+        return;
+      }
       if (matchesShortcut(e, 'mod+\\', IS_MAC)) {
         e.preventDefault();
         toggleSidebarCollapsed(s.userId);
