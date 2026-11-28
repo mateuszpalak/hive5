@@ -279,12 +279,13 @@ export function AgentPage() {
 
   const pending = (approvals ?? []).filter((a) => a.agentId === agent.id);
   const list = runs.data ?? data.runs;
+  const activeRunId = list.find((r) => r.status === 'running' || r.status === 'blocked')?.id ?? null;
   const canManage = (agent.ownerId ?? agent.authorId) === user.id || hasRole('admin');
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
-        <AgentAvatar agent={agent} size="lg" withStatus />
+        <AgentAvatar agent={agent} size="lg" withStatus live runId={activeRunId} />
         {/* phones: the name keeps its room, the actions wrap to the next row */}
         <div className="min-w-[min(12rem,60%)] flex-1">
           <h1 className="truncate text-lg font-semibold">{agent.name}</h1>

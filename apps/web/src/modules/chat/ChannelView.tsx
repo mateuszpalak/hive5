@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Search, Server, Users } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
 import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
@@ -27,7 +27,8 @@ import { useChannelDetails, useChannels, useChannelSummary, useConversations, us
 import { activeChannel, activeConversation, lastChannel, lastTab, rememberChannel, rememberTab } from './store';
 import { afterDaysLabel } from './ttl';
 import type { ChannelSummary, ChatMessage, ConversationList } from './types';
-import { useChatActions, useSendMessage } from './useChatActions';
+import { useChatActions, usePostMessage, useSendMessage } from './useChatActions';
+import { stoppableRuns, stopTitle, useComposerCommands } from './composer-commands';
 
 /** /chat — open the last visited (or default) conversation. */
 export function ChatIndexPage() {
@@ -88,7 +89,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const typing = useTyping(channelId);
   const send = useSendMessage(channelId, null, { conversationId });
   const [settings, setSettings] = useState<null | 'about' | 'members' | 'runner'>(null);
-  const [handoff, setHandoff] = useState(false);
+  const [handoff, setHandoff] = useState<{ prompt: string; agentId: Id | null } | null>(null);
+  const post = usePostMessage(channelId, null, { conversationId });
   const [searching, setSearching] = useState(false);
   const composerRef = useRef<ComposerHandle>(null);
   const [dropping, setDropping] = useState(false);
@@ -283,6 +285,13 @@ function ChannelView({ channelId }: { channelId: Id }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [tabsEnabled]);
   const { actions, dialogs } = useChatActions({ onReply: openThread });
+  // agents of a channel (their skills in the „/” menu); DMs carry their members
+  const channelMembers = useQuery({
+    queryKey: chatKeys.members(channelId),
+    queryFn: () => chatApi.members(channelId),
+    enabled: Boolean(channel && !isDirect(channel) && channel.isMember && !channel.archivedAt),
+    staleTime: 300_000,
+  });
 
   const restore = useMutation({
     mutationFn: () => chatApi.updateChannel(channelId, { archived: false }),
@@ -304,6 +313,23 @@ function ChannelView({ channelId }: { channelId: Id }) {
   });
 
   const flat = useMemo(() => [...(messages.data?.pages ?? [])].reverse().flatMap((p) => p.messages), [messages.data]);
+  const peerAgent = channel ? dmPeer(channel, user.id) : null;
+  // U1: agents working on a turn I started (or any, for moderators) — Send becomes „Zatrzymaj”
+  const moderator = hasRole('admin') || (details.data?.canManage ?? false);
+  const writable = details.data?.canWrite ?? Boolean(channel?.isMember && !channel.archivedAt);
+  const runs = useMemo(() => (writable ? stoppableRuns(flat, user.id, moderator) : []), [writable, flat, user.id, moderator]);
+  const stopRuns = useCallback(() => runs.forEach((m) => actions.onCancelAgent(m)), [runs, actions]);
+  const commands = useComposerCommands({
+    channel,
+    directory,
+    memberAgentIds: channel && isDirect(channel) ? (channel.members ?? []).filter((m) => m.kind === 'agent').map((m) => m.id) : (channelMembers.data ?? []).filter((m) => m.kind === 'agent').map((m) => m.id),
+    dmAgentId: peerAgent?.kind === 'agent' ? peerAgent.id : null,
+    messages: flat,
+    post,
+    openTask: dialogs.setTaskFor,
+    openHandoff: setHandoff,
+    onStop: runs.length ? stopRuns : null,
+  });
 
   if (details.isError && !listed) {
     const notFound = details.error instanceof ApiError && (details.error.status === 404 || details.error.status === 403);
@@ -328,6 +354,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
   const placeholder = direct ? `Napisz do ${title}` : `Napisz na #${channel.name}`;
   const tabArchived = Boolean(currentTab?.archivedAt);
+  const stop = runs.length ? { title: stopTitle(runs, lookup), onStop: stopRuns } : null;
   const canAttach = canWrite && isMember && !channel.archivedAt;
   // where the agents of this conversation run — lives in the details dialog, not the header
   const showRunner = isMember && !channel.archivedAt && (!direct || Boolean(agentPeer));
@@ -442,7 +469,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
                 { label: direct ? 'Szczegóły rozmowy' : 'Szczegóły kanału', icon: <Info />, onSelect: () => setSettings('about') },
                 ...(!direct ? [{ label: 'Członkowie', icon: <Users />, hint: channel.memberCount, onSelect: () => setSettings('members') } satisfies MenuItem] : []),
                 ...(showRunner ? [{ label: 'Gdzie pracują agenci…', icon: <Server />, onSelect: () => setSettings('runner') } satisfies MenuItem] : []),
-                ...(agentPeer && isMember ? [{ label: 'Zleć wykonanie…', icon: <Forward />, onSelect: () => setHandoff(true) } satisfies MenuItem] : []),
+                ...(agentPeer && isMember ? [{ label: 'Zleć wykonanie…', icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } satisfies MenuItem] : []),
               ]}
               trigger={(p) => (
                 <Button {...p} variant="ghost" size="icon-sm" aria-label="Więcej opcji rozmowy" title="Więcej">
@@ -533,6 +560,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
                 disabled={!canWrite}
                 onSubmit={send}
                 autoFocus={!search.thread && isWide()}
+                commands={commands}
+                stop={stop}
               />
             </>
           )}
@@ -560,7 +589,15 @@ function ChannelView({ channelId }: { channelId: Id }) {
       {!direct && <ModuleSlot name="channel.panel" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
 
       <ChannelSettingsDialog open={settings !== null} onClose={() => setSettings(null)} channel={channel} canManage={canManage} showRunner={showRunner} initialTab={settings ?? 'about'} />
-      {handoff && agentPeer && <HandoffDialog target={{ kind: 'chat', channelId: channel.id, threadId: null, conversationId, title: `Rozmowa z ${agentPeer.name}` }} agentId={agentPeer.id} needsPrompt onClose={() => setHandoff(false)} />}
+      {handoff && (
+        <HandoffDialog
+          target={{ kind: 'chat', channelId: channel.id, threadId: null, conversationId, title: direct ? `Rozmowa z ${agentPeer?.name ?? title}` : `#${channel.name}` }}
+          {...(handoff.agentId ? { agentId: handoff.agentId } : {})}
+          prompt={handoff.prompt}
+          needsPrompt
+          onClose={() => setHandoff(null)}
+        />
+      )}
       <SearchDialog open={searching} onClose={() => setSearching(false)} channelId={channelId} channelLabel={direct ? 'tej rozmowie' : `#${channel.name}`} />
       <CreateTaskDialog message={dialogs.taskFor} channel={channel} onClose={() => dialogs.setTaskFor(null)} />
       <SaveKnowledgeDialog message={dialogs.knowledgeFor} channel={channel} onClose={() => dialogs.setKnowledgeFor(null)} />

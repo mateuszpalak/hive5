@@ -146,6 +146,17 @@ export interface CatalogIconSlotProps {
   size?: 'sm' | 'md' | 'lg';
 }
 
+/** Props of the `chat.agent-reply` slot: under an agent's reply in chat (channels, threads and DMs). */
+export interface AgentReplySlotProps {
+  messageId: Id;
+  channelId: Id;
+  agentId: Id;
+  /** the run behind the reply (known once it started; absent on old or refused replies) */
+  runId: Id | null;
+  /** the reply is still streaming */
+  streaming: boolean;
+}
+
 /**
  * Props of `chat.message.after`: one chat message (agent reply or system post), rendered under its
  * body. Entries decide themselves whether the message is theirs (agent approvals, workflow gates)
@@ -162,6 +173,7 @@ export interface ChatMessageSlotProps {
 
 /**
  * Extension points rendered by one module and filled by others (`<ModuleSlot>` from '@/shell'):
+ * - `chat.agent-reply` — under an agent's reply in chat (the agents module's work block, idea W1)
  * - `channel.header` — buttons / chips in a channel header (canvas button, pinned workflows)
  * - `channel.panel`  — side dock next to the messages (channel canvas)
  * - `task.panel`     — cards on the task page (gate rules card)
@@ -175,6 +187,7 @@ export interface ModuleSlotProps {
   'task.panel': TaskSlotProps;
   'catalog.icon': CatalogIconSlotProps;
   'chat.message.after': ChatMessageSlotProps;
+  'chat.agent-reply': AgentReplySlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;
 

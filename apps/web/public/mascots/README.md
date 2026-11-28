@@ -15,6 +15,10 @@ on agent cards, the agent page, chat (messages, mentions, DMs), marketplace agen
 **When you add a file, add its slug to `MASCOT_ART`.** There is no runtime existence check, so the app never
 requests files that are not there.
 
+**The living mascot (W2)** blinks and flutters a wing over the art, placed by the mascot's rig in `RIGS`
+(`src/ui/mascots.ts`: each eye's centre and radii and the wing root, in % of the image). Add a rig with
+new art; without one the mascot still breathes, tilts and hops, but doesn't blink.
+
 ## Files
 
 | File | Status | Agent (catalog) | Role prop |

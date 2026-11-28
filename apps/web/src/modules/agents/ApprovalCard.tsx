@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { Ban, Check, CheckCircle2, ChevronRight, ExternalLink, Hand, X, XCircle } from 'lucide-react';
 import { approvalRisk, type ApprovalRisk } from '@hive/contracts';
 import { useSession } from '@/shell';
-import { Button, cn, HoldButton, Markdown, RiskChips, Textarea, toast } from '@/ui';
+import { Badge, Button, cn, HoldButton, Markdown, RiskChips, Textarea, toast } from '@/ui';
 import { useAgents, useDecideApproval, type LessonScope } from './api';
 import { AgentAvatar } from './components';
 import { pretty, relativeTime } from './format';
@@ -106,10 +106,11 @@ export function ApprovalCard({
   return (
     <section
       aria-label={`Prośba agenta o ${approval.kind === 'tool' ? 'zgodę' : 'decyzję'}: ${approval.title}`}
-      className={cn('rounded-xl border bg-surface shadow-raised', high ? 'border-danger/35' : 'border-border', inChat ? 'p-3' : 'p-4')}
+      // docs/DESIGN.md: a neutral card; waiting and high risk are chips, never a tint or a coloured border
+      className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}
     >
       <div className="flex items-start gap-3">
-        {showAgent && agent ? <AgentAvatar agent={agent} size="sm" /> : <Hand className={cn('mt-0.5 size-5 shrink-0', high ? 'text-danger' : 'text-warning')} aria-hidden />}
+        {showAgent && agent ? <AgentAvatar agent={agent} size="sm" /> : <Hand className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />}
         <div className="min-w-0 flex-1 space-y-2">
           <div>
             <p className="text-xs text-muted">
@@ -118,6 +119,10 @@ export function ApprovalCard({
             </p>
             <p className="font-medium break-words text-fg">{approval.title}</p>
             {label && approval.kind === 'tool' && <p className="text-xs text-muted">{label}</p>}
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              <Badge tone="waiting">{canDecide ? 'Czeka na Ciebie' : 'Czeka na decyzję'}</Badge>
+              {high && <Badge tone="danger">Wysokie ryzyko</Badge>}
+            </div>
           </div>
           <RiskChips risk={risk} />
           {detailInline && (

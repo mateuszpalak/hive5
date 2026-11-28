@@ -24,13 +24,19 @@ function newClientId(): string {
 
 /** Optimistic send into a channel or a thread. Returns false when sending failed (keeps the text). */
 export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: { alsoSendToChannel?: boolean; conversationId?: Id | null } = {}) {
+  const post = usePostMessage(channelId, threadId, opts);
+  return useCallback(async (body: string, attachments: Attachment[] = []): Promise<boolean> => (await post(body, attachments)) !== null, [post]);
+}
+
+/** Like `useSendMessage`, but resolves with the posted message (null when sending failed). */
+export function usePostMessage(channelId: Id, threadId: Id | null = null, opts: { alsoSendToChannel?: boolean; conversationId?: Id | null } = {}) {
   const qc = useQueryClient();
   const { user } = useSession();
   const alsoSend = threadId !== null && opts.alsoSendToChannel === true;
   // PLQ-407: tab of a DM (thread replies follow their root on the server anyway)
   const conversationId = opts.conversationId ?? null;
   return useCallback(
-    async (body: string, attachments: Attachment[] = []): Promise<boolean> => {
+    async (body: string, attachments: Attachment[] = []): Promise<ChatMessage | null> => {
       const clientId = newClientId();
       const optimistic: ChatMessage = {
         id: `pending-${clientId}`,
@@ -61,12 +67,12 @@ export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: 
           ...(conversationId && !threadId ? { conversationId } : {}),
         });
         applyMessage(qc, message);
-        return true;
+        return message;
       } catch (err) {
         // drop the optimistic row; the composer keeps the text so the user can retry
         removeOptimistic(qc, channelId, threadId, optimistic.id);
         toast.error('Nie udało się wysłać wiadomości', { description: (err as Error).message });
-        return false;
+        return null;
       }
     },
     [qc, channelId, threadId, user.id, alsoSend, conversationId],
