@@ -46,4 +46,4 @@ export { openProfileCard, closeProfileCard, type ProfileTarget } from './app/pro
 export type { PublishPayload } from './lib/publish';
 export { RunnerSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
 export { HandoffButton, HandoffDialog, LimitBar, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
-export type { AttachMode, CoreScreen, LocalCoreSession } from './platform';
+export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus } from './platform';

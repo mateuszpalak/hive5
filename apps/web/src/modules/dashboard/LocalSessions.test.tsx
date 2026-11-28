@@ -49,6 +49,9 @@ describe('local sessions helpers', () => {
   it('builds the herdr attach command and short labels', () => {
     expect(attachCommand(pane())).toBe('herdr agent attach w1:p1');
     expect(attachCommand(pane({ herdrSession: 'praca', paneId: 'w2:p3' }))).toBe('herdr --session praca agent attach w2:p3');
+    // herdr core (the Herdr app)
+    expect(attachCommand(pane({ herdrSession: 'hc', paneId: 'minipc/t10' }))).toBe('hc attach minipc/t10');
+    expect(attachCommand(pane({ herdrSession: 'hc-work', paneId: 't3' }))).toBe('HC_SESSION=work hc attach t3');
     expect(shortCwd('/Users/ala/code/hive/')).toBe('hive');
     expect(shortCwd(null)).toBeNull();
     expect(deviceHint(device())).toBeNull();

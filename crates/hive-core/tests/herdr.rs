@@ -190,3 +190,179 @@ async fn attach_reports_state_to_its_herdr_pane() {
     let release = all.lines().find(|l| l.starts_with("pane release-agent w1:p9 --source hive5 --agent Hive5 --seq")).unwrap_or_else(|| panic!("{all}"));
     assert!(all.lines().all(|l| seq_of(l) <= seq_of(release)), "{all}");
 }
+
+// ---- herdr core (hc, the Herdr app) -------------------------------------------------------------------
+
+/// Fake herdr core at `<dir>/st/herdr-core/default/default.sock` — where the Herdr app's core
+/// listens (`$XDG_STATE_HOME/herdr-core/<session>/<session>.sock`). JSON-RPC 2.0, numeric ids;
+/// it knows none of the herdr TUI's methods (`agent.list` → unknown_method, like hc 0.1.22).
+fn fake_hc(d: &TestDaemon) -> Calls {
+    let dir = d.dir.path().join("st/herdr-core/default");
+    std::fs::create_dir_all(&dir).unwrap();
+    let listener = tokio::net::UnixListener::bind(dir.join("default.sock")).unwrap();
+    let calls: Calls = Arc::default();
+    let c2 = calls.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((s, _)) = listener.accept().await else { break };
+            let calls = c2.clone();
+            tokio::spawn(async move {
+                let (r, mut w) = s.into_split();
+                let mut lines = BufReader::new(r).lines();
+                while let Ok(Some(l)) = lines.next_line().await {
+                    let req: Value = serde_json::from_str(&l).unwrap();
+                    assert_eq!(req["jsonrpc"], "2.0", "{req}");
+                    let method = req["method"].as_str().unwrap_or("").to_string();
+                    calls.lock().unwrap().push((method.clone(), req["params"].clone()));
+                    let exported: Vec<Value> = calls
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .filter(|(m, _)| m == "terminal.run")
+                        .enumerate()
+                        .map(|(i, (_, p))| json!({"address": format!("t{}", 20 + i), "state": "live", "labels": p["labels"], "status": {"app": "hive5", "state": "idle"}}))
+                        .collect();
+                    let result = match method.as_str() {
+                        "hello" => Ok(
+                            json!({"generation": 1, "version": "0.1.22", "core": {"id": "c0", "name": "mac"}, "framed": false, "methods": [], "features": []}),
+                        ),
+                        "terminal.list" => {
+                            let mut ts = vec![
+                                json!({"address": "t5s", "state": "live", "status": null, "cwd": "/Users/ala", "labels": {"herdr.space": "sp1", "where": "hive / 1"}}),
+                                json!({"address": "t5t", "state": "live", "cwd": "/repo", "status": {"app": "claude-code", "state": "working", "title": "refaktor logowania"},
+                                       "labels": {"herdr.space": "sp1", "herdr.tab": "tb1", "where": "hive / Claude Code"}}),
+                            ];
+                            ts.extend(exported);
+                            if req["params"]["labels"]["hive5"] == "1" {
+                                ts.retain(|t| t["labels"]["hive5"] == "1");
+                            }
+                            Ok(json!({"hidden_finished": 0, "machines": [], "terminals": ts}))
+                        }
+                        "terminal.run" => Ok(json!({"address": "t20", "state": "live"})),
+                        "terminal.read" => Ok(json!({"complete": true, "how": "history", "text": "> claude\nGotowe."})),
+                        _ => Err(json!({"code": -32601, "data": {"kind": "unknown_method"}, "message": format!("unknown method \"{method}\"")})),
+                    };
+                    let resp = match result {
+                        Ok(r) => json!({"jsonrpc": "2.0", "id": req["id"], "result": r}),
+                        Err(e) => json!({"jsonrpc": "2.0", "id": req["id"], "error": e}),
+                    };
+                    let _ = w.write_all(format!("{resp}\n").as_bytes()).await;
+                }
+            });
+        }
+    });
+    calls
+}
+
+/// The product owner's setup: the Herdr app (herdr-core 0.1.22) and no `~/.config/herdr` at all.
+#[tokio::test]
+async fn works_with_herdr_core_of_the_herdr_app() {
+    let d = TestDaemon::start().await;
+    let calls = fake_hc(&d);
+    let mut c = d.client().await;
+    c.call("herdr.configure", json!({"export": true, "import": true})).await.unwrap();
+    let sid = start_terminal(&mut c, &d, "Agent Ali").await;
+
+    // export: an hc terminal in the Hive5 space, running hive-core attach
+    let run = wait_for(|| calls.lock().unwrap().iter().find(|(m, _)| m == "terminal.run").map(|(_, p)| p.clone())).await;
+    let argv = run["argv"].as_array().unwrap();
+    assert!(argv[0].as_str().unwrap().ends_with("hive-core"));
+    assert_eq!(&argv[1..], &[json!("attach"), json!(sid), json!("--control")]);
+    assert_eq!(run["labels"]["hive5.session"], json!(sid));
+    assert_eq!(run["labels"]["herdr.space"], json!(hive_core::herdr::hc_space_id()));
+    assert_eq!(run["env"]["HIVE_CORE_SOCKET"], json!(d.socket));
+    assert!(run["cwd"].as_str().unwrap().ends_with("/ws"), "{run}");
+
+    // import: hc's reporting terminal is a local session; shells and our own export are not
+    let sessions = {
+        let mut got = Value::Null;
+        for _ in 0..100 {
+            got = c.call("herdr.sessions", json!({})).await.unwrap();
+            if got["sessions"].as_array().is_some_and(|a| !a.is_empty()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        got
+    };
+    assert_eq!(sessions["available"], true, "{sessions}");
+    let list = sessions["sessions"].as_array().unwrap();
+    assert_eq!(list.len(), 1, "{sessions}");
+    assert_eq!(list[0]["id"], "herdr:hc:t5t");
+    assert_eq!(list[0]["herdrSession"], "hc");
+    assert_eq!(list[0]["agent"], "claude-code");
+    assert_eq!(list[0]["status"], "working");
+    assert_eq!(list[0]["title"], "refaktor logowania");
+    let text = c.call("herdr.read", json!({"sessionId": "herdr:hc:t5t"})).await.unwrap();
+    assert_eq!(text["text"], "> claude\nGotowe.");
+    let read = calls.lock().unwrap().iter().find(|(m, _)| m == "terminal.read").map(|(_, p)| p.clone()).unwrap();
+    assert_eq!(read["terminal"], "t5t");
+
+    // status names what was found
+    let h = wait_for_status(&mut c, |h| h["exported"] == 1).await;
+    assert_eq!(h["available"], true);
+    assert_eq!(h["exportTarget"], "hc");
+    assert_eq!(h["probes"][0]["flavor"], "core");
+    assert_eq!(h["probes"][0]["version"], "0.1.22");
+    assert!(h["probes"][0]["socket"].as_str().unwrap().ends_with("herdr-core/default/default.sock"));
+    assert_eq!(h["imported"], 1);
+    assert_eq!(h["lastError"], Value::Null, "{h}");
+    // never the herdr TUI's methods on an hc socket
+    assert!(!calls.lock().unwrap().iter().any(|(m, _)| m == "agent.list" || m == "layout.apply"));
+
+    // once per session
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(calls.lock().unwrap().iter().filter(|(m, _)| m == "terminal.run").count(), 1);
+}
+
+async fn wait_for_status(c: &mut hive_core::client::Client, f: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..100 {
+        let st = c.call("herdr.status", json!({})).await.unwrap();
+        if f(&st["herdr"]) {
+            return st["herdr"].clone();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("status condition not met");
+}
+
+/// Without any herdr the status says where it looked.
+#[tokio::test]
+async fn status_names_the_searched_sockets() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    c.call("herdr.configure", json!({"import": true})).await.unwrap();
+    let h = wait_for_status(&mut c, |h| h["lastError"].is_string()).await;
+    let searched: Vec<String> = h["searched"].as_array().unwrap().iter().map(|s| s.as_str().unwrap().to_string()).collect();
+    assert!(searched.iter().any(|s| s.ends_with("st/herdr-core/default/default.sock")), "{searched:?}");
+    assert!(searched.iter().any(|s| s.ends_with("xdg/herdr/herdr.sock")), "{searched:?}");
+    assert!(h["lastError"].as_str().unwrap().contains("Nie znaleziono herdr"), "{h}");
+    assert_eq!(h["probes"], json!([]));
+}
+
+/// `hive-core attach` inside an hc terminal (`HC_TERMINAL_ID`) reports with OSC 7501 on its output.
+#[tokio::test]
+async fn attach_reports_state_with_osc_7501_inside_herdr_core() {
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    let sid = start_terminal(&mut c, &d, "Agent Ali").await;
+    let out = d.dir.path().join("attach.out");
+    let mut attach = tokio::process::Command::new(env!("CARGO_BIN_EXE_hive-core"))
+        .args(["--socket"])
+        .arg(&d.socket)
+        .args(["attach", &sid])
+        .env("HC_TERMINAL_ID", "t20")
+        .env_remove("HERDR_ENV")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::fs::File::create(&out).unwrap())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    // base64("Agent Ali") = QWdlbnQgQWxp
+    let text = wait_for(|| std::fs::read(&out).ok().map(|b| String::from_utf8_lossy(&b).into_owned()).filter(|t| t.contains("\x1b]7501;"))).await;
+    assert!(text.contains(":app=hive5:title=QWdlbnQgQWxp\x07"), "{text:?}");
+    assert!(text.contains("\x1b]2;Agent Ali\x07"), "{text:?}");
+    c.call("session.kill", json!({"sessionId": sid, "signal": "KILL"})).await.unwrap();
+    let status = tokio::time::timeout(T, attach.wait()).await.expect("attach exits").unwrap();
+    assert!(status.success());
+}

@@ -41,8 +41,13 @@ export function shortCwd(cwd: string | null): string | null {
   return parts[parts.length - 1] || cwd;
 }
 
-/** the herdr command that opens the session in a terminal (to answer the agent there) */
+/**
+ * the herdr command that opens the session in a terminal (to answer the agent there). herdr core
+ * (the Herdr app) reports its sessions as `hc` / `hc-<session>`, the herdr TUI as `default` / a name.
+ */
 export function attachCommand(s: Pick<LocalSession, 'herdrSession' | 'paneId'>): string {
+  if (s.herdrSession === 'hc') return `hc attach ${s.paneId}`;
+  if (s.herdrSession.startsWith('hc-')) return `HC_SESSION=${s.herdrSession.slice(3)} hc attach ${s.paneId}`;
   return `herdr ${s.herdrSession === 'default' ? '' : `--session ${s.herdrSession} `}agent attach ${s.paneId}`;
 }
 

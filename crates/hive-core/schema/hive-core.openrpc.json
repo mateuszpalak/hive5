@@ -1281,7 +1281,7 @@
     },
     {
       "name": "herdr.sessions",
-      "summary": "Agent panes of the user's herdr servers (import must be on).",
+      "summary": "Agents of the user's herdr (herdr core terminals that report a status, herdr TUI agent panes; import must be on).",
       "paramStructure": "by-name",
       "params": [],
       "result": {
@@ -1320,7 +1320,7 @@
     },
     {
       "name": "herdr.read",
-      "summary": "Recent text of an imported herdr pane (pane.read).",
+      "summary": "Recent text of an imported herdr agent (hc terminal.read / herdr pane.read).",
       "paramStructure": "by-name",
       "params": [
         {
@@ -2265,13 +2265,89 @@
                 },
                 "default": {
                   "type": "boolean"
+                },
+                "flavor": {
+                  "type": "string",
+                  "enum": [
+                    "core",
+                    "legacy"
+                  ]
                 }
               },
               "required": [
                 "name",
                 "socket",
-                "default"
+                "default",
+                "flavor"
               ]
+            }
+          },
+          "probes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "flavor": {
+                  "type": "string",
+                  "enum": [
+                    "core",
+                    "legacy"
+                  ]
+                },
+                "socket": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "version": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "error": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "flavor",
+                "socket",
+                "ok",
+                "version",
+                "error"
+              ]
+            }
+          },
+          "exportTarget": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "searched": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           },
           "exported": {
@@ -2295,6 +2371,9 @@
           "settings",
           "available",
           "endpoints",
+          "probes",
+          "exportTarget",
+          "searched",
           "exported",
           "imported",
           "lastError"
