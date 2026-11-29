@@ -4,7 +4,7 @@ import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection } from '@xyflow/react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, History, Play, Save, Store } from 'lucide-react';
 import type { Id, JsonObject, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
-import { api, useSession } from '@/shell';
+import { api, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
 import { Badge, Button, cn, Dialog, EmptyState, FullPageSpinner, Input, Menu, toast } from '@/ui';
 import { useCatalog, useSaveWorkflow, useWorkflow, validateGraph, wfKeys } from './api';
 import { EdgeConfigPanel, NodeConfigPanel } from './ConfigPanel';
@@ -281,6 +281,34 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
   const selectedNode = selection?.type === 'node' ? nodes.find((n) => n.id === selection.id) : undefined;
   const selectedEdge = selection?.type === 'edge' ? edges.find((e) => e.id === selection.id) : undefined;
   const panelOpen = !!(selectedNode || selectedEdge);
+  const inSidebar = useRightSidebarOpen();
+
+  const configPanels = (
+    <>
+      {selectedNode && (
+        <NodeConfigPanel
+          locked={lockedGates.has(selectedNode.id)}
+          node={selectedNode}
+          catalog={catalog}
+          nodeIds={nodes.map((n) => n.id)}
+          incomingCount={edges.filter((e) => e.target === selectedNode.id).length}
+          onChange={(patch) => updateNode(selectedNode.id, patch)}
+          onDelete={removeSelection}
+          onClose={() => setSelection(null)}
+        />
+      )}
+      {selectedEdge && (
+        <EdgeConfigPanel
+          locked={lockedGates.has(selectedEdge.source) && savedEdgeIds.has(selectedEdge.id)}
+          edge={selectedEdge}
+          sourceKind={kindOf(selectedEdge.source)}
+          onChange={(patch) => updateEdge(selectedEdge.id, patch)}
+          onDelete={removeSelection}
+          onClose={() => setSelection(null)}
+        />
+      )}
+    </>
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -420,32 +448,18 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
           </ReactFlow>
         </div>
 
-        {/* side panel (bottom sheet on phones) */}
-        {panelOpen && (
-          <aside className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-pop md:static md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l md:shadow-none">
-            {selectedNode && (
-              <NodeConfigPanel
-                locked={lockedGates.has(selectedNode.id)}
-                node={selectedNode}
-                catalog={catalog}
-                nodeIds={nodes.map((n) => n.id)}
-                incomingCount={edges.filter((e) => e.target === selectedNode.id).length}
-                onChange={(patch) => updateNode(selectedNode.id, patch)}
-                onDelete={removeSelection}
-                onClose={() => setSelection(null)}
-              />
-            )}
-            {selectedEdge && (
-              <EdgeConfigPanel
-                locked={lockedGates.has(selectedEdge.source) && savedEdgeIds.has(selectedEdge.id)}
-                edge={selectedEdge}
-                sourceKind={kindOf(selectedEdge.source)}
-                onChange={(patch) => updateEdge(selectedEdge.id, patch)}
-                onDelete={removeSelection}
-                onClose={() => setSelection(null)}
-              />
-            )}
-          </aside>
+        {/* the selected step's / connection's settings: in the right sidebar while it's open (PLQ-444),
+            otherwise beside the canvas (a bottom sheet on phones) */}
+        {inSidebar ? (
+          <RightPanel title={selectedEdge ? 'Połączenie' : 'Ustawienia kroku'}>
+            {panelOpen ? <div className="-m-4">{configPanels}</div> : <p className="text-sm text-muted">Zaznacz krok albo połączenie na schemacie, żeby je edytować.</p>}
+          </RightPanel>
+        ) : (
+          panelOpen && (
+            <aside className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-hidden rounded-t-2xl border-t border-border bg-surface shadow-pop md:static md:max-h-none md:w-96 md:rounded-none md:border-t-0 md:border-l md:shadow-none">
+              {configPanels}
+            </aside>
+          )
         )}
       </div>
 

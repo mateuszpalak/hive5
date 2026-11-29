@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Columns3, FolderKanban, KanbanSquare, Plus, RefreshCw, Search, X } from 'lucide-react';
 import type { Id, Task } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { RightPanel, useRightSidebarOpen, useSession } from '@/shell';
 import { Button, EmptyState, HiveScene, Input, Select, Spinner, celebrate, cn } from '@/ui';
 import { useBoard, useLinearStatus, useLinearSync, useMoveTask, useTaskDetail, useTasksRealtime } from './api';
 import { Board } from './Board';
@@ -16,6 +16,7 @@ export function TasksPage() {
   const { taskId } = useParams({ strict: false }) as { taskId?: string };
   const navigate = useNavigate();
   const { project, projects, setProject, user } = useSession();
+  const inSidebar = useRightSidebarOpen();
   const detail = useTaskDetail(taskId ?? null);
   // A deep link to a task shows (and selects) its project; otherwise the session project.
   const linkedProjectId = taskId ? detail.data?.task.projectId : undefined;
@@ -134,7 +135,18 @@ export function TasksPage() {
             </div>
           ) : null}
         </div>
-        {taskId && <TaskDrawer taskId={taskId} onClose={close} labelSuggestions={labels} />}
+        {/* the open task: in the right sidebar while it's open (PLQ-444), the board's own panel otherwise */}
+        {inSidebar ? (
+          <RightPanel title="Zadanie">
+            {taskId ? (
+              <TaskDrawer embedded taskId={taskId} onClose={close} labelSuggestions={labels} />
+            ) : (
+              <p className="text-sm text-muted">Otwórz zadanie na tablicy, żeby zobaczyć i edytować jego szczegóły.</p>
+            )}
+          </RightPanel>
+        ) : (
+          taskId && <TaskDrawer taskId={taskId} onClose={close} labelSuggestions={labels} />
+        )}
       </div>
 
       {board.data && projectId && (

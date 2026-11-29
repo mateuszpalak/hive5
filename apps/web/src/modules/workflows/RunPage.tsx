@@ -4,7 +4,7 @@ import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow } from '@xyflow/react';
 import { ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ExternalLink, FileText, Pencil, Plus, RotateCcw, SearchCheck, ShieldCheck, XCircle } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { HandoffButton, useSession } from '@/shell';
+import { HandoffButton, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, Dialog, EmptyState, Field, FullPageSpinner, Input, Markdown, Tabs, Textarea, toast } from '@/ui';
 import { celebrate } from '@/ui/celebrate';
 import { useAddArtifact, useCancelRun, useCatalog, useCompleteHumanTask, useRetryRun, useReviewStep, useRunDetail } from './api';
@@ -131,6 +131,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
     return m;
   }, [catalog]);
   const computed = useMemo(() => graphToFlow(graph, { steps: latest, edgeStates: run.edgeStates, agentNames: names }), [graph, latest, run.edgeStates, names]);
+  const inSidebar = useRightSidebarOpen();
   const [selected, setSelected] = useState<string | null>(() => (initialNode && graph.nodes.some((n) => n.id === initialNode) ? initialNode : pickFocus(detail)));
   useRunCelebrations(detail);
   const [nodes, setNodes, onNodesChange] = useNodesState<HiveFlowNode>(computed.nodes);
@@ -267,9 +268,18 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
             </ReactFlow>
           </div>
         </div>
-        <aside className="flex max-h-[55%] min-h-0 flex-col border-t border-border bg-surface lg:max-h-none lg:w-[26rem] lg:border-t-0 lg:border-l">
-          <SidePanel detail={detail} nodeId={selected} catalog={catalog} />
-        </aside>
+        {/* the step's details and decisions: in the right sidebar while it's open (PLQ-444), here otherwise */}
+        {inSidebar ? (
+          <RightPanel title="Szczegóły kroku">
+            <div className="-m-4 flex min-h-full flex-col">
+              <SidePanel detail={detail} nodeId={selected} catalog={catalog} />
+            </div>
+          </RightPanel>
+        ) : (
+          <aside className="flex max-h-[55%] min-h-0 flex-col border-t border-border bg-surface lg:max-h-none lg:w-[26rem] lg:border-t-0 lg:border-l">
+            <SidePanel detail={detail} nodeId={selected} catalog={catalog} />
+          </aside>
+        )}
       </div>
       <ConfirmDialog
         open={confirmCancel}

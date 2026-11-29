@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, ChevronDown, ChevronRight, History, Pencil, Play, Trash2, User as UserIcon } from 'lucide-react';
-import { PublishButton, useSession } from '@/shell';
+import { PublishButton, RightPanel, useRightSidebarOpen, useSession } from '@/shell';
 import { runProvenanceText } from './provenance';
 import { Badge, Button, ConfirmDialog, EmptyState, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomation, useAutomationPoll, useDeleteAutomation, useOptions, usePollAutomationNow, useRunNow, useRuns, useSaveAutomation } from './api';
@@ -70,6 +70,73 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
     channel: (id: string) => options.data?.channels?.find((x) => x.id === id)?.name,
     project: (id: string) => projects.find((p) => p.id === id)?.name,
   };
+
+  const inSidebar = useRightSidebarOpen();
+  const definition = (
+    <>
+      <Section title="Definicja">
+        {a.description && <p className="text-sm text-muted">{a.description}</p>}
+        <dl className="space-y-3 text-sm">
+          <div>
+            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Wyzwalacz</dt>
+            <dd className="mt-1 flex items-start gap-2">
+              <TriggerIcon kind={a.trigger.kind} className="mt-0.5 text-muted" />
+              <span>
+                <span className="block">{describeTrigger(a.trigger, options.data)}</span>
+                <span className="text-xs text-muted">{TRIGGER_LABEL[a.trigger.kind]}</span>
+                {a.trigger.kind !== 'schedule' && a.trigger.filter && (
+                  <code className="mt-1 block rounded bg-surface-2 p-1.5 font-mono text-[11px] break-all text-muted">{JSON.stringify(a.trigger.filter)}</code>
+                )}
+              </span>
+            </dd>
+            {a.enabled && a.trigger.kind === 'schedule' && (
+              <div className="mt-1 pl-6">
+                <NextRun iso={a.nextRunAt} />
+              </div>
+            )}
+            {a.trigger.kind === 'schedule' && <p className="mt-1 pl-6 text-xs text-muted">Po przestoju serwera: {catchUpLabel(a)}</p>}
+            {a.trigger.kind === 'poll' && <PollStatus automation={a} canPoll={canEdit} />}
+          </div>
+          <div>
+            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Akcje</dt>
+            <dd>
+              <ol className="mt-1 space-y-1.5">
+                {a.actions.map((action, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="grid size-5 shrink-0 place-items-center rounded bg-surface-2 text-[11px] font-semibold text-muted">{i + 1}</span>
+                    <span className="min-w-0">
+                      <span className="block text-xs text-muted">{ACTION_LABEL[action.kind]}</span>
+                      <span className="block truncate">{describeAction(action, lookup)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium tracking-wide text-subtle uppercase">W imieniu</dt>
+            <dd className="mt-1 flex items-center gap-2">
+              <UserIcon className="size-4 text-muted" aria-hidden />
+              {owner?.name ?? '—'}
+            </dd>
+          </div>
+          {a.projectId && (
+            <div>
+              <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Projekt</dt>
+              <dd className="mt-1">{lookup.project(a.projectId) ?? '—'}</dd>
+            </div>
+          )}
+          {a.dedupeKey && (
+            <div>
+              <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Klucz deduplikacji</dt>
+              <dd className="mt-1 font-mono text-xs">{a.dedupeKey}</dd>
+            </div>
+          )}
+        </dl>
+        {!a.enabled && <Badge>Wyłączona</Badge>}
+      </Section>
+    </>
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -144,73 +211,12 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
             </div>
           </div>
         )}
-        <div className="mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className={cn('mx-auto grid w-full max-w-5xl gap-4 p-4 sm:p-6', !inSidebar && 'lg:grid-cols-[minmax(0,1fr)_320px]')}>
           <div className="order-2 min-w-0 lg:order-1">
             <RunHistory automationId={a.id} />
           </div>
-          <aside className="order-1 space-y-4 lg:order-2">
-            <Section title="Definicja">
-              {a.description && <p className="text-sm text-muted">{a.description}</p>}
-              <dl className="space-y-3 text-sm">
-                <div>
-                  <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Wyzwalacz</dt>
-                  <dd className="mt-1 flex items-start gap-2">
-                    <TriggerIcon kind={a.trigger.kind} className="mt-0.5 text-muted" />
-                    <span>
-                      <span className="block">{describeTrigger(a.trigger, options.data)}</span>
-                      <span className="text-xs text-muted">{TRIGGER_LABEL[a.trigger.kind]}</span>
-                      {a.trigger.kind !== 'schedule' && a.trigger.filter && (
-                        <code className="mt-1 block rounded bg-surface-2 p-1.5 font-mono text-[11px] break-all text-muted">{JSON.stringify(a.trigger.filter)}</code>
-                      )}
-                    </span>
-                  </dd>
-                  {a.enabled && a.trigger.kind === 'schedule' && (
-                    <div className="mt-1 pl-6">
-                      <NextRun iso={a.nextRunAt} />
-                    </div>
-                  )}
-                  {a.trigger.kind === 'schedule' && <p className="mt-1 pl-6 text-xs text-muted">Po przestoju serwera: {catchUpLabel(a)}</p>}
-                  {a.trigger.kind === 'poll' && <PollStatus automation={a} canPoll={canEdit} />}
-                </div>
-                <div>
-                  <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Akcje</dt>
-                  <dd>
-                    <ol className="mt-1 space-y-1.5">
-                      {a.actions.map((action, i) => (
-                        <li key={i} className="flex gap-2">
-                          <span className="grid size-5 shrink-0 place-items-center rounded bg-surface-2 text-[11px] font-semibold text-muted">{i + 1}</span>
-                          <span className="min-w-0">
-                            <span className="block text-xs text-muted">{ACTION_LABEL[action.kind]}</span>
-                            <span className="block truncate">{describeAction(action, lookup)}</span>
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-medium tracking-wide text-subtle uppercase">W imieniu</dt>
-                  <dd className="mt-1 flex items-center gap-2">
-                    <UserIcon className="size-4 text-muted" aria-hidden />
-                    {owner?.name ?? '—'}
-                  </dd>
-                </div>
-                {a.projectId && (
-                  <div>
-                    <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Projekt</dt>
-                    <dd className="mt-1">{lookup.project(a.projectId) ?? '—'}</dd>
-                  </div>
-                )}
-                {a.dedupeKey && (
-                  <div>
-                    <dt className="text-xs font-medium tracking-wide text-subtle uppercase">Klucz deduplikacji</dt>
-                    <dd className="mt-1 font-mono text-xs">{a.dedupeKey}</dd>
-                  </div>
-                )}
-              </dl>
-              {!a.enabled && <Badge>Wyłączona</Badge>}
-            </Section>
-          </aside>
+          {/* the definition: in the right sidebar while it's open (PLQ-444), beside the history otherwise */}
+          {inSidebar ? <RightPanel title="Definicja automatyzacji">{definition}</RightPanel> : <aside className="order-1 space-y-4 lg:order-2">{definition}</aside>}
         </div>
       </div>
       <ConfirmDialog

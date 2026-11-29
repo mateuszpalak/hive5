@@ -10,7 +10,7 @@ export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, groupOf, moveGroup
 export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, SidebarTreeOverlay, itemMoveMenu, useGroupActions, type GroupCopy, type TreeContainer } from './app/SidebarTree';
 export { useSectionSidebarOpen } from './app/shell-layout';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
-export { RightPanel, useRightPanel, type RightPanelProps, type RightPanelState } from './app/right-panel';
+export { RightPanel, useRightPanel, useRightSidebarOpen, type RightPanelProps, type RightPanelState } from './app/right-panel';
 export { CreateProjectDialog } from './app/CreateProjectDialog';
 export { ComingSoon } from './app/ComingSoon';
 export {
@@ -19,6 +19,7 @@ export {
   type NavItem,
   type SidebarSection,
   type SidebarFilter,
+  type RightSidebarSection,
   type SettingsPanel,
   type SettingsCard,
   type SettingsCardSlot,

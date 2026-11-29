@@ -107,6 +107,27 @@ export interface SidebarSection {
   filters?: readonly SidebarFilter[];
 }
 
+/**
+ * A block of the right sidebar (PLQ-444) — the hideable panel on the right of every screen, for the
+ * screen's more advanced functions, details and editing. Registered per rail section like the left
+ * sidebar's blocks; `match` narrows it to some paths of the section (an agent's page, a document).
+ * Blocks derive what they show from the route (`useRouterState`); content that needs the page's own
+ * state comes from the page itself through `<RightPanel title>` from '@/shell'. A screen with neither
+ * shows a neutral empty state. Pages keep an in-page stand-in while `useRightSidebarOpen()` is false.
+ */
+export interface RightSidebarSection {
+  id: string;
+  /** the rail section (`NavItem.to`) the block belongs to */
+  nav: string;
+  /** order inside the right sidebar */
+  order: number;
+  /** only on these paths of the section (default: the whole section) */
+  match?: (pathname: string) => boolean;
+  /** heading of the sidebar while this block is the first one shown (default: the section's label) */
+  title?: string;
+  component: ComponentType;
+}
+
 export interface SettingsPanel {
   id: string;
   label: string;
@@ -290,6 +311,8 @@ export interface WebModule {
    * rail item is highlighted): `{ path: '/team', nav: '/dashboard' }` (prefix match like `NavItem.match`)
    */
   sectionRoutes?: { path: string; nav: string }[];
+  /** blocks of the right sidebar (advanced functions, details, editing) of a section */
+  rightSidebarSections?: RightSidebarSection[];
   /** hook: how many items need attention under each sidebar filter (summed across modules, shown on the switch) */
   useSidebarCounts?: () => Partial<Record<SidebarFilter, number>>;
   settingsPanels?: SettingsPanel[];
