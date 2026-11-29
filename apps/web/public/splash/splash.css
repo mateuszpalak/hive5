@@ -1,5 +1,6 @@
-/* Startup splash: bees flying into the hive at sunrise. Markup in index.html, logic in splash.js.
- * Visible only under <html data-splash>, which index.html sets before the first paint. */
+/* Startup splash (PLQ-481): the Hive5 pentagon builds itself from honeycomb cells while two plush bees
+ * high-five over it. Markup in index.html, logic in splash.js. Visible only under <html data-splash>,
+ * which index.html sets before the first paint; the dusk plate under .dark, the day plate otherwise. */
 #hive-splash {
   display: none;
 }
@@ -10,64 +11,70 @@
   z-index: 2147483000;
   overflow: hidden;
   cursor: pointer;
-  /* a 24×16 copy of the meadow paints the very first frame, before bg.webp is decoded */
-  background: #c19a6d
-    url('data:image/webp;base64,UklGRqwAAABXRUJQVlA4IKAAAABwBACdASoYABAAPu1iqU2ppaOiMAgBMB2JbACdMoMYJn/AW5jM2GJQqPticAD+h1CaTHdVsVEz27bBtKCudkl8at7LGUbTFt6npJxd6ExRXbCDwzBu5VkQBCBxgeul9Bk+zHQiua/n3vaNPHvzXYEnDGCMGvck83xPxQ79EfV71mmvgJxb8neap05s1mJgLGlU1tPe03uCj/LcHSqHmAAA')
-    50% 63% / cover no-repeat;
-  transition: opacity 0.45s cubic-bezier(0.4, 0, 1, 1);
+  /* a 24×16 copy of the plate paints the very first frame, before the plate is decoded */
+  background: #e9dcc0
+    url('data:image/webp;base64,UklGRqwAAABXRUJQVlA4IKAAAACwBACdASoYABAAPrVInkmnJCKhMAgA4BaJbACdMoR3JoADqUR7d4GfCdggeYykAP7zqlDnpdtbMBkoROYs7Y/0WOj4eEYteqFJpKNIsArhQPMVSBk42B/hMpTEx0XjDlqGMKTmAu9bTKxoXNGeJFeIt+NKSnh2SeNZOUZC64UNOheaLkHXEAiP3d6LnaGIavVT30xF6WVv0WYlNZFrwoAA')
+    50% 50% / cover no-repeat;
+  transition: opacity 0.48s cubic-bezier(0.4, 0, 1, 1);
   -webkit-user-select: none;
   user-select: none;
+  --hs-word: #5a3206;
+  --hs-word-shadow: rgba(255, 246, 220, 0.75);
+  --hs-glow: rgba(255, 214, 102, 0.55);
+  --hs-mote: #fff6d6;
+}
+:root.dark[data-splash] #hive-splash {
+  background: #15142a
+    url('data:image/webp;base64,UklGRpAAAABXRUJQVlA4IIQAAAAwBACdASoYABAAPrVKnkonJCKhsAgA4BaJagCdHX+gcXHn7u8Rbw5m9gAA/u7uJXK0NftonEz0uqlnpfzOehSu24eBUg/bbxyPtUvtTNKAcXgtiYLOmZFVrKDDxmpbJG1S3U0g6RMyb0dHP6dgqQ3IzvuBzGkfmAie1ey+zqNOtk0AAAA=')
+    50% 50% / cover no-repeat;
+  --hs-word: #ffc93c;
+  --hs-word-shadow: rgba(12, 8, 30, 0.7);
+  --hs-glow: rgba(255, 201, 60, 0.5);
 }
 #hive-splash.out {
   opacity: 0;
   pointer-events: none;
 }
 
-/* sunrise meadow plate: the sun comes up while the camera slowly pushes in */
 #hive-splash .bg {
   position: absolute;
   inset: 0;
-  background: url('bg.webp') 50% 63% / cover no-repeat;
-  transform-origin: 50% 63%;
-  transform: scale(1.08);
-  filter: brightness(0.86) saturate(0.9);
+  background: url('day.webp') 50% 50% / cover no-repeat;
+  transform: scale(1.04);
 }
+:root.dark #hive-splash .bg {
+  background-image: url('dusk.webp');
+}
+/* the camera eases in once and then holds still */
 #hive-splash.run .bg {
-  animation: hs-push 5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hs-push 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes hs-push {
-  from {
-    transform: scale(1.08);
-    filter: brightness(0.86) saturate(0.9);
-  }
   to {
-    transform: scale(1);
-    filter: brightness(1) saturate(1);
+    transform: none;
   }
 }
-/* warm, light falloff: frames the clearing without dimming the morning */
-#hive-splash .vignette {
+
+/* the stage drifts forward a touch as it fades, so leaving reads as stepping into the app */
+#hive-splash .stage {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 75% 70% at 50% 62%, rgba(90, 50, 10, 0) 55%, rgba(90, 50, 10, 0.32) 100%);
+  transition: transform 0.48s cubic-bezier(0.4, 0, 1, 1);
+}
+#hive-splash.out .stage {
+  transform: scale(1.04);
 }
 
-#hive-splash .hive-shadow {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(60, 40, 0, 0.45), rgba(60, 40, 0, 0) 70%);
-}
-
-/* pollen and dew glints drifting in the low sun */
+/* pollen in the day, fireflies at dusk */
 #hive-splash .mote {
   position: absolute;
   border-radius: 50%;
-  background: #fff6d6;
-  box-shadow: 0 0 6px 2px rgba(255, 236, 170, 0.6);
+  background: var(--hs-mote);
+  box-shadow: 0 0 6px 2px rgba(255, 220, 140, 0.55);
   opacity: 0;
 }
 #hive-splash.run .mote {
-  animation: hs-mote 7s ease-in-out infinite;
+  animation: hs-mote 8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 @keyframes hs-mote {
   0% {
@@ -75,147 +82,152 @@
     transform: translate3d(0, 0, 0);
   }
   30% {
-    opacity: 0.8;
+    opacity: 0.85;
   }
   70% {
     opacity: 0.6;
   }
   100% {
     opacity: 0;
-    transform: translate3d(26px, -48px, 0);
+    transform: translate3d(22px, -40px, 0);
   }
 }
 
 #hive-splash .hive {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform-origin: 50% 88%;
-  will-change: transform;
 }
-#hive-splash .hive img {
+#hive-splash .hive .whole {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
+  filter: drop-shadow(0 10px 16px rgba(40, 20, 0, 0.35));
 }
-#hive-splash .hive-glow {
-  position: absolute;
-  inset: -30%;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 214, 102, 0.5), rgba(255, 214, 102, 0) 62%);
+#hive-splash .hive.building .whole {
   opacity: 0;
-  transition: opacity 0.6s ease;
 }
-#hive-splash.lit .hive-glow {
-  opacity: 1;
+#hive-splash .hive .glow {
+  position: absolute;
+  inset: -45%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--hs-glow), transparent);
+}
+#hive-splash.run .hive .glow {
+  animation: hs-breathe 3.6s cubic-bezier(0.45, 0, 0.55, 1) 1.6s infinite alternate;
+}
+#hive-splash.still .hive .glow {
+  animation: none;
+}
+@keyframes hs-breathe {
+  to {
+    opacity: 0.6;
+  }
+}
+#hive-splash .cell {
+  position: absolute;
+  background-image: url('pentagon.webp');
+  background-repeat: no-repeat;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  opacity: 0;
+  will-change: transform, opacity;
 }
 
 #hive-splash .bee {
   position: absolute;
   left: 0;
   top: 0;
-  will-change: transform, opacity;
+  will-change: transform;
 }
-#hive-splash .bee img {
+#hive-splash .bee .bob,
+#hive-splash .bee .flip {
+  position: absolute;
+  inset: 0;
+}
+#hive-splash.run .bee .bob {
+  animation: hs-bob 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+@keyframes hs-bob {
+  from {
+    transform: translateY(-3px) rotate(-1.5deg);
+  }
+  to {
+    transform: translateY(4px) rotate(1.5deg);
+  }
+}
+#hive-splash .bee .mirrored {
+  transform: scaleX(-1);
+}
+#hive-splash .bee .body {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-#hive-splash .bee .body {
-  filter: drop-shadow(0 6px 10px rgba(60, 30, 0, 0.3));
+  filter: drop-shadow(0 8px 10px rgba(40, 20, 0, 0.3));
 }
 #hive-splash .bee .wings {
+  position: absolute;
+  height: auto;
   transform-origin: 38% 34%;
-  animation: hs-flap 0.07s linear infinite alternate;
+  opacity: 0.92;
+}
+#hive-splash.run .bee .wings {
+  animation: hs-flap 0.08s linear infinite alternate;
 }
 @keyframes hs-flap {
-  from {
-    transform: scaleY(1);
-  }
   to {
-    transform: scaleY(0.3);
+    transform: scaleY(0.35) skewX(-6deg);
   }
 }
 
+#hive-splash .ring {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 222, 130, 0.9);
+  box-shadow: 0 0 18px rgba(255, 214, 102, 0.6);
+  opacity: 0;
+}
 #hive-splash .spark {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 6px;
-  height: 6px;
-  margin: -3px 0 0 -3px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #fff3c4;
-  box-shadow: 0 0 8px 2px rgba(255, 230, 150, 0.85);
-  animation: hs-spark 0.7s ease-out forwards;
-}
-@keyframes hs-spark {
-  to {
-    opacity: 0;
-    transform: var(--p) scale(0.2);
-  }
+  box-shadow: 0 0 10px 3px rgba(255, 214, 102, 0.85);
+  opacity: 0;
 }
 
-/* "Hive5" poured in honey (SVG built by splash.js): revealed top-down as if poured, then it drips */
-#hive-splash .honey {
+#hive-splash .word {
   position: absolute;
   opacity: 0;
-  clip-path: inset(0 0 100% 0);
 }
-#hive-splash .honey svg {
+#hive-splash .word.in {
+  opacity: 1;
+}
+#hive-splash .word svg {
   display: block;
   width: 100%;
   height: auto;
   overflow: visible;
-}
-#hive-splash .honey .neck {
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-}
-#hive-splash .honey.in {
-  opacity: 1;
-  clip-path: inset(0 0 0 0);
-}
-#hive-splash .honey.pouring {
-  animation: hs-pour 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-@keyframes hs-pour {
-  from {
-    opacity: 0.6;
-    clip-path: inset(0 0 100% 0);
-    transform: translateY(-14px) scaleY(1.06);
-  }
-  to {
-    opacity: 1;
-    clip-path: inset(0 0 0 0);
-    transform: none;
-  }
-}
-
-/* a soft patch of shade on the grass keeps the golden word legible against the sunlit meadow */
-#hive-splash .honey-shade {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(52, 30, 0, 0.34), rgba(52, 30, 0, 0));
-  opacity: 0;
-  transition: opacity 1.2s ease;
-}
-#hive-splash.pour .honey-shade {
-  opacity: 1;
+  fill: var(--hs-word);
+  filter: drop-shadow(0 2px 6px var(--hs-word-shadow));
 }
 
 @media (prefers-reduced-motion: reduce) {
   #hive-splash.run .bg,
-  #hive-splash.run .mote {
+  #hive-splash.run .mote,
+  #hive-splash.run .bee .bob,
+  #hive-splash.run .bee .wings,
+  #hive-splash.run .hive .glow {
     animation: none;
   }
   #hive-splash .bg {
     transform: none;
-    filter: none;
   }
-  #hive-splash .honey {
-    clip-path: none;
-    transition: opacity 0.8s ease;
+  #hive-splash .stage,
+  #hive-splash.out .stage {
+    transition: none;
+    transform: none;
   }
 }

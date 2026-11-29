@@ -25,7 +25,7 @@
         var l = document.createElement('link');
         l.rel = 'preload';
         l.as = 'image';
-        l.href = '/splash/bg.webp';
+        l.href = document.documentElement.classList.contains('dark') ? '/splash/dusk.webp' : '/splash/day.webp';
         document.head.appendChild(l);
       })();
     </script>
@@ -34,13 +34,14 @@
     <div
       id="hive-splash"
       aria-hidden="true"
-      data-bg="/splash/bg.webp"
-      data-hive="/splash/hive.webp"
-      data-bee="/splash/bee.webp"
+      data-bg-dark="/splash/dusk.webp"
+      data-bg-light="/splash/day.webp"
+      data-pentagon="/splash/pentagon.webp"
+      data-bee-a="/splash/bee-a.webp"
+      data-bee-b="/splash/bee-b.webp"
       data-wings="/splash/wings.svg"
     >
       <div class="bg"></div>
-      <div class="vignette"></div>
     </div>
     <script src="/splash/splash.js"></script>
     <div id="root"></div>
