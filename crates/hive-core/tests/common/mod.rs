@@ -77,6 +77,8 @@ impl TestDaemon {
             .env_remove("HIVE_CORE_SOCKET")
             .env_remove("HIVE_CORE_STATE_DIR")
             .env_remove("HIVE_CORE_CONFIG")
+            // Claude Code history (§18) is read from the test dir, never the developer's ~/.claude
+            .env("CLAUDE_CONFIG_DIR", self.dir.path().join("claude"))
             // herdr discovery stays inside the test dir (never the developer's own herdr)
             .env("XDG_CONFIG_HOME", self.dir.path().join("xdg"))
             .env("XDG_STATE_HOME", self.dir.path().join("st"))

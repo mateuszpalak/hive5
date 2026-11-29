@@ -4,6 +4,7 @@
 
 pub mod agent;
 pub mod bus;
+pub mod claude_history;
 pub mod client;
 pub mod config;
 pub mod daemon;
