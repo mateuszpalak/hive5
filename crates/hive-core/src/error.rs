@@ -69,6 +69,8 @@ pub enum ErrorReason {
     CodexNotFound,
     InvalidProvider,
     ClaudeUnavailable,
+    // PLQ-470: input to a herdr pane arrives faster than the per-attachment limit
+    RateLimited,
     #[serde(other)]
     Unknown,
 }
@@ -115,6 +117,7 @@ impl ErrorReason {
         Self::CodexNotFound,
         Self::InvalidProvider,
         Self::ClaudeUnavailable,
+        Self::RateLimited,
         Self::Unknown,
     ];
 
@@ -159,6 +162,7 @@ impl ErrorReason {
             Self::CodexNotFound => "codex_not_found",
             Self::InvalidProvider => "invalid_provider",
             Self::ClaudeUnavailable => "claude_unavailable",
+            Self::RateLimited => "rate_limited",
             Self::Unknown => "unknown",
         }
     }

@@ -54,7 +54,7 @@ const PROBE_EVERY: Duration = Duration::from_secs(30);
 const MAX_IMPORTED: usize = 200;
 const MAX_READ_LINES: u32 = 400;
 /// hc protocol generation this code speaks
-const HC_GENERATION: u64 = 1;
+pub(crate) const HC_GENERATION: u64 = 1;
 
 /// The Herdr app space that holds exported sessions: an id the app does not know becomes a new
 /// space (named after the folder of its first terminal), so a fixed id keeps them together.
@@ -356,7 +356,7 @@ impl HerdrApi for SocketApi {
 }
 
 /// `{code, message, data: {kind}}` → readable text (codes are strings in herdr TUI, numbers in hc)
-fn error_text(method: &str, e: &Value) -> String {
+pub(crate) fn error_text(method: &str, e: &Value) -> String {
     let kind = e.pointer("/data/kind").and_then(Value::as_str).map(str::to_string);
     let code = kind.or_else(|| match e.get("code") {
         Some(Value::String(s)) => Some(s.clone()),
@@ -1131,15 +1131,43 @@ impl HerdrHub {
 
     /// Recent text of an imported agent (`herdr.read` / the server's `local.read`).
     pub async fn read(&self, env: &HerdrEnv, id: &str, lines: Option<u32>) -> Result<String, String> {
+        let (ep, pane) = self.resolve(env, id).map_err(ResolveError::message)?;
+        read_pane(ep.flavor, &SocketApi::for_endpoint(&ep), &pane, lines).await
+    }
+
+    /// The herdr server and pane of an imported session: only while the import is on and only
+    /// ids the last import pass found (a caller can never name an arbitrary pane).
+    pub fn resolve(&self, env: &HerdrEnv, id: &str) -> Result<(HerdrEndpoint, String), ResolveError> {
         if !self.settings().import {
-            return Err("Pokazywanie sesji z herdr jest wyłączone na tym urządzeniu".into());
+            return Err(ResolveError::ImportOff);
         }
-        let (session, pane) = parse_local_id(id).ok_or("Niepoprawny identyfikator sesji herdr")?;
+        let (session, pane) = parse_local_id(id).ok_or(ResolveError::BadId)?;
         if !self.snapshot().sessions.iter().any(|s| s.id == id) {
-            return Err("Nie ma takiej sesji herdr (mogła się zakończyć)".into());
+            return Err(ResolveError::Gone);
         }
-        let ep = discover(env).into_iter().find(|e| e.name == session).ok_or("Sesja herdr nie działa")?;
-        read_pane(ep.flavor, &SocketApi::for_endpoint(&ep), pane, lines).await
+        let ep = discover(env).into_iter().find(|e| e.name == session).ok_or(ResolveError::NotRunning)?;
+        Ok((ep, pane.to_string()))
+    }
+}
+
+/// Why an imported session id does not lead to a herdr pane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResolveError {
+    ImportOff,
+    BadId,
+    Gone,
+    NotRunning,
+}
+
+impl ResolveError {
+    pub fn message(self) -> String {
+        match self {
+            Self::ImportOff => "Pokazywanie sesji z herdr jest wyłączone na tym urządzeniu",
+            Self::BadId => "Niepoprawny identyfikator sesji herdr",
+            Self::Gone => "Nie ma takiej sesji herdr (mogła się zakończyć)",
+            Self::NotRunning => "Sesja herdr nie działa",
+        }
+        .into()
     }
 }
 

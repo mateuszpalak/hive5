@@ -53,6 +53,8 @@ pub struct Daemon {
     pub runner: Mutex<Option<crate::runner::RunnerHandle>>,
     /// herdr integration state (§17)
     pub herdr: crate::herdr::HerdrHub,
+    /// live views of / typing into imported herdr sessions (§17.8, PLQ-470)
+    pub herdr_live: Arc<crate::herdr_live::LiveHub>,
 }
 
 fn status_name(s: SessionStatus) -> &'static str {
@@ -103,6 +105,7 @@ impl Daemon {
             closed_tx,
             runner: Mutex::new(None),
             herdr: crate::herdr::HerdrHub::default(),
+            herdr_live: Arc::default(),
             self_exe: opts.self_exe,
             paths,
             cfg,
@@ -830,6 +833,7 @@ impl Daemon {
     /// Connection closed: drop its subscriptions and attachments (releasing terminal control).
     pub fn connection_closed(&self, conn: &ConnHandle) {
         self.bus.drop_conn(&conn.id);
+        self.herdr_live.close_owner(&conn.id);
         let atts: Vec<(String, AttachmentInfo)> = conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).drain().collect();
         for (aid, info) in atts {
             if let Ok(s) = self.get(&info.session_id) {
@@ -906,6 +910,10 @@ impl Daemon {
     /// Re-read the herdr opt-in (`runner.json` from the server, `config.json` locally).
     pub fn refresh_herdr_settings(&self) {
         self.herdr.set_settings(crate::herdr::effective_settings(&self.paths, &self.cfg));
+        if !self.herdr.settings().import {
+            // the owner switched the import off: no live view or typing outlives it
+            self.herdr_live.close_all();
+        }
     }
 
     pub fn runner_info(&self) -> CoreRunnerInfo {

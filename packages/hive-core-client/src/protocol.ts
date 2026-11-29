@@ -431,8 +431,11 @@ export interface CoreNotificationMap {
   /** live terminal bytes for an attachment (not persisted in the journal) */
   'terminal.output': { attachmentId: string; sessionId: CoreSessionId; outputSeq: number; dataBase64: string };
   /** an attachment ended (session exited, control taken over, detached by the daemon) */
-  'session.detached': { attachmentId: string; sessionId: CoreSessionId; reason: 'exited' | 'taken_over' | 'removed' | 'shutdown' | 'slow' };
+  'session.detached': { attachmentId: string; sessionId: CoreSessionId; reason: CoreDetachReason };
 }
+
+/** why an attachment ended; `lost` = herdr closed the stream or stopped answering (PLQ-470) */
+export type CoreDetachReason = 'exited' | 'taken_over' | 'removed' | 'shutdown' | 'slow' | 'lost';
 
 export type CoreNotificationMethod = keyof CoreNotificationMap & string;
 
@@ -495,6 +498,28 @@ export interface CoreHerdrStatus {
   lastError: string | null;
 }
 
+/** `herdr.attach` (§17.8, PLQ-470): a live view of an imported herdr session */
+export interface CoreHerdrAttachParams {
+  /** an id `herdr.sessions` listed */
+  sessionId: string;
+  /** `observe` (default) only watches; `control` lets this connection type */
+  mode?: 'observe' | 'control';
+  cols?: number;
+  rows?: number;
+}
+
+export interface CoreHerdrAttachResult {
+  attachmentId: string;
+  sessionId: string;
+  mode: 'observe' | 'control';
+  flavor: CoreHerdrFlavor;
+  /** the pane's size when herdr says it (hc) */
+  cols: number | null;
+  rows: number | null;
+  /** `herdr.resize` changes the pane's size (hc `control` only) */
+  resizable: boolean;
+}
+
 /** `herdr.sessions` */
 export interface CoreHerdrSessions {
   available: boolean;
@@ -551,6 +576,12 @@ export interface CoreMethods {
   'herdr.status': { params: undefined; result: { herdr: CoreHerdrStatus } };
   'herdr.sessions': { params: undefined; result: CoreHerdrSessions };
   'herdr.read': { params: { sessionId: string; lines?: number }; result: { text: string } };
+  /** live view (PLQ-470): output as `terminal.output`, the end as `session.detached` */
+  'herdr.attach': { params: CoreHerdrAttachParams; result: CoreHerdrAttachResult };
+  /** keys a person typed (control attachments only; ≤ 16 KiB per call) */
+  'herdr.input': { params: { attachmentId: string; data?: string; dataBase64?: string; keys?: string[] }; result: { ok: true } };
+  'herdr.resize': { params: { attachmentId: string; cols: number; rows: number }; result: { ok: true } };
+  'herdr.detach': { params: { attachmentId: string }; result: { ok: true } };
   'herdr.configure': { params: Partial<DeviceHerdrSettings>; result: { herdr: CoreHerdrStatus } };
 
   /** Claude Code CLI conversations on the device (§18): read-only list and bounded transcript */
