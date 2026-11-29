@@ -115,6 +115,19 @@ describe('settings page', () => {
     expect(screen.getByText('Panel integracji')).toBeTruthy();
     expect(window.location.search).toContain('tab=integrations');
   });
+
+  it('keeps the theme picker only in Wygląd; the overview shows the choice and links there', () => {
+    renderPage();
+    expect(screen.queryByRole('radiogroup', { name: 'Motyw' })).toBeNull();
+    const link = screen.getAllByRole('button').find((el) => !el.closest('nav') && el.textContent?.includes('Wygląd'))!;
+    expect(link.textContent).toContain('Motyw: systemowy');
+    fireEvent.click(link);
+    expect(window.location.search).toContain('tab=appearance');
+    fireEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
+    expect(session.updateSettings).toHaveBeenCalledWith({ theme: 'dark' });
+    expect(screen.getAllByRole('radiogroup', { name: 'Motyw' })).toHaveLength(1);
+    localStorage.removeItem('hive.theme');
+  });
 });
 
 describe('collectSettingsCards', () => {
