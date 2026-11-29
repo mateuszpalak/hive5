@@ -1,4 +1,4 @@
-import type { Actor, Id, JsonObject, ProjectSettings, Task, TaskPriority, UpdateTaskInput } from '@hive/contracts';
+import type { Actor, Id, JsonObject, ProjectSettings, TaskPriority, UpdateTaskInput } from '@hive/contracts';
 import type { AppContext, AppPlugin, WebhookRequest } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { createPluginKv } from '../../sdk.ts';

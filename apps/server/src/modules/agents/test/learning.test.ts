@@ -5,7 +5,7 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { buildSystemPrompt } from '../prompt.ts';
 import { isPendingSuggestion, replyStylePerson } from '../learning.ts';
 import { lessonState, saveLesson } from '../lessons.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** Agents learn from people: private feedback → lessons, reply style per person, instruction proposals. */
 

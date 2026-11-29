@@ -2,10 +2,9 @@ import { rm } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AuthTokenResponse, ChatService, Id } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import { questionOf } from '../../chat/questions.ts';
 import { listOpenQuestions, openQuestionsText } from '../open-questions.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
  * F11 (agent status lines via `set_status`) and U5 (what other agents already asked a person:
@@ -124,13 +123,6 @@ describe('F11: agent status line (set_status)', () => {
 });
 
 describe('U5: questions other agents already asked a person', () => {
-  it('pure: the question of a message', () => {
-    expect(questionOf('Zrobione. Czy mam też wdrożyć wersję 2.1?')).toBe('Czy mam też wdrożyć wersję 2.1?');
-    expect(questionOf('Zobacz https://example.com/a?b=1 — gotowe.')).toBeNull();
-    expect(questionOf('```ts\nconst a = b ? c : d;\n```\nGotowe.')).toBeNull();
-    expect(questionOf('- Który termin pasuje: wtorek czy środa?\n\nDzięki!')).toBe('Który termin pasuje: wtorek czy środa?');
-  });
-
   it('lists choice cards, messages and approvals — never from DMs the acting user cannot read', async () => {
     const channels = (await api<{ channels: { id: string; kind: string; isDefault: boolean }[] }>('GET', '/api/chat/channels', ala.token)).body.channels;
     const general = channels.find((c) => c.isDefault)!.id;

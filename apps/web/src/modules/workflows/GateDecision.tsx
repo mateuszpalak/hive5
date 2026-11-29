@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CircleHelp, ShieldCheck, XCircle } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { useSession } from '@/shell';
-import { detectMac, isEditableTarget, isModalOpen, matchesShortcut, shortcutKeys } from '@/lib/shortcuts';
+import { useSession, detectMac, isEditableTarget, isModalOpen, matchesShortcut, shortcutKeys } from '@/shell';
 import { Badge, Button, Card, cn, Textarea, toast } from '@/ui';
 import { useDecideGate, useRefreshGate, useSetGateCriterion } from './api';
 import { gateDecisionState, voteFeedback } from './gate-decision';

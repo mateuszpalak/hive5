@@ -1,6 +1,6 @@
 import type { AutomationPollState, Id, IsoDate, JsonObject } from '@hive/contracts';
 import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS } from '@hive/contracts';
-import type { AppContext, AppPlugin, AppPoller, WebhookEvent } from '@hive/plugin-sdk';
+import type { AppPlugin, AppPoller, WebhookEvent } from '@hive/plugin-sdk';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
 import { matchesEventName } from './filter.ts';

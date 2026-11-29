@@ -17,7 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { api, useFeature, useSession, ws } from '@/shell';
+import { api, useFeature, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
 import { Button, Card, CardHeader, EmptyState, PageHeader, Select, Spinner, Tabs, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
@@ -31,7 +31,6 @@ import { LimitsWidget } from './LimitsWidget';
 import { AskAgentWidget } from './AskAgentWidget';
 import { RecapWidget } from './RecapWidget';
 import { OnboardingBar } from './OnboardingBar';
-import { detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
 
 const IS_MAC = detectMac();
 

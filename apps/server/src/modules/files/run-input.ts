@@ -76,7 +76,7 @@ function isInlinableText(a: Attachment, data: Uint8Array): boolean {
 
 function decodeText(b: Uint8Array): string {
   // a cut in the middle of a multi-byte character becomes U+FFFD (non-fatal decoder)
-  return new TextDecoder('utf-8').decode(b).replace(/^﻿/, '');
+  return new TextDecoder('utf-8').decode(b).replace(/^\uFEFF/, '');
 }
 
 /** Fence longer than any backtick run inside the content. */

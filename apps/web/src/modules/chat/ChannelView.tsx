@@ -3,8 +3,7 @@ import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-rou
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Palette, Route, Search, Server, Users } from 'lucide-react';
 import { AGENT_REPLY_STYLE_LABELS, AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationSummary, type Id } from '@hive/contracts';
-import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
-import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useSession, useTyping, useWsTopic } from '@/shell';
+import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';

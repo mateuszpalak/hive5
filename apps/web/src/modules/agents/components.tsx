@@ -1,5 +1,5 @@
 import type { AgentStatus, Id, ProviderLimitWindow, RunStatus } from '@hive/contracts';
-import { useAgentMood } from '@/lib/agent-mood';
+import { useAgentMood } from '@/shell';
 import { Avatar, Badge, cn, STATUS_LABEL, StatusDot } from '@/ui';
 import { formatResetAt, formatResetIn, limitTone, RUN_STATUS } from './format';
 import type { AgentDetails } from './types';

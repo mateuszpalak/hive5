@@ -17,7 +17,7 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
   const [view, setView] = useState<View>('diff');
   const [confirm, setConfirm] = useState(false);
 
-  const list = versions.data ?? [];
+  const list = useMemo(() => versions.data ?? [], [versions.data]);
   const current = list.find((v) => v.version === (selected ?? currentVersion)) ?? list[0];
   const base = useMemo(() => {
     if (!current) return undefined;

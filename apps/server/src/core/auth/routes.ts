@@ -42,6 +42,7 @@ export function isAllowedNativeRedirect(uri: string): boolean {
  */
 export function safeReturnTo(value: unknown, baseUrl = 'http://hive.invalid'): string {
   if (typeof value !== 'string' || value.length > 500) return '/';
+  // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
   if (/[\x00-\x1f\x7f]/.test(value) || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
   let url: URL;
   try {

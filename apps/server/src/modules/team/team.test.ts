@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentRunDetails, AuthTokenResponse, DashboardData, Handoff, Id, TeamLimitsResponse, TeamSettings } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
-import { fakeState, writeFakePlugins } from '../agents/test/fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../test/fake-provider.ts';
 import { autoAccepts, availableOf, limitsVisible } from './service.ts';
 
 process.env['HIVE_TEAM_BACKGROUND'] = '0';

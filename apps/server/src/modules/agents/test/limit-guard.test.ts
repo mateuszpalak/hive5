@@ -16,7 +16,7 @@ import {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { activityFromEvents } from '../activity.ts';
 import { LIMIT_RESUME_PROMPT } from '../runner.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** F7 (pause at 95 % of the payer's limit) and F12 (autonomy brake of agent ↔ agent chains). */
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { Check, Forward, Laptop, Settings, Users, X } from 'lucide-react';
 import type { Handoff, TeamMemberLimits } from '@hive/contracts';
-import { availableLabel, HandoffDialog, LimitBar, RunnerSelect, useSession, useTeamLimits } from '@/shell';
+import { HandoffDialog, LimitBar, RunnerSelect, useSession, useTeamLimits } from '@/shell';
 import { Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Input, PageHeader, Spinner, StatusDot, Textarea, toast } from '@/ui';
 import { HANDOFF_STATUS, useCancelHandoff, useDecideHandoff, useHandoff, useHandoffs, useTeamSettings } from './api';
 

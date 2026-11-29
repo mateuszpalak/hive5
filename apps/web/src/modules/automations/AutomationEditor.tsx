@@ -632,6 +632,7 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
 
 function LabelsInput({ value, onChange, ...rest }: { value: string[]; onChange: (v: string[]) => void; id?: string }) {
   const [text, setText] = useState(value.join(', '));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sync only when the labels change, not on every new array
   useEffect(() => setText(value.join(', ')), [value.join(',')]);
   return (
     <Input
@@ -650,6 +651,7 @@ function useDebounced<T>(value: T, ms: number): T {
   useEffect(() => {
     const h = setTimeout(() => setV(value), ms);
     return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the serialized value, so an equal new object does not restart the timer
   }, [key, ms]);
   return v;
 }

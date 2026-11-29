@@ -238,7 +238,6 @@ export function ChannelSettingsDialog({
                 {(p) => (
                   <RunnerSelect
                     {...p}
-                    // eslint-disable-next-line jsx-a11y/no-autofocus -- opened from „Gdzie pracują agenci…” in the header menu
                     autoFocus={initialTab === 'runner'}
                     value={channel.agentRunner ?? null}
                     defaultLabel="Tak jak ustawiono w każdym agencie"

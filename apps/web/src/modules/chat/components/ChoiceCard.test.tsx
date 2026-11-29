@@ -5,7 +5,7 @@ import type { ReactElement } from 'react';
 import type { MessageChoices } from '@hive/contracts';
 import type { ChatMessage } from '../types';
 
-vi.mock('@/shell', () => ({ useSession: () => ({ user: { id: 'ala' }, org: { id: 'org-1' } }), api: {} }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')), useSession: () => ({ user: { id: 'ala' }, org: { id: 'org-1' } }), api: {} }));
 const answerChoice = vi.fn();
 vi.mock('../api', () => ({ chatKeys: { messages: () => ['m'], thread: () => ['t'] }, chatApi: { answerChoice: (...a: unknown[]) => answerChoice(...a) } }));
 vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));

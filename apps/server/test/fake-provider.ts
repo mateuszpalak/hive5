@@ -26,7 +26,7 @@ export function fakeState(): FakeClaudeState {
   return g.__fakeClaude;
 }
 
-const SDK = join(import.meta.dirname, '../../../../../../packages/plugin-sdk/src/index.ts');
+const SDK = join(import.meta.dirname, '../../../packages/plugin-sdk/src/index.ts');
 
 const SOURCE = `import { defineProviderPlugin } from ${JSON.stringify(SDK)};
 const state = () => globalThis.__fakeClaude;

@@ -27,6 +27,7 @@ export function DocsPage() {
     if ((filters.q ?? '') === query) return;
     const h = setTimeout(() => setFilters({ ...filters, q: query.trim() ? query : undefined }, true), 250);
     return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only typing debounces into the URL; the URL echo is handled by the next effect
   }, [query]);
   useEffect(() => setQuery(filters.q ?? ''), [filters.q]);
 

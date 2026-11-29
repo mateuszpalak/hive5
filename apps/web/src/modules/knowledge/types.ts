@@ -1,4 +1,4 @@
-import type { Actor, EmbeddingIndexStatus, Id, IsoDate, KnowledgeDoc, KnowledgeDocType, KnowledgeSearchHit, MemoryItem, SearchMode } from '@hive/contracts';
+import type { Actor, Id, IsoDate, KnowledgeDoc, KnowledgeDocType, KnowledgeSearchHit, MemoryItem, SearchMode } from '@hive/contracts';
 
 export type ScopeKind = 'org' | 'project' | 'user' | 'agent';
 export type DocSource = 'hive' | 'marketplace';

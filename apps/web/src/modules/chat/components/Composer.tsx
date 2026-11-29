@@ -60,6 +60,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- uploads.add is the stable part of the uploads object
   useImperativeHandle(handleRef, () => ({ addFiles: (files) => withFiles && !disabled && uploads.add(files), focus: () => ref.current?.focus() }), [withFiles, disabled, uploads.add]);
 
   const slashQuery = commands?.length && !initial ? activeSlashQuery(text, caret) : null;

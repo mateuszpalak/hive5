@@ -2,11 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Bot, Check, Download, ExternalLink, PencilLine, Plug, ScrollText, Sparkles, Store } from 'lucide-react';
-import { useSession } from '@/shell';
+import { useCatalogItem, useCatalogItems, useSession } from '@/shell';
 import { Badge, Button, cn, DEFAULT_MASCOT, EmptyState, PageHeader, Spinner } from '@/ui';
-import { useItem, useItems } from '../marketplace/api';
+// eslint-disable-next-line hive/module-boundaries -- the catalog agent install reuses the marketplace dependency-plan dialog; moving it behind the shell is a follow-up
 import { InstallDialog } from '../marketplace/InstallDialog';
-import type { CatalogItemDetail, CatalogItemView, CatalogKind, DependencyView } from '../marketplace/types';
+import type { CatalogItemDetail, CatalogItemView, CatalogKind, DependencyView } from '@hive/contracts';
 import { AgentForm } from './AgentForm';
 import { AgentsPage } from './AgentsPage';
 import { agentKeys, useAgents } from './api';
@@ -82,7 +82,7 @@ function BlankForm({ onSaved }: { onSaved: (a: AgentDetails) => void }) {
 const PREVIEW_MASCOTS = ['code-reviewer', 'product-discovery', 'bug-triager'];
 
 function StartChooser({ onPick }: { onPick: (step: 'gallery' | 'blank') => void }) {
-  const items = useItems('agent');
+  const items = useCatalogItems('agent');
   const count = items.data?.length;
   return (
     <div role="group" aria-label="Jak chcesz zacząć?" className="grid gap-3 sm:grid-cols-2">
@@ -138,7 +138,7 @@ function StartOption({ title, description, meta, art, onClick, autoFocus }: { ti
 }
 
 function TemplateGallery({ onPick }: { onPick: (slug: string) => void }) {
-  const items = useItems('agent');
+  const items = useCatalogItems('agent');
   const list = items.data ?? [];
   const details = useTemplateDetails(list);
   if (items.isLoading) return <Spinner className="mx-auto my-12 size-6" />;
@@ -229,7 +229,7 @@ function DependencyRow({ dep, canInstall, onInstall }: { dep: DependencyView; ca
 function TemplateReview({ slug, onSaved }: { slug: string; onSaved: (a: AgentDetails) => void }) {
   const { org, hasRole } = useSession();
   const qc = useQueryClient();
-  const item = useItem('agent', slug);
+  const item = useCatalogItem('agent', slug);
   const agents = useAgents();
   const [installing, setInstalling] = useState<DependencyView | null>(null);
   // „Wszystkie ustawienia” in the dialog carries what was already typed there

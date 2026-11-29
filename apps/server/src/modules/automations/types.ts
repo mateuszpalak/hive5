@@ -1,6 +1,5 @@
 import type { Automation, AutomationRun, Id, IsoDate, JsonObject } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
-import type { CiChecksQuery, CiChecksResult } from './ci-checks.ts';
 
 /**
  * Local extensions of the shared automation contracts.

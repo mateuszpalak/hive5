@@ -1,4 +1,4 @@
-import type { ExposedAgentView, Id, IsoDate, RemoteAgent, RemoteAgentTask } from '@hive/contracts';
+import type { ExposedAgentView, RemoteAgent, RemoteAgentTask } from '@hive/contracts';
 
 export type { AdvertisedSkill, ExposedAgentView } from '@hive/contracts';
 

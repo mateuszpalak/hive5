@@ -118,7 +118,10 @@ export const workflowFileSchema = z
       const queue = [start.id];
       while (queue.length) {
         const id = queue.shift()!;
-        for (const e of g.edges) if (e.source === id && !seen.has(e.target)) (seen.add(e.target), queue.push(e.target));
+        for (const e of g.edges) if (e.source === id && !seen.has(e.target)) {
+          seen.add(e.target);
+          queue.push(e.target);
+        }
       }
       for (const n of g.nodes) if (!seen.has(n.id)) ctx.addIssue({ code: 'custom', message: `Węzeł "${n.id}" jest nieosiągalny ze startu`, path: ['nodes'] });
     }
