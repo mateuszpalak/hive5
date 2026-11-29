@@ -253,3 +253,31 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   read and the person is in; approvals only from readable conversations (or the viewer's own,
   conversation-less runs); in a conversation others read along (any channel, a DM with a colleague)
   questions from DMs / private channels are left out unless asked in that same conversation.
+
+## Reguły zgód — „Zawsze pozwalaj na…” (PLQ-428, D24)
+
+- **Where it is checked:** `RunManager.#approvalRequester` asks `PermissionRules.autoAllow`
+  (`permission-rules.ts`) before every `kind: 'tool'` approval — SDK runs (the Claude plugin's
+  `canUseTool` → `requestApproval`), hive-core sessions (`approval.requested`) and device runs
+  (runners hub relay) all pass through it, so the plugin itself is unchanged. Matching is the pure
+  `decideToolPermission` in `packages/contracts/src/permission-rules.ts` (tokenizer
+  `parseShellWords`, built-in stops `BUILTIN_PERMISSION_STOPS`).
+- **Audit:** an allowed call is an `agent_approvals` row with `status = 'approved'`, `rule_id`
+  set and no `decided_by`, plus the run event `approval_auto` → activity verb `allowed`
+  („Dozwolone regułą: npm test …”, placed before the tool row). Chat cards skip those rows.
+  The rule's `use_count` / `last_used_at` are bumped; `agent.permission_rule.created|revoked`
+  go to the audit log.
+- **Routes:** `GET /approvals/:id/rule-options` (deciders only), `POST /approvals/:id
+  {decision: 'approve', rule: {key, scope: 'agent' | 'project', forEveryone?}}` (the choice is
+  validated before the approval is decided), `GET /permission-rules?agentId=&projectId=`
+  (admins: all; others: rules for their runs or created by them), `DELETE /permission-rules/:id`.
+- **Table:** `agent_permission_rules` (migration 219): `project_id` (NULL = runs without a
+  project, agent rules only), `agent_id` (NULL = every agent of the project),
+  `applies_to_user_id` (NULL = everyone, admin-only), `kind`, `pattern`, `created_by`,
+  `source_approval_id`, `revoked_at/by`, `use_count`, `last_used_at`; one active rule per shape.
+- **Extension point:** PLQ-430 (autonomy levels) and PLQ-434 (stop rules) plug into
+  `decideToolPermission(call, rules, env, { stops })`; a stop always wins over rules and levels.
+- **Known gaps:** a prefix rule allows any arguments of that command (e.g. `git log --output=…`);
+  pending approvals of the same run are not resolved retroactively when a rule is created; project
+  settings (`EditProjectDialog` in the shell) have no rules list yet — Settings › Reguły zgód
+  groups them by project.
