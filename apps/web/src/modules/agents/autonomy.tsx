@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { Gauge, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
 import { AUTONOMY_LEVEL_LABEL, type AutoDecisionEntry, type AutoDecisionsResponse, type AutonomyLevel, type AutonomySetting, type AutonomyView, type Id } from '@hive/contracts';
 import { api, useServerCapability, useSession, type ChannelSlotProps, type ProjectSlotProps } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, Dialog, HoldButton, PageHeader, Select, Spinner, Tabs, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, cn, Dialog, Disclosure, HoldButton, PageHeader, Select, Spinner, Tabs, toast } from '@/ui';
 import { relativeTime } from './format';
 
 /**
@@ -388,6 +388,18 @@ export function AutoDecisionsPage() {
 export function ChannelAutonomySlot({ channelId, channelName, archived }: ChannelSlotProps) {
   if (archived) return null;
   return <AutonomyButton place={{ channelId }} title={`Poziom autonomii na #${channelName}`} />;
+}
+
+/** `channel.options`: the channel's level in its options (right sidebar, PLQ-464); the chip says it while folded. */
+export function ChannelAutonomyOptions({ channelId, archived }: ChannelSlotProps) {
+  const supported = useAutonomySupported();
+  const query = useAutonomy({ channelId }, supported && !archived);
+  if (!supported || archived) return null;
+  return (
+    <Disclosure title="Poziom autonomii" trailing={query.data ? <AutonomyChip view={query.data} /> : null} storageKey="chat.options.autonomy">
+      <AutonomyPicker place={{ channelId }} />
+    </Disclosure>
+  );
 }
 
 /** `project.settings`: the project's level in Settings → Projekty. */

@@ -7,6 +7,7 @@ export { Avatar, avatarTone, initials, type AvatarProps } from './Avatar';
 export { CATALOG_MASCOTS, DEFAULT_MASCOT, MASCOT_ART, isImageAvatar, mascotRig, resolveAgentAvatar, type AgentMood, type MascotRig, type ResolvedAvatar } from './mascots';
 export { Badge, badgeVariant, CountBadge, StatusDot, STATUS_LABEL, type BadgeProps, type BadgeTone, type BadgeVariant } from './Badge';
 export { Tabs, type TabItem } from './Tabs';
+export { Disclosure, type DisclosureProps } from './Disclosure';
 export { Markdown } from './Markdown';
 export { EmptyState, HiveScene, ILLUSTRATIONS, PlushArt, type EmptyStateProps } from './EmptyState';
 export { celebrate, type CelebrateOptions } from './celebrate';

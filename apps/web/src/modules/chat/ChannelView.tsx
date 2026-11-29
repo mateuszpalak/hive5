@@ -1,9 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Palette, Route, Search, Server, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Palette, Search, Server, Users } from 'lucide-react';
 import { AGENT_REPLY_STYLE_LABELS, AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationSummary, type Id } from '@hive/contracts';
-import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
+import {
+  HandoffDialog,
+  ModuleSlot,
+  platform,
+  ProfileTrigger,
+  RightPanel,
+  TopBarSlot,
+  useRightPanel,
+  useServerCapability,
+  useSession,
+  useTyping,
+  useWsTopic,
+  detectMac,
+  isModalOpen,
+  matchesShortcut,
+} from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
@@ -19,6 +34,7 @@ import { TtlCountdown } from './components/TtlCountdown';
 import { ThreadPanel } from './components/ThreadPanel';
 import { TypingLine } from './components/TypingLine';
 import { ChannelSettingsDialog } from './dialogs/ChannelSettingsDialog';
+import { ChannelOptions } from './panel/ChannelOptions';
 import { ChatAppearanceDialog } from './appearance/ChatAppearanceDialog';
 import { CreateTaskDialog } from './dialogs/CreateTaskDialog';
 import { SaveKnowledgeDialog } from './dialogs/SaveKnowledgeDialog';
@@ -92,7 +108,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const typing = useTyping(channelId);
   const batching = useAgentBatching(channelId, null, conversationId);
   const send = useSendMessage(channelId, null, { conversationId });
-  const [settings, setSettings] = useState<null | 'about' | 'members' | 'runner' | 'agents'>(null);
+  // DMs: the details dialog (channels: the options in the right sidebar, PLQ-464)
+  const [settings, setSettings] = useState<null | 'about' | 'runner'>(null);
+  const rightPanel = useRightPanel();
   const [handoff, setHandoff] = useState<{ prompt: string; agentId: Id | null } | null>(null);
   const post = usePostMessage(channelId, null, { conversationId });
   const [searching, setSearching] = useState(false);
@@ -486,7 +504,13 @@ function ChannelView({ channelId }: { channelId: Id }) {
               <ChannelIcon channel={channel} me={user.id} />
             </span>
           )}
-          <button type="button" className="min-w-24 flex-1 text-left" onClick={() => setSettings('about')}>
+          <button
+            type="button"
+            className="min-w-24 flex-1 text-left"
+            // channels: opens the right sidebar with the channel's options (PLQ-464)
+            onClick={() => (direct ? setSettings('about') : rightPanel.setOpen(true))}
+            {...(direct ? {} : { title: 'Szczegóły kanału', 'aria-controls': 'right-sidebar' })}
+          >
             <h1 className="truncate text-[15px] font-semibold">{title}</h1>
             {peerStatus ? (
               <p className="flex text-xs text-muted">
@@ -502,26 +526,24 @@ function ChannelView({ channelId }: { channelId: Id }) {
             <Button variant="ghost" size="icon-sm" aria-label="Szukaj w wiadomościach" title="Szukaj w wiadomościach" onClick={() => setSearching(true)}>
               <Search className="size-4" />
             </Button>
-            <Menu
-              align="end"
-              items={[
-                { label: direct ? 'Szczegóły rozmowy' : 'Szczegóły kanału', icon: <Info />, onSelect: () => setSettings('about') },
-                ...(!direct ? [{ label: 'Członkowie', icon: <Users />, hint: channel.memberCount, onSelect: () => setSettings('members') } satisfies MenuItem] : []),
-                // idea F3: opt-in answers without an @mention
-                ...(!direct
-                  ? [{ label: 'Odpowiedzi bez @wzmianki…', icon: <Route />, ...(channel.agentRouter?.enabled ? { hint: 'wł.' } : {}), onSelect: () => setSettings('agents') } satisfies MenuItem]
-                  : []),
-                ...(showRunner ? [{ label: 'Gdzie pracują agenci…', icon: <Server />, onSelect: () => setSettings('runner') } satisfies MenuItem] : []),
-                ...(agentPeer && isMember ? [{ label: 'Zleć wykonanie…', icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } satisfies MenuItem] : []),
-                { label: 'Wygląd rozmowy…', icon: <Palette />, onSelect: () => setAppearanceOpen(true) },
-                ...(agentPeer ? replyStyleItems : []),
-              ]}
-              trigger={(p) => (
-                <Button {...p} variant="ghost" size="icon-sm" aria-label="Więcej opcji rozmowy" title="Więcej">
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              )}
-            />
+            {/* channels: everything else lives in the right sidebar (PLQ-464); DMs keep the menu until PLQ-465 */}
+            {direct && (
+              <Menu
+                align="end"
+                items={[
+                  { label: 'Szczegóły rozmowy', icon: <Info />, onSelect: () => setSettings('about') },
+                  ...(showRunner ? [{ label: 'Gdzie pracują agenci…', icon: <Server />, onSelect: () => setSettings('runner') } satisfies MenuItem] : []),
+                  ...(agentPeer && isMember ? [{ label: 'Zleć wykonanie…', icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } satisfies MenuItem] : []),
+                  { label: 'Wygląd rozmowy…', icon: <Palette />, onSelect: () => setAppearanceOpen(true) },
+                  ...(agentPeer ? replyStyleItems : []),
+                ]}
+                trigger={(p) => (
+                  <Button {...p} variant="ghost" size="icon-sm" aria-label="Więcej opcji rozmowy" title="Więcej">
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                )}
+              />
+            )}
           </div>
         </header>
         {!direct && <TtlCountdown channel={channel} canExtend={isMember && canWrite} className="mx-4 mt-2 self-start" />}
@@ -637,7 +659,13 @@ function ChannelView({ channelId }: { channelId: Id }) {
 
       {!direct && <ModuleSlot name="channel.panel" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
 
-      <ChannelSettingsDialog open={settings !== null} onClose={() => setSettings(null)} channel={channel} canManage={canManage} showRunner={showRunner} initialTab={settings ?? 'about'} />
+      {direct ? (
+        <ChannelSettingsDialog open={settings !== null} onClose={() => setSettings(null)} channel={channel} canManage={canManage} showRunner={showRunner} initialTab={settings ?? 'about'} />
+      ) : (
+        <RightPanel title="Szczegóły kanału">
+          <ChannelOptions channel={channel} canManage={canManage} showRunner={showRunner} canWrite={canWrite && isMember} />
+        </RightPanel>
+      )}
       {handoff && (
         <HandoffDialog
           target={{ kind: 'chat', channelId: channel.id, threadId: null, conversationId, title: direct ? `Rozmowa z ${agentPeer?.name ?? title}` : `#${channel.name}` }}

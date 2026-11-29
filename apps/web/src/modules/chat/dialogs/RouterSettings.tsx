@@ -131,7 +131,7 @@ function RouterSettingsForm({ channel, canManage, members }: { channel: ChannelS
               ))}
             </div>
           ) : (
-            <p className="text-xs text-muted">W kanale nie ma jeszcze agentów. Dodaj ich w zakładce „Członkowie”.</p>
+            <p className="text-xs text-muted">W kanale nie ma jeszcze agentów. Dodaj ich w sekcji „Członkowie”.</p>
           )}
           <div className="flex justify-end">
             <Button variant="primary" disabled={!dirty || !maxValid} loading={save.isPending} onClick={() => save.mutate()}>
