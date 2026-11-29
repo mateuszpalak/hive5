@@ -4,7 +4,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: dark hive at night — asymmetric hero (claim + waitlist | live app window), then a lifecycle loop, feature comb, the "high five" handoff, where-it-runs split, FAQ, closing CTA. */
+/* Layout: dark hive at night — asymmetric hero (claim + downloads | live app window), then a lifecycle loop, feature comb, the "high five" handoff, where-it-runs split, FAQ, closing CTA. */
 :root {
   --bg: #0c0e13;
   --surface: #14171f;
@@ -69,12 +69,11 @@ section { padding-block: clamp(3.5rem, 8vw, 6.5rem); }
 .hero .lead { color: #fff3dc; text-shadow: 0 1px 12px rgba(40, 20, 0, .55); max-width: 38rem; }
 .hero .pun { color: #fff3dc; }
 .hero .pun span:first-child { background: rgba(255, 250, 240, .16); border-color: rgba(255, 250, 240, .28); backdrop-filter: blur(6px); }
-.hero .waitlist { width: 100%; justify-items: center; }
-.hero .waitlist .row { width: 100%; justify-content: center; padding: .35rem; border-radius: 16px; background: rgba(20, 14, 6, .38); border: 1px solid rgba(255, 236, 180, .28); backdrop-filter: blur(10px); }
-.hero .waitlist input[type="email"] { background: rgba(255, 250, 240, .94); color: #1a1204; border-color: transparent; }
-.hero .waitlist input[type="email"]::placeholder { color: #7a6a52; }
+.hero .get { justify-items: center; }
+.hero .dl { justify-content: center; }
+.hero .dl-btn { background: rgba(20, 14, 6, .42); border-color: rgba(255, 236, 180, .3); color: #fff6e0; backdrop-filter: blur(10px); }
+.hero .dl-btn small { color: #ffd98a; }
 .hero .form-note, .hero .trust { color: #fff0d0; text-shadow: 0 1px 8px rgba(40, 20, 0, .6); }
-.hero .form-msg[data-state="ok"] { color: #bbf7d0; } .hero .form-msg[data-state="err"] { color: #fed7aa; }
 .hero .trust { justify-content: center; }
 @media (max-width: 640px) { .hero { min-height: 900px; } .hero .form-note { display: none; } }
 .showcase { position: relative; z-index: 3; margin-top: clamp(-7rem, -9vw, -3rem); padding-bottom: clamp(2.5rem, 6vw, 4rem); }
@@ -137,17 +136,17 @@ img.ag { object-fit: cover; background: #fde68a; }
 .pun { display: inline-flex; align-items: center; gap: .55rem; font: 500 var(--s-1)/1.3 var(--mono); color: var(--muted); }
 .pun span { display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); font-size: .95rem; }
 
-.waitlist { display: grid; gap: .6rem; max-width: 30rem; }
-.waitlist .row { display: flex; gap: .5rem; flex-wrap: wrap; }
-.waitlist input[type="email"] { flex: 1 1 14rem; min-width: 0; font: 400 1rem/1 var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .85rem 1rem; }
-.waitlist input[type="email"]::placeholder { color: var(--muted); }
-.waitlist input[type="email"]:focus { outline: none; border-color: var(--honey); box-shadow: 0 0 0 4px var(--glow); }
-.waitlist .btn { flex: 0 0 auto; }
-.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.get { display: grid; gap: .8rem; justify-items: start; }
+.dl { display: flex; flex-wrap: wrap; gap: .5rem; }
+.dl-btn { display: inline-flex; align-items: center; gap: .65rem; padding: .65rem 1rem .65rem .85rem; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; text-align: left; cursor: not-allowed; }
+.dl-btn svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
+.dl-btn span { display: grid; gap: .2rem; }
+.dl-btn b { font: 600 .95rem/1 var(--body); }
+.dl-btn small { font: 500 .68rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--honey-ink); }
+.btn-gh { background: #181717; color: #fff; border-color: rgba(255, 255, 255, .14); }
+.btn-gh:hover { background: #2a2828; transform: translateY(-1px); }
+.btn-gh svg { width: 18px; height: 18px; fill: currentColor; }
 .form-note { font-size: var(--s-1); color: var(--muted); }
-.form-msg { font-size: .9rem; min-height: 1.4em; }
-.form-msg[data-state="ok"] { color: var(--ok); }
-.form-msg[data-state="err"] { color: var(--warn); }
 .trust { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font-size: var(--s-1); color: var(--muted); }
 .trust span::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 2px; background: var(--honey); margin-right: .5rem; transform: translateY(-2px) rotate(45deg); }
 
@@ -280,7 +279,7 @@ img.ag { object-fit: cover; background: #fde68a; }
 .closing .box::after { content: ""; position: absolute; right: -4rem; top: -4rem; width: 22rem; height: 22rem; background: var(--honey); opacity: .1; clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); pointer-events: none; }
 .closing h2 { font-size: var(--s3); font-weight: 800; max-width: 34rem; position: relative; }
 @media (min-width: 720px) { .closing h2 { font-size: 3rem; } }
-.closing .waitlist { width: 100%; position: relative; }
+.closing .get { position: relative; }
 .bee { position: absolute; right: 7%; bottom: 10%; width: 120px; aspect-ratio: 480 / 540; animation: hover 3.4s ease-in-out infinite; pointer-events: none; filter: drop-shadow(0 14px 18px rgba(0,0,0,.35)); }
 .bee img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .bee .w { transform-origin: 38% 34%; animation: flap .07s linear infinite alternate; }
@@ -290,6 +289,9 @@ img.ag { object-fit: cover; background: #fde68a; }
 
 footer { padding-block: 2.5rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; }
+.foot-links { display: flex; gap: 1.2rem; }
+.foot-links a { color: var(--fg); text-decoration: none; }
+.foot-links a:hover { color: var(--honey-ink); }
 </style>
 
 <header class="top">
@@ -310,7 +312,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         <button type="button" data-lang="pl" aria-pressed="true">PL</button>
         <button type="button" data-lang="en" aria-pressed="false">EN</button>
       </div>
-      <a class="btn btn-honey" href="#join" data-i18n="cta.short">Wczesny dostęp</a>
+      <a class="btn btn-honey" href="#get" data-i18n="cta.short">Pobierz</a>
     </div>
   </div>
 </header>
@@ -322,18 +324,16 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <div class="hero-copy">
         <p class="pun"><span aria-hidden="true">🖐️</span><span data-i18n="hero.pun" style="all:unset">Hive5, czytaj „high five”</span></p>
         <h1 data-i18n="hero.title">Ludzie i agenci AI w&nbsp;jednym <em>ulu<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.</h1>
-        <p class="lead" data-i18n="hero.lead">Czat zespołu, agenci z rolami i skillami, workflow z bramkami akceptacji, kanban zsynchronizowany z Linearem i wspólna wiedza firmy. Od pomysłu do wdrożenia i naprawy błędów, w jednej aplikacji na macOS.</p>
-        <form class="waitlist" id="join" data-form novalidate>
-          <div class="row">
-            <label class="hp" for="w-company" data-i18n="form.company">Firma</label>
-            <input class="hp" id="w-company" name="company" tabindex="-1" autocomplete="off">
-            <label class="hp" for="w-email" data-i18n="form.label">Adres e-mail</label>
-            <input id="w-email" name="email" type="email" required autocomplete="email" placeholder="ty@firma.pl" data-i18n-ph="form.ph">
-            <button class="btn btn-honey" type="submit" data-i18n="cta.join">Dołącz do listy</button>
+        <p class="lead" data-i18n="hero.lead">Czat zespołu, agenci z rolami i skillami, workflow z bramkami akceptacji, kanban zsynchronizowany z Linearem i wspólna wiedza firmy. Od pomysłu do wdrożenia i naprawy błędów, w jednej aplikacji na macOS, Windows i Linux.</p>
+        <div class="get" id="get">
+          <div class="dl" role="group" aria-label="Pobierz aplikację" data-i18n-aria="aria.dl">
+            <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span><b>macOS</b><small data-i18n="get.soon">Wkrótce</small></span></button>
+            <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4.3 10.2 3.2v7.9H2zm9.2-1.2L22 1.6v9.5H11.2zM2 12.1h8.2V20L2 18.9zm9.2 0H22v9.5l-10.8-1.5z"/></svg><span><b>Windows</b><small data-i18n="get.soon">Wkrótce</small></span></button>
+            <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c-2.6 0-4.3 2.1-4.3 5 0 1.3.2 2.2-.6 3.6-1 1.7-2.9 4.2-2.9 7 0 1 .3 1.8.8 2.4-.6.4-1.6.7-1.6 1.5 0 1 1.6 1.2 3.4 1.5 1.3.2 2.2.5 2.9.5.8 0 1.4-.4 1.8-.9h1c.4.5 1 .9 1.8.9.7 0 1.6-.3 2.9-.5 1.8-.3 3.4-.5 3.4-1.5 0-.8-1-1.1-1.6-1.5.5-.6.8-1.4.8-2.4 0-2.8-1.9-5.3-2.9-7-.8-1.4-.6-2.3-.6-3.6 0-2.9-1.7-5-4.3-5zm-1.6 4.2c.5 0 .8.6.8 1.3 0 .3-.1.6-.2.8l-.6-.2c.1-.2.1-.4.1-.6 0-.4-.1-.6-.2-.6s-.3.3-.3.7v.2l-.5-.2v-.2c0-.7.4-1.2.9-1.2zm3.2 0c.6 0 1 .6 1 1.3l-.1.5-.6-.3V7c0-.4-.2-.7-.4-.7s-.4.3-.4.7v.1l-.5-.2c0-.7.4-1.2 1-1.2zM12 8.4c.8 0 2.2.6 2.2 1 0 .3-1.2 1.2-2.2 1.2s-2.2-.9-2.2-1.2c0-.4 1.4-1 2.2-1zm-2.9 3.1c.8.6 1.8 1 2.9 1s2.1-.4 2.9-1c.9 1.5 1.6 3.3 1.6 5 0 2.2-1.9 3.1-4.5 3.1s-4.5-.9-4.5-3.1c0-1.7.7-3.5 1.6-5z"/></svg><span><b>Linux</b><small data-i18n="get.soon">Wkrótce</small></span></button>
           </div>
-          <p class="form-msg" role="status" aria-live="polite"></p>
-          <p class="form-note" data-i18n="form.note">Odezwiemy się, gdy otworzymy kolejne miejsca. Bez spamu, wypiszesz się jednym kliknięciem.</p>
-        </form>
+          <a class="btn btn-gh" href="https://github.com/mateuszpalak/hive5" rel="noopener">{{icon:github}}<span data-i18n="get.gh">Open source · self-host z GitHuba</span></a>
+          <p class="form-note" data-i18n="get.note">Aplikacje desktopowe są w drodze. Serwer możesz już dziś postawić u siebie z repozytorium.</p>
+        </div>
         <div class="trust">
           <span data-i18n="trust.1">Twój serwer albo Twój laptop</span>
           <span data-i18n="trust.2">Twoja subskrypcja AI</span>
@@ -564,9 +564,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <div class="faq">
         <details><summary data-i18n="q1">Czy potrzebuję własnego klucza API?</summary><p data-i18n="a1">Nie musisz. Logujesz się swoim kontem u dostawcy AI i korzystasz ze swojej subskrypcji. Dziś obsługujemy Claude (logowanie jak w Claude Code). Wkrótce dołączą kolejni dostawcy, najpierw OpenAI Codex. Każdy dostawca to osobna wtyczka z marketplace, aktualizowana niezależnie od aplikacji. Hive5 pokazuje Twoje limity w ustawieniach.</p></details>
         <details><summary data-i18n="q2">Gdzie są moje dane?</summary><p data-i18n="a2">Na Twoim serwerze. Hive5 instalujesz u siebie (Docker i Postgres), a aplikacja desktopowa łączy się tylko z nim. Kod, który agent pisze lokalnie, zostaje na Twoim urządzeniu.</p></details>
-        <details><summary data-i18n="q3">Na jakich systemach działa?</summary><p data-i18n="a3">Aplikacja desktopowa jest na macOS (Apple Silicon i Intel). Wersja na Windows jest w przygotowaniu, a aplikacja mobilna pojawi się później. Serwer działa wszędzie, gdzie jest Docker.</p></details>
+        <details><summary data-i18n="q3">Na jakich systemach działa?</summary><p data-i18n="a3">Aplikacja desktopowa będzie dostępna na macOS, Windows i Linux, a aplikacja mobilna pojawi się później. Serwer działa wszędzie, gdzie jest Docker.</p></details>
         <details><summary data-i18n="q4">Czy mogę stworzyć własnych agentów?</summary><p data-i18n="a4">Tak. Agentom nadajesz rolę i cechy, przypinasz skille, aplikacje i zasady kodowania. Własne skille, workflow i automatyzacje publikujesz w marketplace swojej organizacji.</p></details>
-        <details><summary data-i18n="q5">Kiedy mogę zacząć?</summary><p data-i18n="a5">Wpuszczamy zespoły partiami. Zapisz się na listę, a wyślemy zaproszenie i instrukcję instalacji.</p></details>
+        <details><summary data-i18n="q5">Kiedy mogę zacząć?</summary><p data-i18n="a5">Hive5 będzie open source. Serwer możesz postawić u siebie z repozytorium na GitHubie (Docker i Postgres), a aplikacje desktopowe do pobrania pojawią się na tej stronie wkrótce.</p></details>
       </div>
     </div>
   </section>
@@ -575,18 +575,16 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     <div class="wrap">
       <div class="box">
         <span class="bee" aria-hidden="true"><img src="img/bee.webp" alt="" decoding="async"><img class="w" src="img/wings.svg" alt=""></span>
-        <p class="eyebrow" data-i18n="end.eyebrow">Wczesny dostęp</p>
+        <p class="eyebrow" data-i18n="end.eyebrow">Open source</p>
         <h2 data-i18n="end.title">Wpuść agentów do zespołu.</h2>
-        <form class="waitlist" data-form novalidate>
-          <div class="row">
-            <label class="hp" for="w-company2" data-i18n="form.company">Firma</label>
-            <input class="hp" id="w-company2" name="company" tabindex="-1" autocomplete="off">
-            <label class="hp" for="w-email2" data-i18n="form.label">Adres e-mail</label>
-            <input id="w-email2" name="email" type="email" required autocomplete="email" placeholder="ty@firma.pl" data-i18n-ph="form.ph">
-            <button class="btn btn-honey" type="submit" data-i18n="cta.join">Dołącz do listy</button>
+        <div class="get">
+          <div class="dl" role="group" aria-label="Pobierz aplikację" data-i18n-aria="aria.dl">
+            <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span><b>macOS</b><small data-i18n="get.soon">Wkrótce</small></span></button>
+            <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4.3 10.2 3.2v7.9H2zm9.2-1.2L22 1.6v9.5H11.2zM2 12.1h8.2V20L2 18.9zm9.2 0H22v9.5l-10.8-1.5z"/></svg><span><b>Windows</b><small data-i18n="get.soon">Wkrótce</small></span></button>
+            <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c-2.6 0-4.3 2.1-4.3 5 0 1.3.2 2.2-.6 3.6-1 1.7-2.9 4.2-2.9 7 0 1 .3 1.8.8 2.4-.6.4-1.6.7-1.6 1.5 0 1 1.6 1.2 3.4 1.5 1.3.2 2.2.5 2.9.5.8 0 1.4-.4 1.8-.9h1c.4.5 1 .9 1.8.9.7 0 1.6-.3 2.9-.5 1.8-.3 3.4-.5 3.4-1.5 0-.8-1-1.1-1.6-1.5.5-.6.8-1.4.8-2.4 0-2.8-1.9-5.3-2.9-7-.8-1.4-.6-2.3-.6-3.6 0-2.9-1.7-5-4.3-5zm-1.6 4.2c.5 0 .8.6.8 1.3 0 .3-.1.6-.2.8l-.6-.2c.1-.2.1-.4.1-.6 0-.4-.1-.6-.2-.6s-.3.3-.3.7v.2l-.5-.2v-.2c0-.7.4-1.2.9-1.2zm3.2 0c.6 0 1 .6 1 1.3l-.1.5-.6-.3V7c0-.4-.2-.7-.4-.7s-.4.3-.4.7v.1l-.5-.2c0-.7.4-1.2 1-1.2zM12 8.4c.8 0 2.2.6 2.2 1 0 .3-1.2 1.2-2.2 1.2s-2.2-.9-2.2-1.2c0-.4 1.4-1 2.2-1zm-2.9 3.1c.8.6 1.8 1 2.9 1s2.1-.4 2.9-1c.9 1.5 1.6 3.3 1.6 5 0 2.2-1.9 3.1-4.5 3.1s-4.5-.9-4.5-3.1c0-1.7.7-3.5 1.6-5z"/></svg><span><b>Linux</b><small data-i18n="get.soon">Wkrótce</small></span></button>
           </div>
-          <p class="form-msg" role="status" aria-live="polite"></p>
-        </form>
+          <a class="btn btn-gh" href="https://github.com/mateuszpalak/hive5" rel="noopener">{{icon:github}}<span data-i18n="get.gh">Open source · self-host z GitHuba</span></a>
+        </div>
       </div>
     </div>
   </section>
@@ -599,6 +597,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <span>Hive<b>5</b></span>
     </a>
     <span data-i18n="foot">© 2026 Hive5. Zbudowane przez zespół ludzi i agentów.</span>
+    <nav class="foot-links" aria-label="Linki" data-i18n-aria="aria.foot">
+      <a href="https://github.com/mateuszpalak/hive5" rel="noopener">GitHub</a>
+      <a href="https://plq.software" rel="noopener"><span data-i18n="foot.by">Projekt</span> plq.software</a>
+    </nav>
   </div>
 </footer>
 
@@ -606,15 +608,14 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 (function () {
   var EN = {
     'nav.flow': 'How it works', 'nav.features': 'Features', 'nav.five': 'Team limits', 'nav.faq': 'FAQ', 'nav.swarm': 'Agents',
-    'cta.short': 'Early access', 'cta.join': 'Join the waitlist',
+    'cta.short': 'Download',
     'hero.pun': 'Hive5, read it as “high five”',
     'hero.title': 'People and AI agents in one <em>hive<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.',
-    'hero.lead': 'Team chat, agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. From idea to deploy and bug fix, in one macOS app.',
-    'form.label': 'Email address', 'form.ph': 'you@company.com',
-    'form.note': 'We will write when we open more seats. No spam, unsubscribe in one click.',
+    'hero.lead': 'Team chat, agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. From idea to deploy and bug fix, in one app for macOS, Windows and Linux.',
+    'get.soon': 'Coming soon', 'get.gh': 'Open source · self-host from GitHub',
+    'get.note': 'Desktop apps are on the way. You can already self-host the server from the repository.',
     'trust.1': 'Your server or your laptop', 'trust.2': 'Your own AI subscription', 'trust.3': 'Sign in with Google',
-    'form.company': 'Company',
-    'aria.nav': 'Sections', 'aria.lang': 'Language', 'aria.window': 'Hive5 app preview', 'aria.limits': 'Example team limits',
+    'aria.nav': 'Sections', 'aria.dl': 'Download the app', 'aria.foot': 'Links', 'foot.by': 'A project by', 'aria.lang': 'Language', 'aria.window': 'Hive5 app preview', 'aria.limits': 'Example team limits',
     'm.wintitle': 'Hive5 · #web-shop', 'm.ch1': '# web-shop', 'm.ch3': '# incidents', 'p.ola': 'Olivia',
     'm.channels': 'Channels', 'm.agents': 'Agents', 'm.dash': 'Dashboard', 'm.chat': 'Chat', 'm.tasks': 'Tasks', 'm.topic': 'checkout and payments',
     'm.ask': 'take a look at PR #128 (new checkout) before it goes to production',
@@ -655,25 +656,20 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     'faq.title': 'Frequently asked questions',
     'q1': 'Do I need my own API key?', 'a1': 'No. You sign in with your AI provider account and use your own subscription. Today we support Claude (sign in the way you do in Claude Code). More providers are on the way, with OpenAI Codex next. Each provider is a separate marketplace plugin that updates independently of the app. Hive5 shows your limits in settings.',
     'q2': 'Where is my data?', 'a2': 'On your server. You install Hive5 yourself (Docker and Postgres) and the desktop app connects only to it. Code an agent writes locally stays on your device.',
-    'q3': 'Which systems does it run on?', 'a3': 'The desktop app runs on macOS (Apple Silicon and Intel). Windows is in progress and a mobile app comes later. The server runs anywhere Docker does.',
+    'q3': 'Which systems does it run on?', 'a3': 'The desktop app is coming to macOS, Windows and Linux, and a mobile app comes later. The server runs anywhere Docker does.',
     'q4': 'Can I build my own agents?', 'a4': 'Yes. Give agents a role and traits, attach skills, apps and coding guidelines. Publish your own skills, workflows and automations in your organization’s marketplace.',
-    'q5': 'When can I start?', 'a5': 'We let teams in in batches. Join the waitlist and we will send an invite with installation steps.',
+    'q5': 'When can I start?', 'a5': 'Hive5 is going open source. You can self-host the server from the GitHub repository (Docker and Postgres), and desktop apps will be available to download here soon.',
     'sw.eyebrow': 'A swarm ready to work', 'sw.title': 'Seven bees to start with. Each one knows its job.',
     'sw.lead': 'Ready-made agents from the marketplace, with a role, skills and guidelines. Install in one click, call them with an @mention, and build your own when you need to.',
     'sw.pd': 'Gathers needs and writes the PRD.', 'sw.tp': 'Lays out the approach and the risks.', 'sw.im': 'Writes the change by the project guidelines.',
     'sw.cr': 'Reads PRs before you do.', 'sw.qa': 'Checks the acceptance criteria.', 'sw.bt': 'Catches Sentry errors and opens tasks.',
     'sw.tdn': 'Chronicler', 'sw.td': 'Sums up what happened, every morning.',
-    'end.eyebrow': 'Early access', 'end.title': 'Let the agents join your team.',
+    'end.eyebrow': 'Open source', 'end.title': 'Let the agents join your team.',
     'foot': '© 2026 Hive5. Built by a team of people and agents.'
-  };
-  var MSG = {
-    pl: { bad: 'Podaj poprawny adres e-mail.', ok: 'Dzięki! Jesteś na liście. Odezwiemy się z zaproszeniem.', err: 'Nie udało się zapisać. Spróbuj ponownie za chwilę.', preview: 'To podgląd strony. Zapis na listę zadziała po wdrożeniu.', sending: 'Zapisuję…' },
-    en: { bad: 'Enter a valid email address.', ok: 'Thanks! You are on the list. We will be in touch with an invite.', err: 'Could not sign you up. Please try again in a moment.', preview: 'This is a preview. The waitlist works once the page is deployed.', sending: 'Saving…' }
   };
   var PL = {};
   var nodes = document.querySelectorAll('[data-i18n]');
   nodes.forEach(function (n) { PL[n.getAttribute('data-i18n')] = n.innerHTML; });
-  var phNodes = document.querySelectorAll('[data-i18n-ph]');
   var ariaNodes = document.querySelectorAll('[data-i18n-aria]');
   var PL_ARIA = {};
   ariaNodes.forEach(function (n) { PL_ARIA[n.getAttribute('data-i18n-aria')] = n.getAttribute('aria-label'); });
@@ -683,7 +679,6 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     lang = l === 'en' ? 'en' : 'pl';
     var dict = lang === 'en' ? EN : PL;
     nodes.forEach(function (n) { var k = n.getAttribute('data-i18n'); if (dict[k] != null) n.innerHTML = dict[k]; });
-    phNodes.forEach(function (n) { n.placeholder = lang === 'en' ? EN['form.ph'] : 'ty@firma.pl'; });
     ariaNodes.forEach(function (n) { var k = n.getAttribute('data-i18n-aria'); var v = lang === 'en' ? EN[k] : PL_ARIA[k]; if (v != null) n.setAttribute('aria-label', v); });
     document.documentElement.lang = lang;
     document.querySelectorAll('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang)); });
@@ -698,23 +693,6 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
   if (!initial) initial = /^pl\b/i.test(navigator.language || '') ? 'pl' : 'en';
   if (initial !== 'pl') setLang(initial);
 
-  var isPreview = /claude\.ai$|claudeusercontent\.com$|^$/.test(location.hostname) || location.protocol === 'file:';
-  document.querySelectorAll('[data-form]').forEach(function (form) {
-    var out = form.querySelector('.form-msg');
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var t = MSG[lang];
-      var email = form.email.value.trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { out.dataset.state = 'err'; out.textContent = t.bad; form.email.focus(); return; }
-      if (isPreview) { out.dataset.state = 'ok'; out.textContent = t.preview; return; }
-      var btn = form.querySelector('button[type="submit"]');
-      btn.disabled = true; out.dataset.state = ''; out.textContent = t.sending;
-      fetch('/api/waitlist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: email, lang: lang, company: form.company.value }) })
-        .then(function (r) { if (!r.ok) throw new Error(String(r.status)); out.dataset.state = 'ok'; out.textContent = t.ok; form.reset(); })
-        .catch(function () { out.dataset.state = 'err'; out.textContent = t.err; })
-        .finally(function () { btn.disabled = false; });
-    });
-  });
 })();
 </script>
 <script>
