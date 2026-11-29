@@ -17,6 +17,7 @@ mod host_metrics;
 mod ipc;
 #[cfg(desktop)]
 mod secure;
+mod startup;
 #[cfg(desktop)]
 mod tray;
 #[cfg(desktop)]
@@ -25,8 +26,11 @@ mod webview_guard;
 
 const MAIN_WINDOW: &str = "main";
 
-/// Bring the main window to the front (deep link, tray click, second instance).
+/// Bring the main window to the front (deep link, tray click, dock click, second instance). During
+/// startup this is also the reveal (`startup.rs`): the user asked for the window, so it is shown even
+/// if the splash has not painted yet.
 pub fn show_main_window(app: &AppHandle) {
+    startup::reveal(app, "native");
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.unminimize();
         let _ = window.show();
@@ -37,7 +41,8 @@ pub fn show_main_window(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[allow(clippy::expect_used)] // without a built app there is no window and no runtime: aborting is the only option
 pub fn run() {
-    let mut builder = tauri::Builder::default();
+    startup::mark_process_start();
+    let mut builder = tauri::Builder::default().manage(startup::StartupState::default());
 
     #[cfg(desktop)]
     {
@@ -62,8 +67,12 @@ pub fn run() {
         .invoke_handler(commands::builder().invoke_handler())
         .setup(|app| {
             // the main window is `create: false` in tauri.conf.json: built here with the CSP,
-            // navigation and new-window guards (webview_guard.rs)
-            webview_guard::build_window(app.handle(), MAIN_WINDOW)?;
+            // navigation and new-window guards (webview_guard.rs). It starts hidden and is staged
+            // (macOS: on screen at alpha 0, so WebKit renders the splash) until the web UI reports
+            // that the splash has painted (startup.rs, PLQ-469).
+            let window = webview_guard::build_window(app.handle(), MAIN_WINDOW)?;
+            startup::trace("main window built (hidden)");
+            startup::stage(&window);
             #[cfg(desktop)]
             {
                 // Register hive5:// at runtime too (needed for `tauri dev` and AppImage on Linux,
@@ -76,22 +85,9 @@ pub fn run() {
                     }
                 }
                 tray::create(app.handle())?;
-                // The main window starts hidden (`visible: false`) and the web UI shows it once the
-                // startup splash is in place, so the first visible frame is never a blank webview.
-                // Safety net in case the page never gets that far (broken bundle, stuck webview);
-                // it polls, so a window that was shown and then sent to the tray is left alone.
-                let handle = app.handle().clone();
-                std::thread::spawn(move || {
-                    for _ in 0..40 {
-                        std::thread::sleep(std::time::Duration::from_millis(100));
-                        match handle.get_webview_window(MAIN_WINDOW) {
-                            Some(window) if window.is_visible().unwrap_or(true) => return,
-                            Some(_) => {}
-                            None => return,
-                        }
-                    }
-                    show_main_window(&handle);
-                });
+                // in case the page never reports (broken bundle, stuck webview); a window that was
+                // revealed and then sent to the tray is left alone
+                startup::spawn_safety_net(app.handle());
                 // local agent runtime / device runner (no-op when the sidecar is missing in dev)
                 tauri::async_runtime::spawn(core::on_app_start(app.handle().clone()));
             }

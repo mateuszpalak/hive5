@@ -28,6 +28,12 @@ export const commands = {
 	probeServer: (url: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("probe_server", { url }, options)),
 	/**  Unread counter → tray tooltip/title (the dock/taskbar badge is set from JS). */
 	setUnread: (count: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("set_unread", { count }, options)),
+	/**
+	 *  The web side has painted the startup splash (or, without a splash, the app): show the main
+	 *  window, which was kept hidden / invisible until its first frame was ready (`startup.rs`,
+	 *  PLQ-469). Idempotent: later calls only log.
+	 */
+	appWindowReveal: (source: RevealSource, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_window_reveal", { source }, options)),
 	/**  Daemon availability, connection, version and the app's core settings. */
 	coreInfo: (options?: InvokeOptions) => typedError<CoreInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("core_info", undefined, options)),
 	/**  Connect to (or start) the local daemon. */
@@ -515,6 +521,13 @@ export type LocalHerdrStatus_Serialize = {
 	imported: number,
 	lastError: string | null,
 };
+
+/**  Who asks for the reveal (logged). */
+export type RevealSource = 
+/**  the startup splash painted its first frame */
+"splash" | 
+/**  the app painted (no splash on this load) */
+"app";
 
 export type RunnerConfigureInput = RunnerConfigureInput_Serialize | RunnerConfigureInput_Deserialize;
 

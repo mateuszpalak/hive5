@@ -1,8 +1,12 @@
 // Startup splash: five bees fly into the hive at sunrise, "Hive5" pours in as honey, then the app fades in.
 // Desktop (Tauri) only, once per launch; `?splash=1` forces it in a browser. The decision is made by
 // the inline script in index.html's <head> (it sets <html data-splash> before the first paint), so the
-// very first frame is already the meadow. The Tauri window is created hidden and shown from here once
-// the scene is in place (tauri.conf.json `visible: false`).
+// very first frame is already the meadow.
+// Window order (PLQ-469, apps/desktop/src-tauri/src/startup.rs): the Tauri window is built hidden
+// (macOS: on screen at alpha 0, so WebKit renders this page without showing it). Once the meadow has
+// been painted, this script asks Rust to reveal the window (`app_window_reveal`), so its first visible
+// frame is the splash, never the bare window, a blank webview or the app underneath. The animation
+// starts after the reveal. Without a splash the app reveals the window itself (src/lib/boot.ts).
 // The app signals readiness with a `hive:app-ready` event (src/main.tsx); the splash leaves once both
 // the animation and the app are done.
 (function () {
@@ -11,9 +15,9 @@
   var html = document.documentElement;
   if (!html.hasAttribute('data-splash')) {
     root.remove();
-    showWindow();
     return;
   }
+  mark('hive:splash-mounted');
 
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var soundOn = true;
@@ -88,8 +92,9 @@
   root.appendChild(shade);
   root.appendChild(honey.wrap);
 
-  // show the (hidden) desktop window only once the meadow is decoded and in the DOM, so its first
-  // visible frame is the splash — never the bare window, a blank webview or the app underneath
+  // reveal the (hidden / invisible) desktop window only once the meadow is decoded, in the DOM and
+  // painted, so its first visible frame is the splash — never the bare window, a blank webview or
+  // the app underneath
   var bgReady = new Promise(function (resolve) {
     var probe = new Image();
     probe.onload = probe.onerror = function () {
@@ -106,15 +111,26 @@
       }),
     ]);
   };
-  capped(bgReady, 500).then(showWindow);
+  var revealed = capped(bgReady, 500).then(function () {
+    return new Promise(function (resolve) {
+      afterNextPaint(function () {
+        mark('hive:splash-painted');
+        // capped: a stuck IPC must not hold the animation back
+        capped(revealWindow(), 300).then(resolve);
+      });
+    });
+  });
 
   if (reduce) {
+    // the finished scene, no movement: it is what the first visible frame shows
     root.classList.add('run', 'lit');
     honey.settle();
-    setTimeout(function () {
-      animDone = true;
-      maybeLeave();
-    }, 1600);
+    revealed.then(function () {
+      setTimeout(function () {
+        animDone = true;
+        maybeLeave();
+      }, 1600);
+    });
     return;
   }
 
@@ -217,12 +233,13 @@
 
     if (!animDone) requestAnimationFrame(frame);
   }
-  // start once the artwork is decoded (capped, so a slow disk never stalls startup)
+  // start once the artwork is decoded (capped, so a slow disk never stalls startup) and the window is
+  // on screen, so the hive's drop is not played to an invisible window
   var imgs = Array.prototype.slice.call(root.querySelectorAll('img'));
   var decoded = imgs.map(function (i) {
     return i.decode ? i.decode().catch(function () {}) : null;
   });
-  capped(Promise.all(decoded.concat([bgReady])), 500).then(function () {
+  Promise.all([capped(Promise.all(decoded.concat([bgReady])), 500), revealed]).then(function () {
     requestAnimationFrame(frame);
   });
 
@@ -634,11 +651,41 @@
     return i;
   }
 
-  function showWindow() {
+  // a frame has been painted: two animation frames (the first runs before that frame is drawn).
+  // Capped like src/lib/boot.ts: a hidden window (Windows / Linux) may never run animation frames.
+  function afterNextPaint(fn) {
+    var done = false;
+    function run() {
+      if (done) return;
+      done = true;
+      fn();
+    }
+    requestAnimationFrame(function () {
+      requestAnimationFrame(run);
+    });
+    setTimeout(run, 300);
+  }
+
+  // Rust shows the window (src-tauri/src/startup.rs; idempotent). Resolves when the call returns.
+  function revealWindow() {
     var tauri = window.__TAURI_INTERNALS__;
-    if (!tauri || !tauri.invoke) return;
+    if (!tauri || !tauri.invoke) return Promise.resolve();
     try {
-      Promise.resolve(tauri.invoke('plugin:window|show', { label: 'main' })).catch(function () {});
+      return Promise.resolve(tauri.invoke('app_window_reveal', { source: 'splash' })).then(
+        function () {
+          mark('hive:splash-revealed');
+        },
+        function () {},
+      );
+    } catch (e) {
+      return Promise.resolve();
+    }
+  }
+
+  // startup timeline in the Web Inspector (Timelines / performance.getEntriesByType('mark'))
+  function mark(name) {
+    try {
+      performance.mark(name);
     } catch (e) {}
   }
 })();

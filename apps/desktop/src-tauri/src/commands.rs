@@ -126,6 +126,16 @@ pub fn set_unread(app: AppHandle, count: u32) -> CommandResult<()> {
     Ok(())
 }
 
+/// The web side has painted the startup splash (or, without a splash, the app): show the main
+/// window, which was kept hidden / invisible until its first frame was ready (`startup.rs`,
+/// PLQ-469). Idempotent: later calls only log.
+#[tauri::command]
+#[specta::specta]
+pub fn app_window_reveal(app: AppHandle, source: crate::startup::RevealSource) -> CommandResult<()> {
+    crate::startup::reveal(&app, source.as_str());
+    Ok(())
+}
+
 // ---- Hive5 Core: lifecycle and app settings -------------------------------------------------------
 
 /// Daemon availability, connection, version and the app's core settings.
@@ -507,6 +517,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             open_external,
             probe_server,
             set_unread,
+            app_window_reveal,
             core_info,
             core_start,
             core_stop,
