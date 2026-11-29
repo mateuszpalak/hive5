@@ -562,7 +562,8 @@ follows in code and product), **links**.
     shows „Reguła zatrzymania: …” with press-and-hold.
   - „Pełny dostęp” is enforced by the server: executors (Agent SDK, Hive5 Core, protocol v2
     devices) run such agents as `ask_first` and the server allows every call that hits no stop
-    rule without recording an approval. If the check fails, a person is asked.
+    rule without recording an approval. If the check fails, a person is asked. Codex keeps its
+    `full` sandbox (network on) but asks in it (approval `untrusted`), reaching the same check.
 - **Consequences:** migration 227 (`agent_stop_rules`, `agent_approvals.stop_rule`); protocol v1
   devices keep deciding locally; scripts run from files and the user's own git aliases are not
   inspected. PLQ-430 passes `permissionStopsWith(custom)` to `decideToolPermission` and must not

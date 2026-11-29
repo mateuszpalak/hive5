@@ -1328,7 +1328,7 @@ export class RunManager {
         systemPrompt,
         tools,
         toolContext: toolContextBase,
-        permissionMode: executorPermissionMode(agent.permissions, this.#caps(options), Boolean(this.#d.stopRules)),
+        permissionMode: executorPermissionMode(agent.permissions, this.#caps(options), Boolean(this.#d.stopRules), agent.provider),
         ...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),
         sandbox: agentSandbox(ctx.config, workspace),
         ...(workspace.env ? { env: workspace.env } : {}),
@@ -1597,7 +1597,7 @@ export class RunManager {
           // PLQ-427: Codex sessions (`codex app-server`) with the executor's own CODEX_HOME
           ...(codex ? { provider: 'codex' as const, codexHome: configDir } : {}),
           ...((options.model ?? agent.model) ? { model: (options.model ?? agent.model)! } : {}),
-          permissionMode: executorPermissionMode(agent.permissions, this.#caps(options), Boolean(this.#d.stopRules)),
+          permissionMode: executorPermissionMode(agent.permissions, this.#caps(options), Boolean(this.#d.stopRules), agent.provider),
           allowedTools: readOnlyToolNames(set.tools),
           mcpServers: { [HIVE_MCP_SERVER]: { type: 'http', url: runMcpUrls(ctx).local, headers: { Authorization: `Bearer ${token.token}` } } },
           ...(resumeSessionId ? { resume: resumeSessionId } : {}),
@@ -1893,7 +1893,8 @@ export class RunManager {
     // PLQ-434: a protocol v2 device relays approvals, so „full” runs there as ask_first and the
     // server allows everything but the stop rules; a v1 device decides locally (known gap)
     const relays = (ctx.services.optional('runners')?.protocolOf(deviceId!) ?? 1) >= 2;
-    const sent: RunnerJob = job.permissionMode === 'full' && relays ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(this.#d.stopRules)) } : job;
+    const sent: RunnerJob =
+      job.permissionMode === 'full' && relays ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(this.#d.stopRules), job.provider) } : job;
     live.execution = await runner.start(sent, sink);
     this.#deviceRuns.add(live.runId);
     return true;

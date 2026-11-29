@@ -50,12 +50,14 @@ pub fn codex_model(model: Option<&str>) -> Option<String> {
 }
 
 /// Hive5 permission mode → Codex `(approvalPolicy, sandbox mode, sandboxPolicy)`, never wider.
+/// `full` keeps the network but still asks (`untrusted`): the server allows every request at once
+/// unless it hits a stop rule (PLQ-434, D33).
 pub fn permission_policy(mode: PermissionMode, cwd: &str) -> (&'static str, &'static str, Value) {
     let ws = |network: bool| json!({"type": "workspaceWrite", "writableRoots": [cwd], "networkAccess": network, "excludeTmpdirEnvVar": false, "excludeSlashTmp": false});
     match mode {
         PermissionMode::ReadOnly => ("never", "read-only", json!({"type": "readOnly", "networkAccess": false})),
         PermissionMode::AskFirst => ("untrusted", "workspace-write", ws(false)),
-        PermissionMode::Full => ("never", "workspace-write", ws(true)),
+        PermissionMode::Full => ("untrusted", "workspace-write", ws(true)),
     }
 }
 
@@ -73,11 +75,13 @@ pub fn app_server_args(own_home: bool) -> Vec<String> {
     a
 }
 
-/// External MCP servers (the Hive5 run MCP) as thread config; tool calls ask unless `full`.
+/// External MCP servers (the Hive5 run MCP) as thread config; tool calls ask. In `full` only the
+/// Hive5 run MCP (`hive`, governed by the run's capabilities) is approved up front; other servers
+/// still ask, so the server can apply stop rules (PLQ-434).
 pub fn mcp_config(servers: Option<&std::collections::BTreeMap<String, Value>>, mode: PermissionMode) -> Value {
-    let approval = if mode == PermissionMode::Full { "approve" } else { "prompt" };
     let mut cfg = serde_json::Map::new();
     for (name, spec) in servers.into_iter().flatten() {
+        let approval = if mode == PermissionMode::Full && name == "hive" { "approve" } else { "prompt" };
         let entry = match spec.get("type").and_then(Value::as_str) {
             Some("stdio") => {
                 json!({"command": spec.get("command"), "args": spec.get("args").cloned().unwrap_or_else(|| json!([])), "env": spec.get("env").cloned().unwrap_or_else(|| json!({})), "default_tools_approval_mode": approval})
@@ -1013,5 +1017,18 @@ mod tests {
         let cfg = mcp_config(Some(&servers), PermissionMode::AskFirst);
         assert_eq!(cfg["mcp_servers.hive"]["default_tools_approval_mode"], "prompt");
         assert_eq!(cfg["mcp_servers.hive"]["http_headers"]["Authorization"], "Bearer t");
+    }
+
+    #[test]
+    fn full_still_asks_the_server_for_stop_rules() {
+        let (approval, sandbox, sp) = permission_policy(PermissionMode::Full, "/w");
+        assert_eq!((approval, sandbox), ("untrusted", "workspace-write"));
+        assert_eq!(sp["networkAccess"], true);
+        let mut servers = std::collections::BTreeMap::new();
+        servers.insert("hive".to_string(), json!({"type": "http", "url": "http://x/mcp/run"}));
+        servers.insert("postgres".to_string(), json!({"type": "stdio", "command": "pg-mcp"}));
+        let cfg = mcp_config(Some(&servers), PermissionMode::Full);
+        assert_eq!(cfg["mcp_servers.hive"]["default_tools_approval_mode"], "approve");
+        assert_eq!(cfg["mcp_servers.postgres"]["default_tools_approval_mode"], "prompt");
     }
 }
