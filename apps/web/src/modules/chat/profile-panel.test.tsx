@@ -20,7 +20,8 @@ vi.mock('@/shell', async () => {
         <button type="button">{fullProfileLabel}</button>
       </div>
     ),
-    slotEntries: (name: string) => (name === 'profile.agent' ? [{ id: 'agents.profile', order: 10, moduleId: 'agents', component: ({ agentId }: { agentId: string }) => <p>Profil agenta {agentId}</p> }] : []),
+    slotEntries: (name: string) =>
+      name === 'profile.agent' ? [{ id: 'agents.profile', order: 10, moduleId: 'agents', component: ({ agentId }: { agentId: string }) => <p>Profil agenta {agentId}</p> }] : [],
   };
 });
 
@@ -123,11 +124,12 @@ describe('chat profile in the right sidebar (PLQ-463)', () => {
     expect(screen.getByText('Opcje kanału')).toBeTruthy();
   });
 
-  it('without options of its own, closing the profile closes the sidebar', () => {
+  it('without options of its own, there is no „Wróć” and Esc closes the sidebar', () => {
     mockViewport(true);
     render(<Chat />);
     fireEvent.click(screen.getByRole('link', { name: 'Ala' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Zamknij profil' }));
+    expect(screen.queryByRole('button', { name: /Wróć/ })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('region'), { key: 'Escape' });
     expect(localStorage.getItem('hive.rightSidebar.open.me')).toBeNull();
     expect(screen.queryByText('Karta osoby u-ala')).toBeNull();
   });

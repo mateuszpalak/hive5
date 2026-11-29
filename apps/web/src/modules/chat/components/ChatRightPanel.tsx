@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { ArrowLeft, ExternalLink, X } from 'lucide-react';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
 import type { Id } from '@hive/contracts';
 import { PersonProfileCard, RightPanel, slotEntries, useRightPanel, type ProfileTarget } from '@/shell';
 import { Button, Card } from '@/ui';
@@ -66,9 +66,12 @@ function ChatProfileView({ target, backTo }: { target: ProfileTarget; backTo: st
   const Agent = target.kind === 'agent' ? slotEntries('profile.agent')[0]?.component : undefined;
   return (
     <div ref={root} tabIndex={-1} role="region" aria-labelledby={titleId} data-chat-profile={target.kind} className="space-y-4 outline-none">
-      <Button variant="ghost" size="sm" className="-ml-2" icon={backTo ? <ArrowLeft className="size-4" /> : <X className="size-4" />} onClick={back} title="Esc">
-        {backTo ? `Wróć: ${backTo}` : 'Zamknij profil'}
-      </Button>
+      {/* without options of its own the sidebar's close button is the way out (and Esc) */}
+      {backTo && (
+        <Button variant="ghost" size="sm" className="-ml-2" icon={<ArrowLeft className="size-4" />} onClick={back} title="Esc">
+          Wróć: {backTo}
+        </Button>
+      )}
       {target.kind === 'user' ? (
         <Card>
           <PersonProfileCard userId={target.id} titleId={titleId} heading="h3" fullProfileLabel="Otwórz pełny profil" />
