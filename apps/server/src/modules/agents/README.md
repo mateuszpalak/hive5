@@ -260,3 +260,64 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   read and the person is in; approvals only from readable conversations (or the viewer's own,
   conversation-less runs); in a conversation others read along (any channel, a DM with a colleague)
   questions from DMs / private channels are left out unless asked in that same conversation.
+
+## Reguły zgód — „Zawsze pozwalaj na…” (PLQ-428, D25)
+
+- **Where it is checked:** `RunManager.#approvalRequester` asks `PermissionRules.autoAllow`
+  (`permission-rules.ts`) before every `kind: 'tool'` approval — SDK runs (the Claude plugin's
+  `canUseTool` → `requestApproval`), hive-core sessions (`approval.requested`) and device runs
+  (runners hub relay) all pass through it, so the plugin itself is unchanged. Matching is the pure
+  `decideToolPermission` in `packages/contracts/src/permission-rules.ts` (tokenizer
+  `parseShellWords`, built-in stops `BUILTIN_PERMISSION_STOPS`).
+- **Audit:** an allowed call is an `agent_approvals` row with `status = 'approved'`, `rule_id`
+  set and no `decided_by`, plus the run event `approval_auto` → activity verb `allowed`
+  („Dozwolone regułą: npm test …”, placed before the tool row). Chat cards skip those rows.
+  The rule's `use_count` / `last_used_at` are bumped; `agent.permission_rule.created|revoked`
+  go to the audit log.
+- **Routes:** `GET /approvals/:id/rule-options` (deciders only), `POST /approvals/:id
+  {decision: 'approve', rule: {key, scope: 'agent' | 'project', forEveryone?}}` (the choice is
+  validated before the approval is decided), `GET /permission-rules?agentId=&projectId=`
+  (admins: all; others: rules for their runs or created by them), `DELETE /permission-rules/:id`.
+- **Table:** `agent_permission_rules` (migration 219): `project_id` (NULL = runs without a
+  project, agent rules only), `agent_id` (NULL = every agent of the project),
+  `applies_to_user_id` (NULL = everyone, admin-only), `kind`, `pattern`, `created_by`,
+  `source_approval_id`, `revoked_at/by`, `use_count`, `last_used_at`; one active rule per shape.
+- **Extension point:** PLQ-430 (autonomy levels) and PLQ-434 (stop rules) plug into
+  `decideToolPermission(call, rules, env, { stops })`; a stop always wins over rules and levels.
+- **Known gaps:** a prefix rule allows any arguments of that command (e.g. `git log --output=…`);
+  pending approvals of the same run are not resolved retroactively when a rule is created; project
+  settings (`EditProjectDialog` in the shell) have no rules list yet — Settings › Reguły zgód
+  groups them by project.
+
+## Result review: versioned diff, „Przyjmij tę wersję” / „Popraw” (PLQ-429, D28)
+
+Migration `223_agents_result_reviews.sql`; contracts in `packages/contracts/src/result-review.ts`;
+git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-routes.ts`.
+
+- **Versions**: for server runs in a task worktree (`WorkspaceInfo.kind = 'worktree'`) the run
+  manager calls `ResultReviews.beginRun` once the workspace is ready — a snapshot of the whole
+  worktree (temporary index, `git add -A`, skip-worktree paths kept at HEAD) committed on
+  `refs/hive/runs/<runId>` and stored in `agent_runs.start_commit` — and `completeRun` in
+  `#finalize`. When the turn changed the tree, the snapshot after it becomes the next version on
+  `refs/hive/results/<review>/v<n>` (the agent's branch, index and files are never touched). The
+  first version opens the worktree's review with the start snapshot as its base, so files that were
+  already dirty are not attributed to the agent. A run continued after a limit pause keeps its
+  first start snapshot. Device runs have no versions.
+- **Decisions** (`POST /reviews/:id/accept|revise|merge {version}`) name the version; anything but
+  the latest one is a 409. Accepting needs an app session (`client !== 'api'`: personal API tokens
+  are refused) and read access to every run of the review. „Popraw” (`revise {version, feedback,
+  requestId?}`) withdraws an acceptance, starts the agent's next turn through `RunManager.start` as
+  the caller (the caller pays) with the version's context (`taskId`, `projectId`, conversation,
+  runner) plus `context.review` and `context.resumeRunId` — `#resumeSession` resumes that run's
+  provider session when it ran on the same account. A revision without changes hands the review
+  back (`pending`). `merge` needs the accepted latest version, no active run in the worktree and
+  an unchanged tree: it commits the accepted tree on the task branch, resets the index, and pushes
+  the branch when it has an `origin` (`pullRequestUrl` = GitHub's „new pull request” page).
+- **Reads**: `GET /runs/:runId/review`, `GET /reviews/by-runs?ids=` (chat cards, ≤ 50 runs),
+  `GET /reviews/:id`, `GET /reviews/:id/diff?version=&against=` (computed on demand with
+  `--no-ext-diff --no-textconv`, ≤ 300 files, 256 KB per file, 2 MB in total).
+- **Events**: `agent.review.changed {reviewId, orgId, runIds, status, latestVersion}` — org, or only
+  the people of the runs for a DM review (D11).
+- **Web**: run page tab „Przegląd wyniku” (`#przeglad`), the card under the agent's chat reply
+  (slot `chat.agent-reply`), `review/ResultDiffView.tsx` (unified / side by side; accepts
+  `selection` + `onSelectLines` for PLQ-431 line comments).

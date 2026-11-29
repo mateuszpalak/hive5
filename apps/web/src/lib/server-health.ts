@@ -1,5 +1,5 @@
 import { serverHealthSchema } from '@hive/contracts';
-import { api } from './api';
+import { api, ContractError } from './api';
 import { serverContract } from './server-contract';
 
 export interface Health {
@@ -10,12 +10,16 @@ export interface Health {
 /** GET /api/health: version and round-trip time; also feeds the contract store (PLQ-421) */
 export async function fetchServerHealth(): Promise<Health> {
   const t0 = performance.now();
-  const raw = await api.get<unknown>('/api/health', { noOrg: true });
-  const latencyMs = Math.round(performance.now() - t0);
-  const parsed = serverHealthSchema.safeParse(raw);
-  if (!parsed.success) return { version: null, latencyMs };
-  serverContract.announce(parsed.data);
-  return { version: parsed.data.version ?? null, latencyMs };
+  try {
+    const health = await api.get('/api/health', serverHealthSchema, { noOrg: true });
+    serverContract.noteVersion(health.version ?? null);
+    serverContract.announce(health);
+    return { version: health.version ?? null, latencyMs: Math.round(performance.now() - t0) };
+  } catch (err) {
+    // a health body we cannot read says nothing about the contract: keep the round-trip time only
+    if (err instanceof ContractError) return { version: null, latencyMs: Math.round(performance.now() - t0) };
+    throw err;
+  }
 }
 
 /** shared by the status bar and the contract banner */

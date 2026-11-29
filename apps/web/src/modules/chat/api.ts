@@ -1,3 +1,4 @@
+import { chatChannelsResponseSchema, chatMessagesPageSchema } from '@hive/contracts';
 import type {
   Actor,
   AnswerChoiceBody,
@@ -29,7 +30,6 @@ import type {
   ChatMessage,
   ConversationList,
   Directory,
-  MessagesPage,
   ReminderList,
   ReminderListStatus,
   ReminderSummary,
@@ -79,8 +79,8 @@ export const chatApi = {
       .get<{ remoteAgents: RemoteAgentMentionable[] }>('/api/a2a/mentionables')
       .then((r) => r.remoteAgents)
       .catch(() => [] as RemoteAgentMentionable[]),
-  channels: () => api.get<{ channels: ChannelSummary[] }>(`${B}/channels`).then((r) => r.channels),
-  browse: (q: string, archived = false) => api.get<{ channels: ChannelSummary[] }>(`${B}/channels/browse`, { query: { q, ...(archived ? { archived: '1' } : {}) } }).then((r) => r.channels),
+  channels: () => api.get(`${B}/channels`, chatChannelsResponseSchema).then((r) => r.channels),
+  browse: (q: string, archived = false) => api.get(`${B}/channels/browse`, chatChannelsResponseSchema, { query: { q, ...(archived ? { archived: '1' } : {}) } }).then((r) => r.channels),
   channel: (id: Id) => api.get<ChannelDetails>(`${B}/channels/${id}`),
   createChannel: (body: { name: string; kind: 'public' | 'private'; topic?: string; projectId?: Id | null; members?: Mention[]; ttlDays?: number | null }) =>
     api.post<{ channel: ChannelSummary }>(`${B}/channels`, body).then((r) => r.channel),
@@ -99,7 +99,7 @@ export const chatApi = {
     api.post<{ unread: number; mentions: number; lastReadAt: string | null }>(`${B}/channels/${id}/read`, { ...(at ? { at } : {}), ...(conversationId ? { conversationId } : {}) }),
   openDm: (members: Mention[]) => api.post<{ channel: ChannelSummary }>(`${B}/dms`, { members }).then((r) => r.channel),
   messages: (id: Id, before?: string, conversationId?: Id | null) =>
-    api.get<MessagesPage>(`${B}/channels/${id}/messages`, { query: { before, limit: 50, ...(conversationId ? { conversation: conversationId } : {}) } }),
+    api.get(`${B}/channels/${id}/messages`, chatMessagesPageSchema, { query: { before, limit: 50, ...(conversationId ? { conversation: conversationId } : {}) } }),
   post: (channelId: Id, body: { body: string; threadId?: Id | null; clientId?: string; attachmentIds?: Id[]; alsoSendToChannel?: boolean; conversationId?: Id | null }) =>
     api.post<{ message: ChatMessage }>(`${B}/channels/${channelId}/messages`, body).then((r) => r.message),
   message: (id: Id) => api.get<{ message: ChatMessage }>(`${B}/messages/${id}`).then((r) => r.message),

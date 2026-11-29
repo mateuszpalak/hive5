@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
 use crate::daemon::Daemon;
-use crate::error::{RpcError, RpcResult};
+use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::paths::Paths;
 use crate::store;
 use crate::types::CoreRunnerInfo;
@@ -135,8 +135,8 @@ fn project_roots(cfg: &RunnerConfig) -> Vec<PathBuf> {
 pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let cfg = RunnerConfig::load(&d.paths);
     d.set_extra_roots(project_roots(&cfg));
-    let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state("runner_not_configured", "Brak tokenu urządzenia — sparuj urządzenie"))?;
-    let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state("runner_not_configured", "Brak adresu serwera Hive5"))?;
+    let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "Brak tokenu urządzenia — sparuj urządzenie"))?;
+    let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "Brak adresu serwera Hive5"))?;
     let url = ws_url(&server)?;
     if let Some(old) = d.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
         old.stop();
@@ -167,7 +167,7 @@ pub fn start_if_enabled(d: &Arc<Daemon>) {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigureParams {
     pub server: String,

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Actor, CanvasDocument, CanvasRevision, CanvasRevisionSummary, Id } from '@hive/contracts';
-import { api, useSession } from '@/shell';
+import { api, ApiError, useSession } from '@/shell';
 
 const B = '/api/canvas/channels';
 
@@ -56,8 +56,8 @@ export function useRevision(channelId: Id, revision: number | null) {
     queryFn: async (): Promise<CanvasRevision | null> => {
       if (revision === null) return null;
       if (revision === 0) return { canvasId: '', revision: 0, title: '', body: '', author: null, createdAt: '', restoredFrom: null };
-      return canvasApi.revision(channelId, revision).catch((err: { status?: number }) => {
-        if (err.status === 404) return null; // pruned from the history
+      return canvasApi.revision(channelId, revision).catch((err: unknown) => {
+        if (err instanceof ApiError && err.code === 'not_found') return null; // pruned from the history
         throw err;
       });
     },

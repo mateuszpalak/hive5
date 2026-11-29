@@ -6,8 +6,7 @@ import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
-import { ZodError } from 'zod';
-import type { ApiErrorBody } from '@hive/contracts';
+import { apiErrorBody } from '@hive/contracts';
 import { REPO_ROOT, SERVER_SRC, type HiveConfig } from './core/config.ts';
 import { createDb, type Db } from './core/db.ts';
 import { createLogger, type Logger } from './core/logger.ts';
@@ -24,7 +23,7 @@ import { WsHub } from './core/ws.ts';
 import { PluginRegistry } from './core/plugins.ts';
 import { loadModules, type LoadedModules } from './core/modules.ts';
 import { writeAudit } from './core/audit.ts';
-import { HttpError, ServiceUnavailableError } from './core/errors.ts';
+import { toApiError } from './core/errors.ts';
 import { createFeaturesService, loadPreviewFeatures, registerFeatureRoutes } from './core/features.ts';
 import { registerSidebarLayoutRoutes } from './core/sidebar-layouts.ts';
 import type { PreviewFeatureDescriptor } from '@hive/contracts';
@@ -140,24 +139,8 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   });
 
   app.setErrorHandler((err: FastifyError | Error, req, reply) => {
-    let status = 500;
-    let body: ApiErrorBody;
-    if (err instanceof HttpError) {
-      status = err.status;
-      body = { error: { code: err.code, message: err.message, ...(err.details !== undefined ? { details: err.details } : {}) } };
-    } else if (err instanceof ZodError) {
-      status = 400;
-      body = { error: { code: 'validation_error', message: 'Niepoprawne dane', details: err.issues } };
-    } else if (err instanceof ServiceUnavailableError) {
-      status = 503;
-      body = { error: { code: 'service_unavailable', message: err.message } };
-    } else if ('statusCode' in err && typeof err.statusCode === 'number' && err.statusCode < 500) {
-      status = err.statusCode;
-      body = { error: { code: (err as FastifyError).code ?? 'error', message: err.message } };
-    } else {
-      req.log.error({ err }, 'unhandled error');
-      body = { error: { code: 'internal', message: config.isProd ? 'Błąd serwera' : err.message } };
-    }
+    const { status, body, unexpected } = toApiError(err, { exposeInternal: !config.isProd });
+    if (unexpected) req.log.error({ err }, 'unhandled error');
     return reply.status(status).send(body);
   });
 
@@ -199,7 +182,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
     if (hasWeb && req.method === 'GET' && !NON_SPA_PREFIXES.some((p) => path.startsWith(p))) {
       return reply.type('text/html').sendFile('index.html');
     }
-    return reply.status(404).send({ error: { code: 'not_found', message: `Nie znaleziono: ${req.method} ${path}` } } satisfies ApiErrorBody);
+    return reply.status(404).send(apiErrorBody('not_found', `Nie znaleziono: ${req.method} ${path}`));
   });
 
   await app.ready();

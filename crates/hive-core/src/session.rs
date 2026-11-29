@@ -13,6 +13,17 @@ use crate::rpc::conn::{AttachMode, ConnHandle};
 use crate::store;
 use crate::types::{AgentSessionSpec, AttachmentInput, CoreApproval, CoreSession, IsolationOptions, SendMode, TerminalSessionSpec};
 
+/// Why an attachment ended (`session.detached {reason}`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DetachReason {
+    Exited,
+    TakenOver,
+    Removed,
+    Shutdown,
+    Slow,
+}
+
 /// Max messages held with `mode: queue`.
 pub const MAX_QUEUE: usize = 32;
 
@@ -145,7 +156,7 @@ impl Session {
     }
 
     /// End every attachment with `session.detached {reason}`.
-    pub fn detach_all(&self, reason: &str) {
+    pub fn detach_all(&self, reason: DetachReason) {
         let list: Vec<Attachment> = std::mem::take(&mut *self.attachments.lock().unwrap_or_else(|e| e.into_inner()));
         for a in list {
             if let Some(conn) = a.conn.upgrade() {
