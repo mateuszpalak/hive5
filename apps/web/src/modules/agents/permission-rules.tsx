@@ -175,7 +175,7 @@ export function AlwaysAllowPanel({ approval, onCancel, onDone }: { approval: Age
           </label>
         )}
       </fieldset>
-      <p className="text-xs text-muted">Operacje wysokiego ryzyka nadal będą wymagały zgody. Każde użycie reguły zobaczysz w przebiegu jako „Dozwolone regułą”.</p>
+      <p className="text-xs text-muted">Operacje wysokiego ryzyka i reguły zatrzymania nadal będą wymagały zgody. Każde użycie reguły zobaczysz w przebiegu jako „Dozwolone regułą”.</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" variant="primary" icon={<Check className="size-4" />} loading={approve.isPending}>
           Zatwierdź i zapamiętaj
