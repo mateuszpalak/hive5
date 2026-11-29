@@ -8,6 +8,8 @@ import { agentsDashboard } from './dashboard.ts';
 import { createLearning, registerLearningRoutes } from './learning.ts';
 import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
 import { registerLimitRoutes } from './limit-routes.ts';
+import { createPermissionRules } from './permission-rules.ts';
+import { registerPermissionRuleRoutes } from './permission-rules-routes.ts';
 import { createProvidersService } from './providers.ts';
 import { createQuickJudge } from './quick-judge.ts';
 import * as repo from './repo.ts';
@@ -37,9 +39,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const runtime = runtimeMode();
   const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir), db: ctx.db, log: ctx.log.child({ component: 'hive-core' }) });
   const tokens = new RunTokens(ctx);
+  const rules = createPermissionRules(ctx);
   // PLQ-429: versions of agent results in task worktrees, accepted / revised by people
   const reviews = new ResultReviews(ctx);
-  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, reviews });
+  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, reviews });
   reviews.setRunStarter(async (request) => {
     const live = await runs.start(request.agentId, { prompt: request.prompt, actingUserId: request.actingUserId, context: request.context, idempotencyKey: request.idempotencyKey });
     return { runId: live.runId };
@@ -88,7 +91,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (device.online && !device.revokedAt) await runs.onDeviceOnline(device);
   });
 
-  registerRoutes(ctx, { service, runs, approvals, providers });
+  registerRoutes(ctx, { service, runs, approvals, providers, rules });
+  registerPermissionRuleRoutes(ctx, rules);
   registerLearningRoutes(ctx, learning);
   registerLimitRoutes(ctx, { runs, chains });
   registerReviewRoutes(ctx, reviews);

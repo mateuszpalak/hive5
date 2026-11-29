@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, Square, Wrench } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, ShieldCheck, Square, Wrench } from 'lucide-react';
 import { describeProvenance, RUN_PAYER_RULE_LABELS, type AgentActivityRow, type AgentRunEvent } from '@hive/contracts';
 import { HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
@@ -88,6 +88,15 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
         </p>
       );
     }
+    case 'auto_allowed':
+      return (
+        <p className="flex min-w-0 items-start gap-2 px-1 text-sm text-muted">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="font-medium text-fg">{item.title}</span> — dozwolone regułą <span className="font-mono text-[13px]">{item.rule}</span>
+          </span>
+        </p>
+      );
     case 'steer':
       return (
         <div className="ml-auto max-w-[85%] rounded-xl bg-accent-soft px-4 py-2 text-sm">

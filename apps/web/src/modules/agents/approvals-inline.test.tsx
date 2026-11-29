@@ -10,6 +10,7 @@ let session = { user: { id: 'u1' }, org: { id: 'o1' }, admin: false };
 vi.mock('@/shell', () => ({
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
   useSession: () => ({ user: session.user, org: session.org, hasRole: (r: string) => r === 'admin' && session.admin }),
+  useServerCapability: () => true,
 }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 
