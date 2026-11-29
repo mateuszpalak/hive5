@@ -24,6 +24,7 @@ const empty = (): Registry => ({
   'chat.agent-reply': [],
   'chat.message.after': [],
   'chat.dm.top': [],
+  'profile.agent': [],
   'dashboard.decision': [],
 });
 let registry: Registry = empty();

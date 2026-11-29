@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouterState } from '@tanstack/react-router';
-import { AlertCircle, Building2, Clock, Mail, ShieldCheck, Sparkles, UserCheck, Wrench } from 'lucide-react';
+import { ShieldCheck, Sparkles, UserCheck, Wrench } from 'lucide-react';
 import { AGENT_PERMISSION_LABELS, type AgentDetails, type Id } from '@hive/contracts';
 import { useAgentMood } from '@/lib/agent-mood';
-import { Avatar, Badge, Spinner, StatusDot, StatusText, STATUS_LABEL, agentStatus, cn } from '@/ui';
-import { useAgentProfile, useMemberProfile, useOrgMembers } from './api';
-import { ORG_ROLE_LABEL, localTimeHint, statusLine } from './format';
-import { AgentActions, InfoRow, PersonActions, PresenceLine, SlugBadges, useMinuteClock } from './parts';
+import { Avatar, Badge, StatusDot, StatusText, STATUS_LABEL, agentStatus, cn } from '@/ui';
+import { useAgentProfile, useOrgMembers } from './api';
+import { AgentActions, InfoRow, SlugBadges } from './parts';
+import { CardState, PersonProfileCard } from './PersonProfile';
 import { closeProfileCard, openProfileCard, useProfileCard } from './store';
 
 const GAP = 8;
@@ -120,7 +120,7 @@ function ProfileCardPopover({ anchor, kind, id }: { anchor: HTMLElement; kind: '
     };
   }, [anchor]);
 
-  const body = kind === 'user' ? <PersonCard userId={id} titleId={titleId} /> : <AgentCard agentId={id} titleId={titleId} anchor={anchor} />;
+  const body = kind === 'user' ? <PersonProfileCard userId={id} titleId={titleId} onAction={closeProfileCard} /> : <AgentCard agentId={id} titleId={titleId} anchor={anchor} />;
 
   return createPortal(
     <>
@@ -144,70 +144,6 @@ function ProfileCardPopover({ anchor, kind, id }: { anchor: HTMLElement; kind: '
       </div>
     </>,
     document.body,
-  );
-}
-
-function CardState({ loading, error }: { loading: boolean; error: unknown }) {
-  if (loading)
-    return (
-      <div className="grid h-40 place-items-center" role="status" aria-label="Wczytywanie profilu">
-        <Spinner className="size-5" />
-      </div>
-    );
-  return (
-    <div className="flex items-start gap-2 p-4 text-sm text-muted" role="alert">
-      <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-      <p>{(error as Error | null)?.message ?? 'Nie udało się wczytać profilu.'}</p>
-    </div>
-  );
-}
-
-function PersonCard({ userId, titleId }: { userId: Id; titleId: string }) {
-  const q = useMemberProfile(userId);
-  const now = useMinuteClock();
-  const m = q.data;
-  if (!m) return <CardState loading={q.isLoading} error={q.error} />;
-  const u = m.user;
-  const status = statusLine(u);
-  const local = localTimeHint(u.timezone, undefined, now);
-  return (
-    <div>
-      <div className="flex items-start gap-3 p-4 pb-3">
-        <Avatar name={u.name} src={u.avatarUrl} size="xl" />
-        <div className="min-w-0 flex-1 pt-0.5">
-          <h2 id={titleId} className="font-display text-lg leading-tight font-bold break-words">
-            {u.name}
-          </h2>
-          {u.title && <p className="mt-0.5 text-sm text-muted">{u.title}</p>}
-          <PresenceLine userId={userId} className="mt-1.5" />
-        </div>
-      </div>
-      {status && (
-        <p className="mx-4 mb-3 rounded-lg bg-surface-2 px-3 py-2 text-sm text-fg ring-1 ring-border/60 ring-inset">
-          <span className="sr-only">Status: </span>
-          {status}
-        </p>
-      )}
-      <dl className="space-y-2.5 border-t border-border px-4 py-3">
-        <InfoRow icon={<Mail />} label="E-mail">
-          <a href={`mailto:${u.email}`} className="text-accent-hover underline-offset-2 hover:underline dark:text-accent">
-            {u.email}
-          </a>
-        </InfoRow>
-        <InfoRow icon={<Building2 />} label="Rola w organizacji">
-          {ORG_ROLE_LABEL[m.role]}
-        </InfoRow>
-        {local && (
-          <InfoRow icon={<Clock />} label="Czas lokalny">
-            <span className="tabular-nums">{local.time}</span>
-            {local.diff && <span className="text-muted"> · {local.diff}</span>}
-          </InfoRow>
-        )}
-      </dl>
-      <div className="border-t border-border p-3">
-        <PersonActions userId={userId} onAction={closeProfileCard} stretch />
-      </div>
-    </div>
   );
 }
 
