@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from '@tanstack/react-router';
+import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
 import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, ShieldCheck, Square, Wrench } from 'lucide-react';
 import { describeProvenance, RUN_PAYER_RULE_LABELS, type AgentActivityRow, type AgentRunEvent } from '@hive/contracts';
 import { HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
@@ -131,9 +131,14 @@ const REVIEW_HASH = '#przeglad';
 const CHANGES_HASH = '#zmiany';
 const VIEW_KEY = 'hive.agents.runView';
 
+function viewOfHash(hash: string): RunView | null {
+  const h = hash.startsWith('#') ? hash : `#${hash}`;
+  return h === REVIEW_HASH ? 'review' : h === CHANGES_HASH ? 'changes' : null;
+}
+
 function initialView(): RunView {
-  if (typeof window !== 'undefined' && window.location.hash === REVIEW_HASH) return 'review';
-  if (typeof window !== 'undefined' && window.location.hash === CHANGES_HASH) return 'changes';
+  const fromHash = typeof window !== 'undefined' ? viewOfHash(window.location.hash) : null;
+  if (fromHash) return fromHash;
   try {
     return localStorage.getItem(VIEW_KEY) === 'raw' ? 'raw' : 'activity';
   } catch {
@@ -159,6 +164,12 @@ export function RunPage() {
   const review = useRunPageReview(runId);
   const [liveRows, setLiveRows] = useState<ReadonlyMap<string, AgentActivityRow>>(new Map());
   const [view, setView] = useState<RunView>(initialView);
+  // a link to #przeglad / #zmiany of the run already on screen switches the view
+  const hash = useLocation({ select: (l) => l.hash });
+  useEffect(() => {
+    const v = viewOfHash(hash);
+    if (v) setView(v);
+  }, [hash, runId]);
   const changeView = (v: RunView) => {
     setView(v);
     try {

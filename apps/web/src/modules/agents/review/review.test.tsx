@@ -172,13 +172,13 @@ describe('diff helpers', () => {
 
 describe('ResultDiffView', () => {
   it('renders unified and split rows, and reports line selections for later line comments', () => {
-    const onSelect = vi.fn<(r: DiffLineRange | null) => void>();
+    const onSelect = vi.fn<(r: DiffLineRange | null, via: string) => void>();
     const { rerender } = render(<ResultDiffView files={[payV1]} mode="unified" onSelectLines={onSelect} />);
     const section = screen.getByRole('region', { name: 'src/pay.ts' });
     expect(within(section).getAllByRole('row')).toHaveLength(4);
     expect(section.textContent).toContain('usunięto: export const b = 2;');
     fireEvent.click(screen.getByRole('button', { name: 'Zaznacz linię 2' }));
-    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/pay.ts', side: 'new', start: 2, end: 2 });
+    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/pay.ts', side: 'new', start: 2, end: 2 }, 'keyboard');
 
     rerender(<ResultDiffView files={[payV1]} mode="split" selection={{ path: 'src/pay.ts', side: 'new', start: 2, end: 2 }} onSelectLines={onSelect} />);
     // header row + two paired rows
@@ -188,27 +188,28 @@ describe('ResultDiffView', () => {
   });
 
   it('selects a range by dragging over line numbers and extends it with Shift+↓ from the keyboard', () => {
-    const onSelect = vi.fn<(r: DiffLineRange | null) => void>();
+    const onSelect = vi.fn<(r: DiffLineRange | null, via: string) => void>();
     const twoAdds = file('src/b.ts', [
       { kind: 'add', oldNo: null, newNo: 1, text: 'a' },
       { kind: 'add', oldNo: null, newNo: 2, text: 'b' },
       { kind: 'add', oldNo: null, newNo: 3, text: 'c' },
     ]);
-    render(<ResultDiffView files={[twoAdds]} mode="unified" onSelectLines={onSelect} />);
+    const { rerender } = render(<ResultDiffView files={[twoAdds]} mode="unified" onSelectLines={onSelect} />);
     const line = (n: number) => screen.getByRole('button', { name: `Zaznacz linię ${n}` });
     fireEvent.pointerDown(line(1), { button: 0 });
-    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/b.ts', side: 'new', start: 1, end: 1 });
+    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/b.ts', side: 'new', start: 1, end: 1 }, 'pointer');
     fireEvent.pointerEnter(line(3));
-    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/b.ts', side: 'new', start: 1, end: 3 });
+    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/b.ts', side: 'new', start: 1, end: 3 }, 'pointer');
     fireEvent.pointerUp(window);
     onSelect.mockClear();
     fireEvent.pointerEnter(line(2));
     expect(onSelect).not.toHaveBeenCalled();
 
+    rerender(<ResultDiffView files={[twoAdds]} mode="unified" selection={{ path: 'src/b.ts', side: 'new', start: 1, end: 1 }} onSelectLines={onSelect} />);
     line(1).focus();
     fireEvent.keyDown(line(1), { key: 'ArrowDown', shiftKey: true });
     expect(document.activeElement).toBe(line(2));
-    expect(onSelect).toHaveBeenCalled();
+    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/b.ts', side: 'new', start: 1, end: 2 }, 'keyboard');
   });
 
   it('has no line buttons without a selection handler', () => {

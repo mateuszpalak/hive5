@@ -19,6 +19,9 @@
   podświetlone).
 - Dialogi: kanał (nowy / przeglądaj / ustawienia i członkowie), nowa wiadomość, „Utwórz zadanie z rozmowy”,
   „Zapisz do wiedzy”, wyszukiwanie.
+- Tokeny kompozytora (PLQ-431): inne moduły wkładają do kompozytora rozmowy „tokeny” przez
+  `composerTokens` z `@/shell` (np. komentarze do linii diffu agenta) — kompozytor pokazuje je jako
+  chipy z ×, przy wysyłce dokleja ich tekst do wiadomości i podaje `onSent` id wysłanej wiadomości.
 - Testy: `*.test.ts(x)` obok kodu (happy-dom).
 
 ## v3 (PLAN §15.1 p.2, p.5, p.6)
