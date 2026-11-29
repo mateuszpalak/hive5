@@ -393,6 +393,20 @@
       "AgentSessionSpec": {
         "type": "object",
         "properties": {
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`claude` (default) or `codex` (PLQ-427: `codex app-server`, docs/HIVE-CORE.md §6.7)"
+          },
+          "codexHome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Codex: CODEX_HOME of the session (server: per Hive5 user); absent = the user's ~/.codex"
+          },
           "prompt": {
             "type": [
               "string",
@@ -1476,6 +1490,13 @@
     "CoreAgentInfo": {
       "type": "object",
       "properties": {
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`codex` for Codex sessions; absent = Claude"
+        },
         "model": {
           "type": [
             "string",
@@ -2315,6 +2336,8 @@
         "shutting_down",
         "herdr_unavailable",
         "runner_not_configured",
+        "codex_not_found",
+        "invalid_provider",
         "claude_unavailable",
         "unknown"
       ],

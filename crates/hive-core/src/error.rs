@@ -65,6 +65,9 @@ pub enum ErrorReason {
     ShuttingDown,
     HerdrUnavailable,
     RunnerNotConfigured,
+    // PLQ-427: `codex` not found / `agent.provider` other than claude, codex
+    CodexNotFound,
+    InvalidProvider,
     ClaudeUnavailable,
     #[serde(other)]
     Unknown,
@@ -109,6 +112,8 @@ impl ErrorReason {
         Self::ShuttingDown,
         Self::HerdrUnavailable,
         Self::RunnerNotConfigured,
+        Self::CodexNotFound,
+        Self::InvalidProvider,
         Self::ClaudeUnavailable,
         Self::Unknown,
     ];
@@ -151,6 +156,8 @@ impl ErrorReason {
             Self::ShuttingDown => "shutting_down",
             Self::HerdrUnavailable => "herdr_unavailable",
             Self::RunnerNotConfigured => "runner_not_configured",
+            Self::CodexNotFound => "codex_not_found",
+            Self::InvalidProvider => "invalid_provider",
             Self::ClaudeUnavailable => "claude_unavailable",
             Self::Unknown => "unknown",
         }

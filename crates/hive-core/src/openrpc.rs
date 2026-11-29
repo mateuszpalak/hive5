@@ -80,6 +80,7 @@ fn schemas() -> Value {
     );
     let agent_info = obj(
         &[
+            ("provider", enum_of(&["codex"])),
             ("model", nullable(s("string"))),
             ("permissionMode", r("PermissionMode")),
             ("claudeSessionId", nullable(s("string"))),
@@ -165,6 +166,8 @@ fn schemas() -> Value {
     let attachment = obj(&[("name", s("string")), ("mimeType", s("string")), ("path", s("string")), ("dataBase64", s("string"))], &["name", "mimeType"]);
     let agent_spec = obj(
         &[
+            ("provider", enum_of(&["claude", "codex"])),
+            ("codexHome", s("string")),
             ("prompt", s("string")),
             ("attachments", json!({"type": "array", "items": r("AttachmentInput")})),
             ("systemPrompt", s("string")),
@@ -356,13 +359,13 @@ fn errors() -> Value {
         "ParseError": e(-32700, "parse error"),
         "InvalidRequest": e(-32600, "invalid request (invalid_request, line_too_long, batch_unsupported)"),
         "MethodNotFound": e(-32601, "method not found"),
-        "InvalidParams": e(-32602, "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden)"),
+        "InvalidParams": e(-32602, "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden, invalid_provider)"),
         "Internal": e(-32603, "internal error"),
         "NotFound": e(-32001, "not found (session_not_found, approval_not_found, subscription_not_found, attachment_not_found)"),
         "InvalidState": e(-32002, "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable, claude_unavailable)"),
         "Unauthorized": e(-32003, "unauthorized (hello_required, protocol_mismatch)"),
         "Limit": e(-32004, "limit (max_sessions, queue_full, uid_range_exhausted)"),
-        "SpawnFailed": e(-32005, "spawn failed (claude_not_found, isolation_unavailable, isolation_required, spawn_error)"),
+        "SpawnFailed": e(-32005, "spawn failed (claude_not_found, codex_not_found, isolation_unavailable, isolation_required, spawn_error)"),
         "ReplayGap": e(-32006, "replay gap (data.oldestSeq)"),
         "Unsupported": e(-32007, "unsupported platform"),
         "Timeout": e(-32008, "timeout"),
