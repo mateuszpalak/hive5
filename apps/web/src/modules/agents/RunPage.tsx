@@ -17,6 +17,7 @@ import { RunWhereBadge, SteerBox } from './RunWhere';
 import { buildTranscript, mergeEvents, splitToolName, type TranscriptItem } from './transcript';
 import type { AgentApproval } from './types';
 import { ResultReviewPanel, RunReviewSummary, useRunPageReview } from './review/ReviewCards';
+import { WorktreePanel } from './review/WorktreePanel';
 
 function ToolCall({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }) {
   const [open, setOpen] = useState(false);
@@ -121,13 +122,18 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
   }
 }
 
-/** PLQ-429: „Przegląd wyniku” is a third view when the run produced a result version */
-type RunView = 'activity' | 'raw' | 'review';
+/**
+ * PLQ-429: „Przegląd wyniku” is a third view when the run produced a result version; PLQ-431:
+ * „Zmiany w plikach” (the live worktree) when the run works in a git worktree on the server.
+ */
+type RunView = 'activity' | 'raw' | 'review' | 'changes';
 const REVIEW_HASH = '#przeglad';
+const CHANGES_HASH = '#zmiany';
 const VIEW_KEY = 'hive.agents.runView';
 
 function initialView(): RunView {
   if (typeof window !== 'undefined' && window.location.hash === REVIEW_HASH) return 'review';
+  if (typeof window !== 'undefined' && window.location.hash === CHANGES_HASH) return 'changes';
   try {
     return localStorage.getItem(VIEW_KEY) === 'raw' ? 'raw' : 'activity';
   } catch {
@@ -156,7 +162,7 @@ export function RunPage() {
   const changeView = (v: RunView) => {
     setView(v);
     try {
-      if (v !== 'review') localStorage.setItem(VIEW_KEY, v);
+      if (v === 'activity' || v === 'raw') localStorage.setItem(VIEW_KEY, v);
     } catch {
       /* per-viewer convenience only */
     }
@@ -231,6 +237,8 @@ export function RunPage() {
   const lastTextKey = transcript.items.findLast((i) => i.kind === 'text')?.key ?? null;
   const usage = transcript.usage ?? run.usage;
   const showReview = view === 'review' && review !== null;
+  const showChanges = view === 'changes' && data.worktree === true;
+  const wideView = showReview || showChanges;
 
   return (
     <div className="flex h-full flex-col">
@@ -305,7 +313,7 @@ export function RunPage() {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
       >
-        <div className={cn('mx-auto w-full space-y-3 p-4 sm:p-6', showReview ? 'max-w-6xl' : 'max-w-3xl')}>
+        <div className={cn('mx-auto w-full space-y-3 p-4 sm:p-6', wideView ? 'max-w-6xl' : 'max-w-3xl')}>
           {restrictions.length > 0 && (
             <p className="flex items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted">
               <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -313,21 +321,27 @@ export function RunPage() {
             </p>
           )}
           <RunUsageSummary runId={run.id} />
-          {review && !showReview && <RunReviewSummary review={review} onOpen={() => changeView('review')} />}
+          {review && !wideView && <RunReviewSummary review={review} onOpen={() => changeView('review')} />}
           <Tabs<RunView>
             variant="pill"
-            items={[{ id: 'activity', label: 'Przebieg pracy' }, { id: 'raw', label: 'Surowy log' }, ...(review ? [{ id: 'review' as const, label: 'Przegląd wyniku' }] : [])]}
-            value={view === 'review' && !review ? 'activity' : view}
+            items={[
+              { id: 'activity', label: 'Przebieg pracy' },
+              { id: 'raw', label: 'Surowy log' },
+              ...(review ? [{ id: 'review' as const, label: 'Przegląd wyniku' }] : []),
+              ...(data.worktree ? [{ id: 'changes' as const, label: 'Zmiany w plikach' }] : []),
+            ]}
+            value={(view === 'review' && !review) || (view === 'changes' && !data.worktree) ? 'activity' : view}
             onChange={changeView}
           />
           {showReview && <ResultReviewPanel review={review} />}
-          <div className={cn('flex items-start gap-3', showReview && 'hidden')}>
+          {showChanges && <WorktreePanel run={{ ...run, status }} mode="unified" />}
+          <div className={cn('flex items-start gap-3', wideView && 'hidden')}>
             <Avatar name={run.actingUserId === user.id ? user.name : 'Użytkownik'} src={run.actingUserId === user.id ? user.avatarUrl : null} size="sm" />
             <div className="min-w-0 flex-1 rounded-xl bg-accent-soft/40 px-4 py-3">
               <Markdown>{run.prompt}</Markdown>
             </div>
           </div>
-          <div className={cn('space-y-3 pl-0 sm:pl-10', showReview && 'hidden')}>
+          <div className={cn('space-y-3 pl-0 sm:pl-10', wideView && 'hidden')}>
             {view !== 'raw' ? (
               <>
                 <ActivityView rows={rows} loading={activity.isLoading} />

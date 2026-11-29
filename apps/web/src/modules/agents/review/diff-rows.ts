@@ -43,7 +43,7 @@ export function inRange(range: DiffLineRange | null | undefined, path: string, s
 
 /**
  * A click on a line number selects that line; with Shift it extends the current selection on the
- * same file and side (PLQ-431 turns the range into a comment for the agent).
+ * same file and side (PLQ-431: the range becomes a comment for the agent).
  */
 export function nextSelection(current: DiffLineRange | null | undefined, point: { path: string; side: 'old' | 'new'; no: number }, extend: boolean): DiffLineRange | null {
   if (extend && current && current.path === point.path && current.side === point.side) {
@@ -51,6 +51,11 @@ export function nextSelection(current: DiffLineRange | null | undefined, point: 
   }
   if (current && current.path === point.path && current.side === point.side && current.start === point.no && current.end === point.no) return null;
   return { path: point.path, side: point.side, start: point.no, end: point.no };
+}
+
+/** the range from one line to another on one side (a drag over the line numbers) */
+export function rangeBetween(path: string, side: 'old' | 'new', a: number, b: number): DiffLineRange {
+  return { path, side, start: Math.min(a, b), end: Math.max(a, b) };
 }
 
 export const FILE_CHANGE_LABELS = {

@@ -216,3 +216,5 @@ export const runWorktreeSchema = conforms<RunWorktree>()(
 );
 /** GET /api/agents/runs/:runId/worktree */
 export const runWorktreeResponseSchema = z.looseObject({ worktree: runWorktreeSchema });
+/** POST /api/agents/diff-comments/sent */
+export const markCommentsSentResponseSchema = z.looseObject({ ok: z.boolean() });
