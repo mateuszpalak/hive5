@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { AlertTriangle, Bot, CheckCircle2, ChevronDown, GitPullRequest, KanbanSquare, Laptop, Workflow, Zap } from 'lucide-react';
+import { AlertTriangle, Bot, CheckCircle2, ChevronDown, GitPullRequest, KanbanSquare, Laptop, Sparkles, Workflow, Zap } from 'lucide-react';
 import type { DashboardData } from '@hive/contracts';
 import { Badge, cn, type BadgeTone } from '@/ui';
 import { countersHealth, plural, type HealthIssue } from './logic';
@@ -190,7 +190,26 @@ export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardD
     else calm.push('nic do przejrzenia');
   }
 
+  // PLQ-430: tool calls Hive5 allowed without asking me today (autonomy levels + „Zawsze pozwalaj” rules)
+  if (c.autoDecided?.today)
+    tiles.push(
+      <PrimaryTile
+        key="auto-decided"
+        icon={<Sparkles />}
+        label="Hive5 zdecydował za Ciebie"
+        to="/agents/decided"
+        metric={{ value: c.autoDecided.today, caption: `${c.autoDecided.today === 1 ? 'raz' : 'razy'} dziś, bez pytania` }}
+        footer={<span>Zobacz, co i dlaczego</span>}
+      />,
+    );
+
   const secondary: ReactNode[] = [];
+  if (c.autoDecided && !c.autoDecided.today)
+    secondary.push(
+      <SecondaryItem key="auto-decided" icon={<Sparkles />} label="Decyzje za Ciebie" to="/agents/decided">
+        <span className="font-normal text-muted">dziś żadnej</span>
+      </SecondaryItem>,
+    );
   if (c.agents)
     secondary.push(
       <SecondaryItem key="agents" icon={<Bot />} label="Agenci teraz" to="/agents" tone={c.agents.blocked ? 'warning' : undefined}>
