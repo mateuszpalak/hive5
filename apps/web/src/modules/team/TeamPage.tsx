@@ -2,20 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { Check, Forward, Laptop, Settings, Users, X } from 'lucide-react';
 import type { Handoff, TeamMemberLimits } from '@hive/contracts';
-import { HandoffDialog, LimitBar, RunnerSelect, useSession, useTeamLimits } from '@/shell';
-import { Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Input, PageHeader, Spinner, StatusDot, Textarea, toast } from '@/ui';
+import { HandoffDialog, RunnerSelect, useSession, useTeamLimits } from '@/shell';
+import { Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Input, LimitMeter, PageHeader, Spinner, StatusDot, Textarea, toast } from '@/ui';
 import { HANDOFF_STATUS, useCancelHandoff, useDecideHandoff, useHandoff, useHandoffs, useTeamSettings } from './api';
+import { memberLimitState, memberWindows } from './limits';
 
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '—');
-
-function resetIn(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const ms = new Date(iso).getTime() - Date.now();
-  if (ms <= 0) return 'reset teraz';
-  const h = Math.floor(ms / 3600_000);
-  const m = Math.round((ms % 3600_000) / 60_000);
-  return h >= 24 ? `reset za ${Math.round(h / 24)} d` : h ? `reset za ${h} h ${m} min` : `reset za ${m} min`;
-}
 
 /** „Limity zespołu” (PLAN §5a): limits people share with me, requests to me and my requests. */
 export function TeamPage() {
@@ -68,7 +60,7 @@ export function TeamPage() {
         )}
 
         <Card>
-          <CardHeader title="Zespół" description="Okno 5 h i 7 dni (procent użycia, reset), urządzenia online, przyjmowanie zleceń." />
+          <CardHeader title="Zespół" description="Ile limitu Claude zostało w każdym oknie i kiedy się odnowi, urządzenia online, przyjmowanie zleceń." />
           {limits.isLoading ? (
             <div className="flex justify-center p-6">
               <Spinner />
@@ -79,39 +71,7 @@ export function TeamPage() {
           {members.length > 0 && (
             <ul className="divide-y divide-border">
               {members.map((m) => (
-                <li key={m.userId} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <span className="relative">
-                    <Avatar name={m.name} src={m.avatarUrl} size="sm" />
-                    <StatusDot status={m.online ? 'online' : 'offline'} className="absolute -right-0.5 -bottom-0.5" />
-                  </span>
-                  <div className="min-w-40 flex-1">
-                    <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-                      {m.name}
-                      {m.me && <Badge tone="neutral">Ty</Badge>}
-                      {limits.data?.suggestedUserId === m.userId && <Badge tone="accent">najwięcej wolnego</Badge>}
-                      {!m.me && (m.acceptsRequests ? <Badge tone="success">przyjmuje zlecenia</Badge> : <Badge tone="neutral">nie przyjmuje zleceń</Badge>)}
-                      {m.autoAcceptsViewer && <Badge>auto-akceptacja</Badge>}
-                    </p>
-                    <p className="flex flex-wrap gap-x-3 text-xs text-muted">
-                      {m.devices.length ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Laptop className="size-3" />
-                          {m.devices.filter((d) => d.online).length}/{m.devices.length} urządzeń online
-                        </span>
-                      ) : (
-                        <span>brak urządzeń</span>
-                      )}
-                      {m.limits?.stale && <span>limity sprzed chwili</span>}
-                    </p>
-                  </div>
-                  <Window label="5 h" w={m.fiveHour} />
-                  <Window label="7 dni" w={m.sevenDay} />
-                  {!m.me && (
-                    <Button size="sm" variant="outline" icon={<Forward className="size-4" />} disabled={!m.acceptsRequests} onClick={() => setAskingFor(m)}>
-                      Zleć…
-                    </Button>
-                  )}
-                </li>
+                <MemberRow key={m.userId} m={m} suggested={limits.data?.suggestedUserId === m.userId} onAsk={() => setAskingFor(m)} />
               ))}
             </ul>
           )}
@@ -149,17 +109,50 @@ export function TeamPage() {
   );
 }
 
-function Window({ label, w }: { label: string; w: { usedPercent: number | null; resetsAt: string | null } | null }) {
-  const free = w?.usedPercent == null ? null : Math.max(0, Math.round(100 - w.usedPercent));
+/** One person: who they are and whether they take requests, then every usage window as a bar (`LimitMeter`). */
+export function MemberRow({ m, suggested, onAsk }: { m: TeamMemberLimits; suggested: boolean; onAsk: () => void }) {
+  const windows = memberWindows(m);
+  const state = memberLimitState(windows);
   return (
-    <div className="w-28 text-xs" title={w?.resetsAt ? resetIn(w.resetsAt) : undefined}>
-      <div className="flex justify-between text-muted">
-        <span>{label}</span>
-        <span>{w?.usedPercent == null ? 'nieznane' : `${Math.round(w.usedPercent)}%`}</span>
+    <li className="space-y-3 px-4 py-4" data-testid="team-member">
+      <div className="flex items-start gap-3">
+        <span className="relative mt-0.5 shrink-0">
+          <Avatar name={m.name} src={m.avatarUrl} size="sm" />
+          <StatusDot status={m.online ? 'online' : 'offline'} className="absolute -right-0.5 -bottom-0.5" />
+        </span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+            <span className="min-w-0 truncate">{m.name}</span>
+            {m.me && <Badge tone="neutral">Ty</Badge>}
+            {state && <Badge tone={state.tone}>{state.label}</Badge>}
+            {suggested && <Badge tone="accent">najwięcej wolnego</Badge>}
+            {!m.me && (m.acceptsRequests ? <Badge tone="success">przyjmuje zlecenia</Badge> : <Badge tone="neutral">nie przyjmuje zleceń</Badge>)}
+            {m.autoAcceptsViewer && <Badge>auto-akceptacja</Badge>}
+          </p>
+          <p className="flex flex-wrap gap-x-3 text-xs text-muted">
+            {m.devices.length ? (
+              <span className="inline-flex items-center gap-1">
+                <Laptop className="size-3" />
+                {m.devices.filter((d) => d.online).length}/{m.devices.length} urządzeń online
+              </span>
+            ) : (
+              <span>brak urządzeń</span>
+            )}
+            {m.limits ? <span>{m.limits.stale ? 'nie udało się odświeżyć, pokazuję ostatni odczyt' : `odczyt ${when(m.limits.fetchedAt)}`}</span> : <span>brak odczytu limitów</span>}
+          </p>
+        </div>
+        {!m.me && (
+          <Button size="sm" variant="outline" className="shrink-0" icon={<Forward className="size-4" />} disabled={!m.acceptsRequests} onClick={onAsk}>
+            Zleć…
+          </Button>
+        )}
       </div>
-      <LimitBar value={free} />
-      <div className="truncate text-xs text-muted">{resetIn(w?.resetsAt)}</div>
-    </div>
+      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 sm:pl-11 xl:grid-cols-3">
+        {windows.map((w) => (
+          <LimitMeter key={w.id} label={w.label} usedPercent={w.usedPercent} resetsAt={w.resetsAt} />
+        ))}
+      </div>
+    </li>
   );
 }
 

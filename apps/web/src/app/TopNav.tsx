@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
-import { Ellipsis, Menu as MenuIcon, Search, Settings, SquarePen } from 'lucide-react';
+import { ChevronRight, Ellipsis, Menu as MenuIcon, Search, Settings, SquarePen } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
-import { Button, CountBadge, cn } from '@/ui';
+import { Avatar, Button, CountBadge, cn } from '@/ui';
 import { navItems, sectionRoutes } from './modules';
 import { RightSidebarPhoneButton } from './RightSidebar';
+import { useSession } from './session';
 
 /** desktop: in the user menu (avatar), not in the rail (PLQ-447); phones: the bottom bar's „Więcej” */
 export const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1000, rail: false };
@@ -97,6 +98,8 @@ function MoreSheet({ items, onClose }: { items: NavItem[]; onClose: () => void }
       <button type="button" aria-label="Zamknij" className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="absolute inset-x-0 bottom-0 rounded-t-2xl border-t border-border bg-surface p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-pop">
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-border" />
+        <ProfileLink onNavigate={onClose} />
+        <div className="mx-3 mb-1 h-px bg-border" />
         <ul className="grid grid-cols-3 gap-1">
           {items.map((item) => (
             <li key={item.to}>
@@ -106,6 +109,29 @@ function MoreSheet({ items, onClose }: { items: NavItem[]; onClose: () => void }
         </ul>
       </div>
     </div>
+  );
+}
+
+/** PLQ-467: the phone's way to my own profile (desktop: the user menu's header row) */
+function ProfileLink({ onNavigate }: { onNavigate: () => void }) {
+  const { user } = useSession();
+  const active = useActive(`/people/${user.id}`);
+  return (
+    <Link
+      to="/people/$userId"
+      params={{ userId: user.id }}
+      onClick={onNavigate}
+      aria-label={`Mój profil: ${user.name}`}
+      className={cn('mb-1 flex min-h-control-lg items-center gap-3 rounded-xl px-3 py-2', active ? 'bg-surface-2' : 'hover:bg-surface-2')}
+    >
+      <Avatar name={user.name} src={user.avatarUrl} size="md" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-fg">{user.name}</span>
+        <span className="block truncate text-xs text-muted">{user.email}</span>
+      </span>
+      <span className="text-xs text-subtle">Mój profil</span>
+      <ChevronRight className="size-4 shrink-0 text-subtle" aria-hidden />
+    </Link>
   );
 }
 
@@ -133,8 +159,9 @@ function MoreLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
 export function BottomNav() {
   const [open, setOpen] = useState(false);
   const pathname = useRouterState({ select: (st) => st.location.pathname });
+  const { user } = useSession();
   const { primary, more } = splitBottomNav(allNavItems);
-  const moreActive = more.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
+  const moreActive = pathname === `/people/${user.id}` || more.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`));
   useEffect(() => setOpen(false), [pathname]);
   return (
     <>

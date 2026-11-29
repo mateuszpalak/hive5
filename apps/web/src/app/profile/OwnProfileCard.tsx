@@ -1,11 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { ExternalLink, ImageIcon, LocateFixed, SmilePlus, X } from 'lucide-react';
-import type { UpdateProfileBody, User } from '@hive/contracts';
+import { Crown, ExternalLink, ImageIcon, LocateFixed, ShieldCheck, SmilePlus, User as UserIcon, X, type LucideIcon } from 'lucide-react';
+import type { OrgRole, UpdateProfileBody, User } from '@hive/contracts';
 import { ApiError } from '@/lib/api';
-import { Avatar, Button, Card, CardHeader, Field, Input, Select, cn, personStatus, statusUntil, toast } from '@/ui';
+import { Avatar, Badge, Button, Card, CardHeader, Field, Input, Select, cn, personStatus, statusUntil, toast } from '@/ui';
 import { useSession } from '../session';
 import { useUpdateProfile } from './api';
-import { STATUS_EXPIRY_LABEL, browserTimeZone, statusExpiry, timeZoneLabel, timeZones, toLocalInput, type StatusExpiryChoice } from './format';
+import { ORG_ROLE_LABEL, STATUS_EXPIRY_LABEL, browserTimeZone, statusExpiry, timeZoneLabel, timeZones, toLocalInput, type StatusExpiryChoice } from './format';
 import { openProfileCard } from './store';
 
 const AVATAR_EMOJIS = ['🐝', '🦊', '🐼', '🦉', '🐙', '🐢', '🦄', '🐧', '🌻', '🌵', '🍀', '🍄', '🚀', '🎧', '☕', '🎨', '🧠', '🛠️', '⚡', '🌈'];
@@ -17,6 +17,9 @@ const STATUS_PRESETS: { emoji: string; text: string }[] = [
   { emoji: '🌴', text: 'Na urlopie' },
   { emoji: '🤒', text: 'Na zwolnieniu' },
 ];
+
+/** the role chip is plain metadata: neutral, the icon tells the roles apart (PLQ-468, DESIGN.md: amber only waits for a person) */
+const ROLE_ICON: Record<OrgRole, LucideIcon> = { owner: Crown, admin: ShieldCheck, member: UserIcon };
 
 interface Draft {
   name: string;
@@ -103,7 +106,8 @@ function EmojiGrid({ label, options, value, onPick }: { label: string; options: 
 
 /** Settings → „Przegląd i profil”: what the team sees on the profile card. */
 export function OwnProfileCard() {
-  const { user } = useSession();
+  const { user, org } = useSession();
+  const RoleIcon = ROLE_ICON[org.role];
   const save = useUpdateProfile();
   const saved = useMemo(() => draftOf(user), [user]);
   const [draft, setDraft] = useState<Draft>(saved);
@@ -175,8 +179,16 @@ export function OwnProfileCard() {
           <div className="flex flex-wrap items-center gap-4">
             <Avatar name={draft.name || user.name} src={previewAvatar} size="xl" />
             <div className="min-w-0 flex-1 space-y-1.5">
-              <p className="text-sm font-medium">Zdjęcie profilowe</p>
-              <p className="text-xs text-muted">{draft.avatarEmoji ? 'Emoji zamiast zdjęcia.' : 'Zdjęcie z konta Google (albo inicjały, gdy go nie ma).'}</p>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <p className="truncate text-base font-semibold">{draft.name.trim() || user.name}</p>
+                <Badge title={`Twoja rola w organizacji ${org.name}`}>
+                  <RoleIcon aria-hidden />
+                  {ORG_ROLE_LABEL[org.role]} · {org.name}
+                </Badge>
+              </div>
+              <p className="truncate text-sm text-muted">
+                {user.email} <span className="text-subtle">· z konta Google</span>
+              </p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" icon={<SmilePlus className="size-3.5" />} aria-expanded={avatarPicker} aria-controls="avatar-emoji-grid" onClick={() => setAvatarPicker((v) => !v)}>
                   {draft.avatarEmoji ? 'Zmień emoji' : 'Użyj emoji'}
@@ -187,6 +199,7 @@ export function OwnProfileCard() {
                   </Button>
                 )}
               </div>
+              <p className="text-xs text-subtle">{draft.avatarEmoji ? 'Zdjęcie profilowe: emoji zamiast zdjęcia z Google.' : 'Zdjęcie profilowe z konta Google (albo inicjały, gdy go nie ma).'}</p>
             </div>
             {avatarPicker && (
               <div id="avatar-emoji-grid" className="w-full rounded-xl border border-border bg-surface-2/50 p-2">
@@ -341,12 +354,6 @@ export function OwnProfileCard() {
               </div>
             )}
           </Field>
-
-          <div className="text-sm">
-            <p className="font-medium">E-mail</p>
-            <p className="text-muted">{user.email}</p>
-            <p className="mt-0.5 text-xs text-subtle">Adres pochodzi z konta Google, którym się logujesz.</p>
-          </div>
 
           {error && !error.field && (
             <p role="alert" className="rounded-lg bg-danger-soft/60 px-3 py-2 text-sm text-danger">
