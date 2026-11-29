@@ -337,10 +337,17 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
 ### HTTP conventions
 
 - Validate every input with **zod** (`schema.parse(req.body)`); a `ZodError` becomes
-  `400 { error: { code: 'validation_error', details } }` automatically.
+  `400 { error: { code: 'validation_failed', details } }` automatically (Fastify's own 400s —
+  unparseable JSON, bad content length — too).
 - Throw `HttpError` helpers from `sdk.ts` (`badRequest`, `unauthorized`, `forbidden`, `notFound`,
-  `conflict`) → `{ error: { code, message } }` with the right status. Messages are Polish
-  (they reach the UI).
+  `conflict`) or `new HttpError(status, code, message, details?)` → `{ error: { code, message, details? } }`
+  with that status. Messages are Polish (they reach the UI).
+- **Error codes are closed** (PLQ-425): `code` is an `ApiErrorCode` from
+  `packages/contracts/src/api-errors.ts` (type-enforced). A new code is added there, never renamed;
+  the web client gets a Polish fallback text per code in `apps/web/src/lib/api-errors.ts` (exhaustive
+  switch) and treats a code it does not know (newer server) as `unknown`. One mapping
+  (`toApiError` in `core/errors.ts`) serialises every thrown value; anything unexpected is `500 internal`
+  (message hidden in production). Routes that answer directly use `apiErrorBody(code, message)`.
 - Access a missing service → `503 service_unavailable` automatically.
 - Return plain JSON objects wrapped in a key (`{ task }`, `{ tasks }`), status `201` for creates.
 - Auth: every route needs a guard. `requireOrgRole()` resolves the org from route param `orgId`,

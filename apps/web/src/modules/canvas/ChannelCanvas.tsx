@@ -115,7 +115,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
       stopEdit();
       toast.success(saved.revision === canvas.revision ? 'Bez zmian' : `Zapisano wersję ${saved.revision}`);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && err.code === CANVAS_CONFLICT_CODE) {
+      if (err instanceof ApiError && err.code === CANVAS_CONFLICT_CODE) {
         const details = err.details as CanvasConflictDetails;
         store(details.current);
         setConflict(details.current);

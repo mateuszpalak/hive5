@@ -16,10 +16,10 @@ use tokio::sync::{mpsc, Notify};
 use tokio::time::Instant;
 
 use crate::daemon::Daemon;
-use crate::error::{RpcError, RpcResult};
+use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::rpc::conn::{ConnHandle, OUTBOUND_CAP};
-use crate::session::Session;
+use crate::session::{DetachReason, Session};
 use crate::store;
 use crate::types::*;
 use crate::util::now_iso;
@@ -84,25 +84,26 @@ pub fn spawn(d: Arc<Daemon>, s: Arc<Session>) -> RpcResult<Arc<Terminal>> {
         (ti.command, st.private.env.clone(), st.info.cwd.clone(), ti.cols, ti.rows, sb, st.private.plan.clone())
     };
     let program = isolation::resolve_program(&argv[0], env.get("PATH").map(String::as_str))
-        .ok_or_else(|| RpcError::spawn_failed("spawn_error", format!("Nie znaleziono programu {}", argv[0])))?;
+        .ok_or_else(|| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie znaleziono programu {}", argv[0])))?;
     let mut full = argv.clone();
     full[0] = program.to_string_lossy().into_owned();
     let full = isolation::bwrap_argv(&plan, Path::new(&cwd), &[], std::slice::from_ref(&s.dir), &full);
     let pty = portable_pty::native_pty_system();
     let pair = pty
         .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
-        .map_err(|e| RpcError::spawn_failed("spawn_error", format!("Nie można otworzyć PTY: {e}")))?;
+        .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można otworzyć PTY: {e}")))?;
     let mut cmd = CommandBuilder::from_argv(full.iter().map(std::ffi::OsString::from).collect());
     cmd.env_clear();
     for (k, v) in &env {
         cmd.env(k, v);
     }
     cmd.cwd(&cwd);
-    let mut child = pair.slave.spawn_command(cmd).map_err(|e| RpcError::spawn_failed("spawn_error", format!("Nie można uruchomić terminala: {e}")))?;
+    let mut child =
+        pair.slave.spawn_command(cmd).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można uruchomić terminala: {e}")))?;
     drop(pair.slave);
     let pid = child.process_id();
-    let mut reader = pair.master.try_clone_reader().map_err(|e| RpcError::spawn_failed("spawn_error", e.to_string()))?;
-    let writer = pair.master.take_writer().map_err(|e| RpcError::spawn_failed("spawn_error", e.to_string()))?;
+    let mut reader = pair.master.try_clone_reader().map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
+    let writer = pair.master.take_writer().map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
     let t = Arc::new(Terminal {
         s: s.clone(),
         master: Mutex::new(pair.master),
@@ -242,7 +243,7 @@ impl Terminal {
                 // too slow: detach; the client re-attaches and gets a fresh snapshot
                 self.s.remove_attachment(&aid);
                 conn.attachments.lock().unwrap_or_else(|e| e.into_inner()).remove(&aid);
-                conn.notify("session.detached", json!({"attachmentId": aid, "sessionId": self.s.id, "reason": "slow"}));
+                conn.notify("session.detached", json!({"attachmentId": aid, "sessionId": self.s.id, "reason": DetachReason::Slow}));
             }
         }
     }
@@ -310,7 +311,7 @@ impl Terminal {
             }
             self.s.persist_locked(&st);
         }
-        self.s.detach_all("exited");
+        self.s.detach_all(DetachReason::Exited);
         d.bus.close_session_file(&self.s.id);
         self.exit_notify.notify_waiters();
     }
@@ -321,10 +322,10 @@ impl Terminal {
 
     pub fn write(&self, data: &[u8]) -> RpcResult<()> {
         if self.is_exited() {
-            return Err(RpcError::invalid_state("session_exited", "Terminal zakończył działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "Terminal zakończył działanie"));
         }
         let mut w = self.writer.lock().unwrap_or_else(|e| e.into_inner());
-        w.write_all(data).and_then(|_| w.flush()).map_err(|e| RpcError::invalid_state("session_exited", format!("Nie można pisać do terminala: {e}")))
+        w.write_all(data).and_then(|_| w.flush()).map_err(|e| RpcError::invalid_state(ErrorReason::SessionExited, format!("Nie można pisać do terminala: {e}")))
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> RpcResult<()> {

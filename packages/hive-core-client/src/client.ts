@@ -22,6 +22,7 @@ import {
   type SessionAttachParams,
   type SessionStartParams,
 } from './protocol.ts';
+import { toCoreErrorReason, type CoreErrorReason } from './error-reasons.ts';
 
 /** Error returned by the daemon (or produced locally: disconnected / timeout). */
 export class CoreRpcError extends Error {
@@ -35,8 +36,8 @@ export class CoreRpcError extends Error {
     this.data = data;
   }
 
-  get reason(): string | undefined {
-    return this.data?.reason;
+  get reason(): CoreErrorReason | undefined {
+    return toCoreErrorReason(this.data?.reason);
   }
 
   static from(err: JsonRpcErrorObject): CoreRpcError {
