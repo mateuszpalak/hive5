@@ -6,7 +6,7 @@ import { Badge, Button, cn, Textarea, toast } from '@/ui';
 import { relativeTime } from '../format';
 import { fileAnchor, filesLabel } from './diff-rows';
 import { markSentInChat, useCreateComment, useDeleteComment, useUpdateComment, type CommentScope } from './comments-api';
-import { ResultDiffView, type DiffLineAt, type DiffMode } from './ResultDiffView';
+import { ResultDiffView, type DiffLineAt, type DiffMode, type SelectVia } from './ResultDiffView';
 
 /**
  * PLQ-431 — line comments in a diff and the composer that sends them.
@@ -54,6 +54,8 @@ export interface CommentableDiffProps {
 
 export function CommentableDiff({ files, mode, scope, version, comments, readOnly, onDrafted, className }: CommentableDiffProps) {
   const [selection, setSelection] = useState<DiffLineRange | null>(null);
+  // a pointer pick moves to the comment box; a keyboard pick stays on the line numbers (Tab goes to the box)
+  const [focusBox, setFocusBox] = useState(true);
   const shown = lineKeys(files);
   const anchored = new Map<string, DiffComment[]>();
   const elsewhere: DiffComment[] = [];
@@ -77,6 +79,7 @@ export function CommentableDiff({ files, mode, scope, version, comments, readOnl
             range={selection}
             scope={scope}
             version={version}
+            autoFocus={focusBox}
             onCancel={() => setSelection(null)}
             onDrafted={(c) => {
               setSelection(null);
@@ -92,7 +95,10 @@ export function CommentableDiff({ files, mode, scope, version, comments, readOnl
       {readOnly ? (
         <p className="text-xs text-muted">{readOnly}</p>
       ) : (
-        <p className="hidden text-xs text-muted sm:block">Kliknij numer linii (Shift+klik albo przeciągnięcie zaznacza zakres), żeby napisać komentarz dla agenta.</p>
+        <p className="hidden text-xs text-muted sm:block">
+          Kliknij numer linii (Shift+klik albo przeciągnięcie zaznacza zakres), żeby napisać komentarz dla agenta. Z klawiatury: Enter na numerze linii, Shift+↓/↑ rozszerza, Tab przechodzi do
+          komentarza.
+        </p>
       )}
       {elsewhere.length > 0 && (
         <div className="space-y-2" aria-label="Komentarze do linii, których nie ma już w zmianach">
@@ -102,7 +108,20 @@ export function CommentableDiff({ files, mode, scope, version, comments, readOnl
           ))}
         </div>
       )}
-      <ResultDiffView files={files} mode={mode} selection={selection} {...(readOnly ? {} : { onSelectLines: setSelection })} renderAfter={renderAfter} />
+      <ResultDiffView
+        files={files}
+        mode={mode}
+        selection={selection}
+        {...(readOnly
+          ? {}
+          : {
+              onSelectLines: (range: DiffLineRange | null, via: SelectVia) => {
+                setSelection(range);
+                setFocusBox(via === 'pointer');
+              },
+            })}
+        renderAfter={renderAfter}
+      />
     </div>
   );
 }
@@ -123,12 +142,14 @@ function InlineCommentBox({
   range,
   scope,
   version,
+  autoFocus,
   onCancel,
   onDrafted,
 }: {
   range: DiffLineRange;
   scope: CommentScope;
   version: number | undefined;
+  autoFocus: boolean;
   onCancel: () => void;
   onDrafted: (c: DiffComment) => void;
 }) {
@@ -136,7 +157,9 @@ function InlineCommentBox({
   const create = useCreateComment(scope);
   const id = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => ref.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (autoFocus) ref.current?.focus({ preventScroll: true });
+  }, [autoFocus, range.start, range.end]);
   const submit = () => {
     if (!body.trim() || create.isPending) return;
     create.mutate(

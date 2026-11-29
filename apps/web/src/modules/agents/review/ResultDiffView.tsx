@@ -5,6 +5,7 @@ import { Badge, cn } from '@/ui';
 import { FILE_CHANGE_LABELS, fileAnchor, inRange, lineAddress, nextSelection, rangeBetween, splitRows } from './diff-rows';
 
 export type DiffMode = 'unified' | 'split';
+export type SelectVia = 'pointer' | 'keyboard';
 
 /** one line of one side of a file (where line comments are shown) */
 export interface DiffLineAt {
@@ -22,7 +23,8 @@ export interface ResultDiffViewProps {
    * same side, dragging over line numbers selects a range, ↑/↓ move between them (with Shift: extend).
    */
   selection?: DiffLineRange | null;
-  onSelectLines?: (range: DiffLineRange | null) => void;
+  /** `via`: how the lines were picked (a keyboard pick keeps the focus on the line numbers) */
+  onSelectLines?: (range: DiffLineRange | null, via: SelectVia) => void;
   /** content under a line (comment box, comments ending on it) */
   renderAfter?: (at: DiffLineAt) => ReactNode;
   className?: string;
@@ -38,8 +40,8 @@ const SIGN = { add: '+', del: '−', context: ' ' } as const satisfies Record<Di
 const SR_SIGN = { add: 'dodano: ', del: 'usunięto: ', context: '' } as const satisfies Record<DiffLine['kind'], string>;
 
 interface Picker {
-  /** a click (pointer: `drag` starts a drag) or a keyboard choice */
-  pick(side: 'old' | 'new', no: number, extend: boolean): void;
+  /** a click or a keyboard choice */
+  pick(side: 'old' | 'new', no: number, extend: boolean, via: SelectVia): void;
   /** the pointer moved over another line number while dragging */
   hover(side: 'old' | 'new', no: number): void;
   start(side: 'old' | 'new', no: number): void;
@@ -57,7 +59,9 @@ export function ResultDiffView({ files, mode, selection, onSelectLines, renderAf
   );
 }
 
-function useLinePicker(path: string, selection: DiffLineRange | null, onSelectLines: ((r: DiffLineRange | null) => void) | undefined): Picker | undefined {
+type OnSelect = (r: DiffLineRange | null, via: SelectVia) => void;
+
+function useLinePicker(path: string, selection: DiffLineRange | null, onSelectLines: OnSelect | undefined): Picker | undefined {
   const drag = useRef<{ side: 'old' | 'new'; from: number } | null>(null);
   const latest = useRef(selection);
   latest.current = selection;
@@ -74,13 +78,13 @@ function useLinePicker(path: string, selection: DiffLineRange | null, onSelectLi
   }, []);
   if (!onSelectLines) return undefined;
   return {
-    pick: (side, no, extend) => onSelectLines(nextSelection(latest.current, { path, side, no }, extend)),
+    pick: (side, no, extend, via) => onSelectLines(nextSelection(latest.current, { path, side, no }, extend), via),
     start: (side, no) => {
       drag.current = { side, from: no };
     },
     hover: (side, no) => {
       const d = drag.current;
-      if (d && d.side === side && d.from !== no) onSelectLines(rangeBetween(path, side, d.from, no));
+      if (d && d.side === side && d.from !== no) onSelectLines(rangeBetween(path, side, d.from, no), 'pointer');
     },
   };
 }
@@ -95,7 +99,7 @@ function FileSection({
   file: ResultFileDiff;
   mode: DiffMode;
   selection: DiffLineRange | null;
-  onSelectLines?: ((r: DiffLineRange | null) => void) | undefined;
+  onSelectLines?: OnSelect | undefined;
   renderAfter?: ((at: DiffLineAt) => ReactNode) | undefined;
 }) {
   const [open, setOpen] = useState(true);
@@ -224,7 +228,7 @@ function moveFocus(e: KeyboardEvent<HTMLButtonElement>, side: 'old' | 'new', pic
   if (!next) return;
   e.preventDefault();
   next.focus();
-  if (e.shiftKey) picker.pick(side, Number(next.dataset['lineNo']), true);
+  if (e.shiftKey) picker.pick(side, Number(next.dataset['lineNo']), true, 'keyboard');
 }
 
 function LineNo({ no, side, label, picker }: { no: number | null; side: 'old' | 'new'; label: string; picker: Picker | undefined }) {
@@ -243,13 +247,13 @@ function LineNo({ no, side, label, picker }: { no: number | null; side: 'old' | 
         e.preventDefault();
         e.currentTarget.focus();
         e.currentTarget.releasePointerCapture?.(e.pointerId);
-        picker.pick(side, no, e.shiftKey);
+        picker.pick(side, no, e.shiftKey, 'pointer');
         if (!e.shiftKey) picker.start(side, no);
       }}
       onPointerEnter={() => picker.hover(side, no)}
       onClick={(e: MouseEvent<HTMLButtonElement>) => {
         // pointer clicks were handled on pointerdown; this is Enter / Space (detail 0)
-        if (e.detail === 0) picker.pick(side, no, e.shiftKey);
+        if (e.detail === 0) picker.pick(side, no, e.shiftKey, 'keyboard');
       }}
       onKeyDown={(e) => {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') moveFocus(e, side, picker);
