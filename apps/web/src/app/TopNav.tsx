@@ -8,8 +8,8 @@ import { navItems, sectionRoutes } from './modules';
 import { RightSidebarPhoneButton } from './RightSidebar';
 import { useSession } from './session';
 
-/** desktop: in the user menu (avatar), not in the rail (PLQ-447); phones: the bottom bar's „Więcej” */
-export const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1000, rail: false };
+/** desktop: in the rail footer below Marketplace and Support, above the user menu; phones: the bottom bar's „Więcej” */
+export const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1020, rail: 'footer' };
 
 /** PLQ-466: in the rail footer right below Marketplace (above the user menu); phones: „Więcej” */
 export const SUPPORT_NAV_ITEM: NavItem = { to: '/support', label: 'Support', icon: LifeBuoy, order: 1010, rail: 'footer' };
@@ -27,12 +27,12 @@ export function withSectionRoutes(items: readonly NavItem[], routes: readonly { 
 
 export const allNavItems: NavItem[] = withSectionRoutes([...navItems, SETTINGS_NAV_ITEM, SUPPORT_NAV_ITEM], [...sectionRoutes, ...CORE_SECTION_ROUTES]);
 
-/** the icon rail's section stack (settings is reached from the user menu; `rail: 'footer'` items sit in the rail footer) */
+/** the icon rail's section stack (`rail: 'footer'` items sit in the rail footer) */
 export function railNavItems(items: NavItem[] = allNavItems): NavItem[] {
   return items.filter((item) => item.rail === undefined);
 }
 
-/** items at the bottom of the icon rail, right above the user menu, by `order` (Marketplace, then Support) */
+/** items at the bottom of the icon rail, right above the user menu, by `order` (Marketplace, Support, then Ustawienia) */
 export function railFooterNavItems(items: NavItem[] = allNavItems): NavItem[] {
   return items.filter((item) => item.rail === 'footer').sort((a, b) => a.order - b.order);
 }

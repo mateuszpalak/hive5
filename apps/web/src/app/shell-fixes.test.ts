@@ -42,16 +42,14 @@ describe('icon rail', () => {
     expect(railFooterNavItems(items).map((i) => i.to)).toEqual(['/marketplace', '/support']);
   });
 
-  it('stacks every section incl. Czat and Agenci; Ustawienia leaves the rail, Marketplace goes to the footer', () => {
+  it('stacks every section incl. Czat and Agenci; Marketplace, Support and Ustawienia go to the footer', () => {
     const rail = railNavItems().map((i) => i.to);
     expect(rail).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files']));
     expect(rail).not.toContain('/settings');
     // PLQ-446: Marketplace sits at the bottom of the rail, next to the user menu
     expect(rail).not.toContain('/marketplace');
-    // PLQ-466: Support right below Marketplace, above the user menu
-    expect(railFooterNavItems().map((i) => i.to)).toEqual(['/marketplace', '/support']);
-    // PLQ-447: Ustawienia is not a rail tile (user menu, palette, phone „Więcej”)
-    expect(railFooterNavItems().map((i) => i.to)).not.toContain('/settings');
+    // PLQ-466: Support right below Marketplace; Ustawienia below Support, above the user menu
+    expect(railFooterNavItems().map((i) => i.to)).toEqual(['/marketplace', '/support', '/settings']);
     // …and keeps its place everywhere else: the phone "Więcej" sheet, the palette pages, the active state
     expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toEqual(expect.arrayContaining(['/marketplace', '/support']));
     expect(activeNavItem('/support', allNavItems)?.to).toBe('/support');
