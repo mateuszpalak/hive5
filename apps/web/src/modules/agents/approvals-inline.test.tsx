@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { agentApprovalsResponseSchema } from '@hive/contracts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AgentApproval } from '@hive/contracts';
@@ -160,7 +161,7 @@ describe('chat approvals', () => {
     get.mockImplementation(async (url: string) => (url === '/api/agents' ? { agents } : { approvals: [inChannel(risky, 'm1')] }));
     wrap(<ChatApprovals messageId="reply" channelId="c1" threadId={null} author={msg.author} metadata={msg.metadata} streaming />);
     expect(await screen.findByText('Uruchomienie polecenia: git push --force')).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/api/agents/approvals/channel/c1');
+    expect(get).toHaveBeenCalledWith('/api/agents/approvals/channel/c1', agentApprovalsResponseSchema);
   });
 
   it('names tools in plain language', () => {

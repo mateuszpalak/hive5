@@ -38,7 +38,8 @@ follows in code and product), **links**.
 | [D21](#d21) | 2026-11-27 | Post-merge verification PR after merges without CI |
 | [D22](#d22) | 2026-11-29 | Agent governance: AGENTS.md, CLAUDE.md and this register |
 | [D23](#d23) | 2026-11-29 | Desktop updates are served through the Hive5 server proxy |
-| [D24](#d24) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
+| [D24](#d24) | 2026-11-29 | Closed error codes on the wire (HTTP API and Hive5 Core) |
+| [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
 
 ---
 
@@ -382,7 +383,23 @@ follows in code and product), **links**.
 - **Links:** PLQ-426, PR #66.
 
 <a id="d24"></a>
-## D24 (2026-11-29) „Zawsze pozwalaj na…”: permission rules from a tool approval
+## D24 (2026-11-29) Closed error codes on the wire (HTTP API and Hive5 Core)
+
+- **Context:** server errors carried free-form `code` strings, Hive5 Core used ad-hoc reason
+  strings, and the web client matched HTTP statuses and messages loosely (PLQ-425).
+- **Decision:** the HTTP API answers `{ error: { code, message, details? } }` where `code` is one of
+  `API_ERROR_CODES` (`packages/contracts/src/api-errors.ts`); Hive5 Core's `error.data.reason` is one
+  of Rust `ErrorReason` (mirrored as TS `CORE_ERROR_REASONS` and the OpenRPC `ErrorReason` schema).
+  Codes and reasons are added, never renamed (the existing snake_case strings were kept, except
+  `validation_error`, which became `validation_failed`). A client that receives a code it does not
+  know treats it as `unknown` and still shows the server's message. The web client reacts to codes,
+  not statuses, and keeps one Polish fallback text per code.
+- **Consequences:** a new error code is a contract change (contracts + web message table, or
+  Rust enum + TS list + schema); tests keep the TS and Rust lists equal.
+- **Links:** PLQ-425.
+
+<a id="d25"></a>
+## D25 (2026-11-29) „Zawsze pozwalaj na…”: permission rules from a tool approval
 
 - **Context:** every ask-first tool call needed a click, even `npm test` for the hundredth time
   (PLQ-428). Autonomy levels (PLQ-430) and stop rules (PLQ-434) build on the same check.

@@ -76,7 +76,7 @@ export function useWorkflowOptions(projectId: Id | null, enabled = true) {
           workflows: fallback.workflows.map((w) => ({ id: w.id, name: w.name, description: w.description ?? '', projectId: w.projectId ?? null })),
         };
       } catch (err) {
-        if (err instanceof ApiError && (err.status === 404 || err.status === 503)) return { available: false, workflows: [] };
+        if (err instanceof ApiError && (err.code === 'not_found' || err.code === 'service_unavailable')) return { available: false, workflows: [] };
         throw err;
       }
     },

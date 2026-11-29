@@ -5,7 +5,7 @@ import { API_CONTRACT_REVISION, SERVER_CAPABILITIES } from '@hive/contracts';
 
 const h = vi.hoisted(() => ({ health: { ok: true, version: '1.4.0' } as Record<string, unknown>, desktop: false }));
 
-vi.mock('@/lib/api', () => ({ api: { get: vi.fn(async () => h.health) } }));
+vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api')>()), api: { get: vi.fn(async () => h.health) } }));
 vi.mock('@/platform', () => ({
   platform: {
     get kind() {
