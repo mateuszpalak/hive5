@@ -296,6 +296,14 @@ describe('built-in stop rules', () => {
     expect(matchStopRule(mcp('mcp__linear__create_issue', { title: 'DROP TABLE users bug' }), env)).toBeNull();
   });
 
+  it('leaves the human-asking tools (request_approval, request_decision) to their own path', () => {
+    for (const tool of ['mcp__hive__request_approval', 'mcp__hive__request_decision']) {
+      expect(matchStopRule({ kind: 'tool', tool, input: { title: 'DROP TABLE users?', question: 'git push --force?' } }, env)).toBeNull();
+    }
+    expect(matchStopRule({ kind: 'request', tool: null, input: null, title: 'git push --force' }, env)).toBeNull();
+    expect(decideToolPermission({ kind: 'request', tool: null, input: null, title: 'x' }, [], env)).toMatchObject({ action: 'ask', reason: 'stop' });
+  });
+
   it('reads argv-style shell tools (Codex) as well', () => {
     const call: PermissionToolCall = { kind: 'tool', tool: 'shell', input: { command: ['git', 'push', '--force'] } };
     expect(matchStopRule(call, env)?.id).toBe('git_force_push');

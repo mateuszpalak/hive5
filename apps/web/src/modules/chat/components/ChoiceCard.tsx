@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, PenLine, SendHorizontal } from 'lucide-react';
 import type { ChoiceKey, MessageChoices } from '@hive/contracts';
 import { useSession, isEditableTarget, isModalOpen } from '@/shell';
-import { Button, cn, toast } from '@/ui';
+import { Badge, Button, cn, Markdown, toast } from '@/ui';
 import { chatApi } from '../api';
 import { applyMessage } from '../cache';
 import { choiceKeyFromEvent, choiceLock, expiresInLabel, isLastInTimeline, toggleChoice } from '../choices';
@@ -22,7 +22,9 @@ interface ChoiceCardProps {
 }
 
 /**
- * A question with lettered options from an agent (hive tool `ask_choices`). Click, or press the
+ * A question with lettered options from an agent (hive tool `ask_choices`) or a decision request
+ * (PLQ-432 `request_decision`, `hive ask`: a „Czeka na decyzję” chip, the asker's context, polecane
+ * options, no reply message — the answer resolves the decision). Click, or press the
  * letter while the card has focus — or while it is the last message and nobody is typing. The
  * answer is posted as the person's reply; the card then shows it and stays read-only.
  */
@@ -44,6 +46,9 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
   const lock = choiceLock(choices, user.id, canWrite);
   const open = lock === null && sending === null;
   const answer = choices.answer;
+  const decision = choices.decision;
+  // amber while the decision still waits for someone — also on the asker's and other people's screens
+  const waiting = lock !== 'answered' && lock !== 'expired' && lock !== 'cancelled' && sending === null;
   const shownKeys = answer?.keys ?? (Array.isArray(sending) ? sending : choices.multiple ? picked : []);
 
   // the card closes by itself when its time runs out
@@ -65,7 +70,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
     try {
       const res = await chatApi.answerChoice(m.id, { keys, ...(text ? { other: text } : {}) });
       applyMessage(qc, res.message);
-      applyMessage(qc, res.reply);
+      if (res.reply) applyMessage(qc, res.reply);
       onAnswered?.();
     } catch (err) {
       toast.error('Nie udało się wysłać odpowiedzi', { description: (err as Error).message });
@@ -123,13 +128,15 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
   const hint =
     lock === 'answered'
       ? null
-      : lock === 'expired'
-        ? 'Czas na odpowiedź minął.'
-        : lock === 'not_addressed'
-          ? `Odpowiada ${lookup.userName(choices.addressedTo!)}.`
-          : lock === 'no_write'
-            ? 'Nie możesz pisać w tej rozmowie.'
-            : [choices.multiple ? 'Zaznacz jedną lub kilka odpowiedzi' : 'Wybierz odpowiedź', ...(choices.expiresAt ? [`wygasa ${expiresInLabel(choices.expiresAt)}`] : [])].join(' · ');
+      : lock === 'cancelled'
+        ? 'Pytanie zostało wycofane.'
+        : lock === 'expired'
+          ? 'Czas na odpowiedź minął.'
+          : lock === 'not_addressed'
+            ? `Odpowiada ${lookup.userName(choices.addressedTo!)}.`
+            : lock === 'no_write'
+              ? 'Nie możesz pisać w tej rozmowie.'
+              : [choices.multiple ? 'Zaznacz jedną lub kilka odpowiedzi' : 'Wybierz odpowiedź', ...(choices.expiresAt ? [`wygasa ${expiresInLabel(choices.expiresAt)}`] : [])].join(' · ');
 
   return (
     <section
@@ -140,9 +147,20 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
       onKeyDown={onCardKey}
       className={cn(!bare && 'mt-1 max-w-xl rounded-xl border border-border bg-surface p-3 sm:p-4')}
     >
+      {decision && (
+        <p className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+          {waiting ? <Badge tone="waiting">Czeka na decyzję</Badge> : <Badge>Decyzja</Badge>}
+          {decision.tokenName && (
+            <span>
+              ze skryptu „{decision.tokenName}” · {lookup.actorName(m.author)}
+            </span>
+          )}
+        </p>
+      )}
       <p id={questionId} className="text-[15px] leading-snug font-semibold text-balance text-fg">
         {choices.question}
       </p>
+      {decision?.context && <Markdown className="mt-1 text-sm text-muted [&_p]:my-1">{decision.context}</Markdown>}
       {hint && (
         <p id={hintId} className="mt-1 text-xs text-muted">
           {hint}
@@ -189,9 +207,12 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
                 {o.key}
               </span>
               <span className="min-w-0 flex-1 py-0.5">
-                <span className="block text-sm leading-5 font-medium text-fg">
-                  <span className="sr-only">{o.key}. </span>
-                  {o.label}
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm leading-5 font-medium text-fg">
+                  <span>
+                    <span className="sr-only">{o.key}. </span>
+                    {o.label}
+                  </span>
+                  {o.recommended && <Badge>Polecane</Badge>}
                 </span>
                 {o.description && <span className="mt-0.5 block text-xs leading-4 text-muted">{o.description}</span>}
               </span>

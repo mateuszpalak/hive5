@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "hive": "src/cli/hive.ts"
+  },
   "scripts": {
     "dev": "node --watch-path=src --watch-path=../../packages --watch-path=../../plugins src/main.ts",
     "start": "node src/main.ts",

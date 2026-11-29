@@ -58,6 +58,8 @@ export const SERVER_CAPABILITIES = [
   'permission-rules',
   /** PLQ-434: stop rules (`/api/agents/stop-rules`, `stopRule` on approvals; „pełny dostęp” still stops on them) */
   'stop-rules',
+  /** PLQ-432: decision requests (`request_decision`, `hive ask`, `/api/chat/decisions`, decision tokens) */
+  'decisions',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

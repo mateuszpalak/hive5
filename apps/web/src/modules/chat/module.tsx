@@ -8,7 +8,8 @@ import { ChatAppearanceCard } from './appearance/ChatAppearanceCard';
 import { openChatDialog } from './store';
 import { RemindersPage } from './reminders/RemindersPage';
 import { ChatDialogs } from './dialogs/ChatDialogs';
-import { ChatNoticeActions, ChatNoticeAvatar, ChoiceNoticeWatcher } from './notice';
+import { ChatNoticeActions, ChatNoticeAvatar, ChoiceDecisionSlot, ChoiceNoticeWatcher } from './notice';
+import { DecisionTokensCard } from './decisions/DecisionTokensCard';
 import { useChatBadge } from './hooks';
 import { ChannelsSection, DirectMessagesSection, UnreadSection, useChatSidebarCounts } from './Sidebar';
 
@@ -50,6 +51,8 @@ export default defineWebModule({
     { id: 'chat.notifications', slot: 'notifications', order: 10, component: NotificationSettingsCard },
     // W5: layout, text size, density and wallpaper of the chat (Ustawienia → Wygląd)
     { id: 'chat.appearance', slot: 'appearance', order: 10, component: ChatAppearanceCard },
+    // PLQ-432: tokens for `hive ask` (Ustawienia → Tokeny API)
+    { id: 'chat.decision-tokens', slot: 'tokens', order: 10, component: DecisionTokensCard },
   ],
   paletteCommands: [
     { id: 'chat.create-channel', label: 'Utwórz kanał', group: 'Czat', icon: Hash, keywords: ['nowy kanał', 'channel'], run: () => openChatDialog('create-channel') },
@@ -60,6 +63,8 @@ export default defineWebModule({
   slots: {
     'notice.avatar': [{ id: 'chat.author', order: 10, component: ChatNoticeAvatar }],
     'notice.actions': [{ id: 'chat.reply', order: 10, component: ChatNoticeActions }],
+    // PLQ-432: choice cards and decision requests answered in Skrzynka / on Pulpit
+    'dashboard.decision': [{ id: 'chat.choice', order: 10, component: ChoiceDecisionSlot }],
   },
   Background: ChatBackground,
 });
