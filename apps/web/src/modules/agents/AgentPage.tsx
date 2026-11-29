@@ -98,7 +98,10 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const [runner, setRunner] = useState<string | null>(null);
   // PLQ-433: „Najpierw plan” for this run (an agent that always plans first cannot be switched off here)
   const [planFirst, setPlanFirst] = useState(false);
-  const planSupport = providerPlanSupport(useAgentOptions().data?.providers, agent.provider);
+  const providers = useAgentOptions().data?.providers;
+  const planSupport = providerPlanSupport(providers, agent.provider);
+  // PLQ-427: a Codex agent runs on the person's Codex account, not Claude
+  const providerName = providers?.find((p) => p.id === agent.provider)?.name ?? null;
   const planFirstOn = Boolean(agent.planFirst) || planFirst;
   const planServer = useServerCapability('plan-first') !== false;
   // PLQ-430: the level of this one run (empty = inherited); Full asks for press-and-hold on „Uruchom”
@@ -140,7 +143,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   };
   return (
     <Card>
-      <CardHeader title="Zleć zadanie" description="Agent działa w Twoim imieniu, na Twoim koncie Claude." />
+      <CardHeader title="Zleć zadanie" description={`Agent działa w Twoim imieniu, na Twoim koncie${providerName ? ` ${providerName}` : ' AI'}.`} />
       <form
         className="space-y-3 p-4"
         onSubmit={(e) => {
