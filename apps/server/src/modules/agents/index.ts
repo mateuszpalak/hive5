@@ -14,7 +14,8 @@ import { createProvidersService } from './providers.ts';
 import { createQuickJudge } from './quick-judge.ts';
 import * as repo from './repo.ts';
 import { registerReviewRoutes } from './review-routes.ts';
-import { ResultReviews } from './reviews.ts';
+import { ResultReviews, type ReviseRequest } from './reviews.ts';
+import { DiffComments } from './diff-comments.ts';
 import { registerRoutes } from './routes.ts';
 import { RunManager } from './runner.ts';
 import { registerRunMcp, RunTokens } from './run-mcp.ts';
@@ -43,10 +44,14 @@ export async function register(ctx: ModuleContext): Promise<void> {
   // PLQ-429: versions of agent results in task worktrees, accepted / revised by people
   const reviews = new ResultReviews(ctx);
   const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, reviews });
-  reviews.setRunStarter(async (request) => {
+  const startTurn = async (request: ReviseRequest) => {
     const live = await runs.start(request.agentId, { prompt: request.prompt, actingUserId: request.actingUserId, context: request.context, idempotencyKey: request.idempotencyKey });
     return { runId: live.runId };
-  });
+  };
+  reviews.setRunStarter(startTurn);
+  // PLQ-431: line comments on versions and on the live worktree („Wyślij agentowi”)
+  const comments = new DiffComments(ctx, reviews);
+  comments.setDeps({ start: startTurn, steer: (runId, text, author) => runs.steer(runId, text, author) });
   registerRunMcp(ctx, { tokens, toolsFor: (runId) => runs.toolsForRun(runId) });
   const service = createAgentsService(ctx, { runs, providers });
   // agents learn from people: feedback on replies, lessons, instruction proposals (learning.ts)
@@ -91,11 +96,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (device.online && !device.revokedAt) await runs.onDeviceOnline(device);
   });
 
-  registerRoutes(ctx, { service, runs, approvals, providers, rules });
+  registerRoutes(ctx, { service, runs, approvals, providers, rules, comments });
   registerPermissionRuleRoutes(ctx, rules);
   registerLearningRoutes(ctx, learning);
   registerLimitRoutes(ctx, { runs, chains });
-  registerReviewRoutes(ctx, reviews);
+  registerReviewRoutes(ctx, reviews, comments);
 
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(
