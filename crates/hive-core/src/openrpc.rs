@@ -4,6 +4,7 @@
 
 use serde_json::{json, Map, Value};
 
+use crate::error::ErrorReason;
 use crate::types::{PROTOCOL_VERSION, VERSION};
 
 fn r(name: &str) -> Value {
@@ -316,7 +317,14 @@ fn schemas() -> Value {
             &["id", "source", "herdrSession", "paneId", "workspaceId", "tabId", "agent", "title", "status", "cwd", "focused"],
         ),
         "DaemonInfo": daemon_info,
+        "ErrorReason": error_reason(),
     })
+}
+
+/// `error.data.reason` values (closed list of `ErrorReason`; clients treat others as `unknown`).
+fn error_reason() -> Value {
+    let reasons: Vec<&str> = ErrorReason::ALL.iter().map(|r| r.as_str()).collect();
+    enum_of(&reasons)
 }
 
 fn errors() -> Value {
@@ -325,13 +333,13 @@ fn errors() -> Value {
         "ParseError": e(-32700, "parse error"),
         "InvalidRequest": e(-32600, "invalid request (invalid_request, line_too_long, batch_unsupported)"),
         "MethodNotFound": e(-32601, "method not found"),
-        "InvalidParams": e(-32602, "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind)"),
+        "InvalidParams": e(-32602, "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden)"),
         "Internal": e(-32603, "internal error"),
         "NotFound": e(-32001, "not found (session_not_found, approval_not_found, subscription_not_found, attachment_not_found)"),
-        "InvalidState": e(-32002, "invalid state (session_exited, already_decided, not_controller, not_terminal, turn_in_progress)"),
-        "Unauthorized": e(-32003, "unauthorized (hello_required, peer_not_allowed, protocol_mismatch)"),
-        "Limit": e(-32004, "limit (max_sessions, queue_full)"),
-        "SpawnFailed": e(-32005, "spawn failed (claude_not_found, isolation_unavailable, spawn_error)"),
+        "InvalidState": e(-32002, "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable)"),
+        "Unauthorized": e(-32003, "unauthorized (hello_required, protocol_mismatch)"),
+        "Limit": e(-32004, "limit (max_sessions, queue_full, uid_range_exhausted)"),
+        "SpawnFailed": e(-32005, "spawn failed (claude_not_found, isolation_unavailable, isolation_required, spawn_error)"),
         "ReplayGap": e(-32006, "replay gap (data.oldestSeq)"),
         "Unsupported": e(-32007, "unsupported platform"),
         "Timeout": e(-32008, "timeout"),

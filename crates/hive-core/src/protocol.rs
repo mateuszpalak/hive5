@@ -18,7 +18,9 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::error::ErrorReason;
 use crate::herdr::{HerdrStatus, ImportSnapshot};
+pub use crate::session::DetachReason;
 use crate::types::*;
 
 /// Revision of the method / frame contract. Bumped only for an **incompatible** change (a field is
@@ -310,16 +312,6 @@ pub struct TerminalOutputNotification {
     pub data_base64: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum DetachReason {
-    Exited,
-    TakenOver,
-    Removed,
-    Shutdown,
-    Slow,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionDetachedNotification {
@@ -476,7 +468,7 @@ pub struct TextResult {
 /// `error.data`: a machine readable `reason` plus reason-specific fields (`oldestSeq`, `supported` …).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ErrorData {
-    pub reason: String,
+    pub reason: ErrorReason,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -957,11 +949,11 @@ pub fn sample_frames() -> Vec<Value> {
     out.push(json!({"name": "result with a string id", "method": "session.detach", "frame": {"jsonrpc": "2.0", "id": "x-1", "result": {"ok": true}}}));
     let errors = [
         crate::error::RpcError::replay_gap(42),
-        crate::error::RpcError::unauthorized("protocol_mismatch", "Nieobsługiwana wersja protokołu 9").with("supported", json!([PROTOCOL_VERSION])),
+        crate::error::RpcError::unauthorized(ErrorReason::ProtocolMismatch, "Nieobsługiwana wersja protokołu 9").with("supported", json!([PROTOCOL_VERSION])),
         crate::error::RpcError::session_not_found("s_x"),
     ];
     for (i, e) in errors.iter().enumerate() {
-        out.push(json!({"name": format!("error {}", e.reason), "frame": {"jsonrpc": "2.0", "id": i as i64 + 100, "error": e.to_json()}}));
+        out.push(json!({"name": format!("error {}", e.reason.as_str()), "frame": {"jsonrpc": "2.0", "id": i as i64 + 100, "error": e.to_json()}}));
     }
     out.push(json!({"name": "error without id", "frame": {"jsonrpc": "2.0", "id": null, "error": crate::error::RpcError::parse_error().to_json()}}));
     for e in events {

@@ -1,4 +1,4 @@
-import type { Actor, Id, JsonObject, ProjectSettings, TaskPriority, UpdateTaskInput } from '@hive/contracts';
+import { apiErrorBody, type ApiErrorBody, type Actor, type Id, type JsonObject, type ProjectSettings, type TaskPriority, type UpdateTaskInput } from '@hive/contracts';
 import type { AppContext, AppPlugin, WebhookRequest } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { createPluginKv } from '../../sdk.ts';
@@ -130,7 +130,7 @@ export interface LinearBridge {
   resolve(orgId: Id): Promise<Resolved | null>;
   syncOrg(orgId: Id): Promise<SyncResult>;
   status(orgId: Id): Promise<LinearSyncStatus>;
-  handleWebhook(req: WebhookRequest): Promise<{ status: number; body: JsonObject }>;
+  handleWebhook(req: WebhookRequest): Promise<{ status: number; body: JsonObject | ApiErrorBody }>;
   handleIntegrationEvent(ev: IntegrationEventPayload): Promise<string | null>;
   /** periodic scheduler: checks every `tickMs` which orgs are due for a pull */
   start(tickMs?: number): void;
@@ -379,14 +379,14 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
     return orgs.length === 1 ? orgs[0]!.id : null;
   }
 
-  async function handleWebhook(req: WebhookRequest): Promise<{ status: number; body: JsonObject }> {
+  async function handleWebhook(req: WebhookRequest): Promise<{ status: number; body: JsonObject | ApiErrorBody }> {
     const orgId = await orgForWebhook(req);
-    if (!orgId) return { status: 400, body: { error: { code: 'bad_request', message: 'Brak parametru ?org=<ID organizacji>' } } };
+    if (!orgId) return { status: 400, body: apiErrorBody('bad_request', 'Brak parametru ?org=<ID organizacji>') };
     const r = await resolve(orgId);
-    if (!r) return { status: 404, body: { error: { code: 'not_found', message: 'Aplikacja Linear nie jest zainstalowana' } } };
-    if (!r.ok) return { status: 409, body: { error: { code: 'misconfigured', message: r.error } } };
-    if (!r.settings.webhookSecret) return { status: 401, body: { error: { code: 'unauthorized', message: 'Webhook Linear nie ma skonfigurowanego sekretu' } } };
-    if (!r.plugin.taskSync.verifyWebhook(r.settings, req)) return { status: 401, body: { error: { code: 'unauthorized', message: 'Niepoprawny podpis webhooka' } } };
+    if (!r) return { status: 404, body: apiErrorBody('not_found', 'Aplikacja Linear nie jest zainstalowana') };
+    if (!r.ok) return { status: 409, body: apiErrorBody('misconfigured', r.error) };
+    if (!r.settings.webhookSecret) return { status: 401, body: apiErrorBody('unauthorized', 'Webhook Linear nie ma skonfigurowanego sekretu') };
+    if (!r.plugin.taskSync.verifyWebhook(r.settings, req)) return { status: 401, body: apiErrorBody('unauthorized', 'Niepoprawny podpis webhooka') };
 
     const parsed = r.plugin.taskSync.parseWebhook(req.body ?? req.rawBody);
     if (!parsed) return { status: 200, body: { ok: true, ignored: true } };

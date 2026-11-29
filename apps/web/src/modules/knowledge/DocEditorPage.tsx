@@ -122,7 +122,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
           void navigate({ to: '/knowledge/doc/$docId', params: { docId: saved.id } as never, replace: !doc });
         },
         onError: (err) => {
-          if (err instanceof ApiError && err.status === 409) {
+          if (err instanceof ApiError && err.code === 'conflict') {
             toast.error('Konflikt wersji', { description: err.message });
             setRemoteVersion((v) => v ?? (doc?.version ?? 0) + 1);
           } else {

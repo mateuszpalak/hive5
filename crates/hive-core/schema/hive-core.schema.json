@@ -2189,7 +2189,8 @@
         "removed",
         "shutdown",
         "slow"
-      ]
+      ],
+      "description": "Why an attachment ended (`session.detached {reason}`)."
     },
     "ErrorFrame": {
       "type": "object",
@@ -2259,7 +2260,7 @@
       "type": "object",
       "properties": {
         "reason": {
-          "type": "string"
+          "$ref": "#/$defs/ErrorReason"
         }
       },
       "required": [
@@ -2267,6 +2268,49 @@
       ],
       "additionalProperties": true,
       "description": "`error.data`: a machine readable `reason` plus reason-specific fields (`oldestSeq`, `supported` …)."
+    },
+    "ErrorReason": {
+      "type": "string",
+      "enum": [
+        "parse_error",
+        "invalid_request",
+        "line_too_long",
+        "batch_unsupported",
+        "method_not_found",
+        "invalid_params",
+        "invalid_env",
+        "invalid_cwd",
+        "invalid_kind",
+        "invalid_config_dir",
+        "config_dir_forbidden",
+        "internal",
+        "session_not_found",
+        "approval_not_found",
+        "subscription_not_found",
+        "attachment_not_found",
+        "session_exited",
+        "already_decided",
+        "not_controller",
+        "not_terminal",
+        "hello_required",
+        "protocol_mismatch",
+        "max_sessions",
+        "queue_full",
+        "claude_not_found",
+        "isolation_unavailable",
+        "isolation_required",
+        "uid_range_exhausted",
+        "spawn_error",
+        "replay_gap",
+        "unsupported_platform",
+        "timeout",
+        "cwd_forbidden",
+        "shutting_down",
+        "herdr_unavailable",
+        "runner_not_configured",
+        "unknown"
+      ],
+      "description": "Stable machine reason of an error, sent as `error.data.reason` (docs/HIVE-CORE.md §3).\n\nThe snake_case strings are the wire contract: never rename one. A reason this build does not\nknow (sent by a newer daemon) deserializes to [`ErrorReason::Unknown`]. Mirrored in\n`packages/hive-core-client/src/error-reasons.ts` and in the OpenRPC schema (`ErrorReason`)."
     },
     "ResultFrame": {
       "type": "object",

@@ -74,7 +74,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
           setDialog(null);
           toast.error('Nie można odinstalować', {
             description: (err as Error).message,
-            ...(err instanceof ApiError && err.status === 409 && isAdmin ? { action: { label: 'Odinstaluj mimo to', onClick: () => doUninstall(true) } } : {}),
+            ...(err instanceof ApiError && err.code === 'conflict' && isAdmin ? { action: { label: 'Odinstaluj mimo to', onClick: () => doUninstall(true) } } : {}),
           });
         },
       },

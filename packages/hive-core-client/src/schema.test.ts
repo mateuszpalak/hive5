@@ -4,6 +4,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { CORE_CAPABILITIES, CORE_CONTRACT_REVISION } from '@hive/contracts';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
+import { CORE_ERROR_REASONS } from './error-reasons.ts';
 import { CORE_PROTOCOL_VERSION } from './protocol.ts';
 import {
   CORE_EVENT_DATA_SCHEMAS,
@@ -111,6 +112,11 @@ describe('hive-core JSON Schema ↔ zod', () => {
     for (const [type, schema] of Object.entries(section('x-events'))) expectSameShape(`event ${type}`, schema, CORE_EVENT_DATA_SCHEMAS[type as keyof typeof CORE_EVENT_DATA_SCHEMAS]);
     for (const [method, schema] of Object.entries(section('x-notifications')))
       expectSameShape(`notification ${method}`, schema, CORE_NOTIFICATION_SCHEMAS[method as keyof typeof CORE_NOTIFICATION_SCHEMAS]);
+  });
+
+  it('uses the one ErrorReason list (PLQ-425) and the same detach reasons', () => {
+    expect((defs['ErrorReason'] as { enum: string[] }).enum).toEqual([...CORE_ERROR_REASONS]);
+    expect((defs['DetachReason'] as { enum: string[] }).enum).toEqual(CORE_NOTIFICATION_SCHEMAS['session.detached'].shape.reason.options);
   });
 
   it('knows every agent event type the daemon sends', () => {

@@ -172,7 +172,7 @@ describe('frame validation', () => {
     const err = await client.getSession('s_1').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CoreRpcError);
     expect((err as CoreRpcError).code).toBe(CLIENT_ERROR.invalidResponse);
-    expect((err as CoreRpcError).reason).toBe('invalid_response');
+    expect((err as CoreRpcError).reason).toBe('internal');
     expect(frameErrors.map((e) => [e.kind, e.method])).toEqual([['invalid-result', 'session.get']]);
     core.handler = () => ({ session });
     await expect(client.getSession('s_1')).resolves.toMatchObject({ id: 's_1' });
@@ -219,7 +219,7 @@ describe('hello and contract revision', () => {
     const e = err as CoreIncompatibleError;
     expect(e.compatibility).toEqual({ status: 'core-outdated', reason: 'revision', core: 0, required: 2 });
     expect(e.message).toBe('Hive5 Core wymaga aktualizacji — zainstalowana wersja 0.1.0 jest starsza, niż potrzebuje ta aplikacja.');
-    expect(e.reason).toBe('contract_mismatch');
+    expect(e.reason).toBe('protocol_mismatch');
   });
 
   it('refuses a newer contract revision and another protocol', async () => {
