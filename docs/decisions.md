@@ -379,3 +379,19 @@ follows in code and product), **links**.
   used (no `updater:default` permission), the shell exposes `app_update_check` /
   `app_update_install`.
 - **Links:** PLQ-426, PR #66.
+
+<a id="d24"></a>
+## D24 (2026-11-29) Closed error codes on the wire (HTTP API and Hive5 Core)
+
+- **Context:** server errors carried free-form `code` strings, Hive5 Core used ad-hoc reason
+  strings, and the web client matched HTTP statuses and messages loosely (PLQ-425).
+- **Decision:** the HTTP API answers `{ error: { code, message, details? } }` where `code` is one of
+  `API_ERROR_CODES` (`packages/contracts/src/api-errors.ts`); Hive5 Core's `error.data.reason` is one
+  of Rust `ErrorReason` (mirrored as TS `CORE_ERROR_REASONS` and the OpenRPC `ErrorReason` schema).
+  Codes and reasons are added, never renamed (the existing snake_case strings were kept, except
+  `validation_error`, which became `validation_failed`). A client that receives a code it does not
+  know treats it as `unknown` and still shows the server's message. The web client reacts to codes,
+  not statuses, and keeps one Polish fallback text per code.
+- **Consequences:** a new error code is a contract change (contracts + web message table, or
+  Rust enum + TS list + schema); tests keep the TS and Rust lists equal.
+- **Links:** PLQ-425.

@@ -39,7 +39,7 @@ export function useMeQuery() {
       try {
         return await api.get<Me>('/api/me', { noOrg: true });
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401) return null;
+        if (err instanceof ApiError && err.code === 'unauthorized') return null;
         throw err;
       }
     },
