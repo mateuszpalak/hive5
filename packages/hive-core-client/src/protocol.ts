@@ -1,6 +1,8 @@
 import type {
   AgentPermissionMode,
   AgentRunEvent,
+  ClaudeCliSession,
+  ClaudeCliTranscript,
   CoreDaemonInfo,
   CoreRunnerInfo,
   CoreSessionKind,
@@ -561,6 +563,10 @@ export interface CoreMethods {
   'herdr.sessions': { params: undefined; result: CoreHerdrSessions };
   'herdr.read': { params: { sessionId: string; lines?: number }; result: { text: string } };
   'herdr.configure': { params: Partial<DeviceHerdrSettings>; result: { herdr: CoreHerdrStatus } };
+
+  /** Claude Code CLI conversations on the device (§18): read-only list and bounded transcript */
+  'claude.sessions': { params: { limit?: number } | undefined; result: { sessions: ClaudeCliSession[] } };
+  'claude.read': { params: { sessionId: string }; result: { transcript: ClaudeCliTranscript } };
 }
 
 export type CoreMethod = keyof CoreMethods & string;
