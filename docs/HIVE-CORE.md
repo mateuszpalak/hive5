@@ -6,9 +6,15 @@ computes an attention **status** for each (working / blocked / done / idle / err
 clients over **JSON-RPC 2.0 on a per-user unix socket**. The same binary is
 
 - the **desktop sidecar** (local runner of the Tauri app, user's own Claude login and limits),
-- the **headless device runner** (`hive-core runner` on any machine),
+- the **headless device runner** (`hive5-core runner` on any machine),
 - the **server runtime** (a second process inside the `hive-server` container, started by
   `docker/hive-entrypoint.sh`, so runs survive hive-server restarts — §11.1).
+
+The command is **`hive5-core`**; `hive-core` is kept as a backward-compatible alias of the same
+binary (second Cargo `[[bin]]`, symlink in the server image and the Linux install). Everything
+else keeps the `hive-core` name so existing installs keep their state: the crate and the
+`hive_core` library, state directories, socket and pipe names, `HIVE_CORE_*` variables, the
+systemd unit `hive-core.service`, client names and protocol strings.
 
 It borrows ideas — not code — from `~/refs/herdr-core` (Apache-2.0): persistent terminals, an
 NDJSON JSON-RPC socket, an OpenRPC schema, seq-numbered events, status model. hive-core does not
@@ -18,7 +24,7 @@ user's herdr and herdr's agent sessions in Hive5. `~/refs/a noncommercial projec
 This document is normative. The TypeScript mirror of the protocol is
 `packages/hive-core-client/src/protocol.ts`; the machine-readable schema is
 `crates/hive-core/schema/hive-core.openrpc.json` (written by the core workstream, served by
-`rpc.discover` and `hive-core schema`). All three change together. The frames the daemon sends are
+`rpc.discover` and `hive5-core schema`). All three change together. The frames the daemon sends are
 also described by `crates/hive-core/schema/hive-core.schema.json` (JSON Schema 2020-12, generated
 with `schemars` from the typed frames in `src/protocol.rs`; §3.1) — regenerate it, never edit it.
 
@@ -36,12 +42,12 @@ events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 pers
                      ┌──────────────────────── minipc (docker compose "hive") ───────────────────────┐
  browser / desktop ──┤ hive-server (Node)                       hive-core (Rust, own container)        │
    (web UI)          │  agents module ── CoreRunner ──unix sock──▶ daemon ── claude (stream-json) ×N  │
-                     │  runners module ── /ws/runner ◀─┐         │   └─ hive-core mcp-permission      │
+                     │  runners module ── /ws/runner ◀─┐         │   └─ hive5-core mcp-permission      │
                      │  /mcp/run  ◀── remote MCP (run token) ────┘   (stdio MCP, per agent session)   │
                      └─────────────────────────────────┼──────────────────────────────────────────────┘
                                                        │ wss (device token, protocol v2)
                      ┌──── user's laptop ──────────────┴──────────────────────────────────────────────┐
-                     │ Hive5.app (Tauri) ── spawns ──▶ hive-core daemon --runner  ── claude ×N          │
+                     │ Hive5.app (Tauri) ── spawns ──▶ hive5-core daemon --runner ── claude ×N          │
                      │   web UI ⇄ Tauri commands ⇄ unix socket   (local repos, local Claude login)     │
                      └─────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -81,16 +87,16 @@ events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 pers
 ### 2.2 CLI
 
 ```
-hive-core daemon  [--state-dir D] [--socket S] [--config F] [--foreground] [--runner]
+hive5-core daemon  [--state-dir D] [--socket S] [--config F] [--foreground] [--runner]
                   [--allow-uid UID]... [--workspace-root DIR]...
-hive-core connect [--socket S]                 # stdio ⇄ socket NDJSON bridge (tools, tests)
-hive-core runner  --server URL (--device-token T | --token-file F) [--name N] [--state-dir D]
-hive-core pair    --server URL [--name N]      # headless device pairing (§10.2), stores the token
-hive-core mcp-permission --socket PATH         # stdio MCP server for --permission-prompt-tool (§6.4)
-hive-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
-hive-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
-hive-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
-hive-core --version                            # "hive-core 0.2.0 (protocol 1)"
+hive5-core connect [--socket S]                 # stdio ⇄ socket NDJSON bridge (tools, tests)
+hive5-core runner  --server URL (--device-token T | --token-file F) [--name N] [--state-dir D]
+hive5-core pair    --server URL [--name N]      # headless device pairing (§10.2), stores the token
+hive5-core mcp-permission --socket PATH         # stdio MCP server for --permission-prompt-tool (§6.4)
+hive5-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
+hive5-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
+hive5-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
+hive5-core --version                            # "hive5-core 0.2.0 (protocol 1)"
 ```
 
 - `daemon` without `--foreground` daemonizes (unix: double fork + `setsid`, stdio to
@@ -146,12 +152,12 @@ error instead of truncating.
 ### 2.5 Linux: systemd user service
 
 `packaging/linux/hive-core.service` (install steps: `packaging/linux/README.md`) runs
-`hive-core daemon --foreground --runner` as the user (`~/.config/systemd/user`, `systemctl --user
+`hive5-core daemon --foreground --runner` as the user (`~/.config/systemd/user`, `systemctl --user
 enable --now hive-core`, `loginctl enable-linger` on headless machines). Stop drains
 (`ExecStop`: `server stop --drain --timeout 60`, then waits for the daemon to exit;
 `TimeoutStopSec=90`, `KillMode=mixed`); `Restart=on-failure` after 5 s, but not for exit codes 2,
 3 and 4 (§2.2: usage, already running, runner token rejected). The runner only connects when
-`runner.json` is enabled (`hive-core pair`).
+`runner.json` is enabled (`hive5-core pair`).
 
 ---
 
@@ -357,7 +363,7 @@ claude -p --verbose
   ```json
   { "mcpServers": {
       "hive":      { "type": "http", "url": "https://…/mcp/run", "headers": { "Authorization": "Bearer hive_run_…" } },
-      "hive_core": { "type": "stdio", "command": "<abs path of this hive-core binary>",
+      "hive_core": { "type": "stdio", "command": "<abs path of this hive5-core binary>",
                      "args": ["mcp-permission", "--socket", "<state>/sessions/<id>/permission.sock"] },
       "…": "spec.mcpServers (validated: no name 'hive_core')"
   } }
@@ -410,7 +416,7 @@ stderr is captured (last 64 KiB ring) into `stderr.log`.
 ### 6.4 Ask-first approvals
 
 ```
-claude ──tools/call approve {tool_name, input, tool_use_id}──▶ hive-core mcp-permission (stdio MCP)
+claude ──tools/call approve {tool_name, input, tool_use_id}──▶ hive5-core mcp-permission (stdio MCP)
    mcp-permission ──permission.request (NDJSON on permission.sock)──▶ daemon
    daemon: policy (§6.1) → full: allow | read_only: deny | ask_first:
        emit approval.requested {approval}, status → blocked            ──▶ clients (server / desktop UI)
@@ -423,7 +429,7 @@ claude ──tools/call approve {tool_name, input, tool_use_id}──▶ hive-co
   is `permission.request {toolName, input, toolUseId}` → `{behavior:'allow', updatedInput}` |
   `{behavior:'deny', message}` (the call stays open until decided). Not part of the public
   method table.
-- `hive-core mcp-permission` is a minimal MCP server (protocol `2025-06-18`, `initialize`,
+- `hive5-core mcp-permission` is a minimal MCP server (protocol `2025-06-18`, `initialize`,
   `tools/list` with one tool `approve`, `tools/call`). It returns the text content Claude Code
   expects: `{"behavior":"allow","updatedInput":<input or updatedInput>}` or
   `{"behavior":"deny","message":"<message or „Odrzucono przez użytkownika">"}`.
@@ -716,7 +722,7 @@ keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
   (existing), receives `{device, token}` and hands the token to the local daemon
   (`platform.core.configureRunner({server, deviceToken, projects})` → Tauri command →
   `runner.configure`). Nothing to type.
-- **Headless** (`hive-core pair --server URL`): device-code flow, schemas in contracts:
+- **Headless** (`hive5-core pair --server URL`): device-code flow, schemas in contracts:
   1. `POST /api/runners/pairings {name, os, runnerVersion}` (no auth, rate limited) →
      `{pairingId, userCode "KQ7M-4XPD", verificationUrl, pollToken, intervalSeconds, expiresAt}`
      (10 min). The CLI prints the code and URL.
@@ -784,7 +790,7 @@ GitHub access for coding on devices is the user's local git credentials.
 ### 11.1 Deployment
 
 As built: the daemon runs **inside the `hive-server` container** as a second process
-(`docker/hive-entrypoint.sh`, PID 1 = tini): `hive-core daemon --foreground` as root with an empty
+(`docker/hive-entrypoint.sh`, PID 1 = tini): `hive5-core daemon --foreground` as root with an empty
 environment (`env -i`, no `DATABASE_URL`/`SESSION_SECRET`/`GOOGLE_*`) and a managed
 `/data/core/config.json` (`workspaceRoots: [/data/workspaces]`, `allowUids: [node]`,
 `isolation.runAs {enabled, uidRange [20000, 29999], sharedGid: node}`, `sandbox` from
@@ -800,8 +806,8 @@ share `/data` permissions and need no second image.)
 `hive-server` gets `HIVE_CORE_SOCKET` (docker: `/run/hive-core/hive-core.sock`; default `<data>/core/run/hive-core.sock`) and
 `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when the socket answers, else the
 in-process Agent SDK runner as today). The Dockerfile builds the daemon in a `rust` stage
-(`cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml`) and copies it to
-`/usr/local/bin/hive-core`. The daemon container has network access (Claude API, `hive-server`
+(`cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml --bin hive5-core`) and copies it to
+`/usr/local/bin/hive5-core` (plus the alias symlink `/usr/local/bin/hive-core`). The daemon container has network access (Claude API, `hive-server`
 for nothing — it never calls the server).
 
 ### 11.2 `CoreRunner` (agents module)
@@ -851,27 +857,27 @@ URL (`http://hive-server:3560/mcp/run`).
 
 ## 12. Desktop sidecar
 
-- `tauri` `bundle.externalBin: ["binaries/hive-core"]` in a **separate merge config**
+- `tauri` `bundle.externalBin: ["binaries/hive5-core"]` in a **separate merge config**
   `apps/desktop/src-tauri/tauri.sidecar.conf.json`, passed with `--config` by
   `desktop:dev`/`desktop:build` and the release workflow. Bare `cargo check` of `src-tauri` keeps
   working without the binary.
-- Binary names (Tauri convention): `apps/desktop/src-tauri/binaries/hive-core-<target-triple>[.exe]`
-  — `hive-core-aarch64-apple-darwin`, `hive-core-x86_64-apple-darwin`,
-  `hive-core-x86_64-unknown-linux-gnu`, `hive-core-x86_64-pc-windows-msvc.exe` (universal macOS:
-  `hive-core-universal-apple-darwin` built with `lipo`). The directory is git-ignored.
+- Binary names (Tauri convention): `apps/desktop/src-tauri/binaries/hive5-core-<target-triple>[.exe]`
+  — `hive5-core-aarch64-apple-darwin`, `hive5-core-x86_64-apple-darwin`,
+  `hive5-core-x86_64-unknown-linux-gnu`, `hive5-core-x86_64-pc-windows-msvc.exe` (universal macOS:
+  `hive5-core-universal-apple-darwin` built with `lipo`). The directory is git-ignored.
 - `scripts/build-core-sidecar.ts [--target <triple>] [--debug]` (`npm run core:sidecar`, release by
   default; the desktop wrapper `apps/desktop/scripts/tauri.ts` does the same for `desktop:dev|build`): `cargo build --manifest-path
-  crates/hive-core/Cargo.toml --target <triple>` and copy into `binaries/` (host triple from
+  crates/hive-core/Cargo.toml --bin hive5-core --target <triple>` and copy into `binaries/` (host triple from
   `rustc -vV`). Root script `core:sidecar`.
 - CI (`.github/workflows/release.yml`): before `tauri-action`, run
   `node scripts/build-core-sidecar.ts --release --target ${{ matrix.target }}`; extend
   `swatinem/rust-cache` workspaces with `crates/hive-core -> target`; pass
   `--config src-tauri/tauri.sidecar.conf.json` in `args`. A separate job (or the same matrix)
-  uploads `hive-core-<triple>` archives to the release for headless installs. **Do not build
+  uploads `hive5-core-<triple>` archives (with the `hive-core` alias) to the release for headless installs. **Do not build
   Linux desktop bundles on minipc** — CI only.
 - Runtime (Rust side of the desktop, `src-tauri/src/core.rs`): on start resolve the sidecar path
   next to the main executable; if the socket answers `server.hello` with a version ≥ the bundled
-  one, reuse it, else spawn `hive-core daemon --runner` detached (it keeps running after the app
+  one, reuse it, else spawn `hive5-core daemon --runner` detached (it keeps running after the app
   quits — Ustawienia → „Działaj w tle po zamknięciu aplikacji", default on; off → `server.stop
   {drain:true}` on quit). One typed Tauri command per daemon method the UI uses (PLQ-423,
   `src-tauri/src/commands.rs`): `core_session_list|transcript|approve|attach|detach`,
@@ -991,7 +997,7 @@ both and prefers hc (§17.7); §17.1–17.4 describe the TUI path, §17.7 the hc
 |---|---|
 | API socket `${XDG_CONFIG_HOME:-~/.config}/herdr/herdr.sock`, named sessions `…/sessions/<name>/herdr.sock`, `HERDR_SOCKET_PATH` override; NDJSON `{id, method, params}` → `{id, result}` / `{id, error: {code, message}}` | everything below (`crates/hive-core/src/herdr.rs`, one short connection per call) |
 | `workspace.list` / `workspace.create {label, cwd, focus}` | the „Hive5" workspace for exported sessions |
-| `layout.apply {workspace_id \| tab_id, tab_label, focus, root: {type: "pane", label, cwd, command: argv, env}}` | open a tab whose pane runs `hive-core attach <id> --control` (the only API that starts a pane on an argv) |
+| `layout.apply {workspace_id \| tab_id, tab_label, focus, root: {type: "pane", label, cwd, command: argv, env}}` | open a tab whose pane runs `hive5-core attach <id> --control` (the only API that starts a pane on an argv) |
 | pane env `HERDR_ENV=1`, `HERDR_PANE_ID`, `HERDR_BIN_PATH`, `HERDR_SOCKET_PATH` + `herdr pane report-agent <pane> --source --agent --state --seq [--message] [--agent-session-id] [-- resume argv]`, `pane release-agent` | state of an exported session in herdr's sidebar / `herdr agent list` / notifications (herdr's documented „Add Herdr support to your agent" protocol) |
 | `agent.list` → `AgentInfo {pane_id, workspace_id, tab_id, agent, display_agent, title, terminal_title_stripped, cwd, foreground_cwd, agent_status, agent_session {source, value}, focused}` | import of herdr's agent sessions |
 | `pane.read {pane_id, source: "recent", lines, strip_ansi}` → `{read: {text}}` | what Hive5 shows when you open an imported session |
@@ -1008,7 +1014,7 @@ Two switches per device in Ustawienia → Urządzenia (owner only): **„Pokaż 
 / herdr_import`, migration 803, `PATCH /api/runners/devices/:id {herdr}`), pushed to the device as
 `device.settings` after every hello and on change, persisted by the device in `runner.json` →
 `herdr`. A device without the server (or for testing) can enable it in `config.json` → `herdr` or
-with `hive-core herdr set --export on --import on` (written to `runner.json`; the server's setting
+with `hive5-core herdr set --export on --import on` (written to `runner.json`; the server's setting
 replaces it on the next connect). Both off (the default): the herdr loop only sleeps — nothing is
 discovered, no socket is opened. On but herdr absent: no tabs, no sessions, `herdr.status` says why.
 Runner feature `local_sessions` (both hellos) gates every new message, so older servers and
@@ -1020,7 +1026,7 @@ runners never see them.
   a session labelled `hive.herdr=off` is skipped) and, for each one not exported yet, opens a tab
   in the default herdr session's „Hive5" workspace (created with `focus: false` on first use; its
   initial shell tab is replaced by the first session's tab). Nothing steals focus.
-- The tab's pane runs `<absolute hive-core> attach <sessionId> --control` with
+- The tab's pane runs `<absolute hive5-core> attach <sessionId> --control` with
   `HIVE_CORE_SOCKET` / `HIVE_CORE_STATE_DIR` of the daemon. `attach`:
   - **terminal** sessions: the live PTY (screen snapshot + output); typing goes to the PTY when no
     other client controls it, otherwise it falls back to watching (`--force` takes over);
@@ -1032,8 +1038,8 @@ runners never see them.
   `"$HERDR_BIN_PATH" pane report-agent "$HERDR_PANE_ID" --source hive5 --agent Hive5
   --state <working|blocked|idle> --seq <ms> --agent-session-id <sessionId>` (`blocked` carries the
   approval title as `--message`; Hive5 `done`/`error`/`idle` → `idle`, herdr derives its own `done`),
-  fire-and-forget; on exit `pane release-agent` (with the highest seq). When `hive-core` is on PATH
-  the report also carries the resume argv `-- hive-core attach <id> --control`, so a herdr restart
+  fire-and-forget; on exit `pane release-agent` (with the highest seq). When `hive5-core` (else the alias `hive-core`) is on PATH
+  the report also carries the resume argv `-- hive5-core attach <id> --control`, so a herdr restart
   reopens the pane (herdr requires a bare command name there).
 - Export happens once per session per daemon lifetime: closing the tab in herdr is respected.
   After a daemon restart, panes whose `agent_session` is `{source: "hive5", value: <sessionId>}`
@@ -1058,13 +1064,13 @@ runners never see them.
   recent text (refreshing every 5 s while it works) and the command to answer in herdr
   (`herdr [--session <name>] agent attach <pane>`). Read-only by design: Hive5 neither runs nor
   approves for herdr's agents.
-- Locally: `hive-core herdr ls` / `herdr read <id>` / `herdr.sessions` (RPC) without the server.
+- Locally: `hive5-core herdr ls` / `herdr read <id>` / `herdr.sessions` (RPC) without the server.
 
 ### 17.5 Security
 
 - herdr's socket has filesystem permissions only (same user). hive-core talks to it as that user;
   nothing from herdr is executed. Imported text is shown as text.
-- Exported panes run `hive-core attach` against the daemon socket (same rules as any local client,
+- Exported panes run `hive5-core attach` against the daemon socket (same rules as any local client,
   §2.4). Approving from herdr is the same as approving from the CLI.
 - Imported sessions (titles, folders, screen text) reach the server only with the owner's explicit
   „Pokaż sesje z herdr" and are visible only to the owner.
@@ -1078,7 +1084,7 @@ runners never see them.
 - **Agent sessions have no TTY**: herdr's screen detection cannot read them, so state comes only
   from our reports, and typing goes through the attach client's line editor, not Claude Code's
   TUI.
-- **Resume after a herdr restart** needs `hive-core` on PATH (herdr accepts only a bare command
+- **Resume after a herdr restart** needs `hive5-core` (or the alias `hive-core`) on PATH (herdr accepts only a bare command
   name as resume argv); the desktop sidecar is inside the app bundle, so its panes are not
   restored — the next export pass does not reopen them either (they count as exported until the
   daemon restarts).
@@ -1104,7 +1110,7 @@ Checked against herdr-core 0.1.22 / Herdr.app 0.1.18 (`hc schema` = OpenRPC of t
 | `hello {generation: 1}` → `{version, core, …}` (`unsupported_generation` for a newer protocol) | diagnostics: the version shown in `herdr.status` / Ustawienia → Urządzenia, retried every 30 s |
 | `terminal.list` → `{terminals: [{address, state, status: {app, state, title?}, labels, cwd, foreground}], machines}` | import: live terminals with a `status` (agents; shells report none), not ours; `id = herdr:hc:<address>`, title = status title → `where` label → name |
 | `terminal.read {terminal, lines}` → `{text}` | what Hive5 shows when you open an imported agent |
-| `terminal.run {argv, cwd, env, labels, no_parent, no_notify, outlive_parent, rm}` | export: one terminal per session running `hive-core attach <id> --control`, labels `hive5=1`, `hive5.session=<id>`, `herdr.space=sp4869766535…` (fixed id: the app shows every labelled terminal in that space, a tab each); `rm` drops it from hc when the session ends |
+| `terminal.run {argv, cwd, env, labels, no_parent, no_notify, outlive_parent, rm}` | export: one terminal per session running `hive5-core attach <id> --control`, labels `hive5=1`, `hive5.session=<id>`, `herdr.space=sp4869766535…` (fixed id: the app shows every labelled terminal in that space, a tab each); `rm` drops it from hc when the session ends |
 | `terminal.list {labels: {hive5: "1"}}` | after a daemon restart: sessions that already have a terminal count as exported |
 | OSC 7501 on the program's own output: `ESC ] 7501 ; state=<idle\|working\|done\|blocked\|error>:app=hive5[:title=<base64>][:msg=<base64>][:kind=permission] BEL` | `attach` inside an hc terminal (`HC_TERMINAL_ID` set) reports the session's state; title/msg **must** be base64 (hc drops a report with a plain-text title); never written inside a half-written escape sequence or UTF-8 character of the PTY stream (`OutputGate`). Plus OSC 2 with the session name |
 | `hc attach <address>` | the hint Hive5 shows for answering an imported agent in a terminal |

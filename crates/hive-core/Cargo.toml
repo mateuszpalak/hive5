@@ -11,9 +11,14 @@ description = "Hive5 Core: runtime daemon for Claude Code agent sessions and ter
 license = "UNLICENSED"
 publish = false
 
+# The command is `hive5-core`; `hive-core` is its backward-compatible alias (same CLI, cli.rs).
+[[bin]]
+name = "hive5-core"
+path = "src/main.rs"
+
 [[bin]]
 name = "hive-core"
-path = "src/main.rs"
+path = "src/bin/hive-core.rs"
 
 [lib]
 name = "hive_core"

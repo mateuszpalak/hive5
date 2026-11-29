@@ -1,9 +1,9 @@
-//! Hive5 Core sidecar (docs/HIVE-CORE.md §12): the bundled `hive-core` daemon runs the user's
+//! Hive5 Core sidecar (docs/HIVE-CORE.md §12): the bundled `hive5-core` daemon runs the user's
 //! agent sessions locally (own Claude login and limits, local repositories) and — when the user
 //! shares this device — executes Hive5 runs as a device runner.
 //!
 //! - On start the app reuses a running daemon (socket answers `server.hello` with a version ≥
-//!   the bundled one) or spawns `hive-core daemon --runner` (it daemonizes and keeps running after
+//!   the bundled one) or spawns `hive5-core daemon --runner` (it daemonizes and keeps running after
 //!   the app quits unless "Działaj w tle po zamknięciu aplikacji" is off → `server.stop {drain}`).
 //! - One JSON-RPC connection (NDJSON over the unix socket / named pipe) with a subscription to
 //!   all events; events reach the web UI as `core://event`, terminal bytes as
@@ -207,21 +207,24 @@ fn find_on_path(name: &str) -> Option<PathBuf> {
     None
 }
 
-/// The bundled sidecar (next to the app executable), then $HIVE_CORE_BIN, then PATH.
+/// Names of the daemon binary: `hive5-core`, then its backward-compatible alias `hive-core`
+/// (older installs, release archives and packages that only have the old name).
+const CORE_BIN_NAMES: [&str; 2] = ["hive5-core", "hive-core"];
+
+/// $HIVE_CORE_BIN, then the bundled sidecar (next to the app executable), then PATH.
 pub fn sidecar_path() -> Option<PathBuf> {
     if let Some(p) = env_nonempty("HIVE_CORE_BIN").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(p);
     }
-    let exe_name = if cfg!(windows) { "hive-core.exe" } else { "hive-core" };
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let p = dir.join(exe_name);
+    if let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) {
+        for name in CORE_BIN_NAMES {
+            let p = dir.join(if cfg!(windows) { format!("{name}.exe") } else { name.to_string() });
             if p.is_file() {
                 return Some(p);
             }
         }
     }
-    find_on_path("hive-core")
+    CORE_BIN_NAMES.into_iter().find_map(find_on_path)
 }
 
 pub fn claude_path() -> Option<PathBuf> {
@@ -477,7 +480,7 @@ impl CoreManager {
                     _ => return Ok(conn),
                 }
             }
-            let bin = bundled.clone().ok_or("Brak programu hive-core w aplikacji — zainstaluj aktualną wersję Hive5")?;
+            let bin = bundled.clone().ok_or("Brak programu hive5-core w aplikacji — zainstaluj aktualną wersję Hive5")?;
             spawn_daemon(&bin)?;
             let mut last = String::new();
             for _ in 0..50 {
@@ -529,7 +532,7 @@ fn binary_version(bin: &Path) -> Option<(u64, u64, u64)> {
     parse_version(&String::from_utf8_lossy(&out.stdout))
 }
 
-/// `hive-core daemon --runner` — it detaches itself and outlives the app.
+/// `hive5-core daemon --runner` — it detaches itself and outlives the app.
 fn spawn_daemon(bin: &Path) -> Result<(), String> {
     let mut cmd = std::process::Command::new(bin);
     cmd.args(["daemon", "--runner"])
@@ -548,7 +551,7 @@ fn spawn_daemon(bin: &Path) -> Result<(), String> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
     }
-    let mut child = cmd.spawn().map_err(|e| format!("Nie udało się uruchomić hive-core: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| format!("Nie udało się uruchomić hive5-core: {e}"))?;
     // unix: the parent exits right after daemonizing — reap it
     std::thread::spawn(move || {
         let _ = child.wait();

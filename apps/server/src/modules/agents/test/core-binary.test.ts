@@ -15,11 +15,11 @@ import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } 
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
- * Conformance with the real `hive-core` daemon (docs/HIVE-CORE.md §14): runs only when
+ * Conformance with the real `hive5-core` daemon (docs/HIVE-CORE.md §14): runs only when
  * HIVE_CORE_BIN points at a built binary; Claude is the crate's fake CLI (tests/fake_claude.py).
  *
  *   cargo build --manifest-path crates/hive-core/Cargo.toml
- *   HIVE_CORE_BIN=crates/hive-core/target/debug/hive-core npx vitest run apps/server/src/modules/agents/test/core-binary.test.ts
+ *   HIVE_CORE_BIN=crates/hive-core/target/debug/hive5-core npx vitest run apps/server/src/modules/agents/test/core-binary.test.ts
  */
 
 const bin = process.env['HIVE_CORE_BIN'];

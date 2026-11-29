@@ -19,7 +19,7 @@ export function DevicesPanel() {
   const [registering, setRegistering] = useState(false);
   const [sharing, setSharing] = useState<Device | null>(null);
   const [revoking, setRevoking] = useState<Device | null>(null);
-  // headless runners: `hive-core pair` prints a link with ?pair=CODE
+  // headless runners: `hive5-core pair` prints a link with ?pair=CODE
   const [pairCode, setPairCode] = useState<string | null>(() => pairCodeFromUrl(window.location.search));
   /** the code came from a link (not typed): the user must retype what the device shows */
   const [codeFromLink, setCodeFromLink] = useState(() => pairCodeFromUrl(window.location.search) !== null);
@@ -63,7 +63,7 @@ export function DevicesPanel() {
         ) : (devices.data ?? []).length === 0 ? (
           <p className="p-4 text-sm text-muted">
             Brak urządzeń. W aplikacji desktop Hive5 użyj „Sparuj to urządzenie”; na serwerze bez okna uruchom{' '}
-            <code className="font-mono text-xs">hive-core pair --server {platform.absoluteUrl('/')}</code> i wpisz kod tutaj.
+            <code className="font-mono text-xs">hive5-core pair --server {platform.absoluteUrl('/')}</code> i wpisz kod tutaj.
           </p>
         ) : (
           <ul className="divide-y divide-border">
@@ -160,7 +160,7 @@ function EnterCodeDialog({ onClose, onCode }: { onClose: () => void; onCode: (co
       open
       onClose={onClose}
       title="Sparuj urządzenie kodem"
-      description="Kod wyświetla `hive-core pair` na urządzeniu bez aplikacji (np. serwer CI)."
+      description="Kod wyświetla `hive5-core pair` na urządzeniu bez aplikacji (np. serwer CI)."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -237,7 +237,7 @@ function ApprovePairingDialog({ code, requireRetype, onClose }: { code: string; 
         <div className="space-y-3 text-sm">
           <p>
             Urządzenie <span className="font-medium">{p.name}</span>
-            {p.os ? ` (${p.os}${p.runnerVersion ? `, hive-core ${p.runnerVersion}` : ''})` : ''} chce wykonywać przebiegi agentów jako <span className="font-medium">{user.email}</span>.
+            {p.os ? ` (${p.os}${p.runnerVersion ? `, hive5-core ${p.runnerVersion}` : ''})` : ''} chce wykonywać przebiegi agentów jako <span className="font-medium">{user.email}</span>.
           </p>
           <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
             <p className="font-medium text-fg">Nowe urządzenie dostanie Twoje polecenia, kontekst repozytoriów i dostęp do narzędzi Hive5 w Twoim imieniu.</p>
@@ -309,8 +309,8 @@ function RegisterDialog({ onClose }: { onClose: () => void }) {
           <p className="text-muted">
             Runner urządzenia łączy się z <code className="font-mono text-xs">{serverUrl.replace(/^http/, 'ws')}/ws/runner</code> z nagłówkiem{' '}
             <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>, np.{' '}
-            <code className="font-mono text-xs">hive-core runner --server {serverUrl} --device-token &lt;token&gt;</code>. Wygodniej: aplikacja desktop („Sparuj to urządzenie”) albo{' '}
-            <code className="font-mono text-xs">hive-core pair</code>.
+            <code className="font-mono text-xs">hive5-core runner --server {serverUrl} --device-token &lt;token&gt;</code>. Wygodniej: aplikacja desktop („Sparuj to urządzenie”) albo{' '}
+            <code className="font-mono text-xs">hive5-core pair</code>.
           </p>
         </div>
       </Dialog>

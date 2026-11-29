@@ -79,12 +79,12 @@ jobs:
         run: npm audit signatures
       - run: npm run typecheck
       - run: npm run build
-      - name: Build hive-core (binary conformance test)
+      - name: Build hive5-core (binary conformance test)
         run: cargo build --locked --manifest-path crates/hive-core/Cargo.toml
       - name: npm test
         run: npm test
         env:
-          HIVE_CORE_BIN: ${{ github.workspace }}/crates/hive-core/target/debug/hive-core
+          HIVE_CORE_BIN: ${{ github.workspace }}/crates/hive-core/target/debug/hive5-core
 
   hive-core:
     name: hive-core (Linux, incl. root run-as)

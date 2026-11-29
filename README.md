@@ -79,7 +79,7 @@ Pierwsza zalogowana osoba zostaje właścicielem organizacji, kolejne — człon
 | `npm run migrate` | zastosuj migracje bez startu serwera (serwer robi to też przy starcie) |
 | `npm run smoke` | test e2e działającego serwera (HTTP + WebSocket, załączniki, wyszukiwanie semantyczne, A2A, runner urządzenia; opcjonalnie zrzuty UI) |
 | `npm run core:build` / `core:test` | Hive5 Core: `cargo build --release` / `cargo test` (`crates/hive-core`) |
-| `npm run core:sidecar` | Hive5 Core jako sidecar aplikacji desktop (`apps/desktop/src-tauri/binaries/hive-core-<triple>`) |
+| `npm run core:sidecar` | Hive5 Core jako sidecar aplikacji desktop (`apps/desktop/src-tauri/binaries/hive5-core-<triple>`) |
 | `npm run desktop:dev` / `desktop:build` | aplikacja Tauri (dev / paczki instalacyjne) |
 | `npm run desktop:build:mac-universal` | paczka macOS uniwersalna (Apple Silicon + Intel) |
 
@@ -88,7 +88,7 @@ Pierwsza zalogowana osoba zostaje właścicielem organizacji, kolejne — człon
 Stack `docker compose` (projekt `hive`): `hive-postgres` (wolumen `hive-pg`, tylko
 `127.0.0.1:5442`) i `hive-server` (`127.0.0.1:3560`, wolumen `hive-data` = `/data`: konta
 `CLAUDE_CONFIG_DIR` użytkowników, workspace'y agentów, elementy marketplace organizacji). Obraz
-zawiera zbudowane UI, `git`, CLI `claude` i daemon **Hive5 Core** (`hive-core`, uruchamiany przez
+zawiera zbudowane UI, `git`, CLI `claude` i daemon **Hive5 Core** (`hive5-core`, uruchamiany przez
 `docker/hive-entrypoint.sh` jako root z pustym środowiskiem; każdy użytkownik Hive5 dostaje osobny
 uid dla swoich sesji agentów). Szczegóły procesów i uprawnień: [`docker/README.md`](docker/README.md).
 
@@ -202,7 +202,7 @@ Paczkę macOS budujesz na swoim MacBooku (Apple Silicon). Jednorazowo:
    ```
 
 Budowa (najpierw powstaje sidecar **Hive5 Core** — `cargo build` z `crates/hive-core`, kopiowany do
-`apps/desktop/src-tauri/binaries/hive-core-<triple>`; dla `universal` oba targety sklejane przez `lipo`):
+`apps/desktop/src-tauri/binaries/hive5-core-<triple>`; dla `universal` oba targety sklejane przez `lipo`):
 
 ```bash
 npm run core:sidecar                     # opcjonalnie osobno (desktop:build robi to sam)
@@ -219,7 +219,7 @@ Wynik:
 | universal | `apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Hive5.app` | `…/universal-apple-darwin/release/bundle/dmg/Hive5_0.1.0_universal.dmg` |
 
 Instalacja: otwórz `.dmg` i przeciągnij **Hive5** do **Applications** (deep linki `hive5://` działają
-dopiero z aplikacji w `/Applications`). Sidecar `hive-core` jest w `Hive5.app/Contents/MacOS/` —
+dopiero z aplikacji w `/Applications`). Sidecar `hive5-core` jest w `Hive5.app/Contents/MacOS/` —
 aplikacja uruchamia go sama (albo używa już działającego daemona w tej samej lub nowszej wersji).
 `HIVE_DESKTOP_SIDECAR=0 npm run desktop:build` buduje aplikację bez sidecara (tylko klient serwera).
 
@@ -270,7 +270,7 @@ Gdy repozytorium lub jego wydania będą publiczne, można tam wpisać
 `https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json`.
 Opcjonalne: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
 `APPLE_PASSWORD`, `APPLE_TEAM_ID` (podpis + notaryzacja macOS). Paczki macOS i Linux zawierają
-sidecar Hive5 Core; do wydania dołączane są też same binarki `hive-core-<platforma>.tar.gz`
+sidecar Hive5 Core; do wydania dołączane są też same binarki `hive5-core-<platforma>.tar.gz`
 (runner bez aplikacji: serwer CI, drugi komputer).
 
 Bramki wydania: tag musi być równy wersji z `apps/desktop/package.json`, `tauri.conf.json` i
@@ -369,7 +369,7 @@ są nadrabiane (opcja „Po przestoju serwera": pomiń / raz / wszystkie, maks. 
 
 ## Hive5 Core — runtime agentów
 
-`hive-core` (Rust, `crates/hive-core`, bez zależności od herdr) to daemon, w którym działają sesje
+`hive5-core` (Rust, `crates/hive-core`, bez zależności od herdr) to daemon, w którym działają sesje
 agentów Claude Code (`claude -p` w trybie stream-json) i terminale (PTY). Sesje przeżywają rozłączenie
 klienta i restart serwera Hive5; zdarzenia mają globalny `seq` i są odtwarzane po ponownym
 połączeniu. Protokół: JSON-RPC 2.0 po unix sockecie (schemat OpenRPC:
@@ -384,8 +384,9 @@ połączeniu. Protokół: JSON-RPC 2.0 po unix sockecie (schemat OpenRPC:
 - **Na urządzeniu**: ten sam daemon w trybie runnera (sidecar aplikacji desktop albo samodzielna
   binarka) wykonuje zlecenia z serwera na lokalnych repozytoriach, lokalnym logowaniu Claude Code i
   limitach użytkownika.
-- CLI: `hive-core server start|status|stop`, `hive-core ls`, `hive-core run "…"`,
-  `hive-core attach <sesja>`, `hive-core approve`, `hive-core pair`, `hive-core runner`.
+- CLI: `hive5-core server start|status|stop`, `hive5-core ls`, `hive5-core run "…"`,
+  `hive5-core attach <sesja>`, `hive5-core approve`, `hive5-core pair`, `hive5-core runner`. Stara nazwa
+  `hive-core` działa nadal jako alias tej samej binarki (ten sam stan, gniazdo i parowanie).
 - **Windows:** transport po nazwanym potoku (`\\.\pipe\hive-core-<użytkownik>`, dostęp tylko dla
   właściciela, bez klientów zdalnych), terminale przez ConPTY; aplikacja desktop dla Windows ma
   sidecar jak macOS/Linux.
@@ -394,7 +395,7 @@ połączeniu. Protokół: JSON-RPC 2.0 po unix sockecie (schemat OpenRPC:
   sterowanie" (wymuszone), transkrypt sesji agenta.
 
 ```bash
-npm run core:build && crates/hive-core/target/release/hive-core --version
+npm run core:build && crates/hive-core/target/release/hive5-core --version
 npm run core:test
 ```
 
@@ -453,10 +454,10 @@ drugi dostaje własny git worktree (`<stan>/worktrees/<przebieg>`).
 **Bez aplikacji (serwer, drugi komputer, CI):**
 
 ```bash
-hive-core pair --server https://minipc.example.ts.net:10000 --name "Laptop Ali"
+hive5-core pair --server https://minipc.example.ts.net:10000 --name "Laptop Ali"
 #   → wypisze adres i kod; potwierdź go w Hive5: Ustawienia → Urządzenia → „Sparuj kodem"
 #     (albo otwórz link ?pair=<kod>)
-hive-core runner --project <id projektu>=/home/ala/src/repo   # daemon + runner na pierwszym planie
+hive5-core runner --project <id projektu>=/home/ala/src/repo   # daemon + runner na pierwszym planie
 ```
 
 Token urządzenia jest wydawany raz (plik `0600` w katalogu stanu albo pęk kluczy w desktopie).
@@ -585,7 +586,7 @@ ręczne → bramka akceptacji → zatwierdzenie), dokument wiedzy (wyszukiwanie 
 **załączniki** (upload, uprawnienia, podpisany link, wyszukiwanie po treści), **wyszukiwanie
 semantyczne** (dokument znaleziony po znaczeniu albo poprawny powrót do pełnotekstowego), **A2A**
 (fałszywy agent v0.3 uruchamiany przez skrypt: test, wzmianka w czacie, publikacja karty agenta
-Hive5) i **runner urządzenia** (`hive-core pair` + `hive-core runner`, tura agenta i akceptacja
+Hive5) i **runner urządzenia** (`hive5-core pair` + `hive5-core runner`, tura agenta i akceptacja
 narzędzia na urządzeniu). Część **v3** sprawdza: przypomnienie (utworzenie → wywołanie i
 powiadomienie), archiwizację kanału tymczasowego po TTL (z przesunięciem czasu w bazie instancji
 testowej), obserwowanie wątku z „Wyślij też na kanał”, odmowę „Kto może mnie wołać”, `!stop`,
@@ -606,7 +607,7 @@ SMOKE_DATABASE_URL=postgres://…/baza_instancji_testowej HIVE_URL=http://127.0.
 `SMOKE_DATABASE_URL` musi wskazywać bazę **instancji testowej** (nigdy produkcyjnej) — bez niej
 test archiwizacji kanału tymczasowego jest pomijany.
 
-Runner urządzenia używa binarki `crates/hive-core/target/{release,debug}/hive-core`
+Runner urządzenia używa binarki `crates/hive-core/target/{release,debug}/hive5-core`
 (`SMOKE_HIVE_CORE_BIN`; bez niej ta część jest pomijana) i domyślnie fałszywego CLI Claude
 (`crates/hive-core/tests/fake_claude.py`). `SMOKE_A2A=0` / `SMOKE_DEVICE=0` wyłączają części.
 
@@ -669,8 +670,8 @@ Nowe zmienne środowiskowe (wszystkie opcjonalne, z bezpiecznymi wartościami do
 
 Znane ograniczenia v3:
 - Interwencje hooków w przebiegach Hive5 Core i na urządzeniach działają (hooki CLI przez
-  `hive-core hook`), ale nie pojawiają się jeszcze jako wiersze aktywności — widać je tylko w
-  przebiegach Agent SDK. Urządzenia potrzebują nowej binarki hive-core (starsze ignorują hooki).
+  `hive5-core hook`), ale nie pojawiają się jeszcze jako wiersze aktywności — widać je tylko w
+  przebiegach Agent SDK. Urządzenia potrzebują nowej binarki hive5-core (starsze ignorują hooki).
 - Koszt z CLI Claude zapisujemy jako przyrost wartości skumulowanej; jeśli CLI raportuje koszt per
   tura, kolejne tury wieloturowych przebiegów Hive5 Core będą zaniżone (przebiegi SDK są dokładne).
 - „Szkice” w Skrzynce obejmują tylko odpowiedzi pisane w panelu Skrzynki (zwykły kompozytor czatu

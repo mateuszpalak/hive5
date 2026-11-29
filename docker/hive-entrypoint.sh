@@ -14,7 +14,7 @@ DATA=${HIVE_DATA_DIR:-/data}
 CORE_STATE=${HIVE_CORE_STATE_DIR:-$DATA/core}
 CORE_SOCKET_DIR=${HIVE_CORE_SOCKET_DIR:-/run/hive-core}
 CORE_SOCKET=$CORE_SOCKET_DIR/hive-core.sock
-CORE_BIN=${HIVE_CORE_BIN:-/usr/local/bin/hive-core}
+CORE_BIN=${HIVE_CORE_BIN:-/usr/local/bin/hive5-core}
 NODE_UID=$(id -u node)
 NODE_GID=$(id -g node)
 

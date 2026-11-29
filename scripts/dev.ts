@@ -20,9 +20,12 @@ const DATA = resolve(REPO, process.env['HIVE_DATA_DIR'] || 'data');
 const CORE_STATE = process.env['HIVE_CORE_STATE_DIR'] || join(DATA, 'core');
 const CORE_SOCKET = process.env['HIVE_CORE_SOCKET'] || join(CORE_STATE, 'run', 'hive-core.sock');
 
-/** first existing hive-core binary (HIVE_CORE_BIN, release, debug) */
+/** first existing daemon binary (HIVE_CORE_BIN, release, debug; `hive5-core`, then the old `hive-core` name) */
 export function coreBinary(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string | null {
-  const candidates = [env['HIVE_CORE_BIN'], join(REPO, 'crates/hive-core/target/release/hive-core'), join(REPO, 'crates/hive-core/target/debug/hive-core')].filter((p): p is string => Boolean(p));
+  const candidates = [
+    env['HIVE_CORE_BIN'],
+    ...['hive5-core', 'hive-core'].flatMap((bin) => [join(REPO, 'crates/hive-core/target/release', bin), join(REPO, 'crates/hive-core/target/debug', bin)]),
+  ].filter((p): p is string => Boolean(p));
   return candidates.find((p) => exists(p)) ?? null;
 }
 
@@ -57,7 +60,7 @@ async function main() {
         });
         serverEnv['HIVE_CORE_SOCKET'] = CORE_SOCKET;
       } else {
-        console.warn('\x1b[35m[core]\x1b[0m hive-core binary not found — agents use the in-process SDK. Build it: npm run core:build');
+        console.warn('\x1b[35m[core]\x1b[0m hive5-core binary not found — agents use the in-process SDK. Build it: npm run core:build');
       }
     }
   }

@@ -244,7 +244,7 @@ pub fn run(config: &Path, state: &Path) -> i32 {
             let _ = stdout.flush();
         }
         Ok(None) => {}
-        Err(e) => eprintln!("hive-core hook: {e}"),
+        Err(e) => eprintln!("hive5-core hook: {e}"),
     }
     0
 }
