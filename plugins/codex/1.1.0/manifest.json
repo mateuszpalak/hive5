@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "kind": "provider",
+  "slug": "codex",
+  "name": "Codex",
+  "version": "1.1.0",
+  "description": "Provider Codex (OpenAI): logowanie kontem ChatGPT kodem urządzenia, limity planu i uruchamianie agentów przez codex app-server. Agenci Codex i Claude pracują obok siebie w tych samych kanałach.",
+  "author": "Hive5",
+  "icon": "🧩",
+  "category": "ai",
+  "tags": [
+    "openai",
+    "codex",
+    "provider"
+  ],
+  "changelog": [
+    {
+      "version": "1.1.0",
+      "date": "2026-11-29",
+      "notes": "Reguły zatrzymania: w trybie „pełny dostęp” polecenia i narzędzia MCP, których Codex nie uznaje za bezpieczne, trafiają do Hive5 — wykonują się od razu, chyba że pasują do reguły zatrzymania (np. git push --force, rm -rf); wtedy czekają na decyzję człowieka. Dostęp do sieci w trybie pełnym bez zmian."
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-29",
+      "notes": "Pierwsza wersja: logowanie kontem ChatGPT (kod urządzenia), status konta, limity planu (5 h / tydzień — „nieznane”, gdy Codex ich nie podaje), sesje codex app-server z narzędziami Hive5, akceptacje poleceń i zmian plików przez karty akceptacji Hive5, zużycie tokenów w rozliczeniach."
+    }
+  ],
+  "provider": {
+    "entry": "index.ts",
+    "models": [
+      {
+        "id": "default",
+        "label": "Domyślny model Codex (zalecany)"
+      },
+      {
+        "id": "gpt-6.2-sol",
+        "label": "GPT-6.2-Sol"
+      },
+      {
+        "id": "gpt-6.2-astra",
+        "label": "GPT-6.2-Astra"
+      },
+      {
+        "id": "gpt-6.1-terra",
+        "label": "GPT-6.1 Terra (szybki)"
+      },
+      {
+        "id": "gpt-6-luna",
+        "label": "GPT-6-Luna (lekki)"
+      }
+    ],
+    "login": "device_code",
+    "status": "experimental"
+  },
+  "sha256": "3fa953a83f17b49efbe7eed87fce5745909d04ea1070100afc5d4f567c235d33"
+}

@@ -2,6 +2,7 @@ import type { Actor, Agent, AgentRun, AgentRunEvent, Channel, Id, IsoDate, JsonO
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';
 import type { RunPlanPhase } from './plan-first.ts';
+import type { StopRuleRef } from './stop-rules.ts';
 
 /**
  * Cross-module wire types, events and service methods that the modules added on top of the base
@@ -88,6 +89,8 @@ export interface AgentApproval {
   chat?: AgentApprovalChatRef;
   /** PLQ-428: approved automatically by this permission rule (no person decided) */
   ruleId?: Id | null;
+  /** PLQ-434: the call hit this stop rule — it always waits for a person (no „Zawsze pozwalaj”) */
+  stopRule?: StopRuleRef | null;
 }
 
 /** The chat turn an approval belongs to: the agent's reply to `triggerMessageId`. */
@@ -114,7 +117,8 @@ export interface ProviderInfo {
   updateAvailable: boolean;
   available: boolean;
   status: 'stable' | 'experimental' | 'coming_soon';
-  login: 'cli_code' | 'api_key' | 'oauth' | 'none';
+  /** PLQ-427: `device_code` — the user types a code on the provider page (Codex) */
+  login: 'cli_code' | 'device_code' | 'api_key' | 'oauth' | 'none';
   models: ProviderModel[];
   changelog: { version: string; date?: string; notes: string }[];
   /**

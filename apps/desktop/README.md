@@ -29,12 +29,19 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
   --runner` (it detaches and keeps running after the app quits unless „Działaj w tle po zamknięciu
   aplikacji” is off → `server.stop {drain}` on quit). PATH for the daemon includes `~/.local/bin`,
   `~/.claude/local`, `/opt/homebrew/bin` … so GUI launches find `claude`.
-- Tauri commands (`lib.rs`): `core_info`, `core_start`, `core_stop`, `core_call` (allow-listed
-  methods only), `core_runner_configure` / `core_runner_disable` / `core_runner_paired` (device token
-  in the OS keychain, key `runner.deviceToken`), `core_set_keep_running`, `claude_status`
-  (`claude auth status --json`), `pick_folder`, `check_repo_path`, `device_info`. Events:
-  `core://event`, `core://terminal-output`, `core://state`. The web UI uses them only via
-  `platform.core` (`apps/web/src/platform/core.ts`).
+- Tauri commands (`src/commands.rs`, PLQ-423) are typed with `tauri-specta`: one command per
+  intent (`core_info`, `core_start`, `core_stop`, one `core_session_*` / `core_terminal_*` /
+  `core_herdr_*` command per daemon method the UI uses — no generic daemon passthrough),
+  `core_runner_configure` / `core_runner_disable` / `core_runner_status` / `core_runner_paired`
+  (device token in the OS keychain, key `runner.deviceToken`), `core_set_keep_running`,
+  `claude_status` (`claude auth status --json`), `pick_folder`, `check_repo_path`, `device_info`,
+  plus the keychain, login, link, server-probe, host-metrics and update commands. Arguments and
+  results are the types in `src/ipc.rs`; every command fails with the tagged `CommandError`
+  (`src/error.rs`). Events: `core://event`, `core://terminal-output`, `core://state`. The web UI
+  uses them only via `platform` (`apps/web/src/platform/`).
+- **TypeScript bindings**: `apps/web/src/platform/bindings.ts` is generated from the command
+  signatures and committed. After changing a command or an `ipc.rs` type run
+  `npm run desktop:bindings`; `cargo test` (and CI) fails while the file is stale.
 - Ustawienia → Urządzenia → **To urządzenie**: „Sparuj to urządzenie” (the app requests a pairing,
   you confirm the code in the app, the token goes to the keychain and the daemon), „Udostępniaj to
   urządzenie”, local Claude Code login, project → local repository mapping, background mode.
@@ -82,6 +89,15 @@ macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
   (default in docker compose: the GitHub Releases `latest.json`) or `<HIVE_DATA_DIR>/desktop/latest.json`.
 - Settings → Aplikacja → „Sprawdź aktualizacje” shows an error when the check fails (it never claims
   „najnowsza wersja” without an answer).
+- **Update channel** (PLQ-436): Settings → Aplikacja → „Kanał aktualizacji: Stabilny / Podgląd” (per
+  device, `localStorage` `hive.update.channel`). `app_update_check` takes `channel` (closed enum
+  `stable | preview`); preview adds `?channel=preview` to the server endpoint. The server then also
+  reads the preview manifest — `HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL`, else `latest-preview.json`
+  next to `HIVE_DESKTOP_UPDATE_MANIFEST_URL`, plus `<HIVE_DATA_DIR>/desktop/latest-preview.json` —
+  and serves whichever of preview / stable is newer (no preview manifest = stable updates). A
+  build-time endpoint has no channel. Note: GitHub's `releases/latest/…` never points at a
+  pre-release, so publish `latest-preview.json` as an asset of the latest stable release or set the
+  preview URL explicitly.
 
 ## Desktop dev against the production server
 

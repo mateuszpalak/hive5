@@ -41,6 +41,7 @@ import type { CodeRepoInfo, EmbeddingIndexStatus } from './search.ts';
 import type { AutomationPollState } from './domain.ts';
 import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
 import type { Reminder } from './reminders.ts';
+import type { Decision } from './decisions.ts';
 import type { ThreadSubscription } from './chat-v3.ts';
 import type { AgentActivityRow, AgentTurnUsage } from './agents-v3.ts';
 import type { CanvasDocument } from './canvas.ts';
@@ -86,6 +87,8 @@ export interface HiveEventMap {
   'chat.message.created': { message: Message };
   'chat.message.updated': { message: Message };
   'chat.message.deleted': { channelId: Id; messageId: Id; threadId: Id | null };
+  /** PLQ-432: a decision request was answered, expired or cancelled */
+  'chat.decision.changed': { decision: Decision };
   'chat.reaction.changed': { channelId: Id; messageId: Id; reactions: Reaction[] };
   'chat.unread.changed': { channelId: Id; unread: number; mentions: number };
   /** streaming agent reply (partial text) attached to a placeholder message */

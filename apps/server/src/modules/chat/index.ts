@@ -4,6 +4,9 @@ import { ChatActions } from './actions.ts';
 import { AgentRunner } from './agent-runner.ts';
 import { ChannelRouter } from './router.ts';
 import { registerAttachmentRoutes } from './attachment-routes.ts';
+import { chatChoicesDashboard } from './decision-dashboard.ts';
+import { registerDecisionRoutes } from './decision-routes.ts';
+import { DecisionTokens } from './decision-tokens.ts';
 import { ChatChoices } from './choices.ts';
 import { registerRoutes } from './routes.ts';
 import { Chat } from './service.ts';
@@ -58,7 +61,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   // ends in the conversation: its streaming placeholder gets the result
   // F7: the reply of a paused run shows the pause, not „Pisze odpowiedź…”
   ctx.bus.on('agent.limit_pause.changed', async ({ pause }) => {
-    if (pause.chat) await runner.markPaused(pause.runId, pause.status === 'pending' || pause.status === 'scheduled');
+    if (pause.chat) await runner.markPaused(pause.runId, pause.status === 'pending' || pause.status === 'scheduled', pause.reason);
   });
   // PLQ-433: the reply of a run waiting on its plan says so, not „Pisze odpowiedź…”
   ctx.bus.on('agent.plan.changed', async ({ plan }) => {
@@ -75,6 +78,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   registerRoutes(ctx, chat, runner, actions, choices, router);
   registerV3Routes(ctx, chat);
+  // PLQ-432: decision requests from scripts (`hive ask`) and the tokens they ask with
+  registerDecisionRoutes(ctx, chat, chat.decisions, new DecisionTokens(ctx, chat));
   await registerAttachmentRoutes(ctx, chat.attachments);
 
   // unposted uploads expire, unreferenced blobs are swept
@@ -83,6 +88,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const timers: NodeJS.Timeout[] = [];
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(chatDashboard(ctx.db));
+    // PLQ-432: open choice cards and decision requests addressed to the person (Pulpit, Skrzynka)
+    ctx.services.optional('dashboard')?.register(chatChoicesDashboard(ctx.db, chat));
     // v3: reminders on the dashboard and in the inbox (PLAN §15.1 p.2, p.9)
     ctx.services.optional('dashboard')?.register(chat.reminders.dashboard());
     ctx.services.optional('inbox')?.register(chat.reminders.inbox());

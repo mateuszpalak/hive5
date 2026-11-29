@@ -497,7 +497,8 @@ describe('provenance and owner-only capabilities', () => {
     await own.done;
     expect((await runDetail(own.runId)).run.provenance).toEqual({ kind: 'user', actorId: jan.user.id, onBehalfOfOwner: true });
     expect(fakeState().sessions.at(-1)?.systemPrompt).toContain('Notatka agenta właściciela');
-    expect(fakeState().sessions.at(-1)?.permissionMode).toBe('full');
+    // PLQ-434: „full” reaches the executor as ask_first; the server allows everything but stop rules (stop-rules.test.ts)
+    expect(fakeState().sessions.at(-1)?.permissionMode).toBe('ask_first');
 
     // an automation on the owner's account triggered by a webhook
     const hook = await agents().runAgent(agent.id, {

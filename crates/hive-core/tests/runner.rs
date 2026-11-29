@@ -230,7 +230,7 @@ async fn rejections_steer_and_interrupt() {
     assert!(m["message"].as_str().unwrap().contains("Brak lokalnej ścieżki dla projektu Repozytorium"));
 
     let mut j = job(&uuid(), "x", Some("p1"), "full", server.port);
-    j["provider"] = json!("codex");
+    j["provider"] = json!("gemini");
     send(&mut ws, json!({"t": "run.start", "job": j})).await;
     assert_eq!(recv(&mut ws).await["code"], "unsupported");
 
@@ -378,6 +378,80 @@ async fn local_sessions_and_device_settings() {
     assert_eq!(st["herdr"]["settings"], json!({"export": true, "import": true}));
     let saved: Value = serde_json::from_slice(&std::fs::read(d.state.join("runner.json")).unwrap()).unwrap();
     assert_eq!(saved["herdr"], json!({"export": true, "import": true}));
+}
+
+/// PLQ-436 (§18): a server announcing `claude_sessions` lists and reads the device's Claude Code
+/// conversations through the runner (read-only), and a job with `cwdSource: claude_session`
+/// resumes one in the folder it was started in. An interrupted turn without a recovery prompt is
+/// reported as `run.done {reason: restart}` (covered by the agent tests' interrupted turns).
+#[tokio::test]
+async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
+    let mut d = TestDaemon::start().await;
+    // the Claude Code history comes from the test dir, never the developer's ~/.claude
+    d.crash();
+    let claude_dir = d.dir.path().join("claude").to_string_lossy().into_owned();
+    d.extra_env.push(("CLAUDE_CONFIG_DIR".into(), claude_dir));
+    d.spawn().await;
+    let folder = d.path("cc-repo");
+    std::fs::create_dir_all(&folder).unwrap();
+    let id = "0b5a6a51-6f0e-4a4e-9d2b-3c1f2f6b7a10";
+    let project = d.dir.path().join("claude").join("projects").join("-cc-repo");
+    std::fs::create_dir_all(&project).unwrap();
+    let cwd = folder.to_string_lossy().into_owned();
+    let lines = [
+        json!({"type": "user", "cwd": cwd, "entrypoint": "cli", "gitBranch": "main", "timestamp": "2026-11-01T10:00:01.000Z", "message": {"role": "user", "content": "Napraw testy"}}),
+        json!({"type": "assistant", "cwd": cwd, "timestamp": "2026-11-01T10:00:02.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "Gotowe."}]}}),
+    ];
+    let file = project.join(format!("{id}.jsonl"));
+    std::fs::write(&file, lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+    let before = std::fs::read(&file).unwrap();
+
+    let server = Server::new().await;
+    let mut c = configure(&d, &server, json!({})).await;
+    // locally, without the server
+    let local = c.call("claude.sessions", json!({})).await.unwrap();
+    assert_eq!(local["sessions"][0]["id"], id);
+    assert_eq!(local["sessions"][0]["title"], "Napraw testy");
+
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "claude_sessions"]})).await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("claude_sessions")));
+
+    send(&mut ws, json!({"t": "claude.list", "requestId": "cl1"})).await;
+    let list = recv_until(&mut ws, |m| m["t"] == "claude.list.result").await.pop().unwrap();
+    assert_eq!(list["requestId"], "cl1");
+    assert_eq!(list["sessions"][0]["projectPath"], json!(cwd));
+    assert_eq!(list["sessions"][0]["messageCount"], 2);
+    send(&mut ws, json!({"t": "claude.read", "requestId": "cr1", "sessionId": id})).await;
+    let read = recv_until(&mut ws, |m| m["t"] == "claude.read.result").await.pop().unwrap();
+    assert_eq!(read["transcript"]["messages"][1], json!({"role": "assistant", "text": "Gotowe.", "at": "2026-11-01T10:00:02.000Z"}));
+    send(&mut ws, json!({"t": "claude.read", "requestId": "cr2", "sessionId": "../../etc/passwd"})).await;
+    let bad = recv_until(&mut ws, |m| m["t"] == "claude.read.result").await.pop().unwrap();
+    assert!(bad["error"].as_str().unwrap().contains("Nie znaleziono"));
+
+    let run = uuid();
+    let mut j = job(&run, "Dokończ", Some("p1"), "full", server.port);
+    j["resumeSessionId"] = json!(id);
+    j["cwdSource"] = json!("claude_session");
+    send(&mut ws, json!({"t": "run.start", "job": j})).await;
+    let done = recv_until(&mut ws, |m| m["t"] == "run.done").await.pop().unwrap();
+    assert_eq!(done["status"], "succeeded", "{done}");
+    let inv = d.fake_invocations();
+    let last = inv.last().unwrap();
+    assert_eq!(last["cwd"], json!(std::fs::canonicalize(&folder).unwrap()));
+    let argv: Vec<&str> = last["argv"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(argv.windows(2).any(|w| w == ["--resume", id]), "{argv:?}");
+
+    // a conversation the device does not have is refused, not run somewhere else
+    let run2 = uuid();
+    let mut j2 = job(&run2, "Dokończ", None, "full", server.port);
+    j2["resumeSessionId"] = json!("1b5a6a51-6f0e-4a4e-9d2b-3c1f2f6b7a10");
+    j2["cwdSource"] = json!("claude_session");
+    send(&mut ws, json!({"t": "run.start", "job": j2})).await;
+    let rejected = recv_until(&mut ws, |m| m["t"] == "run.rejected").await.pop().unwrap();
+    assert_eq!(rejected["code"], "invalid_job");
+    assert_eq!(std::fs::read(&file).unwrap(), before, "the session file is never modified by Hive5");
 }
 
 /// Servers without `local_sessions` never get the new messages.

@@ -36,11 +36,14 @@ export const HOST_POLL_MS = 5_000;
 const HEALTH_POLL_MS = 60_000;
 
 /** the Pulpit's feed without a project filter — shares its cache entry with DashboardPage */
+export const statusDashboardKey = (orgId: string) => ['dashboard', orgId, ''] as const;
+export const fetchStatusDashboard = () => api.get<DashboardData>('/api/dashboard', { query: {} });
+
 export function useStatusDashboard(enabled: boolean) {
   const { org, user } = useSession();
   const qc = useQueryClient();
-  const key = ['dashboard', org.id, ''] as const;
-  const query = useQuery({ queryKey: key, queryFn: () => api.get<DashboardData>('/api/dashboard', { query: {} }), enabled, refetchInterval: 120_000, staleTime: 30_000 });
+  const key = statusDashboardKey(org.id);
+  const query = useQuery({ queryKey: key, queryFn: fetchStatusDashboard, enabled, refetchInterval: 120_000, staleTime: 30_000 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!enabled) return;

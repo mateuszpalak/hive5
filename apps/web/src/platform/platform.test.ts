@@ -44,26 +44,62 @@ describe('platform.core', () => {
     off();
   });
 
-  it('calls the desktop commands and maps daemon errors', async () => {
-    const { PlatformCore, CoreCallError, runnerStateLabel } = await import('./index');
-    const calls: { cmd: string; args: unknown }[] = [];
-    const core = new PlatformCore(true, {
-      invoke: (async (cmd: string, args?: Record<string, unknown>) => {
+  it('calls the typed desktop commands and maps command errors', async () => {
+    const { PlatformCore, PlatformCommandError, runnerStateLabel } = await import('./index');
+    const calls: { cmd: string; args: unknown[] }[] = [];
+    const runner = { state: 'connecting', server: 'https://h', deviceId: null, lastError: null, connectedAt: null, activeRuns: 0, projects: {} } as const;
+    const record =
+      <T>(cmd: string, result: T) =>
+      async (...args: unknown[]) => {
         calls.push({ cmd, args });
-        if (cmd === 'core_call' && args?.['method'] === 'session.get') throw { code: -32001, message: 'Nie ma takiej sesji', data: { reason: 'session_not_found' } };
-        if (cmd === 'core_runner_configure') return { runner: { state: 'connecting' } };
-        if (cmd === 'core_call') return { runner: { state: 'online' } };
-        return null;
-      }) as never,
+        return result;
+      };
+    const core = new PlatformCore(true, {
+      commands: async () => ({
+        coreRunnerConfigure: record('coreRunnerConfigure', { status: 'ok' as const, data: runner }),
+        coreRunnerStatus: record('coreRunnerStatus', { status: 'ok' as const, data: { ...runner, state: 'online' as const } }),
+        coreSessionTranscript: record('coreSessionTranscript', {
+          status: 'error' as const,
+          error: { kind: 'Core' as const, code: -32001, reason: 'session_not_found', message: 'Nie ma takiej sesji' },
+        }),
+        coreSessionAttach: record('coreSessionAttach', { status: 'error' as const, error: { kind: 'Timeout' as const, message: 'session.attach: przekroczono czas oczekiwania' } }),
+        // Tauri's own failures (unknown command, bad argument) are plain strings
+        coreSessionDetach: record('coreSessionDetach', { status: 'error' as const, error: 'invalid args `attachmentId`' as never }),
+      }),
       listen: (async () => () => {}) as never,
     });
     expect((await core.configureRunner({ server: 'https://h', deviceToken: 'hive_dev_x', projects: { p1: '/repo' } })).state).toBe('connecting');
-    expect(calls.at(-1)).toEqual({ cmd: 'core_runner_configure', args: { input: { server: 'https://h', deviceToken: 'hive_dev_x', projects: { p1: '/repo' } } } });
+    expect(calls.at(-1)).toEqual({ cmd: 'coreRunnerConfigure', args: [{ server: 'https://h', deviceToken: 'hive_dev_x', projects: { p1: '/repo' } }] });
     expect((await core.runnerStatus()).state).toBe('online');
-    const err = await core.call('session.get', { sessionId: 's' }).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(CoreCallError);
-    expect((err as InstanceType<typeof CoreCallError>).reason).toBe('session_not_found');
+
+    const err = await core.readTranscript('s').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PlatformCommandError);
+    expect((err as InstanceType<typeof PlatformCommandError>).kind).toBe('Core');
+    expect((err as InstanceType<typeof PlatformCommandError>).reason).toBe('session_not_found');
+    expect((err as Error).message).toBe('Nie ma takiej sesji');
+
+    const timeout = await core.attach('s', 'control').catch((e: unknown) => e);
+    expect(calls.at(-1)).toEqual({ cmd: 'coreSessionAttach', args: ['s', 'control', false] });
+    expect((timeout as InstanceType<typeof PlatformCommandError>).kind).toBe('Timeout');
+    expect((timeout as InstanceType<typeof PlatformCommandError>).reason).toBeUndefined();
+
+    const framework = await core.detach('a').catch((e: unknown) => e);
+    expect(framework).not.toBeInstanceOf(PlatformCommandError);
+    expect((framework as Error).message).toBe('invalid args `attachmentId`');
+
+    // a command this build does not have fails instead of resolving undefined
+    await expect(core.info()).rejects.toThrow('coreInfo');
     expect(runnerStateLabel('revoked').tone).toBe('danger');
     expect(runnerStateLabel('online').label).toMatch(/Połączone/);
+  });
+
+  it('describes every command error kind', async () => {
+    const { commandErrorMessage, CoreUnavailableError, PlatformCommandError } = await import('./index');
+    expect(commandErrorMessage({ kind: 'Network', message: 'HTTP 404' })).toBe('Nie udało się połączyć z serwerem: HTTP 404');
+    expect(commandErrorMessage({ kind: 'Protocol', message: 'brak pola runner' })).toContain('Niezgodna wersja Hive5 Core');
+    expect(commandErrorMessage({ kind: 'NotAllowed', message: 'Adresu file:… nie można otworzyć' })).toBe('Adresu file:… nie można otworzyć');
+    const unavailable = new CoreUnavailableError();
+    expect(unavailable).toBeInstanceOf(PlatformCommandError);
+    expect(unavailable.kind).toBe('CoreUnavailable');
   });
 });

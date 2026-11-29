@@ -41,7 +41,9 @@ follows in code and product), **links**.
 | [D24](#d24) | 2026-11-29 | Closed error codes on the wire (HTTP API and Hive5 Core) |
 | [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
 | [D26](#d26) | 2026-11-29 | Hive5 Core frames are validated against a Rust-generated schema |
+| [D27](#d27) | 2026-11-29 | Typed Tauri commands; no generic daemon passthrough from the webview |
 | [D28](#d28) | 2026-11-29 | Agent results are reviewed by version; commit only after acceptance |
+| [D31](#d31) | 2026-11-29 | Restarts wait for „Kontynuuj”; Claude Code CLI conversations are imported read-only |
 | [D35](#d35) | 2026-11-29 | „Najpierw plan”: read-only until a person approves the plan |
 
 ---
@@ -453,6 +455,24 @@ follows in code and product), **links**.
   raising `CORE_MIN_CONTRACT_REVISION` is how the client starts requiring a newer daemon.
 - **Links:** PLQ-424, D24, PLQ-421.
 
+<a id="d27"></a>
+## D27 (2026-11-29) Typed Tauri commands; no generic daemon passthrough from the webview
+
+- **Context:** the desktop shell exposed `core_call(method, params)` (any allow-listed hive-core
+  method with untyped JSON) and ad-hoc commands returning `String` errors, with hand-written TS
+  types in `apps/web/src/platform/*` that could drift from Rust (PLQ-423).
+- **Decision:** every Tauri command is typed with `tauri-specta` (+ `specta`, pinned exactly while
+  they are release candidates). One command per intent; each hive-core method the UI uses has its
+  own command, and the daemon connection sends only `core::Method` variants. All commands return
+  the tagged `CommandError` (`kind` + Polish `message`; daemon errors keep `code` and `reason`).
+  The TS bindings (`apps/web/src/platform/bindings.ts`) are generated and committed; a cargo test
+  fails when they are stale. Web code reaches them only through `platform`.
+- **Consequences:** a new native capability or daemon method for the UI is a new Rust command
+  (and `Method` variant), never a wider passthrough; changing a command means running
+  `npm run desktop:bindings`. The desktop crate mirrors the subset of hive-core reply shapes the
+  UI reads (`src/ipc.rs`); hive-core and its OpenRPC schema stay the protocol's source of truth.
+- **Links:** PLQ-423.
+
 <a id="d28"></a>
 ## D28 (2026-11-29) Agent results are reviewed by version; commit only after acceptance
 
@@ -473,6 +493,120 @@ follows in code and product), **links**.
   agent can still `git push` from its worktree with the usual tool approval (a later issue may
   gate that on acceptance too); line comments on the diff come with PLQ-431.
 - **Links:** PLQ-429.
+
+<a id="d29"></a>
+## D29 (2026-11-29) Codex is the second agent provider, driven by `codex app-server`
+
+- **Status:** accepted by the owner (2026-11-29).
+- **Context:** PLQ-427 asks for Codex and Claude agents side by side in the same channel. Codex
+  CLI ships `codex app-server` (JSON-RPC over stdio, the protocol of the Codex IDE extensions)
+  with threads, turns, streamed items, command / file-change / MCP approvals, token usage and
+  plan rate limits.
+- **Decision:** Codex runs through `codex app-server`, never through a terminal UI. hive-core
+  spawns it per session (`agent.provider = "codex"`, feature `codex`, docs/HIVE-CORE.md §6.7) on
+  the server and on devices; the provider plugin `plugins/codex` runs the same protocol in
+  process when the daemon does not announce `codex`, and serves login (ChatGPT device code — the
+  user signs in, Hive5 never does it for them), account status and limits. Codex events map onto
+  the existing run event model with Claude's tool names, so approvals (risk chips), the work block
+  and usage need no Codex special case. Permission modes map to Codex policies that are never
+  wider (`ask_first` = workspace writes only, no network, ask for anything Codex does not consider
+  safe); every Codex approval request becomes a Hive5 approval card and is answered `accept` /
+  `decline` only (never "for the session"). Each Hive5 user has their own `CODEX_HOME` on the
+  server (login stored there, not in a shared keyring); devices use the user's own `~/.codex`.
+  Unknown limit windows are shown as „nieznane”, never as 0 %. The plugin is `experimental`.
+- **Consequences:** the payer check and the 95 % limit pause work on Codex's windows; the chain
+  brake's 15 % rule still reads the payer's Claude window only (follow-up); Codex sessions have no
+  guard hooks; the server image needs the `codex`
+  CLI for Codex agents on the server (`HIVE_CODEX_BIN` / `HIVE_CORE_CODEX_PATH`).
+- **Links:** PLQ-427. Ideas from an MIT project's Codex host (MIT), own implementation.
+
+<a id="d30"></a>
+## D30 (2026-11-29) Decision requests and scoped decision tokens
+
+- **Context:** agents and scripts (CI) need to ask a person a structured question and wait for
+  the answer (PLQ-432). Personal API tokens are full sessions; giving one to CI would hand it
+  everything the person can do. Choice cards addressed to a person in a channel without a mention
+  reached the Notice Island silently.
+- **Decision:** one mechanism, `chat_decisions` + a choice card (`metadata.choices.decision`),
+  used by the hive tool `request_decision` (blocks the tool call; default 30 min, max 24 h →
+  `timed_out`) and by `hive ask` / `POST /api/chat/decisions`. The first answer wins (conditional
+  update), later answers get 409 with who answered; the answer posts no reply and starts no agent
+  turn. Scripts authenticate only with **decision tokens** (`hive_dec_…`, scope `decisions:ask`,
+  optionally bound to one channel, stored as HMAC, shown once, created / revoked in Ustawienia →
+  Tokeny API) — they never work as a session and read only their owner's decisions. Without
+  `to`, anyone who may write in the conversation answers (in a 1:1 DM: its person); an agent asks
+  someone other than the person it works for only in a channel. An open card / decision addressed
+  to a person always notifies them as an `approval` (the waiting sound, Notice Island, Skrzynka),
+  whatever the channel's notification level. A person's decision never replaces a required
+  approval (D5).
+- **Consequences:** `/mcp/run` answers calls of tools that wait for a person (`request_decision`,
+  `request_approval`) as SSE with keepalive comments. `POST /messages/:id/choice` returns
+  `reply: null` for decision cards.
+- **Links:** PLQ-432.
+
+<a id="d31"></a>
+## D31 (2026-11-29) Restarts wait for „Kontynuuj”; Claude Code CLI conversations are imported read-only
+
+### Part 1 — a run a restart interrupted waits for „Kontynuuj” (no automatic resume)
+
+- **Context:** a hive-server restart failed the runs it interrupted, while a Hive5 Core or device
+  restart resumed them by itself with a recovery prompt — work (and the payer's limit) went on
+  without anybody deciding, or was lost. The owner decided in PLQ-436 that „Kontynuuj” replaces
+  the automatic resume.
+- **Decision:** runs interrupted by any restart (hive-server: in-process runs that were `running` /
+  `blocked`; Hive5 Core and device runners: a turn that ended `interrupted`) **park** in `blocked`
+  with a pause of reason `restart` („Przerwane przez restart”), the same mechanism as the 95 %
+  pause (D19). The person behind the run (or the payer / an admin, as for D19) picks „Kontynuuj”
+  (the provider session is resumed with a continuation prompt; the limit guard keeps watching) or
+  „Anuluj”. Hive5 no longer sends a recovery prompt to Hive5 Core or devices. Queued runs and
+  workflow steps (which have their own retry) fail as before.
+- **Consequences:** migration 218 (`agent_run_pauses.reason`); `run.done {reason: 'restart'}` in
+  the runner protocol; runners released before PLQ-436 still resume by themselves with their own
+  default prompt.
+- **Links:** PLQ-436.
+
+### Part 2 — Claude Code CLI conversations: read-only import into a DM tab, continued on the same device
+
+- **Context:** people start work in Claude Code CLI and want to continue it with a Hive5 agent.
+- **Decision:** the device (Hive5 Core) lists and reads `~/.claude/projects/**/<session>.jsonl`
+  **read-only** and only when its owner asks (the list while the import page is open, one
+  transcript when they import it); a device shared with someone does not share its owner's
+  history. An import creates a **new tab in the importer's DM with the chosen agent** holding a
+  bounded copy of the user / assistant text; the tab is **read-only** until the importer clicks
+  „Kontynuuj w Hive5”. From then on the agent continues the same Claude session (`--resume`) on
+  that device, in the folder the conversation was started in (read by the device, never sent by
+  the server), on the importer's account (caller pays, D9). DM privacy applies (D11).
+- **Consequences:** runner feature `claude_sessions`, local RPC `claude.sessions` / `claude.read`,
+  `RunnerJob.cwdSource`, migration 121 (`chat_conversations.import_meta`), `docs/HIVE-CORE.md` §18.
+- **Links:** PLQ-436.
+
+<a id="d33"></a>
+## D33 (2026-11-29) Stop rules: dangerous commands always wait for a person
+
+- **Context:** „Zawsze pozwalaj” rules (D25) and the agent's „pełny dostęp” mode let calls run
+  without asking; before `git push --force`, `git reset --hard`, `rm -rf` or a production
+  migration a person must always be asked, whatever else allows it (PLQ-434). Autonomy levels
+  (PLQ-430) need the same guarantee.
+- **Decision:**
+  - A registry of built-in stop rules (`STOP_RULES`, `packages/contracts/src/stop-rules.ts`) is
+    part of every permission decision; built-ins **can't be switched off or downgraded** by
+    anyone. Admins add their own patterns for the organisation or one project (program + words
+    in order); members see all rules in Settings › Reguły zatrzymania.
+  - Detection works on the commands a shell would really run (wrappers, `sudo`, env prefixes,
+    `bash -c`, `eval`, chains, pipelines, substitutions, aliases set in the call). One matching
+    command stops the whole call; input too complex to read stops too. When in doubt, stop.
+  - A stop always wins: no „Zawsze pozwalaj” rule matches it and none is proposed; „pełny
+    dostęp” and future autonomy levels never allow it. The approval stores the rule and the card
+    shows „Reguła zatrzymania: …” with press-and-hold.
+  - „Pełny dostęp” is enforced by the server: executors (Agent SDK, Hive5 Core, protocol v2
+    devices) run such agents as `ask_first` and the server allows every call that hits no stop
+    rule without recording an approval. If the check fails, a person is asked. Codex keeps its
+    `full` sandbox (network on) but asks in it (approval `untrusted`), reaching the same check.
+- **Consequences:** migration 227 (`agent_stop_rules`, `agent_approvals.stop_rule`); protocol v1
+  devices keep deciding locally; scripts run from files and the user's own git aliases are not
+  inspected. PLQ-430 passes `permissionStopsWith(custom)` to `decideToolPermission` and must not
+  turn a `stop` into `allow`.
+- **Links:** PLQ-434; `packages/contracts/src/stop-rules.ts`, `apps/server/src/modules/agents/stop-rules.ts`.
 
 <a id="d35"></a>
 ## D35 (2026-11-29) „Najpierw plan”: read-only until a person approves the plan

@@ -26,7 +26,7 @@ Contents: §1 components · §2 binary, paths, socket · §3 wire protocol · §
 events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 persistence & recovery ·
 §9 isolation · §10 runner mode (`/ws/runner` v2) · §11 server integration · §12 desktop sidecar ·
 §13 security summary · §14 testing · §15 workstreams & file ownership · §16 limits / later ·
-§17 herdr integration.
+§17 herdr integration · §18 Claude Code CLI conversations (import).
 
 ---
 
@@ -143,6 +143,16 @@ error instead of truncating.
   `/tmp/hive-core-<uid>`) is only accepted when it is a real directory owned by the daemon's euid
   with mode `0700` (another local user cannot pre-create it and plant a listener).
 
+### 2.5 Linux: systemd user service
+
+`packaging/linux/hive-core.service` (install steps: `packaging/linux/README.md`) runs
+`hive-core daemon --foreground --runner` as the user (`~/.config/systemd/user`, `systemctl --user
+enable --now hive-core`, `loginctl enable-linger` on headless machines). Stop drains
+(`ExecStop`: `server stop --drain --timeout 60`, then waits for the daemon to exit;
+`TimeoutStopSec=90`, `KillMode=mixed`); `Restart=on-failure` after 5 s, but not for exit codes 2,
+3 and 4 (§2.2: usage, already running, runner token rejected). The runner only connects when
+`runner.json` is enabled (`hive-core pair`).
+
 ---
 
 ## 3. Wire protocol
@@ -176,10 +186,10 @@ error instead of truncating.
 | -32602 | invalid params | `invalid_params`, `invalid_env`, `invalid_cwd`, `invalid_kind`, `invalid_config_dir`, `config_dir_forbidden` |
 | -32603 | internal | `internal` |
 | -32001 | not found | `session_not_found`, `approval_not_found`, `subscription_not_found`, `attachment_not_found` |
-| -32002 | invalid state | `session_exited`, `already_decided`, `not_controller`, `not_terminal`, `shutting_down`, `runner_not_configured`, `herdr_unavailable` |
+| -32002 | invalid state | `session_exited`, `already_decided`, `not_controller`, `not_terminal`, `shutting_down`, `runner_not_configured`, `herdr_unavailable`, `claude_unavailable` |
 | -32003 | unauthorized | `hello_required`, `protocol_mismatch` |
 | -32004 | limit | `max_sessions`, `queue_full`, `uid_range_exhausted` |
-| -32005 | spawn failed | `claude_not_found`, `isolation_unavailable`, `isolation_required`, `spawn_error` |
+| -32005 | spawn failed | `claude_not_found`, `codex_not_found`, `isolation_unavailable`, `isolation_required`, `spawn_error` |
 | -32006 | replay gap | `replay_gap` (+ `data.oldestSeq`) |
 | -32007 | unsupported | `unsupported_platform` |
 | -32008 | timeout | `timeout` |
@@ -305,6 +315,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `events.subscribe` / `events.unsubscribe` | §4.4 |
 | `runner.status` / `runner.configure` / `runner.disable` | runner mode config (§10.1) |
 | `herdr.status` / `herdr.sessions` / `herdr.read {sessionId, lines?}` / `herdr.configure {export?, import?}` | herdr integration (§17) |
+| `claude.sessions {limit?}` / `claude.read {sessionId}` | Claude Code CLI conversations on this device, read-only (§18) |
 
 Method calls are cheap and idempotent where possible (`ack`, `detach`, `kill` of an exited
 session return the current state).
@@ -358,7 +369,8 @@ claude -p --verbose
   always disallowed; write built-ins (`Write, Edit, MultiEdit, NotebookEdit, Bash, KillShell,
   Task, Agent`) are disallowed in `read_only`. Everything else reaches the permission prompt tool,
   which decides by mode: `full` → allow, `read_only` → deny (message „Tryb tylko do odczytu"),
-  `ask_first` → ask a human (§6.4). WebFetch is deliberately not read-only (exfiltration).
+  `ask_first` → ask a human (§6.4). Since PLQ-434 the server starts Claude sessions of
+  full-access agents as `ask_first` and allows every call that hits no stop rule itself. WebFetch is deliberately not read-only (exfiltration).
 
 ### 6.2 Input (stdin, one JSON per line)
 
@@ -437,6 +449,62 @@ workspace i dokończ zadanie.") makes the daemon, after a restart that interrupt
 `agent.turn.finished {interrupted}` and immediately start a new turn with that text in mode
 `recovery` (respawning with `--resume`). Without it the session ends the turn as `interrupted`,
 status `error` „Przerwane przez restart hive-core".
+
+PLQ-436: Hive5 itself no longer sends a recovery prompt (neither for server sessions nor in
+`RunnerJob.recoveryPrompt`, and the runner has no default any more): an interrupted turn ends
+`interrupted`, the server parks the run `blocked` with a `restart` pause („Przerwane przez
+restart”) and the person continues it („Kontynuuj”, resuming the Claude session) or cancels it.
+The field stays for other clients.
+
+### 6.7 Codex sessions (`agent.provider = "codex"`, PLQ-427)
+
+A session with `agent.provider: "codex"` is driven through **`codex app-server`** (JSON-RPC over
+stdio, the protocol of the Codex IDE extensions) instead of the Claude CLI. Everything outside the
+process — session lifecycle, status, queue/steer/interrupt semantics, approvals, the journal, the
+runner mapping (§10.3) — is the same as for Claude sessions. Daemons that support it announce the
+feature `codex` in `server.hello`; the server routes Codex agents to the daemon only then (older
+daemons: the in-process provider plugin `plugins/codex`).
+
+- **Spawn**: `config.codexPath` / `HIVE_CORE_CODEX_PATH` / `codex` on the daemon's PATH (missing →
+  `-32005 codex_not_found`), args `app-server --listen stdio:// -c web_search="disabled"
+  -c notify=[] -c features.{hooks,plugins,apps,multi_agent,browser_use,computer_use,image_generation,in_app_browser}=false`
+  (Codex extras that would act outside the approval model are off). `agent.codexHome` (server: per
+  Hive5 user, like `claudeConfigDir`) becomes `CODEX_HOME` and adds
+  `-c cli_auth_credentials_store="file"` so the login stays in that directory; without it Codex
+  uses the device user's own `~/.codex`. Same clean environment, uid and bwrap as §9.
+- **Handshake**: `initialize {clientInfo: hive-core}` → `initialized` → `thread/start` (or
+  `thread/resume {threadId}` when the session has a provider session id — `spec.resume` or an
+  earlier thread; a failed resume starts a new thread) with `cwd`, `approvalPolicy`,
+  `approvalsReviewer: "user"`, `sandbox`, `developerInstructions = systemPrompt`, `model` (Claude
+  model ids and `default` are not passed) and `config["mcp_servers.<name>"] = {url, http_headers,
+  default_tools_approval_mode}` for `spec.mcpServers` (the run MCP). The thread id is the session's
+  `agent.claudeSessionId` (reported with `agent.claude_session`, used as `providerSessionId`).
+- **Permission mode → Codex policy** (never wider): `read_only` = sandbox `read-only`, approval
+  `never`; `ask_first` = `workspace-write` (writable root = cwd, no network), approval `untrusted`,
+  MCP tools `prompt`; `full` = `workspace-write` with network, approval `untrusted` (the server
+  allows every request at once unless it hits a stop rule, PLQ-434 / D33), the run MCP `hive`
+  `approve`, other MCP servers `prompt`. `turn/start` repeats the policy as `sandboxPolicy`.
+- **Turns**: a turn = `turn/start {input}`; steer = `turn/steer {expectedTurnId}`; interrupt =
+  `turn/interrupt` (no turn end within 10 s → the process group is killed, turn `cancelled`).
+  Inline images are saved under `<cwd>/.hive/attachments/<turn>/` and passed as `localImage`.
+- **Events** (same `AgentEvent`s as Claude; mapper `agent/codex_events.rs`, mirrored by
+  `plugins/codex/1.0.0/events.ts`): `item/agentMessage/delta` → `text_delta`; completed
+  `agentMessage` → `message` (the last one is the result); `reasoning` → `thinking`;
+  `commandExecution` → `tool_use Bash {command, cwd}` + `tool_result`; `fileChange` →
+  `tool_use Edit|Write {file_path, files, changes}`; `mcpToolCall` → `mcp__<server>__<tool>`;
+  `webSearch` → `WebSearch`; `thread/tokenUsage/updated` (`last`, summed per turn, cached input
+  apart) → `usage` at the end; `account/rateLimits/updated` → `rate_limit` (`five_hour` /
+  `seven_day` by window length; a window Codex does not report stays `usedPercent: null`);
+  `turn/completed` → `agent.turn.finished` (`completed` → succeeded, `interrupted` → cancelled,
+  `failed` → failed with a Polish message, e.g. „Limit planu Codex został wyczerpany”).
+- **Approvals**: `item/commandExecution/requestApproval` (tool `Bash`),
+  `item/fileChange/requestApproval` (`Edit`/`Write` with the item's files) and MCP tool-call
+  elicitations (`mcp__<server>__<tool>`) go through the same flow as §6.4 (policy, then
+  `approval.requested` → `session.approve`); allow → `accept`, deny/cancel → `decline` (never
+  `acceptForSession`). `item/permissions/requestApproval` is answered with no extra permissions;
+  other requests get a JSON-RPC error.
+- Process exit during a turn → `failed` „Proces Codex zakończył się nieoczekiwanie (kod N)” +
+  stderr tail; raw stdout is kept in `codex.ndjson`.
 
 ---
 
@@ -663,7 +731,7 @@ keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
 | server → device | runner action |
 |---|---|
 | `hello {deviceId, protocol, features, contractRevision?, capabilities?}` | negotiate `min(2, protocol)`; then (v2) send own hello. `contractRevision` (PLQ-421) is compared with `SERVER_CONTRACT_REVISION` (1): another value is logged as a warning, a missing one as info — never a reason to disconnect |
-| `run.start {job}` | validate; resolve cwd: `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, „Brak lokalnej ścieżki dla projektu <name> — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt}}` and send `run.accepted` |
+| `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, „Brak lokalnej ścieżki dla projektu <name> — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}}` and send `run.accepted` |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
 | `run.approval.decision {runId, requestId, decision, message}` | `session.approve {decidedBy:'hive-server'}` |
@@ -671,12 +739,17 @@ keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
 | `run.resume {runId, action, lastSeq}` | `resume`: resend outbox entries with seq > lastSeq; `abandon`: kill the session, drop the outbox |
 | `device.settings {herdr: {export, import}}` (feature `local_sessions`) | store in `runner.json` → `herdr`, apply (§17) |
 | `local.read {requestId, sessionId, lines?}` (feature `local_sessions`) | `local.read.result {requestId, text \| error}` — recent text of a herdr pane (§17) |
+| `claude.list {requestId, limit?}` (feature `claude_sessions`) | `claude.list.result {requestId, sessions \| error}` — the device's Claude Code CLI conversations (§18) |
+| `claude.read {requestId, sessionId}` (feature `claude_sessions`) | `claude.read.result {requestId, transcript \| error}` — one conversation's bounded transcript (§18) |
 
 | session event | device → server |
 |---|---|
 | `agent.event {event}` | `run.event {runId, seq, event}` (text deltas coalesced ≤ 50 ms) |
 | `approval.requested {approval}` | `run.approval.request {runId, seq, requestId, tool, input, title, detail}` (the server creates the `AgentApproval`, emits `approval_request` itself and sets the run `blocked`) |
-| `agent.turn.finished` | `run.done {runId, seq, status (succeeded/failed/cancelled; interrupted → failed unless recovered), result, error, providerSessionId: claudeSessionId, usage}`; the session is then killed (state kept for the transcript) |
+| `agent.turn.finished` | `run.done {runId, seq, status (succeeded/failed/cancelled; interrupted → failed unless recovered), result, error, providerSessionId: claudeSessionId, usage, reason?: 'restart' (interrupted, not recovered — PLQ-436: the server waits for „Kontynuuj”)}`; the session is then killed (state kept for the transcript) |
+
+`job.provider = "codex"` starts the session with `agent.provider: "codex"` (§6.7) and the device
+user's own Codex login (`~/.codex`); `job.resumeSessionId` is then a Codex thread id.
 
 `seq` is **per run** (1, 2, …), independent of the daemon's global seq. The server ignores
 messages with `seq ≤` the last one it stored for the run (idempotent replay).
@@ -718,8 +791,8 @@ environment (`env -i`, no `DATABASE_URL`/`SESSION_SECRET`/`GOOGLE_*`) and a mana
 `HIVE_CORE_SANDBOX`); hive-server runs as `node` and is restarted by the entrypoint when it exits,
 while the daemon (and every session) keeps running. Socket `/run/hive-core/hive-core.sock`
 (dir `root:node 0750`, peer uid checked). Container stop: hive-server first, then the daemon with
-SIGTERM (drain: running turns end `interrupted` and resume with the recovery prompt on the next
-start). `HIVE_CORE_RUN_AS=0` runs the daemon as `node` without uid switching;
+SIGTERM (drain: running turns end `interrupted` and wait for „Kontynuuj” after the next
+start, PLQ-436). `HIVE_CORE_RUN_AS=0` runs the daemon as `node` without uid switching;
 `HIVE_CORE_ENABLED=0` or a missing binary = in-process Agent SDK only. (The original design below
 had a separate `hive-core` service; a single container was chosen so the daemon and the server
 share `/data` permissions and need no second image.)
@@ -742,7 +815,7 @@ for nothing — it never calls the server).
   isolation {runAsKey: 'user:' + actingUserId, sandbox:'auto'}, env: workspace.env (e.g. GH_TOKEN
   for git push), agent {prompt, attachments (paths of stored chat attachments copied into the
   workspace), systemPrompt, model, permissionMode, claudeConfigDir: providers.configDir(user),
-  resume: resumeSessionId, mcpServers.hive = run MCP, recoveryPrompt}}`.
+  resume: resumeSessionId, mcpServers.hive = run MCP}}` (no recovery prompt since PLQ-436, §6.6).
 - Events: one shared subscription per server process,
   `events.subscribe {fromSeq: cursor, labels: {'hive.source':'server'}}`; events are routed by
   the session's `hive.runId` label: `agent.event` → `sink.event`, `approval.requested` →
@@ -800,10 +873,13 @@ URL (`http://hive-server:3560/mcp/run`).
   next to the main executable; if the socket answers `server.hello` with a version ≥ the bundled
   one, reuse it, else spawn `hive-core daemon --runner` detached (it keeps running after the app
   quits — Ustawienia → „Działaj w tle po zamknięciu aplikacji", default on; off → `server.stop
-  {drain:true}` on quit). Tauri commands `core_call(method, params)` (allow-listed methods:
-  `server.status`, `session.list|get|read|attach|detach|approve|ack|send|interrupt|kill`,
-  `terminal.input|resize`, `runner.status|configure|disable`) and an event channel `core://event`
-  / `core://terminal-output` forwarded from one subscription. The web app reaches it only via
+  {drain:true}` on quit). One typed Tauri command per daemon method the UI uses (PLQ-423,
+  `src-tauri/src/commands.rs`): `core_session_list|transcript|approve|attach|detach`,
+  `core_terminal_start|input|resize`, `core_runner_status|configure|disable`,
+  `core_herdr_status|configure` — there is no generic passthrough, and the connection only sends
+  the methods of `core::Method` (the allow-list). Errors reach the UI as the tagged
+  `CommandError` (`kind`, daemon errors keep `code` and `reason`). An event channel `core://event`
+  / `core://terminal-output` is forwarded from one subscription. The web app reaches it only via
   `platform.core` (browser: unavailable).
 - Device settings UI (runners web module): pair this device, project → local path mapping (folder
   picker through the platform adapter), runner state, local sessions with status and
@@ -875,14 +951,18 @@ implemented.
 - Windows: named-pipe transport (§2.4) and ConPTY terminals (portable-pty); the desktop build ships
   the sidecar. No run-as uid and no sandbox there (the daemon runs as the signed-in user); the
   end-to-end daemon tests (`tests/*.rs`, POSIX fake CLI) run on unix only.
-- Device jobs always use the default recovery prompt unless the server sends
-  `RunnerJob.recoveryPrompt` (it does since v2 integration).
+- Device jobs resume an interrupted turn only when the server sends `RunnerJob.recoveryPrompt`
+  (PLQ-436: Hive5 never does; runners before PLQ-436 still use their own default).
 - Outbound TLS of the runner (WebSocket, attachment downloads, pairing) trusts the bundled webpki
   roots only (not the OS store / `SSL_CERT_FILE`): private CAs are rejected.
 - Terminal sessions get bwrap and the env allowlist but not the run-as uid (portable-pty has no
   pre-exec hook).
-- Codex / other providers: `session.start` gets `agent.provider` later; v1 of the daemon speaks
-  Claude Code only (`job.provider !== 'claude'` → `run.rejected {unsupported}`).
+- Providers: Claude Code and Codex (§6.7, PLQ-427). Other `job.provider` values →
+  `run.rejected {unsupported}`; daemons without the `codex` feature reject Codex jobs the same way.
+- Codex sessions: no guard hooks (`guards` is ignored), no `maxTurns`, no `settingSources` /
+  `pluginDirs` (the agent's skills are listed in the system prompt); Codex's own sandbox restricts
+  writes and network, not reads — on the server the run-as uid (§9.3) is what keeps other users'
+  data out of reach, exactly as for Claude sessions.
 - Multi-machine sessions (herdr "machines") are out of scope — devices talk to the server only.
 - herdr integration gaps (what herdr would need) are listed in §17.6.
 
@@ -1031,3 +1111,58 @@ Checked against herdr-core 0.1.22 / Herdr.app 0.1.18 (`hc schema` = OpenRPC of t
 
 Never used towards the user's hc: `terminal.send/keys/kill`, `doc.*`, `server.*`, `machine.*` —
 Hive5 only lists, reads and starts its own terminals.
+
+---
+
+## 18. Claude Code CLI conversations (import, PLQ-436)
+
+A person who worked with `claude` in a terminal can bring that conversation into Hive5 and go on
+with a Hive5 agent — `claude --resume <session id>` semantics, on the same device, in the same
+folder, on their own Claude account (the caller pays, D9).
+
+**Source.** Claude Code keeps every conversation in
+`${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<cwd with every non-alphanumeric char as '-'>/<session uuid>.jsonl`,
+one JSON entry per line (`user` / `assistant` messages with `cwd`, `gitBranch`, `timestamp`,
+`entrypoint`; `ai-title` / `custom-title` / `summary` entries; tool use and results; bookkeeping).
+`crates/hive-core/src/claude_history.rs` reads them **read-only** (never writes, renames or
+uploads a file):
+
+- **list** — the 200 newest session files by mtime (top-level `*.jsonl` named by a uuid; subagent
+  sidechains skipped), each scanned up to 64 MiB: title (custom → AI title → summary → first user
+  text, ≤ 120 chars), `projectPath` (first `cwd`), `gitBranch`, `lastActivityAt` (last timestamp,
+  else mtime), `messageCount` (user messages + assistant turns with text), `entrypoint`. Sessions
+  Hive5 itself started (`entrypoint: hive-core`) and empty ones are left out.
+- **read** — the text of user / assistant messages only (no tool input / output, thinking,
+  images, meta or slash-command bookkeeping); consecutive assistant entries merge into one turn.
+  Bounds: the latest 400 messages, ≤ 20 000 chars each, ≤ 450 000 bytes in all (the server's 1 MiB
+  websocket frame), `truncated` says something was left out.
+- **cwd** — the folder of a session (`session_cwd`): the first `cwd` of its file; must still exist.
+
+**Surfaces.** Local RPC `claude.sessions {limit?}` / `claude.read {sessionId}` (§5); runner
+messages `claude.list` / `claude.read` → `claude.list.result` / `claude.read.result` (feature
+`claude_sessions` in both hellos, §10.3; answered off the runner loop, 20 s server timeout).
+Nothing is sent to the server unless the person asks: the list when the import page is open, one
+transcript when they import it.
+
+**Server** (runners module): `GET /api/runners/devices/:id/claude-sessions` and
+`POST /api/runners/devices/:id/claude-sessions/:sessionId/import {agentId}` — the device's owner
+only (sharing a device shares runs, not its owner's history), device online with the feature.
+The import hands the validated transcript to `ChatService.importClaudeConversation`: a **new tab**
+in the person's DM with the agent (`chat_conversations.import_meta`, migration 121) with the
+messages copied as they were (user → the person, assistant → the agent; no mentions, no
+notifications, no agent run, original timestamps kept in order). DM privacy applies as to any DM
+tab (D11).
+
+**Read-only until „Kontynuuj w Hive5”.** Posting in an imported tab is refused until the importer
+continues it (`POST /api/chat/conversations/:id/continue`, `import_meta.continuedAt`). Then every
+message of the tab runs the agent with `runnerTarget = device:<the import's device>` (anything
+else is refused) and context `claudeImport {deviceId, sessionId}`; the agents module resumes the
+imported session for the first run (`resumeSessionId`, later the tab's own provider session) and
+sends `job.cwdSource = 'claude_session'`, so the device works in the conversation's folder read
+from its own session file — the server never sends a path. The chat prompt leaves the imported
+history out (it is already in the resumed session).
+
+**Not covered.** The CLI conversation and the Hive5 tab diverge after the import (a later
+`claude --resume` in the terminal does not show Hive5's turns and vice versa, as with two
+resumes of one session). Devices without the runner connection (desktop app not paired) cannot
+import. Windows paths are read like any other but are not tested.

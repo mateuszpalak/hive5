@@ -125,6 +125,34 @@ zarządzający kanałem) i dziennik w ustawieniach kanału, zakładka „Bez wzm
 - Tura, która zakończyła się samą kartą (pusty tekst), nie zostawia pustej odpowiedzi: placeholder jest
   usuwany (`discardPlaceholder`).
 
+## Prośby o decyzję (PLQ-432, D30: `decisions.ts`, `decision-tokens.ts`, `decision-routes.ts`)
+- Jedna tabela `chat_decisions` (`123_chat_decisions.sql`) dla narzędzia agentów `request_decision` i CLI
+  `hive ask`. Decyzja to karta wyboru (`metadata.choices` z `decision {id, via, context?, tokenName?,
+  cancelled?}` i `metadata.decisionId`), więc odpowiada się na nią tam, gdzie na każdą kartę: czat, Wyspa
+  powiadomień, Skrzynka / Pulpit (`dashboard.decision`, rodzaj `choice`). Bez opcji pytanie jest typu Tak / Nie.
+- Odpowiedź: `POST /messages/:id/choice` → warunkowy `UPDATE … WHERE status = 'pending' AND expires_at > now()`
+  (pierwsza wygrywa, kolejne 409 z `details.answeredBy`), karta dostaje `answer`, **bez wiadomości-odpowiedzi**
+  (`reply: null`) — nic nie uruchamia tury agenta (runner pomija wiadomości z `decisionId`). Event
+  `chat.decision.changed` (odpowiedź, wygaśnięcie, wycofanie) budzi czekających.
+- Gdzie: kanał przebiegu / `--channel` / kanał tokenu; bez kanału DM (agent ↔ osoba, dla której pracuje;
+  osoba ↔ `--to`). Kto: `to` (uchwyt, e-mail, id, imię) albo każdy, kto może pisać (w DM 1:1: ta osoba).
+- Karta (agenta albo decyzja) skierowana do osoby zawsze daje jej powiadomienie `approval` (dźwięk
+  oczekiwania, Wyspa) niezależnie od poziomu powiadomień kanału (`waitingAddressee`), plus `inbox.changed`.
+- Tokeny decyzji: `hive_dec_…`, zakres `decisions:ask`, opcjonalnie jeden kanał, HMAC w bazie, pokazywane raz,
+  domyślnie 90 dni (maks. 365), maks. 50 aktywnych na osobę. Nie działają jako sesja; czytają tylko decyzje
+  zadane przez właściciela tokenu.
+
+| metoda | ścieżka | auth | opis |
+|---|---|---|---|
+| POST | `/decisions` | token decyzji | `{question, options?, allowFreeText?, to?, channel?, timeoutSeconds? \| expiresAt?, context?, key?}` → `201 {decision}`; ten sam `key` → ta sama decyzja |
+| GET | `/decisions/:id?wait=0..25` | token decyzji | `{decision}`; z `wait` czeka (long-poll), aż przestanie być `pending` |
+| GET/POST | `/decision-tokens` | sesja | lista / `{name, channelId?, expiresInDays?}` → `201 {token, info}` |
+| DELETE | `/decision-tokens/:id` | sesja | unieważnienie |
+
+CLI (`apps/server/src/cli/hive.ts`, `npm run hive -- ask …` albo bin `hive`): `HIVE_URL`, `HIVE_TOKEN`;
+`hive ask "Pytanie?" --option A --option B [--to @osoba] [--channel #kanał] [--wait] [--timeout 10m] [--json]`;
+kody wyjścia 0 odpowiedź (albo zadane bez `--wait`), 2 minął czas, 1 błąd / wycofane.
+
 ## Serwis `chat` (ChatService + rozszerzenia)
 `postMessage` (także jako agent/system; agent spoza kanału publicznego zostaje dodany), `getThreadTranscript`,
 `getChannelUserIds`, `ensureDirectChannel`, oraz `getChannel`, `getMessage`, `addMembers`, `canRead`.

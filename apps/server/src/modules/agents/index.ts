@@ -11,7 +11,8 @@ import { registerLimitRoutes } from './limit-routes.ts';
 import { registerPlanRoutes } from './plan-routes.ts';
 import { planWaitingRunIds } from './plans.ts';
 import { createPermissionRules } from './permission-rules.ts';
-import { registerPermissionRuleRoutes } from './permission-rules-routes.ts';
+import { createStopRules } from './stop-rules.ts';
+import { registerPermissionRuleRoutes, registerStopRuleRoutes } from './permission-rules-routes.ts';
 import { createProvidersService } from './providers.ts';
 import { createQuickJudge } from './quick-judge.ts';
 import * as repo from './repo.ts';
@@ -41,10 +42,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const runtime = runtimeMode();
   const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir), db: ctx.db, log: ctx.log.child({ component: 'hive-core' }) });
   const tokens = new RunTokens(ctx);
-  const rules = createPermissionRules(ctx);
+  const stopRules = createStopRules(ctx);
+  const rules = createPermissionRules(ctx, stopRules);
   // PLQ-429: versions of agent results in task worktrees, accepted / revised by people
   const reviews = new ResultReviews(ctx);
-  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, reviews });
+  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews });
   reviews.setRunStarter(async (request) => {
     const live = await runs.start(request.agentId, { prompt: request.prompt, actingUserId: request.actingUserId, context: request.context, idempotencyKey: request.idempotencyKey });
     return { runId: live.runId };
@@ -95,6 +97,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   registerRoutes(ctx, { service, runs, approvals, providers, rules });
   registerPermissionRuleRoutes(ctx, rules);
+  registerStopRuleRoutes(ctx, stopRules);
   registerLearningRoutes(ctx, learning);
   registerLimitRoutes(ctx, { runs, chains });
   registerPlanRoutes(ctx, { runs });
@@ -125,8 +128,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const paused = await pausedRunIds(ctx.db).catch(() => [] as string[]);
     // PLQ-433: so do runs whose plan waits for a person
     const planning = await planWaitingRunIds(ctx.db).catch(() => [] as string[]);
-    const recovered = await repo.recoverInterruptedRuns(ctx.db, [...kept, ...keptDevice, ...paused, ...planning]);
-    if (recovered) ctx.log.warn({ recovered }, 'marked runs interrupted by a restart as failed');
+    // PLQ-436: runs the restart interrupted wait for „Kontynuuj” (workflow steps and queued runs fail)
+    const recovered = await repo.recoverRestartedRuns(ctx.db, [...kept, ...keptDevice, ...paused, ...planning]);
+    if (recovered.failed) ctx.log.warn({ failed: recovered.failed }, 'marked runs interrupted by a restart as failed');
+    if (recovered.pauseIds.length) {
+      ctx.log.warn({ paused: recovered.pauseIds.length }, 'runs interrupted by a restart wait for „Kontynuuj”');
+      await runs.announceRestartPauses(recovered.pauseIds).catch((err: unknown) => ctx.log.warn({ err }, 'announcing restart pauses failed'));
+    }
     await tokens.cleanup().catch(() => 0);
     // F7: „Wznów po odnowieniu” — continue the paused runs whose window has reset
     if (process.env['HIVE_LIMIT_PAUSE_SWEEP'] !== '0') {

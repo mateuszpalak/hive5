@@ -50,7 +50,9 @@ export function LimitBar({ window: w, now }: { window: ProviderLimitWindow; now?
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="font-medium">{w.label}</span>
-        <span className={cn('tabular-nums', tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : 'text-muted')}>{w.usedPercent === null ? '—' : `${Math.round(pct)}%`}</span>
+        <span className={cn('tabular-nums', tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : 'text-muted')}>
+          {w.usedPercent === null ? 'nieznane' : `${Math.round(pct)}%`}
+        </span>
       </div>
       <div
         className="h-2 overflow-hidden rounded-full bg-surface-2"
@@ -59,6 +61,7 @@ export function LimitBar({ window: w, now }: { window: ProviderLimitWindow; now?
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={w.usedPercent === null ? undefined : Math.round(pct)}
+        aria-valuetext={w.usedPercent === null ? 'Limit nieznany' : `${Math.round(pct)}% użyte`}
       >
         <div className={cn('h-full rounded-full transition-[width] duration-500', BAR[tone])} style={{ width: `${Math.min(100, Math.max(pct, w.usedPercent ? 2 : 0))}%` }} />
       </div>

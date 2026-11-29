@@ -47,11 +47,22 @@ export function limitPauseWindow(limits: Pick<ProviderLimits, 'windows'> | null 
   return hit;
 }
 
+export type LimitPauseReason = 'limit' | 'restart';
+
+/** the placeholder window of a `restart` pause */
+export const RESTART_PAUSE_WINDOW: LimitPauseWindow = { id: 'restart', label: 'Restart', usedPercent: 0, resetsAt: null };
+
 export type LimitPauseStatus = 'pending' | 'scheduled' | 'continued' | 'handed_off' | 'cancelled' | 'resumed';
 
 /** A run paused at 95 % of its payer's limit — the card in the conversation / on Pulpit. */
 export interface LimitPause {
   id: Id;
+  /**
+   * PLQ-436: `limit` = stopped at 95 % of the payer's window; `restart` = a server / Hive5 Core
+   * restart interrupted the run („Przerwane przez restart”) — it waits for „Kontynuuj” instead of
+   * resuming by itself (the window fields are then `restart` / 0 and mean nothing).
+   */
+  reason: LimitPauseReason;
   runId: Id;
   agentId: Id;
   agentName: string;
