@@ -66,6 +66,7 @@ const NOW: Record<AgentActivityVerb, string> = {
   called: 'Używa narzędzia',
   delegated: 'Zleca',
   asked: 'Czeka na zgodę',
+  allowed: 'Dozwolone regułą',
   replied: 'Odpowiada',
   thought: 'Myśli',
   guarded: 'Bezpiecznik',
