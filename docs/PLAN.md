@@ -69,11 +69,11 @@ Kontekst `ctx` udostępnia: `db`, `bus` (eventy wewnętrzne + broadcast WS do up
 - v1 (bieżący przebieg): kontrakt runnera + runner serwerowy + rejestr urządzeń i protokół `/ws/runner`; runner lokalny w desktopie — następny przebieg.
 
 ## 4b. Hive5 Core — własny runtime agentów (zamiast herdr-core)
-- Daemon w Rust (`crates/hive-core`, binarka `hive-core`), wzorowany na pomysłach herdr-core (Apache-2.0): trwałe sesje, które przeżywają rozłączenie klienta i restart aplikacji; JSON-RPC 2.0 po unix sockecie (Windows: named pipe) + `hive-core connect` (stdio), schemat OpenRPC w repo; strumień eventów z `seq` i odtwarzaniem po reconnect.
+- Daemon w Rust (`crates/hive5-core`, binarka `hive5-core`), wzorowany na pomysłach herdr-core (Apache-2.0): trwałe sesje, które przeżywają rozłączenie klienta i restart aplikacji; JSON-RPC 2.0 po unix sockecie (Windows: named pipe) + `hive5-core connect` (stdio), schemat OpenRPC w repo; strumień eventów z `seq` i odtwarzaniem po reconnect.
 - Rodzaje sesji: `agent` (Claude Code CLI w trybie stream-json, transkrypt zapisywany, wznawianie przez `--resume`, steer/interrupt, statusy working/blocked/done/idle/error wyliczane ze strumienia) oraz `terminal` (PTY, ekran jako tekst, attach/observe na żywo, przejęcie przez człowieka).
 - Prośby o zgodę narzędzi (tryb ask-first) zgłaszane jako `blocked` z treścią prośby; klient (serwer Hive5 / desktop) odpowiada allow/deny.
-- Tryb runnera: `hive-core runner` łączy się z serwerem Hive5 (`/ws/runner`, token urządzenia), wykonuje `run.start/steer/interrupt` jako sesje i streamuje eventy w formacie serwera. Narzędzia Hive5 (wiedza, zadania, czat) przez zdalny MCP `/mcp`.
-- Desktop: `hive-core` dołączony jako sidecar Tauri (budowany per platforma w CI), uruchamiany z aplikacją; parowanie urządzenia z kontem jednym kliknięciem; mapowanie projekt → lokalna ścieżka repo; używa lokalnego logowania Claude Code użytkownika i jego limitów.
+- Tryb runnera: `hive5-core runner` łączy się z serwerem Hive5 (`/ws/runner`, token urządzenia), wykonuje `run.start/steer/interrupt` jako sesje i streamuje eventy w formacie serwera. Narzędzia Hive5 (wiedza, zadania, czat) przez zdalny MCP `/mcp`.
+- Desktop: `hive5-core` dołączony jako sidecar Tauri (budowany per platforma w CI), uruchamiany z aplikacją; parowanie urządzenia z kontem jednym kliknięciem; mapowanie projekt → lokalna ścieżka repo; używa lokalnego logowania Claude Code użytkownika i jego limitów.
 - Serwer: runner serwerowy też korzysta z Hive5 Core (sesje przeżywają restart serwera Hive5), z izolacją każdej sesji (osobny użytkownik systemowy / namespace, czyste środowisko bez sekretów serwera).
 
 ## 5. Konto użytkownika: Claude/Codex jako plugin providera

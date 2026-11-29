@@ -18,7 +18,7 @@ updates:
 
   - package-ecosystem: cargo
     directories:
-      - /crates/hive-core
+      - /crates/hive5-core
       - /apps/desktop/src-tauri
     schedule:
       interval: weekly

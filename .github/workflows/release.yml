@@ -1,9 +1,9 @@
 # Desktop release: builds the Tauri app for macOS (Apple Silicon + Intel), Windows and Linux when a
 # tag `v*` is pushed and attaches the bundles to a *draft* GitHub Release (publish it by hand).
-# Every bundle contains the Hive5 Core sidecar (crates/hive-core, built per target first and passed
-# as `bundle.externalBin` through src-tauri/tauri.sidecar.conf.json — docs/HIVE-CORE.md §12); the
-# plain hive-core binaries are attached too (headless runners: `hive-core pair --server …`).
-# Windows: hive-core talks over a per-user named pipe (owner-only DACL, remote clients rejected)
+# Every bundle contains the Hive5 Core sidecar (crates/hive5-core, built per target first and passed
+# as `bundle.externalBin` through src-tauri/tauri.sidecar.conf.json — docs/HIVE5-CORE.md §12); the
+# plain hive5-core binaries are attached too (headless runners: `hive5-core pair --server …`).
+# Windows: hive5-core talks over a per-user named pipe (owner-only DACL, remote clients rejected)
 # and runs terminals through ConPTY, so the Windows app ships the sidecar too.
 #
 #   git tag v0.1.0 && git push origin v0.1.0
@@ -103,7 +103,7 @@ jobs:
             sidecar: true
     runs-on: ${{ matrix.platform }}
     permissions:
-      contents: write # tauri-action creates the draft release, `gh release upload` adds hive-core
+      contents: write # tauri-action creates the draft release, `gh release upload` adds hive5-core
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -129,7 +129,7 @@ jobs:
         with:
           workspaces: |
             apps/desktop/src-tauri -> target
-            crates/hive-core -> target
+            crates/hive5-core -> target
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -155,7 +155,7 @@ jobs:
           echo "updater endpoint: $ENDPOINT"
           echo "args=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
 
-      # Tauri sidecar naming: src-tauri/binaries/hive-core-<target-triple>[.exe]
+      # Tauri sidecar naming: src-tauri/binaries/hive5-core-<target-triple>[.exe]
       - name: Build Hive5 Core sidecar
         if: matrix.sidecar
         shell: bash
@@ -164,15 +164,15 @@ jobs:
           triple='${{ matrix.target }}'
           ext=''
           [[ "$triple" == *windows* ]] && ext='.exe'
-          cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml --target "$triple"
+          cargo build --release --locked --manifest-path crates/hive5-core/Cargo.toml --target "$triple"
           mkdir -p apps/desktop/src-tauri/binaries
-          cp "crates/hive-core/target/$triple/release/hive-core$ext" "apps/desktop/src-tauri/binaries/hive-core-$triple$ext"
-          "apps/desktop/src-tauri/binaries/hive-core-$triple$ext" --version || true
+          cp "crates/hive5-core/target/$triple/release/hive5-core$ext" "apps/desktop/src-tauri/binaries/hive5-core-$triple$ext"
+          "apps/desktop/src-tauri/binaries/hive5-core-$triple$ext" --version || true
           mkdir -p dist-core
           if [[ -n "$ext" ]]; then
-            (cd crates/hive-core/target/$triple/release && 7z a "$GITHUB_WORKSPACE/dist-core/hive-core-$triple.zip" "hive-core$ext")
+            (cd crates/hive5-core/target/$triple/release && 7z a "$GITHUB_WORKSPACE/dist-core/hive5-core-$triple.zip" "hive5-core$ext")
           else
-            tar -C "crates/hive-core/target/$triple/release" -czf "dist-core/hive-core-$triple.tar.gz" hive-core
+            tar -C "crates/hive5-core/target/$triple/release" -czf "dist-core/hive5-core-$triple.tar.gz" hive5-core
           fi
 
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
@@ -192,7 +192,7 @@ jobs:
           tauriScript: npx tauri
           # signed updater artifacts (+ latest.json, which the server serves to the apps at
           # /api/desktop/updates/…, D23);
-          # the sidecar merge config adds bundle.externalBin (binaries/hive-core-<triple>);
+          # the sidecar merge config adds bundle.externalBin (binaries/hive5-core-<triple>);
           # everything after `--` goes to cargo: build exactly what src-tauri/Cargo.lock pins
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json ${{ matrix.sidecar && '--config src-tauri/tauri.sidecar.conf.json' || '' }} ${{ steps.updater.outputs.args }} -- --locked
           tagName: ${{ github.ref_name }}
@@ -205,8 +205,8 @@ jobs:
               (albo `xattr -cr /Applications/Hive5.app`).
             - Windows: `Hive5_*_x64-setup.exe` lub `.msi`.
             - Linux: `.AppImage`, `.deb` lub `.rpm`.
-            - Hive5 Core bez aplikacji (serwer / CI jako runner): `hive-core-<platforma>.tar.gz|zip`,
-              potem `hive-core pair --server https://…` i `hive-core runner`.
+            - Hive5 Core bez aplikacji (serwer / CI jako runner): `hive5-core-<platforma>.tar.gz|zip`,
+              potem `hive5-core pair --server https://…` i `hive5-core runner`.
             - Sumy kontrolne: `SHA256SUMS.txt` (`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`).
 
             Po uruchomieniu podaj adres swojego serwera Hive5 (https://…); aktualizacje aplikacji
@@ -241,7 +241,7 @@ jobs:
           spctl --assess --type execute --verbose=2 "$app"
           xcrun stapler validate "$app"
 
-      - name: Upload hive-core binary to the release
+      - name: Upload hive5-core binary to the release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -253,7 +253,7 @@ jobs:
           gh release upload "$tag" dist-core/* --clobber
 
   # SHA256SUMS.txt over every asset of the draft release (bundles, updater archives and signatures,
-  # latest.json, hive-core binaries), computed after all platform jobs have uploaded theirs
+  # latest.json, hive5-core binaries), computed after all platform jobs have uploaded theirs
   checksums:
     name: SHA256SUMS.txt
     needs: desktop

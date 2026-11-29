@@ -24,7 +24,7 @@ import type { AgentApproval, RuleChoice } from './types.ts';
 /**
  * PLQ-428 „Zawsze pozwalaj na…” on the server: storing, listing and revoking permission rules, and
  * the auto-allow check every tool approval of a run goes through first (RunManager's approval
- * requester — SDK runs via the Claude plugin's permission callback, hive-core sessions and device
+ * requester — SDK runs via the Claude plugin's permission callback, hive5-core sessions and device
  * runs all land there). Matching itself is the pure `decideToolPermission` from contracts.
  *
  * Authority (D5, AGENTS.md §5): a rule is created only by a signed-in person through the decide

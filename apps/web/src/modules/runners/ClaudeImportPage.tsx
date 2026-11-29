@@ -143,7 +143,7 @@ export function ClaudeImportPage() {
                 size="sm"
                 icon={<Laptop />}
                 title={`${device?.name ?? 'Urządzenie'} jest offline`}
-                description="Włącz na nim aplikację Hive5 (albo hive-core), a lista rozmów pojawi się tutaj."
+                description="Włącz na nim aplikację Hive5 (albo hive5-core), a lista rozmów pojawi się tutaj."
               />
             ) : sessions.isLoading ? (
               <FullPageSpinner />
