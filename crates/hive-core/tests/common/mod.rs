@@ -9,7 +9,7 @@ use std::time::Duration;
 use hive_core::client::{Client, ClientError};
 use serde_json::{json, Value};
 
-pub const BIN: &str = env!("CARGO_BIN_EXE_hive-core");
+pub const BIN: &str = env!("CARGO_BIN_EXE_hive5-core");
 
 pub fn fake_claude() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fake_claude.py")

@@ -1,8 +1,8 @@
-# Hive5 server image: Fastify API + built web UI + claude CLI + git + the hive-core daemon.
+# Hive5 server image: Fastify API + built web UI + claude CLI + git + the hive5-core daemon.
 # Build from the repo root: docker compose build hive-server
 #
 # Processes at runtime (docker/hive-entrypoint.sh, PID 1 = tini):
-#   hive-core daemon  root, empty environment, drops every agent session to its own uid
+#   hive5-core daemon root, empty environment, drops every agent session to its own uid
 #   hive-server       node user; restarted on exit while the daemon (and agent sessions) keep running
 
 # ---- hive-core (Rust) ------------------------------------------------------------------------
@@ -10,9 +10,11 @@ FROM rust:1-bookworm AS core
 WORKDIR /src
 COPY crates/hive-core crates/hive-core
 # (no BuildKit cache mounts: the classic builder of `docker compose build` must work too)
-RUN cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml \
-  && install -m 0755 crates/hive-core/target/release/hive-core /usr/local/bin/hive-core \
-  && /usr/local/bin/hive-core --version \
+# `hive5-core` is the command; `hive-core` stays as a backward-compatible alias (symlink)
+RUN cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml --bin hive5-core \
+  && install -m 0755 crates/hive-core/target/release/hive5-core /usr/local/bin/hive5-core \
+  && ln -sf hive5-core /usr/local/bin/hive-core \
+  && /usr/local/bin/hive5-core --version && /usr/local/bin/hive-core --version \
   && rm -rf crates/hive-core/target /usr/local/cargo/registry
 
 # ---- build: install all deps, build the web UI ---------------------------------------------
@@ -64,7 +66,8 @@ COPY apps/server apps/server
 COPY plugins plugins
 COPY catalog catalog
 COPY --from=build /app/apps/web/dist apps/web/dist
-COPY --from=core /usr/local/bin/hive-core /usr/local/bin/hive-core
+COPY --from=core /usr/local/bin/hive5-core /usr/local/bin/hive5-core
+RUN ln -sf hive5-core /usr/local/bin/hive-core
 COPY docker/hive-entrypoint.sh /usr/local/bin/hive-entrypoint
 RUN chmod 0755 /usr/local/bin/hive-entrypoint && mkdir -p /data && chown -R node:node /data
 # starts as root only to run the daemon; hive-server itself runs as `node` (setpriv)

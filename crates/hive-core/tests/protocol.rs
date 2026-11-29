@@ -152,7 +152,7 @@ async fn status_discover_and_cli() {
     let out = Command::new(BIN).args(["--socket", "/tmp/definitely-missing-hive-core.sock", "status"]).output().unwrap();
     assert_eq!(out.status.code(), Some(3));
     let out = Command::new(BIN).arg("--version").output().unwrap();
-    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), format!("hive-core {} (protocol 1)", env!("CARGO_PKG_VERSION")));
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), format!("hive5-core {} (protocol 1)", env!("CARGO_PKG_VERSION")));
 }
 
 #[tokio::test]

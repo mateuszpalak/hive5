@@ -99,13 +99,13 @@ async fn exports_sessions_and_imports_herdr_agents() {
     c.call("herdr.configure", json!({"export": true, "import": true})).await.unwrap();
     let sid = start_terminal(&mut c, &d, "Agent Ali").await;
 
-    // export: one tab in a new „Hive5" workspace, replacing its shell tab, running hive-core attach
+    // export: one tab in a new „Hive5" workspace, replacing its shell tab, running hive5-core attach
     let apply = wait_for(|| calls.lock().unwrap().iter().find(|(m, _)| m == "layout.apply").map(|(_, p)| p.clone())).await;
     assert_eq!(apply["tab_id"], "w2:t1");
     assert_eq!(apply["tab_label"], "Agent Ali");
     assert_eq!(apply["focus"], false);
     let cmd = apply["root"]["command"].as_array().unwrap();
-    assert!(cmd[0].as_str().unwrap().ends_with("hive-core"));
+    assert!(cmd[0].as_str().unwrap().ends_with("hive5-core"));
     assert_eq!(&cmd[1..], &[json!("attach"), json!(sid), json!("--control")]);
     assert_eq!(apply["root"]["env"]["HIVE_CORE_SOCKET"], json!(d.socket));
     let create = calls.lock().unwrap().iter().find(|(m, _)| m == "workspace.create").map(|(_, p)| p.clone()).unwrap();
@@ -163,7 +163,7 @@ async fn attach_reports_state_to_its_herdr_pane() {
     let mut c = d.client().await;
     let sid = start_terminal(&mut c, &d, "Terminal").await;
     let (bin, log) = fake_herdr_bin(d.dir.path());
-    let mut attach = tokio::process::Command::new(env!("CARGO_BIN_EXE_hive-core"))
+    let mut attach = tokio::process::Command::new(env!("CARGO_BIN_EXE_hive5-core"))
         .args(["--socket"])
         .arg(&d.socket)
         .args(["attach", &sid])
@@ -179,7 +179,7 @@ async fn attach_reports_state_to_its_herdr_pane() {
     let first = wait_for(|| std::fs::read_to_string(&log).ok().filter(|l| l.contains("report-agent"))).await;
     assert!(first.contains("pane report-agent w1:p9 --source hive5 --agent Hive5 --state "), "{first}");
     assert!(first.contains(&format!("--agent-session-id {sid}")), "{first}");
-    assert!(!first.contains(" -- hive-core"), "no resume argv when hive-core is not on PATH: {first}");
+    assert!(!first.contains(" -- hive"), "no resume argv when neither hive5-core nor hive-core is on PATH: {first}");
     // the session ends → attach exits and releases the pane
     c.call("session.kill", json!({"sessionId": sid, "signal": "KILL"})).await.unwrap();
     let status = tokio::time::timeout(T, attach.wait()).await.expect("attach exits").unwrap();
@@ -264,10 +264,10 @@ async fn works_with_herdr_core_of_the_herdr_app() {
     c.call("herdr.configure", json!({"export": true, "import": true})).await.unwrap();
     let sid = start_terminal(&mut c, &d, "Agent Ali").await;
 
-    // export: an hc terminal in the Hive5 space, running hive-core attach
+    // export: an hc terminal in the Hive5 space, running hive5-core attach
     let run = wait_for(|| calls.lock().unwrap().iter().find(|(m, _)| m == "terminal.run").map(|(_, p)| p.clone())).await;
     let argv = run["argv"].as_array().unwrap();
-    assert!(argv[0].as_str().unwrap().ends_with("hive-core"));
+    assert!(argv[0].as_str().unwrap().ends_with("hive5-core"));
     assert_eq!(&argv[1..], &[json!("attach"), json!(sid), json!("--control")]);
     assert_eq!(run["labels"]["hive5.session"], json!(sid));
     assert_eq!(run["labels"]["herdr.space"], json!(hive_core::herdr::hc_space_id()));
@@ -348,7 +348,7 @@ async fn attach_reports_state_with_osc_7501_inside_herdr_core() {
     let mut c = d.client().await;
     let sid = start_terminal(&mut c, &d, "Agent Ali").await;
     let out = d.dir.path().join("attach.out");
-    let mut attach = tokio::process::Command::new(env!("CARGO_BIN_EXE_hive-core"))
+    let mut attach = tokio::process::Command::new(env!("CARGO_BIN_EXE_hive5-core"))
         .args(["--socket"])
         .arg(&d.socket)
         .args(["attach", &sid])

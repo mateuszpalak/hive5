@@ -14,18 +14,18 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 | Unread badge | `window.setBadgeCount` (JS) + tray tooltip/title (`set_unread`) |
 | Tray | show / quit; closing the window hides it to the tray |
 | Updates | `tauri-plugin-updater` from Rust (`src-tauri/src/updates.rs`, commands `app_update_check` / `app_update_install`) against the configured server (D23) + `tauri-plugin-process` for relaunch — needs a signing key, see below |
-| Hive5 Core (local agents, device runner) | bundled sidecar `hive-core` (`src-tauri/src/core.rs`), see below |
+| Hive5 Core (local agents, device runner) | bundled sidecar `hive5-core` (`src-tauri/src/core.rs`), see below |
 
 ## Hive5 Core sidecar (PLAN §4b, docs/HIVE-CORE.md §12)
 
 - The daemon `crates/hive-core` is bundled as `bundle.externalBin` from a **separate merge config**
   `src-tauri/tauri.sidecar.conf.json`; binaries are named by target triple:
-  `src-tauri/binaries/hive-core-<triple>[.exe]` (git-ignored). `npm run desktop:dev|desktop:build`
+  `src-tauri/binaries/hive5-core-<triple>[.exe]` (git-ignored). `npm run desktop:dev|desktop:build`
   go through `scripts/tauri.ts`, which builds the sidecar with cargo when it is missing/stale and adds
   `--config src-tauri/tauri.sidecar.conf.json` (`HIVE_DESKTOP_SIDECAR=0` skips it). Plain
   `cargo check` / `cargo test` of `src-tauri` never needs the binary. CI builds it per target before
-  `tauri-action` (`.github/workflows/release.yml`) and also attaches `hive-core-<triple>.tar.gz|zip`.
-- On start the app reuses a running daemon (same or newer version) or spawns `hive-core daemon
+  `tauri-action` (`.github/workflows/release.yml`) and also attaches `hive5-core-<triple>.tar.gz|zip`.
+- On start the app reuses a running daemon (same or newer version) or spawns `hive5-core daemon
   --runner` (it detaches and keeps running after the app quits unless „Działaj w tle po zamknięciu
   aplikacji” is off → `server.stop {drain}` on quit). PATH for the daemon includes `~/.local/bin`,
   `~/.claude/local`, `/opt/homebrew/bin` … so GUI launches find `claude`.
@@ -64,7 +64,7 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 ```bash
 npm run dev:server        # API on :3560 (or point the app at the minipc server)
 npm run desktop:dev       # starts Vite (:5173) and the Tauri window
-npm run desktop:build     # .deb/.AppImage/.rpm on Linux, .dmg/.app on macOS, .msi/.exe on Windows (with the hive-core sidecar)
+npm run desktop:build     # .deb/.AppImage/.rpm on Linux, .dmg/.app on macOS, .msi/.exe on Windows (with the hive5-core sidecar)
 ```
 
 In `desktop:dev` the first-run screen asks for the server: use `http://127.0.0.1:3560` for a local

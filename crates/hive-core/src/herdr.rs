@@ -906,8 +906,9 @@ impl OutputGate {
 pub struct PaneReporter {
     pub bin: PathBuf,
     pub pane_id: String,
-    /// resume argv after a herdr restart (only when `hive-core` is on PATH: herdr requires a bare command)
-    pub resume: bool,
+    /// bare command for the resume argv after a herdr restart: `hive5-core`, else its alias
+    /// `hive-core` (only when on PATH: herdr requires a bare command)
+    pub resume: Option<&'static str>,
 }
 
 impl PaneReporter {
@@ -918,7 +919,7 @@ impl PaneReporter {
         }
         let bin = PathBuf::from(get("HERDR_BIN_PATH")?);
         let pane_id = get("HERDR_PANE_ID")?;
-        Some(Self { bin, pane_id, resume: on_path("hive-core") })
+        Some(Self { bin, pane_id, resume: ["hive5-core", "hive-core"].into_iter().find(|c| on_path(c)) })
     }
 
     /// argv (without the binary) of one state report
@@ -942,8 +943,8 @@ impl PaneReporter {
             a.push("--message".into());
             a.push(m);
         }
-        if self.resume && resume_safe(session_id) {
-            a.extend(["--".into(), "hive-core".into(), "attach".into(), session_id.into(), "--control".into()]);
+        if let Some(cmd) = self.resume.filter(|_| resume_safe(session_id)) {
+            a.extend(["--".into(), cmd.into(), "attach".into(), session_id.into(), "--control".into()]);
         }
         a
     }
@@ -1583,7 +1584,7 @@ mod tests {
 
     #[test]
     fn report_arguments() {
-        let r = PaneReporter { bin: "/usr/local/bin/herdr".into(), pane_id: "w1:p3".into(), resume: false };
+        let r = PaneReporter { bin: "/usr/local/bin/herdr".into(), pane_id: "w1:p3".into(), resume: None };
         let a = r.report_args("s_1", "blocked", Some("Zgoda:\nBash rm -rf"), 42);
         assert_eq!(
             a,
@@ -1605,9 +1606,9 @@ mod tests {
                 "Zgoda: Bash rm -rf"
             ]
         );
-        let with_resume = PaneReporter { resume: true, ..r.clone() }.report_args("s_1", "done", None, 43);
+        let with_resume = PaneReporter { resume: Some("hive5-core"), ..r.clone() }.report_args("s_1", "done", None, 43);
         assert_eq!(with_resume[8], "idle");
-        assert_eq!(&with_resume[with_resume.len() - 5..], &["--", "hive-core", "attach", "s_1", "--control"]);
+        assert_eq!(&with_resume[with_resume.len() - 5..], &["--", "hive5-core", "attach", "s_1", "--control"]);
         assert_eq!(r.release_args(44), vec!["pane", "release-agent", "w1:p3", "--source", "hive5", "--agent", "Hive5", "--seq", "44"]);
         assert_eq!(herdr_state("error"), "idle");
         assert_eq!(herdr_state("working"), "working");

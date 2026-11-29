@@ -1,4 +1,6 @@
-# Hive5 Core (hive-core) as a systemd *user* service on Linux (docs/HIVE-CORE.md §2.5).
+# Hive5 Core (hive5-core) as a systemd *user* service on Linux (docs/HIVE-CORE.md §2.5).
+# The unit keeps its name `hive-core.service` so existing installs (enabled units, drop-ins) keep
+# working; `hive-core` is also kept as an alias of the `hive5-core` binary.
 #
 # Install:  install -Dm644 hive-core.service ~/.config/systemd/user/hive-core.service
 #           systemctl --user daemon-reload && systemctl --user enable --now hive-core
@@ -8,19 +10,19 @@
 # this file; see packaging/linux/README.md.
 
 [Unit]
-Description=Hive5 Core (hive-core) - local agent and terminal sessions
+Description=Hive5 Core (hive5-core) - local agent and terminal sessions
 Documentation=https://github.com/mateuszpalak/hive5/blob/main/docs/HIVE-CORE.md
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-# `--runner` starts the device runner only when `hive-core pair` (or the desktop app) enabled it
+# `--runner` starts the device runner only when `hive5-core pair` (or the desktop app) enabled it
 # in <state>/runner.json; without a pairing it is a plain local daemon.
-ExecStart=%h/.local/bin/hive-core daemon --foreground --runner
+ExecStart=%h/.local/bin/hive5-core daemon --foreground --runner
 # A plain SIGTERM ends running agent turns as interrupted. Drain first: let the turns finish
 # (up to 60 s), then wait for the daemon to exit before systemd sends SIGTERM to what is left.
-ExecStop=/bin/sh -c '"%h/.local/bin/hive-core" server stop --drain --timeout 60 || exit 0; i=0; while [ "$i" -lt 75 ] && kill -0 "$MAINPID" 2>/dev/null; do sleep 1; i=$((i+1)); done'
+ExecStop=/bin/sh -c '"%h/.local/bin/hive5-core" server stop --drain --timeout 60 || exit 0; i=0; while [ "$i" -lt 75 ] && kill -0 "$MAINPID" 2>/dev/null; do sleep 1; i=$((i+1)); done'
 TimeoutStopSec=90
 # only the daemon gets SIGTERM; it stops its own agent / terminal children (process groups)
 KillMode=mixed
