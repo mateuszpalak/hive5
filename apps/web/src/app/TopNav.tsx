@@ -6,11 +6,11 @@ import { openCommandPalette } from '@/lib/commands';
 import { Button, CountBadge, cn } from '@/ui';
 import { navItems } from './modules';
 
-/** desktop: in the rail footer, above the user menu */
+/** desktop: in the user menu (avatar), not in the rail (PLQ-447); phones: the bottom bar's „Więcej” */
 export const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1000, rail: false };
 export const allNavItems: NavItem[] = [...navItems, SETTINGS_NAV_ITEM];
 
-/** the icon rail's section stack (settings and `rail: 'footer'` items sit in the rail footer instead) */
+/** the icon rail's section stack (settings is reached from the user menu; `rail: 'footer'` items sit in the rail footer) */
 export function railNavItems(items: NavItem[] = allNavItems): NavItem[] {
   return items.filter((item) => item.rail === undefined);
 }
