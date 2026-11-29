@@ -1,7 +1,7 @@
+import { authConfigResponseSchema } from '@hive/contracts';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, Server } from 'lucide-react';
-import type { AuthConfigResponse } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { devLogin, loginWithGoogle, watchLateNativeLogin } from '@/lib/auth';
 import { coreKeys } from '@/lib/query';
@@ -25,7 +25,7 @@ function GoogleIcon() {
 
 export function LoginPage({ onChangeServer }: { onChangeServer?: () => void }) {
   const qc = useQueryClient();
-  const config = useQuery({ queryKey: coreKeys.authConfig, queryFn: () => api.get<AuthConfigResponse>('/auth/config', { noOrg: true }) });
+  const config = useQuery({ queryKey: coreKeys.authConfig, queryFn: () => api.get('/auth/config', authConfigResponseSchema, { noOrg: true }) });
   const [busy, setBusy] = useState<'google' | 'dev' | null>(null);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');

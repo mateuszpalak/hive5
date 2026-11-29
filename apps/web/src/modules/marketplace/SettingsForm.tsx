@@ -1,7 +1,7 @@
+import { chatChannelsResponseSchema } from '@hive/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, PlugZap, Save } from 'lucide-react';
-import type { ChannelSummary } from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import { Button, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
 import { useInstallationSettings, usePatchInstallation, useTestConnection } from './api';
@@ -29,7 +29,7 @@ export function settingsPatch(fields: SettingsFieldView[], initial: Record<strin
 function useChannelOptions(enabled: boolean) {
   return useQuery({
     queryKey: ['marketplace', 'channel-options'],
-    queryFn: async () => (await api.get<{ channels: ChannelSummary[] }>('/api/chat/channels')).channels.filter((c) => c.kind === 'public' || c.kind === 'private'),
+    queryFn: async () => (await api.get('/api/chat/channels', chatChannelsResponseSchema)).channels.filter((c) => c.kind === 'public' || c.kind === 'private'),
     enabled,
     staleTime: 60_000,
   });

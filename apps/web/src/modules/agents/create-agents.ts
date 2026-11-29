@@ -1,3 +1,4 @@
+import { agentResponseSchema } from '@hive/contracts';
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -23,7 +24,7 @@ export function useCreateAgents() {
     setProgress({ done: 0, total: list.length });
     for (const values of list) {
       try {
-        created.push((await api.post<{ agent: AgentDetails }>('/api/agents', toAgentBody(values))).agent);
+        created.push((await api.post('/api/agents', toAgentBody(values), agentResponseSchema)).agent);
         setProgress({ done: created.length, total: list.length });
       } catch (err) {
         error = err as Error;
