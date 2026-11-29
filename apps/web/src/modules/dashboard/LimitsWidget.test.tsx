@@ -41,7 +41,7 @@ describe('LimitsWidget', () => {
 
   it('keeps an empty state that leads to AI accounts', () => {
     render(<LimitsWidget now={NOW} team={null} limits={null} />);
-    expect(screen.getByText('Brak danych o limitach')).toBeTruthy();
+    expect(screen.getByText('Limity nieznane')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Połącz konto Claude' }));
     expect(push).toHaveBeenCalledWith('/settings?tab=ai-accounts');
   });

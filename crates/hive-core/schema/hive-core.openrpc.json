@@ -1413,6 +1413,75 @@
         }
       },
       "errors": []
+    },
+    {
+      "name": "claude.sessions",
+      "summary": "Claude Code CLI conversations on this device (§18), newest first, read-only (Hive5's own sessions left out).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ClaudeCliSession"
+              }
+            }
+          },
+          "required": [
+            "sessions"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    },
+    {
+      "name": "claude.read",
+      "summary": "Bounded transcript (user / assistant text) of one Claude Code CLI conversation (§18), read-only.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "transcript": {
+              "$ref": "#/components/schemas/ClaudeCliTranscript"
+            }
+          },
+          "required": [
+            "transcript"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
     }
   ],
   "components": {
@@ -2497,6 +2566,125 @@
           "focused"
         ]
       },
+      "ClaudeCliSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projectPath": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gitBranch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastActivityAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "messageCount": {
+            "type": "integer"
+          },
+          "entrypoint": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "projectPath",
+          "gitBranch",
+          "lastActivityAt",
+          "messageCount",
+          "entrypoint"
+        ]
+      },
+      "ClaudeCliTranscript": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/ClaudeCliSession"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "at": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "role",
+                "text",
+                "at"
+              ]
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "messages",
+          "truncated"
+        ]
+      },
       "DaemonInfo": {
         "type": "object",
         "properties": {
@@ -2620,6 +2808,7 @@
           "runner_not_configured",
           "codex_not_found",
           "invalid_provider",
+          "claude_unavailable",
           "unknown"
         ]
       }
@@ -2651,7 +2840,7 @@
       },
       "InvalidState": {
         "code": -32002,
-        "message": "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable)"
+        "message": "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable, claude_unavailable)"
       },
       "Unauthorized": {
         "code": -32003,

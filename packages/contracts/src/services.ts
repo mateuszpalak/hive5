@@ -32,7 +32,7 @@ import type {
   SearchMode,
   Attachment,
 } from './domain.ts';
-import type { Runner, RunnerOrphanHandler } from './runners.ts';
+import type { ClaudeCliTranscript, Runner, RunnerOrphanHandler } from './runners.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
 import type { QuickJudgeInput, QuickJudgeResult } from './channel-router.ts';
@@ -148,6 +148,12 @@ export interface ChatService {
     ttlDays?: number | null;
     templateSlug?: string | null;
   }): Promise<Channel>;
+  /**
+   * PLQ-436: a new tab in the DM of `userId` with `agentId` holding a Claude Code CLI conversation
+   * imported from the user's device — a read-only copy (no agent run starts) until the user
+   * continues it.
+   */
+  importClaudeConversation(input: { orgId: Id; userId: Id; agentId: Id; deviceId: Id; transcript: ClaudeCliTranscript }): Promise<{ channelId: Id; conversationId: Id; imported: number }>;
 }
 
 // ---------------------------------------------------------------------------------------------
