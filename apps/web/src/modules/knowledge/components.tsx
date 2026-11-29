@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { BookOpen, Brain, Building2, Code2, FolderKanban, Lock, Plug, ScrollText, Search, X } from 'lucide-react';
 import type { KnowledgeDocType, KnowledgeScope } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { useSectionSidebarOpen, useSession } from '@/shell';
 import { Badge, Dialog, Input, PageHeader, Spinner, Tabs, cn, type TabItem } from '@/ui';
 import { useSearch } from './api';
 import { highlightSegments, parseTags } from './diff';
@@ -11,7 +11,7 @@ import type { DocSummary } from './types';
 
 type Section = 'docs' | 'code' | 'memory' | 'rules' | 'mcp';
 
-const SECTIONS: { id: Section; to: string; label: string; icon: ReactNode }[] = [
+export const SECTIONS: { id: Section; to: string; label: string; icon: ReactNode }[] = [
   { id: 'docs', to: '/knowledge', label: 'Dokumenty', icon: <BookOpen /> },
   { id: 'code', to: '/knowledge/code', label: 'Kod', icon: <Code2 /> },
   { id: 'memory', to: '/knowledge/memory', label: 'Moja pamięć', icon: <Brain /> },
@@ -19,14 +19,18 @@ const SECTIONS: { id: Section; to: string; label: string; icon: ReactNode }[] = 
   { id: 'mcp', to: '/knowledge/mcp', label: 'MCP', icon: <Plug /> },
 ];
 
-/** Header + section tabs shared by every knowledge page. */
+/**
+ * Header + section tabs shared by every knowledge page. Desktop: the sections live in the Wiedza
+ * section sidebar (PLQ-445); the tabs stand in on phones and while it's hidden.
+ */
 export function KnowledgeHeader({ section, title, description, actions }: { section: Section; title?: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   const navigate = useNavigate();
+  const sidebarOpen = useSectionSidebarOpen();
   const items: TabItem<Section>[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, icon: s.icon }));
   return (
     <div className="shrink-0">
       <PageHeader title={title ?? 'Wiedza'} description={description} icon={<BookOpen />} actions={actions} />
-      <div className="border-b border-border bg-surface px-2 sm:px-4">
+      <div className={cn('border-b border-border bg-surface px-2 sm:px-4', sidebarOpen && 'md:hidden')}>
         <Tabs items={items} value={section} onChange={(id) => void navigate({ to: SECTIONS.find((s) => s.id === id)!.to })} className="border-b-0" />
       </div>
     </div>

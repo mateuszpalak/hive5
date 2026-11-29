@@ -3,8 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { Activity, AlertTriangle, Bot, Check, CheckCircle2, Inbox, LayoutDashboard, RotateCcw, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { api, useFeature, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
-import { Button, Card, CardHeader, EmptyState, PageHeader, Select, Spinner, Tabs, toast } from '@/ui';
+import { api, useFeature, useSectionSidebarOpen, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
+import { Button, Card, CardHeader, EmptyState, PageHeader, Select, Spinner, Tabs, cn, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
 import { CountersWidget } from './CountersWidget';
@@ -17,22 +17,9 @@ import { LimitsWidget } from './LimitsWidget';
 import { AskAgentWidget } from './AskAgentWidget';
 import { RecapWidget } from './RecapWidget';
 import { OnboardingBar } from './OnboardingBar';
+import { setDashboardTab, syncDashboardTabFromUrl, useDashboardTab, type DashboardTab } from './tab';
 
 const IS_MAC = detectMac();
-
-type DashboardTab = 'overview' | 'inbox';
-const TAB_KEY = 'hive.dashboard.tab';
-
-/** `?tab=inbox` (links from reminders / notifications) wins over the remembered tab. */
-function initialTab(): DashboardTab {
-  try {
-    const fromUrl = new URLSearchParams(window.location.search).get('tab');
-    if (fromUrl === 'inbox' || fromUrl === 'overview') return fromUrl;
-    return localStorage.getItem(TAB_KEY) === 'inbox' ? 'inbox' : 'overview';
-  } catch {
-    return 'overview';
-  }
-}
 
 const when = (iso: string) => relativeTime(iso);
 
@@ -73,16 +60,12 @@ export function DashboardPage() {
   const editing = draft !== null;
   const widgets = draft ?? saved;
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
-  const [tabChoice, setTabChoice] = useState<DashboardTab>(initialTab);
+  // the view is shared with the Pulpit section sidebar, where its switch lives on desktop (PLQ-445)
+  const tabChoice = useDashboardTab();
+  useEffect(() => syncDashboardTabFromUrl(), []);
   const tab: DashboardTab = inboxOn ? tabChoice : 'overview';
-  const chooseTab = (t: DashboardTab) => {
-    setTabChoice(t);
-    try {
-      localStorage.setItem(TAB_KEY, t);
-    } catch {
-      /* storage unavailable (private mode) */
-    }
-  };
+  const chooseTab = setDashboardTab;
+  const sidebarOpen = useSectionSidebarOpen();
   const data = q.data;
   // what the decision hero already lists is not repeated by the counters (one signal per problem)
   const heroOn = widgets.some((w) => w.id === 'decisions' && w.visible);
@@ -144,7 +127,7 @@ export function DashboardPage() {
         {!editing && <OnboardingBar />}
         {inboxOn && (
           <Tabs<DashboardTab>
-            className="mx-auto mb-4 max-w-6xl"
+            className={cn('mx-auto mb-4 max-w-6xl', sidebarOpen && 'md:hidden')}
             value={tab}
             onChange={chooseTab}
             items={[

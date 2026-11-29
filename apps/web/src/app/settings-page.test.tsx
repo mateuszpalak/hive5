@@ -9,8 +9,14 @@ const session = vi.hoisted(() => ({ updateSettings: vi.fn(async () => {}), setti
 
 vi.mock('@tanstack/react-router', () => ({
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: '/settings', search: nav.search } }),
-  useNavigate: () => vi.fn(),
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  useNavigate: () => (opts: { search: Record<string, unknown> }) => {
+    nav.search = opts.search;
+  },
+  Link: ({ children, search, ...rest }: { children: React.ReactNode; search?: unknown; 'aria-current'?: 'page' }) => (
+    <a data-search={JSON.stringify(search)} aria-current={rest['aria-current']}>
+      {children}
+    </a>
+  ),
 }));
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(async () => ({ features: [], tokens: [], members: [], projects: [] })), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -52,6 +58,7 @@ vi.mock('./modules', () => {
   return {
     webModules: modules,
     navItems: [],
+    sectionRoutes: [],
     sidebarSections: [],
     settingsPanels: [{ id: 'integrations', label: 'Integracje', icon: Bell, order: 10, component: () => <p>Panel integracji</p> }],
     moduleProviders: [],
@@ -59,7 +66,7 @@ vi.mock('./modules', () => {
   };
 });
 
-import { SettingsPage } from './SettingsPage';
+import { SettingsPage, SettingsSectionNav } from './SettingsPage';
 import { collectSettingsCards } from './settings-cards';
 
 afterEach(() => {
@@ -79,12 +86,9 @@ function renderPage() {
 }
 
 describe('settings page', () => {
-  it('groups the sections and opens the tab from ?tab=', () => {
+  it('opens the tab from ?tab=', () => {
     nav.search = { tab: 'notifications' };
     renderPage();
-    const sideNav = screen.getByRole('navigation', { name: 'Sekcje ustawień' });
-    expect(sideNav.textContent).toContain('Twoje konto');
-    expect(sideNav.textContent).toContain('Integracje');
     expect(screen.getByText('Co ma mnie powiadamiać')).toBeTruthy();
     expect(screen.getByText('Na tym urządzeniu')).toBeTruthy();
   });
@@ -109,11 +113,25 @@ describe('settings page', () => {
     session.settings = {};
   });
 
-  it('switches sections from the side navigation', () => {
-    renderPage();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Integracje' }).find((el) => el.closest('nav'))!);
+  it('switches sections from the in-page tabs (phones, hidden sidebar) through ?tab=', () => {
+    const { rerender } = renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Integracje' }));
+    expect(nav.search).toEqual({ tab: 'integrations' });
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsPage />
+      </QueryClientProvider>,
+    );
     expect(screen.getByText('Panel integracji')).toBeTruthy();
-    expect(window.location.search).toContain('tab=integrations');
+  });
+
+  it('puts the grouped tabs into the section sidebar (PLQ-445), marking the open one', () => {
+    nav.search = { tab: 'notifications' };
+    render(<SettingsSectionNav />);
+    expect(screen.getByText('Twoje konto')).toBeTruthy();
+    expect(screen.getAllByText('Integracje')).toHaveLength(2); // the group and the module panel
+    expect(screen.getByText('Powiadomienia').closest('[aria-current="page"]')).toBeTruthy();
+    expect(screen.getByText('Wygląd').closest('[aria-current="page"]')).toBeNull();
   });
 });
 

@@ -19,21 +19,19 @@ const panelRef = registerTopBarSlot('panel');
  *
  * Screens fill the slots with `<TopBarSlot name="center | actions | panel">` from '@/shell'.
  */
-export function TopBar({ hasSidebar, collapsed, onToggleSidebar }: { hasSidebar: boolean; collapsed: boolean; onToggleSidebar: () => void }) {
-  const hidden = collapsed || !hasSidebar;
-  const label = !hasSidebar ? 'Ta sekcja nie ma panelu bocznego' : collapsed ? 'Pokaż panel boczny' : 'Ukryj panel boczny';
+export function TopBar({ collapsed, onToggleSidebar }: { collapsed: boolean; onToggleSidebar: () => void }) {
+  const label = collapsed ? 'Pokaż panel boczny' : 'Ukryj panel boczny';
   return (
     <header className="titlebar-pad hidden h-10 shrink-0 items-center gap-3 pr-2 pl-3.5 md:flex">
       <div className="flex min-w-0 shrink items-center gap-2">
         <TopBarButton
           aria-label={label}
-          title={hasSidebar ? `${label} (${formatShortcut(SIDEBAR_TOGGLE_SHORTCUT, IS_MAC)})` : label}
+          title={`${label} (${formatShortcut(SIDEBAR_TOGGLE_SHORTCUT, IS_MAC)})`}
           aria-controls={SECTION_SIDEBAR_ID}
-          aria-expanded={hasSidebar ? !collapsed : undefined}
-          disabled={!hasSidebar}
+          aria-expanded={!collapsed}
           onClick={onToggleSidebar}
         >
-          {hidden ? <PanelLeftOpen /> : <PanelLeftClose />}
+          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
         </TopBarButton>
         <OrgProjectSwitcher variant="bar" />
       </div>

@@ -7,7 +7,8 @@ import { draftOf, projectPatch } from './EditProjectDialog';
 import { sidebarSections } from './modules';
 import { activeNavItem, resetSidebarCollapsedCache, toggleSidebarCollapsed } from './shell-layout';
 import { sectionBlocks } from './Sidebar';
-import { allNavItems, railNavItems, splitBottomNav } from './TopNav';
+import { allNavItems, railNavItems, splitBottomNav, withSectionRoutes } from './TopNav';
+import { FALLBACK_NAV_ITEM } from './core-sections';
 
 const item = (to: string): NavItem => ({ to, label: to, icon: MessageSquare, order: 0 });
 
@@ -73,15 +74,26 @@ describe('section sidebar blocks', () => {
     expect(sectionBlocks(null, blocks)).toEqual([]);
   });
 
-  it('gives Czat, Agenci, Zadania and Wiedza a sidebar and leaves Pulpit full width', () => {
+  it('gives every section a sidebar (PLQ-445), Ustawienia and pages outside every section included', () => {
     expect(sectionBlocks('/chat').map((b) => b.id)).toEqual(['chat.unread', 'chat.channels', 'chat.dms']);
-    expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.list']);
-    expect(sectionBlocks('/tasks').length).toBeGreaterThan(0);
-    expect(sectionBlocks('/knowledge').length).toBeGreaterThan(0);
-    expect(sectionBlocks('/dashboard')).toEqual([]);
+    expect(sectionBlocks('/agents').map((b) => b.id)).toEqual(['agents.views', 'agents.list']);
+    expect(sectionBlocks('/knowledge').map((b) => b.id)).toEqual(['knowledge.pages', 'knowledge.tree']);
+    expect(sectionBlocks('/dashboard').map((b) => b.id)).toEqual(['dashboard.views', 'team.link']);
+    expect(sectionBlocks('/settings').map((b) => b.id)).toEqual(['settings.tabs']);
+    for (const item of allNavItems) expect(sectionBlocks(item.to).length, item.to).toBeGreaterThan(0);
+    expect(sectionBlocks(FALLBACK_NAV_ITEM.to).map((b) => b.id)).toEqual(['core.sections']);
   });
 
-  it('every block belongs to a rail section', () => {
+  it('attaches routes without a rail item to a section (sectionRoutes)', () => {
+    const at = (path: string) => activeNavItem(path, allNavItems)?.to ?? null;
+    expect(at('/team')).toBe('/dashboard');
+    expect(at('/import/claude-code')).toBe('/chat');
+    expect(at('/people/u1')).toBe('/chat');
+    expect(at('/home')).toBeNull();
+    expect(withSectionRoutes([item('/dashboard'), item('/chat')], [{ path: '/team', nav: '/dashboard' }]).map((i) => i.match ?? [])).toEqual([['/team'], []]);
+  });
+
+  it('every block belongs to a section', () => {
     const navs = new Set(allNavItems.map((i) => i.to));
     for (const s of sidebarSections) expect(navs, s.id).toContain(s.nav);
   });

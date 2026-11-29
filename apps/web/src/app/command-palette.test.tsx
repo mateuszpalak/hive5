@@ -17,7 +17,7 @@ vi.mock('@tanstack/react-router', () => ({
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: nav.pathname, search: {} } }),
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));
-vi.mock('./modules', () => ({ webModules: [], navItems: [], sidebarSections: [], settingsPanels: [], moduleProviders: [], moduleBackgrounds: [] }));
+vi.mock('./modules', () => ({ webModules: [], navItems: [], sectionRoutes: [], sidebarSections: [], settingsPanels: [], moduleProviders: [], moduleBackgrounds: [] }));
 vi.mock('./session', () => ({
   useSession: () => ({
     user: { id: 'me', name: 'Ja' },
