@@ -94,7 +94,10 @@ export type EffectiveAutonomy =
  * The level a run (or a place) gets. `trusted` = the acting person started the run themselves
  * (`autoApproveTools`); otherwise only an admin's value for the run's automation counts.
  */
-export function resolveAutonomy(settings: readonly Pick<AutonomySetting, 'id' | 'scope' | 'scopeId' | 'userId' | 'level' | 'scopeName'>[], input: { userId: Id; place: AutonomyPlace; trusted: boolean }): EffectiveAutonomy {
+export function resolveAutonomy(
+  settings: readonly Pick<AutonomySetting, 'id' | 'scope' | 'scopeId' | 'userId' | 'level' | 'scopeName'>[],
+  input: { userId: Id; place: AutonomyPlace; trusted: boolean },
+): EffectiveAutonomy {
   const at = (scope: AutonomyScope) => {
     const id = input.place[scope];
     if (!id) return null;
@@ -134,7 +137,8 @@ export function autonomyReason(level: Exclude<AutonomyLevel, 'ask'>): string {
 const AUTO_DESTRUCTIVE =
   /(^|[\s;&|(])(rm|rmdir|unlink|mv|dd|shred|truncate|chmod|chown|chgrp|kill|pkill|killall|mkfs|crontab|launchctl|systemctl)(\s|$)|\bgit\s+(reset|clean|checkout|restore|rebase|push|stash\s+(drop|clear)|branch\s+-[dD]|tag\s+-d|filter-branch|update-ref|gc|prune)\b|\bfind\b[^\n]*\s-(delete|exec|execdir|ok)\b|\b(npm|pnpm|yarn)\s+(publish|unpublish|login|logout|config|cache\s+clean)\b/;
 /** code the risk rules cannot see into: another shell / interpreter, substitution, eval */
-const AUTO_HIDDEN_CODE = /\$\(|`|<\(|\b(eval|exec|source)\b|(^|[\s;&|(])\.\s|\b(sh|bash|zsh|dash|ksh|fish)\s+(-\w*c|<)|\b(python[23]?|node|deno|bun|ruby|perl|php|lua|osascript)\s+-\w*[ce]\b|\bxargs\b/;
+const AUTO_HIDDEN_CODE =
+  /\$\(|`|<\(|\b(eval|exec|source)\b|(^|[\s;&|(])\.\s|\b(sh|bash|zsh|dash|ksh|fish)\s+(-\w*c|<)|\b(python[23]?|node|deno|bun|ruby|perl|php|lua|osascript)\s+-\w*[ce]\b|\bxargs\b/;
 const SHELL_SPLIT = /[\s;&|()<>="']+/;
 
 function str(v: unknown): string {
