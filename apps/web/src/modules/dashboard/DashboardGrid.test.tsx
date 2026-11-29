@@ -1,8 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { DashboardSettings } from '@hive/contracts';
 import { DashboardGrid } from './DashboardGrid';
 import type { ResolvedWidget } from './logic';
+
+const session = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, updateSettings: vi.fn(async (_patch: Record<string, unknown>) => {}) }));
+vi.mock('@/shell', () => ({ useSession: () => ({ settings: session.settings, updateSettings: session.updateSettings }) }));
+
+import { DashboardCustomizePanel } from './CustomizePanel';
 
 const START: ResolvedWidget[] = [
   { id: 'decisions', label: 'Decyzje', visible: true },
@@ -11,47 +16,56 @@ const START: ResolvedWidget[] = [
   { id: 'activity', label: 'Aktywność', visible: true },
 ];
 
-let current: ResolvedWidget[] = START;
-function Harness({ editing = true }: { editing?: boolean }) {
-  const [list, setList] = useState(START);
-  current = list;
-  return <DashboardGrid widgets={list} editing={editing} onChange={setList} render={(id) => <div data-testid={`w-${id}`}>{id}</div>} />;
-}
-const order = () => current.map((w) => w.id);
-
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  session.settings = {};
+  session.updateSettings.mockClear();
+});
 
 describe('DashboardGrid', () => {
-  it('shows only visible widgets, with the lone half widget stretched to the full row', () => {
-    render(<Harness editing={false} />);
+  it('shows only visible widgets, with the lone half widget stretched to the full row, and no edit controls', () => {
+    render(<DashboardGrid widgets={START} render={(id) => <div data-testid={`w-${id}`}>{id}</div>} />);
     expect(screen.queryByTestId('w-limits')).toBeNull();
     expect(screen.getByTestId('w-agents').parentElement!.className).not.toContain('lg:col-span-2');
     expect(screen.getByTestId('w-decisions').parentElement!.className).toContain('lg:col-span-2');
     expect(screen.queryByRole('button', { name: /Przenieś/ })).toBeNull();
   });
+});
 
-  it('reorders with arrow keys on the handle, skipping hidden widgets, and announces the position', () => {
-    render(<Harness />);
-    const handle = screen.getByRole('button', { name: 'Przenieś widżet Agenci' });
-    handle.focus();
-    fireEvent.keyDown(handle, { key: 'ArrowDown' });
-    expect(order()).toEqual(['decisions', 'limits', 'activity', 'agents']);
-    expect(screen.getByText('Agenci: pozycja 3 z 3.')).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Przenieś widżet Agenci' }));
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Przenieś widżet Agenci' }), { key: 'ArrowDown' });
-    expect(screen.getByText('Agenci jest już ostatni.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Przesuń wyżej: Aktywność' }));
-    expect(order()).toEqual(['activity', 'decisions', 'limits', 'agents']);
-    expect((screen.getByRole('button', { name: 'Przesuń wyżej: Aktywność' }) as HTMLButtonElement).disabled).toBe(true);
+describe('„Dostosuj pulpit” in the right sidebar (PLQ-443)', () => {
+  const savedWidgets = () => (session.updateSettings.mock.calls.at(-1)?.[0] as { dashboard: DashboardSettings } | undefined)?.dashboard.widgets?.map((w) => `${w.id}${w.visible ? '' : '-'}`);
+  const setup = () => {
+    session.settings = { dashboard: { projectId: 'p1', widgets: START.map(({ id, visible }) => ({ id, visible })) } };
+    return render(<DashboardCustomizePanel />);
+  };
+
+  const before = (a: string, b: string) => {
+    const list = savedWidgets() ?? [];
+    return list.findIndex((w) => w.startsWith(a)) < list.findIndex((w) => w.startsWith(b));
+  };
+
+  it('saves visibility right away, keeping the other dashboard settings', () => {
+    setup();
+    fireEvent.click(screen.getByRole('switch', { name: 'Pokaż widżet Moje limity Claude' }));
+    const patch = session.updateSettings.mock.calls.at(-1)![0] as { dashboard: DashboardSettings };
+    expect(patch.dashboard.projectId).toBe('p1');
+    expect(savedWidgets()).toContain('limits');
+    expect(savedWidgets()).not.toContain('limits-');
   });
 
-  it('hides and shows widgets from edit mode', () => {
-    render(<Harness />);
-    fireEvent.click(screen.getByRole('button', { name: 'Ukryj widżet Decyzje' }));
-    expect(current.find((w) => w.id === 'decisions')!.visible).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pokaż widżet Decyzje' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Pokaż widżet Limity' }));
-    expect(current.find((w) => w.id === 'limits')!.visible).toBe(true);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Przenieś widżet Limity' }));
+  it('reorders with the arrow buttons and ↑ / ↓ on the handle, and announces the position', () => {
+    setup();
+    const decisions = 'Wymaga Twojej decyzji';
+    fireEvent.click(screen.getByRole('button', { name: `Przesuń niżej: ${decisions}` }));
+    expect(before('counters', 'decisions')).toBe(true);
+    expect(screen.getByText(new RegExp(`^${decisions}: pozycja \\d+ z \\d+\\.$`))).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('button', { name: `Przenieś widżet ${decisions}` }), { key: 'ArrowUp' });
+    expect(before('decisions', 'counters')).toBe(true);
+  });
+
+  it('„Domyślny układ” saves the default layout', () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Domyślny układ' }));
+    expect(savedWidgets()?.every((w) => !w.endsWith('-'))).toBe(true);
   });
 });

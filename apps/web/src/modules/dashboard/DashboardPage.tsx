@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { Activity, AlertTriangle, Bot, Check, CheckCircle2, Inbox, LayoutDashboard, RotateCcw, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
+import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { api, useFeature, useSectionSidebarOpen, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
+import { api, useFeature, useRightPanel, useRightSidebarOpen, useSectionSidebarOpen, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
 import { Button, Card, CardHeader, EmptyState, PageHeader, Spinner, Tabs, cn, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
 import { CountersWidget } from './CountersWidget';
-import { DASHBOARD_EVENTS, failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type ResolvedWidget, type WidgetId } from './logic';
+import { DASHBOARD_EVENTS, failedRuns, resolveWidgets, splitDecisions, WORKFLOW_DECISION_KINDS, type WidgetId } from './logic';
 import { DashboardGrid } from './DashboardGrid';
 import { DecisionsWidget } from './DecisionsWidget';
 import { AgentsWidget } from './AgentsWidget';
@@ -56,10 +56,11 @@ export function DashboardPage() {
   const projectId = project?.id ?? null;
   const saved = resolveWidgets(dash);
   const q = useDashboard(projectId);
-  // edit mode works on a draft: „Gotowe” saves it to UserSettings.dashboard, „Anuluj” drops it
-  const [draft, setDraft] = useState<ResolvedWidget[] | null>(null);
-  const editing = draft !== null;
-  const widgets = draft ?? saved;
+  const widgets = saved;
+  // „Dostosuj” lives in the right sidebar (PLQ-443); this opens it there (desktop) or as the sheet (phones)
+  const panel = useRightPanel();
+  const customizeInPanel = useRightSidebarOpen();
+  const openCustomize = () => panel.setOpen(true);
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
   // the view is shared with the Pulpit section sidebar, where its switch lives on desktop (PLQ-445)
   const tabChoice = useDashboardTab();
@@ -77,14 +78,10 @@ export function DashboardPage() {
 
   const saveDash = (patch: Partial<DashboardSettings>) =>
     void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error('Nie udało się zapisać', { description: (err as Error).message }));
-  const finishEditing = () => {
-    if (draft && draft.some((w, i) => w.id !== saved[i]?.id || w.visible !== saved[i]?.visible)) saveDash({ widgets: draft.map((w) => ({ id: w.id, visible: w.visible })) });
-    setDraft(null);
-  };
 
   // „/” on the dashboard puts the cursor in „Poproś agenta” (outside text fields and dialogs)
   const askInput = useRef<HTMLTextAreaElement | null>(null);
-  const askOn = tab === 'overview' && !editing && widgets.some((w) => w.id === 'ask' && w.visible);
+  const askOn = tab === 'overview' && widgets.some((w) => w.id === 'ask' && w.visible);
   useEffect(() => {
     if (!askOn) return;
     const onKey = (e: KeyboardEvent) => {
@@ -101,7 +98,7 @@ export function DashboardPage() {
     if (!data) return null;
     switch (id) {
       case 'ask':
-        return <AskAgentWidget key={id} settings={dash} onSave={saveDash} {...(editing ? {} : { inputRef: askInput })} />;
+        return <AskAgentWidget key={id} settings={dash} onSave={saveDash} inputRef={askInput} />;
       case 'recap':
         return <RecapWidget key={id} data={data} settings={dash} onSave={saveDash} />;
       case 'reminders':
@@ -125,7 +122,7 @@ export function DashboardPage() {
     <div className="flex h-full flex-col">
       <PageHeader icon={<LayoutDashboard />} title={`Co teraz ważne, ${user.name.split(' ')[0] || user.email}`} description="Decyzje, które na Ciebie czekają, stan pracy zespołu i agentów." />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        {!editing && <OnboardingBar />}
+        <OnboardingBar />
         {inboxOn && (
           <Tabs<DashboardTab>
             className={cn('mx-auto mb-4 max-w-6xl', sidebarOpen && 'md:hidden')}
@@ -141,24 +138,17 @@ export function DashboardPage() {
           <InboxView />
         ) : (
           <>
-            {editing ? (
-              <div className="sticky -top-4 z-10 mx-auto mb-4 sm:-top-6 flex max-w-6xl flex-wrap items-center gap-2 rounded-xl border border-border bg-surface/90 px-3 py-2 shadow-raised backdrop-blur-md">
-                <p className="min-w-0 flex-1 basis-56 text-sm">
-                  <span className="font-semibold">Układasz pulpit.</span> <span className="text-muted">Przeciągnij widżet za uchwyt albo użyj strzałek.</span>
-                </p>
-                <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => setDraft(resolveWidgets(undefined))}>
-                  Domyślny układ
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-                  Anuluj
-                </Button>
-                <Button size="sm" variant="primary" icon={<Check className="size-4" />} onClick={finishEditing}>
-                  Gotowe
-                </Button>
-              </div>
-            ) : (
+            {/* an opener, not a second form: the sidebar is hidden by default, so „Dostosuj” stays findable here */}
+            {!customizeInPanel && (
               <div className="mx-auto mb-4 flex max-w-6xl items-center justify-end gap-2">
-                <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-4" />} onClick={() => setDraft(saved)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<SlidersHorizontal className="size-4" />}
+                  aria-haspopup={panel.desktop ? undefined : 'dialog'}
+                  aria-controls={panel.desktop ? 'right-sidebar' : undefined}
+                  onClick={openCustomize}
+                >
                   Dostosuj
                 </Button>
               </div>
@@ -177,15 +167,13 @@ export function DashboardPage() {
             ) : (
               <DashboardGrid
                 widgets={widgets}
-                editing={editing}
-                onChange={(next) => setDraft((cur) => (typeof next === 'function' ? next(cur ?? saved) : next))}
                 render={render}
                 after={
                   <>
                     {!widgets.some((w) => w.visible) && (
                       <p className="text-sm text-muted lg:col-span-2">
                         Wszystkie widżety są ukryte.{' '}
-                        <button type="button" className="text-link underline underline-offset-2 hover:text-link-hover" onClick={() => setDraft(saved)}>
+                        <button type="button" className="text-link underline underline-offset-2 hover:text-link-hover" onClick={openCustomize}>
                           Dostosuj pulpit
                         </button>
                         , aby je pokazać.
