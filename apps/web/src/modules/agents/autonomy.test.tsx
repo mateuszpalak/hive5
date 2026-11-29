@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { AutoDecisionsResponse, AutonomyView } from '@hive/contracts';
+
+const get = vi.fn();
+const put = vi.fn();
+let capability: boolean | null = true;
+vi.mock('@/shell', () => ({
+  api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a) },
+  useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1', name: 'Acme' }, hasRole: () => false }),
+  useServerCapability: () => capability,
+}));
+vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: unknown }) => children }));
+
+import { AutoDecisionsPage, AutonomyButton, AutonomyChip, AutonomyPicker } from './autonomy';
+
+const view = (over: Partial<AutonomyView> = {}): AutonomyView => ({
+  effective: { level: 'auto', reason: 'set', source: { scope: 'project', scopeId: 'p1', forEveryone: true, settingId: 's1', scopeName: 'Hive5' } },
+  label: 'Auto · z projektu Hive5',
+  settings: [],
+  editable: { scope: 'agent', scopeId: 'a1', levels: ['ask', 'auto', 'full'], canSetForEveryone: false, personal: true },
+  ...over,
+});
+
+let current = view();
+
+function wrap(ui: React.ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+}
+
+beforeEach(() => {
+  capability = true;
+  current = view();
+  get.mockImplementation(async (url: string) => {
+    if (url === '/api/agents/autonomy') return current;
+    throw new Error(`unexpected GET ${url}`);
+  });
+  put.mockImplementation(async (_url: string, body: { level: string | null }) => ({ setting: null, view: { ...current, label: body.level ? `${body.level} · z ustawień agenta` : current.label } }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+describe('autonomy levels UI (PLQ-430)', () => {
+  it('shows the effective level and where it comes from', async () => {
+    wrap(<AutonomyPicker place={{ agentId: 'a1' }} />);
+    expect(await screen.findByText('Auto · z projektu Hive5')).toBeTruthy();
+    expect(get).toHaveBeenCalledWith('/api/agents/autonomy', { query: { agentId: 'a1' } });
+  });
+
+  it('Full is a warning chip (never amber)', () => {
+    const { container } = render(<AutonomyChip view={{ effective: { level: 'full', reason: 'set', source: null } as never, label: 'Full · z tego przebiegu' }} />);
+    expect(container.querySelector('[data-tone="warning"]')).toBeTruthy();
+    expect(container.querySelector('[data-tone="waiting"]')).toBeNull();
+  });
+
+  it('Ask / Auto save at once; Full only after press-and-hold', async () => {
+    wrap(<AutonomyPicker place={{ agentId: 'a1' }} />);
+    fireEvent.click(await screen.findByRole('radio', { name: /Ask/ }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: 'ask' }));
+    put.mockClear();
+
+    fireEvent.click(screen.getByRole('radio', { name: /Full/ }));
+    expect(put).not.toHaveBeenCalled();
+    const hold = screen.getByRole('button', { name: /Przytrzymaj, aby włączyć Full/ });
+    // a short press does nothing
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'Date'] });
+    fireEvent.pointerDown(hold, { pointerId: 1 });
+    act(() => vi.advanceTimersByTime(200));
+    fireEvent.pointerUp(hold, { pointerId: 1 });
+    expect(put).not.toHaveBeenCalled();
+    fireEvent.pointerDown(hold, { pointerId: 1 });
+    act(() => vi.advanceTimersByTime(1500));
+    vi.useRealTimers();
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: 'full' }));
+  });
+
+  it('„Dziedzicz” removes my own value', async () => {
+    current = view({ settings: [{ id: 's2', orgId: 'o1', scope: 'agent', scopeId: 'a1', userId: 'u1', level: 'auto', setBy: 'u1', setAt: new Date().toISOString() }] });
+    wrap(<AutonomyPicker place={{ agentId: 'a1' }} />);
+    expect(((await screen.findByRole('radio', { name: /Auto/ })) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Dziedzicz/ }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/agents/autonomy', { scope: 'agent', scopeId: 'a1', level: null }));
+  });
+
+  it('renders nothing on servers without autonomy levels', () => {
+    capability = false;
+    const { container } = wrap(<AutonomyButton place={{ channelId: 'c1' }} title="x" />);
+    expect(container.textContent).toBe('');
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('„Co Hive5 zdecydował za Ciebie” lists today’s decisions with the counter', async () => {
+    const log: AutoDecisionsResponse = {
+      entries: [
+        {
+          approvalId: 'ap1',
+          runId: 'r1',
+          agentId: 'a1',
+          agentName: 'Budowniczy',
+          title: 'Uruchomienie polecenia: npm test',
+          tool: 'Bash',
+          decidedAt: new Date().toISOString(),
+          via: 'autonomy',
+          reason: 'poziom autonomii Auto',
+          level: 'auto',
+          source: 'z projektu Hive5',
+          ruleId: null,
+          projectId: 'p1',
+        },
+      ],
+      today: { count: 3, since: new Date().toISOString(), timeZone: 'Europe/Warsaw' },
+    };
+    get.mockImplementation(async () => log);
+    wrap(<AutoDecisionsPage />);
+    expect(await screen.findByText('Uruchomienie polecenia: npm test')).toBeTruthy();
+    expect(screen.getByText('poziom autonomii Auto')).toBeTruthy();
+    expect(screen.getByText(/Hive5 zdecydował dziś za Ciebie/).textContent).toContain('3 razy');
+    expect(get.mock.calls[0]![1]).toMatchObject({ query: { today: '1', limit: '50' } });
+  });
+});

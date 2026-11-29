@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
-import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, ShieldCheck, Square, Wrench } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, ShieldCheck, Sparkles, Square, Wrench } from 'lucide-react';
 import { describeProvenance, RUN_PAYER_RULE_LABELS, type AgentActivityRow, type AgentRunEvent } from '@hive/contracts';
 import { HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
@@ -10,6 +10,7 @@ import { agentKeys, useCancelRun, useMarkSeen, useRun, useRunActivity, useRunner
 import { RunUsageSummary } from './UsagePanel';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApprovalCard } from './ApprovalCard';
+import { AutonomyButton } from './autonomy';
 import { RunLimitPause } from './limit-guard';
 import { AgentAvatar, RunStatusBadge } from './components';
 import { duration, formatUsage, preview, pretty, relativeTime, runTitle } from './format';
@@ -90,6 +91,16 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
       );
     }
     case 'auto_allowed':
+      if (item.via === 'autonomy')
+        return (
+          <p className="flex min-w-0 items-start gap-2 px-1 text-sm text-muted">
+            <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <span className="font-medium text-fg">{item.title}</span> — rozstrzygnięte automatycznie: {item.rule}
+              {item.source ? ` (${item.source})` : ''}
+            </span>
+          </p>
+        );
       return (
         <p className="flex min-w-0 items-start gap-2 px-1 text-sm text-muted">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -279,6 +290,8 @@ export function RunPage() {
           )}
           {!run.payer && run.executorUserId && <p className="truncate text-xs text-muted">Zlecone: wykonuje {run.executorUserId === user.id ? 'Ty (na Twoim koncie)' : 'inna osoba z zespołu'}</p>}
         </div>
+        {/* PLQ-430: the run's autonomy level and where it comes from; its person (or an admin) changes it for this run */}
+        {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title="Poziom autonomii tego przebiegu" />}
         <RunStatusBadge status={status} />
         {/* PLAN §5a: work that did not run (e.g. exhausted limits) can go to someone with free limits */}
         {!active && run.actingUserId === user.id && !run.executorUserId && (status === 'failed' || status === 'cancelled') && (

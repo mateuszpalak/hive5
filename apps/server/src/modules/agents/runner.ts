@@ -1273,6 +1273,8 @@ export class RunManager {
    * PLQ-428: a tool call covered by a permission rule is allowed without asking, recorded as an
    * approval decided by the rule and shown as „Dozwolone regułą …” in the run. Rules never cover
    * `request_approval`, high-risk calls or runs the person did not start themselves (permission-rules.ts).
+   * PLQ-430: the same check applies the run's autonomy level (Auto / Full) after the rules — shown
+   * as „Rozstrzygnięte automatycznie: poziom autonomii …”; stops still always ask (autonomy.ts).
    */
   async #autoAllow(
     live: LiveRun,
@@ -1300,7 +1302,20 @@ export class RunManager {
         return null;
       });
     if (!allowed) return null;
-    io.emit({ type: 'approval_auto', requestId: allowed.approval.id, title: allowed.approval.title, ruleId: allowed.rule.id, rule: allowed.rule.label ?? allowed.rule.pattern });
+    if (allowed.via === 'rule') {
+      io.emit({ type: 'approval_auto', requestId: allowed.approval.id, title: allowed.approval.title, ruleId: allowed.rule.id, rule: allowed.rule.label ?? allowed.rule.pattern, via: 'rule' });
+    } else {
+      // PLQ-430: „Rozstrzygnięte automatycznie: poziom autonomii Auto” (+ where the level came from)
+      io.emit({
+        type: 'approval_auto',
+        requestId: allowed.approval.id,
+        title: allowed.approval.title,
+        rule: allowed.reason,
+        via: 'autonomy',
+        level: allowed.level,
+        ...(allowed.source ? { source: allowed.source } : {}),
+      });
+    }
     return { approved: true, status: 'approved', comment: null, decidedBy: null };
   }
 

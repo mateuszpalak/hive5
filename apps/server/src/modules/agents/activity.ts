@@ -197,8 +197,11 @@ export class ActivityTracker {
       case 'approval_auto': {
         // PLQ-428: allowed by a permission rule — a settled row right before the tool it is about
         const tool = [...this.#pending.values()].at(-1)?.row ?? null;
-        const row = this.#row(seq, at, 'allowed', clip(event.rule, 160), {
-          ...(tool ? { detail: { forRowId: tool.id, ruleId: event.ruleId } } : { detail: { ruleId: event.ruleId } }),
+        // PLQ-430: or by the run's autonomy level („Rozstrzygnięte automatycznie: poziom autonomii Auto”)
+        const via = event.via === 'autonomy' && event.level ? { autonomy: event.level } : event.ruleId ? { ruleId: event.ruleId } : {};
+        const object = event.via === 'autonomy' && event.source ? `${event.rule} (${event.source})` : event.rule;
+        const row = this.#row(seq, at, 'allowed', clip(object, 160), {
+          detail: { ...(tool ? { forRowId: tool.id } : {}), ...via },
         });
         this.#rows.set(row.id, row);
         const at_ = tool ? this.#order.indexOf(tool.id) : -1;

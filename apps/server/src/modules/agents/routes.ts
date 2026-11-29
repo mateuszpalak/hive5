@@ -195,6 +195,7 @@ export function registerRoutes(
         ...(body.taskId ? { taskId: body.taskId } : {}),
         ...(body.conversationKey ? { conversationKey: body.conversationKey } : {}),
         trigger: 'manual',
+        ...(body.autonomyLevel ? { autonomyLevel: body.autonomyLevel } : {}),
       },
       ...(body.model ? { model: body.model } : {}),
       ...(body.runnerTarget ? { runnerTarget: body.runnerTarget } : {}),

@@ -44,6 +44,7 @@ follows in code and product), **links**.
 | [D27](#d27) | 2026-11-29 | Typed Tauri commands; no generic daemon passthrough from the webview |
 | [D28](#d28) | 2026-11-29 | Agent results are reviewed by version; commit only after acceptance |
 | [D31](#d31) | 2026-11-29 | Restarts wait for „Kontynuuj”; Claude Code CLI conversations are imported read-only |
+| [D32](#d32) | 2026-11-29 | Autonomy levels Ask / Auto / Full with scoped overrides; stops always win |
 
 ---
 
@@ -578,6 +579,39 @@ follows in code and product), **links**.
 - **Consequences:** runner feature `claude_sessions`, local RPC `claude.sessions` / `claude.read`,
   `RunnerJob.cwdSource`, migration 121 (`chat_conversations.import_meta`), `docs/HIVE-CORE.md` §18.
 - **Links:** PLQ-436.
+
+<a id="d32"></a>
+## D32 (2026-11-29) Autonomy levels Ask / Auto / Full with scoped overrides; stops always win
+
+- **Context:** after „Zawsze pozwalaj na…” (D25) people still clicked through every low-risk call
+  of a new kind; the owner wanted one autonomy setting with overrides and a visible log of what
+  Hive5 decided on their behalf (PLQ-430).
+- **Decision:**
+  - Three levels for tool approvals: **Ask** (default — every call without a rule asks), **Auto**
+    (low-risk calls inside the run's workspace are allowed; deleting, moving, history rewrites,
+    hidden code, network, paths outside the workspace, medium and high risk ask), **Full**
+    (everything is allowed except the stops). The stops (high risk, privilege escalation, network
+    + secrets, files outside the workspace or with secrets, local / IP URLs, `request_approval`,
+    and the stop rules of PLQ-434) are never passed by any level.
+  - Overrides cascade org → project → agent → channel → automation → run; the narrowest scope
+    with a value wins; at one scope a person's own value beats the admin's value for everyone.
+    **No org-wide Full.**
+  - Authority follows who may decide the approvals (D17): everyone sets their own value (it only
+    covers their own runs); only admins set a value for everyone, the org default and an
+    automation's level; a run's level is set by its acting person or an admin. Agents cannot
+    change a level.
+  - Same scope limit as D25: levels apply only to runs the person started themselves. Webhook,
+    event, untrusted agent-chain and other people's automation runs stay on Ask unless an admin
+    set a level for that automation.
+  - Every call a level allowed is recorded like a rule decision (an approved `agent_approvals` row
+    without `decided_by`, with the level and where it came from) and shown in the run as
+    „Rozstrzygnięte automatycznie: poziom autonomii Auto”, in „Co Hive5 zdecydował za Ciebie” and
+    in the counter „Hive5 zdecydował dziś za Ciebie N razy” (today in the person's time zone).
+  - Full is switched on with press-and-hold and shown as a `warning` chip while it applies (amber
+    stays reserved for „waiting for a person”, D15).
+- **Consequences:** migration 231; `decideToolPermission` takes `autonomy`; the agent permission
+  mode „Pełne uprawnienia” stays a separate setting (PLQ-434 enforces the stops for it).
+- **Links:** PLQ-430; `packages/contracts/src/autonomy.ts`, `apps/server/src/modules/agents/autonomy.ts`.
 
 <a id="d33"></a>
 ## D33 (2026-11-29) Stop rules: dangerous commands always wait for a person

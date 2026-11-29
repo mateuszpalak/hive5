@@ -546,7 +546,7 @@ export async function listChannelApprovals(db: Queryable, filter: { orgId: Id; c
     SELECT ap.*, r.context ->> 'threadId' AS chat_thread_id, r.context ->> 'chatMessageId' AS chat_message_id,
            r.context ->> 'conversationId' AS chat_conversation_id
     FROM agent_approvals ap JOIN agent_runs r ON r.id = ap.run_id
-    WHERE ap.org_id = ${filter.orgId} AND r.context ->> 'channelId' = ${filter.channelId} AND ap.rule_id IS NULL
+    WHERE ap.org_id = ${filter.orgId} AND r.context ->> 'channelId' = ${filter.channelId} AND ap.rule_id IS NULL AND ap.autonomy_level IS NULL
     ORDER BY ap.created_at DESC LIMIT ${filter.limit ?? 100}`;
   return rows.map(({ chatThreadId, chatMessageId, chatConversationId, ...a }) => ({
     ...a,
