@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ChainBrake, LimitPause } from './limit-guard.ts';
+import type { ResultReviewStatus } from './result-review.ts';
 import type {
   Agent,
   AgentRunEvent,
@@ -124,6 +125,8 @@ export interface HiveEventMap {
   'agent.limit_pause.changed': { pause: LimitPause };
   /** F12: an agent ↔ agent chain waits for a person, or it was decided */
   'agent.chain_brake.changed': { brake: ChainBrake };
+  /** PLQ-429: a result review got a new version or a decision (same audience as the run) */
+  'agent.review.changed': { reviewId: Id; orgId: Id; runIds: Id[]; status: ResultReviewStatus; latestVersion: number };
   /** F12 (server only): „Kontynuuj (+N)” — the chat starts the runs the chain was stopped at */
   'agent.chain.continued': { brakeId: Id; orgId: Id; channelId: Id; triggerMessageId: Id; agentIds: Id[] };
   /** a device runner connected / disconnected / was registered, renamed, shared or revoked */
