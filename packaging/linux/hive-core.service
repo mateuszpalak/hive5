@@ -1,0 +1,47 @@
+# Hive5 Core (hive-core) as a systemd *user* service on Linux (docs/HIVE-CORE.md §2.5).
+#
+# Install:  install -Dm644 hive-core.service ~/.config/systemd/user/hive-core.service
+#           systemctl --user daemon-reload && systemctl --user enable --now hive-core
+# Headless: loginctl enable-linger "$USER"   (keeps it running without a login session)
+#
+# Adjust the binary path with `systemctl --user edit hive-core` (drop-in) instead of editing
+# this file; see packaging/linux/README.md.
+
+[Unit]
+Description=Hive5 Core (hive-core) - local agent and terminal sessions
+Documentation=https://github.com/mateuszpalak/hive5/blob/main/docs/HIVE-CORE.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# `--runner` starts the device runner only when `hive-core pair` (or the desktop app) enabled it
+# in <state>/runner.json; without a pairing it is a plain local daemon.
+ExecStart=%h/.local/bin/hive-core daemon --foreground --runner
+# A plain SIGTERM ends running agent turns as interrupted. Drain first: let the turns finish
+# (up to 60 s), then wait for the daemon to exit before systemd sends SIGTERM to what is left.
+ExecStop=/bin/sh -c '"%h/.local/bin/hive-core" server stop --drain --timeout 60 || exit 0; i=0; while [ "$i" -lt 75 ] && kill -0 "$MAINPID" 2>/dev/null; do sleep 1; i=$((i+1)); done'
+TimeoutStopSec=90
+# only the daemon gets SIGTERM; it stops its own agent / terminal children (process groups)
+KillMode=mixed
+
+Restart=on-failure
+RestartSec=5s
+# 2 = usage error, 3 = another instance owns the state dir, 4 = runner token rejected (re-pair):
+# restarting would not help
+RestartPreventExitStatus=2 3 4
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+# The user's own tools: claude (Claude Code CLI), git, gh, the shell. The daemon resolves `claude`
+# on this PATH; set "claudePath" in <state>/config.json for another location.
+Environment=PATH=%h/.local/bin:%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+
+# Sandboxing is per session (docs/HIVE-CORE.md §9), not per unit. Not set on purpose:
+# NoNewPrivileges (breaks setuid helpers such as bwrap on some distributions and sudo inside
+# sessions), ProtectHome / ProtectSystem (agents work in the user's repositories with their tools),
+# UMask (files agents create in repositories keep the usual modes).
+LimitNOFILE=65536
+
+[Install]
+WantedBy=default.target

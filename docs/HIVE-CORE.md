@@ -140,6 +140,16 @@ error instead of truncating.
   `/tmp/hive-core-<uid>`) is only accepted when it is a real directory owned by the daemon's euid
   with mode `0700` (another local user cannot pre-create it and plant a listener).
 
+### 2.5 Linux: systemd user service
+
+`packaging/linux/hive-core.service` (install steps: `packaging/linux/README.md`) runs
+`hive-core daemon --foreground --runner` as the user (`~/.config/systemd/user`, `systemctl --user
+enable --now hive-core`, `loginctl enable-linger` on headless machines). Stop drains
+(`ExecStop`: `server stop --drain --timeout 60`, then waits for the daemon to exit;
+`TimeoutStopSec=90`, `KillMode=mixed`); `Restart=on-failure` after 5 s, but not for exit codes 2,
+3 and 4 (§2.2: usage, already running, runner token rejected). The runner only connects when
+`runner.json` is enabled (`hive-core pair`).
+
 ---
 
 ## 3. Wire protocol
