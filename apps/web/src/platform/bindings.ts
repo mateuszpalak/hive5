@@ -82,9 +82,9 @@ export const commands = {
 	deviceInfo: (options?: InvokeOptions) => typedError<LocalDeviceInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("device_info", undefined, options)),
 	/**
 	 *  Check for an app update through the configured Hive5 server (or the build-time endpoint).
-	 *  Returns null when the app is up to date.
+	 *  Returns null when the app is up to date. `channel` (PLQ-436): `stable` (default) or `preview`.
 	 */
-	appUpdateCheck: (serverUrl: string, options?: InvokeOptions) => typedError<AppUpdateInfo | null, CommandError_Serialize>(__TAURI_INVOKE("app_update_check", { serverUrl }, options)),
+	appUpdateCheck: (serverUrl: string, channel: UpdateChannel | null, options?: InvokeOptions) => typedError<AppUpdateInfo | null, CommandError_Serialize>(__TAURI_INVOKE("app_update_check", { serverUrl, channel }, options)),
 	/**  Download and install the update found by the last `app_update_check` (signature-verified). */
 	appUpdateInstall: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_update_install", undefined, options)),
 };
@@ -559,6 +559,9 @@ export type TerminalStartInput_Serialize = {
 	rows: number,
 	name?: string | null,
 };
+
+/**  „Kanał aktualizacji” chosen in Ustawienia → Aplikacja (PLQ-436); a closed enum. */
+export type UpdateChannel = "stable" | "preview";
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

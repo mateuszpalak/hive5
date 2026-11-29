@@ -319,6 +319,29 @@ fn schemas() -> Value {
             ],
             &["id", "source", "herdrSession", "paneId", "workspaceId", "tabId", "agent", "title", "status", "cwd", "focused"],
         ),
+        "ClaudeCliSession": obj(
+            &[
+                ("id", s("string")),
+                ("title", nullable(s("string"))),
+                ("projectPath", nullable(s("string"))),
+                ("gitBranch", nullable(s("string"))),
+                ("lastActivityAt", nullable(s("string"))),
+                ("messageCount", s("integer")),
+                ("entrypoint", nullable(s("string"))),
+            ],
+            &["id", "title", "projectPath", "gitBranch", "lastActivityAt", "messageCount", "entrypoint"],
+        ),
+        "ClaudeCliTranscript": obj(
+            &[
+                ("session", r("ClaudeCliSession")),
+                (
+                    "messages",
+                    json!({"type": "array", "items": obj(&[("role", enum_of(&["user", "assistant"])), ("text", s("string")), ("at", nullable(s("string")))], &["role", "text", "at"])}),
+                ),
+                ("truncated", s("boolean")),
+            ],
+            &["session", "messages", "truncated"],
+        ),
         "DaemonInfo": daemon_info,
         "ErrorReason": error_reason(),
     })
@@ -339,7 +362,7 @@ fn errors() -> Value {
         "InvalidParams": e(-32602, "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden, invalid_provider)"),
         "Internal": e(-32603, "internal error"),
         "NotFound": e(-32001, "not found (session_not_found, approval_not_found, subscription_not_found, attachment_not_found)"),
-        "InvalidState": e(-32002, "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable)"),
+        "InvalidState": e(-32002, "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable, claude_unavailable)"),
         "Unauthorized": e(-32003, "unauthorized (hello_required, protocol_mismatch)"),
         "Limit": e(-32004, "limit (max_sessions, queue_full, uid_range_exhausted)"),
         "SpawnFailed": e(-32005, "spawn failed (claude_not_found, codex_not_found, isolation_unavailable, isolation_required, spawn_error)"),
@@ -569,6 +592,20 @@ pub fn document() -> Value {
             vec![param("export", s("boolean"), false), param("import", s("boolean"), false)],
             obj(&[("herdr", r("HerdrStatus"))], &["herdr"]),
             &[],
+        ),
+        method(
+            "claude.sessions",
+            "Claude Code CLI conversations on this device (§18), newest first, read-only (Hive5's own sessions left out).",
+            vec![param("limit", s("integer"), false)],
+            obj(&[("sessions", json!({"type": "array", "items": r("ClaudeCliSession")}))], &["sessions"]),
+            &["InvalidState"],
+        ),
+        method(
+            "claude.read",
+            "Bounded transcript (user / assistant text) of one Claude Code CLI conversation (§18), read-only.",
+            vec![param("sessionId", s("string"), true)],
+            obj(&[("transcript", r("ClaudeCliTranscript"))], &["transcript"]),
+            &["InvalidState"],
         ),
     ];
     json!({

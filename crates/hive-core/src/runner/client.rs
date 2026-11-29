@@ -26,7 +26,6 @@ use crate::runner::outbox::{Outbox, RunState, RunsFile};
 use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
 use crate::types::*;
 
-pub const RECOVERY_PROMPT: &str = "Hive5 Core został zrestartowany w trakcie Twojej pracy — sprawdź stan workspace i dokończ zadanie.";
 const TEXT_COALESCE: Duration = Duration::from_millis(50);
 const PING_EVERY: Duration = Duration::from_secs(25);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
@@ -100,8 +99,12 @@ struct Job {
     max_turns: Option<u32>,
     system_prompt_mode: Option<SystemPromptMode>,
     idempotency_key: Option<String>,
-    /// server-provided message for resuming a turn a daemon restart interrupted
+    /// server-provided message for resuming a turn a daemon restart interrupted; without it the
+    /// run ends `interrupted` and waits for the person's „Kontynuuj" on the server (PLQ-436)
     recovery_prompt: Option<String>,
+    /// `claude_session`: work in the directory the resumed Claude Code conversation was started
+    /// in (an imported CLI conversation, §18) instead of a project mapping
+    cwd_source: Option<String>,
     /// guard hooks (Hive5 PLAN §15.1 p.4)
     guards: Option<crate::types::GuardSpec>,
 }
@@ -131,6 +134,8 @@ struct Runner {
     dirty: bool,
     /// the server takes `local.sessions` (herdr import, §17)
     local_sessions: bool,
+    /// the server may ask for the device's Claude Code conversations (§18)
+    claude_sessions: bool,
 }
 
 pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Receiver<bool>, conn: Connection) {
@@ -166,6 +171,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         start_tx,
         dirty: false,
         local_sessions: false,
+        claude_sessions: false,
     };
     r.update_active();
     let mut backoff = Duration::from_secs(1);
@@ -297,7 +303,10 @@ impl Runner {
         log_server_contract(&hello);
         let server_proto = hello.get("protocol").and_then(Value::as_u64).unwrap_or(1) as u32;
         self.protocol = server_proto.clamp(1, RUNNER_PROTOCOL);
-        self.local_sessions = self.protocol >= 2 && hello.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x == "local_sessions"));
+        let protocol = self.protocol;
+        let server_has = |name: &str| protocol >= 2 && hello.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x == name));
+        self.local_sessions = server_has("local_sessions");
+        self.claude_sessions = server_has("claude_sessions");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -310,7 +319,7 @@ impl Runner {
         if self.protocol >= 2 {
             let active: Vec<Value> = self.runs.runs.values().map(|r| json!({"runId": r.run_id, "lastSeq": r.seq, "finished": r.finished})).collect();
             mine["protocol"] = json!(RUNNER_PROTOCOL);
-            mine["features"] = json!(["seq", "resume", "approvals", "steer", "attachments", "mcp", "local_sessions"]);
+            mine["features"] = json!(["seq", "resume", "approvals", "steer", "attachments", "mcp", "local_sessions", "claude_sessions"]);
             mine["activeRuns"] = json!(active);
             mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
         } else {
@@ -475,7 +484,8 @@ impl Runner {
             "agent.turn.finished" => {
                 self.flush_text(&run_id);
                 let status = ev.data.get("status").and_then(Value::as_str).unwrap_or("failed");
-                if status == "interrupted" && self.runs.runs.get(&run_id).is_some_and(|r| r.recovery) {
+                let interrupted = status == "interrupted";
+                if interrupted && self.runs.runs.get(&run_id).is_some_and(|r| r.recovery) {
                     return; // the recovery turn follows and reports run.done
                 }
                 let status = match status {
@@ -483,13 +493,17 @@ impl Runner {
                     "cancelled" => "cancelled",
                     _ => "failed",
                 };
-                let msg = json!({
+                let mut msg = json!({
                     "t": "run.done", "runId": run_id, "status": status,
                     "result": ev.data.get("result").cloned().unwrap_or(Value::Null),
                     "error": ev.data.get("error").cloned().unwrap_or(Value::Null),
                     "providerSessionId": ev.data.get("claudeSessionId").cloned().unwrap_or(Value::Null),
                     "usage": ev.data.get("usage").cloned().unwrap_or(Value::Null),
                 });
+                if interrupted {
+                    // PLQ-436: no recovery turn — the server parks the run until „Kontynuuj"
+                    msg["reason"] = json!("restart");
+                }
                 self.finish_run(&run_id, msg, ev.session_id.clone());
             }
             "session.exited" => {
@@ -651,10 +665,50 @@ impl Runner {
                     }
                 });
             }
+            "claude.list" | "claude.read" => self.on_claude_request(t, &v),
             "hello" | "pong" => {}
             "error" => tracing::warn!(code = ?v.get("code"), message = ?v.get("message"), "runner: server error"),
             _ => {}
         }
+    }
+
+    /// `claude.list` / `claude.read` (§18): read-only, answered off the event loop.
+    fn on_claude_request(&self, t: &str, v: &Value) {
+        let request_id = v.get("requestId").and_then(Value::as_str).unwrap_or("").to_string();
+        if !self.claude_sessions || request_id.is_empty() || request_id.len() > 100 {
+            return;
+        }
+        let root = crate::claude_history::projects_dir(&self.d.daemon_env);
+        let list = t == "claude.list";
+        let limit = v
+            .get("limit")
+            .and_then(Value::as_u64)
+            .map_or(crate::claude_history::MAX_LISTED, |l| usize::try_from(l).unwrap_or(usize::MAX).clamp(1, crate::claude_history::MAX_LISTED));
+        let session_id = v.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string();
+        let tx = self.ws_tx.clone();
+        tokio::spawn(async move {
+            let answer = tokio::task::spawn_blocking(move || {
+                let Some(root) = root else {
+                    return Err("Nie znaleziono katalogu Claude Code (~/.claude) na urządzeniu".to_string());
+                };
+                if list {
+                    Ok(json!({"sessions": crate::claude_history::list(&root, limit)}))
+                } else {
+                    crate::claude_history::read(&root, &session_id).map(|t| json!({"transcript": t}))
+                }
+            })
+            .await
+            .unwrap_or_else(|e| Err(format!("Odczyt rozmów Claude Code nie powiódł się: {e}")));
+            let mut msg = match answer {
+                Ok(v) => v,
+                Err(e) => json!({"error": e}),
+            };
+            msg["t"] = json!(if list { "claude.list.result" } else { "claude.read.result" });
+            msg["requestId"] = json!(request_id);
+            if let Some(tx) = tx {
+                let _ = tx.send(Message::Text(msg.to_string().into()));
+            }
+        });
     }
 
     async fn abandon(&mut self, run_id: &str) {
@@ -703,41 +757,70 @@ impl Runner {
         }
         let project_id = job.project.as_ref().map(|p| p.id.clone()).or(job.project_id.clone());
         let mut project_path: Option<String> = None;
-        let cwd = match project_id.as_ref().and_then(|id| self.cfg.projects.get(id)) {
-            Some(path) => {
-                project_path = Some(path.clone());
-                let p = PathBuf::from(path);
-                if !p.is_dir() {
+        let from_claude = job.cwd_source.as_deref() == Some("claude_session");
+        let claude_cwd = if from_claude {
+            let resume = job.resume_session_id.clone().unwrap_or_default();
+            let found = crate::claude_history::projects_dir(&self.d.daemon_env)
+                .ok_or_else(|| "Nie znaleziono katalogu Claude Code (~/.claude) na urządzeniu".to_string())
+                .and_then(|root| crate::claude_history::session_cwd(&root, &resume));
+            match found {
+                Ok(dir) => Some(dir),
+                Err(e) => {
+                    self.reject(&run_id, "invalid_job", e);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let mapped = if claude_cwd.is_some() { None } else { project_id.as_ref().and_then(|id| self.cfg.projects.get(id)).cloned() };
+        let cwd = if let Some(dir) = claude_cwd {
+            // the conversation lives in its folder: `--resume` finds it only there (never a worktree)
+            let path = dir.to_string_lossy().into_owned();
+            if self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(path.as_str())) {
+                self.reject(&run_id, "busy", "W folderze tej rozmowy Claude Code trwa już inny przebieg — spróbuj ponownie po jego zakończeniu".into());
+                return;
+            }
+            project_path = Some(path);
+            dir
+        } else {
+            match mapped.as_ref() {
+                Some(path) => {
+                    project_path = Some(path.clone());
+                    let p = PathBuf::from(path);
+                    if !p.is_dir() {
+                        self.reject(
+                            &run_id,
+                            "no_project_mapping",
+                            format!("Lokalna ścieżka projektu nie istnieje: {path} — popraw ją w aplikacji Hive5 (Urządzenie → Projekty)"),
+                        );
+                        return;
+                    }
+                    p
+                }
+                None if job.workspace.as_deref() == Some("none") || project_id.is_none() => {
+                    let dir = self.d.paths.scratch().join(sanitize_name(&job.agent_id));
+                    if let Err(e) = std::fs::create_dir_all(&dir) {
+                        self.reject(&run_id, "internal", format!("Nie można utworzyć katalogu roboczego: {e}"));
+                        return;
+                    }
+                    dir
+                }
+                None => {
+                    let name = job.project.as_ref().and_then(|p| p.name.clone()).unwrap_or_else(|| project_id.clone().unwrap_or_default());
                     self.reject(
                         &run_id,
                         "no_project_mapping",
-                        format!("Lokalna ścieżka projektu nie istnieje: {path} — popraw ją w aplikacji Hive5 (Urządzenie → Projekty)"),
+                        format!("Brak lokalnej ścieżki dla projektu {name} — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"),
                     );
                     return;
                 }
-                p
-            }
-            None if job.workspace.as_deref() == Some("none") || project_id.is_none() => {
-                let dir = self.d.paths.scratch().join(sanitize_name(&job.agent_id));
-                if let Err(e) = std::fs::create_dir_all(&dir) {
-                    self.reject(&run_id, "internal", format!("Nie można utworzyć katalogu roboczego: {e}"));
-                    return;
-                }
-                dir
-            }
-            None => {
-                let name = job.project.as_ref().and_then(|p| p.name.clone()).unwrap_or_else(|| project_id.clone().unwrap_or_default());
-                self.reject(
-                    &run_id,
-                    "no_project_mapping",
-                    format!("Brak lokalnej ścieżki dla projektu {name} — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"),
-                );
-                return;
             }
         };
         // two runs must never edit the same working copy at once: a run that shares its project
         // with an active run works in its own git worktree (or waits when the dir is no repo)
-        let shared = project_path.as_ref().is_some_and(|pp| self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(pp.as_str())));
+        let shared = !from_claude
+            && project_path.as_ref().is_some_and(|pp| self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(pp.as_str())));
         let worktree = if shared {
             if !cwd.join(".git").exists() {
                 self.reject(
@@ -756,7 +839,7 @@ impl Runner {
             RunState {
                 run_id: run_id.clone(),
                 idempotency_key: job.idempotency_key.clone(),
-                recovery: true,
+                recovery: job.recovery_prompt.as_deref().is_some_and(|p| !p.trim().is_empty()),
                 project_path: project_path.clone(),
                 worktree: worktree.as_ref().map(|w| w.to_string_lossy().into_owned()),
                 ..Default::default()
@@ -879,7 +962,7 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         mcp_servers: if mcp.is_empty() { None } else { Some(mcp) },
         resume: job.resume_session_id.clone().filter(|r| !r.is_empty()),
         max_turns: job.max_turns,
-        recovery_prompt: Some(job.recovery_prompt.clone().filter(|p| !p.trim().is_empty()).unwrap_or_else(|| RECOVERY_PROMPT.into())),
+        recovery_prompt: job.recovery_prompt.clone().filter(|p| !p.trim().is_empty()),
         guards: job.guards.clone(),
         ..Default::default()
     };

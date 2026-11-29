@@ -36,7 +36,7 @@ export interface HandoffTarget {
 
 /** The free share of the 5-hour window as a short label. */
 export function availableLabel(m: Pick<TeamMemberLimits, 'available' | 'fiveHour'>): string {
-  if (m.available === null) return 'limit nieznany';
+  if (m.available === null) return 'limit: nieznane';
   return `${m.available}% wolnego (5 h)`;
 }
 
