@@ -476,6 +476,38 @@ announces both in `GET /api/health`, in the WS `hello` and in the runner hello (
   `true`/`false`, or `null` when unknown (not loaded yet, or a server older than revision 1) — then
   keep the old behaviour. When it is `false`, hide or disable the feature and say why.
 
+### API responses are validated by the client (PLQ-422)
+
+Response schemas (zod) live only in `@hive/contracts` (`api-responses.ts`, helpers in
+`wire-schema.ts`). Each schema is tied to its contract interface with `conforms<T>()`, the server
+handler builds the same interface (`return { agents } satisfies AgentsResponse`), so drift on either
+side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
+
+- Web: `api.get(path, schema, opts?)` (and `post/put/patch(path, body, schema, opts?)`,
+  `delete(path, schema, opts?)`) parses the 2xx body. A mismatch throws `ContractError` (an
+  `ApiError` with `code: 'contract_mismatch'`, `endpoint`, `issues`, the server's and the client's
+  `contractRevision` and the server version), logs the issues and raises a strip „Serwer zwrócił
+  nieoczekiwane dane”; `/api/me` shows a full page with the same message.
+- Forward compatible on purpose: loose objects (unknown fields pass through), `tolerantEnum`
+  (an unknown value falls back to the option that offers the fewest actions — e.g. approval status →
+  `cancelled`, role → `member`, run status → `running`), `droppable` optional sub-objects (a run
+  payer with an unknown rule is dropped, not mislabelled), `knownKindArray` (unknown run event types
+  are skipped). Deep shapes the client only passes along are `unvalidatedObject<T>()`.
+- Escape hatch: `api.get<T>(path, opts?)` without a schema trusts `T` unchecked. New endpoints use
+  a schema; migrate an old one when you touch it.
+- Migrated: `GET /api/health`, `GET /auth/config`, `GET /api/me`, `GET /api/chat/channels`,
+  `GET /api/chat/channels/browse`, `GET /api/chat/channels/:id/messages`, `GET /api/agents`,
+  `POST /api/agents`, `PATCH /api/agents/:id`, `GET /api/agents/:id`, `GET|POST /api/agents/:id/runs`,
+  `GET /api/agents/runs/:id`, `GET /api/agents/approvals`, `GET /api/agents/approvals/channel/:id`,
+  `GET|PUT /api/team/settings`, `GET /api/team/limits`, `GET /api/team/handoffs`,
+  `GET /api/team/handoffs/:id`, `POST /api/team/handoffs`, `POST /api/team/handoffs/:id/{decide,cancel}`.
+- Not migrated yet (unchecked `api.get<T>`): the rest — chat (directory, channel detail, members,
+  threads, transcripts, conversations, search, reminders, attachments, pins, router log, canvas),
+  agents (options, usage, activity, providers, limits, limit pauses / chain brakes, feedback,
+  proposals, memories, approval decisions), org members and projects, tokens, dashboard / inbox,
+  tasks, workflows (incl. workflow approvals), automations, marketplace, knowledge, runners /
+  devices, a2a, features, sidebar layouts, profile mutations.
+
 ### Auth model
 
 - Google OAuth (authorization code + PKCE + nonce, id_token verified against Google JWKS),

@@ -1,7 +1,8 @@
+import { agentsResponseSchema, handoffResponseSchema, teamLimitsResponseSchema } from '@hive/contracts';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Forward, Laptop, Sparkles } from 'lucide-react';
-import type { Agent, CreateHandoffBody, Handoff, HandoffSourceKind, Id, TeamLimitsResponse, TeamMemberLimits } from '@hive/contracts';
+import type { CreateHandoffBody, Handoff, HandoffSourceKind, Id, TeamMemberLimits } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { Avatar, Badge, Button, Dialog, Field, Input, Select, Spinner, Textarea, limitLevel, toast, type ButtonProps, type LimitLevel } from '@/ui';
 import { useSession } from './session';
@@ -17,7 +18,7 @@ export function useTeamLimits(enabled = true) {
   return useQuery({
     queryKey: teamKeys.limits(org.id),
     enabled,
-    queryFn: () => api.get<TeamLimitsResponse>('/api/team/limits'),
+    queryFn: () => api.get('/api/team/limits', teamLimitsResponseSchema),
     staleTime: 30_000,
   });
 }
@@ -71,7 +72,7 @@ export function HandoffDialog({
   const agents = useQuery({
     queryKey: ['agents', 'list', org.id],
     enabled: needsAgent,
-    queryFn: async () => (await api.get<{ agents: Agent[] }>('/api/agents')).agents,
+    queryFn: async () => (await api.get('/api/agents', agentsResponseSchema)).agents,
   });
   const candidates = (limits.data?.members ?? []).filter((m) => !m.me);
   const [executorId, setExecutorId] = useState<Id | null>(preselected ?? null);
@@ -83,7 +84,7 @@ export function HandoffDialog({
   const [maxMinutes, setMaxMinutes] = useState('');
 
   const send = useMutation({
-    mutationFn: (body: CreateHandoffBody) => api.post<{ handoff: Handoff }>('/api/team/handoffs', body),
+    mutationFn: (body: CreateHandoffBody) => api.post('/api/team/handoffs', body, handoffResponseSchema),
     onSuccess: ({ handoff }) => {
       void qc.invalidateQueries({ queryKey: ['team'] });
       toast.success(handoff.status === 'pending' ? `Wysłano prośbę do ${handoff.executorName}` : `${handoff.executorName} przyjął(a) zlecenie automatycznie`);

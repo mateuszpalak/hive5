@@ -1,0 +1,104 @@
+import { rm } from 'node:fs/promises';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { z } from 'zod';
+import {
+  agentApprovalsResponseSchema,
+  agentDetailResponseSchema,
+  agentResponseSchema,
+  agentRunDetailResponseSchema,
+  agentRunResponseSchema,
+  agentRunsResponseSchema,
+  agentsResponseSchema,
+  authConfigResponseSchema,
+  chatChannelsResponseSchema,
+  chatMessagesPageSchema,
+  handoffsResponseSchema,
+  meResponseSchema,
+  serverHealthSchema,
+  teamLimitsResponseSchema,
+  teamSettingsResponseSchema,
+  type AuthTokenResponse,
+} from '@hive/contracts';
+import { createTestApp, type TestApp } from './helpers.ts';
+import { writeFakePlugins } from './fake-provider.ts';
+
+/**
+ * PLQ-422: the real server's responses parse with the `@hive/contracts` schemas the web client uses
+ * (tsc checks the types with `satisfies`; this checks the actual JSON, dates and nulls included).
+ */
+
+process.env['HIVE_TEAM_BACKGROUND'] = '0';
+
+let t: TestApp;
+let pluginsDir: string;
+let ala: AuthTokenResponse;
+
+async function get(url: string, token = ala.token): Promise<unknown> {
+  const res = await t.app.inject({ method: 'GET', url, headers: t.bearer(token) });
+  expect(res.statusCode, `${url}: ${res.body}`).toBe(200);
+  return res.json();
+}
+
+async function send(method: 'POST' | 'PUT', url: string, payload: object): Promise<unknown> {
+  const res = await t.app.inject({ method, url, headers: t.bearer(ala.token), payload });
+  expect(res.statusCode, `${url}: ${res.body}`).toBeLessThan(300);
+  return res.json();
+}
+
+function expectContract(schema: z.ZodType, body: unknown): void {
+  const r = schema.safeParse(body);
+  expect(r.success ? [] : r.error.issues).toEqual([]);
+}
+
+beforeAll(async () => {
+  pluginsDir = await writeFakePlugins();
+  t = await createTestApp({ modules: ['chat', 'agents', 'team', 'runners'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_AGENT_RUNTIME: 'sdk' } });
+  ala = await t.login('ala@contracts.test', 'Ala');
+});
+
+afterAll(async () => {
+  await t?.close();
+  if (pluginsDir) await rm(pluginsDir, { recursive: true, force: true });
+});
+
+describe('server responses match the client contracts (PLQ-422)', () => {
+  it('health, auth config and me', async () => {
+    expectContract(serverHealthSchema, await get('/api/health'));
+    expectContract(authConfigResponseSchema, await get('/auth/config'));
+    expectContract(meResponseSchema, await get('/api/me'));
+  });
+
+  it('chat channels and messages', async () => {
+    const channels = await get('/api/chat/channels');
+    expectContract(chatChannelsResponseSchema, channels);
+    expectContract(chatChannelsResponseSchema, await get('/api/chat/channels/browse'));
+    const channelId = chatChannelsResponseSchema.parse(channels).channels[0]!.id;
+    await send('POST', `/api/chat/channels/${channelId}/messages`, { body: 'Cześć zespole' });
+    const page = await get(`/api/chat/channels/${channelId}/messages`);
+    expectContract(chatMessagesPageSchema, page);
+    expect(chatMessagesPageSchema.parse(page).messages.length).toBeGreaterThan(0);
+  });
+
+  it('agents, runs and approvals', async () => {
+    const created = await send('POST', '/api/agents', { name: 'Kontrakt', permissions: 'ask_first' });
+    expectContract(agentResponseSchema, created);
+    const agentId = agentResponseSchema.parse(created).agent.id;
+    expectContract(agentsResponseSchema, await get('/api/agents'));
+    const started = await send('POST', `/api/agents/${agentId}/runs`, { prompt: 'cześć' });
+    expectContract(agentRunResponseSchema, started);
+    const runId = agentRunResponseSchema.parse(started).run.id;
+    await t.bus.idle();
+    expectContract(agentRunsResponseSchema, await get(`/api/agents/${agentId}/runs`));
+    expectContract(agentRunsResponseSchema, await get('/api/agents/runs'));
+    expectContract(agentDetailResponseSchema, await get(`/api/agents/${agentId}`));
+    expectContract(agentRunDetailResponseSchema, await get(`/api/agents/runs/${runId}`));
+    expectContract(agentApprovalsResponseSchema, await get('/api/agents/approvals'));
+  });
+
+  it('team settings, limits and handoffs', async () => {
+    expectContract(teamSettingsResponseSchema, await get('/api/team/settings'));
+    expectContract(teamSettingsResponseSchema, await send('PUT', '/api/team/settings', { visibility: 'org' }));
+    expectContract(teamLimitsResponseSchema, await get('/api/team/limits'));
+    expectContract(handoffsResponseSchema, await get('/api/team/handoffs'));
+  });
+});
