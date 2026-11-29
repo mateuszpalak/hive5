@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::daemon::{ApproveParams, Daemon, ReadParams};
-use crate::error::{RpcError, RpcResult};
+use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::rpc::conn::{AttachMode, ConnHandle};
 use crate::terminal::key_bytes;
 use crate::types::*;
@@ -30,7 +30,7 @@ pub fn hello(d: &Daemon, conn: &ConnHandle, params: &Value) -> RpcResult<Value> 
     let protocol = params.get("protocol").and_then(Value::as_u64);
     if protocol != Some(PROTOCOL_VERSION as u64) {
         return Err(RpcError::unauthorized(
-            "protocol_mismatch",
+            ErrorReason::ProtocolMismatch,
             format!("Nieobsługiwana wersja protokołu {}", protocol.map(|p| p.to_string()).unwrap_or_else(|| "?".into())),
         )
         .with("supported", json!([PROTOCOL_VERSION])));
@@ -218,7 +218,7 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             }
             let p: P = parse(params)?;
             if !d.bus.unsubscribe(&p.subscription_id, Some(&conn.id)) {
-                return Err(RpcError::not_found("subscription_not_found", "Nie ma takiej subskrypcji"));
+                return Err(RpcError::not_found(ErrorReason::SubscriptionNotFound, "Nie ma takiej subskrypcji"));
             }
             json!({"ok": true})
         }
@@ -249,7 +249,7 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
                 .herdr
                 .read(&crate::herdr::HerdrEnv::from_process(), &p.session_id, p.lines)
                 .await
-                .map_err(|e| RpcError::invalid_state("herdr_unavailable", e))?;
+                .map_err(|e| RpcError::invalid_state(ErrorReason::HerdrUnavailable, e))?;
             json!({"text": text})
         }
         "herdr.configure" => {
@@ -279,7 +279,7 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             }
             let p: P = parse(params)?;
             let root = crate::claude_history::projects_dir(&d.daemon_env)
-                .ok_or_else(|| RpcError::invalid_state("claude_unavailable", "Nie znaleziono katalogu Claude Code (~/.claude)"))?;
+                .ok_or_else(|| RpcError::invalid_state(ErrorReason::ClaudeUnavailable, "Nie znaleziono katalogu Claude Code (~/.claude)"))?;
             let list = method == "claude.sessions";
             let out = tokio::task::spawn_blocking(move || {
                 if list {
@@ -293,7 +293,7 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             })
             .await
             .map_err(|e| RpcError::internal(e.to_string()))?;
-            out.map_err(|e| RpcError::invalid_state("claude_unavailable", e))?
+            out.map_err(|e| RpcError::invalid_state(ErrorReason::ClaudeUnavailable, e))?
         }
         other => return Err(RpcError::method_not_found(other)),
     };

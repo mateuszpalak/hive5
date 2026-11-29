@@ -169,20 +169,23 @@ enable --now hive-core`, `loginctl enable-linger` on headless machines). Stop dr
   `session.detached` (shapes in `protocol.ts` `CoreNotificationMap`). Clients never send
   notifications (they are ignored).
 - **Errors**: standard JSON-RPC codes plus the application range; `error.data.reason` is a stable
-  machine string, `error.message` is human readable (Polish where it reaches the UI).
+  machine string, `error.message` is human readable (Polish where it reaches the UI). Reasons are a
+  closed list (Rust `ErrorReason` in `src/error.rs`, OpenRPC `components.schemas.ErrorReason`, TS
+  `CORE_ERROR_REASONS` in `packages/hive-core-client/src/error-reasons.ts`, kept equal by tests); a
+  reason is added, never renamed, and a client treats one it does not know as `unknown`.
 
 | code | name | typical `reason` |
 |---|---|---|
 | -32700 | parse error | `parse_error` |
 | -32600 | invalid request | `invalid_request`, `line_too_long`, `batch_unsupported` |
 | -32601 | method not found | `method_not_found` |
-| -32602 | invalid params | `invalid_params`, `invalid_env`, `invalid_cwd`, `invalid_kind` |
+| -32602 | invalid params | `invalid_params`, `invalid_env`, `invalid_cwd`, `invalid_kind`, `invalid_config_dir`, `config_dir_forbidden` |
 | -32603 | internal | `internal` |
 | -32001 | not found | `session_not_found`, `approval_not_found`, `subscription_not_found`, `attachment_not_found` |
-| -32002 | invalid state | `session_exited`, `already_decided`, `not_controller`, `not_terminal`, `turn_in_progress` |
-| -32003 | unauthorized | `hello_required`, `peer_not_allowed`, `protocol_mismatch` |
-| -32004 | limit | `max_sessions`, `queue_full` |
-| -32005 | spawn failed | `claude_not_found`, `isolation_unavailable`, `spawn_error` |
+| -32002 | invalid state | `session_exited`, `already_decided`, `not_controller`, `not_terminal`, `shutting_down`, `runner_not_configured`, `herdr_unavailable`, `claude_unavailable` |
+| -32003 | unauthorized | `hello_required`, `protocol_mismatch` |
+| -32004 | limit | `max_sessions`, `queue_full`, `uid_range_exhausted` |
+| -32005 | spawn failed | `claude_not_found`, `isolation_unavailable`, `isolation_required`, `spawn_error` |
 | -32006 | replay gap | `replay_gap` (+ `data.oldestSeq`) |
 | -32007 | unsupported | `unsupported_platform` |
 | -32008 | timeout | `timeout` |

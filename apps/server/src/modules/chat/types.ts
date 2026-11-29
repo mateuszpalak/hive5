@@ -1,6 +1,7 @@
-import type { Actor, AgentStatusLine, Attachment, Channel, ChannelNotificationLevel, Id, IsoDate, Mention, Message, ThreadSubscriptionState } from '@hive/contracts';
+import type { ChatChannelMemberRole, ChatChannelView } from '@hive/contracts';
+import type { Actor, AgentStatusLine, Attachment, Channel, Id, IsoDate, Message, ThreadSubscriptionState } from '@hive/contracts';
 
-export type ChannelMemberRole = 'owner' | 'member';
+export type ChannelMemberRole = ChatChannelMemberRole;
 
 export interface ChannelRow extends Channel {
   dmKey: string | null;
@@ -18,24 +19,8 @@ export interface MemberRow {
 }
 
 /** Channel as returned to clients (sidebar, browse, header). */
-export interface ChannelSummary extends Channel {
-  isDefault: boolean;
-  isMember: boolean;
-  myRole: ChannelMemberRole | null;
-  lastReadAt: IsoDate | null;
-  unread: number;
-  mentions: number;
-  lastMessageAt: IsoDate | null;
-  memberCount: number;
-  /** v2: where agents run for me in this conversation (null = each agent's default runner) */
-  agentRunner?: string | null;
-  /** all members — only for dm / group_dm (used to render the conversation name) */
-  members?: Mention[];
-  /** v3 (PLAN §15.1 p.6): my effective notification level (explicit or the default for the kind) */
-  notificationLevel?: ChannelNotificationLevel;
-  /** v3: true when the level was chosen by me (false = default for the kind) */
-  notificationLevelExplicit?: boolean;
-}
+/** Channel as returned to clients (sidebar, browse, header) — the wire contract lives in @hive/contracts (PLQ-422). */
+export type ChannelSummary = ChatChannelView;
 
 export interface ChannelMemberInfo {
   kind: 'user' | 'agent';

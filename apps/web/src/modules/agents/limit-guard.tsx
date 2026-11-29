@@ -1,17 +1,8 @@
+import { chatChannelsResponseSchema } from '@hive/contracts';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CircleCheck, CircleSlash, Forward, PauseCircle, Play, RotateCcw, Timer, Waypoints, X } from 'lucide-react';
-import {
-  DEFAULT_AGENT_CHAIN_LIMITS,
-  LIMIT_PAUSE_PERCENT,
-  type AgentChainLimits,
-  type AgentChainSettings,
-  type ChainBrake,
-  type Channel,
-  type Id,
-  type LimitPause,
-  type LimitPauseAction,
-} from '@hive/contracts';
+import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type AgentChainLimits, type AgentChainSettings, type ChainBrake, type Id, type LimitPause, type LimitPauseAction } from '@hive/contracts';
 import { api, HandoffDialog, useServerCapability, useSession, useWsEvent, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, Field, formatRenewsAt, formatRenewsIn, Input, Select, Spinner, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
@@ -542,7 +533,7 @@ function useChannels() {
   const { org } = useSession();
   return useQuery({
     queryKey: ['chat', 'channels', org.id, 'autonomy'],
-    queryFn: async () => (await api.get<{ channels: Channel[] }>('/api/chat/channels')).channels.filter((c) => c.kind === 'public' || c.kind === 'private'),
+    queryFn: async () => (await api.get('/api/chat/channels', chatChannelsResponseSchema)).channels.filter((c) => c.kind === 'public' || c.kind === 'private'),
     staleTime: 60_000,
   });
 }

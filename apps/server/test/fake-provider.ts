@@ -8,6 +8,7 @@ import type { ProviderSessionOptions } from '@hive/plugin-sdk';
  * the prompt and by `globalThis.__fakeClaude`:
  *   "tool:<name> <json>"  → calls the Hive5 tool and reports the result
  *   "approve"             → asks for a tool approval and answers with the decision
+ *   "calls:<json>"        → asks for approval of each `{tool, input, title}` ("{cwd}" = workspace); result = JSON booleans
  *   "wait"                → runs until cancelled
  *   "fail"                → reports an error
  *   "long"                → many tool steps (40 ms apart) until done or interrupted (F7 pause)
@@ -68,6 +69,21 @@ export default defineProviderPlugin((host) => ({
           yield { type: 'tool_result', id: 't1', output: out.content, isError: !!out.isError };
           yield { type: 'message', text: JSON.stringify(out.content) };
           yield { type: 'done', result: JSON.stringify(out.content), status: out.isError ? 'failed' : 'succeeded' };
+          return;
+        }
+        if (prompt.startsWith('calls:')) {
+          // PLQ-428: a list of tool calls that each ask for approval ("{cwd}" = the workspace)
+          const calls = JSON.parse(prompt.slice('calls:'.length).split('{cwd}').join(options.cwd));
+          const results = [];
+          for (let i = 0; i < calls.length; i++) {
+            const c = calls[i];
+            yield { type: 'tool_use', id: 'c' + i, name: c.tool, input: c.input };
+            const ok = await options.requestApproval({ tool: c.tool, input: c.input, title: c.title ?? c.tool });
+            results.push(ok);
+            yield { type: 'tool_result', id: 'c' + i, output: ok ? 'ok' : 'denied', isError: !ok };
+          }
+          yield { type: 'message', text: JSON.stringify(results) };
+          yield { type: 'done', result: JSON.stringify(results), status: 'succeeded' };
           return;
         }
         if (prompt === 'approve') {

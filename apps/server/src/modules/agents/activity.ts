@@ -194,6 +194,20 @@ export class ActivityTracker {
         this.#approvals.set(event.requestId, row.id);
         return [row];
       }
+      case 'approval_auto': {
+        // PLQ-428: allowed by a permission rule — a settled row right before the tool it is about
+        const tool = [...this.#pending.values()].at(-1)?.row ?? null;
+        const row = this.#row(seq, at, 'allowed', clip(event.rule, 160), {
+          ...(tool ? { detail: { forRowId: tool.id, ruleId: event.ruleId } } : { detail: { ruleId: event.ruleId } }),
+        });
+        this.#rows.set(row.id, row);
+        const at_ = tool ? this.#order.indexOf(tool.id) : -1;
+        if (!this.#order.includes(row.id)) {
+          if (at_ >= 0) this.#order.splice(at_, 0, row.id);
+          else this.#order.push(row.id);
+        }
+        return [row];
+      }
       case 'status': {
         if (event.status !== 'running' || this.#approvals.size === 0) return [];
         // the run continues: pending approvals were decided

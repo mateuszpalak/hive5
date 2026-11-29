@@ -295,10 +295,8 @@ export const claudeCliTranscriptSchema = z.object({
 export type ClaudeCliTranscript = z.infer<typeof claudeCliTranscriptSchema>;
 
 /** `GET /api/runners/devices/:deviceId/claude-sessions` */
-export interface ClaudeCliSessionsResponse {
-  deviceId: Id;
-  sessions: ClaudeCliSession[];
-}
+export const claudeCliSessionsResponseSchema = z.looseObject({ deviceId: z.string(), sessions: z.array(claudeCliSessionSchema).max(CLAUDE_CLI_LIST_MAX) });
+export type ClaudeCliSessionsResponse = z.infer<typeof claudeCliSessionsResponseSchema>;
 
 /** `POST /api/runners/devices/:deviceId/claude-sessions/:sessionId/import` */
 export const importClaudeSessionBodySchema = z.object({
@@ -306,13 +304,14 @@ export const importClaudeSessionBodySchema = z.object({
   agentId: z.string().uuid(),
 });
 
-export interface ImportClaudeSessionResponse {
-  channelId: Id;
-  conversationId: Id;
+export const importClaudeSessionResponseSchema = z.looseObject({
+  channelId: z.string(),
+  conversationId: z.string(),
   /** messages copied into the tab */
-  imported: number;
-  truncated: boolean;
-}
+  imported: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+});
+export type ImportClaudeSessionResponse = z.infer<typeof importClaudeSessionResponseSchema>;
 
 export const registerDeviceBodySchema = z.object({
   name: z.string().trim().min(1, 'Podaj nazwę urządzenia').max(80),

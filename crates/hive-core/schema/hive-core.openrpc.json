@@ -2730,6 +2730,49 @@
           "runner",
           "isolation"
         ]
+      },
+      "ErrorReason": {
+        "type": "string",
+        "enum": [
+          "parse_error",
+          "invalid_request",
+          "line_too_long",
+          "batch_unsupported",
+          "method_not_found",
+          "invalid_params",
+          "invalid_env",
+          "invalid_cwd",
+          "invalid_kind",
+          "invalid_config_dir",
+          "config_dir_forbidden",
+          "internal",
+          "session_not_found",
+          "approval_not_found",
+          "subscription_not_found",
+          "attachment_not_found",
+          "session_exited",
+          "already_decided",
+          "not_controller",
+          "not_terminal",
+          "hello_required",
+          "protocol_mismatch",
+          "max_sessions",
+          "queue_full",
+          "claude_not_found",
+          "isolation_unavailable",
+          "isolation_required",
+          "uid_range_exhausted",
+          "spawn_error",
+          "replay_gap",
+          "unsupported_platform",
+          "timeout",
+          "cwd_forbidden",
+          "shutting_down",
+          "herdr_unavailable",
+          "runner_not_configured",
+          "claude_unavailable",
+          "unknown"
+        ]
       }
     },
     "errors": {
@@ -2747,7 +2790,7 @@
       },
       "InvalidParams": {
         "code": -32602,
-        "message": "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind)"
+        "message": "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden)"
       },
       "Internal": {
         "code": -32603,
@@ -2759,19 +2802,19 @@
       },
       "InvalidState": {
         "code": -32002,
-        "message": "invalid state (session_exited, already_decided, not_controller, not_terminal, turn_in_progress)"
+        "message": "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable, claude_unavailable)"
       },
       "Unauthorized": {
         "code": -32003,
-        "message": "unauthorized (hello_required, peer_not_allowed, protocol_mismatch)"
+        "message": "unauthorized (hello_required, protocol_mismatch)"
       },
       "Limit": {
         "code": -32004,
-        "message": "limit (max_sessions, queue_full)"
+        "message": "limit (max_sessions, queue_full, uid_range_exhausted)"
       },
       "SpawnFailed": {
         "code": -32005,
-        "message": "spawn failed (claude_not_found, isolation_unavailable, spawn_error)"
+        "message": "spawn failed (claude_not_found, isolation_unavailable, isolation_required, spawn_error)"
       },
       "ReplayGap": {
         "code": -32006,
