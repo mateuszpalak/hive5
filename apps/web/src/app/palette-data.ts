@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
+  CircleUser,
   FileText,
   FlaskConical,
   FolderKanban,
@@ -251,6 +252,8 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
       out.push({ key: `workflow:${w.id}`, kind: 'workflow', label: w.name, hint: w.description || undefined, keywords: [w.slug], group: GROUP.workflows, to: `/workflows/${w.id}`, icon: Workflow });
     }
     for (const n of allNavItems) out.push({ key: `page:${n.to}`, kind: 'page', label: n.label, group: GROUP.pages, to: n.to, icon: n.icon, ...(n.shortLabel ? { keywords: [n.shortLabel] } : {}) });
+    // PLQ-467: my own profile page (the one others see, with „Edytuj profil”)
+    out.push({ key: 'page:me', kind: 'page', label: 'Mój profil', hint: user.name, keywords: ['profil', 'konto', 'ja', user.email], group: GROUP.pages, to: `/people/${user.id}`, icon: CircleUser });
     for (const s of SETTINGS_PAGES) out.push({ key: `page:settings:${s.tab}`, kind: 'page', label: s.label, keywords: s.keywords, group: GROUP.pages, to: `/settings?tab=${s.tab}`, icon: s.icon });
 
     // commands
@@ -288,7 +291,26 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
       if (p.id !== project?.id) out.push(cmd({ id: `core.project.${p.id}`, label: `Przełącz projekt: ${p.name}`, keywords: ['projekt', p.slug], icon: FolderKanban, run: () => setProject(p.id) }));
     for (const c of [...moduleCommands, ...registered]) if (!c.minRole || hasRole(c.minRole)) out.push(cmd(c));
     return out;
-  }, [channels.data, directory.data, workflows.data, user.id, projects, project, orgs, org.id, moduleCommands, registered, extraCommands, hasRole, setOrg, setProject, setTheme, updateSettings]);
+  }, [
+    channels.data,
+    directory.data,
+    workflows.data,
+    user.id,
+    user.name,
+    user.email,
+    projects,
+    project,
+    orgs,
+    org.id,
+    moduleCommands,
+    registered,
+    extraCommands,
+    hasRole,
+    setOrg,
+    setProject,
+    setTheme,
+    updateSettings,
+  ]);
 
   const remote = useMemo<PaletteItem[]>(() => {
     const out: PaletteItem[] = [];

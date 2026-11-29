@@ -20,7 +20,7 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('./modules', () => ({ webModules: [], navItems: [], sectionRoutes: [], sidebarSections: [], settingsPanels: [], moduleProviders: [], moduleBackgrounds: [] }));
 vi.mock('./session', () => ({
   useSession: () => ({
-    user: { id: 'me', name: 'Ja' },
+    user: { id: 'me', name: 'Ja', email: 'ja@acme.pl' },
     org: { id: 'org-1', name: 'Acme', role: 'member' },
     orgs: [{ id: 'org-1', name: 'Acme', role: 'member' }],
     projects: [{ id: 'p1', name: 'Sklep', slug: 'sklep' }],
@@ -127,6 +127,14 @@ describe('⌘K palette', () => {
     expect(await screen.findByText('Ala Kowalska')).toBeTruthy();
     expect(screen.getByText('Nowa wiadomość')).toBeTruthy();
     expect(screen.getByText('Skróty klawiaturowe')).toBeTruthy();
+  });
+
+  it('„Mój profil” opens my own profile page (PLQ-467)', async () => {
+    renderShell();
+    press('k', { ctrlKey: true });
+    fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'mój profil' } });
+    fireEvent.click(await screen.findByText('Mój profil'));
+    expect(nav.push).toHaveBeenCalledWith('/people/me');
   });
 
   it('searches tasks and knowledge on the server', async () => {
