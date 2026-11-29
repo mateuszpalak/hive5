@@ -27,7 +27,7 @@ import {
   type User,
 } from '@a2a-js/sdk/server';
 import { LegacyJsonRpcTransportHandler } from '@a2a-js/sdk/compat/v0_3/server';
-import type { Agent, AgentRunHandle, Id, RunStatus } from '@hive/contracts';
+import { apiErrorBody, type Agent, type AgentRunHandle, type Id, type RunStatus } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { buildAgentCard, cardToJson, cardToLegacyJson, humanize, LEGACY_PROTOCOL_VERSION, skillId, type AdvertisedSkill } from './card.ts';
 import { agentMessage, fromSdkState, partsToText, textPart } from './mapping.ts';
@@ -413,14 +413,10 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
   const sendCard = async (req: FastifyRequest, reply: FastifyReply) => {
     const { orgSlug, agentSlug } = req.params as { orgSlug: string; agentSlug: string };
     const published = await resolvePublished(ctx, orgSlug, agentSlug);
-    if (!published) return reply.code(404).send({ error: { code: 'not_found', message: 'Nie znaleziono opublikowanego agenta' } });
+    if (!published) return reply.code(404).send(apiErrorBody('not_found', 'Nie znaleziono opublikowanego agenta'));
     if (!published.exposure.cardPublic) {
       const auth = await authenticate(ctx, req, published.org.id);
-      if ('error' in auth)
-        return reply
-          .code(auth.status)
-          .header('www-authenticate', 'Bearer')
-          .send({ error: { code: 'unauthorized', message: auth.error } });
+      if ('error' in auth) return reply.code(auth.status).header('www-authenticate', 'Bearer').send(apiErrorBody('unauthorized', auth.error));
     }
     const card = await buildCardFor(ctx, published);
     const body = isLegacyRequest(req) ? cardToLegacyJson(card) : cardToJson(card);

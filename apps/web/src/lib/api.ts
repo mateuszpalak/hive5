@@ -1,18 +1,28 @@
-import { ORG_HEADER, type ApiErrorBody } from '@hive/contracts';
+import { ORG_HEADER } from '@hive/contracts';
 import { platform } from '@/platform';
+import { errorCodeMessage, parseApiError, type ErrorCode } from './api-errors';
 import { serverSupports } from './server-contract';
 
 /** Error thrown by `api.*` for non-2xx responses. */
 export class ApiError extends Error {
   override name = 'ApiError';
   readonly status: number;
-  readonly code: string;
+  /** closed code: `unknown` when a newer server sent a code this client does not know (see `rawCode`) */
+  readonly code: ErrorCode;
+  readonly rawCode: string | null;
   readonly details: unknown;
-  constructor(status: number, code: string, message: string, details?: unknown) {
+  constructor(status: number, code: ErrorCode, message: string, details?: unknown, rawCode: string | null = null) {
     super(message);
     this.status = status;
     this.code = code;
+    this.rawCode = rawCode;
     this.details = details;
+  }
+
+  /** Build from a failed response: status plus its (untrusted) JSON body. */
+  static fromResponse(status: number, data: unknown): ApiError {
+    const parsed = parseApiError(status, data);
+    return new ApiError(status, parsed.code, parsed.message, parsed.details, parsed.rawCode);
   }
 }
 
@@ -73,8 +83,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts: Re
   const data: unknown = text ? safeJson(text) : undefined;
   if (!res.ok) {
     if (res.status === 401) unauthorizedListeners.forEach((fn) => fn());
-    const err = (data as ApiErrorBody | undefined)?.error;
-    throw new ApiError(res.status, err?.code ?? 'http_error', err?.message ?? `Błąd ${res.status}`, err?.details);
+    throw ApiError.fromResponse(res.status, data);
   }
   return data as T;
 }
@@ -87,7 +96,7 @@ const HEALTH_PATH = '/api/health';
  * A quick health check tells the two apart, so a reachable server isn't reported as "no connection".
  */
 async function networkError(method: string, path: string): Promise<ApiError> {
-  const offline = new ApiError(0, 'network', 'Brak połączenia z serwerem Hive5');
+  const offline = new ApiError(0, 'network', errorCodeMessage('network'));
   if (path === HEALTH_PATH) return offline;
   try {
     const res = await fetch(apiUrl(HEALTH_PATH), { method: 'GET', credentials: 'omit', signal: AbortSignal.timeout(3000) });
