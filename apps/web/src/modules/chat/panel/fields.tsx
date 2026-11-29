@@ -1,0 +1,128 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { UserMinus } from 'lucide-react';
+import { CHANNEL_NOTIFICATION_LEVEL_LABELS, CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
+import { RunnerSelect, usePresence, useSession } from '@/shell';
+import { Avatar, Badge, Button, Field, Select, StatusText, agentStatus, personStatus, toast } from '@/ui';
+import { chatApi } from '../api';
+import { ChatProfileLink } from '../components/ProfileLink';
+import { patchChannel } from '../cache';
+import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel } from '../components/NotificationMenu';
+import { isDirect } from '../format';
+import { useDirectory } from '../hooks';
+import type { ChannelMemberInfo, ChannelSummary } from '../types';
+
+/** One member of a conversation: opens their profile in the right sidebar (PLQ-463); managers can remove them. */
+export function MemberRow({
+  m,
+  canRemove,
+  onRemove,
+  isMe,
+  onOpenProfile,
+}: {
+  m: ChannelMemberInfo;
+  canRemove: boolean;
+  onRemove: () => void;
+  isMe: boolean;
+  /** after a plain click opened the profile (a dialog closes so the sidebar is visible) */
+  onOpenProfile?: () => void;
+}) {
+  const presence = usePresence(m.kind === 'user' ? m.id : null);
+  const { data: directory } = useDirectory();
+  const status = m.kind === 'agent' ? agentStatus(directory?.agents.find((a) => a.id === m.id)) : personStatus(directory?.users.find((u) => u.id === m.id));
+  return (
+    <li className="flex items-center gap-3 px-3 py-2">
+      <ChatProfileLink
+        target={{ kind: m.kind, id: m.id }}
+        name={m.name}
+        labelled
+        {...(onOpenProfile ? { onOpen: onOpenProfile } : {})}
+        className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 hover:bg-surface-2"
+      >
+        <Avatar name={m.name} src={m.avatarUrl} size="sm" kind={m.kind} {...(m.kind === 'user' ? { status: presence } : {})} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">
+            {m.name} {isMe && <span className="font-normal text-subtle">(Ty)</span>}
+          </span>
+          <span className="flex min-w-0 gap-1 text-xs text-subtle">
+            <span className="shrink-0">{m.kind === 'agent' ? 'Agent' : m.role === 'owner' ? 'Właściciel kanału' : 'Członek'}</span>
+            {status && (
+              <>
+                <span aria-hidden>·</span>
+                <StatusText status={status} className="min-w-0 text-muted" />
+              </>
+            )}
+          </span>
+        </span>
+      </ChatProfileLink>
+      {m.kind === 'agent' && <Badge>agent</Badge>}
+      {canRemove && (
+        <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Usuń ${m.name}`} title="Usuń z kanału">
+          <UserMinus className="size-4" />
+        </Button>
+      )}
+    </li>
+  );
+}
+
+/** „Moje powiadomienia” — what notifies me in this conversation (members only). */
+export function NotificationLevelField({ channel, label = 'Moje powiadomienia' }: { channel: ChannelSummary; label?: string }) {
+  const setLevel = useSetNotificationLevel(channel);
+  const current = effectiveLevel(channel);
+  const def = defaultNotificationLevel(channel.kind);
+  return (
+    <Field label={label} help={LEVEL_HINTS[current]}>
+      {(p) => (
+        <Select
+          {...p}
+          value={current}
+          onChange={(e) => {
+            const level = e.target.value as ChannelNotificationLevel;
+            setLevel(level === def ? null : level);
+          }}
+        >
+          {CHANNEL_NOTIFICATION_LEVELS.map((l) => (
+            <option key={l} value={l}>
+              {CHANNEL_NOTIFICATION_LEVEL_LABELS[l]}
+              {l === def ? ' (domyślnie)' : ''}
+            </option>
+          ))}
+        </Select>
+      )}
+    </Field>
+  );
+}
+
+/** „Gdzie pracują agenci” — the computer the conversation's agents run on (saved at once). */
+export function RunnerField({ channel, autoFocus, label = 'Gdzie pracują agenci' }: { channel: ChannelSummary; autoFocus?: boolean; label?: string }) {
+  const { org } = useSession();
+  const qc = useQueryClient();
+  const direct = isDirect(channel);
+  return (
+    <Field
+      label={label}
+      help={
+        direct
+          ? 'Komputer, na którym agent wykonuje pracę z tej rozmowy. Wybierz swoje urządzenie, gdy agent potrzebuje Twoich plików lub narzędzi.'
+          : 'Komputer, na którym agenci wykonują pracę z tego kanału. Wybierz swoje urządzenie, gdy agenci potrzebują Twoich plików lub narzędzi.'
+      }
+    >
+      {(p) => (
+        <RunnerSelect
+          {...p}
+          autoFocus={autoFocus}
+          value={channel.agentRunner ?? null}
+          defaultLabel="Tak jak ustawiono w każdym agencie"
+          onChange={(runner) =>
+            void chatApi
+              .setAgentRunner(channel.id, runner)
+              .then((c) => {
+                patchChannel(qc, org.id, channel.id, (x) => ({ ...x, agentRunner: c.agentRunner ?? null }));
+                toast.success('Zapisano, gdzie pracują agenci');
+              })
+              .catch((err: Error) => toast.error('Nie udało się zapisać', { description: err.message }))
+          }
+        />
+      )}
+    </Field>
+  );
+}
