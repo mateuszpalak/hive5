@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { platform } from '@/platform';
 import { queryClient } from '@/lib/query';
+import { announceAppReady } from '@/lib/boot';
 import { applyTheme } from '@/lib/theme';
 import { Toaster } from '@/ui';
 import { router } from '@/app/router';
@@ -22,8 +23,6 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-// lets the startup splash (public/splash/splash.js) fade out once the UI has painted
-requestAnimationFrame(() => {
-  document.dispatchEvent(new Event('hive:app-ready'));
-  void platform.revealWindow();
-});
+// once the UI has painted: the startup splash (public/splash/splash.js) may fade out, and without a
+// splash the desktop window is revealed now (the splash reveals it itself, before the app paints)
+announceAppReady(() => void platform.revealWindow());

@@ -168,10 +168,18 @@ pub fn open_external<R: Runtime>(app: &AppHandle<R>, raw: &str) -> CommandResult
     app.opener().open_url(url.as_str(), None::<&str>).map_err(|e| CommandError::io(e.to_string()))
 }
 
+/// The window config the builder gets: always hidden, whatever the config file says. It is shown
+/// only when its first frame is ready (`startup.rs`, PLQ-469).
+pub fn initially_hidden(mut config: tauri::utils::config::WindowConfig) -> tauri::utils::config::WindowConfig {
+    config.visible = false;
+    config
+}
+
 /// Build the window from its `tauri.conf.json` entry (`create: false` there) with the CSP,
-/// navigation and new-window guards attached.
+/// navigation and new-window guards attached. The window is built hidden ([`initially_hidden`]).
 pub fn build_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<tauri::WebviewWindow<R>> {
     let config = app.config().app.windows.iter().find(|w| w.label == label).cloned().ok_or(tauri::Error::WindowNotFound)?;
+    let config = initially_hidden(config);
 
     let csp_app = app.clone();
     let nav_app = app.clone();
@@ -360,6 +368,25 @@ mod tests {
         ] {
             assert!(!external_open_allowed(&url(no), Some(&lan)), "{no}");
         }
+    }
+
+    /// PLQ-469: the main window is built hidden on every platform config and shown only by
+    /// `startup.rs` once its first frame is ready; even a config that says `visible: true` is
+    /// built hidden.
+    #[test]
+    fn main_window_is_built_hidden() {
+        use tauri::utils::config::WindowConfig;
+        for (file, json) in [("tauri.conf.json", include_str!("../tauri.conf.json")), ("tauri.macos.conf.json", include_str!("../tauri.macos.conf.json"))] {
+            let conf: serde_json::Value = serde_json::from_str(json).unwrap();
+            let entry = conf["app"]["windows"].as_array().unwrap().iter().find(|w| w["label"] == crate::MAIN_WINDOW).unwrap().clone();
+            assert_eq!(entry["visible"], serde_json::Value::Bool(false), "{file}: the main window must be declared `visible: false`");
+            assert_eq!(entry["create"], serde_json::Value::Bool(false), "{file}: the main window must be `create: false` (built in setup)");
+            let window: WindowConfig = serde_json::from_value(entry).unwrap();
+            assert!(!initially_hidden(window).visible, "{file}");
+        }
+        let shown: WindowConfig = serde_json::from_value(serde_json::json!({ "label": "main", "visible": true })).unwrap();
+        assert!(shown.visible);
+        assert!(!initially_hidden(shown).visible);
     }
 
     #[test]
