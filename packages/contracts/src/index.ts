@@ -30,3 +30,5 @@ export * from './chat-appearance.ts';
 export * from './sidebar-groups.ts';
 export * from './marketplace-catalog.ts';
 export * from './server-contract.ts';
+export * from './wire-schema.ts';
+export * from './api-responses.ts';
