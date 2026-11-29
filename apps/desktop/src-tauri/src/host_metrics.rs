@@ -14,7 +14,8 @@ use crate::ipc::{HostBattery as Battery, HostMetrics};
 const BATTERY_TTL: Duration = Duration::from_secs(30);
 
 struct State {
-    sys: System,
+    /// `None` when sysinfo could not initialise on this machine: `read` then reports an error
+    sys: Option<System>,
     measured_at: Instant,
     battery: Option<(Instant, Option<Battery>)>,
 }
@@ -26,20 +27,25 @@ fn memory_kind() -> MemoryRefreshKind {
 fn state() -> &'static Mutex<State> {
     static STATE: OnceLock<Mutex<State>> = OnceLock::new();
     STATE.get_or_init(|| {
-        let sys = System::new_with_specifics(RefreshKind::nothing().with_cpu(CpuRefreshKind::nothing().with_cpu_usage()).with_memory(memory_kind()));
-        Mutex::new(State { sys, measured_at: Instant::now(), battery: None })
+        let sys = System::new_with_specifics(RefreshKind::nothing().with_cpu(CpuRefreshKind::nothing().with_usage()).with_memory(memory_kind()));
+        Mutex::new(State { sys: sys.ok(), measured_at: Instant::now(), battery: None })
     })
 }
 
-fn snapshot() -> HostMetrics {
+fn snapshot() -> CommandResult<HostMetrics> {
     let mut st = state().lock().unwrap_or_else(|e| e.into_inner());
+    if st.sys.is_none() {
+        return Err(CommandError::io("system metrics are not available on this machine".to_owned()));
+    }
     // the first reading needs two samples some time apart
     let since = st.measured_at.elapsed();
     if since < MINIMUM_CPU_UPDATE_INTERVAL {
         std::thread::sleep(MINIMUM_CPU_UPDATE_INTERVAL - since);
     }
-    st.sys.refresh_cpu_usage();
-    st.sys.refresh_memory_specifics(memory_kind());
+    if let Some(sys) = st.sys.as_mut() {
+        sys.refresh_cpu_usage();
+        sys.refresh_memory_specifics(memory_kind());
+    }
     st.measured_at = Instant::now();
 
     let battery = match &st.battery {
@@ -50,19 +56,22 @@ fn snapshot() -> HostMetrics {
             b
         }
     };
-    let total = st.sys.total_memory();
-    HostMetrics {
-        cpu_percent: st.sys.global_cpu_usage().clamp(0.0, 100.0),
-        cpu_count: u32::try_from(st.sys.cpus().len()).unwrap_or(u32::MAX),
-        memory_used: total.saturating_sub(st.sys.available_memory()),
+    let Some(sys) = st.sys.as_ref() else {
+        return Err(CommandError::io("system metrics are not available on this machine".to_owned()));
+    };
+    let total = sys.total_memory();
+    Ok(HostMetrics {
+        cpu_percent: sys.global_cpu_usage().clamp(0.0, 100.0),
+        cpu_count: u32::try_from(sys.cpus().len()).unwrap_or(u32::MAX),
+        memory_used: total.saturating_sub(sys.available_memory()),
         memory_total: total,
         battery,
-    }
+    })
 }
 
 /// CPU, RAM and battery of this computer (the first call takes ~0.2 s to get a CPU sample).
 pub async fn read() -> CommandResult<HostMetrics> {
-    tauri::async_runtime::spawn_blocking(snapshot).await.map_err(|e| CommandError::io(e.to_string()))
+    tauri::async_runtime::spawn_blocking(snapshot).await.map_err(|e| CommandError::io(e.to_string()))?
 }
 
 // ---- battery --------------------------------------------------------------------------------------
