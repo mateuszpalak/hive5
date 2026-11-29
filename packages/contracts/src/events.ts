@@ -255,7 +255,16 @@ export type WsEventFrame<K extends HiveEventType = HiveEventType> = {
 }[K];
 
 export type WsServerMessage =
-  | { t: 'hello'; userId: Id; connectionId: string; online: { userId: Id; status: PresenceStatus }[] }
+  | {
+      t: 'hello';
+      userId: Id;
+      connectionId: string;
+      online: { userId: Id; status: PresenceStatus }[];
+      /** PLQ-421: `API_CONTRACT_REVISION` of the server (absent on servers older than revision 1) */
+      contractRevision?: number;
+      /** PLQ-421: `SERVER_CAPABILITIES` of the server; may hold ids unknown to an older client */
+      capabilities?: string[];
+    }
   | WsEventFrame
   | { t: 'presence'; userId: Id; status: PresenceStatus }
   | { t: 'typing'; userId: Id; channelId: Id; threadId: Id | null }
