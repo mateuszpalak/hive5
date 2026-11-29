@@ -16,7 +16,10 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('./session', () => ({
   useSession: () => ({ user: { id: 'me', name: 'Ala Smoke', email: 'ala@smoke.test', avatarUrl: null }, org: { id: 'org-1' }, settings: {}, updateSettings: vi.fn() }),
 }));
-vi.mock('./TopNav', () => ({ railNavItems: () => [] }));
+vi.mock('./TopNav', async () => {
+  const { Store } = await import('lucide-react');
+  return { railNavItems: () => [], railFooterNavItems: () => [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 900, rail: 'footer' }] };
+});
 vi.mock('@/lib/hooks', () => ({ usePresence: () => 'online', useWsStatus: () => 'open', useWsEvent: () => {} }));
 vi.mock('@/lib/ws', () => ({ ws: { on: () => () => {}, stop: vi.fn() } }));
 vi.mock('@/lib/auth', () => ({ logout: vi.fn(async () => {}) }));
@@ -51,11 +54,13 @@ describe('<Rail> footer (PLQ-447)', () => {
   });
   afterEach(cleanup);
 
-  it('has no limit rings and no settings tile — only the user menu', () => {
+  it('has no limit rings and no settings tile — the footer is Marketplace, then the user menu', () => {
     renderRail();
     expect(screen.queryByRole('button', { name: /Limity Claude/ })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Ustawienia' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Konto: Ala Smoke' })).toBeTruthy();
+    const marketplace = screen.getByRole('link', { name: 'Marketplace' });
+    const avatar = screen.getByRole('button', { name: 'Konto: Ala Smoke' });
+    expect(marketplace.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('the user menu keeps Ustawienia and the Claude limits (→ Konta AI)', async () => {

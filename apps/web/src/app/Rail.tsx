@@ -13,7 +13,7 @@ import { Avatar, cn, Menu } from '@/ui';
 import { useSession } from './session';
 import { useStatusDashboard } from './status-bar/data';
 import { barLimits, worstLevel } from './status-bar/format';
-import { railNavItems } from './TopNav';
+import { railFooterNavItems, railNavItems } from './TopNav';
 
 // ---- tooltip ---------------------------------------------------------------------------------------
 
@@ -173,11 +173,13 @@ function onRailKeyDown(e: KeyboardEvent<HTMLElement>) {
 }
 
 const RAIL_ITEMS = railNavItems();
+const RAIL_FOOTER_ITEMS = railFooterNavItems();
 
 /**
- * The icon rail at the far left (desktop / tablet): the app's sections, then the user menu at the
- * bottom. Ustawienia and Claude limits live in the user menu (limits also in the status bar), not
- * as rail tiles (PLQ-447). The section sidebar next to it follows the active item.
+ * The icon rail at the far left (desktop / tablet): the app's sections, then the footer sections
+ * (Marketplace) and the user menu at the bottom. Ustawienia and Claude limits live in the user menu
+ * (limits also in the status bar), not as rail tiles (PLQ-447). The section sidebar next to it
+ * follows the active item.
  */
 export function Rail({ active }: { active: NavItem | null }) {
   const stack = useRef<HTMLElement>(null);
@@ -194,6 +196,9 @@ export function Rail({ active }: { active: NavItem | null }) {
       </nav>
       <div className="flex w-full flex-col items-center gap-1 border-t border-white/10 pt-2 pb-2">
         <ConnectionWarning />
+        {RAIL_FOOTER_ITEMS.map((item) => (
+          <RailLink key={item.to} item={item} active={active?.to === item.to} />
+        ))}
         <UserMenu />
       </div>
     </div>
