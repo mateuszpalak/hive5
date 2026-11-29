@@ -350,6 +350,7 @@ pub fn document() -> Value {
             vec![
                 param("client", obj(&[("name", s("string")), ("version", s("string"))], &["name", "version"]), true),
                 param("protocol", json!({"const": PROTOCOL_VERSION}), true),
+                param("contractRevision", s("integer"), false),
             ],
             obj(
                 &[
@@ -359,8 +360,10 @@ pub fn document() -> Value {
                     ("startedAt", s("string")),
                     ("features", json!({"type": "array", "items": {"type": "string"}})),
                     ("connectionId", s("string")),
+                    ("contractRevision", s("integer")),
+                    ("capabilities", json!({"type": "array", "items": {"type": "string"}})),
                 ],
-                &["protocol", "version", "daemonId", "startedAt", "features", "connectionId"],
+                &["protocol", "version", "daemonId", "startedAt", "features", "connectionId", "contractRevision", "capabilities"],
             ),
             &["Unauthorized"],
         ),
@@ -564,6 +567,8 @@ pub fn document() -> Value {
             "version": VERSION,
             "description": "Hive5 Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached.",
             "x-protocol": PROTOCOL_VERSION,
+            "x-contractRevision": crate::protocol::CONTRACT_REVISION,
+            "x-jsonSchema": "schema/hive-core.schema.json",
         },
         "methods": methods,
         "components": {"schemas": schemas(), "errors": errors()},

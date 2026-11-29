@@ -209,8 +209,11 @@ enum Cmd {
         #[arg(long)]
         socket: PathBuf,
     },
-    /// print the OpenRPC document
-    Schema,
+    /// print the OpenRPC document (`--json-schema`: the JSON Schema of the frames)
+    Schema {
+        #[arg(long)]
+        json_schema: bool,
+    },
     /// herdr integration (Hive5 sessions in herdr, herdr sessions in Hive5)
     #[command(subcommand)]
     Herdr(HerdrCmd),
@@ -272,8 +275,8 @@ fn main() -> ExitCode {
                 }
             })
         }
-        Cmd::Schema => {
-            print!("{}", hive_core::openrpc::pretty());
+        Cmd::Schema { json_schema } => {
+            print!("{}", if json_schema { hive_core::protocol::json_schema_pretty() } else { hive_core::openrpc::pretty() });
             exit::OK
         }
         Cmd::Pair { server, name } => {
