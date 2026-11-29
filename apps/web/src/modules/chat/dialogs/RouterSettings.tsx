@@ -10,7 +10,7 @@ import {
   type RouterDecision,
   type RouterOutcome,
 } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Field, Input, Spinner, Switch, toast, type BadgeTone } from '@/ui';
 import { chatApi, chatKeys } from '../api';
 import { fullDateLabel, timeLabel } from '../format';
@@ -39,7 +39,25 @@ const parseTopics = (text: string) =>
  * Idea F3: „Agenci mogą odpowiadać bez @wzmianki” — off by default, set by the channel's owners and
  * admins. Everyone sees whether it is on; managers also see the decision log.
  */
-export function RouterSettings({ channel, canManage, members }: { channel: ChannelSummary; canManage: boolean; members: ChannelMemberInfo[] | undefined }) {
+export function RouterSettings(props: { channel: ChannelSummary; canManage: boolean; members: ChannelMemberInfo[] | undefined }) {
+  // PLQ-421: a server without the router keeps answering @mentions only — say so instead of a switch that fails
+  if (useServerCapability('channel-router') === false) return <ServerLacksRouter />;
+  return <RouterSettingsForm {...props} />;
+}
+
+export function ServerLacksRouter() {
+  return (
+    <div className="flex gap-2.5 rounded-xl border border-border bg-surface-2 p-3 text-xs text-muted" role="note">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+      <p>
+        <span className="font-medium text-fg">Ten serwer Hive5 nie obsługuje jeszcze odpowiedzi bez @wzmianki.</span> Agenci odpowiadają tylko, gdy ktoś ich oznaczy. Poproś
+        administratora o aktualizację serwera, aby to włączyć.
+      </p>
+    </div>
+  );
+}
+
+function RouterSettingsForm({ channel, canManage, members }: { channel: ChannelSummary; canManage: boolean; members: ChannelMemberInfo[] | undefined }) {
   const { org } = useSession();
   const qc = useQueryClient();
   const saved = channelRouterSettings(channel.agentRouter);

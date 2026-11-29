@@ -1,0 +1,111 @@
+/**
+ * PLQ-421: what the client knows about the server's contract — its `contractRevision` and
+ * `capabilities`, from the WS `hello` (every connect) and from `/api/health`. One small store, read
+ * with `useServerContract()` / `useServerCapability()`.
+ *
+ * Gate UI on capabilities, never on version numbers: `useServerCapability('dm-tabs')` is `true` or
+ * `false`, or `null` while unknown (not loaded yet, or a server older than revision 1 that does not
+ * say) — then keep today's behaviour instead of hiding things that may well work.
+ */
+import { useSyncExternalStore } from 'react';
+import {
+  API_CONTRACT_REVISION,
+  contractCompatibility,
+  missingCapabilities,
+  readServerContract,
+  serverHas,
+  type AnnouncedContract,
+  type ContractCompatibility,
+  type ServerCapability,
+  type ServerContract,
+} from '@hive/contracts';
+
+/** what the person loses without a capability (shown in the update banner and next to gated UI) */
+export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
+  'cors-methods': 'zapisywanie zmian z aplikacji desktopowej',
+  'dm-tabs': 'karty w rozmowach prywatnych',
+  herdr: 'integracja z herdr zapisana na serwerze',
+  'choice-cards': 'karty wyboru od agentów',
+  'channel-router': 'odpowiedzi agentów bez @wzmianki',
+  'limit-pause': 'pauza agentów przy limicie',
+  'chain-brake': 'hamulec łańcucha agentów',
+  'chat-steer': 'korygowanie trwającej odpowiedzi agenta',
+  'chat-approvals': 'zatwierdzenia narzędzi w rozmowie',
+  'search-operators': 'operatory wyszukiwania (from:, in:, has:)',
+  'agent-learning': 'oceny odpowiedzi agentów',
+  'sidebar-groups': 'grupy w pasku bocznym',
+  'chat-appearance': 'wygląd rozmowy',
+  'text-statuses': 'statusy tekstowe',
+};
+
+let current: ServerContract | null = null;
+const listeners = new Set<() => void>();
+
+function sameContract(a: ServerContract | null, b: ServerContract): boolean {
+  if (!a || a.revision !== b.revision) return false;
+  if (a.capabilities === null || b.capabilities === null) return a.capabilities === b.capabilities;
+  return a.capabilities.size === b.capabilities.size && [...a.capabilities].every((c) => b.capabilities!.has(c));
+}
+
+export const serverContract = {
+  get(): ServerContract | null {
+    return current;
+  },
+  /** from a WS hello or a health response; listeners run only when something changed */
+  announce(announced: AnnouncedContract): void {
+    const next = readServerContract(announced);
+    if (sameContract(current, next)) return;
+    current = next;
+    listeners.forEach((l) => l());
+  },
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+  /** tests */
+  reset(): void {
+    current = null;
+    listeners.forEach((l) => l());
+  },
+};
+
+/** true / false, or null while unknown — outside React (e.g. error messages) */
+export function serverSupports(capability: ServerCapability): boolean | null {
+  return serverHas(current, capability);
+}
+
+export function useServerContract(): ServerContract | null {
+  return useSyncExternalStore(serverContract.subscribe, serverContract.get, serverContract.get);
+}
+
+export function useServerCapability(capability: ServerCapability): boolean | null {
+  return serverHas(useServerContract(), capability);
+}
+
+export interface ContractState {
+  contract: ServerContract;
+  compatibility: ContractCompatibility;
+  /** known capabilities the server lacks */
+  missing: ServerCapability[];
+}
+
+export function contractState(contract: ServerContract | null, clientRevision = API_CONTRACT_REVISION): ContractState | null {
+  if (!contract) return null;
+  return { contract, compatibility: contractCompatibility(contract.revision, clientRevision), missing: missingCapabilities(contract) };
+}
+
+export function useContractState(): ContractState | null {
+  return contractState(useServerContract());
+}
+
+/** one-line title of an incompatible state (banner, status bar tooltip) */
+export function compatibilityTitle(c: ContractCompatibility): string | null {
+  if (c.status === 'server-outdated') return `Serwer wymaga aktualizacji (wersja ${c.server}, potrzebna ${c.required})`;
+  if (c.status === 'client-outdated') return `Zaktualizuj aplikację (serwer: wersja ${c.server}, aplikacja: ${c.client})`;
+  return null;
+}
+
+/** what does not work, in words — empty when the server does not say */
+export function missingLabels(missing: readonly ServerCapability[]): string[] {
+  return missing.map((c) => CAPABILITY_LABEL[c]);
+}

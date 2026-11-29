@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Palette, Route, Search, Server, Users } from 'lucide-react';
 import { AGENT_REPLY_STYLE_LABELS, AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationSummary, type Id } from '@hive/contracts';
 import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
-import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useSession, useTyping, useWsTopic } from '@/shell';
+import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic } from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
@@ -82,7 +82,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const lookup = useLookup();
   // PLQ-407: tabs of a private conversation (`?c=`; none = the main tab „Główna”)
   const conversationId = search.c ?? null;
-  const tabsEnabled = Boolean(channel && isDirect(channel) && channel.isMember);
+  // PLQ-421: a server without `dm-tabs` has no conversations endpoint — no tab bar (the update banner says why)
+  const dmTabs = useServerCapability('dm-tabs') !== false;
+  const tabsEnabled = Boolean(dmTabs && channel && isDirect(channel) && channel.isMember);
   const tabs = useConversations(channelId, tabsEnabled);
   const tabList = tabs.data;
   const currentTab = conversationId ? tabList?.conversations.find((c) => c.id === conversationId) : undefined;
