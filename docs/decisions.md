@@ -495,6 +495,7 @@ follows in code and product), **links**.
 <a id="d29"></a>
 ## D29 (2026-11-29) Codex is the second agent provider, driven by `codex app-server`
 
+- **Status:** accepted by the owner (2026-11-29).
 - **Context:** PLQ-427 asks for Codex and Claude agents side by side in the same channel. Codex
   CLI ships `codex app-server` (JSON-RPC over stdio, the protocol of the Codex IDE extensions)
   with threads, turns, streamed items, command / file-change / MCP approvals, token usage and
