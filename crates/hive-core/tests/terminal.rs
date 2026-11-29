@@ -6,6 +6,7 @@ mod common;
 
 use base64::Engine;
 use common::*;
+use hive_core::error::ErrorReason;
 use serde_json::json;
 use std::time::Duration;
 
@@ -67,9 +68,9 @@ async fn terminal_lifecycle() {
     // a second client cannot type / take control without force
     let mut c2 = d.client().await;
     let e = rpc_err(c2.call("terminal.input", json!({"sessionId": sid, "data": "x"})).await);
-    assert_eq!(e.reason, "not_controller");
+    assert_eq!(e.reason, ErrorReason::NotController);
     let e = rpc_err(c2.call("session.attach", json!({"sessionId": sid, "mode": "control"})).await);
-    assert_eq!(e.reason, "not_controller");
+    assert_eq!(e.reason, ErrorReason::NotController);
     let obs = c2.call("session.attach", json!({"sessionId": sid, "mode": "observe"})).await.unwrap();
     assert!(obs["screen"]["lines"].as_array().unwrap().iter().any(|l| l == "hive-42"));
     let a2 = c2.call("session.attach", json!({"sessionId": sid, "mode": "control", "force": true})).await.unwrap();
@@ -105,7 +106,7 @@ async fn terminal_lifecycle() {
     let st = wait_event(&mut c, T, |e| e["type"] == "session.status" && e["data"]["status"] == "done").await;
     assert_eq!(st["data"]["lifecycle"], "exited");
     let e = rpc_err(c.call("terminal.input", json!({"sessionId": sid, "data": "x"})).await);
-    assert_eq!(e.reason, "session_exited");
+    assert_eq!(e.reason, ErrorReason::SessionExited);
     // the final screen stays readable
     let s = c.call("session.read", json!({"sessionId": sid, "format": "screen"})).await.unwrap();
     assert!(s["screen"]["lines"].as_array().unwrap().iter().any(|l| l.as_str().unwrap().ends_with("after-int")), "{s}");

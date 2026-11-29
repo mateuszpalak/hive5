@@ -1,3 +1,4 @@
+import { chatChannelsResponseSchema } from '@hive/contracts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -65,7 +66,7 @@ export function useChatChannels(enabled = true) {
   const { org } = useSession();
   return useQuery({
     queryKey: chatChannelsKey(org.id),
-    queryFn: () => api.get<{ channels: PaletteChannel[] }>('/api/chat/channels').then((r) => r.channels),
+    queryFn: () => api.get('/api/chat/channels', chatChannelsResponseSchema).then((r) => r.channels),
     staleTime: 30_000,
     enabled,
   });

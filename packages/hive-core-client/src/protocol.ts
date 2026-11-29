@@ -83,39 +83,11 @@ export const CORE_ERROR = {
 export type CoreErrorCode = (typeof CORE_ERROR)[keyof typeof CORE_ERROR];
 
 /** machine readable reason in `error.data.reason` */
-export type CoreErrorReason =
-  | 'session_not_found'
-  | 'approval_not_found'
-  | 'subscription_not_found'
-  | 'session_exited'
-  | 'already_decided'
-  | 'not_controller'
-  | 'hello_required'
-  | 'peer_not_allowed'
-  | 'protocol_mismatch'
-  | 'max_sessions'
-  | 'claude_not_found'
-  | 'isolation_unavailable'
-  | 'replay_gap'
-  | 'line_too_long'
-  | 'cwd_forbidden'
-  | 'unsupported_platform'
-  | 'invalid_env'
-  | 'duplicate'
-  | 'queue_full'
-  | 'shutting_down'
-  | 'not_terminal'
-  | 'attachment_not_found'
-  | 'spawn_error'
-  | 'invalid_cwd'
-  | 'invalid_kind'
-  | 'uid_range_exhausted'
-  | 'runner_not_configured'
-  | 'batch_unsupported'
-  | (string & {});
+export type { CoreErrorReason } from './error-reasons.ts';
 
 export interface CoreErrorData {
-  reason: CoreErrorReason;
+  /** untrusted wire value; read it through `CoreRpcError.reason` (narrowed to `CoreErrorReason`) */
+  reason: string;
   /** replay_gap: oldest seq still in the journal */
   oldestSeq?: number;
   [key: string]: unknown;

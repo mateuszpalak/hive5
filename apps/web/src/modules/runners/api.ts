@@ -1,18 +1,18 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  Agent,
-  ClaudeCliSessionsResponse,
-  Device,
-  DeviceHerdrSettings,
-  DevicesResponse,
-  Id,
-  ImportClaudeSessionResponse,
-  OrgMembersResponse,
-  PairingPollResponse,
-  PairingStartResponse,
-  ProjectsResponse,
-  RegisterDeviceResponse,
+import {
+  agentsResponseSchema,
+  claudeCliSessionsResponseSchema,
+  importClaudeSessionResponseSchema,
+  type Device,
+  type DeviceHerdrSettings,
+  type DevicesResponse,
+  type Id,
+  type OrgMembersResponse,
+  type PairingPollResponse,
+  type PairingStartResponse,
+  type ProjectsResponse,
+  type RegisterDeviceResponse,
 } from '@hive/contracts';
 import { api, platform, useSession, useWsEvent } from '@/shell';
 import type { PairingApi } from './pairing';
@@ -209,7 +209,7 @@ export function useClaudeSessions(deviceId: Id | null) {
   return useQuery({
     queryKey: ['runners', 'claude-sessions', deviceId] as const,
     enabled: Boolean(deviceId),
-    queryFn: () => api.get<ClaudeCliSessionsResponse>(`/api/runners/devices/${deviceId}/claude-sessions`),
+    queryFn: () => api.get(`/api/runners/devices/${deviceId}/claude-sessions`, claudeCliSessionsResponseSchema),
     staleTime: 30_000,
     retry: false,
   });
@@ -218,12 +218,12 @@ export function useClaudeSessions(deviceId: Id | null) {
 export function useImportClaudeSession() {
   return useMutation({
     mutationFn: (input: { deviceId: Id; sessionId: string; agentId: Id }) =>
-      api.post<ImportClaudeSessionResponse>(`/api/runners/devices/${input.deviceId}/claude-sessions/${input.sessionId}/import`, { agentId: input.agentId }),
+      api.post(`/api/runners/devices/${input.deviceId}/claude-sessions/${input.sessionId}/import`, { agentId: input.agentId }, importClaudeSessionResponseSchema),
   });
 }
 
 /** agents a conversation can continue with (`GET /api/agents`) */
 export function useImportAgents() {
   const { org } = useSession();
-  return useQuery({ queryKey: ['runners', 'import-agents', org.id] as const, queryFn: async () => (await api.get<{ agents: Agent[] }>('/api/agents')).agents, staleTime: 60_000 });
+  return useQuery({ queryKey: ['runners', 'import-agents', org.id] as const, queryFn: async () => (await api.get('/api/agents', agentsResponseSchema)).agents, staleTime: 60_000 });
 }

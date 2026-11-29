@@ -1,11 +1,12 @@
 import { useId, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Ban, Check, CheckCircle2, ChevronRight, ExternalLink, Hand, X, XCircle } from 'lucide-react';
+import { Ban, Check, CheckCircle2, ChevronRight, ExternalLink, Hand, ShieldCheck, X, XCircle } from 'lucide-react';
 import { approvalRisk, type ApprovalRisk } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, Button, cn, HoldButton, Markdown, RiskChips, Textarea, toast } from '@/ui';
 import { useAgents, useDecideApproval, type LessonScope } from './api';
 import { AgentAvatar } from './components';
+import { AlwaysAllowPanel, useCanAlwaysAllow } from './permission-rules';
 import { pretty, relativeTime } from './format';
 import type { AgentApproval } from './types';
 
@@ -81,12 +82,15 @@ export function ApprovalCard({
   const decide = useDecideApproval();
   const canDecide = useCanDecide(approval);
   const [rejecting, setRejecting] = useState(false);
+  const [alwaysAllow, setAlwaysAllow] = useState(false);
   const [reason, setReason] = useState('');
   const [keepLesson, setKeepLesson] = useState(true);
   const reasonId = useId();
   const risk = riskOf(approval);
   const high = risk.level === 'high';
   const isOwner = Boolean(agent && (agent.ownerId ?? agent.authorId) === user.id);
+  // PLQ-428: never offered for high-risk calls (they always ask)
+  const canAlwaysAllow = useCanAlwaysAllow(approval, high);
 
   if (approval.status !== 'pending') return <ApprovalOutcomeLine approval={approval} agentName={showAgent || inChat ? agent?.name : undefined} />;
 
@@ -156,6 +160,8 @@ export function ApprovalCard({
 
           {!canDecide ? (
             <p className="text-xs text-muted">Czeka na decyzję osoby, w imieniu której działa agent (albo administratora).</p>
+          ) : alwaysAllow && canAlwaysAllow ? (
+            <AlwaysAllowPanel approval={approval} onCancel={() => setAlwaysAllow(false)} onDone={() => onDecided?.('approve')} />
           ) : rejecting ? (
             <form
               className="space-y-2"
@@ -225,6 +231,11 @@ export function ApprovalCard({
               <Button size="sm" variant="outline" icon={<X className="size-4" />} disabled={decide.isPending} onClick={() => setRejecting(true)}>
                 Odrzuć…
               </Button>
+              {canAlwaysAllow && (
+                <Button size="sm" variant="ghost" icon={<ShieldCheck className="size-4" />} disabled={decide.isPending} onClick={() => setAlwaysAllow(true)}>
+                  Zawsze pozwalaj na…
+                </Button>
+              )}
               {showAgent && (
                 <Button
                   size="sm"
@@ -249,11 +260,13 @@ export function ApprovalOutcomeLine({ approval, agentName }: { approval: AgentAp
   const { user } = useSession();
   const who = approval.decidedBy === user.id ? 'Ty' : null;
   const what =
-    approval.status === 'approved'
-      ? { icon: <CheckCircle2 className="size-4 text-success" />, text: 'Zatwierdzono' }
-      : approval.status === 'rejected'
-        ? { icon: <XCircle className="size-4 text-danger" />, text: 'Odrzucono' }
-        : { icon: <Ban className="size-4 text-subtle" />, text: 'Prośba wygasła (przebieg się zakończył)' };
+    approval.status === 'approved' && approval.ruleId
+      ? { icon: <ShieldCheck className="size-4 text-success" />, text: 'Dozwolone regułą' }
+      : approval.status === 'approved'
+        ? { icon: <CheckCircle2 className="size-4 text-success" />, text: 'Zatwierdzono' }
+        : approval.status === 'rejected'
+          ? { icon: <XCircle className="size-4 text-danger" />, text: 'Odrzucono' }
+          : { icon: <Ban className="size-4 text-subtle" />, text: 'Prośba wygasła (przebieg się zakończył)' };
   return (
     <p className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-3 py-1.5 text-sm text-muted" title={approval.comment ?? undefined}>
       <span className="shrink-0" aria-hidden>

@@ -448,7 +448,7 @@ export async function listSummaryEvents(db: Queryable, runIds: Id[]): Promise<Ma
         THEN jsonb_set(data, '{output}', to_jsonb(left(data ->> 'output', 2000) || E'\\n…\\n' || right(data ->> 'output', 2000)))
         ELSE data END AS data
     FROM agent_run_events
-    WHERE run_id = ANY(${runIds}::uuid[]) AND type IN ('tool_use', 'tool_result', 'approval_request', 'status', 'error', 'message', 'guard', 'done')
+    WHERE run_id = ANY(${runIds}::uuid[]) AND type IN ('tool_use', 'tool_result', 'approval_request', 'approval_auto', 'status', 'error', 'message', 'guard', 'done')
     ORDER BY run_id, seq`;
   for (const { runId, ...e } of rows) {
     const list = out.get(runId);
@@ -535,7 +535,7 @@ export async function listChannelApprovals(db: Queryable, filter: { orgId: Id; c
     SELECT ap.*, r.context ->> 'threadId' AS chat_thread_id, r.context ->> 'chatMessageId' AS chat_message_id,
            r.context ->> 'conversationId' AS chat_conversation_id
     FROM agent_approvals ap JOIN agent_runs r ON r.id = ap.run_id
-    WHERE ap.org_id = ${filter.orgId} AND r.context ->> 'channelId' = ${filter.channelId}
+    WHERE ap.org_id = ${filter.orgId} AND r.context ->> 'channelId' = ${filter.channelId} AND ap.rule_id IS NULL
     ORDER BY ap.created_at DESC LIMIT ${filter.limit ?? 100}`;
   return rows.map(({ chatThreadId, chatMessageId, chatConversationId, ...a }) => ({
     ...a,

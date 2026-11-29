@@ -1,3 +1,4 @@
+import type { ChatChannelsResponse, ChatMessagesPage } from '@hive/contracts';
 import { z } from 'zod';
 import {
   MAX_CHANNEL_TTL_DAYS,
@@ -120,14 +121,14 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const org = auth.org(req);
     const user = auth.user(req);
     await chat.ensureDefaults(org.id, user.id);
-    return { channels: await chat.listMyChannels(user.id, org.id) };
+    return { channels: await chat.listMyChannels(user.id, org.id) } satisfies ChatChannelsResponse;
   });
 
   app.get('/channels/browse', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
     const q = z.object({ q: z.string().max(100).optional(), archived: z.enum(['0', '1']).optional() }).parse(req.query);
-    return { channels: await chat.browseChannels(user.id, org.id, { query: q.q ?? '', includeArchived: q.archived === '1' }) };
+    return { channels: await chat.browseChannels(user.id, org.id, { query: q.q ?? '', includeArchived: q.archived === '1' }) } satisfies ChatChannelsResponse;
   });
 
   app.post('/channels', member, async (req, reply) => {
@@ -308,7 +309,7 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
       const c = await chat.conversations.get(conversation);
       if (!c || c.channelId !== id) throw notFound('Nie znaleziono rozmowy');
     }
-    return await chat.listMessages(id, { ...q, conversationId: conversation ?? null });
+    return (await chat.listMessages(id, { ...q, conversationId: conversation ?? null })) satisfies ChatMessagesPage;
   });
 
   app.post('/channels/:id/messages', member, async (req, reply) => {

@@ -38,6 +38,10 @@ follows in code and product), **links**.
 | [D21](#d21) | 2026-11-27 | Post-merge verification PR after merges without CI |
 | [D22](#d22) | 2026-11-29 | Agent governance: AGENTS.md, CLAUDE.md and this register |
 | [D23](#d23) | 2026-11-29 | Desktop updates are served through the Hive5 server proxy |
+| [D24](#d24) | 2026-11-29 | Closed error codes on the wire (HTTP API and Hive5 Core) |
+| [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
+| [D26](#d26) | 2026-11-29 | A run a restart interrupted waits for „Kontynuuj” (no automatic resume) |
+| [D27](#d27) | 2026-11-29 | Claude Code CLI conversations: read-only import into a DM tab, continued on the same device |
 
 ---
 
@@ -379,3 +383,86 @@ follows in code and product), **links**.
   used (no `updater:default` permission), the shell exposes `app_update_check` /
   `app_update_install`.
 - **Links:** PLQ-426, PR #66.
+
+<a id="d24"></a>
+## D24 (2026-11-29) Closed error codes on the wire (HTTP API and Hive5 Core)
+
+- **Context:** server errors carried free-form `code` strings, Hive5 Core used ad-hoc reason
+  strings, and the web client matched HTTP statuses and messages loosely (PLQ-425).
+- **Decision:** the HTTP API answers `{ error: { code, message, details? } }` where `code` is one of
+  `API_ERROR_CODES` (`packages/contracts/src/api-errors.ts`); Hive5 Core's `error.data.reason` is one
+  of Rust `ErrorReason` (mirrored as TS `CORE_ERROR_REASONS` and the OpenRPC `ErrorReason` schema).
+  Codes and reasons are added, never renamed (the existing snake_case strings were kept, except
+  `validation_error`, which became `validation_failed`). A client that receives a code it does not
+  know treats it as `unknown` and still shows the server's message. The web client reacts to codes,
+  not statuses, and keeps one Polish fallback text per code.
+- **Consequences:** a new error code is a contract change (contracts + web message table, or
+  Rust enum + TS list + schema); tests keep the TS and Rust lists equal.
+- **Links:** PLQ-425.
+
+<a id="d25"></a>
+## D25 (2026-11-29) „Zawsze pozwalaj na…”: permission rules from a tool approval
+
+- **Context:** every ask-first tool call needed a click, even `npm test` for the hundredth time
+  (PLQ-428). Autonomy levels (PLQ-430) and stop rules (PLQ-434) build on the same check.
+- **Decision:**
+  - A person creates a rule **only from a pending tool approval they may decide** (D17: the acting
+    user or an admin), through the decide route; the server recomputes the proposals from that
+    approval (exact binding) — no route or tool lets an agent create, widen or approve a rule.
+  - Rule shapes: exact Bash command; Bash command prefix (argv tokens, never a bare `*`; no prefix
+    for interpreters, wrappers, `sudo`, network and destructive programs, or install / publish /
+    push / config subcommands); Edit or Write of a file / `dir/**` inside the run's workspace
+    (never secrets, `.git`, `.claude`, `.github`); one MCP tool; one web domain or its subdomains
+    (never a public suffix). The card proposes the narrowest first and at most one notch wider.
+  - A prefix rule never matches a command with `;`, `&`, `|`, `$(…)`, backticks, `$VAR`,
+    redirects, subshells, comments or newlines; only an exact-command rule covers those.
+  - Scope: this agent in this project (default) or every agent of the project. A rule applies to
+    the runs of the approval's acting user; only an admin may make it apply to everyone. Rules
+    apply only to runs the person started themselves (`autoApproveTools`): webhooks, events,
+    untrusted agent chains and other people's automations keep asking.
+  - **High-risk calls always ask** (the risk level `high`, privilege escalation, network + secrets,
+    files outside the workspace or with secrets, local / IP URLs): no proposal, and an existing
+    rule never matches them. `request_approval` is never rule material.
+  - Every auto-allowed call is an `agent_approvals` row decided by the rule (`rule_id`, no
+    `decided_by`) and an `approval_auto` run event shown as „Dozwolone regułą …”. Rules are listed
+    and revocable on the agent page and in Settings › Reguły zgód (creator, the person concerned,
+    the agent's owner or an admin revoke); creation and revocation are audited.
+- **Consequences:** migration 219; `decideToolPermission` (contracts) is the single decision point
+  — PLQ-430 adds a level, PLQ-434 adds `stops`, and a stop always wins. D17 still holds: the risk
+  chips stay a hint for the person; the stops are the permission check.
+- **Links:** PLQ-428; `packages/contracts/src/permission-rules.ts`, `apps/server/src/modules/agents/permission-rules.ts`.
+
+<a id="d26"></a>
+## D26 (2026-11-29) A run a restart interrupted waits for „Kontynuuj” (no automatic resume)
+
+- **Context:** a hive-server restart failed the runs it interrupted, while a Hive5 Core or device
+  restart resumed them by itself with a recovery prompt — work (and the payer's limit) went on
+  without anybody deciding, or was lost. The owner decided in PLQ-436 that „Kontynuuj” replaces
+  the automatic resume.
+- **Decision:** runs interrupted by any restart (hive-server: in-process runs that were `running` /
+  `blocked`; Hive5 Core and device runners: a turn that ended `interrupted`) **park** in `blocked`
+  with a pause of reason `restart` („Przerwane przez restart”), the same mechanism as the 95 %
+  pause (D19). The person behind the run (or the payer / an admin, as for D19) picks „Kontynuuj”
+  (the provider session is resumed with a continuation prompt; the limit guard keeps watching) or
+  „Anuluj”. Hive5 no longer sends a recovery prompt to Hive5 Core or devices. Queued runs and
+  workflow steps (which have their own retry) fail as before.
+- **Consequences:** migration 218 (`agent_run_pauses.reason`); `run.done {reason: 'restart'}` in
+  the runner protocol; runners released before PLQ-436 still resume by themselves with their own
+  default prompt.
+- **Links:** PLQ-436.
+
+<a id="d27"></a>
+## D27 (2026-11-29) Claude Code CLI conversations: read-only import into a DM tab, continued on the same device
+
+- **Context:** people start work in Claude Code CLI and want to continue it with a Hive5 agent.
+- **Decision:** the device (Hive5 Core) lists and reads `~/.claude/projects/**/<session>.jsonl`
+  **read-only** and only when its owner asks (the list while the import page is open, one
+  transcript when they import it); a device shared with someone does not share its owner's
+  history. An import creates a **new tab in the importer's DM with the chosen agent** holding a
+  bounded copy of the user / assistant text; the tab is **read-only** until the importer clicks
+  „Kontynuuj w Hive5”. From then on the agent continues the same Claude session (`--resume`) on
+  that device, in the folder the conversation was started in (read by the device, never sent by
+  the server), on the importer's account (caller pays, D9). DM privacy applies (D11).
+- **Consequences:** runner feature `claude_sessions`, local RPC `claude.sessions` / `claude.read`,
+  `RunnerJob.cwdSource`, migration 121 (`chat_conversations.import_meta`), `docs/HIVE-CORE.md` §18.
+- **Links:** PLQ-436.

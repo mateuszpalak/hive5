@@ -348,7 +348,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   });
 
   if (details.isError && !listed) {
-    const notFound = details.error instanceof ApiError && (details.error.status === 404 || details.error.status === 403);
+    const notFound = details.error instanceof ApiError && (details.error.code === 'not_found' || details.error.code === 'forbidden');
     return (
       <EmptyState
         className="h-full"
