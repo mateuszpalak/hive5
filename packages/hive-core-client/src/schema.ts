@@ -66,6 +66,8 @@ export const coreApprovalSchema = z.looseObject({
 }) satisfies z.ZodType<CoreApproval>;
 
 const agentInfoSchema = z.looseObject({
+  // PLQ-427: Codex sessions (absent = Claude)
+  provider: z.literal('codex').optional(),
   model: nullableStr,
   permissionMode: z.enum(['read_only', 'ask_first', 'full']),
   claudeSessionId: nullableStr,

@@ -114,9 +114,11 @@ export interface CoreApproval {
 }
 
 export interface CoreAgentInfo {
+  /** PLQ-427: `codex` for Codex sessions; absent = Claude */
+  provider?: 'codex';
   model: string | null;
   permissionMode: AgentPermissionMode;
-  /** Claude Code session id (for --resume); null until the CLI reported it */
+  /** provider session id (Claude Code session for --resume, Codex thread id); null until reported */
   claudeSessionId: string | null;
   /** completed + running turns */
   turns: number;
@@ -195,6 +197,13 @@ export interface CoreAttachmentInput {
 }
 
 export interface AgentSessionSpec {
+  /**
+   * PLQ-427: `claude` (default, Claude Code CLI) or `codex` (`codex app-server`, §6.7). Daemons
+   * announce Codex support with the `codex` feature in `server.hello`.
+   */
+  provider?: 'claude' | 'codex';
+  /** Codex: CODEX_HOME of the session (server: per Hive5 user); unset = the user's own ~/.codex */
+  codexHome?: string;
   /** first user message; omitted = start idle and wait for session.send */
   prompt?: string;
   attachments?: CoreAttachmentInput[];
@@ -207,7 +216,7 @@ export interface AgentSessionSpec {
   allowedTools?: string[];
   disallowedTools?: string[];
   mcpServers?: Record<string, CoreMcpServer>;
-  /** Claude Code session id to continue (--resume) */
+  /** provider session to continue: Claude Code session id (--resume) or Codex thread id (thread/resume) */
   resume?: string;
   maxTurns?: number;
   /** CLAUDE_CONFIG_DIR (per Hive5 user on the server; unset = the CLI's default login) */
@@ -450,7 +459,7 @@ export interface ServerHelloResult {
   capabilities?: string[];
 }
 
-export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'replay' | 'herdr' | (string & {});
+export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'replay' | 'herdr' | 'codex' | (string & {});
 
 /** `herdr.status` (docs/HIVE-CORE.md §17) */
 /** which herdr speaks on a socket: `core` = herdr core (`hc`, the Herdr app), `legacy` = herdr TUI <= 0.9 */

@@ -492,6 +492,32 @@ follows in code and product), **links**.
   gate that on acceptance too); line comments on the diff come with PLQ-431.
 - **Links:** PLQ-429.
 
+<a id="d29"></a>
+## D29 (2026-11-29) Codex is the second agent provider, driven by `codex app-server`
+
+- **Status:** accepted by the owner (2026-11-29).
+- **Context:** PLQ-427 asks for Codex and Claude agents side by side in the same channel. Codex
+  CLI ships `codex app-server` (JSON-RPC over stdio, the protocol of the Codex IDE extensions)
+  with threads, turns, streamed items, command / file-change / MCP approvals, token usage and
+  plan rate limits.
+- **Decision:** Codex runs through `codex app-server`, never through a terminal UI. hive-core
+  spawns it per session (`agent.provider = "codex"`, feature `codex`, docs/HIVE-CORE.md §6.7) on
+  the server and on devices; the provider plugin `plugins/codex` runs the same protocol in
+  process when the daemon does not announce `codex`, and serves login (ChatGPT device code — the
+  user signs in, Hive5 never does it for them), account status and limits. Codex events map onto
+  the existing run event model with Claude's tool names, so approvals (risk chips), the work block
+  and usage need no Codex special case. Permission modes map to Codex policies that are never
+  wider (`ask_first` = workspace writes only, no network, ask for anything Codex does not consider
+  safe); every Codex approval request becomes a Hive5 approval card and is answered `accept` /
+  `decline` only (never "for the session"). Each Hive5 user has their own `CODEX_HOME` on the
+  server (login stored there, not in a shared keyring); devices use the user's own `~/.codex`.
+  Unknown limit windows are shown as „nieznane”, never as 0 %. The plugin is `experimental`.
+- **Consequences:** the payer check and the 95 % limit pause work on Codex's windows; the chain
+  brake's 15 % rule still reads the payer's Claude window only (follow-up); Codex sessions have no
+  guard hooks; the server image needs the `codex`
+  CLI for Codex agents on the server (`HIVE_CODEX_BIN` / `HIVE_CORE_CODEX_PATH`).
+- **Links:** PLQ-427. Ideas from an MIT project's Codex host (MIT), own implementation.
+
 <a id="d30"></a>
 ## D30 (2026-11-29) Decision requests and scoped decision tokens
 
