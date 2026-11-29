@@ -17,12 +17,13 @@ vi.mock('./session', () => ({
   useSession: () => ({ user: { id: 'me', name: 'Ala Smoke', email: 'ala@smoke.test', avatarUrl: null }, org: { id: 'org-1' }, settings: {}, updateSettings: vi.fn() }),
 }));
 vi.mock('./TopNav', async () => {
-  const { LifeBuoy, Store } = await import('lucide-react');
+  const { LifeBuoy, Settings, Store } = await import('lucide-react');
   return {
     railNavItems: () => [],
     railFooterNavItems: () => [
       { to: '/marketplace', label: 'Marketplace', icon: Store, order: 900, rail: 'footer' },
       { to: '/support', label: 'Support', icon: LifeBuoy, order: 1010, rail: 'footer' },
+      { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1020, rail: 'footer' },
     ],
   };
 });
@@ -60,16 +61,17 @@ describe('<Rail> footer (PLQ-447)', () => {
   });
   afterEach(cleanup);
 
-  it('has no limit rings and no settings tile — the footer is Marketplace, Support, then the user menu', () => {
+  it('has no limit rings; the footer is Marketplace, Support, Ustawienia, then the user menu', () => {
     renderRail();
     expect(screen.queryByRole('button', { name: /Limity Claude/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Ustawienia' })).toBeNull();
+    const settings = screen.getByRole('link', { name: 'Ustawienia' });
     const marketplace = screen.getByRole('link', { name: 'Marketplace' });
     const support = screen.getByRole('link', { name: 'Support' });
     const avatar = screen.getByRole('button', { name: 'Konto: Ala Smoke' });
     expect(support.getAttribute('href')).toBe('/support');
     expect(marketplace.compareDocumentPosition(support) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(support.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(support.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(settings.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('the user menu opens with my profile: the name/email header leads to /people/:id (PLQ-467)', () => {
@@ -83,11 +85,11 @@ describe('<Rail> footer (PLQ-447)', () => {
     expect(h.navigate).toHaveBeenCalledWith({ to: '/people/$userId', params: { userId: 'me' } });
   });
 
-  it('the user menu keeps Ustawienia and the Claude limits (→ Konta AI)', async () => {
+  it('the user menu has no Ustawienia item but keeps the Claude limits (→ Konta AI)', async () => {
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: 'Konto: Ala Smoke' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Ustawienia/ }));
-    expect(h.navigate).toHaveBeenCalledWith({ to: '/settings' });
+    expect(screen.queryByRole('menuitem', { name: /^Ustawienia/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Konto: Ala Smoke' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Konto: Ala Smoke' }));
     const item = await screen.findByRole('menuitem', { name: /Limity Claude.*5 h 53% · Tydzień 93%/ });
