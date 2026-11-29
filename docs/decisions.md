@@ -41,6 +41,7 @@ follows in code and product), **links**.
 | [D24](#d24) | 2026-11-29 | Closed error codes on the wire (HTTP API and Hive5 Core) |
 | [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
 | [D27](#d27) | 2026-11-29 | Typed Tauri commands; no generic daemon passthrough from the webview |
+| [D28](#d28) | 2026-11-29 | Agent results are reviewed by version; commit only after acceptance |
 
 ---
 
@@ -448,3 +449,24 @@ follows in code and product), **links**.
   `npm run desktop:bindings`. The desktop crate mirrors the subset of hive-core reply shapes the
   UI reads (`src/ipc.rs`); hive-core and its OpenRPC schema stay the protocol's source of truth.
 - **Links:** PLQ-423.
+
+<a id="d28"></a>
+## D28 (2026-11-29) Agent results are reviewed by version; commit only after acceptance
+
+- **Context:** agents change code in task worktrees (`hive/task-<n>`), but nobody had to look at
+  the change before it went further; workflow gates approve a stage, not a set of changes.
+- **Decision:** every finished turn that changed a task worktree adds an immutable version
+  (v1, v2, …) to the worktree's open review: a snapshot commit on a hidden ref
+  (`refs/hive/results/<review>/v<n>`), diffed against the worktree as it was before the first
+  versioned turn. Decisions name the version and apply only to the latest one. „Przyjmij tę
+  wersję” is a human decision: agents have no tool for it and personal API tokens (scripts, MCP,
+  agents) are refused. „Popraw” sends the person's feedback to the same agent session as the
+  next turn (same task, conversation and runner) and runs on the limit of the person who asks
+  (D9). „Utwórz commit i PR” — commit of the accepted tree to the task branch, pushed when the
+  repository has a remote — is available only when the latest version is accepted and the files
+  have not changed since. Anyone who may read every run of the review may decide (DM reviews:
+  only the conversation's members, D11).
+- **Consequences:** device runs (repository on the person's machine) have no versions yet; an
+  agent can still `git push` from its worktree with the usual tool approval (a later issue may
+  gate that on acceptance too); line comments on the diff come with PLQ-431.
+- **Links:** PLQ-429.
