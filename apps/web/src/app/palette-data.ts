@@ -10,6 +10,7 @@ import {
   Hash,
   KanbanSquare,
   Keyboard,
+  LifeBuoy,
   Lock,
   MessageSquare,
   MessageSquareText,
@@ -270,6 +271,17 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
       ...(c.run ? { run: c.run } : {}),
     });
     out.push(...extraCommands);
+    // PLQ-466: the Support page's report, found by what people type when something breaks
+    out.push(
+      cmd({
+        id: 'core.support.report',
+        label: 'Zgłoś problem',
+        hint: 'Support',
+        keywords: ['support', 'pomoc', 'help', 'błąd', 'bug', 'zgłoszenie', 'kontakt'],
+        icon: LifeBuoy,
+        to: '/support#zglos-problem',
+      }),
+    );
     out.push(cmd({ id: 'core.shortcuts', label: 'Skróty klawiaturowe', keywords: ['klawiatura', 'pomoc', 'shortcuts'], icon: Keyboard, shortcut: 'mod+/', run: () => openShortcutsHelp() }));
     for (const t of THEMES) {
       out.push(

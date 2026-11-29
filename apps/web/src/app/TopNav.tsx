@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
-import { ChevronRight, Ellipsis, Menu as MenuIcon, Search, Settings, SquarePen } from 'lucide-react';
+import { ChevronRight, Ellipsis, LifeBuoy, Menu as MenuIcon, Search, Settings, SquarePen } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { Avatar, Button, CountBadge, cn } from '@/ui';
@@ -10,6 +10,9 @@ import { useSession } from './session';
 
 /** desktop: in the user menu (avatar), not in the rail (PLQ-447); phones: the bottom bar's „Więcej” */
 export const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1000, rail: false };
+
+/** PLQ-466: in the rail footer right below Marketplace (above the user menu); phones: „Więcej” */
+export const SUPPORT_NAV_ITEM: NavItem = { to: '/support', label: 'Support', icon: LifeBuoy, order: 1010, rail: 'footer' };
 
 /** core routes without a rail item: a person's profile opens next to the conversations */
 const CORE_SECTION_ROUTES: { path: string; nav: string }[] = [{ path: '/people', nav: '/chat' }];
@@ -22,16 +25,16 @@ export function withSectionRoutes(items: readonly NavItem[], routes: readonly { 
   });
 }
 
-export const allNavItems: NavItem[] = withSectionRoutes([...navItems, SETTINGS_NAV_ITEM], [...sectionRoutes, ...CORE_SECTION_ROUTES]);
+export const allNavItems: NavItem[] = withSectionRoutes([...navItems, SETTINGS_NAV_ITEM, SUPPORT_NAV_ITEM], [...sectionRoutes, ...CORE_SECTION_ROUTES]);
 
 /** the icon rail's section stack (settings is reached from the user menu; `rail: 'footer'` items sit in the rail footer) */
 export function railNavItems(items: NavItem[] = allNavItems): NavItem[] {
   return items.filter((item) => item.rail === undefined);
 }
 
-/** module items at the bottom of the icon rail, right above the user menu (Marketplace) */
+/** items at the bottom of the icon rail, right above the user menu, by `order` (Marketplace, then Support) */
 export function railFooterNavItems(items: NavItem[] = allNavItems): NavItem[] {
-  return items.filter((item) => item.rail === 'footer');
+  return items.filter((item) => item.rail === 'footer').sort((a, b) => a.order - b.order);
 }
 
 function useActive(to: string): boolean {

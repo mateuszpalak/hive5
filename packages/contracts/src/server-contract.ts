@@ -86,6 +86,17 @@ export function serverContractInfo(): ServerContractInfo {
   return { contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] };
 }
 
+/** PLQ-466: the support contact the server's admin configured; each field is optional */
+export const supportContactSchema = z.object({
+  url: z
+    .string()
+    .max(500)
+    .regex(/^https?:\/\//i)
+    .optional(),
+  email: z.string().max(254).email().optional(),
+});
+export type SupportContact = z.infer<typeof supportContactSchema>;
+
 /**
  * GET /api/health. Tolerant on purpose: an older server omits the contract fields and a newer one
  * may list capability ids this client does not know (they are kept as strings and ignored).
@@ -96,6 +107,8 @@ export const serverHealthSchema = z.object({
   connections: z.number().int().nonnegative().optional(),
   contractRevision: z.number().int().nonnegative().optional(),
   capabilities: z.array(z.string().max(64)).max(200).optional(),
+  /** PLQ-466: where people get help (`HIVE_SUPPORT_URL` / `HIVE_SUPPORT_EMAIL`); absent = not configured; a malformed one is dropped, never fails the health read */
+  support: supportContactSchema.optional().catch(undefined),
 });
 export type ServerHealth = z.infer<typeof serverHealthSchema>;
 

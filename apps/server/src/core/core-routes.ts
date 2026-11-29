@@ -16,6 +16,7 @@ import {
   type Project,
   type ProjectsResponse,
   type ServerHealth,
+  type SupportContact,
 } from '@hive/contracts';
 import type { AuthApi } from './auth/guards.ts';
 import type { SessionStore } from './auth/sessions.ts';
@@ -37,6 +38,8 @@ export interface CoreRoutesDeps {
   bus: EventBus;
   hub: WsHub;
   version: string;
+  /** PLQ-466: public support contact from HIVE_SUPPORT_URL / HIVE_SUPPORT_EMAIL (empty = none) */
+  support?: SupportContact;
 }
 
 /** Core REST API: /api/health, /api/me, /api/orgs, /api/projects, /api/audit. */
@@ -45,7 +48,8 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
 
   app.get('/api/health', async () => {
     await db`SELECT 1`;
-    const health: ServerHealth = { ok: true, version: deps.version, connections: hub.connectionCount, ...serverContractInfo() };
+    const support = deps.support?.url || deps.support?.email ? { support: deps.support } : {};
+    const health: ServerHealth = { ok: true, version: deps.version, connections: hub.connectionCount, ...serverContractInfo(), ...support };
     return health;
   });
 

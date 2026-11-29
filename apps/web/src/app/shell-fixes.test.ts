@@ -34,17 +34,29 @@ describe('icon rail', () => {
     expect(railFooterNavItems(items).map((i) => i.to)).toEqual(['/marketplace']);
   });
 
+  it('orders the footer by `order`, whatever the list order', () => {
+    const items = [
+      { ...item('/support'), order: 1010, rail: 'footer' as const },
+      { ...item('/marketplace'), order: 60, rail: 'footer' as const },
+    ];
+    expect(railFooterNavItems(items).map((i) => i.to)).toEqual(['/marketplace', '/support']);
+  });
+
   it('stacks every section incl. Czat and Agenci; Ustawienia leaves the rail, Marketplace goes to the footer', () => {
     const rail = railNavItems().map((i) => i.to);
     expect(rail).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files']));
     expect(rail).not.toContain('/settings');
     // PLQ-446: Marketplace sits at the bottom of the rail, next to the user menu
     expect(rail).not.toContain('/marketplace');
-    expect(railFooterNavItems().map((i) => i.to)).toEqual(['/marketplace']);
+    // PLQ-466: Support right below Marketplace, above the user menu
+    expect(railFooterNavItems().map((i) => i.to)).toEqual(['/marketplace', '/support']);
     // PLQ-447: Ustawienia is not a rail tile (user menu, palette, phone „Więcej”)
     expect(railFooterNavItems().map((i) => i.to)).not.toContain('/settings');
     // …and keeps its place everywhere else: the phone "Więcej" sheet, the palette pages, the active state
-    expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toEqual(expect.arrayContaining(['/marketplace']));
+    expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toEqual(expect.arrayContaining(['/marketplace', '/support']));
+    expect(activeNavItem('/support', allNavItems)?.to).toBe('/support');
+    // PLQ-445: the Support section has its own sidebar block
+    expect(sectionBlocks('/support').map((b) => b.id)).toEqual(['support.nav']);
     expect(activeNavItem('/marketplace/item/agent/x', allNavItems)?.to).toBe('/marketplace');
     expect(rail.indexOf('/chat')).toBeLessThan(rail.indexOf('/agents'));
     // phone: Czat stays in the bottom bar (no conversation list without opening the drawer)
