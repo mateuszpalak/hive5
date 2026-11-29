@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { ArrowRight, AtSign, CheckCircle2, ClipboardCheck, Eye, FileDiff, Handshake, KeyRound, MessageSquare, PauseCircle, RotateCcw, ShieldCheck, Waypoints, XCircle } from 'lucide-react';
+import { ArrowRight, AtSign, CheckCircle2, ClipboardCheck, Eye, FileDiff, Handshake, KeyRound, ListChecks, MessageSquare, PauseCircle, RotateCcw, ShieldCheck, Waypoints, XCircle } from 'lucide-react';
 import { riskFromRef, type DashboardActivityItem, type DashboardDecision } from '@hive/contracts';
 import { api } from '@/shell';
 import { Badge, Button, cn, HoldButton, RiskChips, toast } from '@/ui';
@@ -19,6 +19,7 @@ const DECISION_ICON: Record<DashboardDecision['kind'], ReactNode> = {
   instructions_proposal: <FileDiff />,
   limit_pause: <PauseCircle />,
   chain_brake: <Waypoints />,
+  choice: <ListChecks />,
 };
 
 /** W3: amber marks only what waits for this person; everything else is a neutral surface */

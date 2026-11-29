@@ -2,12 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
 import { SendHorizontal } from 'lucide-react';
-import { messageChoices, type Id, type Message } from '@hive/contracts';
-import { noticeIsland, useSession, useWsEvent, type IslandNotice, type NoticeSlotProps, isLinkOnScreen } from '@/shell';
+import type { Id, Message } from '@hive/contracts';
+import { noticeIsland, useSession, useWsEvent, type DecisionSlotProps, type IslandNotice, type NoticeSlotProps, isLinkOnScreen } from '@/shell';
 import { agentStatus, Avatar, Button, personStatus, StatusMark, toast } from '@/ui';
 import { chatApi } from './api';
 import { applyMessage } from './cache';
-import { choiceLock } from './choices';
+import { cardChoices, choiceLock } from './choices';
 import { ChoiceCard } from './components/ChoiceCard';
 import { useChannelSummary, useDirectory, useLookup } from './hooks';
 import { parsePermalink, type ChatPermalink } from './permalink';
@@ -76,7 +76,7 @@ function ChatActions({ notice, target, onResolved }: { notice: IslandNotice; tar
   const channel = useChannelSummary(target.channelId);
   const { data: m } = useNoticeMessage(target.messageId);
   const canWrite = channel ? channel.isMember && !channel.archivedAt : true;
-  const choices = m && m.author.kind === 'agent' ? messageChoices(m.metadata) : null;
+  const choices = m ? cardChoices(m) : null;
   const openChoice = choices && choiceLock(choices, user.id, canWrite) === null ? choices : null;
 
   // a choice card waits for my answer: it is a decision now (no auto-dismiss)
@@ -171,16 +171,17 @@ function QuickReply({ target, who, onSent }: { target: ChatPermalink; who: strin
 }
 
 /**
- * A choice card addressed to me lands in a conversation I'm not looking at: the island asks for
- * the answer even when the agent's reply raised no notification (e.g. a quiet DM reply).
+ * A choice card / decision request addressed to me lands in a conversation I'm not looking at: the
+ * island asks for the answer. The server also sends it as an `approval` notification (the waiting
+ * sound, PLQ-432); both use the key `chat:<message>`, so the island shows it once.
  */
 export function ChoiceNoticeWatcher() {
   const { user } = useSession();
   const lookup = useLookup();
   const here = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
   useWsEvent('chat.message.created', ({ message }) => {
-    if (message.author.kind !== 'agent' || !message.author.id) return;
-    const choices = messageChoices(message.metadata);
+    if (!message.author.id || message.author.id === user.id) return;
+    const choices = cardChoices(message);
     if (!choices || choices.answer || choices.addressedTo !== user.id) return;
     const link = chatMessageLink(message);
     if (isLinkOnScreen(link, here)) return;
@@ -188,11 +189,26 @@ export function ChoiceNoticeWatcher() {
       key: `chat:${message.id}`,
       kind: 'choice',
       sticky: true,
-      title: `${lookup.agentName(message.author.id)} pyta o Twój wybór`,
+      title: choices.decision ? `${lookup.actorName(message.author)} czeka na Twoją decyzję` : `${lookup.actorName(message.author)} pyta o Twój wybór`,
       body: choices.question,
       link,
       createdAt: message.createdAt,
     });
   });
   return null;
+}
+
+/**
+ * PLQ-432 — a choice card / decision request in Skrzynka and on Pulpit (`dashboard.decision`, kind
+ * `choice`): the same card, answered in place.
+ */
+export function ChoiceDecisionSlot({ decision, onDecided }: DecisionSlotProps) {
+  const messageId = decision.kind === 'choice' ? (decision.ref['messageId'] ?? null) : null;
+  const lookup = useLookup();
+  const channel = useChannelSummary(decision.ref['channelId'] ?? null);
+  const { data: m } = useNoticeMessage(messageId);
+  const choices = m ? cardChoices(m) : null;
+  if (!m || !choices) return null;
+  const canWrite = channel ? channel.isMember && !channel.archivedAt : true;
+  return <ChoiceCard message={m} choices={choices} lookup={lookup} canWrite={canWrite} onAnswered={onDecided} />;
 }
