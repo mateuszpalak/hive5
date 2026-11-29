@@ -1,10 +1,21 @@
 import { z } from 'zod';
-import { acceptResultSchema, mergeResultSchema, resultDiffQuerySchema, reviseResultSchema } from '@hive/contracts';
+import {
+  acceptResultSchema,
+  createReviewCommentSchema,
+  createRunCommentSchema,
+  markCommentsSentSchema,
+  mergeResultSchema,
+  resultDiffQuerySchema,
+  reviseResultSchema,
+  sendRunCommentsSchema,
+  updateDiffCommentSchema,
+} from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
 import { notFound } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
+import { promptOf, type DiffComments } from './diff-comments.ts';
 import type { ResultReviews, ReviewActor } from './reviews.ts';
 
 const uuid = z.string().uuid('Niepoprawny identyfikator');
@@ -20,9 +31,16 @@ const MAX_BATCH = 50;
  * - `POST /reviews/:id/accept {version}` — „Przyjmij tę wersję”
  * - `POST /reviews/:id/revise {version, feedback, requestId?}` — „Popraw” (the caller runs and pays)
  * - `POST /reviews/:id/merge {version}` — commit the accepted latest version to the task branch
- * Reading needs read access to every run of the review; deciding also needs an app session.
+ * PLQ-431 line comments:
+ * - `GET|POST /reviews/:id/comments` — comments of every version (drafts: only the viewer's), new one on `{version, path, side, start, end, body}`
+ * - `GET /runs/:runId/worktree` — the live changes of the run's worktree; `GET|POST /runs/:runId/comments` — comments on them
+ * - `PATCH|DELETE /diff-comments/:id` — the author's draft
+ * - `POST /runs/:runId/comments/send {commentIds, text, requestId?}` — steer or next turn (the caller pays)
+ * - `POST /diff-comments/sent {commentIds, chatMessageId}` — the chat composer sent the tokens
+ * - „Popraw” (`/reviews/:id/revise`) takes `commentIds` too
+ * Reading needs read access to every run of the review; deciding and commenting also need an app session.
  */
-export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews): void {
+export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews, comments: DiffComments): void {
   const { app, auth, db } = ctx;
   const member = { preHandler: auth.requireOrgRole('member') };
   const access = createRunAccess(ctx);
@@ -68,8 +86,70 @@ export function registerReviewRoutes(ctx: ModuleContext, reviews: ResultReviews)
   app.post('/reviews/:id/revise', member, async (req, reply) => {
     const { id } = idParams.parse(req.params);
     const body = reviseResultSchema.parse(req.body);
-    const out = await reviews.revise(id, actorOf(req), auth.org(req).id, body);
+    const actor = actorOf(req);
+    const orgId = auth.org(req).id;
+    const access = body.commentIds.length ? await reviews.access(id, actor.id, orgId) : null;
+    const drafts = access ? await comments.drafts(body.commentIds, actor, orgId, { reviewId: id, workspace: access.workspace }) : [];
+    const out = await reviews.revise(id, actor, orgId, { version: body.version, feedback: body.feedback, requestId: body.requestId, comments: drafts.map(promptOf) });
+    await comments.markSent(
+      drafts.map((c) => c.id),
+      actor.id,
+      { via: 'turn', runId: out.runId },
+    );
     return reply.code(201).send(out);
+  });
+
+  // ---- PLQ-431 line comments ---------------------------------------------------------------------
+
+  app.get('/reviews/:id/comments', member, async (req) => {
+    const { id } = idParams.parse(req.params);
+    return { comments: await comments.listForReview(id, actorOf(req), auth.org(req).id) };
+  });
+
+  app.post('/reviews/:id/comments', member, async (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    const body = createReviewCommentSchema.parse(req.body);
+    return reply.code(201).send({ comment: await comments.createOnVersion(id, actorOf(req), auth.org(req).id, body) });
+  });
+
+  app.get('/runs/:runId/worktree', member, async (req) => {
+    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    return { worktree: await comments.worktree(runId, actorOf(req), auth.org(req).id) };
+  });
+
+  app.get('/runs/:runId/comments', member, async (req) => {
+    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    return { comments: await comments.listForRun(runId, actorOf(req), auth.org(req).id) };
+  });
+
+  app.post('/runs/:runId/comments', member, async (req, reply) => {
+    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    const body = createRunCommentSchema.parse(req.body);
+    return reply.code(201).send({ comment: await comments.createOnRun(runId, actorOf(req), auth.org(req).id, body) });
+  });
+
+  app.post('/runs/:runId/comments/send', member, async (req, reply) => {
+    const { runId } = z.object({ runId: uuid }).parse(req.params);
+    const body = sendRunCommentsSchema.parse(req.body);
+    return reply.code(201).send(await comments.sendForRun(runId, actorOf(req), auth.org(req).id, body));
+  });
+
+  app.patch('/diff-comments/:id', member, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const { body } = updateDiffCommentSchema.parse(req.body);
+    return { comment: await comments.update(id, actorOf(req), auth.org(req).id, body) };
+  });
+
+  app.delete('/diff-comments/:id', member, async (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    await comments.remove(id, actorOf(req), auth.org(req).id);
+    return reply.code(204).send();
+  });
+
+  app.post('/diff-comments/sent', member, async (req) => {
+    const body = markCommentsSentSchema.parse(req.body);
+    await comments.markSentViaChat(actorOf(req), auth.org(req).id, body);
+    return { ok: true };
   });
 
   app.post('/reviews/:id/merge', member, async (req) => {

@@ -5,7 +5,8 @@ import type { ReactElement } from 'react';
 import type { Attachment } from '@hive/contracts';
 
 const discard = vi.fn(async (_id: string) => {});
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/composer-tokens')),
   ws: { sendTyping: vi.fn() },
   useSession: () => ({ org: { id: 'org-1' } }),
   api: { get: vi.fn(async () => ({ maxBytes: 1000, perMessage: 2 })), post: vi.fn(), delete: vi.fn(async () => undefined) },
@@ -38,6 +39,7 @@ vi.mock('../hooks', () => ({
 }));
 
 import { Composer } from './Composer';
+import { composerTokens } from '@/lib/composer-tokens';
 
 afterEach(cleanup);
 
@@ -64,6 +66,45 @@ describe('Composer', () => {
     fireEvent.change(box, { target: { value: 'a', selectionStart: 1 } });
     fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe('Composer tokens (PLQ-431)', () => {
+  it('shows tokens another module put in, sends their text with the message and tells them the message id', async () => {
+    const onSent = vi.fn();
+    const onRemove = vi.fn();
+    const onSubmit = vi.fn(async () => ({ messageId: 'm-1' }));
+    render(<Composer channelId="c-tok" conversationId="tab-1" onSubmit={onSubmit} />);
+    act(() =>
+      composerTokens.add({ channelId: 'c-tok', conversationId: 'tab-1' }, [
+        { id: 't1', label: 'pay.ts:2–3', title: 'b = 2', text: '`src/pay.ts:2–3`\nb = 2', onSent },
+        { id: 't2', label: 'new.ts:1', text: 'drugi', onRemove },
+      ]),
+    );
+    const chips = screen.getByRole('list', { name: 'Dołączone do wiadomości' });
+    expect(chips.textContent).toContain('pay.ts:2–3');
+    // × removes a token (and tells its owner)
+    fireEvent.click(screen.getByRole('button', { name: 'Usuń z wiadomości: new.ts:1' }));
+    expect(onRemove).toHaveBeenCalled();
+    expect(chips.textContent).not.toContain('new.ts:1');
+    // tokens alone can be sent; the person's words go first
+    const box = screen.getByRole('textbox');
+    fireEvent.change(box, { target: { value: 'Popraw to', selectionStart: 9 } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith('Popraw to\n\n`src/pay.ts:2–3`\nb = 2', []));
+    await vi.waitFor(() => expect(onSent).toHaveBeenCalledWith('m-1'));
+    expect(screen.queryByRole('list', { name: 'Dołączone do wiadomości' })).toBeNull();
+    expect(composerTokens.get({ channelId: 'c-tok', conversationId: 'tab-1' })).toEqual([]);
+  });
+
+  it('keeps the tokens when sending failed', async () => {
+    const onSubmit = vi.fn(async () => false);
+    render(<Composer channelId="c-tok2" onSubmit={onSubmit} />);
+    act(() => composerTokens.add({ channelId: 'c-tok2' }, [{ id: 't1', label: 'a.ts:1', text: 'x' }]));
+    fireEvent.click(screen.getByRole('button', { name: 'Wyślij' }));
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith('x', []));
+    expect(screen.getByRole('list', { name: 'Dołączone do wiadomości' })).toBeTruthy();
+    act(() => composerTokens.clear({ channelId: 'c-tok2' }));
   });
 });
 

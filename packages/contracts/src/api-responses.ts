@@ -408,6 +408,8 @@ export interface AgentRunDetailResponse {
   live: boolean;
   /** v3 (PLAN §15.1 p.3b): owner-only capabilities this run did not get (absent from older servers) */
   restrictions?: string[];
+  /** PLQ-431: the run works in a git worktree on the server — its live changes can be shown */
+  worktree?: boolean;
 }
 export const agentRunDetailResponseSchema = conforms<AgentRunDetailResponse>()(
   z.looseObject({
@@ -417,6 +419,7 @@ export const agentRunDetailResponseSchema = conforms<AgentRunDetailResponse>()(
     approvals: z.array(agentApprovalSchema),
     live: z.boolean(),
     restrictions: z.array(z.string().max(1000)).optional(),
+    worktree: z.boolean().optional(),
   }),
 );
 
