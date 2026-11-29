@@ -8,7 +8,7 @@ use serde_json::Value;
 use tokio::io::{AsyncWriteExt, BufReader};
 
 use crate::daemon::Daemon;
-use crate::error::RpcError;
+use crate::error::{ErrorReason, RpcError};
 #[cfg(unix)]
 use crate::paths::check_socket_path;
 use crate::rpc::conn::{ConnHandle, Outbound};
@@ -160,7 +160,7 @@ where
             Ok(Some(l)) => l,
             Ok(None) => break,
             Err(FrameError::TooLong(_)) => {
-                conn.respond_error(&Value::Null, &RpcError::invalid_request("line_too_long", "Wiadomość jest za długa (maks. 8 MiB)"));
+                conn.respond_error(&Value::Null, &RpcError::invalid_request(ErrorReason::LineTooLong, "Wiadomość jest za długa (maks. 8 MiB)"));
                 break;
             }
             Err(FrameError::Io(_)) => break,
@@ -176,14 +176,14 @@ where
             }
         };
         if msg.is_array() {
-            conn.respond_error(&Value::Null, &RpcError::invalid_request("batch_unsupported", "Batches are not supported"));
+            conn.respond_error(&Value::Null, &RpcError::invalid_request(ErrorReason::BatchUnsupported, "Batches are not supported"));
             continue;
         }
         let id = msg.get("id").cloned();
         let method = msg.get("method").and_then(Value::as_str).map(str::to_string);
         let valid_id = matches!(id, Some(Value::Number(_)) | Some(Value::String(_)));
         if msg.get("jsonrpc").and_then(Value::as_str) != Some("2.0") || method.is_none() {
-            conn.respond_error(&id.clone().unwrap_or(Value::Null), &RpcError::invalid_request("invalid_request", "Invalid request"));
+            conn.respond_error(&id.clone().unwrap_or(Value::Null), &RpcError::invalid_request(ErrorReason::InvalidRequest, "Invalid request"));
             continue;
         }
         if !valid_id {
@@ -194,7 +194,7 @@ where
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
         if !hello {
             if method != "server.hello" {
-                conn.respond_error(&id, &RpcError::unauthorized("hello_required", "server.hello must be the first call"));
+                conn.respond_error(&id, &RpcError::unauthorized(ErrorReason::HelloRequired, "server.hello must be the first call"));
                 continue;
             }
             match methods::hello(&d, &conn, &params) {
