@@ -5,34 +5,13 @@
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System, MINIMUM_CPU_UPDATE_INTERVAL};
+
+use crate::error::{CommandError, CommandResult};
+use crate::ipc::{HostBattery as Battery, HostMetrics};
 
 /// the battery changes slowly and reading it may spawn a process (`pmset`): cache it
 const BATTERY_TTL: Duration = Duration::from_secs(30);
-
-#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct Battery {
-    /// 0..=100
-    percent: u8,
-    /// on external power (charging, full or held at a limit)
-    plugged: bool,
-    charging: bool,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HostMetrics {
-    /// average over all cores, 0..=100
-    cpu_percent: f32,
-    cpu_count: usize,
-    /// bytes in use (total minus what the OS can hand out right away)
-    memory_used: u64,
-    memory_total: u64,
-    /// null on desktops without a battery (and on Windows for now)
-    battery: Option<Battery>,
-}
 
 struct State {
     sys: System,
@@ -74,7 +53,7 @@ fn snapshot() -> HostMetrics {
     let total = st.sys.total_memory();
     HostMetrics {
         cpu_percent: st.sys.global_cpu_usage().clamp(0.0, 100.0),
-        cpu_count: st.sys.cpus().len(),
+        cpu_count: u32::try_from(st.sys.cpus().len()).unwrap_or(u32::MAX),
         memory_used: total.saturating_sub(st.sys.available_memory()),
         memory_total: total,
         battery,
@@ -82,8 +61,8 @@ fn snapshot() -> HostMetrics {
 }
 
 /// CPU, RAM and battery of this computer (the first call takes ~0.2 s to get a CPU sample).
-pub async fn read() -> Result<HostMetrics, String> {
-    tauri::async_runtime::spawn_blocking(snapshot).await.map_err(|e| e.to_string())
+pub async fn read() -> CommandResult<HostMetrics> {
+    tauri::async_runtime::spawn_blocking(snapshot).await.map_err(|e| CommandError::io(e.to_string()))
 }
 
 // ---- battery --------------------------------------------------------------------------------------

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "tauri": "node scripts/tauri.ts",
+    "bindings": "node scripts/bindings.ts",
     "tauri:raw": "tauri"
   },
   "devDependencies": {
