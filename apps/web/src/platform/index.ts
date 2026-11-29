@@ -512,11 +512,11 @@ class Platform {
    * app is up to date. Throws when the check itself fails (network, signature, server) so the UI
    * never claims "latest version" without knowing.
    */
-  async checkForUpdate(): Promise<{ version: string; notes: string; install: () => Promise<void> } | null> {
+  async checkForUpdate(channel: 'stable' | 'preview' = 'stable'): Promise<{ version: string; notes: string; install: () => Promise<void> } | null> {
     if (this.kind !== 'desktop') return null;
-    // the Rust side asks this server's updater proxy (/api/desktop/updates/…, D23)
+    // the Rust side asks this server's updater proxy (/api/desktop/updates/…?channel=…, D23)
     const commands = await native();
-    const update = await run(commands.appUpdateCheck(this.serverUrl()));
+    const update = await run(commands.appUpdateCheck(this.serverUrl(), channel));
     if (!update) return null;
     return {
       version: update.version,

@@ -20,7 +20,7 @@ use tauri::Manager;
 use crate::error::{CommandError, CommandResult};
 use crate::ipc::{
     AppUpdateInfo, ApprovalDecision, AttachMode, CoreAttachment, CoreInfo, CoreRunnerInfo, DeviceHerdrSettings, HostMetrics, LocalClaudeStatus,
-    LocalCoreSession, LocalDeviceInfo, LocalHerdrStatus, RunnerConfigureInput, SecureKey, TerminalStartInput,
+    LocalCoreSession, LocalDeviceInfo, LocalHerdrStatus, RunnerConfigureInput, SecureKey, TerminalStartInput, UpdateChannel,
 };
 
 #[cfg(desktop)]
@@ -467,15 +467,15 @@ fn hostname() -> Option<String> {
 // ---- app updates (D23) --------------------------------------------------------------------------------
 
 /// Check for an app update through the configured Hive5 server (or the build-time endpoint).
-/// Returns null when the app is up to date.
+/// Returns null when the app is up to date. `channel` (PLQ-436): `stable` (default) or `preview`.
 #[tauri::command]
 #[specta::specta]
-pub async fn app_update_check(app: AppHandle, server_url: String) -> CommandResult<Option<AppUpdateInfo>> {
+pub async fn app_update_check(app: AppHandle, server_url: String, channel: Option<UpdateChannel>) -> CommandResult<Option<AppUpdateInfo>> {
     #[cfg(desktop)]
-    return crate::updates::check(&app, &server_url).await;
+    return crate::updates::check(&app, &server_url, channel.unwrap_or_default()).await;
     #[cfg(mobile)]
     {
-        let _ = (app, server_url);
+        let _ = (app, server_url, channel);
         Ok(None)
     }
 }
