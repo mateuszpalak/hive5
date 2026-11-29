@@ -41,6 +41,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'stop-rules': 'reguły zatrzymania dla niebezpiecznych poleceń',
   decisions: 'prośby o decyzję (hive ask)',
   'plan-first': 'tryb „Najpierw plan” agentów',
+  'claude-code-import': 'import rozmów z Claude Code',
 };
 
 let current: ServerContract | null = null;

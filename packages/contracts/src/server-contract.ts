@@ -64,6 +64,8 @@ export const SERVER_CAPABILITIES = [
   'decisions',
   /** PLQ-433: „Najpierw plan” — read-only planning, plan cards (`/api/agents/plans`), `planFirst` on agents, runs and channels */
   'plan-first',
+  /** PLQ-436: Claude Code CLI conversations imported from a device (`/api/runners/devices/:id/claude-sessions`) */
+  'claude-code-import',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

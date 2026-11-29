@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Download, GitBranch, Laptop, RefreshCw, Search, SquareTerminal } from 'lucide-react';
 import type { ClaudeCliSession, Device, Id } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { useServerCapability, useSession } from '@/shell';
 import { Button, EmptyState, Field, FullPageSpinner, Input, PageHeader, Select, toast } from '@/ui';
 import { useClaudeSessions, useDevices, useImportAgents, useImportClaudeSession } from './api';
 
@@ -53,7 +53,9 @@ export function ClaudeImportPage() {
   const own = useMemo(() => importDevices(devices.data ?? [], user.id), [devices.data, user.id]);
   const [picked, setPicked] = useState<Id | null>(null);
   const device = own.find((d) => d.id === picked) ?? own.find((d) => d.online) ?? own[0] ?? null;
-  const sessions = useClaudeSessions(device?.online ? device.id : null);
+  // PLQ-421: a server without the import (older than PLQ-436) says so instead of failing each request
+  const supported = useServerCapability('claude-code-import') !== false;
+  const sessions = useClaudeSessions(supported && device?.online ? device.id : null);
   const agents = useImportAgents();
   const [agentId, setAgentId] = useState<Id | null>(null);
   const agent = agents.data?.find((a) => a.id === agentId) ?? agents.data?.[0] ?? null;
@@ -85,14 +87,16 @@ export function ClaudeImportPage() {
         title="Importuj z Claude Code"
         description="Rozmowy z Claude Code CLI na Twoim urządzeniu. Na serwer trafia tylko ta, którą zaimportujesz."
         actions={
-          device?.online ? (
+          supported && device?.online ? (
             <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} loading={sessions.isFetching} onClick={() => void sessions.refetch()}>
               Odśwież
             </Button>
           ) : null
         }
       />
-      {devices.isLoading ? (
+      {!supported ? (
+        <EmptyState icon={<SquareTerminal />} title="Serwer nie obsługuje importu" description="Ten serwer Hive5 jest starszy niż import rozmów z Claude Code — zaktualizuj serwer." />
+      ) : devices.isLoading ? (
         <FullPageSpinner />
       ) : !own.length ? (
         <EmptyState
