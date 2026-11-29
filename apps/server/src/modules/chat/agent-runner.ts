@@ -784,12 +784,21 @@ export class AgentRunner {
    * „Pisze odpowiedź…”; the text streamed so far is stored with it (the update carries the body).
    */
   async markPaused(runId: Id, paused: boolean): Promise<void> {
+    await this.#annotateWaiting(runId, { limitPaused: paused });
+  }
+
+  /** PLQ-433: the reply of a plan-first run waiting on its plan (`metadata.planWaiting`); the plan card is under it */
+  async markPlanWaiting(runId: Id, waiting: boolean): Promise<void> {
+    await this.#annotateWaiting(runId, { planWaiting: waiting });
+  }
+
+  async #annotateWaiting(runId: Id, flag: { limitPaused: boolean } | { planWaiting: boolean }): Promise<void> {
     const [row] = await this.#chat.db<{ id: Id }[]>`
       SELECT id FROM chat_messages WHERE metadata ->> 'runId' = ${runId} AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
     if (!row) return;
     const text = this.#active.get(row.id)?.acc?.text;
     if (text) await this.#chat.db`UPDATE chat_messages SET body = ${text} WHERE id = ${row.id} AND metadata @> '{"streaming": true}'::jsonb`;
-    await this.#chat.annotateMessage(row.id, { limitPaused: paused });
+    await this.#chat.annotateMessage(row.id, flag);
   }
 
   /**
