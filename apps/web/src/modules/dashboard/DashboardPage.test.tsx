@@ -11,6 +11,8 @@ const settings = { dashboard: { projectId: 'p-old', widgets: [] } };
 vi.mock('@/shell', () => ({
   api: { get: (...a: unknown[]) => get(...a) },
   useSectionSidebarOpen: () => false,
+  useRightSidebarOpen: () => false,
+  useRightPanel: () => ({ open: false, desktop: true, setOpen: () => {}, toggle: () => {} }),
   useSession: () => ({
     user: { name: 'Ala Smoke', email: 'ala@smoke.test' },
     org: { id: 'org-1' },
