@@ -18,7 +18,7 @@
     "@fastify/cors": "11.4.3",
     "@fastify/multipart": "10.1.9",
     "@fastify/rate-limit": "11.3.0",
-    "@fastify/static": "10.1.12",
+    "@fastify/static": "11.0.0",
     "@fastify/websocket": "11.3.7",
     "@hive/contracts": "*",
     "@hive/hive5-core-client": "*",
