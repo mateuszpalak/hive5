@@ -3,3 +3,8 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   X-Frame-Options: DENY
+
+# Hero loop and posters (apps/landing/video/render.mjs). File names are not content-hashed, so one day
+# of freshness plus a week of background revalidation. Workers static assets serve Range requests.
+/video/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

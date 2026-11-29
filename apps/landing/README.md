@@ -5,6 +5,23 @@ Statyczna strona produktu (PL/EN) z przyciskami pobierania (na razie „wkrótce
 - `src/page.html` — treść i style (polski w HTML, angielski w słowniku `EN` w skrypcie na dole).
 - `build.ts` — składa `dist/index.html` (logo integracji z apps/web/src/modules/marketplace/logos, ikony, pszczoła).
 - Język: automatycznie z przeglądarki, przełącznik PL/EN, albo `?lang=en`.
+- `src/hero-video.{html,css,js}` — the hero backdrop: a 10 s seamless loop (`public/video/`), poster `<picture>` (AVIF/WebP; a 720x1280 cut for portrait screens), playback only on screen, in a visible tab and without `prefers-reduced-motion`.
+
+## Hero loop (`video/`)
+
+The loop is composed, not filmed: `video/scene.html` draws the generated plush layers in `video/layers/`
+(night meadow plate, felt hive with a pentagon door, foreground grass, bee poses without wings; the
+wings, fireflies, pollen, glow and parallax are drawn in canvas) as a pure function of time, with
+whole cycles per loop so the first and last frames match. To change it, open
+`video/scene.html?w=1920&h=1080&t=5` in a browser, edit, then re-render:
+
+```bash
+node apps/landing/video/render.mjs        # 1920x1080 + 720x1280 at 30 fps -> public/video/*.{webm,mp4} + posters
+node apps/landing/video/render.mjs --frames 6   # stills only, into video/frames/
+```
+
+It needs `ffmpeg` (libvpx-vp9, libx264) and ImageMagick with AVIF. The layer art was generated with
+Codex `gpt-image` for Hive5 (our own art, no third-party assets).
 
 ## Wdrożenie
 
