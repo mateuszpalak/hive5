@@ -78,6 +78,16 @@ the runners hub (`ApprovalRelaySink.approval`) to the run's requester. On boot `
 keeps device runs for `RUNNER_RESUME_GRACE_MS`; the device's hello lists them and
 `adoptDeviceRun()` re-binds them (pending approvals are asked again), the rest fail.
 
+**Codex agents** (`provider = 'codex'`, PLQ-427, D29): the same three runtimes. `core` only when
+the daemon announces the `codex` feature (`coreSupportsProvider`; the session gets
+`agent.provider: 'codex'` and `codexHome = providers.configDir(executor, 'codex')`, Claude-only
+fields are left out), otherwise the in-process plugin `plugins/codex` (Hive5 tools as Codex
+dynamic tools, approvals through `requestApproval`). Devices run Codex with the user's own
+`~/.codex`. Codex events use Claude's tool names (`Bash`, `Edit`, `Write`, `mcp__…`), so approval
+cards, risk chips, the work block and `agent_turn_usage` (provider `codex`) work unchanged; rate
+limits arrive as `rate_limit` with provider `codex` (unknown windows `usedPercent: null` →
+„nieznane”). Known gap: the chain brake's percent rule reads Claude's window only.
+
 Routes added: `GET /api/agents/runtime` → `{ server: 'core' | 'sdk' | 'unavailable' }`. The run
 detail includes `run.runtime`. Migration `202_agents_core_runtime.sql`. The experimental herdr runtime
 was removed (Hive5 Core replaces it).

@@ -57,7 +57,7 @@ const THEMES: { id: ThemePreference; label: string; icon: LucideIcon }[] = [
 const SECTION_HINT: Record<string, string> = {
   appearance: 'Motyw, dymki, rozmiar tekstu i tapeta rozmów',
   notifications: 'Co Cię powiadamia i na którym urządzeniu',
-  'ai-accounts': 'Konto Claude, na którym pracują Twoi agenci',
+  'ai-accounts': 'Konta Claude i Codex, na których pracują Twoi agenci',
   devices: 'Komputery, na których mogą pracować agenci',
   projects: 'Repozytoria, Linear i Sentry dla projektów',
   org: 'Osoby w organizacji i ich role',

@@ -571,6 +571,13 @@ export interface ProviderLoginStart {
   /** e.g. "Wklej kod z przeglądarki" */
   instructions?: string;
   expiresAt: IsoDate;
+  /**
+   * PLQ-427: `paste_code` (default) — the page shows a code the user pastes back into Hive5;
+   * `device_code` — the user types `userCode` on the page, then confirms in Hive5 (Codex).
+   */
+  mode?: 'paste_code' | 'device_code';
+  /** device_code: the one-time code the user enters on the provider page */
+  userCode?: string;
 }
 
 // ---------------------------------------------------------------------------------------------
