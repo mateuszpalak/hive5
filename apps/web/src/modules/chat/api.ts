@@ -4,6 +4,8 @@ import type {
   ChannelNotificationLevel,
   ChannelRouterSettings,
   ChatConversationSummary,
+  CreateDecisionTokenBody,
+  DecisionTokenInfo,
   Id,
   KnowledgeDoc,
   Mention,
@@ -108,7 +110,11 @@ export const chatApi = {
   react: (id: Id, emoji: string) => api.post<{ reactions: Reaction[] }>(`${B}/messages/${id}/reactions`, { emoji }).then((r) => r.reactions),
   cancelAgent: (id: Id) => api.post<{ cancelled: boolean }>(`${B}/messages/${id}/cancel`),
   /** choice card: the answer is posted as the person's reply (returns the closed card + the reply) */
-  answerChoice: (id: Id, body: AnswerChoiceBody) => api.post<{ message: ChatMessage; reply: ChatMessage }>(`${B}/messages/${id}/choice`, body),
+  /** a decision request's card answers without a reply message (`reply: null`, PLQ-432) */
+  answerChoice: (id: Id, body: AnswerChoiceBody) => api.post<{ message: ChatMessage; reply: ChatMessage | null }>(`${B}/messages/${id}/choice`, body),
+  decisionTokens: () => api.get<{ tokens: DecisionTokenInfo[] }>(`${B}/decision-tokens`).then((r) => r.tokens),
+  createDecisionToken: (body: CreateDecisionTokenBody) => api.post<{ token: string; info: DecisionTokenInfo }>(`${B}/decision-tokens`, body),
+  revokeDecisionToken: (id: Id) => api.delete(`${B}/decision-tokens/${id}`),
   /** `query`: free text + operator filters (see @/lib/search-chips chatSearchQuery) */
   search: (query: { q: string; from?: string; in?: string; has?: string; is?: string; after?: string; before?: string }, limit?: number) =>
     api.get<{ results: SearchHit[] }>(`${B}/search`, { query: { ...query, limit } }).then((r) => r.results),
