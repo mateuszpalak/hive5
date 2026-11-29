@@ -2,19 +2,18 @@ import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Re
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ListChecks, LogOut, Monitor, Moon, Settings, Sun, WifiOff } from 'lucide-react';
+import { Check, Gauge, ListChecks, LogOut, Monitor, Moon, Settings, Sun, WifiOff } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { logout } from '@/lib/auth';
 import { usePresence, useWsStatus } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 import { ws } from '@/lib/ws';
-import { Avatar, cn, Menu, type LimitLevel } from '@/ui';
+import { Avatar, cn, Menu } from '@/ui';
 import { useSession } from './session';
-import { useNavigateTo } from './CommandPalette';
 import { useStatusDashboard } from './status-bar/data';
-import { barLimits, worstLevel, type BarLimit } from './status-bar/format';
-import { railNavItems, SETTINGS_NAV_ITEM } from './TopNav';
+import { barLimits, worstLevel } from './status-bar/format';
+import { railNavItems } from './TopNav';
 
 // ---- tooltip ---------------------------------------------------------------------------------------
 
@@ -86,57 +85,6 @@ function RailLink({ item, active }: { item: NavItem; active: boolean }) {
   return item.useBadge ? <BadgedRailLink item={item} active={active} useBadge={item.useBadge} /> : <RailLinkInner item={item} active={active} count={0} />;
 }
 
-// ---- Claude limits ---------------------------------------------------------------------------------
-
-/** same palette as the limit meters (ui/LimitMeter) */
-const RING_STROKE: Record<LimitLevel, string> = { plenty: 'stroke-status-done', low: 'stroke-status-blocked', critical: 'stroke-danger', unknown: 'stroke-transparent' };
-
-function Ring({ limit, r }: { limit: BarLimit; r: number }) {
-  const c = 2 * Math.PI * r;
-  const left = limit.left ?? 0;
-  return (
-    <>
-      <circle cx="16" cy="16" r={r} fill="none" strokeWidth="3" className="stroke-white/10" />
-      <circle
-        cx="16"
-        cy="16"
-        r={r}
-        fill="none"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeDasharray={`${(c * left) / 100} ${c}`}
-        className={cn(RING_STROKE[limit.level], 'transition-[stroke-dasharray] duration-500 ease-out motion-reduce:transition-none')}
-      />
-    </>
-  );
-}
-
-/** Remaining Claude limits as concentric rings (outer: 5 h window, inner: the week). Click → Konta AI. */
-function LimitRings() {
-  const dash = useStatusDashboard(true);
-  const limits = useMemo(() => barLimits(dash.data?.limits), [dash.data?.limits]);
-  const navigateTo = useNavigateTo();
-  if (limits.length === 0) return null;
-  const level = worstLevel(limits.map((l) => l.level));
-  const sentence = limits.map((l) => l.description).join('\n');
-  return (
-    <RailTip tip={`Limity Claude\n${sentence}\nKliknij, aby otworzyć Konta AI.`}>
-      <button
-        type="button"
-        aria-label={`Limity Claude. ${limits.map((l) => l.description).join('. ')}`}
-        data-limit-level={level}
-        onClick={() => navigateTo('/settings?tab=ai-accounts')}
-        className={cn(TILE, TILE_IDLE, level === 'critical' && 'bg-danger/15')}
-      >
-        <svg viewBox="0 0 32 32" className="size-8 -rotate-90" aria-hidden>
-          {limits[0] && <Ring limit={limits[0]} r={13} />}
-          {limits[1] && <Ring limit={limits[1]} r={8} />}
-        </svg>
-      </button>
-    </RailTip>
-  );
-}
-
 // ---- user ------------------------------------------------------------------------------------------
 
 function UserMenu() {
@@ -145,11 +93,23 @@ function UserMenu() {
   const [theme, setTheme] = useTheme();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  // PLQ-447: the rail's limit rings are gone (the status bar shows the same numbers); the menu keeps
+  // them reachable when the status bar or its limits item is switched off
+  const dash = useStatusDashboard(true);
+  const limits = useMemo(() => barLimits(dash.data?.limits), [dash.data?.limits]);
+  const critical = limits.length > 0 && worstLevel(limits.map((l) => l.level)) === 'critical';
+  const limitsHint = limits.map((l) => `${l.short} ${l.left === null ? '?' : `${l.left}%`}`).join(' · ');
   return (
     <Menu
       items={[
         { type: 'label', label: `${user.name} · ${user.email}` },
         { label: 'Ustawienia', icon: <Settings />, onSelect: () => void navigate({ to: '/settings' }) },
+        {
+          label: 'Limity Claude',
+          icon: <Gauge />,
+          ...(limitsHint ? { hint: <span className={cn('tabular-nums', critical && 'font-medium text-danger')}>{limitsHint}</span> } : {}),
+          onSelect: () => void navigate({ to: '/settings', search: { tab: 'ai-accounts' } as never }),
+        },
         {
           // U7: brings back the onboarding bar on Pulpit (hidden, finished or for an older account)
           label: 'Pierwsze kroki',
@@ -215,8 +175,9 @@ function onRailKeyDown(e: KeyboardEvent<HTMLElement>) {
 const RAIL_ITEMS = railNavItems();
 
 /**
- * The icon rail at the far left (desktop / tablet): the app's sections, then Claude limits,
- * Ustawienia and the user menu at the bottom. The section sidebar next to it follows the active item.
+ * The icon rail at the far left (desktop / tablet): the app's sections, then the user menu at the
+ * bottom. Ustawienia and Claude limits live in the user menu (limits also in the status bar), not
+ * as rail tiles (PLQ-447). The section sidebar next to it follows the active item.
  */
 export function Rail({ active }: { active: NavItem | null }) {
   const stack = useRef<HTMLElement>(null);
@@ -233,8 +194,6 @@ export function Rail({ active }: { active: NavItem | null }) {
       </nav>
       <div className="flex w-full flex-col items-center gap-1 border-t border-white/10 pt-2 pb-2">
         <ConnectionWarning />
-        <LimitRings />
-        <RailLink item={SETTINGS_NAV_ITEM} active={active?.to === SETTINGS_NAV_ITEM.to} />
         <UserMenu />
       </div>
     </div>
