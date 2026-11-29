@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListTodo, MessageSquareReply, MoreHorizontal, PauseCircle, Pencil, SmilePlus, Trash2 } from 'lucide-react';
+import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListChecks, ListTodo, MessageSquareReply, MoreHorizontal, PauseCircle, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import { messageChoices, type Id } from '@hive/contracts';
 import { HandoffButton, ModuleSlot, ProfileTrigger, useServerCapability, useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
@@ -87,9 +87,18 @@ function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose
 }
 
 /** `withTool: false` — the work block under the reply already shows the current step (idea W1) */
-function StreamingIndicator({ messageId, withTool = true, paused = false }: { messageId: Id; withTool?: boolean; paused?: boolean }) {
+function StreamingIndicator({ messageId, withTool = true, paused = false, planWaiting = false }: { messageId: Id; withTool?: boolean; paused?: boolean; planWaiting?: boolean }) {
   const tool = useAgentActivity(messageId);
   const activity = withTool ? tool : null;
+  // PLQ-433: a plan-first run waits for its plan to be approved (plan card under the reply)
+  if (planWaiting) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm text-muted">
+        <ListChecks className="size-4 text-waiting-ink" aria-hidden />
+        Plan czeka na akceptację
+      </span>
+    );
+  }
   // F7: the run stopped at 95 % of the payer's limit and waits for a decision (card under the reply)
   if (paused) {
     return (
@@ -174,6 +183,8 @@ export const MessageItem = memo(function MessageItem({
   const streaming = m.metadata?.['streaming'] === true;
   // F7: the run behind this reply is paused at 95 % of the payer's limit
   const limitPaused = streaming && m.metadata?.['limitPaused'] === true;
+  // PLQ-433: a plan-first run waits for its plan to be approved (the card is under the reply)
+  const planWaiting = streaming && !limitPaused && m.metadata?.['planWaiting'] === true;
   const system = m.author.kind === 'system';
   const name = lookup.actorName(m.author);
   const authorAgent = m.author.kind === 'agent' ? directory?.agents.find((a) => a.id === m.author.id) : undefined;
@@ -323,14 +334,14 @@ export const MessageItem = memo(function MessageItem({
               ) : m.body ? (
                 <div className="relative" data-chat-part="bubble">
                   <MessageBody body={m.body} className="chat-msg-text" />
-                  {streaming && !limitPaused && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}
+                  {streaming && !limitPaused && !planWaiting && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}
                 </div>
               ) : streaming ? (
-                <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} />
+                <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} planWaiting={planWaiting} />
               ) : null}
               {streaming && m.body && (
                 <div className="mt-0.5">
-                  <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} />
+                  <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} planWaiting={planWaiting} />
                 </div>
               )}
               {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}

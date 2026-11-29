@@ -71,4 +71,6 @@ export interface AgentFormValues {
   invocationPolicy: AgentInvocationPolicy;
   /** v3 (PLAN §15.1 p.4) guard hooks */
   guards: AgentGuardSettings;
+  /** PLQ-433 „Najpierw plan” default of the agent's runs */
+  planFirst: boolean;
 }

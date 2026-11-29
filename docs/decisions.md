@@ -42,6 +42,7 @@ follows in code and product), **links**.
 | [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
 | [D26](#d26) | 2026-11-29 | Hive5 Core frames are validated against a Rust-generated schema |
 | [D28](#d28) | 2026-11-29 | Agent results are reviewed by version; commit only after acceptance |
+| [D35](#d35) | 2026-11-29 | „Najpierw plan”: read-only until a person approves the plan |
 
 ---
 
@@ -472,3 +473,39 @@ follows in code and product), **links**.
   agent can still `git push` from its worktree with the usual tool approval (a later issue may
   gate that on acceptance too); line comments on the diff come with PLQ-431.
 - **Links:** PLQ-429.
+
+<a id="d35"></a>
+## D35 (2026-11-29) „Najpierw plan”: read-only until a person approves the plan
+
+- **Context:** for bigger changes a person wants to see what the agent intends before it touches
+  anything (PLQ-433). Claude has its own plan mode (`ExitPlanMode`); other providers (Codex,
+  PLQ-427) do not, and Hive5 runs agents on three runtimes (Agent SDK, Hive5 Core, devices).
+- **Decision:**
+  - A run plans first when the run asks for it (`context.planFirst`, „Najpierw plan” on the
+    manual run), when its conversation's default is on (`agent_plan_first_channels`, the header
+    toggle; anyone who may write there sets it) or when the agent's default is on
+    (`agents.plan_first`). Only `true` counts: a run cannot switch a default off.
+  - While planning the run is **read-only on every runtime**: the runtime gets `read_only`
+    (Claude via the Agent SDK additionally runs in its own `permissionMode: 'plan'`), every tool
+    call that reaches the approval path is refused before permission rules and before a person is
+    asked, and every non-read-only Hive5 / app tool refuses in its handler. Neither a rule nor a
+    click lets anything through before the plan is approved.
+  - The agent hands the plan over with Claude's `ExitPlanMode` (intercepted, never executed) or
+    the Hive5 tool `submit_plan`. The plan is agent output: bounded (40 000 chars), stored as a
+    version (`agent_run_plans`), never instructions. The run then parks (`blocked`, provider
+    session kept) and the plan card waits for a person: amber `waiting` chip, Notice Island with
+    the decision sound, card under the reply / on the run page.
+  - „Zatwierdź plan” continues **the same run and provider session** with the agent's normal
+    permissions (its autonomy level and „Zawsze pozwalaj” rules, D25); „Popraw plan” sends the
+    feedback to the same session, still read-only, and the next version replaces the card;
+    „Odrzuć” ends the run. Decisions name the version and apply only to the latest one.
+  - Only the person behind the run or an admin who may read the run decides, in an app session:
+    personal API tokens (scripts, MCP, agents) are refused — an agent never approves its own plan
+    (D5). Who, when and which version is stored on the plan and audited (`agent.plan.*`).
+  - A provider declares the capability in its manifest (`provider.planMode`, Claude ≥ 1.5.0).
+    Without it the option is disabled with the reason, saving an agent with it is refused and a
+    run that would plan first (also from a conversation default) is refused with
+    `plan_first_unsupported` instead of working unplanned.
+- **Consequences:** migration 235; Claude provider plugin 1.5.0; a parked run survives a server
+  restart like a limit pause (D19). Pulpit / Skrzynka do not list plan cards yet (follow-up).
+- **Links:** PLQ-433; `packages/contracts/src/plan-first.ts`, `apps/server/src/modules/agents/plans.ts`.

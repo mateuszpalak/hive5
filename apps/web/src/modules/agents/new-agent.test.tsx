@@ -106,6 +106,8 @@ vi.mock('@/shell', async () => ({
 
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [], project: null, hasRole: () => admin }),
   coreKeys: { members: (id: string) => ['core', 'members', id] },
+  // PLQ-433: the „Najpierw plan” switch asks the server contract
+  useServerCapability: () => true,
   api: { get: (url: string) => get(url), post: (...args: unknown[]) => post(...args) },
 }));
 
