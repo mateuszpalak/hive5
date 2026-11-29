@@ -34,6 +34,8 @@ export interface CoreTurnOutcome {
   error: string | null;
   usage: TokenUsage | null;
   claudeSessionId: string | null;
+  /** PLQ-436: a daemon restart interrupted the turn and no recovery turn followed — the run waits for „Kontynuuj” */
+  interrupted?: 'restart';
 }
 
 /** What a bound run receives. */
@@ -269,7 +271,14 @@ export class CoreBridge {
           if (b.interruptTimer) clearTimeout(b.interruptTimer);
           b.interruptTimer = setTimeout(() => {
             b.interruptTimer = null;
-            this.#finish(b, { status: 'failed', result: d.result, error: d.error ?? 'Przebieg przerwany przez restart Hive5 Core', usage: d.usage, claudeSessionId: d.claudeSessionId });
+            this.#finish(b, {
+              status: 'failed',
+              result: d.result,
+              error: d.error ?? 'Przebieg przerwany przez restart Hive5 Core',
+              usage: d.usage,
+              claudeSessionId: d.claudeSessionId,
+              interrupted: 'restart',
+            });
           }, this.#o.recoveryWaitMs);
           b.interruptTimer.unref?.();
           return;

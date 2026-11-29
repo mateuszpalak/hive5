@@ -61,6 +61,7 @@ export function LimitBar({ window: w, now }: { window: ProviderLimitWindow; now?
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={w.usedPercent === null ? undefined : Math.round(pct)}
+        aria-valuetext={w.usedPercent === null ? 'Limit nieznany' : `${Math.round(pct)}% użyte`}
       >
         <div className={cn('h-full rounded-full transition-[width] duration-500', BAR[tone])} style={{ width: `${Math.min(100, Math.max(pct, w.usedPercent ? 2 : 0))}%` }} />
       </div>

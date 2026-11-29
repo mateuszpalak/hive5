@@ -65,6 +65,11 @@ const envSchema = z.object({
    * GET /api/desktop/updates/…; empty = only <HIVE_DATA_DIR>/desktop/latest.json (if present).
    */
   HIVE_DESKTOP_UPDATE_MANIFEST_URL: z.string().default(''),
+  /**
+   * PLQ-436: manifest of the preview channel („Kanał aktualizacji: podgląd”); empty = `latest-preview.json`
+   * next to HIVE_DESKTOP_UPDATE_MANIFEST_URL (and <HIVE_DATA_DIR>/desktop/latest-preview.json).
+   */
+  HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL: z.string().default(''),
 });
 
 /** Variables that may come from HIVE_SECRETS_FILE (and are removed from process.env after loading). */
@@ -109,6 +114,7 @@ export interface HiveConfig {
   /** Fastify trustProxy value */
   trustProxy: boolean | string | number;
   desktopUpdateManifestUrl: string;
+  desktopUpdatePreviewManifestUrl: string;
 }
 
 const absolute = (p: string) => (isAbsolute(p) ? p : resolve(REPO_ROOT, p));
@@ -223,6 +229,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     secretsFile: e.HIVE_SECRETS_FILE ? absolute(e.HIVE_SECRETS_FILE) : '',
     trustProxy: parseTrustProxy(e.HIVE_TRUST_PROXY),
     desktopUpdateManifestUrl: e.HIVE_DESKTOP_UPDATE_MANIFEST_URL.trim(),
+    desktopUpdatePreviewManifestUrl: e.HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL.trim(),
   };
 }
 

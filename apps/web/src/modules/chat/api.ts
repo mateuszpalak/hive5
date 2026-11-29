@@ -134,6 +134,8 @@ export const chatApi = {
   /** title / archived are shared with everyone in the DM; hidden („Zamknij kartę”) is mine only */
   updateConversation: (id: Id, patch: { title?: string; archived?: boolean; hidden?: boolean }) =>
     api.patch<{ conversation: ChatConversationSummary }>(`${B}/conversations/${id}`, patch).then((r) => r.conversation),
+  /** PLQ-436: „Kontynuuj w Hive5” — an imported Claude Code conversation goes on with the agent */
+  continueImport: (id: Id) => api.post<{ conversation: ChatConversationSummary }>(`${B}/conversations/${id}/continue`, {}).then((r) => r.conversation),
 
   // ---- v3 (PLAN §15.1 p.2, p.5, p.6) ---------------------------------------------------------
   /** „Przedłuż” — restart the inactivity countdown of a temporary channel */

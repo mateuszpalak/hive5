@@ -22,6 +22,7 @@ import { chainCostLine, ChainBrakeCard, limitCardsFor, limitNoticeRef, LimitPaus
 const now = Date.parse('2026-11-28T12:00:00Z');
 const pause: LimitPause = {
   id: 'p1',
+  reason: 'limit',
   runId: 'r1',
   agentId: 'ag1',
   agentName: 'Pracuś',
@@ -92,7 +93,7 @@ describe('limit guard helpers', () => {
     expect(chainCostLine(brake)).toBe('koszt dotąd $0,42 · 9% okna 5 h (próg 15%) · 6 z 6 przebiegów');
     // no reading at the chain's start: the payer's window now, or a clear „no data”
     expect(chainCostLine({ ...brake, percentUsed: null })).toBe('koszt dotąd $0,42 · okno 5 h: 38% użyte (udziału łańcucha nie zmierzono) · 6 z 6 przebiegów');
-    expect(chainCostLine({ ...brake, percentUsed: null, payerFiveHourPercent: null })).toBe('koszt dotąd $0,42 · brak danych o limicie · 6 z 6 przebiegów');
+    expect(chainCostLine({ ...brake, percentUsed: null, payerFiveHourPercent: null })).toBe('koszt dotąd $0,42 · limit: nieznane · 6 z 6 przebiegów');
   });
 
   it('recognises its own notices in the Notice Island', () => {
@@ -142,6 +143,23 @@ describe('LimitPauseCard', () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText(/Przekazano do wykonania innej osobie/)).toBeTruthy();
+  });
+
+  it('a run a restart interrupted waits for „Kontynuuj” (or „Anuluj”) and nothing else', async () => {
+    const restart: LimitPause = { ...pause, reason: 'restart', windowId: 'restart', windowLabel: 'Restart', usedPercent: 0, resetsAt: null };
+    const { rerender } = wrap(<LimitPauseCard pause={restart} inChat />);
+    expect(screen.getByText('Przerwane przez restart')).toBeTruthy();
+    expect(screen.queryByText(/zostało/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zleć wykonanie…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Wznów po odnowieniu' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kontynuuj' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/limit-pauses/p1/decide', { action: 'continue' }));
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <LimitPauseCard pause={{ ...restart, status: 'continued' }} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText(/Kontynuowano po restarcie/)).toBeTruthy();
   });
 });
 
