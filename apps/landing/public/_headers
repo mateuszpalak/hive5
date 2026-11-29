@@ -5,6 +5,7 @@
   X-Frame-Options: DENY
 
 # Hero loop and posters (apps/landing/video/render.mjs). File names are not content-hashed, so one day
-# of freshness plus a week of background revalidation. Workers static assets serve Range requests.
+# of freshness plus a week of background revalidation. Range requests (206) are answered by
+# src/worker.ts, which run_worker_first routes /video/* to (static assets alone ignore Range, PLQ-482).
 /video/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

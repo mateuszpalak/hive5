@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
  * One `npm test` for the whole monorepo:
  * - server: apps/server/**\/*.test.ts (real postgres, see apps/server/test/test-db.ts)
  * - web: apps/web/src/**\/*.test.{ts,tsx} (happy-dom)
- * - packages: packages/** and plugins/** unit tests
+ * - packages: packages/**, plugins/** and apps/landing/src unit tests
  */
 export default defineConfig({
   test: {
@@ -24,7 +24,7 @@ export default defineConfig({
       {
         test: {
           name: 'packages',
-          include: ['packages/*/src/**/*.test.ts', 'plugins/**/*.test.ts'],
+          include: ['packages/*/src/**/*.test.ts', 'plugins/**/*.test.ts', 'apps/landing/src/**/*.test.ts'],
           environment: 'node',
         },
       },
