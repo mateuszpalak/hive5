@@ -23,7 +23,7 @@ export interface NavItem {
   /** shorter label for the phone bottom bar (default: label) */
   shortLabel?: string;
   icon: LucideIcon;
-  /** ordering in the rail (Pulpit 1, Czat 10, Agenci 15, Zadania 20, Workflow 30, Automatyzacje 40, Wiedza 50, Pliki 55, Marketplace 60) */
+  /** ordering in the rail (Pulpit 1, Czat 10, Agenci 15, Zadania 20, Workflow 30, Automatyzacje 40, Wiedza 50, Pliki 55, Marketplace 60 — in the rail footer) */
   order: number;
   /** optional hook returning a badge count (e.g. unread) — must be a React hook-safe function */
   useBadge?: () => number;
@@ -33,10 +33,12 @@ export interface NavItem {
    */
   match?: readonly string[];
   /**
-   * `false` keeps the item out of the icon rail's section stack (settings: it sits in the rail
-   * footer). It still appears in the phone bottom bar, the ⌘K palette and the home page.
+   * Where the item sits in the desktop icon rail. Default: the section stack at the top.
+   * `'footer'` puts it at the bottom of the rail, right above the user menu (Marketplace, PLQ-446);
+   * `false` keeps it out of the rail's item lists (settings: the rail renders it itself).
+   * Either way it still appears in the phone bottom bar, the ⌘K palette and the home page.
    */
-  rail?: false;
+  rail?: false | 'footer';
   /**
    * extra ⌘K palette commands of this section (PLAN §15.1 p.1), e.g.
    * `{ id: 'tasks.new', label: 'Nowe zadanie', to: '/tasks?new=1' }`
