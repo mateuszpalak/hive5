@@ -15,6 +15,14 @@
 # Optional secrets:
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
 #   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID                         — macOS signing + notarization
+# Optional repository variable: HIVE_UPDATER_ENDPOINT — the updater manifest URL baked into the app
+# (default in tauri.conf.json: this repository's GitHub Releases latest.json). Tauri placeholders
+# such as {{target}}, {{arch}} and {{current_version}} are allowed.
+#
+# Gates: the tag must equal the desktop version (apps/desktop/package.json, src-tauri/tauri.conf.json,
+# src-tauri/Cargo.toml) before anything is built; with the Apple secrets present, the macOS app must
+# pass codesign --verify (and spctl + stapler validate when notarized). A red run means: do not
+# publish the draft. The last job attaches SHA256SUMS.txt for every release asset.
 name: release
 
 on:
@@ -31,8 +39,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: tag matches the app version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Compare the tag with package.json, tauri.conf.json and Cargo.toml
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          d=apps/desktop
+          pkg=$(node -p "require('./$d/package.json').version")
+          conf=$(node -p "require('./$d/src-tauri/tauri.conf.json').version")
+          # first `version = ` line is the [package] version
+          cargo=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$d/src-tauri/Cargo.toml" | head -n1)
+          echo "package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo"
+          if ! [[ "$pkg" == "$conf" && "$pkg" == "$cargo" ]]; then
+            echo "::error::desktop versions disagree: package.json=$pkg tauri.conf.json=$conf Cargo.toml=$cargo"
+            exit 1
+          fi
+          if [[ "$REF" != refs/tags/* ]]; then
+            echo "::notice::not a tag build ($REF_NAME): versions agree ($pkg), tag check skipped"
+            exit 0
+          fi
+          if [[ "$REF_NAME" != "v$pkg" ]]; then
+            echo "::error::tag $REF_NAME does not match the app version v$pkg — bump the version or retag"
+            exit 1
+          fi
+          echo "tag $REF_NAME == v$pkg"
+
   desktop:
     name: desktop (${{ matrix.name }})
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -90,6 +133,27 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      # optional override of the updater manifest URL (repository variable HIVE_UPDATER_ENDPOINT);
+      # without it the app uses plugins.updater.endpoints from tauri.conf.json
+      - name: Updater endpoint
+        id: updater
+        shell: bash
+        env:
+          ENDPOINT: ${{ vars.HIVE_UPDATER_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$ENDPOINT" ]]; then
+            echo "args=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$ENDPOINT" != https://* ]]; then
+            echo "::error::HIVE_UPDATER_ENDPOINT must be an https:// URL"
+            exit 1
+          fi
+          ENDPOINT="$ENDPOINT" node -e 'const fs=require("fs"); fs.writeFileSync("apps/desktop/src-tauri/tauri.updater.conf.json", JSON.stringify({plugins:{updater:{endpoints:[process.env.ENDPOINT]}}}, null, 2))'
+          echo "updater endpoint: $ENDPOINT"
+          echo "args=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
+
       # Tauri sidecar naming: src-tauri/binaries/hive-core-<target-triple>[.exe]
       - name: Build Hive5 Core sidecar
         if: matrix.sidecar
@@ -125,10 +189,11 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: npx tauri
-          # signed updater artifacts (+ latest.json) — the server serves them at /api/desktop/updates/…;
+          # signed updater artifacts (+ latest.json, the default updater manifest: GitHub Releases
+          # latest/download/latest.json; the server also proxies it at /api/desktop/updates/…);
           # the sidecar merge config adds bundle.externalBin (binaries/hive-core-<triple>);
           # everything after `--` goes to cargo: build exactly what src-tauri/Cargo.lock pins
-          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json ${{ matrix.sidecar && '--config src-tauri/tauri.sidecar.conf.json' || '' }} -- --locked
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json ${{ matrix.sidecar && '--config src-tauri/tauri.sidecar.conf.json' || '' }} ${{ steps.updater.outputs.args }} -- --locked
           tagName: ${{ github.ref_name }}
           releaseName: Hive5 ${{ github.ref_name }}
           releaseBody: |
@@ -141,10 +206,38 @@ jobs:
             - Linux: `.AppImage`, `.deb` lub `.rpm`.
             - Hive5 Core bez aplikacji (serwer / CI jako runner): `hive-core-<platforma>.tar.gz|zip`,
               potem `hive-core pair --server https://…` i `hive-core runner`.
+            - Sumy kontrolne: `SHA256SUMS.txt` (`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`).
 
             Po uruchomieniu podaj adres serwera (domyślnie https://minipc.example.ts.net:10000).
           releaseDraft: true
           prerelease: false
+
+      # Gate: with a real Developer ID (APPLE_CERTIFICATE) the bundle must verify; with notarization
+      # credentials (APPLE_ID) Gatekeeper must accept it and the ticket must be stapled. Without the
+      # secrets the app is ad-hoc signed and the gate only reports that.
+      - name: Verify macOS signature and notarization
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          HAS_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_NOTARY: ${{ secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+          TRIPLE: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAS_CERT" != "true" ]]; then
+            echo "::notice::no APPLE_CERTIFICATE secret: ad-hoc signed build, signature gate skipped"
+            exit 0
+          fi
+          app=$(find "apps/desktop/src-tauri/target/$TRIPLE/release/bundle/macos" -maxdepth 1 -name '*.app' | head -n1)
+          [[ -n "$app" ]] || { echo "::error::no .app bundle found for $TRIPLE"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Authority|TeamIdentifier|Runtime)' || true
+          if [[ "$HAS_NOTARY" != "true" ]]; then
+            echo "::warning::signed but not notarized (APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID missing): Gatekeeper check skipped"
+            exit 0
+          fi
+          spctl --assess --type execute --verbose=2 "$app"
+          xcrun stapler validate "$app"
 
       - name: Upload hive-core binary to the release
         shell: bash
@@ -157,3 +250,29 @@ jobs:
           # the draft release was created by tauri-action (same tag)
           gh release upload "$tag" dist-core/* --clobber
 
+
+  # SHA256SUMS.txt over every asset of the draft release (bundles, updater archives and signatures,
+  # latest.json, hive-core binaries), computed after all platform jobs have uploaded theirs
+  checksums:
+    name: SHA256SUMS.txt
+    needs: desktop
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # read the draft release, upload SHA256SUMS.txt
+    steps:
+      - name: Checksum the release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir assets && cd assets
+          gh release download "$TAG" --repo "$REPO"
+          rm -f SHA256SUMS.txt
+          sha256sum -- * | tee ../SHA256SUMS.txt
+          cd ..
+          [[ -s SHA256SUMS.txt ]] || { echo "::error::the release has no assets"; exit 1; }
+          gh release upload "$TAG" SHA256SUMS.txt --repo "$REPO" --clobber
