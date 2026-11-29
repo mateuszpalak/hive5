@@ -857,7 +857,10 @@ impl Actor {
         isolation::require_dropped_uid(&self.d.caps, &plan, SessionKind::Agent)?;
         let program = self.d.cfg.codex_program();
         let not_found = || {
-            RpcError::spawn_failed(ErrorReason::CodexNotFound, "Nie znaleziono Codex CLI (codex) — zainstaluj go (npm i -g @openai/codex) i zaloguj się (codex login)")
+            RpcError::spawn_failed(
+                ErrorReason::CodexNotFound,
+                "Nie znaleziono Codex CLI (codex) — zainstaluj go (npm i -g @openai/codex) i zaloguj się (codex login)",
+            )
         };
         let resolved = isolation::resolve_program(&program, self.d.daemon_env.get("PATH").map(String::as_str)).ok_or_else(not_found)?;
         let dir = self.d.exchange_dir(&self.s);
