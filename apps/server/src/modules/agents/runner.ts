@@ -33,6 +33,7 @@ import {
   type RunnerJob,
   type RunnerSink,
   type RunStatus,
+  type StopRuleRef,
   type TokenUsage,
 } from '@hive/contracts';
 import type { CoreApproval, HiveCoreClient } from '@hive/hive-core-client';
@@ -42,6 +43,7 @@ import { badRequest, HttpError, notFound, REPO_ROOT } from '../../sdk.ts';
 import { ActivityTracker, type ActivityEvent } from './activity.ts';
 import type { ApprovalCenter, ApprovalOutcome } from './approvals.ts';
 import type { PermissionRules } from './permission-rules.ts';
+import type { StopRules } from './stop-rules.ts';
 import { buildGuardSpec, guardSettingsOf, type RunGuardSpec } from './guards.ts';
 import {
   agentOwnerId,
@@ -49,6 +51,7 @@ import {
   decideInvocation,
   deriveProvenance,
   effectivePermissionMode,
+  executorPermissionMode,
   invocationPolicyOf,
   OWNER_COMMAND_HELP,
   parseOwnerCommand,
@@ -320,6 +323,8 @@ export interface RunManagerDeps {
   tokens?: RunTokens | null;
   /** PLQ-428: permission rules checked before a tool approval is asked */
   rules?: PermissionRules | null;
+  /** PLQ-434: stop rules checked before anything may allow a tool call („pełny dostęp” included) */
+  stopRules?: StopRules | null;
   /** PLQ-429: versions of task worktree results */
   reviews?: ResultReviews | null;
 }
@@ -1206,8 +1211,13 @@ export class RunManager {
     const { approvals } = this.#d;
     const { runId } = live;
     return async (input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null }): Promise<ApprovalOutcome> => {
-      const auto = await this.#autoAllow(live, agent, io, actingUserId, input);
-      if (auto) return auto;
+      const stop = await this.#stopCheck(live, agent, input);
+      // „pełny dostęp”: the executor asks for every call (executorPermissionMode); only stop rules wait for a person
+      if (!stop.stopRule && stop.fullAccess) return { approved: true, status: 'approved', comment: null, decidedBy: null };
+      if (!stop.stopRule) {
+        const auto = await this.#autoAllow(live, agent, io, actingUserId, input);
+        if (auto) return auto;
+      }
       live.blocked += 1;
       try {
         return await approvals.request(
@@ -1222,6 +1232,7 @@ export class RunManager {
             tool: input.tool ?? null,
             input: input.toolInput ?? null,
             ...(input.externalId ? { externalId: input.externalId } : {}),
+            ...(stop.stopRule ? { stopRule: stop.stopRule } : {}),
           },
           {
             signal: live.abort.signal,
@@ -1237,6 +1248,25 @@ export class RunManager {
         if (live.blocked === 0 && !live.abort.signal.aborted && !live.finished) await io.setStatus('running');
       }
     };
+  }
+
+  /**
+   * PLQ-434: the stop rule a tool call hits, and whether the run has „pełny dostęp” in effect.
+   * Fails closed: when the check itself fails, the call goes to a person.
+   */
+  async #stopCheck(
+    live: LiveRun,
+    agent: AgentDetails,
+    input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown },
+  ): Promise<{ stopRule: StopRuleRef | null; fullAccess: boolean }> {
+    const stopRules = this.#d.stopRules;
+    if (!stopRules || input.kind !== 'tool' || !input.tool) return { stopRule: null, fullAccess: false };
+    try {
+      return await stopRules.check({ runId: live.runId, agentPermissions: agent.permissions, tool: input.tool, toolInput: input.toolInput, title: input.title, detail: input.detail });
+    } catch (err) {
+      this.#d.ctx.log.warn({ err, runId: live.runId }, 'stop rule check failed — asking instead');
+      return { stopRule: null, fullAccess: false };
+    }
   }
 
   /**
@@ -1340,7 +1370,7 @@ export class RunManager {
         systemPrompt,
         tools,
         toolContext: toolContextBase,
-        permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
+        permissionMode: executorPermissionMode(agent.permissions, this.#caps(options), Boolean(this.#d.stopRules), agent.provider),
         ...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),
         sandbox: agentSandbox(ctx.config, workspace),
         ...(workspace.env ? { env: workspace.env } : {}),
@@ -1609,7 +1639,7 @@ export class RunManager {
           // PLQ-427: Codex sessions (`codex app-server`) with the executor's own CODEX_HOME
           ...(codex ? { provider: 'codex' as const, codexHome: configDir } : {}),
           ...((options.model ?? agent.model) ? { model: (options.model ?? agent.model)! } : {}),
-          permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
+          permissionMode: executorPermissionMode(agent.permissions, this.#caps(options), Boolean(this.#d.stopRules), agent.provider),
           allowedTools: readOnlyToolNames(set.tools),
           mcpServers: { [HIVE_MCP_SERVER]: { type: 'http', url: runMcpUrls(ctx).local, headers: { Authorization: `Bearer ${token.token}` } } },
           ...(resumeSessionId ? { resume: resumeSessionId } : {}),
@@ -1843,6 +1873,7 @@ export class RunManager {
         systemPrompt,
         provider: agent.provider,
         model: options.model ?? agent.model,
+        // „full” becomes ask_first at dispatch, for devices that relay approvals (#dispatch)
         permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
         projectId,
         taskId: options.context.taskId ?? null,
@@ -1903,7 +1934,12 @@ export class RunManager {
     }
     await io.setStatus('running');
     const sink = this.#deviceSink(live, agent, io, options);
-    live.execution = await runner.start(job, sink);
+    // PLQ-434: a protocol v2 device relays approvals, so „full” runs there as ask_first and the
+    // server allows everything but the stop rules; a v1 device decides locally (known gap)
+    const relays = (ctx.services.optional('runners')?.protocolOf(deviceId!) ?? 1) >= 2;
+    const sent: RunnerJob =
+      job.permissionMode === 'full' && relays ? { ...job, permissionMode: executorPermissionMode('full', { autoApproveTools: true }, Boolean(this.#d.stopRules), job.provider) } : job;
+    live.execution = await runner.start(sent, sink);
     this.#deviceRuns.add(live.runId);
     return true;
   }

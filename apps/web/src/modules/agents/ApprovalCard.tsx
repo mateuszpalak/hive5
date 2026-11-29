@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Ban, Check, CheckCircle2, ChevronRight, ExternalLink, Hand, ShieldCheck, X, XCircle } from 'lucide-react';
+import { Ban, Check, CheckCircle2, ChevronRight, ExternalLink, Hand, OctagonPause, ShieldCheck, X, XCircle } from 'lucide-react';
 import { approvalRisk, type ApprovalRisk } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Badge, Button, cn, HoldButton, Markdown, RiskChips, Textarea, toast } from '@/ui';
@@ -87,7 +87,9 @@ export function ApprovalCard({
   const [keepLesson, setKeepLesson] = useState(true);
   const reasonId = useId();
   const risk = riskOf(approval);
-  const high = risk.level === 'high';
+  // PLQ-434: a stop rule always waits for a person — press-and-hold, never „Zawsze pozwalaj”
+  const stop = approval.stopRule ?? null;
+  const high = risk.level === 'high' || stop !== null;
   const isOwner = Boolean(agent && (agent.ownerId ?? agent.authorId) === user.id);
   // PLQ-428: never offered for high-risk calls (they always ask)
   const canAlwaysAllow = useCanAlwaysAllow(approval, high);
@@ -132,8 +134,16 @@ export function ApprovalCard({
             {label && approval.kind === 'tool' && <p className="text-xs text-muted">{label}</p>}
             <div className="mt-1.5 flex flex-wrap gap-1">
               <Badge tone="waiting">{canDecide ? 'Czeka na Ciebie' : 'Czeka na decyzję'}</Badge>
-              {high && <Badge tone="danger">Wysokie ryzyko</Badge>}
+              {stop ? (
+                <Badge tone="danger" title={stop.description} className="max-w-full whitespace-normal">
+                  <OctagonPause aria-hidden />
+                  Reguła zatrzymania: {stop.label}
+                </Badge>
+              ) : (
+                high && <Badge tone="danger">Wysokie ryzyko</Badge>
+              )}
             </div>
+            {stop && <p className="mt-1.5 text-xs text-muted">{stop.description} Takie polecenie zawsze czeka na człowieka — także przy pełnym dostępie agenta; nie da się go zezwolić na stałe.</p>}
           </div>
           <RiskChips risk={risk} />
           {detailInline && (
@@ -211,7 +221,8 @@ export function ApprovalCard({
                   onConfirm={() => submit('approve')}
                   loading={decide.isPending && decide.variables?.decision === 'approve'}
                   disabled={decide.isPending}
-                  hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić"
+                  variant={stop ? 'danger' : 'primary'}
+                  hint={stop ? `Reguła zatrzymania (${stop.label}): przytrzymaj, aby zatwierdzić` : 'Wysokie ryzyko: przytrzymaj, aby zatwierdzić'}
                   confirmLabel="Na pewno zatwierdź"
                 >
                   Przytrzymaj, aby zatwierdzić
