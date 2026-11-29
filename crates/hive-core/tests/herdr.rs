@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::*;
+use hive_core::error::ErrorReason;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
@@ -86,7 +87,7 @@ async fn off_by_default_and_silent_without_herdr() {
     let st = c.call("herdr.status", json!({})).await.unwrap();
     assert!(st["herdr"]["lastError"].as_str().unwrap().contains("herdr"), "{st}");
     let r = rpc_err(c.call("herdr.read", json!({"sessionId": "herdr:default:w1:p1"})).await);
-    assert_eq!(r.reason, "herdr_unavailable");
+    assert_eq!(r.reason, ErrorReason::HerdrUnavailable);
 }
 
 #[tokio::test]
@@ -142,7 +143,7 @@ async fn exports_sessions_and_imports_herdr_agents() {
     c.call("herdr.configure", json!({"import": false})).await.unwrap();
     let s = c.call("herdr.sessions", json!({})).await.unwrap();
     assert_eq!(s["sessions"], json!([]));
-    assert_eq!(rpc_err(c.call("herdr.read", json!({"sessionId": "herdr:default:w1:p1"})).await).reason, "herdr_unavailable");
+    assert_eq!(rpc_err(c.call("herdr.read", json!({"sessionId": "herdr:default:w1:p1"})).await).reason, ErrorReason::HerdrUnavailable);
 }
 
 fn fake_herdr_bin(dir: &Path) -> (PathBuf, PathBuf) {

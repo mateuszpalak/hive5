@@ -32,6 +32,7 @@ import {
   type SessionAttachParams,
   type SessionStartParams,
 } from './protocol.ts';
+import { toCoreErrorReason, type CoreErrorReason } from './error-reasons.ts';
 import { parseCoreFrame, parseCoreNotification, parseCoreResult, type CoreFrame, type ParsedNotification } from './schema.ts';
 
 /** Error returned by the daemon (or produced locally: disconnected / timeout). */
@@ -46,8 +47,8 @@ export class CoreRpcError extends Error {
     this.data = data;
   }
 
-  get reason(): string | undefined {
-    return this.data?.reason;
+  get reason(): CoreErrorReason | undefined {
+    return toCoreErrorReason(this.data?.reason);
   }
 
   static from(err: JsonRpcErrorObject): CoreRpcError {
@@ -75,7 +76,7 @@ export class CoreIncompatibleError extends CoreRpcError {
 
   constructor(compatibility: Exclude<CoreCompatibility, { status: 'ok' }>, coreVersion: string) {
     super(CORE_ERROR.unauthorized, coreCompatibilityMessage(compatibility, coreVersion) ?? 'Hive5 Core is incompatible', {
-      reason: compatibility.reason === 'protocol' ? 'protocol_mismatch' : 'contract_mismatch',
+      reason: 'protocol_mismatch',
     });
     this.compatibility = compatibility;
     this.coreVersion = coreVersion;
@@ -386,7 +387,7 @@ export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
     if (result.status === 'invalid') {
       const err = new CoreFrameError('invalid-result', pending.method, result.issues);
       this.#dropFrame(err);
-      pending.reject(new CoreRpcError(CLIENT_ERROR.invalidResponse, err.message, { reason: 'invalid_response' }));
+      pending.reject(new CoreRpcError(CLIENT_ERROR.invalidResponse, err.message, { reason: 'internal' }));
       return;
     }
     pending.resolve(result.status === 'ok' ? result.value : frame.result);
