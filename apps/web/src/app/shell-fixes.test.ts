@@ -23,7 +23,7 @@ describe('bottom navigation', () => {
 });
 
 describe('icon rail', () => {
-  it('leaves out items marked rail: false (they sit in the rail footer)', () => {
+  it('leaves out items marked rail: false (Ustawienia: in the user menu, PLQ-447)', () => {
     const items = [item('/dashboard'), item('/chat'), item('/tasks'), { ...item('/settings'), rail: false as const }];
     expect(railNavItems(items).map((i) => i.to)).toEqual(['/dashboard', '/chat', '/tasks']);
   });
@@ -34,13 +34,15 @@ describe('icon rail', () => {
     expect(railFooterNavItems(items).map((i) => i.to)).toEqual(['/marketplace']);
   });
 
-  it('stacks every section incl. Czat and Agenci; Ustawienia and Marketplace go to the footer', () => {
+  it('stacks every section incl. Czat and Agenci; Ustawienia leaves the rail, Marketplace goes to the footer', () => {
     const rail = railNavItems().map((i) => i.to);
     expect(rail).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files']));
     expect(rail).not.toContain('/settings');
     // PLQ-446: Marketplace sits at the bottom of the rail, next to the user menu
     expect(rail).not.toContain('/marketplace');
     expect(railFooterNavItems().map((i) => i.to)).toEqual(['/marketplace']);
+    // PLQ-447: Ustawienia is not a rail tile (user menu, palette, phone „Więcej”)
+    expect(railFooterNavItems().map((i) => i.to)).not.toContain('/settings');
     // …and keeps its place everywhere else: the phone "Więcej" sheet, the palette pages, the active state
     expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toEqual(expect.arrayContaining(['/marketplace']));
     expect(activeNavItem('/marketplace/item/agent/x', allNavItems)?.to).toBe('/marketplace');
