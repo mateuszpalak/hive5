@@ -386,6 +386,20 @@
       "AgentSessionSpec": {
         "type": "object",
         "properties": {
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`claude` (default) or `codex` (PLQ-427: `codex app-server`, docs/HIVE-CORE.md §6.7)"
+          },
+          "codexHome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Codex: CODEX_HOME of the session (server: per Hive5 user); absent = the user's ~/.codex"
+          },
           "prompt": {
             "type": [
               "string",
@@ -1469,6 +1483,13 @@
     "CoreAgentInfo": {
       "type": "object",
       "properties": {
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`codex` for Codex sessions; absent = Claude"
+        },
         "model": {
           "type": [
             "string",
@@ -2308,6 +2329,8 @@
         "shutting_down",
         "herdr_unavailable",
         "runner_not_configured",
+        "codex_not_found",
+        "invalid_provider",
         "unknown"
       ],
       "description": "Stable machine reason of an error, sent as `error.data.reason` (docs/HIVE-CORE.md §3).\n\nThe snake_case strings are the wire contract: never rename one. A reason this build does not\nknow (sent by a newer daemon) deserializes to [`ErrorReason::Unknown`]. Mirrored in\n`packages/hive-core-client/src/error-reasons.ts` and in the OpenRPC schema (`ErrorReason`)."

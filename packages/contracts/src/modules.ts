@@ -114,7 +114,8 @@ export interface ProviderInfo {
   updateAvailable: boolean;
   available: boolean;
   status: 'stable' | 'experimental' | 'coming_soon';
-  login: 'cli_code' | 'api_key' | 'oauth' | 'none';
+  /** PLQ-427: `device_code` — the user types a code on the provider page (Codex) */
+  login: 'cli_code' | 'device_code' | 'api_key' | 'oauth' | 'none';
   models: ProviderModel[];
   changelog: { version: string; date?: string; notes: string }[];
   /**
