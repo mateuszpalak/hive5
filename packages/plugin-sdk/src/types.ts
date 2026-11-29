@@ -87,6 +87,14 @@ export interface ProviderSessionOptions {
   permissionMode: AgentPermissionMode;
   /** called for tools needing approval in ask_first mode; resolve true to allow */
   requestApproval?: (request: { tool: string; input: unknown; title: string }) => Promise<boolean>;
+  /**
+   * PLQ-433 „Najpierw plan”: the session plans read-only (the host passes `permissionMode:
+   * 'read_only'` too) and hands the finished plan over with `submitPlan` (Claude: its own plan
+   * mode and `ExitPlanMode`). Only for providers whose manifest says `provider.planMode: true`.
+   */
+  planMode?: boolean;
+  /** PLQ-433: the agent finished its plan; resolves to the message the agent gets back */
+  submitPlan?: (plan: string) => Promise<string>;
   /** provider-specific session id to resume */
   resumeSessionId?: string;
   env?: Record<string, string>;

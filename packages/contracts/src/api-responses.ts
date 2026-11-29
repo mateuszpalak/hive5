@@ -263,6 +263,7 @@ export const agentDetailsSchema = conforms<AgentDetails>()(
     archivedAt: nullableDate,
     guards: droppable(unvalidatedObject<AgentGuardSettings>()),
     usage30d: droppable(unvalidatedObject<UsageTotals>().nullable()),
+    planFirst: z.boolean().optional(),
   }),
 );
 
@@ -310,6 +311,8 @@ export const agentRunDetailsSchema = conforms<AgentRunDetails>()(
     eventCount: z.number().int().nonnegative(),
     /** unknown runtime → null (not shown) */
     runtime: tolerantEnum(['sdk', 'core', 'device'], null).nullable().optional(),
+    /** unknown phase → planning (the narrowest: the UI does not claim the plan was approved) */
+    planPhase: tolerantEnum(['planning', 'approved'], 'planning').nullable().optional(),
   }),
 );
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ChainBrake, LimitPause } from './limit-guard.ts';
 import type { ResultReviewStatus } from './result-review.ts';
+import type { PlanFirstChannelSetting, RunPlan } from './plan-first.ts';
 import type {
   Agent,
   AgentRunEvent,
@@ -123,6 +124,10 @@ export interface HiveEventMap {
   'agent.run.finished': { runId: Id; agentId: Id; status: RunStatus; result: string | null; error: string | null };
   /** F7: a run paused at 95 % of its payer's limit, or the pause was decided */
   'agent.limit_pause.changed': { pause: LimitPause };
+  /** PLQ-433: a plan was handed over or decided (the conversation + the people of the run) */
+  'agent.plan.changed': { plan: RunPlan };
+  /** PLQ-433: a conversation's „Najpierw plan” default changed */
+  'agent.plan_first.channel_changed': { orgId: Id; setting: PlanFirstChannelSetting };
   /** F12: an agent ↔ agent chain waits for a person, or it was decided */
   'agent.chain_brake.changed': { brake: ChainBrake };
   /** PLQ-429: a result review got a new version or a decision (same audience as the run) */
