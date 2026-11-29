@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Re
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Gauge, ListChecks, LogOut, Monitor, Moon, Settings, Sun, WifiOff } from 'lucide-react';
+import { Check, Gauge, ListChecks, LogOut, Monitor, Moon, Sun, WifiOff } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { logout } from '@/lib/auth';
 import { usePresence, useWsStatus } from '@/lib/hooks';
@@ -115,7 +115,6 @@ function UserMenu() {
           onSelect: () => void navigate({ to: '/people/$userId', params: { userId: user.id } } as never),
         },
         { type: 'separator' },
-        { label: 'Ustawienia', icon: <Settings />, onSelect: () => void navigate({ to: '/settings' }) },
         {
           label: 'Limity Claude',
           icon: <Gauge />,
