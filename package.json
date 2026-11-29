@@ -46,7 +46,7 @@
     "core:build": "cargo build --release --locked --manifest-path crates/hive5-core/Cargo.toml",
     "core:test": "cargo test --locked --manifest-path crates/hive5-core/Cargo.toml",
     "landing:build": "node apps/landing/build.ts",
-    "landing:deploy": "node apps/landing/build.ts && cd apps/landing && npx wrangler pages deploy"
+    "landing:deploy": "node apps/landing/build.ts && cd apps/landing && npx wrangler deploy"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.3",
