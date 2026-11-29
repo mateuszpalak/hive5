@@ -1,10 +1,15 @@
 import { apiErrorBodySchema, isApiErrorCode, type ApiErrorCode } from '@hive/contracts';
 
-/** Codes the client produces itself: no response, a blocked request, or a code this version does not know. */
-export type ClientErrorCode = 'network' | 'blocked' | 'unknown';
+/**
+ * Codes the client produces itself: no response, a blocked request, a code this version does not
+ * know, or a 2xx body that does not match its contract schema (PLQ-422, `ContractError`).
+ */
+export type ClientErrorCode = 'network' | 'blocked' | 'unknown' | 'contract_mismatch';
 export type ErrorCode = ApiErrorCode | ClientErrorCode;
 
 export const GENERIC_ERROR_MESSAGE = 'Coś poszło nie tak. Spróbuj ponownie.';
+
+export const CONTRACT_ERROR_MESSAGE = 'Serwer zwrócił nieoczekiwane dane — zaktualizuj serwer lub aplikację.';
 
 /** Polish fallback text per code, used when the server sent no message of its own. */
 export function errorCodeMessage(code: ErrorCode): string {
@@ -13,6 +18,8 @@ export function errorCodeMessage(code: ErrorCode): string {
       return 'Brak połączenia z serwerem Hive5';
     case 'blocked':
       return 'Serwer Hive5 zablokował to żądanie. Sprawdź, czy serwer jest zaktualizowany.';
+    case 'contract_mismatch':
+      return CONTRACT_ERROR_MESSAGE;
     case 'unknown':
     case 'internal':
       return GENERIC_ERROR_MESSAGE;

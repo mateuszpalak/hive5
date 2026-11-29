@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, RefreshCw, TriangleAlert } from 'lucide-react';
-import { compatibilityTitle, missingLabels, useContractState, type ContractState } from '@/lib/server-contract';
+import { compatibilityTitle, missingLabels, useContractMismatch, useContractState, type ContractState } from '@/lib/server-contract';
 import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import { platform } from '@/platform';
 import { Button, toast } from '@/ui';
@@ -66,7 +66,8 @@ export function ServerContractBanner() {
   // one health check at start (the WS hello also reports the contract on every connect)
   useQuery({ queryKey: SERVER_HEALTH_KEY, queryFn: fetchServerHealth, retry: false, staleTime: 30_000 });
   const state = useContractState();
-  if (!state || state.compatibility.status === 'ok') return null;
+  const mismatch = useContractMismatch();
+  if (!state || state.compatibility.status === 'ok') return mismatch ? <ContractMismatchStrip endpoint={mismatch.endpoint} /> : null;
   const title = compatibilityTitle(state.compatibility);
   return (
     <div
@@ -83,6 +84,25 @@ export function ServerContractBanner() {
         </div>
       </div>
       {state.compatibility.status === 'client-outdated' && <UpdateAppButton />}
+    </div>
+  );
+}
+
+/**
+ * PLQ-422: the revisions agree (or are unknown), yet a response did not match its contract — e.g. a
+ * server built from a different commit. The view that asked shows the error; this strip says why.
+ */
+function ContractMismatchStrip({ endpoint }: { endpoint: string }) {
+  return (
+    <div role="status" data-testid="contract-mismatch" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2.5 text-sm">
+      <div className="flex min-w-0 flex-1 basis-80 items-start gap-2.5">
+        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+        <div className="min-w-0">
+          <p className="font-medium text-balance text-fg">Serwer zwrócił nieoczekiwane dane</p>
+          <p className="max-w-[75ch] text-pretty text-muted">Część widoków może się nie wczytać ({endpoint}). Zaktualizuj serwer lub aplikację Hive5.</p>
+        </div>
+      </div>
+      <UpdateAppButton />
     </div>
   );
 }
