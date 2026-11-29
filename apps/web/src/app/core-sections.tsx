@@ -1,0 +1,30 @@
+import { useRouterState } from '@tanstack/react-router';
+import { LayoutGrid } from 'lucide-react';
+import type { NavItem, SidebarSection } from '@/module-api';
+import { SettingsSectionNav } from './SettingsPage';
+import { SidebarLink, SidebarNavGroup } from './sidebar-parts';
+import { allNavItems } from './TopNav';
+
+/**
+ * Section sidebar blocks of the app itself (PLQ-445): Ustawienia's tabs, and a fallback for the few
+ * pages outside every rail section (/home, „Nie ma takiej strony”) so no screen goes without one.
+ */
+
+/** the pseudo section of pages outside every rail section (never in the rail or the bottom bar) */
+export const FALLBACK_NAV_ITEM: NavItem = { to: '*', label: 'Hive5', icon: LayoutGrid, order: 0, rail: false };
+
+function SectionsBlock() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  return (
+    <SidebarNavGroup label="Sekcje">
+      {allNavItems.map((item) => (
+        <SidebarLink key={item.to} to={item.to} active={pathname === item.to} icon={<item.icon />} label={item.label} />
+      ))}
+    </SidebarNavGroup>
+  );
+}
+
+export const CORE_SIDEBAR_SECTIONS: SidebarSection[] = [
+  { id: 'settings.tabs', nav: '/settings', order: 10, component: SettingsSectionNav },
+  { id: 'core.sections', nav: FALLBACK_NAV_ITEM.to, order: 10, component: SectionsBlock },
+];

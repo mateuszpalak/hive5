@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Bug, GitPullRequest, Newspaper, Plus, Search, Settings2, Zap } from 'lucide-react';
-import { useSession } from '@/shell';
+import { useSectionSidebarOpen, useSession } from '@/shell';
 import { Avatar, Badge, Button, EmptyState, ILLUSTRATIONS, Input, PageHeader, Spinner, Switch, cn, toast } from '@/ui';
 import { useAutomations, useOptions, useSaveAutomation } from './api';
 import { NextRun, RunStatusIcon, TriggerIcon } from './components';
 import { RUN_STATUS, TEMPLATES, describeTrigger, timeAgo, type TemplateId } from './logic';
+import type { AutomationsFilter } from './Sidebar';
 import type { AutomationDef } from './types';
 
 const TEMPLATE_ICONS: Record<TemplateId, typeof Bug> = { digest: Newspaper, sentry: Bug, review: GitPullRequest };
 
-type Filter = 'all' | 'enabled' | 'failing';
+type Filter = AutomationsFilter;
 
 /** /automations — list of the org's automations with status, toggles and quick-start templates. */
 export function AutomationsPage() {
@@ -19,7 +20,11 @@ export function AutomationsPage() {
   const options = useOptions();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  // the view is in the URL (`?filter=`): the Automatyzacje section sidebar sets it on desktop (PLQ-445)
+  const search = useSearch({ strict: false }) as { filter?: Filter };
+  const filter: Filter = search.filter ?? 'all';
+  const setFilter = (f: Filter) => void navigate({ to: '/automations', search: (f === 'all' ? {} : { filter: f }) as never, replace: true });
+  const sidebarOpen = useSectionSidebarOpen();
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -79,7 +84,7 @@ export function AutomationsPage() {
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
                   <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Szukaj automatyzacji…" className="pl-9" aria-label="Szukaj" />
                 </div>
-                <div className="flex gap-1 rounded-lg bg-surface-2 p-1" role="group" aria-label="Filtr">
+                <div className={cn('flex gap-1 rounded-lg bg-surface-2 p-1', sidebarOpen && 'md:hidden')} role="group" aria-label="Filtr">
                   {(
                     [
                       ['all', 'Wszystkie'],

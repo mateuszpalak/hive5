@@ -4,23 +4,44 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { FileItem } from './types';
 
 const get = vi.fn();
+// the type filter lives in `?kind=` (PLQ-445): a tiny router stand-in that re-renders on navigate
+const route = vi.hoisted(() => ({ search: {} as Record<string, unknown>, listeners: new Set<() => void>() }));
 vi.mock('@/shell', () => ({
+  useSectionSidebarOpen: () => false,
+  SidebarLink: () => null,
+  SidebarNavGroup: () => null,
   api: { get: (...a: unknown[]) => get(...a), post: vi.fn() },
   apiUrl: (p: string) => `http://hive.test${p}`,
   platform: { isNative: false, token: () => null, openExternal: vi.fn() },
   useSession: () => ({ org: { id: 'org-1' } }),
   useWsEvent: vi.fn(),
 }));
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, params, search }: { children: React.ReactNode; params: { channelId: string }; search: Record<string, string> }) => (
-    <a href={`/chat/${params.channelId}?${new URLSearchParams(search).toString()}`}>{children}</a>
-  ),
-}));
+vi.mock('@tanstack/react-router', async () => {
+  const { useSyncExternalStore } = await import('react');
+  const subscribe = (l: () => void) => {
+    route.listeners.add(l);
+    return () => void route.listeners.delete(l);
+  };
+  return {
+    useSearch: () => useSyncExternalStore(subscribe, () => route.search),
+    useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: '/files', search: route.search } }),
+    useNavigate:
+      () =>
+      ({ search }: { search: Record<string, unknown> }) => {
+        route.search = search;
+        route.listeners.forEach((l) => l());
+      },
+    Link: ({ children, params, search }: { children: React.ReactNode; params: { channelId: string }; search: Record<string, string> }) => (
+      <a href={`/chat/${params.channelId}?${new URLSearchParams(search).toString()}`}>{children}</a>
+    ),
+  };
+});
 
 import { FilesPage } from './FilesPage';
 import { formatBytes, messageSearch, placeLabel, postedLabel } from './format';
 
 afterEach(() => {
+  route.search = {};
   cleanup();
   get.mockReset();
 });

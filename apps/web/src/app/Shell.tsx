@@ -11,7 +11,8 @@ import { platform } from '@/platform';
 import { toast } from '@/ui';
 import { moduleBackgrounds } from './modules';
 import { useSession } from './session';
-import { DrawerSidebar, SectionSidebar, sectionBlocks } from './Sidebar';
+import { DrawerSidebar, SectionSidebar } from './Sidebar';
+import { FALLBACK_NAV_ITEM } from './core-sections';
 import { allNavItems, BottomNav, TopNav } from './TopNav';
 import { Rail } from './Rail';
 import { TopBar } from './TopBar';
@@ -82,6 +83,11 @@ const CHAT_ITEM = allNavItems.find((i) => i.to === '/chat') ?? null;
  *   │      │                                               │          StatusBar             │
  *   └───────────────────────────────────────────────────────────────────────────────────────┘
  *
+ * The left column (SectionSidebar) is on every screen (PLQ-445): sections register their blocks
+ * (`sidebarSections`), ⌘\ collapses it (remembered per user, `useSidebarCollapsed`), pages read
+ * `useSectionSidebarOpen()` to show their in-page navigation only while it is hidden. The right
+ * column mirrors that contract (screen-provided content, toggle, remembered state).
+ *
  * Phones: TopNav header + content + BottomNav; the drawer shows the active section's lists.
  */
 export function Shell() {
@@ -91,9 +97,10 @@ export function Shell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setDrawer(false), [pathname]);
   const active = activeNavItem(pathname, allNavItems);
-  const hasSidebar = sectionBlocks(active?.to).length > 0;
+  // every screen has a section sidebar (PLQ-445); pages outside every rail section get the fallback
+  const section = active ?? FALLBACK_NAV_ITEM;
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
-  const sidebarOpen = hasSidebar && !collapsed;
+  const sidebarOpen = !collapsed;
 
   return (
     <SectionSidebarContext.Provider value={sidebarOpen}>
@@ -108,11 +115,11 @@ export function Shell() {
         >
           Przejdź do treści
         </a>
-        <TopBar hasSidebar={hasSidebar} collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
+        <TopBar collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
         <div className="flex min-h-0 flex-1">
           <div className="hidden h-full text-sidebar-fg md:flex">
             <Rail active={active} />
-            <SectionSidebar item={active} open={sidebarOpen} />
+            <SectionSidebar item={section} open={sidebarOpen} />
           </div>
           {drawer && (
             <div className="fixed inset-0 z-40 md:hidden">
