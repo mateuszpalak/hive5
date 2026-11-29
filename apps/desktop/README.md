@@ -16,9 +16,9 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 | Updates | `tauri-plugin-updater` from Rust (`src-tauri/src/updates.rs`, commands `app_update_check` / `app_update_install`) against the configured server (D23) + `tauri-plugin-process` for relaunch — needs a signing key, see below |
 | Hive5 Core (local agents, device runner) | bundled sidecar `hive5-core` (`src-tauri/src/core.rs`), see below |
 
-## Hive5 Core sidecar (PLAN §4b, docs/HIVE-CORE.md §12)
+## Hive5 Core sidecar (PLAN §4b, docs/HIVE5-CORE.md §12)
 
-- The daemon `crates/hive-core` is bundled as `bundle.externalBin` from a **separate merge config**
+- The daemon `crates/hive5-core` is bundled as `bundle.externalBin` from a **separate merge config**
   `src-tauri/tauri.sidecar.conf.json`; binaries are named by target triple:
   `src-tauri/binaries/hive5-core-<triple>[.exe]` (git-ignored). `npm run desktop:dev|desktop:build`
   go through `scripts/tauri.ts`, which builds the sidecar with cargo when it is missing/stale and adds

@@ -7,7 +7,7 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 
 - Specyfikacja produktu: [`docs/PLAN.md`](docs/PLAN.md)
 - Architektura i konwencje dla autorów modułów: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-- Hive5 Core (daemon agentów, runner urządzeń): [`docs/HIVE-CORE.md`](docs/HIVE-CORE.md)
+- Hive5 Core (daemon agentów, runner urządzeń): [`docs/HIVE5-CORE.md`](docs/HIVE5-CORE.md)
 - Desktop (szczegóły techniczne): [`apps/desktop/README.md`](apps/desktop/README.md)
 - Wdrożenie Docker: [`docker/README.md`](docker/README.md)
 
@@ -23,7 +23,7 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 8. [Połączenie konta Claude](#połączenie-konta-claude)
 9. [Integracje: GitHub, Sentry, Linear](#integracje-github-sentry-linear)
 10. [Webhooki czy odpytywanie (polling)](#webhooki-czy-odpytywanie-polling)
-11. [Hive5 Core — runtime agentów](#hive-core--runtime-agentów)
+11. [Hive5 Core — runtime agentów](#hive5-core--runtime-agentów)
 12. [Bezpieczeństwo agentów](#bezpieczeństwo-agentów)
 13. [Urządzenia (runnery) i parowanie](#urządzenia-runnery-i-parowanie)
 14. [Załączniki i pliki](#załączniki-i-pliki)
@@ -42,7 +42,7 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
   uruchamia pliki `.ts` bezpośrednio, bez kroku budowania. Zależności mają dokładne wersje (bez `^`),
   instalacja zawsze przez `npm ci` z `package-lock.json`.
 - **Docker** + `docker compose` (Postgres 17 z pgvector; na minipc przez `sg docker -c '…'`).
-- **Rust stable** (rustup/mise): Hive5 Core (`crates/hive-core`) i aplikacja desktop (+ biblioteki
+- **Rust stable** (rustup/mise): Hive5 Core (`crates/hive5-core`) i aplikacja desktop (+ biblioteki
   systemowe Tauri, niżej). Obraz Dockera buduje Hive5 Core sam (etap `rust`).
 
 ## Szybki start (dev)
@@ -56,7 +56,7 @@ npm run dev                   # API :3560 + UI (Vite) :5173 + Hive5 Core (data/c
 ```
 
 `npm run dev` startuje też daemon Hive5 Core (stan `data/core`, gniazdo
-`data/core/run/hive-core.sock`), jeśli binarka jest zbudowana — przebiegi agentów idą wtedy tą samą
+`data/core/run/hive5-core.sock`), jeśli binarka jest zbudowana — przebiegi agentów idą wtedy tą samą
 ścieżką co w produkcji. Bez binarki (albo z `HIVE_DEV_CORE=0`) agenci działają w procesie serwera
 (Agent SDK).
 
@@ -78,7 +78,7 @@ Pierwsza zalogowana osoba zostaje właścicielem organizacji, kolejne — człon
 | `npm start` | serwer produkcyjny (`node apps/server/src/main.ts`) |
 | `npm run migrate` | zastosuj migracje bez startu serwera (serwer robi to też przy starcie) |
 | `npm run smoke` | test e2e działającego serwera (HTTP + WebSocket, załączniki, wyszukiwanie semantyczne, A2A, runner urządzenia; opcjonalnie zrzuty UI) |
-| `npm run core:build` / `core:test` | Hive5 Core: `cargo build --release` / `cargo test` (`crates/hive-core`) |
+| `npm run core:build` / `core:test` | Hive5 Core: `cargo build --release` / `cargo test` (`crates/hive5-core`) |
 | `npm run core:sidecar` | Hive5 Core jako sidecar aplikacji desktop (`apps/desktop/src-tauri/binaries/hive5-core-<triple>`) |
 | `npm run desktop:dev` / `desktop:build` | aplikacja Tauri (dev / paczki instalacyjne) |
 | `npm run desktop:build:mac-universal` | paczka macOS uniwersalna (Apple Silicon + Intel) |
@@ -107,7 +107,7 @@ docker/rotate-postgres-password.sh     # ALTER USER przez stdin, aktualizuje DAT
 sg docker -c 'docker compose -p hive up -d --build'
 sg docker -c 'docker exec hive-server node apps/server/src/migrate-cli.ts'   # opcjonalnie: stan migracji
 curl -s http://127.0.0.1:3560/api/health                                    # {"ok":true,...}
-sg docker -c 'docker logs hive-server 2>&1 | grep hive-core'                # "hive-core listening on /run/hive-core/hive-core.sock"
+sg docker -c 'docker logs hive-server 2>&1 | grep hive5-core'                # "hive5-core listening on /run/hive5-core/hive5-core.sock"
 
 # 3. HTTPS w tailnecie
 tailscale serve --bg --https=10000 http://127.0.0.1:3560
@@ -201,7 +201,7 @@ Paczkę macOS budujesz na swoim MacBooku (Apple Silicon). Jednorazowo:
    npm ci
    ```
 
-Budowa (najpierw powstaje sidecar **Hive5 Core** — `cargo build` z `crates/hive-core`, kopiowany do
+Budowa (najpierw powstaje sidecar **Hive5 Core** — `cargo build` z `crates/hive5-core`, kopiowany do
 `apps/desktop/src-tauri/binaries/hive5-core-<triple>`; dla `universal` oba targety sklejane przez `lipo`):
 
 ```bash
@@ -369,15 +369,15 @@ są nadrabiane (opcja „Po przestoju serwera": pomiń / raz / wszystkie, maks. 
 
 ## Hive5 Core — runtime agentów
 
-`hive5-core` (Rust, `crates/hive-core`, bez zależności od herdr) to daemon, w którym działają sesje
+`hive5-core` (Rust, `crates/hive5-core`, bez zależności od herdr) to daemon, w którym działają sesje
 agentów Claude Code (`claude -p` w trybie stream-json) i terminale (PTY). Sesje przeżywają rozłączenie
 klienta i restart serwera Hive5; zdarzenia mają globalny `seq` i są odtwarzane po ponownym
 połączeniu. Protokół: JSON-RPC 2.0 po unix sockecie (schemat OpenRPC:
-`crates/hive-core/schema/hive-core.openrpc.json`), klient TS: `packages/hive-core-client`.
+`crates/hive5-core/schema/hive5-core.openrpc.json`), klient TS: `packages/hive5-core-client`.
 
 - **Na serwerze** (Docker): przebiegi agentów idą przez daemon w kontenerze `hive-server`
   (`HIVE_AGENT_RUNTIME=auto|core|sdk`; `auto` = daemon, gdy odpowiada, inaczej wbudowany Agent SDK).
-  Każdy użytkownik ma osobny uid sesji (`HIVE_CORE_RUN_AS=1`), czyste środowisko bez sekretów
+  Każdy użytkownik ma osobny uid sesji (`HIVE5_CORE_RUN_AS=1`), czyste środowisko bez sekretów
   serwera, własny workspace; ustawienia `.claude/` repozytorium nie są ładowane (`--setting-sources`
   puste, skille agenta jako lokalny plugin). Zgody narzędzi (tryb „pytaj najpierw") trafiają do
   Hive5 jako prośby o akceptację. Restart `hive-server` nie przerywa pracy agentów.
@@ -385,9 +385,8 @@ połączeniu. Protokół: JSON-RPC 2.0 po unix sockecie (schemat OpenRPC:
   binarka) wykonuje zlecenia z serwera na lokalnych repozytoriach, lokalnym logowaniu Claude Code i
   limitach użytkownika.
 - CLI: `hive5-core server start|status|stop`, `hive5-core ls`, `hive5-core run "…"`,
-  `hive5-core attach <sesja>`, `hive5-core approve`, `hive5-core pair`, `hive5-core runner`. Stara nazwa
-  `hive-core` działa nadal jako alias tej samej binarki (ten sam stan, gniazdo i parowanie).
-- **Windows:** transport po nazwanym potoku (`\\.\pipe\hive-core-<użytkownik>`, dostęp tylko dla
+  `hive5-core attach <sesja>`, `hive5-core approve`, `hive5-core pair`, `hive5-core runner`.
+- **Windows:** transport po nazwanym potoku (`\\.\pipe\hive5-core-<użytkownik>`, dostęp tylko dla
   właściciela, bez klientów zdalnych), terminale przez ConPTY; aplikacja desktop dla Windows ma
   sidecar jak macOS/Linux.
 - **Terminale i podgląd sesji (desktop):** Ustawienia → Urządzenia → To urządzenie → „Sesje na tym
@@ -395,7 +394,7 @@ połączeniu. Protokół: JSON-RPC 2.0 po unix sockecie (schemat OpenRPC:
   sterowanie" (wymuszone), transkrypt sesji agenta.
 
 ```bash
-npm run core:build && crates/hive-core/target/release/hive5-core --version
+npm run core:build && crates/hive5-core/target/release/hive5-core --version
 npm run core:test
 ```
 
@@ -407,9 +406,9 @@ npm run core:test
   Daemon przekazuje sesji jej katalogi bez podążania za dowiązaniami symbolicznymi; daemon
   działający jako root nigdy nie uruchamia procesu jako root (terminale serwerowe są wyłączone),
   stanu sesji, do którego mógłby sięgnąć uid sesji, nie traktuje jako zaufanego, a `claude`
-  wybiera z własnego `PATH`. Sandbox bubblewrap (`HIVE_CORE_SANDBOX=auto|bwrap`) działa tylko tam,
+  wybiera z własnego `PATH`. Sandbox bubblewrap (`HIVE5_CORE_SANDBOX=auto|bwrap`) działa tylko tam,
   gdzie są nieuprzywilejowane przestrzenie nazw użytkownika — w Dockerze nie (produkcja:
-  `HIVE_CORE_SANDBOX=none`); dlatego hasło bazy jest obowiązkowe i generowane.
+  `HIVE5_CORE_SANDBOX=none`); dlatego hasło bazy jest obowiązkowe i generowane.
 - **Zdalni agenci A2A** łączą się tylko z adresami publicznymi (bez loopback, sieci prywatnych,
   link-local, CGNAT/Tailscale), przekierowania poza origin karty są blokowane, a dane logowania idą
   wyłącznie do originu karty. Wyjątki: `HIVE_A2A_ALLOWED_PRIVATE_HOSTS=host1,host2`.
@@ -505,7 +504,7 @@ Wiedza ma wyszukiwanie **hybrydowe**: pełnotekstowe (Postgres) + wektorowe (lok
 | dokumenty, zasady, pamięć | tak — słowa kluczowe + znaczenie |
 | kod repozytorium projektu | **tylko po włączeniu** w **Wiedza → Kod** (administrator, per projekt) — samo podłączenie repozytorium w Ustawienia → Projekty niczego nie indeksuje |
 | wiadomości i załączniki czatu | nie — mają osobne wyszukiwanie w czacie; „Zapisz do wiedzy" robi z rozmowy dokument |
-| lokalne kopie repo na urządzeniach (hive-core) | nie — indeksowana jest gałąź pobrana przez serwer |
+| lokalne kopie repo na urządzeniach (hive5-core) | nie — indeksowana jest gałąź pobrana przez serwer |
 
 ## Indeksowanie kodu (Wiedza → Kod)
 
@@ -607,9 +606,9 @@ SMOKE_DATABASE_URL=postgres://…/baza_instancji_testowej HIVE_URL=http://127.0.
 `SMOKE_DATABASE_URL` musi wskazywać bazę **instancji testowej** (nigdy produkcyjnej) — bez niej
 test archiwizacji kanału tymczasowego jest pomijany.
 
-Runner urządzenia używa binarki `crates/hive-core/target/{release,debug}/hive5-core`
-(`SMOKE_HIVE_CORE_BIN`; bez niej ta część jest pomijana) i domyślnie fałszywego CLI Claude
-(`crates/hive-core/tests/fake_claude.py`). `SMOKE_A2A=0` / `SMOKE_DEVICE=0` wyłączają części.
+Runner urządzenia używa binarki `crates/hive5-core/target/{release,debug}/hive5-core`
+(`SMOKE_HIVE5_CORE_BIN`; bez niej ta część jest pomijana) i domyślnie fałszywego CLI Claude
+(`crates/hive5-core/tests/fake_claude.py`). `SMOKE_A2A=0` / `SMOKE_DEVICE=0` wyłączają części.
 
 ## Pulpit
 
@@ -699,5 +698,5 @@ decyduje o zgodach narzędzi i może go przerwać. Kto, komu, kiedy i ile zużyt
 ## CI
 
 `.github/workflows/ci.yml`: lint i format:check, typecheck, build UI, `npm test` (Postgres z pgvector), test zgodności
-z binarką hive-core, `cargo test` + clippy, testy izolacji uid z daemonem jako root oraz Hive5 Core na
+z binarką hive5-core, `cargo test` + clippy, testy izolacji uid z daemonem jako root oraz Hive5 Core na
 Windows. Lokalnie: `scripts/core-root-test.sh` i `scripts/core-windows-check.sh` (w kontenerze).

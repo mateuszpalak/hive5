@@ -12,7 +12,7 @@ Where the details live:
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | engineering contract: modules, services, events, DB, migrations, tests |
 | [`docs/PLAN.md`](docs/PLAN.md) | product spec (Polish), §1–§15 |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | design rules for `apps/web/src/styles.css` and `apps/web/src/ui/*` |
-| [`docs/HIVE-CORE.md`](docs/HIVE-CORE.md) | normative design of the Rust daemon `hive-core` and the runner protocol |
+| [`docs/HIVE5-CORE.md`](docs/HIVE5-CORE.md) | normative design of the Rust daemon `hive5-core` and the runner protocol |
 | `apps/server/src/modules/<m>/README.md` | module-local contracts and known gaps |
 
 ## 1. Scope and owner gates
@@ -29,13 +29,13 @@ Where the details live:
 ## 2. Repository layout and stack
 
 - Node 26 (runs `.ts` directly via type stripping), TypeScript strict, **npm workspaces**:
-  `packages/contracts`, `packages/plugin-sdk`, `packages/hive-core-client`, `apps/server`,
+  `packages/contracts`, `packages/plugin-sdk`, `packages/hive5-core-client`, `apps/server`,
   `apps/web`, `apps/desktop`. Not workspaces: `plugins/<slug>/<semver>/` (code plugins, own
-  `tsconfig.plugins.json`), `catalog/<kind>/` (marketplace content), `crates/hive-core` (Rust,
+  `tsconfig.plugins.json`), `catalog/<kind>/` (marketplace content), `crates/hive5-core` (Rust,
   Cargo), `apps/landing` (static site).
 - Server: Fastify 5 + `@fastify/websocket`, zod, PostgreSQL 17 (pgvector) via porsager `postgres`.
 - Web: React 19 + Vite + Tailwind 4 + TanStack Router/Query. Runs in the browser and inside Tauri.
-- Desktop: Tauri 2 (Rust) shell around the web build, with `hive-core` as a sidecar (D2, D3).
+- Desktop: Tauri 2 (Rust) shell around the web build, with `hive5-core` as a sidecar (D2, D3).
 - TS rules from `tsconfig.base.json`: `strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`
   (`import type`), `erasableSyntaxOnly` (no enums, namespaces or constructor parameter
   properties). Server relative imports carry the `.ts` extension; web imports use `@/` without one.
@@ -62,8 +62,8 @@ Where the details live:
 - Shared code (`apps/server/src/core`, `apps/server/src/app.ts`, `packages/*`,
   `apps/web/src/{app,ui,lib,platform}`, root configs) changes only together with every caller,
   and the PR says so ("Changes to shared files").
-- The `hive-core` protocol changes in three places at once: `docs/HIVE-CORE.md`,
-  `packages/hive-core-client/src/protocol.ts` and `crates/hive-core/schema/hive-core.openrpc.json`.
+- The `hive5-core` protocol changes in three places at once: `docs/HIVE5-CORE.md`,
+  `packages/hive5-core-client/src/protocol.ts` and `crates/hive5-core/schema/hive5-core.openrpc.json`.
 - Code plugins pin `manifest.sha256`; changing a released plugin version's files fails the test —
   bump the version instead.
 - Known violations exist in a few server tests (cross-module test imports). Don't add new ones;
@@ -123,7 +123,7 @@ These are decided (see `docs/decisions.md`). Code that touches them keeps them t
   checked with `ctx.auth.assertOrgRole`. Validate every input with zod.
 - Agent tool calls stay inside the run's workspace (`SandboxGuard`, `agentSandbox()`); never pass
   server secrets, `HIVE_DATA_DIR`, the server checkout or `/proc` into an agent session. Hive5 Core
-  sessions get a clean environment (`docs/HIVE-CORE.md` §9).
+  sessions get a clean environment (`docs/HIVE5-CORE.md` §9).
 - Outbound calls to user-supplied URLs go through the SSRF guard (A2A); private hosts only via
   `HIVE_A2A_ALLOWED_PRIVATE_HOSTS` on throwaway test servers.
 - Secrets never reach logs, the DB error fields, the UI or a PR description. Don't commit `.env`,
@@ -192,7 +192,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 | web / packages / plugins | `npx vitest run apps/web packages` (one module: `npx vitest run apps/web/src/modules/<m>`) |
 | server | needs Postgres: `npm run db:up` (127.0.0.1:5442), then `TEST_DATABASE_URL=postgres://hive:<pw>@127.0.0.1:5442/hive_test npx vitest run apps/server/src/modules/<m>` (whole server: `npx vitest run --project server`). Without `TEST_DATABASE_URL` the tests use `POSTGRES_PASSWORD` (default `hive`) on the same port |
 | web build | `npm run build` |
-| Rust daemon | `npm run core:test`; `cargo fmt --manifest-path crates/hive-core/Cargo.toml --check`; `cargo clippy --locked --manifest-path crates/hive-core/Cargo.toml --all-targets -- -D warnings` |
+| Rust daemon | `npm run core:test`; `cargo fmt --manifest-path crates/hive5-core/Cargo.toml --check`; `cargo clippy --locked --manifest-path crates/hive5-core/Cargo.toml --all-targets -- -D warnings` |
 | desktop shell | in `apps/desktop/src-tauri`: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` (needs `apps/web/dist`, e.g. `npm run build`) |
 | Rust dependencies | `cargo deny --manifest-path <crate>/Cargo.toml --config deny.toml --locked check` (policy: `deny.toml`) |
 | end to end | `npm run smoke` against a fresh DB with `ALLOW_DEV_LOGIN=1` (see `docs/ARCHITECTURE.md`) |
@@ -216,7 +216,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 **Known environment-specific failures** (report them as such, don't "fix" them in an unrelated PR):
 
 - `plugins/claude/test/sandbox.test.ts` fails on macOS (`/var` vs `/private/var` temp paths).
-- `crates/hive-core/tests/runner.rs`: intermittent `run.accepted` / `run.event` ordering race on a
+- `crates/hive5-core/tests/runner.rs`: intermittent `run.accepted` / `run.event` ordering race on a
   busy machine; passes alone.
 - `apps/server/src/modules/agents/test/limit-guard.test.ts` (pause notification check) can race
   under heavy load.

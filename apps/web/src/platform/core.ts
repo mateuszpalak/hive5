@@ -1,5 +1,5 @@
 /**
- * `platform.core` — the local Hive5 Core daemon of the desktop app (docs/HIVE-CORE.md §12).
+ * `platform.core` — the local Hive5 Core daemon of the desktop app (docs/HIVE5-CORE.md §12).
  *
  * Only the Tauri desktop app has it (typed Rust commands in apps/desktop/src-tauri/src/commands.rs,
  * PLQ-423); in the browser and on mobile `available` is false and every call rejects with
@@ -26,7 +26,7 @@ export type LocalCoreSession = B.LocalCoreSession_Serialize;
 export type CoreScreen = B.CoreScreen_Serialize;
 /** one herdr socket the local daemon found (`herdr.status`): `core` = herdr core (`hc`, the Herdr app), `legacy` = herdr TUI */
 export type LocalHerdrProbe = B.LocalHerdrProbe_Serialize;
-/** `herdr.status` of the local daemon (docs/HIVE-CORE.md §17); `probes` is null on hive-core builds older than herdr core support */
+/** `herdr.status` of the local daemon (docs/HIVE5-CORE.md §17); `probes` is null on hive5-core builds older than herdr core support */
 export type LocalHerdrStatus = B.LocalHerdrStatus_Serialize;
 export type AttachMode = B.AttachMode;
 export type ApprovalDecision = B.ApprovalDecision;
@@ -139,7 +139,7 @@ export class PlatformCore {
     return this.#cmd('deviceInfo');
   }
 
-  // ---- terminals and live sessions (docs/HIVE-CORE.md §7) --------------------------------------
+  // ---- terminals and live sessions (docs/HIVE5-CORE.md §7) --------------------------------------
 
   /** start a terminal (the user's shell) in a mapped project directory */
   startTerminal(input: TerminalStartInput): Promise<LocalCoreSession> {

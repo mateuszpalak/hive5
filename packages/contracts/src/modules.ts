@@ -33,7 +33,7 @@ export interface AgentDetails extends Agent {
   usage30d?: UsageTotals | null;
 }
 
-/** where the agent process ran: in-process Agent SDK, the hive-core daemon, or a device runner */
+/** where the agent process ran: in-process Agent SDK, the hive5-core daemon, or a device runner */
 export type AgentRunRuntime = 'sdk' | 'core' | 'device';
 
 export interface AgentRunDetails extends AgentRun {
@@ -42,7 +42,7 @@ export interface AgentRunDetails extends AgentRun {
   runner: string;
   cwd: string | null;
   eventCount: number;
-  /** v2: execution runtime (absent for runs recorded before hive-core) */
+  /** v2: execution runtime (absent for runs recorded before hive5-core) */
   runtime?: AgentRunRuntime | null;
   /** PLQ-433: plan-first runs — still planning (read-only) or working on the approved plan; null = not plan-first */
   planPhase?: RunPlanPhase | null;

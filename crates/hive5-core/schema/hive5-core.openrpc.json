@@ -1,0 +1,2956 @@
+{
+  "openrpc": "1.3.2",
+  "info": {
+    "title": "hive5-core",
+    "version": "0.2.0",
+    "description": "Hive5 Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE5-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached.",
+    "x-protocol": 1,
+    "x-contractRevision": 1,
+    "x-jsonSchema": "schema/hive5-core.schema.json"
+  },
+  "methods": [
+    {
+      "name": "server.hello",
+      "summary": "Handshake; must be the first request on a connection.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "client",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "version"
+            ]
+          },
+          "required": true
+        },
+        {
+          "name": "protocol",
+          "schema": {
+            "const": 1
+          },
+          "required": true
+        },
+        {
+          "name": "contractRevision",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "protocol": {
+              "type": "integer"
+            },
+            "version": {
+              "type": "string"
+            },
+            "daemonId": {
+              "type": "string"
+            },
+            "startedAt": {
+              "type": "string"
+            },
+            "features": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "connectionId": {
+              "type": "string"
+            },
+            "contractRevision": {
+              "type": "integer"
+            },
+            "capabilities": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "protocol",
+            "version",
+            "daemonId",
+            "startedAt",
+            "features",
+            "connectionId",
+            "contractRevision",
+            "capabilities"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/Unauthorized"
+        }
+      ]
+    },
+    {
+      "name": "server.status",
+      "summary": "Daemon health (CoreDaemonInfo).",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DaemonInfo"
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "server.stop",
+      "summary": "Stop the daemon; drain waits for running agent turns (timeoutSec, default 60), then suspends agents and ends terminals.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "drain",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "timeoutSec",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "stopping": {
+              "const": true
+            }
+          },
+          "required": [
+            "stopping"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "rpc.discover",
+      "summary": "This OpenRPC document.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object"
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "session.start",
+      "summary": "Create an agent (claude stream-json) or terminal (PTY) session. Same idempotencyKey → existing session (created:false).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "kind",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "terminal"
+            ]
+          },
+          "required": true
+        },
+        {
+          "name": "name",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "labels",
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "cwd",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "env",
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "isolation",
+          "schema": {
+            "$ref": "#/components/schemas/IsolationOptions"
+          },
+          "required": false
+        },
+        {
+          "name": "idempotencyKey",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "agent",
+          "schema": {
+            "$ref": "#/components/schemas/AgentSessionSpec"
+          },
+          "required": false
+        },
+        {
+          "name": "terminal",
+          "schema": {
+            "$ref": "#/components/schemas/TerminalSessionSpec"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "$ref": "#/components/schemas/Session"
+            },
+            "created": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "session",
+            "created"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidParams"
+        },
+        {
+          "$ref": "#/components/errors/Limit"
+        },
+        {
+          "$ref": "#/components/errors/SpawnFailed"
+        },
+        {
+          "$ref": "#/components/errors/ForbiddenPath"
+        }
+      ]
+    },
+    {
+      "name": "session.list",
+      "summary": "Sessions matching the filter (exited only with includeExited).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "kind",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "terminal"
+            ]
+          },
+          "required": false
+        },
+        {
+          "name": "labels",
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "status",
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionStatus"
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "includeExited",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Session"
+              }
+            }
+          },
+          "required": [
+            "sessions"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "session.get",
+      "summary": "One session.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "$ref": "#/components/schemas/Session"
+            }
+          },
+          "required": [
+            "session"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        }
+      ]
+    },
+    {
+      "name": "session.send",
+      "summary": "Agent: new turn when idle; while a turn runs steer (default) / queue / interrupt. Terminal: types the text.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "text",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "mode",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "queue",
+              "steer",
+              "interrupt"
+            ]
+          },
+          "required": false
+        },
+        {
+          "name": "attachments",
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentInput"
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "enter",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "$ref": "#/components/schemas/Session"
+            },
+            "turn": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "queued": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "session",
+            "turn",
+            "queued"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        },
+        {
+          "$ref": "#/components/errors/InvalidState"
+        },
+        {
+          "$ref": "#/components/errors/Limit"
+        }
+      ]
+    },
+    {
+      "name": "session.interrupt",
+      "summary": "Interrupt the running turn (agent) or send ^C (terminal).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "reason",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "$ref": "#/components/schemas/Session"
+            }
+          },
+          "required": [
+            "session"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        }
+      ]
+    },
+    {
+      "name": "session.kill",
+      "summary": "End the process (TERM, KILL after 5 s); remove deletes the state dir.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "signal",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "TERM",
+              "KILL"
+            ]
+          },
+          "required": false
+        },
+        {
+          "name": "remove",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Session"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "session"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        }
+      ]
+    },
+    {
+      "name": "session.read",
+      "summary": "events (journal page), transcript (readable text) or screen (terminal).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "format",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "events",
+              "transcript",
+              "screen"
+            ]
+          },
+          "required": false
+        },
+        {
+          "name": "fromSeq",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer",
+            "maximum": 5000
+          },
+          "required": false
+        },
+        {
+          "name": "scrollbackLines",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "const": "events"
+                },
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Event"
+                  }
+                },
+                "nextSeq": {
+                  "type": "integer"
+                },
+                "more": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "format",
+                "events",
+                "nextSeq",
+                "more"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "const": "transcript"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "format",
+                "text"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "const": "screen"
+                },
+                "screen": {
+                  "$ref": "#/components/schemas/Screen"
+                }
+              },
+              "required": [
+                "format",
+                "screen"
+              ]
+            }
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        },
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    },
+    {
+      "name": "session.attach",
+      "summary": "Live attachment (terminal.output notifications); control = may type (one controller, force takes over).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "mode",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "observe",
+              "control"
+            ]
+          },
+          "required": false
+        },
+        {
+          "name": "force",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "attachmentId": {
+              "type": "string"
+            },
+            "session": {
+              "$ref": "#/components/schemas/Session"
+            },
+            "screen": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Screen"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "attachmentId",
+            "session",
+            "screen"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        },
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    },
+    {
+      "name": "session.detach",
+      "summary": "End an attachment.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attachmentId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": [
+            "ok"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        }
+      ]
+    },
+    {
+      "name": "session.approve",
+      "summary": "Answer an approval.requested.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "requestId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "decision",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "required": true
+        },
+        {
+          "name": "message",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "updatedInput",
+          "schema": {},
+          "required": false
+        },
+        {
+          "name": "decidedBy",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "$ref": "#/components/schemas/Session"
+            }
+          },
+          "required": [
+            "session"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        },
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    },
+    {
+      "name": "session.ack",
+      "summary": "done/error → idle (seen).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "$ref": "#/components/schemas/Session"
+            }
+          },
+          "required": [
+            "session"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        }
+      ]
+    },
+    {
+      "name": "session.update",
+      "summary": "Rename / set or remove (null) labels.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "name",
+          "schema": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "required": false
+        },
+        {
+          "name": "labels",
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "$ref": "#/components/schemas/Session"
+            }
+          },
+          "required": [
+            "session"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        }
+      ]
+    },
+    {
+      "name": "terminal.input",
+      "summary": "Raw input (controller only, or anyone when nobody controls).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "data",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "dataBase64",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "keys",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": [
+            "ok"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        },
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    },
+    {
+      "name": "terminal.resize",
+      "summary": "Resize the PTY.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "cols",
+          "schema": {
+            "type": "integer"
+          },
+          "required": true
+        },
+        {
+          "name": "rows",
+          "schema": {
+            "type": "integer"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": [
+            "ok"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        },
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    },
+    {
+      "name": "events.subscribe",
+      "summary": "Replay journal events with seq > fromSeq matching the filter, then stream live `event` notifications.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "fromSeq",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "sessionIds",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "labels",
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "types",
+          "schema": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventType"
+            }
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "subscriptionId": {
+              "type": "string"
+            },
+            "headSeq": {
+              "type": "integer"
+            },
+            "replayed": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "subscriptionId",
+            "headSeq",
+            "replayed"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/ReplayGap"
+        }
+      ]
+    },
+    {
+      "name": "events.unsubscribe",
+      "summary": "End a subscription.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "subscriptionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": [
+            "ok"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        }
+      ]
+    },
+    {
+      "name": "runner.status",
+      "summary": "Runner mode state.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "runner": {
+              "$ref": "#/components/schemas/RunnerInfo"
+            }
+          },
+          "required": [
+            "runner"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "runner.configure",
+      "summary": "Store the server + device token (+ project mapping) and start the runner.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "server",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "deviceToken",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "projects",
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "enable",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "maxConcurrentRuns",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "runner": {
+              "$ref": "#/components/schemas/RunnerInfo"
+            }
+          },
+          "required": [
+            "runner"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidParams"
+        }
+      ]
+    },
+    {
+      "name": "runner.disable",
+      "summary": "Stop the runner (forget = drop token and mapping).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "forget",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "runner": {
+              "$ref": "#/components/schemas/RunnerInfo"
+            }
+          },
+          "required": [
+            "runner"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "herdr.status",
+      "summary": "herdr integration state (§17): opt-in, reachable herdr servers, exported / imported counts.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "herdr": {
+              "$ref": "#/components/schemas/HerdrStatus"
+            }
+          },
+          "required": [
+            "herdr"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "herdr.sessions",
+      "summary": "Agents of the user's herdr (herdr core terminals that report a status, herdr TUI agent panes; import must be on).",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/LocalSession"
+              }
+            },
+            "error": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "available",
+            "sessions",
+            "error"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "herdr.read",
+      "summary": "Recent text of an imported herdr agent (hc terminal.read / herdr pane.read).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "lines",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    },
+    {
+      "name": "herdr.configure",
+      "summary": "Turn the export (Hive5 → herdr) / import (herdr → Hive5) on or off on this device (runner.json; the server's device setting replaces it on connect).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "export",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        },
+        {
+          "name": "import",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "herdr": {
+              "$ref": "#/components/schemas/HerdrStatus"
+            }
+          },
+          "required": [
+            "herdr"
+          ]
+        }
+      },
+      "errors": []
+    },
+    {
+      "name": "claude.sessions",
+      "summary": "Claude Code CLI conversations on this device (§18), newest first, read-only (Hive5's own sessions left out).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ClaudeCliSession"
+              }
+            }
+          },
+          "required": [
+            "sessions"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    },
+    {
+      "name": "claude.read",
+      "summary": "Bounded transcript (user / assistant text) of one Claude Code CLI conversation (§18), read-only.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "transcript": {
+              "$ref": "#/components/schemas/ClaudeCliTranscript"
+            }
+          },
+          "required": [
+            "transcript"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    }
+  ],
+  "components": {
+    "schemas": {
+      "SessionStatus": {
+        "type": "string",
+        "enum": [
+          "working",
+          "blocked",
+          "done",
+          "idle",
+          "error"
+        ]
+      },
+      "SessionLifecycle": {
+        "type": "string",
+        "enum": [
+          "starting",
+          "running",
+          "suspended",
+          "exited"
+        ]
+      },
+      "PermissionMode": {
+        "type": "string",
+        "enum": [
+          "read_only",
+          "ask_first",
+          "full"
+        ]
+      },
+      "TokenUsage": {
+        "type": "object",
+        "properties": {
+          "inputTokens": {
+            "type": "number"
+          },
+          "outputTokens": {
+            "type": "number"
+          },
+          "cacheReadTokens": {
+            "type": "number"
+          },
+          "cacheWriteTokens": {
+            "type": "number"
+          },
+          "costUsd": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "inputTokens",
+          "outputTokens"
+        ]
+      },
+      "Approval": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "input": {},
+          "toolUseId": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "requestId",
+          "sessionId",
+          "tool",
+          "input",
+          "toolUseId",
+          "title",
+          "detail",
+          "createdAt"
+        ]
+      },
+      "AgentInfo": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "codex"
+            ]
+          },
+          "model": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "permissionMode": {
+            "$ref": "#/components/schemas/PermissionMode"
+          },
+          "claudeSessionId": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "turns": {
+            "type": "integer"
+          },
+          "turnInProgress": {
+            "type": "boolean"
+          },
+          "queued": {
+            "type": "integer"
+          },
+          "usage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastResult": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastError": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "permissionMode",
+          "claudeSessionId",
+          "turns",
+          "turnInProgress",
+          "queued",
+          "usage",
+          "lastResult",
+          "lastError"
+        ]
+      },
+      "TerminalInfo": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cols": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exitCode": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "controller": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "command",
+          "cols",
+          "rows",
+          "title",
+          "exitCode",
+          "controller"
+        ]
+      },
+      "IsolationApplied": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sandbox": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bwrap"
+            ]
+          },
+          "envKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "uid",
+          "sandbox",
+          "envKeys"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "terminal"
+            ]
+          },
+          "name": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          },
+          "statusReason": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lifecycle": {
+            "$ref": "#/components/schemas/SessionLifecycle"
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "pid": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastSeq": {
+            "type": "integer"
+          },
+          "isolation": {
+            "$ref": "#/components/schemas/IsolationApplied"
+          },
+          "pendingApprovals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            }
+          },
+          "agent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AgentInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "terminal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TerminalInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "labels",
+          "status",
+          "statusReason",
+          "lifecycle",
+          "cwd",
+          "pid",
+          "createdAt",
+          "updatedAt",
+          "endedAt",
+          "lastSeq",
+          "isolation",
+          "pendingApprovals",
+          "agent",
+          "terminal"
+        ]
+      },
+      "IsolationOptions": {
+        "type": "object",
+        "properties": {
+          "runAsKey": {
+            "type": "string"
+          },
+          "sandbox": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bwrap",
+              "auto"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "writablePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "network": {
+            "type": "boolean"
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "memoryMb": {
+                "type": "integer"
+              },
+              "maxProcesses": {
+                "type": "integer"
+              },
+              "openFiles": {
+                "type": "integer"
+              }
+            },
+            "required": []
+          }
+        },
+        "required": []
+      },
+      "McpServer": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "http",
+                  "sse"
+                ]
+              },
+              "url": {
+                "type": "string"
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "stdio"
+                ]
+              },
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "command"
+            ]
+          }
+        ]
+      },
+      "AttachmentInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "dataBase64": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "mimeType"
+        ]
+      },
+      "AgentSessionSpec": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex"
+            ]
+          },
+          "codexHome": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentInput"
+            }
+          },
+          "systemPrompt": {
+            "type": "string"
+          },
+          "systemPromptMode": {
+            "type": "string",
+            "enum": [
+              "append",
+              "replace"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "permissionMode": {
+            "$ref": "#/components/schemas/PermissionMode"
+          },
+          "allowedTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "disallowedTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mcpServers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/McpServer"
+            }
+          },
+          "resume": {
+            "type": "string"
+          },
+          "maxTurns": {
+            "type": "integer"
+          },
+          "claudeConfigDir": {
+            "type": "string"
+          },
+          "idleTimeoutSec": {
+            "type": "integer"
+          },
+          "recoveryPrompt": {
+            "type": "string"
+          },
+          "settingSources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "user",
+                "project",
+                "local"
+              ]
+            }
+          },
+          "pluginDirs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "guards": {
+            "type": "object",
+            "description": "Guard hooks (Hive5 PLAN §15.1 p.4): command hooks of a --settings file in the session dir (`hive5-core hook`)",
+            "properties": {
+              "todoContinuation": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "maxPerPrompt": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "replyGuard": {
+                "type": "boolean"
+              },
+              "reinject": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "context": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "permissionMode"
+        ]
+      },
+      "TerminalSessionSpec": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cols": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "scrollback": {
+            "type": "integer"
+          }
+        },
+        "required": []
+      },
+      "Screen": {
+        "type": "object",
+        "properties": {
+          "cols": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cursor": {
+            "type": "object",
+            "properties": {
+              "row": {
+                "type": "integer"
+              },
+              "col": {
+                "type": "integer"
+              },
+              "visible": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "row",
+              "col",
+              "visible"
+            ]
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outputSeq": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cols",
+          "rows",
+          "lines",
+          "cursor",
+          "title",
+          "outputSeq"
+        ]
+      },
+      "EventType": {
+        "type": "string",
+        "enum": [
+          "session.created",
+          "session.updated",
+          "session.status",
+          "session.exited",
+          "session.removed",
+          "agent.event",
+          "agent.turn.started",
+          "agent.turn.finished",
+          "agent.claude_session",
+          "approval.requested",
+          "approval.resolved",
+          "terminal.title",
+          "terminal.control",
+          "server.stopping"
+        ]
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer"
+          },
+          "ts": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/EventType"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "seq",
+          "ts",
+          "type",
+          "data"
+        ]
+      },
+      "RunnerInfo": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "connecting",
+              "online",
+              "offline",
+              "unauthorized",
+              "revoked"
+            ]
+          },
+          "server": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deviceId": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastError": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connectedAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "activeRuns": {
+            "type": "integer"
+          },
+          "projects": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "state",
+          "server",
+          "deviceId",
+          "lastError",
+          "connectedAt",
+          "activeRuns",
+          "projects"
+        ]
+      },
+      "HerdrSettings": {
+        "type": "object",
+        "properties": {
+          "export": {
+            "type": "boolean"
+          },
+          "import": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "export",
+          "import"
+        ]
+      },
+      "HerdrStatus": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/HerdrSettings"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "socket": {
+                  "type": "string"
+                },
+                "default": {
+                  "type": "boolean"
+                },
+                "flavor": {
+                  "type": "string",
+                  "enum": [
+                    "core",
+                    "legacy"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "socket",
+                "default",
+                "flavor"
+              ]
+            }
+          },
+          "probes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "flavor": {
+                  "type": "string",
+                  "enum": [
+                    "core",
+                    "legacy"
+                  ]
+                },
+                "socket": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "version": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "error": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "flavor",
+                "socket",
+                "ok",
+                "version",
+                "error"
+              ]
+            }
+          },
+          "exportTarget": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "searched": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exported": {
+            "type": "integer"
+          },
+          "imported": {
+            "type": "integer"
+          },
+          "lastError": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "settings",
+          "available",
+          "endpoints",
+          "probes",
+          "exportTarget",
+          "searched",
+          "exported",
+          "imported",
+          "lastError"
+        ]
+      },
+      "LocalSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "herdr"
+            ]
+          },
+          "herdrSession": {
+            "type": "string"
+          },
+          "paneId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          },
+          "agent": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "working",
+              "blocked",
+              "done",
+              "unknown"
+            ]
+          },
+          "cwd": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "focused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "herdrSession",
+          "paneId",
+          "workspaceId",
+          "tabId",
+          "agent",
+          "title",
+          "status",
+          "cwd",
+          "focused"
+        ]
+      },
+      "ClaudeCliSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projectPath": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gitBranch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastActivityAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "messageCount": {
+            "type": "integer"
+          },
+          "entrypoint": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "projectPath",
+          "gitBranch",
+          "lastActivityAt",
+          "messageCount",
+          "entrypoint"
+        ]
+      },
+      "ClaudeCliTranscript": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/ClaudeCliSession"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "at": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "role",
+                "text",
+                "at"
+              ]
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "messages",
+          "truncated"
+        ]
+      },
+      "DaemonInfo": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "integer"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "stateDir": {
+            "type": "string"
+          },
+          "socket": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "working": {
+                "type": "integer"
+              },
+              "blocked": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "working",
+              "blocked"
+            ]
+          },
+          "runner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RunnerInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isolation": {
+            "type": "object",
+            "properties": {
+              "runAs": {
+                "type": "boolean"
+              },
+              "sandbox": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "bwrap"
+                ]
+              }
+            },
+            "required": [
+              "runAs",
+              "sandbox"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "protocol",
+          "pid",
+          "startedAt",
+          "stateDir",
+          "socket",
+          "sessions",
+          "runner",
+          "isolation"
+        ]
+      },
+      "ErrorReason": {
+        "type": "string",
+        "enum": [
+          "parse_error",
+          "invalid_request",
+          "line_too_long",
+          "batch_unsupported",
+          "method_not_found",
+          "invalid_params",
+          "invalid_env",
+          "invalid_cwd",
+          "invalid_kind",
+          "invalid_config_dir",
+          "config_dir_forbidden",
+          "internal",
+          "session_not_found",
+          "approval_not_found",
+          "subscription_not_found",
+          "attachment_not_found",
+          "session_exited",
+          "already_decided",
+          "not_controller",
+          "not_terminal",
+          "hello_required",
+          "protocol_mismatch",
+          "max_sessions",
+          "queue_full",
+          "claude_not_found",
+          "isolation_unavailable",
+          "isolation_required",
+          "uid_range_exhausted",
+          "spawn_error",
+          "replay_gap",
+          "unsupported_platform",
+          "timeout",
+          "cwd_forbidden",
+          "shutting_down",
+          "herdr_unavailable",
+          "runner_not_configured",
+          "codex_not_found",
+          "invalid_provider",
+          "claude_unavailable",
+          "unknown"
+        ]
+      }
+    },
+    "errors": {
+      "ParseError": {
+        "code": -32700,
+        "message": "parse error"
+      },
+      "InvalidRequest": {
+        "code": -32600,
+        "message": "invalid request (invalid_request, line_too_long, batch_unsupported)"
+      },
+      "MethodNotFound": {
+        "code": -32601,
+        "message": "method not found"
+      },
+      "InvalidParams": {
+        "code": -32602,
+        "message": "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden, invalid_provider)"
+      },
+      "Internal": {
+        "code": -32603,
+        "message": "internal error"
+      },
+      "NotFound": {
+        "code": -32001,
+        "message": "not found (session_not_found, approval_not_found, subscription_not_found, attachment_not_found)"
+      },
+      "InvalidState": {
+        "code": -32002,
+        "message": "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable, claude_unavailable)"
+      },
+      "Unauthorized": {
+        "code": -32003,
+        "message": "unauthorized (hello_required, protocol_mismatch)"
+      },
+      "Limit": {
+        "code": -32004,
+        "message": "limit (max_sessions, queue_full, uid_range_exhausted)"
+      },
+      "SpawnFailed": {
+        "code": -32005,
+        "message": "spawn failed (claude_not_found, codex_not_found, isolation_unavailable, isolation_required, spawn_error)"
+      },
+      "ReplayGap": {
+        "code": -32006,
+        "message": "replay gap (data.oldestSeq)"
+      },
+      "Unsupported": {
+        "code": -32007,
+        "message": "unsupported platform"
+      },
+      "Timeout": {
+        "code": -32008,
+        "message": "timeout"
+      },
+      "ForbiddenPath": {
+        "code": -32009,
+        "message": "cwd outside workspace roots (cwd_forbidden)"
+      }
+    }
+  },
+  "x-notifications": {
+    "event": {
+      "type": "object",
+      "properties": {
+        "subscriptionId": {
+          "type": "string"
+        },
+        "event": {
+          "$ref": "#/components/schemas/Event"
+        }
+      },
+      "required": [
+        "subscriptionId",
+        "event"
+      ]
+    },
+    "events.overflow": {
+      "type": "object",
+      "properties": {
+        "subscriptionId": {
+          "type": "string"
+        },
+        "lastSeq": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "subscriptionId",
+        "lastSeq"
+      ]
+    },
+    "terminal.output": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "outputSeq": {
+          "type": "integer"
+        },
+        "dataBase64": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "attachmentId",
+        "sessionId",
+        "outputSeq",
+        "dataBase64"
+      ]
+    },
+    "session.detached": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "exited",
+            "taken_over",
+            "removed",
+            "shutdown",
+            "slow"
+          ]
+        }
+      },
+      "required": [
+        "attachmentId",
+        "sessionId",
+        "reason"
+      ]
+    }
+  }
+}

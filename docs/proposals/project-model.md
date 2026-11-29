@@ -44,7 +44,7 @@ usuwają inne zadania — ten dokument mówi, **co** górny pasek powinien wybie
 | `knowledge_docs.scope_kind = 'project'`, `knowledge_project_settings` | dokumenty i zasady projektu, wyłączone zasady org | zakres = projekt |
 | `knowledge_code_repos` (`702_knowledge_code.sql`) | indeks kodu — **klucz główny = `project_id`** | **1 indeksowane repo na projekt** |
 | `UserSettings.currentProjectId`, `UserSettings.dashboard.projectId` | bieżący projekt w górnym pasku; osobny filtr projektu Pulpitu | per osoba |
-| Hive5 Core `runner.json` → `projects: { <projectId>: "/abs/repo" }` (`docs/HIVE-CORE.md` §run.start) | mapowanie projekt → lokalna ścieżka na urządzeniu | **1 ścieżka na projekt** |
+| Hive5 Core `runner.json` → `projects: { <projectId>: "/abs/repo" }` (`docs/HIVE5-CORE.md` §run.start) | mapowanie projekt → lokalna ścieżka na urządzeniu | **1 ścieżka na projekt** |
 | Integracje → GitHub → „Repozytoria projektów” (`settings.repos[] {projectId, repo}`) | jawne mapowanie projekt → repo GitHub; wygrywa z `githubRepo` | 1 repo na projekt |
 | Linear (`plugins/linear`, `tasks/linear-bridge.ts`) | `projectMapping` „Linear projekt/zespół => slug Hive5”, potem `linearProjectId`, potem `linearTeamId`, potem „jedyny projekt w org” | wiele issue → 1 projekt, bez pojęcia tablicy |
 

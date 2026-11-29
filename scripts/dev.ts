@@ -1,12 +1,12 @@
 /**
  * `npm run dev` — runs the API server (node --watch, :3560), the Vite dev server (:5173) and the
- * Hive5 Core daemon (state in data/core, socket data/core/run/hive-core.sock) together with
+ * Hive5 Core daemon (state in data/core, socket data/core/run/hive5-core.sock) together with
  * prefixed output. Ctrl+C stops all of them.
  *
  * The daemon is the same runtime production uses (`HIVE_AGENT_RUNTIME=auto` picks it up), so
- * local agent runs exercise the hive-core path instead of silently falling back to the in-process
+ * local agent runs exercise the hive5-core path instead of silently falling back to the in-process
  * SDK. It needs the binary: `npm run core:build` (or `cargo build --manifest-path
- * crates/hive-core/Cargo.toml`). `HIVE_DEV_CORE=0` skips it; an already running daemon on the
+ * crates/hive5-core/Cargo.toml`). `HIVE_DEV_CORE=0` skips it; an already running daemon on the
  * socket is reused.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -17,15 +17,12 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = resolve(REPO, process.env['HIVE_DATA_DIR'] || 'data');
-const CORE_STATE = process.env['HIVE_CORE_STATE_DIR'] || join(DATA, 'core');
-const CORE_SOCKET = process.env['HIVE_CORE_SOCKET'] || join(CORE_STATE, 'run', 'hive-core.sock');
+const CORE_STATE = process.env['HIVE5_CORE_STATE_DIR'] || join(DATA, 'core');
+const CORE_SOCKET = process.env['HIVE5_CORE_SOCKET'] || join(CORE_STATE, 'run', 'hive5-core.sock');
 
-/** first existing daemon binary (HIVE_CORE_BIN, release, debug; `hive5-core`, then the old `hive-core` name) */
+/** first existing hive5-core binary (HIVE5_CORE_BIN, release, debug) */
 export function coreBinary(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string | null {
-  const candidates = [
-    env['HIVE_CORE_BIN'],
-    ...['hive5-core', 'hive-core'].flatMap((bin) => [join(REPO, 'crates/hive-core/target/release', bin), join(REPO, 'crates/hive-core/target/debug', bin)]),
-  ].filter((p): p is string => Boolean(p));
+  const candidates = [env['HIVE5_CORE_BIN'], join(REPO, 'crates/hive5-core/target/release/hive5-core'), join(REPO, 'crates/hive5-core/target/debug/hive5-core')].filter((p): p is string => Boolean(p));
   return candidates.find((p) => exists(p)) ?? null;
 }
 
@@ -47,7 +44,7 @@ async function main() {
   if (process.env['HIVE_DEV_CORE'] !== '0') {
     if (await socketAnswers(CORE_SOCKET)) {
       console.log(`\x1b[35m[core]\x1b[0m using the running daemon at ${CORE_SOCKET}`);
-      serverEnv['HIVE_CORE_SOCKET'] = CORE_SOCKET;
+      serverEnv['HIVE5_CORE_SOCKET'] = CORE_SOCKET;
     } else {
       const bin = coreBinary();
       if (bin) {
@@ -56,9 +53,9 @@ async function main() {
           name: 'core',
           color: '\x1b[35m',
           cmd: [bin, 'daemon', '--foreground', '--state-dir', CORE_STATE, '--socket', CORE_SOCKET, '--workspace-root', join(DATA, 'workspaces')],
-          env: { HIVE_CORE_LOG: process.env['HIVE_CORE_LOG'] ?? 'info' },
+          env: { HIVE5_CORE_LOG: process.env['HIVE5_CORE_LOG'] ?? 'info' },
         });
-        serverEnv['HIVE_CORE_SOCKET'] = CORE_SOCKET;
+        serverEnv['HIVE5_CORE_SOCKET'] = CORE_SOCKET;
       } else {
         console.warn('\x1b[35m[core]\x1b[0m hive5-core binary not found — agents use the in-process SDK. Build it: npm run core:build');
       }

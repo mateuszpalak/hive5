@@ -1,0 +1,22 @@
+{
+  "name": "@hive/hive5-core-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "JSON-RPC client for the hive5-core daemon (docs/HIVE5-CORE.md) + FakeCore test double",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fake": "./src/fake.ts",
+    "./protocol": "./src/protocol.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@hive/contracts": "*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}

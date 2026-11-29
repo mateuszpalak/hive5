@@ -23,7 +23,7 @@
  * - dashboard (PLAN §14) and a team handoff request (PLAN §5a) between two users;
  * - device runner: `hive5-core pair` (device code approved through the API), `hive5-core runner`
  *   with that token, one agent turn and one ask-first tool approval round trip on the device.
- *   SMOKE_HIVE_CORE_BIN (default crates/hive-core/target/{release,debug}/hive5-core; skipped when
+ *   SMOKE_HIVE5_CORE_BIN (default crates/hive5-core/target/{release,debug}/hive5-core; skipped when
  *   missing), SMOKE_CLAUDE = path of the Claude CLI for the device (default: the crate's fake
  *   CLI, tests/fake_claude.py; `claude` = the real local Claude Code login — uses 2 real turns).
  *
@@ -994,27 +994,27 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
 // v2: device runner (real hive5-core binary: pair → runner → agent turn + approval on the device)
 // ---------------------------------------------------------------------------------------------
 
-function hiveCoreBin(): string | null {
-  const explicit = env('SMOKE_HIVE_CORE_BIN');
+function hive5CoreBin(): string | null {
+  const explicit = env('SMOKE_HIVE5_CORE_BIN');
   if (explicit) return existsSync(explicit) ? explicit : null;
-  for (const p of ['release/hive5-core', 'debug/hive5-core', 'release/hive-core', 'debug/hive-core'].map((b) => `crates/hive-core/target/${b}`)) {
+  for (const p of ['crates/hive5-core/target/release/hive5-core', 'crates/hive5-core/target/debug/hive5-core']) {
     if (existsSync(join(REPO, p))) return join(REPO, p);
   }
   return null;
 }
 
 async function devicePart(ala: Client): Promise<void> {
-  const bin = hiveCoreBin();
+  const bin = hive5CoreBin();
   if (!bin || env('SMOKE_DEVICE') === '0') {
-    console.log('  – device runner: pominięto (brak binarki hive5-core — cargo build --manifest-path crates/hive-core/Cargo.toml / SMOKE_HIVE_CORE_BIN)');
+    console.log('  – device runner: pominięto (brak binarki hive5-core — cargo build -p hive5-core / SMOKE_HIVE5_CORE_BIN)');
     return;
   }
-  const claude = env('SMOKE_CLAUDE') ?? join(REPO, 'crates/hive-core/tests/fake_claude.py');
+  const claude = env('SMOKE_CLAUDE') ?? join(REPO, 'crates/hive5-core/tests/fake_claude.py');
   const real = !claude.endsWith('fake_claude.py');
   const state = await mkdtemp(join(tmpdir(), 'hive-smoke-device-'));
-  const socket = join(state, 'hive-core.sock');
+  const socket = join(state, 'hive5-core.sock');
   // the real CLI needs the user's own login (~/.claude); the fake one gets an empty home
-  const childEnv: Record<string, string> = { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: real ? (process.env['HOME'] ?? state) : state, HIVE_CORE_CLAUDE_PATH: claude, RUST_LOG: 'warn' };
+  const childEnv: Record<string, string> = { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: real ? (process.env['HOME'] ?? state) : state, HIVE5_CORE_CLAUDE_PATH: claude, RUST_LOG: 'warn' };
   if (process.env['LANG']) childEnv['LANG'] = process.env['LANG'];
   let runner: ChildProcess | null = null;
   let deviceId = '';

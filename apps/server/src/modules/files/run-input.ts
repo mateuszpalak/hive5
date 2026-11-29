@@ -5,7 +5,7 @@ import { formatBytes } from './store.ts';
 import { isTextMime, looksLikeText } from './sniff.ts';
 
 /**
- * Turning chat attachments into agent run input (PLAN §3/§4, HIVE-CORE §6.2):
+ * Turning chat attachments into agent run input (PLAN §3/§4, HIVE5-CORE §6.2):
  *
  * - text files (≤ TEXT_INLINE_MAX_BYTES each, ≤ TEXT_INLINE_TOTAL_BYTES together) are inlined
  *   into the prompt in fenced blocks;

@@ -3,15 +3,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthTokenResponse } from '@hive/contracts';
-import type { SessionStartParams } from '@hive/hive-core-client';
-import { FakeCore } from '@hive/hive-core-client/fake';
+import type { SessionStartParams } from '@hive/hive5-core-client';
+import { FakeCore } from '@hive/hive5-core-client/fake';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentDetails, AgentRunDetails } from '../types.ts';
 import { coreSupportsProvider } from '../runner.ts';
 
 /**
- * PLQ-427: a Codex agent on the server runs in the hive-core daemon when the daemon announces the
+ * PLQ-427: a Codex agent on the server runs in the hive5-core daemon when the daemon announces the
  * `codex` feature — the session gets `provider: codex`, the executor's own CODEX_HOME and the run
  * MCP, and no Claude-only settings.
  */
@@ -22,7 +22,7 @@ let member: AuthTokenResponse;
 let core: FakeCore;
 let base: string;
 let pluginsDir: string;
-const saved = { bin: process.env['HIVE_CODEX_BIN'], runtime: process.env['HIVE_AGENT_RUNTIME'], socket: process.env['HIVE_CORE_SOCKET'] };
+const saved = { bin: process.env['HIVE_CODEX_BIN'], runtime: process.env['HIVE_AGENT_RUNTIME'], socket: process.env['HIVE5_CORE_SOCKET'] };
 
 beforeAll(async () => {
   base = await mkdtemp(join(tmpdir(), 'hcx-'));
@@ -36,7 +36,7 @@ beforeAll(async () => {
   await cp(join(REPO, 'plugins/codex/1.1.0'), join(pluginsDir, 'codex', '1.1.0'), { recursive: true });
   process.env['HIVE_CODEX_BIN'] = join(REPO, 'plugins/codex/test/fake-codex.mjs');
   process.env['HIVE_AGENT_RUNTIME'] = 'core';
-  process.env['HIVE_CORE_SOCKET'] = join(base, 'core.sock');
+  process.env['HIVE5_CORE_SOCKET'] = join(base, 'core.sock');
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: await mkdtemp(join(tmpdir(), 'hcx-cat-')) } });
   member = await t.login('ala@example.com', 'Ala');
 });
@@ -49,14 +49,14 @@ afterAll(async () => {
   for (const [k, v] of [
     ['HIVE_CODEX_BIN', saved.bin],
     ['HIVE_AGENT_RUNTIME', saved.runtime],
-    ['HIVE_CORE_SOCKET', saved.socket],
+    ['HIVE5_CORE_SOCKET', saved.socket],
   ] as const) {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
   }
 });
 
-describe('Codex in hive-core (PLQ-427)', () => {
+describe('Codex in hive5-core (PLQ-427)', () => {
   it('routes by the daemon features', () => {
     expect(coreSupportsProvider(['agent'], 'claude')).toBe(true);
     expect(coreSupportsProvider(['agent'], 'codex')).toBe(false);

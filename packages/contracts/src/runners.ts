@@ -62,7 +62,7 @@ export interface RunnerJob {
    * person's „Kontynuuj”; runners before PLQ-436 still resume with their own default.
    */
   recoveryPrompt?: string | null;
-  /** v3 (PLAN §15.1 p.4): guard hooks for the device's Claude Code session (hive-core with `hive-core hook`; older runners ignore it) */
+  /** v3 (PLAN §15.1 p.4): guard hooks for the device's Claude Code session (hive5-core with `hive5-core hook`; older runners ignore it) */
   guards?: RunGuardSpec | null;
   /**
    * PLQ-436 (feature `claude_sessions`): `claude_session` = the run continues an imported Claude
@@ -171,7 +171,7 @@ export interface Device {
   runnerVersion?: string | null;
   /** v2: may runs with runner `my-device` go here? (devices paired through a link: only after the owner confirms) */
   myDevice?: boolean;
-  /** herdr integration of this device (opt-in, docs/HIVE-CORE.md §17); absent = off */
+  /** herdr integration of this device (opt-in, docs/HIVE5-CORE.md §17); absent = off */
   herdr?: DeviceHerdrSettings;
 }
 
@@ -194,7 +194,7 @@ export const deviceHerdrSettingsSchema = z.object({ export: z.boolean(), import:
 /** herdr's agent state (`done` = finished, not yet seen in herdr) */
 export type LocalSessionStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
 
-/** An agent session the device found in herdr (reported by hive-core, kept in server memory). */
+/** An agent session the device found in herdr (reported by hive5-core, kept in server memory). */
 export interface LocalSession {
   /** `herdr:<herdr session>:<pane id or hc terminal address>` — unique per device */
   id: string;
@@ -257,7 +257,7 @@ export interface LocalSessionScreenResponse {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Claude Code CLI conversations on a device (PLQ-436, docs/HIVE-CORE.md §18) — read-only import
+// Claude Code CLI conversations on a device (PLQ-436, docs/HIVE5-CORE.md §18) — read-only import
 // ---------------------------------------------------------------------------------------------
 
 /** Most conversations a device lists (newest first). */
@@ -337,7 +337,7 @@ export interface DevicesResponse {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Device pairing (headless `hive-core pair` / one-click pairing from the desktop app)
+// Device pairing (headless `hive5-core pair` / one-click pairing from the desktop app)
 // ---------------------------------------------------------------------------------------------
 
 /**
@@ -390,7 +390,7 @@ export type PairingPollResponse = { status: 'pending'; expiresAt: IsoDate } | { 
 /**
  * Protocol versions:
  *  1 — run.start / run.steer / run.interrupt, run.event / run.done (v1 desktop runner).
- *  2 — Hive5 Core runner (docs/HIVE-CORE.md §8): per-run event `seq` + `run.ack`, reconnect with
+ *  2 — Hive5 Core runner (docs/HIVE5-CORE.md §8): per-run event `seq` + `run.ack`, reconnect with
  *      `activeRuns` and `run.resume`, tool approvals relayed to the server
  *      (`run.approval.request` → `run.approval.decision`), `run.rejected`, attachments and MCP in
  *      the job. A v2 server talks v1 to runners whose hello has no `protocol` (or `protocol: 1`).
@@ -509,7 +509,7 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     // v2
     usage: usageSchema.nullable().optional(),
     seq: z.number().int().positive().optional(),
-    /** PLQ-436: the device's hive-core restarted mid-turn — the run waits for „Kontynuuj” */
+    /** PLQ-436: the device's hive5-core restarted mid-turn — the run waits for „Kontynuuj” */
     reason: z.enum(['restart']).optional(),
   }),
   /** feature `local_sessions`: herdr sessions on the device (full snapshot, replaces the previous one) */

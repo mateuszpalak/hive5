@@ -253,7 +253,7 @@ interface RunRow {
   provider: string;
   model: string | null;
   runner: string;
-  /** who executes it: sdk (in-process), core (hive-core daemon) or device */
+  /** who executes it: sdk (in-process), core (hive5-core daemon) or device */
   runtime: 'sdk' | 'core' | 'device';
   cwd: string | null;
   providerSessionId: string | null;
@@ -482,7 +482,7 @@ export async function listRunEvents(db: Queryable, runId: Id, afterSeq = -1): Pr
 
 /**
  * Runs left active by a previous server process: mark failed, cancel approvals, reset agents.
- * `keep` = runs that survive the restart (executed by hive-core / a device that may resume) —
+ * `keep` = runs that survive the restart (executed by hive5-core / a device that may resume) —
  * their approvals stay pending and their agents keep their status.
  */
 export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<number> {

@@ -118,7 +118,7 @@ export type CommandError_Deserialize =
 { kind: "CoreUnavailable"; message: string } | 
 /**
  *  The daemon answered with a JSON-RPC error. `reason` is its stable `data.reason`
- *  (docs/HIVE-CORE.md §3), e.g. `session_not_found`, `not_controller`.
+ *  (docs/HIVE5-CORE.md §3), e.g. `session_not_found`, `not_controller`.
  */
 { kind: "Core"; code: number; reason?: string | null; message: string } | 
 /**  The daemon answered, but not in the shape this app version expects. */
@@ -146,7 +146,7 @@ export type CommandError_Serialize =
 { kind: "CoreUnavailable"; message: string } | 
 /**
  *  The daemon answered with a JSON-RPC error. `reason` is its stable `data.reason`
- *  (docs/HIVE-CORE.md §3), e.g. `session_not_found`, `not_controller`.
+ *  (docs/HIVE5-CORE.md §3), e.g. `session_not_found`, `not_controller`.
  */
 { kind: "Core"; code: number; reason: string | null; message: string } | 
 /**  The daemon answered, but not in the shape this app version expects. */
@@ -188,7 +188,7 @@ export type CoreInfo = CoreInfo_Serialize | CoreInfo_Deserialize;
 
 /**  Daemon availability, connection, version and the app's core settings. */
 export type CoreInfo_Deserialize = {
-	/**  a hive-core binary is available (bundled sidecar or on PATH) */
+	/**  a hive5-core binary is available (bundled sidecar or on PATH) */
 	installed: boolean,
 	connected: boolean,
 	socket: string,
@@ -202,7 +202,7 @@ export type CoreInfo_Deserialize = {
 
 /**  Daemon availability, connection, version and the app's core settings. */
 export type CoreInfo_Serialize = {
-	/**  a hive-core binary is available (bundled sidecar or on PATH) */
+	/**  a hive5-core binary is available (bundled sidecar or on PATH) */
 	installed: boolean,
 	connected: boolean,
 	socket: string,
@@ -493,14 +493,14 @@ export type LocalHerdrProbe_Serialize = {
 	error: string | null,
 };
 
-/**  `herdr.status` of the local daemon (docs/HIVE-CORE.md §17). */
+/**  `herdr.status` of the local daemon (docs/HIVE5-CORE.md §17). */
 export type LocalHerdrStatus = LocalHerdrStatus_Serialize | LocalHerdrStatus_Deserialize;
 
-/**  `herdr.status` of the local daemon (docs/HIVE-CORE.md §17). */
+/**  `herdr.status` of the local daemon (docs/HIVE5-CORE.md §17). */
 export type LocalHerdrStatus_Deserialize = {
 	settings: DeviceHerdrSettings,
 	available: boolean,
-	/**  null on hive-core builds older than herdr core support (the UI asks to update) */
+	/**  null on hive5-core builds older than herdr core support (the UI asks to update) */
 	probes?: LocalHerdrProbe_Deserialize[] | null,
 	exportTarget?: string | null,
 	searched?: string[],
@@ -509,11 +509,11 @@ export type LocalHerdrStatus_Deserialize = {
 	lastError?: string | null,
 };
 
-/**  `herdr.status` of the local daemon (docs/HIVE-CORE.md §17). */
+/**  `herdr.status` of the local daemon (docs/HIVE5-CORE.md §17). */
 export type LocalHerdrStatus_Serialize = {
 	settings: DeviceHerdrSettings,
 	available: boolean,
-	/**  null on hive-core builds older than herdr core support (the UI asks to update) */
+	/**  null on hive5-core builds older than herdr core support (the UI asks to update) */
 	probes: LocalHerdrProbe_Serialize[] | null,
 	exportTarget: string | null,
 	searched: string[],
@@ -553,7 +553,7 @@ export type RunnerConfigureInput_Serialize = {
 
 /**
  *  Keychain entries the web UI may read and write. Everything else (e.g. `runner.deviceToken`,
- *  which only the Rust side hands to hive-core) cannot even be named by the webview.
+ *  which only the Rust side hands to hive5-core) cannot even be named by the webview.
  */
 export type SecureKey = "session.token";
 

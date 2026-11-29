@@ -1,9 +1,9 @@
 import type { Id } from '@hive/contracts';
-import type { CoreIsolationOptions } from '@hive/hive-core-client';
+import type { CoreIsolationOptions } from '@hive/hive5-core-client';
 import type { ToolDefinition } from '@hive/plugin-sdk';
 
 /**
- * Isolation policy of server agent sessions executed by hive-core (docs/HIVE-CORE.md §9):
+ * Isolation policy of server agent sessions executed by hive5-core (docs/HIVE5-CORE.md §9):
  * - a dedicated unprivileged uid per Hive5 user (`runAsKey`), allocated by the root daemon;
  * - bubblewrap when available: only the workspace, the user's Claude config and the session dir
  *   are writable;
@@ -46,7 +46,7 @@ const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export function sessionEnv(extra: Record<string, string> | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(extra ?? {})) {
-    if (!ENV_NAME_RE.test(k) || FORBIDDEN_SESSION_ENV.has(k) || k.startsWith('HIVE_CORE_') || k.startsWith('DYLD_')) continue;
+    if (!ENV_NAME_RE.test(k) || FORBIDDEN_SESSION_ENV.has(k) || k.startsWith('HIVE5_CORE_') || k.startsWith('DYLD_')) continue;
     if (typeof v !== 'string' || v.length > 32 * 1024) continue;
     out[k] = v;
   }
@@ -61,9 +61,9 @@ export interface CoreIsolationConfig {
 }
 
 export function coreIsolationConfig(env: NodeJS.ProcessEnv = process.env): CoreIsolationConfig {
-  const sandbox = (env['HIVE_CORE_SANDBOX'] ?? 'auto').toLowerCase();
+  const sandbox = (env['HIVE5_CORE_SANDBOX'] ?? 'auto').toLowerCase();
   return {
-    requireRunAs: ['1', 'true', 'yes'].includes((env['HIVE_CORE_REQUIRE_ISOLATION'] ?? '').toLowerCase()),
+    requireRunAs: ['1', 'true', 'yes'].includes((env['HIVE5_CORE_REQUIRE_ISOLATION'] ?? '').toLowerCase()),
     sandbox: sandbox === 'none' || sandbox === 'bwrap' ? sandbox : 'auto',
   };
 }

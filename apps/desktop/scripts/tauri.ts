@@ -1,8 +1,8 @@
 /**
- * `npm run tauri -w @hive/desktop -- <dev|build|…>` wrapper (docs/HIVE-CORE.md §12).
+ * `npm run tauri -w @hive/desktop -- <dev|build|…>` wrapper (docs/HIVE5-CORE.md §12).
  *
  * For `dev` and `build` it makes sure the Hive5 Core sidecar exists as
- * `src-tauri/binaries/hive5-core-<target-triple>[.exe]` (built from crates/hive-core with cargo when
+ * `src-tauri/binaries/hive5-core-<target-triple>[.exe]` (built from crates/hive5-core with cargo when
  * missing or older than the crate sources) and merges `src-tauri/tauri.sidecar.conf.json`
  * (`bundle.externalBin`). Everything else is passed to the Tauri CLI unchanged.
  *
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(desktopDir, '../..');
-const crateDir = join(repoRoot, 'crates/hive-core');
+const crateDir = join(repoRoot, 'crates/hive5-core');
 const binariesDir = join(desktopDir, 'src-tauri/binaries');
 const sidecarConfig = 'src-tauri/tauri.sidecar.conf.json';
 
@@ -54,12 +54,12 @@ export function buildSidecar(triple: string, release: boolean): string {
   const target = join(binariesDir, sidecarName(triple));
   const fresh = existsSync(target) && existsSync(crateDir) && statSync(target).mtimeMs >= newestMtime(crateDir);
   if (fresh || (existsSync(target) && !existsSync(crateDir))) return target;
-  if (!existsSync(join(crateDir, 'Cargo.toml'))) throw new Error(`crates/hive-core is missing and ${target} does not exist`);
+  if (!existsSync(join(crateDir, 'Cargo.toml'))) throw new Error(`crates/hive5-core is missing and ${target} does not exist`);
   const universal = triple === 'universal-apple-darwin';
   const triples = universal ? ['aarch64-apple-darwin', 'x86_64-apple-darwin'] : [triple];
   const built: string[] = [];
   for (const t of triples) {
-    const args = ['build', '--manifest-path', join(crateDir, 'Cargo.toml'), '--target', t, '--bin', 'hive5-core', ...(release ? ['--release', '--locked'] : [])];
+    const args = ['build', '--manifest-path', join(crateDir, 'Cargo.toml'), '--target', t, ...(release ? ['--release', '--locked'] : [])];
     console.log(`[tauri] cargo ${args.join(' ')}`);
     const r = spawnSync('cargo', args, { stdio: 'inherit' });
     if (r.status !== 0) throw new Error(`building hive5-core for ${t} failed`);

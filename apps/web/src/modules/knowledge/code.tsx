@@ -132,7 +132,7 @@ export function CoverageList({ overview, className }: { overview: CodeIndexOverv
       <CoverageRow
         state="no"
         title="Lokalne kopie repozytoriów na urządzeniach"
-        detail="Niezatwierdzone zmiany i gałęzie z komputerów (hive-core) nie trafiają do indeksu — indeksowana jest gałąź repozytorium pobrana przez serwer."
+        detail="Niezatwierdzone zmiany i gałęzie z komputerów (hive5-core) nie trafiają do indeksu — indeksowana jest gałąź repozytorium pobrana przez serwer."
       />
     </ul>
   );
