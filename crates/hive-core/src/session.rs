@@ -22,6 +22,8 @@ pub enum DetachReason {
     Removed,
     Shutdown,
     Slow,
+    // the other side (herdr, PLQ-470) closed the stream or stopped answering
+    Lost,
 }
 
 /// Max messages held with `mode: queue`.
