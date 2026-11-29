@@ -20,6 +20,7 @@ import { activeNavItem, SectionSidebarContext, useSidebarCollapsed } from './she
 import { CommandPaletteHost } from './CommandPalette';
 import { ProfileCardHost } from './profile/ProfileCardHost';
 import { StatusBar } from './status-bar/StatusBar';
+import { ServerContractBanner } from './ServerContractBanner';
 import { ActivityHeartbeat, GlobalShortcuts, RecentsTracker } from './GlobalShortcuts';
 import { SoundBridge } from './SoundBridge';
 import { NoticeIsland } from './notice-island/NoticeIsland';
@@ -122,6 +123,7 @@ export function Shell() {
         {/* the content sheet: opaque, its top-left corner rounded against the chrome */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg md:rounded-tl-xl md:border-t md:border-l md:border-border/60">
           <TopNav onOpenSidebar={() => setDrawer(true)} />
+          <ServerContractBanner />
           {/* <main> and the screen's right panel (RightPanel: overlay, or its own column on xl+) */}
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
             <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">

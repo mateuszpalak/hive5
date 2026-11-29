@@ -12,7 +12,7 @@ import {
   type LimitPause,
   type LimitPauseAction,
 } from '@hive/contracts';
-import { api, HandoffDialog, useSession, useWsEvent, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
+import { api, HandoffDialog, useServerCapability, useSession, useWsEvent, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, Field, formatRenewsAt, formatRenewsIn, Input, Select, Spinner, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
 
@@ -33,26 +33,32 @@ export const limitKeys = {
   chainSettings: (orgId: Id) => ['agents', 'chain-settings', orgId] as const,
 };
 
+// PLQ-421: on a server without `limit-pause` / `chain-brake` there is nothing to fetch (no 404 per message)
 export function useChannelLimitPauses(channelId: Id) {
+  const supported = useServerCapability('limit-pause') !== false;
   return useQuery({
     queryKey: limitKeys.channelPauses(channelId),
+    enabled: supported,
     queryFn: async () => (await api.get<{ pauses: LimitPause[] }>(`/api/agents/limit-pauses/channel/${channelId}`)).pauses,
     staleTime: 30_000,
   });
 }
 
 export function useRunLimitPause(runId: Id, enabled = true) {
+  const supported = useServerCapability('limit-pause') !== false;
   return useQuery({
     queryKey: limitKeys.runPause(runId),
-    enabled,
+    enabled: enabled && supported,
     queryFn: async () => (await api.get<{ pause: LimitPause | null }>(`/api/agents/runs/${runId}/limit-pause`)).pause,
     staleTime: 30_000,
   });
 }
 
 export function useChannelChainBrakes(channelId: Id) {
+  const supported = useServerCapability('chain-brake') !== false;
   return useQuery({
     queryKey: limitKeys.channelBrakes(channelId),
+    enabled: supported,
     queryFn: async () => (await api.get<{ brakes: ChainBrake[] }>(`/api/agents/chain-brakes/channel/${channelId}`)).brakes,
     staleTime: 30_000,
   });
@@ -490,6 +496,16 @@ const fromForm = (f: { runs: string; percent: string }): AgentChainLimits | null
 };
 
 export function AgentAutonomyPanel() {
+  if (useServerCapability('chain-brake') === false)
+    return (
+      <Card>
+        <CardHeader title="Hamulec łańcucha agentów" description="Ten serwer Hive5 nie obsługuje jeszcze hamulca łańcucha ani pauzy przy limicie. Poproś administratora o aktualizację serwera, aby je ustawić." />
+      </Card>
+    );
+  return <AgentAutonomyForm />;
+}
+
+function AgentAutonomyForm() {
   const { org } = useSession();
   const qc = useQueryClient();
   const settingsQ = useChainSettings();

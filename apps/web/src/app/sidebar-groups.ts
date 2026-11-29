@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SidebarGroup, SidebarGroupScope, SidebarLayout, UpdateSidebarLayoutBody } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { useWsEvent } from '@/lib/hooks';
+import { useServerCapability } from '@/lib/server-contract';
 import { toast } from '@/ui';
 import { useSession } from './session';
 
@@ -125,9 +126,12 @@ export function useSidebarGroups(scope: SidebarGroupScope): SidebarGroupsApi {
   const { org, hasRole } = useSession();
   const qc = useQueryClient();
   const key = sidebarLayoutKey(org.id, scope);
+  // PLQ-421: a server without `sidebar-groups` → the plain sidebar, no failing request
+  const supported = useServerCapability('sidebar-groups') !== false;
   const query = useQuery({
     queryKey: key,
     queryFn: async () => (await api.get<{ layout: SidebarLayout }>(`/api/sidebar-layouts/${scope}`)).layout,
+    enabled: supported,
     staleTime: 60_000,
   });
   // another device / tab, or an admin publishing the org default

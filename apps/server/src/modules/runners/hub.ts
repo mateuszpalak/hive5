@@ -4,6 +4,7 @@ import {
   RUNNER_PROTOCOL_VERSION,
   RUNNER_RESUME_GRACE_MS,
   runnerClientMessageSchema,
+  serverContractInfo,
   type AgentRunEvent,
   type DeviceHerdrSettings,
   type Id,
@@ -208,7 +209,7 @@ export class RunnerHub {
     });
     socket.on('close', () => this.#onClose(conn));
     socket.on('error', (err) => this.#log.debug({ err, deviceId }, 'runner socket error'));
-    this.#send(conn, { t: 'hello', deviceId, protocol: RUNNER_PROTOCOL_VERSION, features: SERVER_RUNNER_FEATURES });
+    this.#send(conn, { t: 'hello', deviceId, protocol: RUNNER_PROTOCOL_VERSION, features: SERVER_RUNNER_FEATURES, ...serverContractInfo() });
     if (!previous) this.#onStatus(deviceId, true);
   }
 

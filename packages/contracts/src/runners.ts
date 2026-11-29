@@ -353,6 +353,9 @@ export type RunnerServerMessage =
       protocol: number;
       /** v2: features the server supports (intersection decides what is used) */
       features?: RunnerFeature[];
+      /** PLQ-421: the server's REST/WS contract revision and capabilities (informational for the runner) */
+      contractRevision?: number;
+      capabilities?: string[];
     }
   | { t: 'run.start'; job: RunnerJob }
   | { t: 'run.steer'; runId: Id; text: string }

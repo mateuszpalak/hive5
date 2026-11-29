@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import type { AddressInfo } from 'node:net';
-import type { Me, TasksService, WsServerMessage } from '@hive/contracts';
+import { API_CONTRACT_REVISION, SERVER_CAPABILITIES, serverHealthSchema, type Me, type TasksService, type WsServerMessage } from '@hive/contracts';
 import { EventBus } from '../src/core/bus.ts';
 import { createServiceRegistry } from '../src/core/services.ts';
 import { ServiceUnavailableError } from '../src/core/errors.ts';
@@ -162,6 +162,13 @@ describe('WebSocket hub', () => {
     await t.close();
   });
 
+  it('announces the contract revision and capabilities in /api/health (PLQ-421)', async () => {
+    const res = await t.app.inject({ url: '/api/health' });
+    expect(res.statusCode).toBe(200);
+    const health = serverHealthSchema.parse(res.json());
+    expect(health).toMatchObject({ ok: true, contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] });
+  });
+
   it('rejects unauthenticated connections with 4401', async () => {
     const ws = new WebSocket(`${base}/ws?token=hive_invalid`);
     const code = await new Promise<number>((resolve) => ws.on('close', (c) => resolve(c)));
@@ -171,7 +178,7 @@ describe('WebSocket hub', () => {
   it('greets, tracks presence and routes events by audience', async () => {
     const a = connect(ala.token, 'header');
     const hello = await a.next('hello');
-    expect(hello).toMatchObject({ userId: ala.id });
+    expect(hello).toMatchObject({ userId: ala.id, contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] });
 
     const j = connect(jan.token);
     const helloJ = await j.next('hello');
