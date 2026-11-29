@@ -2,6 +2,7 @@
 
 - Trasy: `/chat` (ostatnia/ domyślna rozmowa), `/chat/$channelId?thread=&message=` (wątek w panelu, podświetlenie wiadomości).
 - PLQ-407: karty w wiadomościach prywatnych (`components/ConversationTabs.tsx`, `?c=<karta>`): „Główna” + osobne rozmowy, „+” (⌘⌥T), zamknięcie (⌘⌥W), przełączanie ⌘⌥1–9, zmiana nazwy dwuklikiem, menu ⋯ z zamkniętymi i archiwalnymi kartami. Ostatnio otwarta karta DM-a jest zapamiętywana lokalnie.
+- PLQ-464: opcje kanału w prawym sidebarze (`panel/ChannelOptions.tsx`, `<RightPanel title="Szczegóły kanału">`): powiadomienia, członkowie, ustawienia kanału (nazwa, temat, projekt, kanał tymczasowy), odpowiedzi bez @wzmianki, sekcje innych modułów przez slot `channel.options` (poziom autonomii), gdzie pracują agenci, wygląd rozmowy, opuszczenie i archiwizacja (z potwierdzeniem). Klik w nazwę kanału w nagłówku otwiera panel; menu „⋯” zostało tylko w DM-ach.
 - Sidebar: „Kanały” (filtrowane bieżącym projektem) i „Wiadomości” (DM-y z obecnością i licznikami).
 - `ChatRealtime` (Background): synchronizacja cache z WS (`chat.*`), liczniki nieprzeczytanych,
   oznaczanie przeczytania widocznej rozmowy, badge przez `platform.setBadge`; `ChatDialogs` — dialogi

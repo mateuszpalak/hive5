@@ -151,7 +151,7 @@ export interface SettingsCard {
   component: ComponentType;
 }
 
-/** Props of the chat channel slots (`channel.header`, `channel.panel`); never DMs. */
+/** Props of the chat channel slots (`channel.header`, `channel.panel`, `channel.options`); never DMs. */
 export interface ChannelSlotProps {
   channelId: Id;
   channelName: string;
@@ -233,6 +233,7 @@ export interface AgentProfileSlotProps {
  * - `chat.agent-reply` — under an agent's reply in chat (the agents module's work block, idea W1)
  * - `channel.header` — buttons / chips in a channel header (canvas button, pinned workflows)
  * - `channel.panel`  — side dock next to the messages (channel canvas)
+ * - `channel.options` — sections of the channel's options in the right sidebar (autonomy level, PLQ-464)
  * - `project.settings` — sections of a project's settings dialog (autonomy level, PLQ-430)
  * - `task.panel`     — cards on the task page (gate rules card)
  * - `chat.message.after` — cards under a chat message (agent approvals, workflow gate summary)
@@ -283,6 +284,7 @@ export interface ModuleSlotProps {
   'notice.actions': NoticeSlotProps;
   'channel.header': ChannelSlotProps;
   'channel.panel': ChannelSlotProps;
+  'channel.options': ChannelSlotProps;
   'project.settings': ProjectSlotProps;
   'task.panel': TaskSlotProps;
   'catalog.icon': CatalogIconSlotProps;

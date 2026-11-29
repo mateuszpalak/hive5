@@ -18,6 +18,7 @@ const empty = (): Registry => ({
   'notice.actions': [],
   'channel.header': [],
   'channel.panel': [],
+  'channel.options': [],
   'project.settings': [],
   'task.panel': [],
   'catalog.icon': [],
