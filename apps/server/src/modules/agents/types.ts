@@ -105,8 +105,19 @@ export const startRunBodySchema = z.object({
   runnerTarget: runnerTargetSchema.optional(),
 });
 
+/** PLQ-428 „Zawsze pozwalaj na…”: the proposal picked on the card (recomputed and checked by the server) */
+export const ruleChoiceSchema = z.object({
+  key: z.string().min(3).max(2100),
+  scope: z.enum(['agent', 'project']),
+  /** admins: the rule applies to everyone's runs, not only the approval's acting user */
+  forEveryone: z.boolean().optional(),
+});
+export type RuleChoice = z.infer<typeof ruleChoiceSchema>;
+
 export const decideApprovalBodySchema = z.object({
   decision: z.enum(['approve', 'reject']),
+  /** approve and create a permission rule from this approval (decision must be `approve`) */
+  rule: ruleChoiceSchema.optional(),
   comment: z.string().trim().max(4000).optional(),
   /** reject with a comment: keep it as a lesson in memory (default true; lessons.ts) */
   lesson: z.boolean().optional(),

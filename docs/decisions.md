@@ -38,6 +38,9 @@ follows in code and product), **links**.
 | [D21](#d21) | 2026-11-27 | Post-merge verification PR after merges without CI |
 | [D22](#d22) | 2026-11-29 | Agent governance: AGENTS.md, CLAUDE.md and this register |
 | [D23](#d23) | 2026-11-29 | Desktop updates are served through the Hive5 server proxy |
+| [D24](#d24) | 2026-11-29 | Closed error codes on the wire (HTTP API and Hive5 Core) |
+| [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
+| [D28](#d28) | 2026-11-29 | Agent results are reviewed by version; commit only after acceptance |
 
 ---
 
@@ -397,7 +400,39 @@ follows in code and product), **links**.
 - **Links:** PLQ-425.
 
 <a id="d25"></a>
-## D25 (2026-11-29) Agent results are reviewed by version; commit only after acceptance
+## D25 (2026-11-29) „Zawsze pozwalaj na…”: permission rules from a tool approval
+
+- **Context:** every ask-first tool call needed a click, even `npm test` for the hundredth time
+  (PLQ-428). Autonomy levels (PLQ-430) and stop rules (PLQ-434) build on the same check.
+- **Decision:**
+  - A person creates a rule **only from a pending tool approval they may decide** (D17: the acting
+    user or an admin), through the decide route; the server recomputes the proposals from that
+    approval (exact binding) — no route or tool lets an agent create, widen or approve a rule.
+  - Rule shapes: exact Bash command; Bash command prefix (argv tokens, never a bare `*`; no prefix
+    for interpreters, wrappers, `sudo`, network and destructive programs, or install / publish /
+    push / config subcommands); Edit or Write of a file / `dir/**` inside the run's workspace
+    (never secrets, `.git`, `.claude`, `.github`); one MCP tool; one web domain or its subdomains
+    (never a public suffix). The card proposes the narrowest first and at most one notch wider.
+  - A prefix rule never matches a command with `;`, `&`, `|`, `$(…)`, backticks, `$VAR`,
+    redirects, subshells, comments or newlines; only an exact-command rule covers those.
+  - Scope: this agent in this project (default) or every agent of the project. A rule applies to
+    the runs of the approval's acting user; only an admin may make it apply to everyone. Rules
+    apply only to runs the person started themselves (`autoApproveTools`): webhooks, events,
+    untrusted agent chains and other people's automations keep asking.
+  - **High-risk calls always ask** (the risk level `high`, privilege escalation, network + secrets,
+    files outside the workspace or with secrets, local / IP URLs): no proposal, and an existing
+    rule never matches them. `request_approval` is never rule material.
+  - Every auto-allowed call is an `agent_approvals` row decided by the rule (`rule_id`, no
+    `decided_by`) and an `approval_auto` run event shown as „Dozwolone regułą …”. Rules are listed
+    and revocable on the agent page and in Settings › Reguły zgód (creator, the person concerned,
+    the agent's owner or an admin revoke); creation and revocation are audited.
+- **Consequences:** migration 219; `decideToolPermission` (contracts) is the single decision point
+  — PLQ-430 adds a level, PLQ-434 adds `stops`, and a stop always wins. D17 still holds: the risk
+  chips stay a hint for the person; the stops are the permission check.
+- **Links:** PLQ-428; `packages/contracts/src/permission-rules.ts`, `apps/server/src/modules/agents/permission-rules.ts`.
+
+<a id="d28"></a>
+## D28 (2026-11-29) Agent results are reviewed by version; commit only after acceptance
 
 - **Context:** agents change code in task worktrees (`hive/task-<n>`), but nobody had to look at
   the change before it went further; workflow gates approve a stage, not a set of changes.

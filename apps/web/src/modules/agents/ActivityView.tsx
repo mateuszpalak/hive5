@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   SquareTerminal,
   Users,
@@ -36,6 +37,7 @@ export const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
   called: Wrench,
   delegated: Users,
   asked: Hand,
+  allowed: ShieldCheck,
   replied: MessageSquare,
   thought: Sparkles,
   guarded: ShieldAlert,
@@ -61,7 +63,7 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
       <span className={cn('min-w-0 flex-1', (row.verb === 'thought' || row.verb === 'replied') && 'line-clamp-2')}>
         <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>
           {AGENT_ACTIVITY_VERB_LABELS[row.verb]}
-          {row.verb === 'asked' && row.object ? ':' : ''}
+          {(row.verb === 'asked' || row.verb === 'allowed') && row.object ? ':' : ''}
         </span>
         {row.object && (
           <>

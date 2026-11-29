@@ -6,6 +6,8 @@ export type TranscriptItem =
   | { kind: 'thinking'; key: string; text: string }
   | { kind: 'tool'; key: string; id: string; name: string; input: unknown; output: unknown; isError: boolean; done: boolean }
   | { kind: 'approval'; key: string; requestId: string; title: string; detail: string }
+  /** PLQ-428: allowed without asking by a permission rule */
+  | { kind: 'auto_allowed'; key: string; requestId: string; title: string; rule: string }
   | { kind: 'error'; key: string; message: string }
   | { kind: 'steer'; key: string; text: string; author: string | null }
   | { kind: 'done'; key: string; status: RunStatus };
@@ -69,6 +71,10 @@ export function buildTranscript(events: readonly AgentRunEvent[]): Transcript {
       case 'approval_request':
         settleStreaming();
         items.push({ kind: 'approval', key: key(), requestId: ev.requestId, title: ev.title, detail: ev.detail ?? '' });
+        break;
+      case 'approval_auto':
+        settleStreaming();
+        items.push({ kind: 'auto_allowed', key: key(), requestId: ev.requestId, title: ev.title, rule: ev.rule });
         break;
       case 'user_message':
         settleStreaming();
