@@ -37,7 +37,7 @@ export function barLimits(limits: ProviderLimits | null | undefined, now = Date.
     const level = limitLevel(left);
     const renewsIn = formatRenewsIn(w.resetsAt, now);
     const renewsAt = formatRenewsAt(w.resetsAt, now);
-    const value = left === null ? 'brak danych' : `zostało ${left}%, ${LIMIT_LEVEL_LABEL[level].toLowerCase()}`;
+    const value = left === null ? 'nieznane' : `zostało ${left}%, ${LIMIT_LEVEL_LABEL[level].toLowerCase()}`;
     const renew = renewsIn ? `, ${renewsIn}${renewsAt ? ` (${renewsAt})` : ''}` : '';
     return { id: w.id, short: SHORT[w.id] ?? w.label, label: w.label, left, level, description: `${w.label}: ${value}${renew}` };
   });

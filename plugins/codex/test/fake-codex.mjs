@@ -10,6 +10,8 @@ const cfg = process.env.CODEX_HOME && join(process.env.CODEX_HOME, 'fake-env.jso
 if (cfg && existsSync(cfg)) Object.assign(process.env, JSON.parse(readFileSync(cfg, 'utf8')));
 
 const scenario = process.env.FAKE_CODEX_SCENARIO || 'text';
+/** the command of the `approval` scenario */
+const approvalCommand = process.env.FAKE_CODEX_COMMAND || 'rm -rf build';
 const logFile = process.env.FAKE_CODEX_LOG;
 const account = process.env.FAKE_CODEX_ACCOUNT || 'chatgpt';
 const log = (m) => logFile && appendFileSync(logFile, JSON.stringify({ ...m, codexHome: process.env.CODEX_HOME, secret: process.env.SESSION_SECRET ?? null, args: process.argv.slice(2) }) + '\n');
@@ -61,11 +63,11 @@ async function runTurn(turnId, text) {
   if (scenario === 'approval' || scenario === 'filechange') {
     const item =
       scenario === 'approval'
-        ? { type: 'commandExecution', id: 'c1', command: 'rm -rf build', cwd: '/w', status: 'inProgress', commandActions: [], aggregatedOutput: null, exitCode: null }
+        ? { type: 'commandExecution', id: 'c1', command: approvalCommand, cwd: '/w', status: 'inProgress', commandActions: [], aggregatedOutput: null, exitCode: null }
         : { type: 'fileChange', id: 'f1', changes: [{ path: 'src/a.ts', kind: { type: 'update', move_path: null }, diff: '@@' }], status: 'inProgress' };
     notify('item/started', { threadId: thread, turnId, item });
     const method = scenario === 'approval' ? 'item/commandExecution/requestApproval' : 'item/fileChange/requestApproval';
-    const answer = await ask(method, { threadId: thread, turnId, itemId: item.id, startedAtMs: Date.now(), ...(scenario === 'approval' ? { command: 'rm -rf build', cwd: '/w' } : {}) });
+    const answer = await ask(method, { threadId: thread, turnId, itemId: item.id, startedAtMs: Date.now(), ...(scenario === 'approval' ? { command: approvalCommand, cwd: '/w' } : {}) });
     const ok = answer?.decision === 'accept';
     notify('item/completed', {
       threadId: thread,

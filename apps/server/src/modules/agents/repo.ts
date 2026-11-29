@@ -15,6 +15,7 @@ import {
   type RunPayer,
   type RunProvenance,
   type RunStatus,
+  type StopRuleRef,
   type TokenUsage,
 } from '@hive/contracts';
 import { guardSettingsOf } from './guards.ts';
@@ -477,16 +478,38 @@ export async function listRunEvents(db: Queryable, runId: Id, afterSeq = -1): Pr
  * their approvals stay pending and their agents keep their status.
  */
 export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<number> {
+  return (await recoverRestartedRuns(db, keep)).failed;
+}
+
+/**
+ * PLQ-436: runs a server restart interrupted while they worked (`running` / `blocked`, not part of
+ * a workflow — workflow steps have their own retry) wait in `blocked` with a `restart` pause for
+ * „Kontynuuj” instead of failing; queued runs and workflow steps fail as before. Returns the ids of
+ * the new pauses (announced by the caller) and how many runs failed.
+ */
+export async function recoverRestartedRuns(db: Db, keep: Id[] = []): Promise<{ failed: number; pauseIds: Id[] }> {
   return db.begin(async (tx) => {
+    const pauses = await tx<{ id: Id; runId: Id }[]>`
+      WITH paused AS (
+        UPDATE agent_runs SET status = 'blocked'
+        WHERE status IN ('running', 'blocked') AND NOT (id = ANY(${keep}::uuid[])) AND NOT (context ? 'workflowRunId')
+        RETURNING id, org_id, agent_id, acting_user_id, executor_user_id
+      )
+      INSERT INTO agent_run_pauses (run_id, org_id, agent_id, payer_id, acting_user_id, window_id, window_label, used_percent, resets_at, reason)
+      SELECT id, org_id, agent_id, coalesce(executor_user_id, acting_user_id), acting_user_id, 'restart', 'Restart', 0, NULL, 'restart' FROM paused
+      ON CONFLICT DO NOTHING
+      RETURNING id, run_id`;
+    // approvals of the paused runs died with the process: they are asked again after „Kontynuuj”
+    await tx`UPDATE agent_approvals SET status = 'cancelled', decided_at = now() WHERE status = 'pending' AND NOT (run_id = ANY(${keep}::uuid[]))`;
+    keep = [...keep, ...pauses.map((p) => p.runId)];
     const runs = await tx<{ id: Id; agentId: Id }[]>`
       UPDATE agent_runs SET status = 'failed', error = 'Przebieg przerwany przez restart serwera', finished_at = now()
       WHERE status IN ('queued', 'running', 'blocked') AND NOT (id = ANY(${keep}::uuid[])) RETURNING id, agent_id`;
-    await tx`UPDATE agent_approvals SET status = 'cancelled', decided_at = now() WHERE status = 'pending' AND NOT (run_id = ANY(${keep}::uuid[]))`;
     await tx`
       UPDATE agents a SET status = 'done', status_reason = 'interrupted', turn = turn + 1
       WHERE a.status IN ('working', 'blocked')
         AND NOT EXISTS (SELECT 1 FROM agent_runs r WHERE r.agent_id = a.id AND r.id = ANY(${keep}::uuid[]))`;
-    return runs.length;
+    return { failed: runs.length, pauseIds: pauses.map((p) => p.id) };
   });
 }
 
@@ -494,12 +517,13 @@ export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<n
 
 export async function insertApproval(
   db: Queryable,
-  input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'> & { externalId?: string | null },
+  input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'> & { externalId?: string | null; stopRule?: StopRuleRef | null },
 ): Promise<AgentApproval> {
   const [row] = await db<AgentApproval[]>`
-    INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, detail, tool, input, external_id)
+    INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, detail, tool, input, external_id, stop_rule)
     VALUES (${input.runId}, ${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.kind}, ${input.title}, ${input.detail},
-            ${input.tool}, ${input.input === undefined ? null : db.json(input.input as never)}, ${input.externalId ?? null})
+            ${input.tool}, ${input.input === undefined ? null : db.json(input.input as never)}, ${input.externalId ?? null},
+            ${input.stopRule ? db.json(input.stopRule as never) : null})
     RETURNING *`;
   return row!;
 }

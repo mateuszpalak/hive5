@@ -134,21 +134,21 @@ const Divider = () => <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg
 
 function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>; loading: boolean }) {
   const level = worstLevel(limits.map((l) => l.level));
-  const tip = limits.length ? `${limits.map((l) => l.description).join('\n')}\nKliknij, aby otworzyć Konta AI.` : 'Brak danych o limitach — połącz konto Claude w Ustawienia → Konta AI.';
-  const label = limits.length ? `Limity Claude. ${limits.map((l) => l.description).join('. ')}` : 'Limity Claude: brak danych';
+  const tip = limits.length ? `${limits.map((l) => l.description).join('\n')}\nKliknij, aby otworzyć Konta AI.` : 'Limity nieznane — połącz konto Claude w Ustawienia → Konta AI.';
+  const label = limits.length ? `Limity Claude. ${limits.map((l) => l.description).join('. ')}` : 'Limity Claude: nieznane';
   return (
     <BarItem item="limits" label={label} tip={tip} to="/settings?tab=ai-accounts" className={cn(level === 'critical' && 'bg-danger-soft/60')}>
       {limits.length === 0 ? (
         <>
           <CircleHelp aria-hidden className="text-subtle" />
-          <span>{loading ? 'Limity…' : 'Limity: brak danych'}</span>
+          <span>{loading ? 'Limity…' : 'Limity: nieznane'}</span>
         </>
       ) : (
         limits.map((l) => (
           <span key={l.id} data-limit-level={l.level} className="inline-flex items-center gap-1">
             <span className={cn('inline-flex', LIMIT_INK[l.level])}>{LIMIT_ICON[l.level]}</span>
             <span>{l.short}</span>
-            <span className={cn('font-medium tabular-nums', LIMIT_INK[l.level])}>{l.left === null ? '—' : `${l.left}%`}</span>
+            <span className={cn('font-medium tabular-nums', LIMIT_INK[l.level])}>{l.left === null ? 'nieznane' : `${l.left}%`}</span>
           </span>
         ))
       )}

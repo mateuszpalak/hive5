@@ -28,7 +28,8 @@
             "agent-guards",
             "setting-sources",
             "plugin-dirs",
-            "herdr"
+            "herdr",
+            "claude-sessions"
           ]
         }
       }
