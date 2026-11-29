@@ -56,6 +56,8 @@ export const SERVER_CAPABILITIES = [
   'text-statuses',
   /** PLQ-428: „Zawsze pozwalaj na…” permission rules (`/api/agents/permission-rules`, `rule` on approval decisions) */
   'permission-rules',
+  /** PLQ-433: „Najpierw plan” — read-only planning, plan cards (`/api/agents/plans`), `planFirst` on agents, runs and channels */
+  'plan-first',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
