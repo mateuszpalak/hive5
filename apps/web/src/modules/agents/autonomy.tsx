@@ -101,7 +101,9 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
   const { user } = useSession();
   const query = useAutonomy(place);
   const set = useSetAutonomy();
-  const [forEveryone, setForEveryone] = useState(false);
+  // null = not chosen yet: the org card (no place) is the org default, and an admin who has no own
+  // value where an everyone-value exists edits that one — otherwise their own
+  const [forEveryoneChoice, setForEveryone] = useState<boolean | null>(null);
   const [armedFull, setArmedFull] = useState(false);
   const group = useId();
 
@@ -109,6 +111,7 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
   const view = query.data;
   if (!view) return <p className="text-sm text-muted">Nie udało się wczytać poziomu autonomii.</p>;
   const e = view.editable;
+  const forEveryone = forEveryoneChoice ?? (Object.keys(place).length === 0 || (!heldValue(view, false, user.id) && Boolean(heldValue(view, true, user.id))));
   const everyone = Boolean(e?.canSetForEveryone && forEveryone);
   const held = heldValue(view, everyone, user.id);
 
@@ -196,6 +199,7 @@ export function AutonomyPicker({ place, className }: { place: AutonomyPlaceQuery
             )}
           </div>
           <p className="text-xs text-muted">
+            {held ? '' : 'Brak ustawienia w tym miejscu — obowiązuje poziom z szerszego zakresu. '}
             {SCOPE_HINT[e.scope]} {e.personal && !everyone ? 'Ustawiasz poziom dla swoich przebiegów.' : ''} Blokady (wysokie ryzyko, uprawnienia administratora, sekrety z siecią, pliki poza
             katalogiem roboczym) zawsze czekają na człowieka.
           </p>
@@ -326,10 +330,7 @@ export function AutoDecisionsPage() {
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
-        <PageHeader
-          title="Co Hive5 zdecydował za Ciebie"
-          description="Operacje, na które agenci nie pytali, bo pozwalał na nie poziom autonomii albo reguła „Zawsze pozwalaj”. Każdą możesz sprawdzić w przebiegu."
-        />
+        <PageHeader title="Co Hive5 zdecydował za Ciebie" description="Na co agenci nie pytali, bo pozwalał poziom autonomii albo reguła „Zawsze pozwalaj”." />
         {!supported ? (
           <p className="text-sm text-muted">Ten serwer Hive5 nie obsługuje jeszcze poziomów autonomii.</p>
         ) : (
