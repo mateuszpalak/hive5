@@ -44,6 +44,7 @@ import type { FeaturesService } from './features.ts';
 import type { OpenQuestion } from './statuses.ts';
 import type { CanvasDocument, CanvasRevision, CanvasRevisionSummary, CanvasWriteResult } from './canvas.ts';
 import type { ChatRemindersService } from './reminders.ts';
+import type { ChatDecisionsService } from './decisions.ts';
 import type { AgentsUsageService } from './agents-v3.ts';
 import type { RunProvenance } from './domain.ts';
 import type { CiChecksQuery, CiChecksResult, GateRulesCard } from './gates.ts';
@@ -118,6 +119,8 @@ export interface ChatService {
   searchMessages?(input: { orgId: Id; userId: Id; query: string; mode?: SearchMode; channelId?: Id; limit?: number }): Promise<MessageSearchHit[]>;
   /** v3 (PLAN §15.1 p.2): the person's reminders */
   reminders?: ChatRemindersService;
+  /** PLQ-432: decision requests (`request_decision`, `hive ask`) */
+  decisions?: ChatDecisionsService;
   /**
    * U5: choice cards and „?” messages agents addressed to `personId` since `since` (answered ones only
    * when answered after `answeredSince`), newest first — only from conversations `viewerId` can read.

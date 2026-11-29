@@ -491,7 +491,7 @@ const CORE_PANELS: PanelDef[] = [
   { id: 'profile', label: 'Przegląd i profil', icon: UserIcon, group: 'account', component: withSlot('profile', ProfilePanel) },
   { id: 'appearance', label: 'Wygląd', icon: Palette, group: 'account', component: withSlot('appearance', AppearancePanel) },
   { id: 'notifications', label: 'Powiadomienia', icon: Bell, group: 'account', component: NotificationsPanel },
-  { id: 'tokens', label: 'Tokeny API', icon: KeyRound, group: 'account', component: TokensPanel },
+  { id: 'tokens', label: 'Tokeny API', icon: KeyRound, group: 'account', component: withSlot('tokens', TokensPanel) },
   { id: 'org', label: 'Członkowie', icon: Building2, group: 'team', component: OrgPanel },
   { id: 'projects', label: 'Projekty', icon: FolderKanban, group: 'team', component: ProjectsPanel },
   { id: 'app', label: 'Aplikacja', icon: MonitorSmartphone, group: 'app', component: withSlot('app', AppPanel) },

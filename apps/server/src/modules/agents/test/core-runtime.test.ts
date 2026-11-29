@@ -218,6 +218,18 @@ describe('hive-core server runtime', () => {
     const call = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'recall', arguments: { query: 'x' } } });
     expect(call.status).toBe(200);
     expect(JSON.stringify(call.body)).toContain('nie jest dostępny');
+    // PLQ-432: a tool that waits for a person answers as an SSE stream (keepalive comments while it waits)
+    const waiting = app.app.inject({
+      method: 'POST',
+      url: '/mcp/run',
+      headers: { authorization: auth, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+      payload: { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'request_approval', arguments: { title: 'Wdrożyć?', detail: 'prod' } } },
+    });
+    const asked = await waitFor(async () => (await runOf(runId)).approvals.find((x) => x.title === 'Wdrożyć?'));
+    expect((await api('POST', `/api/agents/approvals/${asked.id}`, { decision: 'approve' })).status).toBe(200);
+    const streamed = await waiting;
+    expect(streamed.headers['content-type']).toContain('text/event-stream');
+    expect(streamed.body).toMatch(/^event: message\ndata: .*approved/m);
     release();
     await waitFor(async () => (await runOf(runId)).run.status === 'succeeded');
     expect((await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/list', params: {} })).status).toBe(410);

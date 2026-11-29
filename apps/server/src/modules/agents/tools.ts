@@ -5,8 +5,16 @@ import {
   MAX_AGENT_STATUS_TEXT,
   MAX_CHOICE_EXPIRY_MINUTES,
   MAX_CHOICE_OPTIONS,
+  DEFAULT_AGENT_DECISION_TIMEOUT_SECONDS,
+  MAX_AGENT_DECISION_TIMEOUT_SECONDS,
+  MAX_DECISION_CONTEXT,
+  MIN_DECISION_TIMEOUT_SECONDS,
   choicesFallbackText,
+  decisionOptionInputSchema,
+  decisionOutcome,
+  parseDurationSeconds,
   type AgentStatusLine,
+  type Decision,
   type MessageChoices,
   type OpenQuestion,
 } from '@hive/contracts';
@@ -514,6 +522,66 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           posted: { id: message.id, keys: choices.options.map((o) => o.key) },
           note: 'Karta wyboru wysłana. Zakończ teraz turę bez powtarzania opcji — odpowiedź przyjdzie jako nowa wiadomość.',
         });
+      },
+    }),
+    defineTool({
+      name: 'request_decision',
+      description:
+        'Poproś osobę o decyzję i CZEKAJ na odpowiedź (to wywołanie blokuje się do odpowiedzi albo do upływu czasu). Pytanie trafia jako karta wyboru do tej rozmowy (bez rozmowy: do wiadomości prywatnej z osobą, dla której pracujesz), na Wyspę powiadomień i do Skrzynki — z dźwiękiem oczekiwania. Zwraca {status: "answered", choice, key, text, answered_by, answered_at} albo {status: "timed_out"} / {status: "cancelled"}. Bez opcji pytanie jest typu Tak / Nie. Używaj, gdy bez tej decyzji nie możesz iść dalej; gdy możesz zakończyć turę i poczekać na wiadomość — użyj ask_choices. Decyzja osoby nie zastępuje wymaganej akceptacji (bramki, zgody na narzędzia).',
+      // asking is not a side effect; it must never itself require an approval
+      readOnly: true,
+      inputSchema: z.object({
+        question: z.string().trim().min(1).max(500).describe('pytanie, krótko'),
+        options: z
+          .array(decisionOptionInputSchema)
+          .max(MAX_CHOICE_OPTIONS)
+          .default([])
+          .refine((o) => o.length !== 1, 'podaj co najmniej dwie opcje albo żadnej (Tak / Nie)')
+          .describe('0 albo 2–6 opcji {label, description?, recommended?}; dostaną litery A–F'),
+        allow_free_text: z.boolean().default(false).describe('pozwól odpowiedzieć własnymi słowami'),
+        addressee: z.string().trim().max(200).optional().describe('kto odpowiada: @uchwyt, e-mail albo imię; domyślnie „channel” — każdy, kto może pisać w rozmowie (w rozmowie 1:1: ta osoba)'),
+        timeout: z.string().trim().max(20).optional().describe('jak długo czekać, np. „10m”, „2h” (domyślnie 30m, maks. 24h)'),
+        expires_at: z.iso.datetime({ offset: true }).optional().describe('albo dokładny termin odpowiedzi (ISO 8601), maks. 24 h od teraz'),
+        context: z.string().max(MAX_DECISION_CONTEXT).optional().describe('kontekst w markdown pod pytaniem: co się stanie po każdej odpowiedzi'),
+      }),
+      handler: async (input, call) => {
+        const decisions = c.services.optional('chat')?.decisions;
+        if (!decisions) return unavailable('chat');
+        const now = Date.now();
+        let seconds = DEFAULT_AGENT_DECISION_TIMEOUT_SECONDS;
+        if (input.expires_at) seconds = Math.ceil((new Date(input.expires_at).getTime() - now) / 1000);
+        else if (input.timeout) {
+          const parsed = parseDurationSeconds(input.timeout);
+          if (parsed === null) return fail('Pole timeout przyjmuje czas typu „30s”, „10m”, „2h”.');
+          seconds = parsed;
+        }
+        if (seconds < MIN_DECISION_TIMEOUT_SECONDS || seconds > MAX_AGENT_DECISION_TIMEOUT_SECONDS) return fail('Na decyzję możesz czekać od 10 sekund do 24 godzin.');
+        const conversationId = c.context['conversationId'];
+        let requested: Decision;
+        try {
+          requested = await decisions.request({
+            orgId: c.orgId,
+            asker: { kind: 'agent', id: c.agent.id, onBehalfOf: c.actingUserId, runId: c.runId },
+            channelId: c.context.channelId ?? null,
+            ...(c.context.channelId && c.context.threadId ? { threadId: c.context.threadId } : {}),
+            ...(c.context.channelId && typeof conversationId === 'string' ? { conversationId } : {}),
+            addressee: input.addressee ?? null,
+            question: input.question,
+            options: input.options,
+            allowFreeText: input.allow_free_text,
+            context: input.context ?? null,
+            expiresAt: new Date(now + seconds * 1000),
+          });
+        } catch (err) {
+          return fail(err instanceof Error ? err.message : String(err));
+        }
+        const final = await decisions.wait(requested.id, { timeoutMs: seconds * 1000 + 1000, ...(call?.signal ? { signal: call.signal } : {}) });
+        if (final.status === 'pending') {
+          // the run is going away (cancelled / stopped): the card stops taking answers
+          await decisions.cancel(final.id).catch(() => undefined);
+          return fail('Czekanie na decyzję przerwano — przebieg został zatrzymany.');
+        }
+        return ok(decisionOutcome(final));
       },
     }),
     defineTool({

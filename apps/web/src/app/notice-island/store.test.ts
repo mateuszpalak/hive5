@@ -25,6 +25,14 @@ describe('noticeFromNotification', () => {
     expect(noticeFromNotification(n('approval', '/workflows/runs/w1'))).toMatchObject({ key: 'n:n1', kind: 'decision', sticky: true });
   });
 
+  it('PLQ-432: a choice card / decision request waiting for me is one sticky choice notice per card', () => {
+    expect(noticeFromNotification(n('approval', '/chat/c1?thread=r1&message=m7'))).toMatchObject({ key: 'chat:m7', kind: 'choice', sticky: true });
+    // the chat watcher pushes the same key: the island merges them
+    pushNotice({ key: 'chat:m7', kind: 'choice', title: 'Asystent czeka na Twoją decyzję', body: 'Q', link: '/chat/c1?message=m7', createdAt: at, sticky: true });
+    pushNotice(noticeFromNotification(n('approval', '/chat/c1?message=m7'))!);
+    expect(getNoticeState().list).toHaveLength(1);
+  });
+
   it('leaves other app messages to the toast', () => {
     for (const kind of ['task', 'workflow', 'agent', 'system', 'reminder'] as const) expect(noticeFromNotification(n(kind, '/tasks'))).toBeNull();
   });

@@ -5,7 +5,7 @@ import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLi
 import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
 import { api, ModuleSlot, useSession, useWsEvent } from '@/shell';
 import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, RiskChips, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
-import { actionRequest, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
+import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import { INBOX_SHORTCUTS, INBOX_TABS, KIND_LABEL, SNOOZE_PRESETS, customSnoozeTime, decisionOf, inboxKeyAction, moveSelection, relativeTime, snoozeTime, stateRef, tabLabel } from './inbox-logic';
 import type { ConversationResponse } from './types';
 
@@ -442,7 +442,7 @@ export function InboxDetail({
           <Conversation item={item} channelId={item.reply.channelId} threadId={item.reply.threadId} replyRef={replyRef} />
         ) : (
           <div className="space-y-4 p-4 text-sm">
-            {item.preview ? <p className="whitespace-pre-wrap break-words">{item.preview}</p> : <p className="text-muted">Brak szczegółów.</p>}
+            {decision && DECIDED_IN_SLOT.has(decision.kind) ? null : item.preview ? <p className="whitespace-pre-wrap break-words">{item.preview}</p> : <p className="text-muted">Brak szczegółów.</p>}
             {decision && decision.kind === 'tool_approval' && <RiskChips risk={riskFromRef(decision.ref)} />}
             {/* modules add the content of their decisions here (e.g. the diff of agent instructions) */}
             {decision && <ModuleSlot name="dashboard.decision" props={{ decision, onDecided: () => void qc.invalidateQueries({ queryKey: ['dashboard', org.id] }) }} />}
@@ -478,7 +478,7 @@ export function InboxDetail({
                     Otwórz i zdecyduj
                   </Button>
                 ) : (
-                  decisionActions(decision).length === 0 && <p className="text-muted">Tę decyzję podejmiesz w miejscu źródłowym — użyj „Otwórz”.</p>
+                  decisionActions(decision).length === 0 && !DECIDED_IN_SLOT.has(decision.kind) && <p className="text-muted">Tę decyzję podejmiesz w miejscu źródłowym — użyj „Otwórz”.</p>
                 )}
               </div>
             )}

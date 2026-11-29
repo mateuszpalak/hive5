@@ -56,6 +56,9 @@ export function noticeFromNotification(n: Pick<HiveNotification, 'id' | 'kind' |
     return { ...base, key: messageId ? `chat:${messageId}` : `n:${n.id}`, kind: n.kind, sticky: false };
   }
   if (n.kind !== 'approval') return null;
+  // PLQ-432: a choice card / decision request waiting for me — the same key as the chat watcher's notice
+  const choiceMessage = link && path.startsWith('/chat/') ? query(link).get('message') : null;
+  if (choiceMessage) return { ...base, key: `chat:${choiceMessage}`, kind: 'choice', sticky: true };
   const handoffId = link && path === '/team' ? query(link).get('handoff') : null;
   if (handoffId) return { ...base, key: `handoff:${handoffId}`, kind: 'handoff', sticky: true };
   const run = /^\/agents\/runs\/([^/]+)\/?$/.exec(path);
