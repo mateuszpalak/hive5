@@ -1607,6 +1607,8 @@ version = "0.1.0"
 dependencies = [
  "keyring",
  "log",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sysinfo",
@@ -1621,6 +1623,7 @@ dependencies = [
  "tauri-plugin-store",
  "tauri-plugin-updater",
  "tokio",
+ "url",
 ]
 
 [[package]]

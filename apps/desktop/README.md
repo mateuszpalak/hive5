@@ -5,8 +5,9 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 
 | Feature | Implementation |
 |---|---|
-| Server URL | asked on first run (default `https://minipc.example.ts.net:10000`), stored with `tauri-plugin-store` (`hive.json`) |
-| Google login | system browser (`tauri-plugin-opener`) → server → loopback `http://127.0.0.1:<port>/auth/callback` (Rust `start_auth_listener`) or deep link `hive5://auth` → `POST /auth/exchange` with PKCE verifier |
+| Server URL | asked on first run (default `https://minipc.example.ts.net:10000`), checked from Rust (`probe_server`), stored with `tauri-plugin-store` (`hive.json`); the app reloads after a change |
+| Webview security | `src-tauri/src/webview_guard.rs`: the main window is built in Rust (`create: false` in the config). CSP = fail-closed base from `tauri.conf.json` + the configured server's exact origin (http(s) and ws(s)) added to `connect-src` / `img-src` / `media-src` on every HTML load. Navigation outside the app is cancelled; allowed URLs (`https:`, `mailto:`, `http:` only for loopback or the configured server) go to the system browser; no new windows. The webview has no opener permissions: links leave through the `open_external` command |
+| Google login | system browser (`open_external`) → server → loopback `http://127.0.0.1:<port>/auth/callback` (Rust `start_auth_listener`) or deep link `hive5://auth` → `POST /auth/exchange` with PKCE verifier |
 | Session token | OS keychain via `keyring` (`secure_get/secure_set/secure_delete`), fallback: plugin-store |
 | Deep links | `tauri-plugin-deep-link`, scheme `hive`; `tauri-plugin-single-instance` (feature `deep-link`) routes links to the running instance on Linux/Windows |
 | Notifications | `tauri-plugin-notification` |

@@ -1,5 +1,4 @@
-import { useEffect, useReducer, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, type ReactNode } from 'react';
 import { platform } from '@/platform';
 import { ws } from '@/lib/ws';
 import { FullPageSpinner, EmptyState, Button } from '@/ui';
@@ -18,8 +17,6 @@ function ModuleProviders({ children }: { children: ReactNode }) {
  * Root route component: server setup (native first run) → login → authenticated shell.
  */
 export function AppGate() {
-  const [, rerender] = useReducer((n: number) => n + 1, 0);
-  const qc = useQueryClient();
   const me = useMeQuery();
   const signedIn = Boolean(me.data);
 
@@ -31,12 +28,9 @@ export function AppGate() {
 
   if (platform.needsServerSetup()) {
     return (
-      <FirstRunPage
-        onDone={() => {
-          qc.clear();
-          rerender();
-        }}
-      />
+      // reload, not re-render: the native webview's CSP is built per page load from the saved
+      // server (apps/desktop/src-tauri/src/webview_guard.rs, PLQ-420)
+      <FirstRunPage onDone={() => window.location.reload()} />
     );
   }
   if (me.isLoading) return <FullPageSpinner label="Łączenie z Hive5…" />;
