@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Bot } from 'lucide-react';
+import { Bot, Gauge, LayoutGrid } from 'lucide-react';
 import {
   arrangeGroups,
   nudgeItem,
@@ -8,6 +8,8 @@ import {
   SidebarAddButton,
   SidebarHeading,
   SidebarItem,
+  SidebarLink,
+  SidebarNavGroup,
   SidebarTree,
   SidebarTreeGroup,
   SidebarTreeItem,
@@ -24,6 +26,18 @@ import { AgentPeek } from './Peek';
 import { openNewAgent } from './team-templates';
 import type { AgentDetails } from './types';
 import './working-bee.css';
+
+/** The Agenci section's pages (PLQ-445): the overview (with approvals waiting for me) and Hive5's own decisions. */
+export function AgentViewsSection() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { data: approvals } = useApprovals();
+  return (
+    <SidebarNavGroup>
+      <SidebarLink to="/agents" active={pathname === '/agents'} icon={<LayoutGrid />} label="Przegląd" count={approvals?.length ?? 0} />
+      <SidebarLink to="/agents/decided" active={pathname === '/agents/decided'} icon={<Gauge />} label="Co Hive5 zdecydował" />
+    </SidebarNavGroup>
+  );
+}
 
 /** „Ul ożywa przy pracy”: a tiny felt bee hovering next to a working agent (still under reduced motion). */
 export function WorkingBee({ status }: { status?: string | null }) {

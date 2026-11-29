@@ -1,5 +1,5 @@
-import { Component, createContext, useContext, useEffect, useId, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { useRouterState } from '@tanstack/react-router';
+import { Component, createContext, useContext, useId, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
@@ -34,6 +34,8 @@ import { settingsPanels } from './modules';
 import { settingsCardsFor } from './settings-cards';
 import { DeviceNotificationsCard, NotificationKindsCard, NotificationSoundCard } from './NotificationsSettings';
 import { useSession } from './session';
+import { useSectionSidebarOpen } from './shell-layout';
+import { SidebarHeading, SidebarLink } from './sidebar-parts';
 import { CreateProjectDialog } from './CreateProjectDialog';
 import { EditProjectDialog } from './EditProjectDialog';
 import { FirstRunPage } from './FirstRunPage';
@@ -505,71 +507,62 @@ export function settingsPanelDefs(isAllowed: (role: OrgRole) => boolean): PanelD
   return [...CORE_PANELS, ...modulePanels].sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
 }
 
-/** /settings — core panels + panels contributed by modules (Konta AI, Integracje …). Tab in `?tab=`. */
-export function SettingsPage() {
+/** The open settings tab (`?tab=`, default: the first panel the user may see) and a setter. */
+function useSettingsTab() {
   const { hasRole } = useSession();
   const panels = settingsPanelDefs(hasRole);
-  const searchTab = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] });
-  const [tab, setTabState] = useState(() => (typeof searchTab === 'string' && panels.some((p) => p.id === searchTab) ? searchTab : panels[0]!.id));
-  // ⌘K → „Ustawienia: powiadomienia” while already on /settings
-  useEffect(() => {
-    if (typeof searchTab === 'string' && searchTab !== tab && panels.some((p) => p.id === searchTab)) setTabState(searchTab);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTab]);
-  const setTab = (id: string) => {
-    setTabState(id);
-    const url = new URL(window.location.href);
-    url.searchParams.set('tab', id);
-    window.history.replaceState(window.history.state, '', url);
-  };
-  const current = panels.find((p) => p.id === tab) ?? panels[0]!;
+  const searchTab: unknown = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['tab'] as string | undefined });
+  const navigate = useNavigate();
+  const current = panels.find((p) => p.id === searchTab) ?? panels[0]!;
+  const setTab = (id: string) => void navigate({ to: '/settings', search: { tab: id } as never, replace: true });
+  return { panels, current, setTab };
+}
+
+/** The Ustawienia section sidebar (PLQ-445): the settings tabs, grouped (Twoje konto, Zespół …). */
+export function SettingsSectionNav() {
+  const { panels, current } = useSettingsTab();
+  return (
+    <>
+      {GROUP_ORDER.map((group) => {
+        const list = panels.filter((p) => p.group === group);
+        if (!list.length) return null;
+        return (
+          <div key={group}>
+            <SidebarHeading>{GROUP_LABEL[group]}</SidebarHeading>
+            <div className="space-y-px">
+              {list.map((p) => (
+                <SidebarLink key={p.id} to="/settings" search={{ tab: p.id }} active={p.id === current.id} icon={<p.icon />} label={p.label} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * /settings — core panels + panels contributed by modules (Konta AI, Integracje …). Tab in `?tab=`.
+ * Desktop: the tabs live in the section sidebar (`SettingsSectionNav`); phones and a hidden sidebar
+ * get them as horizontal tabs above the panel.
+ */
+export function SettingsPage() {
+  const { panels, current, setTab } = useSettingsTab();
+  const sidebarOpen = useSectionSidebarOpen();
   const Panel = current.component;
   const items: TabItem[] = panels.map((p) => ({ id: p.id, label: p.label, icon: <p.icon /> }));
   return (
     <div className="flex h-full flex-col">
       <PageHeader title="Ustawienia" />
-      {/* phones: horizontal tabs */}
-      <div className="border-b border-border bg-surface px-2 md:hidden">
+      <div className={cn('border-b border-border bg-surface px-2', sidebarOpen && 'md:hidden')}>
         <Tabs items={items} value={current.id} onChange={setTab} className="border-b-0" />
       </div>
-      <div className="flex min-h-0 flex-1">
-        {/* desktop: grouped vertical navigation */}
-        <nav aria-label="Sekcje ustawień" className="hidden w-56 shrink-0 overflow-y-auto border-r border-border p-3 scrollbar-thin md:block">
-          {GROUP_ORDER.map((group) => {
-            const list = panels.filter((p) => p.group === group);
-            if (!list.length) return null;
-            return (
-              <div key={group} className="mb-4">
-                <p className="px-2 pb-1 text-xs font-medium text-subtle">{GROUP_LABEL[group]}</p>
-                <ul className="space-y-px">
-                  {list.map((p) => (
-                    <li key={p.id}>
-                      <button
-                        type="button"
-                        aria-current={p.id === current.id ? 'page' : undefined}
-                        onClick={() => setTab(p.id)}
-                        className={cn(
-                          'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors [&>svg]:size-4 [&>svg]:shrink-0',
-                          p.id === current.id ? 'bg-surface-2 font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
-                        )}
-                      >
-                        <p.icon />
-                        <span className="min-w-0 flex-1 truncate">{p.label}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </nav>
-        <div className="min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
-            <h2 className="mb-4 hidden text-base font-semibold md:block">{current.label}</h2>
-            <OpenSection.Provider value={setTab}>
-              <Panel key={current.id} />
-            </OpenSection.Provider>
-          </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
+          <h2 className="mb-4 hidden text-base font-semibold md:block">{current.label}</h2>
+          <OpenSection.Provider value={setTab}>
+            <Panel key={current.id} />
+          </OpenSection.Provider>
         </div>
       </div>
     </div>

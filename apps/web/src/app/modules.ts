@@ -15,6 +15,7 @@ export const webModules: WebModule[] = Object.entries(found)
 registerModuleSlots(webModules);
 
 export const navItems = webModules.flatMap((m) => m.navItems ?? []).sort((a, b) => a.order - b.order);
+export const sectionRoutes = webModules.flatMap((m) => m.sectionRoutes ?? []);
 export const sidebarSections = webModules.flatMap((m) => m.sidebarSections ?? []).sort((a, b) => a.order - b.order);
 export const sidebarCountHooks = webModules.flatMap((m) => (m.useSidebarCounts ? [m.useSidebarCounts] : []));
 export const settingsPanels = webModules.flatMap((m) => m.settingsPanels ?? []).sort((a, b) => a.order - b.order);

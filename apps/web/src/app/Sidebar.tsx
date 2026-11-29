@@ -8,13 +8,16 @@ export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseLis
 export { CreateProjectDialog } from './CreateProjectDialog';
 import { CreateProjectDialog } from './CreateProjectDialog';
 import { sidebarSections } from './modules';
+import { CORE_SIDEBAR_SECTIONS } from './core-sections';
 import { useSession } from './session';
 import { Logo } from './Logo';
 import { useSidebarFilter } from './sidebar-filter';
 import { SIDEBAR_PANEL_ID, SidebarFilters, sidebarTabId } from './SidebarFilters';
 
-/** The section sidebar's blocks of a rail section (`SidebarSection.nav`), in order. */
-export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = sidebarSections): SidebarSection[] {
+const ALL_SECTIONS: readonly SidebarSection[] = [...sidebarSections, ...CORE_SIDEBAR_SECTIONS].sort((a, b) => a.order - b.order);
+
+/** The section sidebar's blocks of a rail section (`SidebarSection.nav`), in order (module blocks and the app's own). */
+export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = ALL_SECTIONS): SidebarSection[] {
   return nav ? sections.filter((s) => s.nav === nav) : [];
 }
 
@@ -164,8 +167,9 @@ function SectionContent({ item, blocks }: { item: NavItem; blocks: SidebarSectio
 }
 
 /**
- * Desktop section sidebar next to the rail: only the active section's lists. Hidden (width → 0,
- * `inert`) when collapsed or when the section has no blocks — the content then takes the full width.
+ * Desktop section sidebar next to the rail: only the active section's lists and navigation. Every
+ * section has one (PLQ-445), so the content keeps the same width on every screen; it is hidden
+ * (width → 0, `inert`) only when collapsed with ⌘\.
  */
 export function SectionSidebar({ item, open }: { item: NavItem | null; open: boolean }) {
   const blocks = sectionBlocks(item?.to);

@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ArrowUpCircle, LayoutGrid, PackageCheck, Pencil, Plus, Search, Store, Trash2, Users, X } from 'lucide-react';
-import { useSession } from '@/shell';
-import { Badge, Button, ConfirmDialog, CountBadge, EmptyState, HiveScene, Input, Menu, PageHeader, Spinner, Switch, Tabs, toast, type TabItem } from '@/ui';
+import { ArrowUpCircle, PackageCheck, Pencil, Plus, Search, Store, Trash2, Users, X } from 'lucide-react';
+import { useSectionSidebarOpen, useSession } from '@/shell';
+import { Badge, Button, ConfirmDialog, CountBadge, EmptyState, HiveScene, Input, Menu, PageHeader, Spinner, Switch, Tabs, cn, toast, type TabItem } from '@/ui';
 import { useDeleteOrgItem, useInstallations, useItems, useNewOrgItemVersion, useOrgItems, usePatchInstallation } from './api';
 import { ItemCard, ItemIcon, ScrollFade, SectionTitle } from './components';
 import { InstallDialog } from './InstallDialog';
 import { filterItems, isEditableKind, KIND_META, KIND_ORDER } from './lib';
+import { useMarketplaceTabs, type MarketplaceTab } from './Sidebar';
 import { NewChannelFromTemplateButton } from './templates/NewChannelFromTemplate';
 import type { InstallationView, OrgItemSummary, CatalogKind } from './types';
 
-export type MarketplaceTab = 'all' | CatalogKind | 'installed' | 'mine';
+export type { MarketplaceTab };
 export interface MarketplaceSearch {
   tab?: MarketplaceTab;
   q?: string;
@@ -40,7 +41,8 @@ export function MarketplacePage() {
   const [query, setQuery] = useState(search.q ?? '');
   const debounced = useDebounced(query.trim(), 250);
   const installations = useInstallations();
-  const updates = installations.data?.filter((i) => i.updateAvailable).length ?? 0;
+  // desktop: the categories live in the Marketplace section sidebar (PLQ-445); the tabs stand in while it's hidden
+  const sidebarOpen = useSectionSidebarOpen();
 
   useEffect(() => {
     if ((search.q ?? '') !== debounced) void navigate({ to: '/marketplace', search: { ...search, ...(debounced ? { q: debounced } : { q: undefined }) }, replace: true });
@@ -48,15 +50,7 @@ export function MarketplacePage() {
 
   const setTab = (t: MarketplaceTab) => void navigate({ to: '/marketplace', search: { ...(t !== 'all' ? { tab: t } : {}), ...(search.q ? { q: search.q } : {}) } });
 
-  const tabs: TabItem<MarketplaceTab>[] = [
-    { id: 'all', label: 'Wszystkie', icon: <LayoutGrid /> },
-    ...KIND_ORDER.map((k) => {
-      const Icon = KIND_META[k].icon;
-      return { id: k, label: KIND_META[k].plural, icon: <Icon /> };
-    }),
-    { id: 'installed', label: 'Zainstalowane', icon: <PackageCheck />, badge: updates ? <CountBadge count={updates} /> : undefined },
-    { id: 'mine', label: 'Moje', icon: <Users /> },
-  ];
+  const tabs: TabItem<MarketplaceTab>[] = useMarketplaceTabs().map(({ count, ...t }) => ({ ...t, badge: count ? <CountBadge count={count} /> : undefined }));
 
   return (
     <div className="flex min-h-full flex-col">
@@ -71,7 +65,7 @@ export function MarketplacePage() {
             </button>
           )}
         </div>
-        <ScrollFade className="mt-2" watch={tab}>
+        <ScrollFade className={cn('mt-2', sidebarOpen && 'md:hidden')} watch={tab}>
           <Tabs className="border-b-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" items={tabs} value={tab} onChange={setTab} />
         </ScrollFade>
       </div>

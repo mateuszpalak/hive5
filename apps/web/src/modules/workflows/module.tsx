@@ -6,6 +6,7 @@ import { ChatGateCard } from './ChatGateCard';
 import { GateRulesSettings } from './GateRulesSettings';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
+import { WorkflowViewsSection } from './Sidebar';
 
 function WorkflowsRealtime() {
   useWorkflowsRealtime();
@@ -48,6 +49,7 @@ export default defineWebModule({
     }),
   ],
   navItems: [{ to: '/workflows', label: 'Workflow', icon: Workflow, order: 30, useBadge: usePendingApprovalsBadge }],
+  sidebarSections: [{ id: 'workflows.views', nav: '/workflows', order: 10, component: WorkflowViewsSection }],
   // v3 (PLAN §15.1 p.12): org / project defaults of the gate rules card
   settingsPanels: [{ id: 'workflows-gate-rules', label: 'Reguły bramek', icon: ShieldCheck, order: 35, minRole: 'admin', component: GateRulesSettings }],
   Background: WorkflowsRealtime,

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
+import { Link } from '@tanstack/react-router';
 import { ChevronDown, Plus } from 'lucide-react';
-import { Button, cn } from '@/ui';
+import { Button, CountBadge, cn } from '@/ui';
 
 /** Building blocks for module sidebar sections (consistent look). */
 export function SidebarHeading({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -27,6 +28,56 @@ export function SidebarItem({ active, icon, label, trailing, onClick, muted }: {
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {trailing}
     </button>
+  );
+}
+
+/**
+ * A navigation row of a section sidebar (a sub-page, view or category of the section): a real link,
+ * `aria-current="page"` when `active`. The caller decides `active` (path, `?tab=`, a view store …).
+ */
+export function SidebarLink({
+  to,
+  search,
+  active,
+  icon,
+  label,
+  count,
+  onClick,
+}: {
+  to: string;
+  search?: Record<string, unknown>;
+  active: boolean;
+  icon?: ReactNode;
+  label: ReactNode;
+  /** honey counter on the right (unread, waiting, updates); hidden at 0 */
+  count?: number;
+  onClick?: () => void;
+}) {
+  return (
+    <Link
+      to={to as never}
+      {...(search ? { search: search as never } : {})}
+      {...(onClick ? { onClick } : {})}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        active ? 'bg-sidebar-active text-white' : 'hover:bg-sidebar-hover',
+      )}
+    >
+      {icon && <span className="flex size-5 shrink-0 items-center justify-center text-sidebar-muted [&>svg]:size-4">{icon}</span>}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count ? <CountBadge count={count} /> : null}
+    </Link>
+  );
+}
+
+/** A titled group of `SidebarLink`s: the section's own navigation (views, sub-pages, categories). */
+export function SidebarNavGroup({ label, children }: { label?: ReactNode; children: ReactNode }) {
+  return (
+    <div>
+      {label && <SidebarHeading>{label}</SidebarHeading>}
+      <div className="space-y-px">{children}</div>
+    </div>
   );
 }
 
