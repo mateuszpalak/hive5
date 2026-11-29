@@ -341,17 +341,18 @@ fn hostname() -> Option<String> {
 }
 
 /// Check for an app update through the configured Hive5 server (or the build-time endpoint).
-/// Returns `{ version, notes }` or null when the app is up to date.
+/// Returns `{ version, notes }` or null when the app is up to date. `channel` (PLQ-436): `stable`
+/// (default) or `preview`; anything else is refused by deserialization.
 #[tauri::command]
-async fn app_update_check(app: AppHandle, server_url: String) -> Result<Option<serde_json::Value>, String> {
+async fn app_update_check(app: AppHandle, server_url: String, channel: Option<updates::UpdateChannel>) -> Result<Option<serde_json::Value>, String> {
     #[cfg(desktop)]
     {
-        let info = updates::check(&app, &server_url).await?;
+        let info = updates::check(&app, &server_url, channel.unwrap_or_default()).await?;
         info.map(|i| serde_json::to_value(i).map_err(|e| e.to_string())).transpose()
     }
     #[cfg(mobile)]
     {
-        let _ = (app, server_url);
+        let _ = (app, server_url, channel);
         Ok(None)
     }
 }

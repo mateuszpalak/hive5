@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
-import { createManifestSource, pickUpdate, type StaticManifest } from './updates.ts';
+import { createManifestSource, newerUpdate, pickUpdate, previewManifestUrl, type StaticManifest } from './updates.ts';
 
 const manifest: StaticManifest = {
   version: 'v0.2.0',
@@ -61,5 +61,43 @@ describe('GET /api/desktop/updates', () => {
     expect(res.json()).toMatchObject({ version: '0.2.0', url: 'https://example.com/Hive_aarch64.app.tar.gz', signature: 'sig-mac' });
     expect((await t.app.inject({ url: '/api/desktop/updates/darwin/aarch64/0.2.0' })).statusCode).toBe(204);
     expect((await t.app.inject({ url: '/api/desktop/updates/plan9/x86_64/0.1.0' })).statusCode).toBe(204);
+  });
+});
+
+describe('update channels (PLQ-436)', () => {
+  const preview: StaticManifest = { ...manifest, version: '0.3.0-preview.1', platforms: { 'darwin-aarch64': { url: 'https://example.com/Hive_preview.app.tar.gz', signature: 'sig-preview' } } };
+
+  it('derives the preview manifest next to the stable one', () => {
+    expect(previewManifestUrl('https://github.com/o/r/releases/latest/download/latest.json')).toBe('https://github.com/o/r/releases/latest/download/latest-preview.json');
+    expect(previewManifestUrl('https://example.com/feed')).toBe('');
+    expect(previewManifestUrl('')).toBe('');
+  });
+
+  it('prefers the newer of preview and stable', () => {
+    const p = pickUpdate(preview, 'darwin', 'aarch64', '0.1.0');
+    const s = pickUpdate(manifest, 'darwin', 'aarch64', '0.1.0');
+    expect(newerUpdate(p, s)?.signature).toBe('sig-preview');
+    expect(newerUpdate(null, s)?.signature).toBe('sig-mac');
+    expect(newerUpdate(p, null)?.signature).toBe('sig-preview');
+    expect(newerUpdate(null, null)).toBeNull();
+  });
+
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await createTestApp({ modules: ['desktop'] });
+    await mkdir(join(t.config.dataDir, 'desktop'), { recursive: true });
+    await writeFile(join(t.config.dataDir, 'desktop', 'latest.json'), JSON.stringify(manifest));
+  });
+  afterAll(() => t?.close());
+
+  it('serves the preview manifest only to the preview channel, falling back to stable', async () => {
+    const url = '/api/desktop/updates/darwin/aarch64/0.1.0';
+    expect((await t.app.inject({ url: `${url}?channel=preview` })).json()).toMatchObject({ version: '0.2.0', signature: 'sig-mac' });
+    await writeFile(join(t.config.dataDir, 'desktop', 'latest-preview.json'), JSON.stringify(preview));
+    expect((await t.app.inject({ url: `${url}?channel=preview` })).json()).toMatchObject({ version: '0.3.0-preview.1', signature: 'sig-preview' });
+    expect((await t.app.inject({ url })).json()).toMatchObject({ signature: 'sig-mac' });
+    expect((await t.app.inject({ url: `${url}?channel=stable` })).json()).toMatchObject({ signature: 'sig-mac' });
+    expect((await t.app.inject({ url: `${url}?channel=nightly` })).json()).toMatchObject({ signature: 'sig-mac' });
+    expect((await t.app.inject({ url: '/api/desktop/updates/darwin/aarch64/0.3.0-preview.1?channel=preview' })).statusCode).toBe(204);
   });
 });

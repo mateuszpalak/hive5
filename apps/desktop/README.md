@@ -82,6 +82,15 @@ macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
   (default in docker compose: the GitHub Releases `latest.json`) or `<HIVE_DATA_DIR>/desktop/latest.json`.
 - Settings → Aplikacja → „Sprawdź aktualizacje” shows an error when the check fails (it never claims
   „najnowsza wersja” without an answer).
+- **Update channel** (PLQ-436): Settings → Aplikacja → „Kanał aktualizacji: Stabilny / Podgląd” (per
+  device, `localStorage` `hive.update.channel`). `app_update_check` takes `channel` (closed enum
+  `stable | preview`); preview adds `?channel=preview` to the server endpoint. The server then also
+  reads the preview manifest — `HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL`, else `latest-preview.json`
+  next to `HIVE_DESKTOP_UPDATE_MANIFEST_URL`, plus `<HIVE_DATA_DIR>/desktop/latest-preview.json` —
+  and serves whichever of preview / stable is newer (no preview manifest = stable updates). A
+  build-time endpoint has no channel. Note: GitHub's `releases/latest/…` never points at a
+  pre-release, so publish `latest-preview.json` as an asset of the latest stable release or set the
+  preview URL explicitly.
 
 ## Desktop dev against the production server
 
