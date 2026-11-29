@@ -59,7 +59,7 @@ export { ProfileTrigger, type ProfileTriggerProps } from './app/profile/ProfileT
 export { openProfileCard, closeProfileCard, type ProfileTarget } from './app/profile/store';
 export type { PublishPayload } from './lib/publish';
 export { RunnerSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
-export { HandoffButton, HandoffDialog, LimitBar, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
+export { HandoffButton, HandoffDialog, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
 export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus } from './platform';
 export { detectMac, formatShortcut, isEditableTarget, isModalOpen, matchesShortcut, shortcutKeys } from './lib/shortcuts';
 export { isLinkOnScreen } from './lib/links';
