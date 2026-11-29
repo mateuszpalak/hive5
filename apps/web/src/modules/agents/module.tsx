@@ -15,6 +15,7 @@ import { NewAgentDialogHost } from './NewAgentDialogHost';
 import { openNewAgent } from './team-templates';
 import { AgentSetupDmSlot } from './AgentSetupSlot';
 import { PermissionRulesPanel } from './permission-rules';
+import { ChannelPlanFirstToggle, ChatPlanCards, PlanNoticeActions, PlanRealtime } from './plan-first';
 import { ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
 import { StopRulesPanel } from './stop-rules';
 import './types';
@@ -61,11 +62,17 @@ export default defineWebModule({
       { id: 'agents.approvals', order: 10, component: ChatApprovals },
       // F7 / F12: „Wstrzymano przy 95% limitu” and „Agenci rozmawiają ze sobą od N kroków”
       { id: 'agents.limit-guard', order: 20, component: ChatLimitCards },
+      // PLQ-433: „Najpierw plan” — the plan card waits for the person under the agent's reply
+      { id: 'agents.plan', order: 15, component: ChatPlanCards },
     ],
     // U6: what is left to set up, pinned at the top of a new agent's DM
     'chat.dm.top': [{ id: 'agents.setup', order: 10, component: AgentSetupDmSlot }],
     // PLQ-430: the autonomy level of a channel (chip in the header) and of a project (Settings → Projekty)
-    'channel.header': [{ id: 'agents.autonomy', order: 90, component: ChannelAutonomySlot }],
+    // PLQ-433: the conversation's „Najpierw plan” default, next to its autonomy level
+    'channel.header': [
+      { id: 'agents.plan-first', order: 85, component: ChannelPlanFirstToggle },
+      { id: 'agents.autonomy', order: 90, component: ChannelAutonomySlot },
+    ],
     'project.settings': [{ id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot }],
     // F8: the diff of an agent's instruction proposal in Skrzynka
     'dashboard.decision': [{ id: 'agents.instructions-proposal', order: 10, component: ProposalDecisionSlot }],
@@ -75,6 +82,7 @@ export default defineWebModule({
       { id: 'agents.approval', order: 20, component: ApprovalNoticeActions },
       // F7 / F12: the pause and chain brake cards wait on a person — decide them in the island
       { id: 'agents.limit-guard', order: 25, component: LimitNoticeActions },
+      { id: 'agents.plan', order: 22, component: PlanNoticeActions },
     ],
   },
   Background: function AgentsBackground() {
@@ -84,6 +92,7 @@ export default defineWebModule({
         <LearningRealtime />
         <LimitGuardRealtime />
         <ReviewRealtime />
+        <PlanRealtime />
         <NewAgentDialogHost />
       </>
     );

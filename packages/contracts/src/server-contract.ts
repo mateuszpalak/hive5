@@ -62,6 +62,8 @@ export const SERVER_CAPABILITIES = [
   'stop-rules',
   /** PLQ-432: decision requests (`request_decision`, `hive ask`, `/api/chat/decisions`, decision tokens) */
   'decisions',
+  /** PLQ-433: „Najpierw plan” — read-only planning, plan cards (`/api/agents/plans`), `planFirst` on agents, runs and channels */
+  'plan-first',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

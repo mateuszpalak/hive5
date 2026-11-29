@@ -72,6 +72,8 @@ export const agentInputSchema = z.object({
   runnerTarget: agentFields.runnerTarget.default(RUNNER_SERVER),
   invocationPolicy: agentInvocationPolicySchema.optional(),
   guards: agentGuardSettingsSchema.optional(),
+  /** PLQ-433: runs start read-only and wait for a human-approved plan */
+  planFirst: z.boolean().default(false),
 });
 export type AgentInput = z.input<typeof agentInputSchema>;
 export type AgentInputParsed = z.output<typeof agentInputSchema>;
@@ -91,6 +93,8 @@ export const agentPatchSchema = z
     guards: agentGuardSettingsSchema.optional(),
     /** false = `!on`, true = `!off` */
     disabled: z.boolean().optional(),
+    /** PLQ-433 „Najpierw plan” default of the agent's runs */
+    planFirst: z.boolean().optional(),
   });
 export type AgentPatch = z.input<typeof agentPatchSchema>;
 
@@ -103,6 +107,8 @@ export const startRunBodySchema = z.object({
   conversationKey: z.string().trim().max(200).optional(),
   /** where this run executes (overrides the agent's default runner) */
   runnerTarget: runnerTargetSchema.optional(),
+  /** PLQ-433: this run plans first (read-only until a person approves the plan) */
+  planFirst: z.boolean().optional(),
   /** PLQ-430: the autonomy level of this one run (the person starting it sets it for themselves) */
   autonomyLevel: z.enum(AUTONOMY_LEVELS).optional(),
 });

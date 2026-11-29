@@ -125,6 +125,7 @@ export function createProvidersService(ctx: ModuleContext): ProvidersServiceImpl
         login: manifest.provider.login,
         models: manifest.provider.models,
         changelog: manifest.changelog,
+        planMode: manifest.provider.planMode === true,
       });
     }
     out.sort((a, b) => (a.id === 'claude' ? -1 : b.id === 'claude' ? 1 : a.name.localeCompare(b.name)));

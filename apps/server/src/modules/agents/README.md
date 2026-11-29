@@ -432,3 +432,37 @@ service `diff-comments.ts` (`DiffComments`), routes in `review-routes.ts`.
   page's „Zmiany w plikach” tab, `#zmiany`, refreshed every 5 s while the agent works, linked from
   the chat work block); a chat turn's comments go to the chat composer as tokens
   (`composerTokens` in `@/shell`).
+
+## Najpierw plan — plan-first runs (PLQ-433, D35)
+
+Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan-first.ts`; store in
+`plans.ts`, tools in `plan-tools.ts`, routes in `plan-routes.ts`.
+
+- **When:** `RunManager.start` → `#planFirstFor`: `context.planFirst === true` (manual run body
+  `planFirst`), the conversation default (`agent_plan_first_channels`) or `agents.plan_first`. A
+  provider without `provider.planMode` in its active manifest refuses the run
+  (`400 plan_first_unsupported`); saving an agent with `planFirst` for it is refused too.
+- **Read-only on every runtime** while `agent_runs.plan_phase = 'planning'`:
+  `#permissionMode` gives the runtime `read_only` (SDK: plus `planMode`/`submitPlan`, the Claude
+  plugin ≥ 1.5.0 runs `permissionMode: 'plan'` and intercepts `ExitPlanMode`); `#approvalRequester`
+  follows the order of `decideToolPermission` (`planning` option): an `ExitPlanMode` arriving there
+  hands the plan over, a stop rule still asks a person, everything else is refused before rules,
+  autonomy levels and full access (`#refuseWhilePlanning`; `PermissionRules.autoAllow` passes
+  `planning` too); `#planTools` wraps every non-read-only tool
+  (Hive5, apps, canvas, A2A) so its handler refuses, and adds `submit_plan`.
+- **Plan → park → decision:** `#submitPlan` stores the next version (`agent_run_plans`), the run
+  parks when the turn ends (`#parkForPlan`: no session, `blocked`, `agent.plan.changed`, an
+  `approval` notification linking `…?plan=<id>`). `POST /plans/:id/decide {action, version}`:
+  `approve` → `continuePlan(phase 'approved')` resumes the provider session with the agent's own
+  permissions; `revise {feedback}` → `continuePlan(phase 'planning')`; `reject {reason?}` → ends
+  the run. A run that ends otherwise cancels its pending plan. Parked plan runs survive restarts
+  (kept out of `recoverInterruptedRuns`, core re-attach and device orphan handling).
+- **Who:** the acting user or an admin who can read the run, app session only (`client !== 'api'`).
+- **Routes:** `GET /plans/channel/:channelId`, `GET /runs/:runId/plans`, `GET /plans/:id`,
+  `POST /plans/:id/decide`, `GET|PUT /plan-first/channels/:channelId`. Run details carry `planPhase`.
+- **Web:** `plan-first.tsx` — `PlanCard` (chat slot `chat.message.after`, run page, Notice Island
+  `notice.actions`), `ChannelPlanFirstToggle` (`channel.header`), `PlanFirstSwitch` (agent form,
+  disabled with the reason for providers without plan mode), „Najpierw plan” on the manual run.
+- **Known gaps:** Pulpit / Skrzynka do not list plan cards; hive-core and device runs get no
+  Claude plan mode of their own (they plan read-only and hand over with `submit_plan`).
+

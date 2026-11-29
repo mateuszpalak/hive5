@@ -130,6 +130,7 @@ export function toAgentBody(v: AgentFormValues) {
     runnerTarget: v.runnerTarget,
     invocationPolicy: { mode: v.invocationPolicy.mode, allowlist: v.invocationPolicy.mode === 'allowlist' ? v.invocationPolicy.allowlist : [] },
     guards: v.guards,
+    planFirst: v.planFirst,
   };
 }
 
@@ -237,7 +238,7 @@ export function useDeleteAgent() {
 export function useStartRun(agentId: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { prompt: string; projectId?: Id; runnerTarget?: string; autonomyLevel?: AutonomyLevel }) =>
+    mutationFn: async (body: { prompt: string; projectId?: Id; runnerTarget?: string; autonomyLevel?: AutonomyLevel; planFirst?: boolean }) =>
       (await api.post(`/api/agents/${agentId}/runs`, body, agentRunResponseSchema)).run,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: agentKeys.runs(agentId) });

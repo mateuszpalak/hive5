@@ -69,6 +69,9 @@ export const API_ERROR_CODES = [
   'run_paused',
   'not_waiting',
   'no_job',
+  // agents: plan-first (PLQ-433)
+  'plan_first_unsupported',
+  'plan_not_waiting',
 ] as const;
 
 export const apiErrorCodeSchema = z.enum(API_ERROR_CODES);

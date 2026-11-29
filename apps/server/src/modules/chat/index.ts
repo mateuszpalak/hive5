@@ -63,6 +63,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.bus.on('agent.limit_pause.changed', async ({ pause }) => {
     if (pause.chat) await runner.markPaused(pause.runId, pause.status === 'pending' || pause.status === 'scheduled', pause.reason);
   });
+  // PLQ-433: the reply of a run waiting on its plan says so, not „Pisze odpowiedź…”
+  ctx.bus.on('agent.plan.changed', async ({ plan }) => {
+    if (plan.chat) await runner.markPlanWaiting(plan.runId, plan.status === 'pending');
+  });
   ctx.bus.on('agent.run.finished', async ({ runId, status, result, error }) => {
     await runner.finishOrphanReply(runId, { status, result, error });
   });
