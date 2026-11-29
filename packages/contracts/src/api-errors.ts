@@ -1,0 +1,107 @@
+import { z } from 'zod';
+
+/**
+ * Closed list of `error.code` values the server answers with (PLQ-425). Adding a code means adding
+ * it here; the web client maps every code to a Polish message (`apps/web/src/lib/api-errors.ts`) and
+ * the compiler points at every place that must learn it. Codes are part of the wire contract:
+ * never rename one, add a new code instead. A client must treat a code it does not know as a
+ * generic error (a newer server may send it).
+ */
+export const API_ERROR_CODES = [
+  // generic, by HTTP status
+  'bad_request',
+  'validation_failed',
+  'unauthorized',
+  'forbidden',
+  'not_found',
+  'conflict',
+  'gone',
+  'payload_too_large',
+  'unsupported_media_type',
+  'range_not_satisfiable',
+  'rate_limited',
+  'internal',
+  'service_unavailable',
+  'shutting_down',
+  // auth and webhooks
+  'google_disabled',
+  'invalid_signature',
+  'misconfigured',
+  // features and modules that are switched off or not loaded
+  'feature_disabled',
+  'disabled',
+  'unavailable',
+  'chat_unavailable',
+  'knowledge_unavailable',
+  'plugin_unavailable',
+  // marketplace
+  'dependency_missing',
+  'dependency_conflict',
+  'settings_invalid',
+  // chat attachments
+  'too_many_uploads',
+  'file_too_large',
+  // canvas
+  'canvas_conflict',
+  'canvas_too_large',
+  // agents: providers
+  'provider_error',
+  'provider_unavailable',
+  'provider_coming_soon',
+  'provider_cli_missing',
+  'provider_update_failed',
+  'provider_no_link',
+  'provider_bad_code',
+  'provider_not_waiting',
+  'provider_expired',
+  'provider_refused',
+  'provider_not_saved',
+  // agents: limits
+  'limits_unavailable',
+  'limit_exhausted',
+  'invalid_settings',
+  // agents: invocation and runs
+  'agent_disabled',
+  'agent_invocation_denied',
+  'owner_command_denied',
+  'not_steerable',
+  'not_paused',
+  'run_paused',
+  'not_waiting',
+  'no_job',
+] as const;
+
+export const apiErrorCodeSchema = z.enum(API_ERROR_CODES);
+export type ApiErrorCode = z.infer<typeof apiErrorCodeSchema>;
+
+const API_ERROR_CODE_SET: ReadonlySet<string> = new Set(API_ERROR_CODES);
+
+export const isApiErrorCode = (code: string): code is ApiErrorCode => API_ERROR_CODE_SET.has(code);
+
+/**
+ * What a client accepts: any string code (forward compatible), a message and optional details.
+ * Narrow the code with `isApiErrorCode`.
+ */
+export const apiErrorBodySchema = z.object({
+  error: z.object({
+    code: z.string().max(100),
+    message: z.string(),
+    details: z.unknown().optional(),
+  }),
+});
+
+/** What this server version sends: the code is one of `API_ERROR_CODES`. */
+export const apiErrorBodyStrictSchema = z.strictObject({
+  error: z.strictObject({
+    code: apiErrorCodeSchema,
+    message: z.string().min(1),
+    details: z.unknown().optional(),
+  }),
+});
+
+/** Error body returned by every failing API call. */
+export type ApiErrorBody = z.infer<typeof apiErrorBodyStrictSchema>;
+
+export const apiErrorBody = (code: ApiErrorCode, message: string, details?: unknown): ApiErrorBody => ({
+  error: { code, message, ...(details !== undefined ? { details } : {}) },
+});

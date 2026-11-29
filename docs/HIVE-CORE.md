@@ -18,7 +18,9 @@ user's herdr and herdr's agent sessions in Hive5. `~/refs/a noncommercial projec
 This document is normative. The TypeScript mirror of the protocol is
 `packages/hive-core-client/src/protocol.ts`; the machine-readable schema is
 `crates/hive-core/schema/hive-core.openrpc.json` (written by the core workstream, served by
-`rpc.discover` and `hive-core schema`). All three change together.
+`rpc.discover` and `hive-core schema`). All three change together. The frames the daemon sends are
+also described by `crates/hive-core/schema/hive-core.schema.json` (JSON Schema 2020-12, generated
+with `schemars` from the typed frames in `src/protocol.rs`; §3.1) — regenerate it, never edit it.
 
 Contents: §1 components · §2 binary, paths, socket · §3 wire protocol · §4 sessions, status,
 events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 persistence & recovery ·
@@ -48,6 +50,7 @@ events · §5 methods · §6 agent sessions · §7 terminal sessions · §8 pers
 |---|---|---|
 | daemon, CLI, runner client, MCP permission server | `crates/hive-core` (Rust) | core workstream |
 | OpenRPC schema | `crates/hive-core/schema/hive-core.openrpc.json` | core workstream |
+| frame JSON Schema + sample frames | `crates/hive-core/schema/hive-core.{schema,samples}.json` (generated) | core workstream |
 | TS client + `FakeCore` | `packages/hive-core-client` | groundwork (done) |
 | runner protocol v2, pairing, attachments, run tokens (types) | `packages/contracts/src/runners.ts` | groundwork (done) |
 | `CoreRunner`, `/ws/runner` v2 hub, pairing API, `/mcp/run` | `apps/server/src/modules/{agents,runners}` | server-runtime workstream |
@@ -86,7 +89,7 @@ hive-core pair    --server URL [--name N]      # headless device pairing (§10.2
 hive-core mcp-permission --socket PATH         # stdio MCP server for --permission-prompt-tool (§6.4)
 hive-core status | ls | read <id> | attach <id> [--control] | kill <id> | approve <id> <req> allow|deny
 hive-core herdr status | ls | read <id> | set [--export on|off] [--import on|off]   # §17
-hive-core schema                               # prints the OpenRPC document
+hive-core schema [--json-schema]               # prints the OpenRPC document (or the frame JSON Schema)
 hive-core --version                            # "hive-core 0.2.0 (protocol 1)"
 ```
 
@@ -152,27 +155,31 @@ error instead of truncating.
   for one connection are written in a single ordered stream. A response to `events.subscribe` is
   written **before** its replayed events (clients may still buffer unknown subscription ids —
   `HiveCoreClient` does).
-- **Handshake**: the first request must be `server.hello {client:{name,version}, protocol: 1}`.
+- **Handshake**: the first request must be `server.hello {client:{name,version}, protocol: 1,
+  contractRevision?}`. The result carries `contractRevision` and `capabilities` (§3.1).
   Anything else first → `-32003 {reason: hello_required}`. Unsupported protocol →
   `-32003 {reason: protocol_mismatch}` with `data.supported: [1]`.
 - **Notifications** (daemon → client, no `id`): `event`, `events.overflow`, `terminal.output`,
   `session.detached` (shapes in `protocol.ts` `CoreNotificationMap`). Clients never send
   notifications (they are ignored).
 - **Errors**: standard JSON-RPC codes plus the application range; `error.data.reason` is a stable
-  machine string, `error.message` is human readable (Polish where it reaches the UI).
+  machine string, `error.message` is human readable (Polish where it reaches the UI). Reasons are a
+  closed list (Rust `ErrorReason` in `src/error.rs`, OpenRPC `components.schemas.ErrorReason`, TS
+  `CORE_ERROR_REASONS` in `packages/hive-core-client/src/error-reasons.ts`, kept equal by tests); a
+  reason is added, never renamed, and a client treats one it does not know as `unknown`.
 
 | code | name | typical `reason` |
 |---|---|---|
 | -32700 | parse error | `parse_error` |
 | -32600 | invalid request | `invalid_request`, `line_too_long`, `batch_unsupported` |
 | -32601 | method not found | `method_not_found` |
-| -32602 | invalid params | `invalid_params`, `invalid_env`, `invalid_cwd`, `invalid_kind` |
+| -32602 | invalid params | `invalid_params`, `invalid_env`, `invalid_cwd`, `invalid_kind`, `invalid_config_dir`, `config_dir_forbidden` |
 | -32603 | internal | `internal` |
 | -32001 | not found | `session_not_found`, `approval_not_found`, `subscription_not_found`, `attachment_not_found` |
-| -32002 | invalid state | `session_exited`, `already_decided`, `not_controller`, `not_terminal`, `turn_in_progress` |
-| -32003 | unauthorized | `hello_required`, `peer_not_allowed`, `protocol_mismatch` |
-| -32004 | limit | `max_sessions`, `queue_full` |
-| -32005 | spawn failed | `claude_not_found`, `codex_not_found`, `isolation_unavailable`, `spawn_error` |
+| -32002 | invalid state | `session_exited`, `already_decided`, `not_controller`, `not_terminal`, `shutting_down`, `runner_not_configured`, `herdr_unavailable` |
+| -32003 | unauthorized | `hello_required`, `protocol_mismatch` |
+| -32004 | limit | `max_sessions`, `queue_full`, `uid_range_exhausted` |
+| -32005 | spawn failed | `claude_not_found`, `codex_not_found`, `isolation_unavailable`, `isolation_required`, `spawn_error` |
 | -32006 | replay gap | `replay_gap` (+ `data.oldestSeq`) |
 | -32007 | unsupported | `unsupported_platform` |
 | -32008 | timeout | `timeout` |
@@ -184,6 +191,36 @@ error instead of truncating.
   (the client library does this automatically). `terminal.output` for slow attachments is
   coalesced; if still too slow the attachment is detached (`session.detached {reason}`) and the
   client re-attaches (getting a fresh screen snapshot).
+
+
+### 3.1 Contract revision, capabilities and frame validation (PLQ-424)
+
+- `protocol` (1) is the framing / handshake generation: a mismatch means no conversation at all.
+- `contractRevision` (`CONTRACT_REVISION` in `src/protocol.rs`, now 1) is the method / frame
+  contract. It is bumped only for an **incompatible** change (a field removed or changing meaning, a
+  method gone); additive changes keep it and add a capability. Daemons built before PLQ-424 send
+  neither field and count as revision 0 with unknown capabilities.
+- `capabilities` are stable ids of what the daemon build understands (`json-schema`,
+  `session-update`, `agent-guards`, `setting-sources`, `plugin-dirs`, `herdr`); never renamed.
+  `features` stays what is usable on this machine (bwrap, run_as …).
+- The TS client (`@hive/hive-core-client`) sends its revision in the hello and checks the answer
+  with `coreCompatibility` (`packages/contracts/src/core-contract.ts`): a daemon older than
+  `CORE_MIN_CONTRACT_REVISION` (now 0 — every daemon speaking protocol 1 is accepted) or another
+  protocol → `CoreIncompatibleError` with the Polish UI sentence „Hive5 Core wymaga aktualizacji…”;
+  a newer revision → „Aplikacja Hive5 wymaga aktualizacji…”. `client.incompatibility` and the
+  `incompatible` event expose the state; reconnects keep trying.
+- The client validates **every** incoming line with zod (`src/schema.ts`): a line that is not JSON,
+  a bad envelope or a notification with a malformed body is logged and dropped (`frameError`
+  event, `CoreFrameError {kind, method, issues}` — field paths only, never contents); a malformed
+  result rejects its call with `CLIENT_ERROR.invalidResponse` (-32092). Unknown notification
+  methods, event types and agent event types are ignored (forward compatible); unknown object
+  fields pass through.
+- `src/schema.test.ts` checks the zod schemas against `hive-core.schema.json` (same methods,
+  notifications, event types, field names and optionality, the `ErrorReason` list) and validates
+  every frame of `hive-core.samples.json` (built from the Rust types) with both ajv and zod.
+  `tests/protocol.rs` (`real_frames_conform_to_the_schema_types`) proves that a real daemon's
+  frames deserialize into the typed Rust frames and serialize back unchanged. After changing a
+  frame: `HIVE_CORE_UPDATE_SCHEMA=1 cargo test --manifest-path crates/hive-core/Cargo.toml`.
 
 ---
 
@@ -247,7 +284,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 
 | method | what |
 |---|---|
-| `server.hello` | handshake (§3); returns `{protocol, version, daemonId, startedAt, features, connectionId}`. `features` ⊆ `agent, terminal, approvals, runner, run_as, bwrap, replay` |
+| `server.hello` | handshake (§3, §3.1); returns `{protocol, version, daemonId, startedAt, features, connectionId, contractRevision, capabilities}`. `features` ⊆ `agent, terminal, approvals, runner, run_as, bwrap, replay` |
 | `server.status` | `CoreDaemonInfo` (contracts): version, pid, socket, state dir, session counts, runner info, isolation availability |
 | `server.stop {drain?, timeoutSec?}` | stop; `drain` waits for running agent turns (default 60 s), then suspends agents and ends terminals; emits `server.stopping` |
 | `rpc.discover` | the OpenRPC document |
@@ -674,7 +711,7 @@ keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
 
 | server → device | runner action |
 |---|---|
-| `hello {deviceId, protocol, features}` | negotiate `min(2, protocol)`; then (v2) send own hello |
+| `hello {deviceId, protocol, features, contractRevision?, capabilities?}` | negotiate `min(2, protocol)`; then (v2) send own hello. `contractRevision` (PLQ-421) is compared with `SERVER_CONTRACT_REVISION` (1): another value is logged as a warning, a missing one as info — never a reason to disconnect |
 | `run.start {job}` | validate; resolve cwd: `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, „Brak lokalnej ścieżki dla projektu <name> — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt}}` and send `run.accepted` |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |

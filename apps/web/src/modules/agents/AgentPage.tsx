@@ -7,6 +7,7 @@ import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spi
 import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentUsageCard } from './UsagePanel';
 import { AgentMemoryCard } from './AgentMemoryCard';
+import { AgentPermissionRulesCard } from './permission-rules';
 import { AgentFeedbackCard, AgentProposals } from './learning';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentSetupCard, AgentSetupResume } from './AgentSetup';
@@ -376,6 +377,7 @@ export function AgentPage() {
         <AgentUsageCard agent={agent} />
         <AgentFeedbackCard agent={agent} canManage={canManage} />
         <AgentMemoryCard agentId={agent.id} />
+        <AgentPermissionRulesCard agentId={agent.id} />
       </RightPanel>
     </div>
   );

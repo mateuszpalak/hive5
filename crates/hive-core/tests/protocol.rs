@@ -5,6 +5,7 @@
 mod common;
 
 use common::*;
+use hive_core::error::ErrorReason;
 use serde_json::{json, Value};
 use std::process::Command;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -86,7 +87,7 @@ async fn subscriptions_replay_and_unsubscribe() {
     let sub = r["subscriptionId"].as_str().unwrap().to_string();
     // another connection cannot drop it
     let e = rpc_err(c.call("events.unsubscribe", json!({"subscriptionId": sub})).await);
-    assert_eq!(e.reason, "subscription_not_found");
+    assert_eq!(e.reason, ErrorReason::SubscriptionNotFound);
     c2.call("events.unsubscribe", json!({"subscriptionId": sub})).await.unwrap();
     // future seq → nothing replayed
     let r = c2.call("events.subscribe", json!({"fromSeq": 1_000_000})).await.unwrap();
@@ -217,4 +218,104 @@ async fn socket_permissions() {
     let m = line(&mut r).await;
     assert_eq!(m["result"]["behavior"], "allow");
     assert_eq!(m["result"]["updatedInput"]["file_path"], "a");
+}
+
+async fn checked_call(c: &mut hive_core::client::Client, method: &str, params: Value) -> Value {
+    let r = c.call(method, params).await.unwrap_or_else(|e| panic!("{method}: {e}"));
+    hive_core::protocol::conform_result(method, &r).unwrap();
+    r
+}
+
+/// PLQ-424: what a real daemon sends matches the typed frames behind `schema/hive-core.schema.json`
+/// (deserializes and serializes back unchanged — no missing, extra or renamed fields).
+#[tokio::test]
+async fn real_frames_conform_to_the_schema_types() {
+    use hive_core::protocol::{conform_frame, conform_result};
+    let d = TestDaemon::start().await;
+    let mut c = d.client().await;
+    conform_result("server.hello", &c.hello).unwrap();
+    assert_eq!(c.hello["contractRevision"], hive_core::protocol::CONTRACT_REVISION);
+    assert!(c.hello["capabilities"].as_array().unwrap().iter().any(|x| x == "json-schema"));
+    let mut w = d.client().await;
+    checked_call(&mut w, "events.subscribe", json!({"fromSeq": 0})).await;
+    checked_call(&mut c, "server.status", json!({})).await;
+    let started = checked_call(
+        &mut c,
+        "session.start",
+        json!({"kind": "agent", "cwd": d.workspace, "agent": {"prompt": "tool:Bash:npm test", "permissionMode": "ask_first"}}),
+    )
+    .await;
+    let sid = started["session"]["id"].as_str().unwrap().to_string();
+    // agent turn with an approval: every notification frame on the watcher conforms
+    let mut seen = std::collections::BTreeSet::new();
+    let mut approved = false;
+    let fut = async {
+        loop {
+            let n = w.next_notification().await.unwrap();
+            conform_frame(&n).unwrap_or_else(|e| panic!("{e}"));
+            let ev = &n["params"]["event"];
+            seen.insert(ev["type"].as_str().unwrap_or("").to_string());
+            if ev["type"] == "approval.requested" && !approved {
+                approved = true;
+                let rid = ev["data"]["approval"]["requestId"].clone();
+                checked_call(&mut c, "session.approve", json!({"sessionId": sid, "requestId": rid, "decision": "allow", "decidedBy": "u1"})).await;
+            }
+            if is(ev, "agent.turn.finished", &sid) {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(T, fut).await.expect("turn finished");
+    for kind in ["session.created", "session.status", "agent.turn.started", "agent.event", "approval.requested", "approval.resolved", "agent.turn.finished"] {
+        assert!(seen.contains(kind), "no {kind} in {seen:?}");
+    }
+    checked_call(&mut c, "session.list", json!({})).await;
+    checked_call(&mut c, "session.get", json!({"sessionId": sid})).await;
+    checked_call(&mut c, "session.ack", json!({"sessionId": sid})).await;
+    checked_call(&mut c, "session.update", json!({"sessionId": sid, "name": "Przegląd", "labels": {"a": "b"}})).await;
+    let page = checked_call(&mut c, "session.read", json!({"sessionId": sid, "fromSeq": 0})).await;
+    for e in page["events"].as_array().unwrap() {
+        conform_frame(&json!({"jsonrpc": "2.0", "method": "event", "params": {"subscriptionId": "x", "event": e}})).unwrap();
+    }
+    checked_call(&mut c, "session.read", json!({"sessionId": sid, "format": "transcript"})).await;
+    checked_call(&mut c, "runner.status", json!({})).await;
+    checked_call(&mut c, "herdr.status", json!({})).await;
+    checked_call(&mut c, "herdr.sessions", json!({})).await;
+
+    // terminal: attach, output, screen, resize, detach
+    let term =
+        checked_call(&mut c, "session.start", json!({"kind": "terminal", "cwd": d.workspace, "terminal": {"command": ["/bin/sh"], "cols": 80, "rows": 10}}))
+            .await;
+    let tid = term["session"]["id"].as_str().unwrap().to_string();
+    let att = checked_call(&mut c, "session.attach", json!({"sessionId": tid, "mode": "control"})).await["attachmentId"].as_str().unwrap().to_string();
+    checked_call(&mut c, "terminal.input", json!({"sessionId": tid, "data": "echo hive-$((40+2))", "keys": ["Enter"]})).await;
+    let fut = async {
+        loop {
+            let n = c.next_notification().await.unwrap();
+            conform_frame(&n).unwrap_or_else(|e| panic!("{e}"));
+            if n["method"] == "terminal.output" {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(T, fut).await.expect("terminal output");
+    checked_call(&mut c, "terminal.resize", json!({"sessionId": tid, "cols": 100, "rows": 20})).await;
+    checked_call(&mut c, "session.read", json!({"sessionId": tid, "format": "screen"})).await;
+    checked_call(&mut c, "session.detach", json!({"attachmentId": att})).await;
+    checked_call(&mut c, "session.kill", json!({"sessionId": tid, "signal": "KILL", "remove": true})).await;
+
+    // error frames, including one without an id; a client with another contract revision still connects
+    let (mut r, mut wr) = raw(&d).await;
+    wr.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session.list\"}\n").await.unwrap();
+    conform_frame(&line(&mut r).await).unwrap();
+    wr.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"server.hello\",\"params\":{\"client\":{\"name\":\"t\",\"version\":\"0\"},\"protocol\":1,\"contractRevision\":99}}\n")
+        .await
+        .unwrap();
+    let hello = line(&mut r).await;
+    conform_frame(&hello).unwrap();
+    conform_result("server.hello", &hello["result"]).unwrap();
+    wr.write_all(b"not json\n").await.unwrap();
+    let parse = line(&mut r).await;
+    assert!(parse["id"].is_null());
+    conform_frame(&parse).unwrap();
 }

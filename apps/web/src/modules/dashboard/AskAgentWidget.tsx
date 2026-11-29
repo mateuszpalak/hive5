@@ -1,3 +1,4 @@
+import { agentsResponseSchema } from '@hive/contracts';
 import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
@@ -38,7 +39,7 @@ export function AskAgentWidget({
   const ids = useId();
   const agentsQ = useQuery({
     queryKey: ['dashboard', org.id, 'ask-agents'],
-    queryFn: async () => (await api.get<{ agents: AskAgent[] }>('/api/agents')).agents,
+    queryFn: async () => (await api.get('/api/agents', agentsResponseSchema)).agents,
     staleTime: 60_000,
   });
   const agents = useMemo(() => askableAgents(agentsQ.data ?? []), [agentsQ.data]);

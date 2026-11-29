@@ -6,6 +6,7 @@
 mod common;
 
 use common::*;
+use hive_core::error::ErrorReason;
 use serde_json::json;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
@@ -100,22 +101,22 @@ async fn root_daemon_refuses_root_sessions_and_foreign_dirs() {
     let mut c = d.client().await;
     // no runAsKey → would run as root
     let e = rpc_err(c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": {"permissionMode": "full"}})).await);
-    assert_eq!(e.reason, "isolation_required");
+    assert_eq!(e.reason, ErrorReason::IsolationRequired);
     // terminals cannot drop the uid
     let e = rpc_err(c.call("session.start", json!({"kind": "terminal", "cwd": d.workspace, "isolation": {"runAsKey": "user:u1"}})).await);
-    assert_eq!(e.reason, "isolation_required");
+    assert_eq!(e.reason, ErrorReason::IsolationRequired);
     // claudeConfigDir outside the configured roots is never handed over
     let e = rpc_err(
         c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "isolation": {"runAsKey": "user:u1"}, "agent": {"claudeConfigDir": "/etc"}})).await,
     );
-    assert_eq!(e.reason, "config_dir_forbidden");
+    assert_eq!(e.reason, ErrorReason::ConfigDirForbidden);
     assert_eq!(std::fs::metadata("/etc").unwrap().uid(), 0);
     // the client cannot choose the executed binary through PATH
     let e = rpc_err(
         c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "env": {"PATH": "/tmp/evil"}, "isolation": {"runAsKey": "user:u1"}, "agent": {}}))
             .await,
     );
-    assert_eq!(e.reason, "invalid_env");
+    assert_eq!(e.reason, ErrorReason::InvalidEnv);
 }
 
 #[tokio::test]

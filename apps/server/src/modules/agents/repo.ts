@@ -411,6 +411,15 @@ export async function findConversationSession(db: Queryable, agentId: Id, userId
   return row?.providerSessionId ?? null;
 }
 
+/** Provider session of a run when it belongs to this agent and ran on this account (not across a `!reset`). */
+export async function findRunSession(db: Queryable, runId: Id, input: { agentId: Id; executorId: Id }): Promise<string | null> {
+  const [row] = await db<{ providerSessionId: string | null }[]>`
+    SELECT r.provider_session_id FROM agent_runs r JOIN agents a ON a.id = r.agent_id
+    WHERE r.id = ${runId} AND r.agent_id = ${input.agentId} AND coalesce(r.executor_user_id, r.acting_user_id) = ${input.executorId}
+      AND r.provider_session_id IS NOT NULL AND (a.session_reset_at IS NULL OR r.started_at > a.session_reset_at)`;
+  return row?.providerSessionId ?? null;
+}
+
 /** Active runs of an agent (`!stop`), those of one conversation first. */
 export async function activeRunsOf(db: Queryable, agentId: Id, channelId?: Id | null): Promise<{ id: Id; channelId: Id | null }[]> {
   return db<{ id: Id; channelId: Id | null }[]>`
@@ -448,7 +457,7 @@ export async function listSummaryEvents(db: Queryable, runIds: Id[]): Promise<Ma
         THEN jsonb_set(data, '{output}', to_jsonb(left(data ->> 'output', 2000) || E'\\n…\\n' || right(data ->> 'output', 2000)))
         ELSE data END AS data
     FROM agent_run_events
-    WHERE run_id = ANY(${runIds}::uuid[]) AND type IN ('tool_use', 'tool_result', 'approval_request', 'status', 'error', 'message', 'guard', 'done')
+    WHERE run_id = ANY(${runIds}::uuid[]) AND type IN ('tool_use', 'tool_result', 'approval_request', 'approval_auto', 'status', 'error', 'message', 'guard', 'done')
     ORDER BY run_id, seq`;
   for (const { runId, ...e } of rows) {
     const list = out.get(runId);
@@ -513,7 +522,7 @@ export async function listChannelApprovals(db: Queryable, filter: { orgId: Id; c
     SELECT ap.*, r.context ->> 'threadId' AS chat_thread_id, r.context ->> 'chatMessageId' AS chat_message_id,
            r.context ->> 'conversationId' AS chat_conversation_id
     FROM agent_approvals ap JOIN agent_runs r ON r.id = ap.run_id
-    WHERE ap.org_id = ${filter.orgId} AND r.context ->> 'channelId' = ${filter.channelId}
+    WHERE ap.org_id = ${filter.orgId} AND r.context ->> 'channelId' = ${filter.channelId} AND ap.rule_id IS NULL
     ORDER BY ap.created_at DESC LIMIT ${filter.limit ?? 100}`;
   return rows.map(({ chatThreadId, chatMessageId, chatConversationId, ...a }) => ({
     ...a,

@@ -15,7 +15,9 @@ import type {
 
 /**
  * Hive5 Core JSON-RPC protocol (docs/HIVE-CORE.md §3–§6) — the TypeScript mirror of
- * `crates/hive-core/schema/hive-core.openrpc.json`. Both must change together.
+ * `crates/hive-core/schema/hive-core.openrpc.json`. Both must change together. The frames the
+ * daemon sends are also described by `crates/hive-core/schema/hive-core.schema.json` (generated
+ * from the Rust types) and checked at runtime by the zod schemas in `schema.ts` (PLQ-424).
  *
  * Transport: newline-delimited JSON (one JSON-RPC 2.0 message per line, UTF-8) over a unix socket
  * (Windows: named pipe) or the stdio of `hive-core connect`. No batches. The first request on a
@@ -81,39 +83,11 @@ export const CORE_ERROR = {
 export type CoreErrorCode = (typeof CORE_ERROR)[keyof typeof CORE_ERROR];
 
 /** machine readable reason in `error.data.reason` */
-export type CoreErrorReason =
-  | 'session_not_found'
-  | 'approval_not_found'
-  | 'subscription_not_found'
-  | 'session_exited'
-  | 'already_decided'
-  | 'not_controller'
-  | 'hello_required'
-  | 'peer_not_allowed'
-  | 'protocol_mismatch'
-  | 'max_sessions'
-  | 'claude_not_found'
-  | 'isolation_unavailable'
-  | 'replay_gap'
-  | 'line_too_long'
-  | 'cwd_forbidden'
-  | 'unsupported_platform'
-  | 'invalid_env'
-  | 'duplicate'
-  | 'queue_full'
-  | 'shutting_down'
-  | 'not_terminal'
-  | 'attachment_not_found'
-  | 'spawn_error'
-  | 'invalid_cwd'
-  | 'invalid_kind'
-  | 'uid_range_exhausted'
-  | 'runner_not_configured'
-  | 'batch_unsupported'
-  | (string & {});
+export type { CoreErrorReason } from './error-reasons.ts';
 
 export interface CoreErrorData {
-  reason: CoreErrorReason;
+  /** untrusted wire value; read it through `CoreRpcError.reason` (narrowed to `CoreErrorReason`) */
+  reason: string;
   /** replay_gap: oldest seq still in the journal */
   oldestSeq?: number;
   [key: string]: unknown;
@@ -467,6 +441,8 @@ export type CoreNotificationMethod = keyof CoreNotificationMap & string;
 export interface ServerHelloParams {
   client: { name: string; version: string };
   protocol: number;
+  /** the client's contract revision (informational, PLQ-424) */
+  contractRevision?: number;
 }
 
 export interface ServerHelloResult {
@@ -477,6 +453,10 @@ export interface ServerHelloResult {
   features: CoreFeature[];
   /** connection id assigned to this client (terminal controller id) */
   connectionId: string;
+  /** PLQ-424: method / frame contract revision (absent = a daemon built before it, revision 0) */
+  contractRevision?: number;
+  /** PLQ-424: protocol capabilities of the daemon build (`CORE_CAPABILITIES`; unknown ids are kept) */
+  capabilities?: string[];
 }
 
 export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'replay' | 'herdr' | 'codex' | (string & {});

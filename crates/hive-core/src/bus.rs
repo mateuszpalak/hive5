@@ -237,6 +237,7 @@ impl Bus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorReason;
     use crate::rpc::conn::Outbound;
 
     fn bus(dir: &std::path::Path) -> Bus {
@@ -301,7 +302,7 @@ mod tests {
         }
         let (conn, _rx) = ConnHandle::new("c1".into(), None);
         let err = b.subscribe_conn(&conn, &json!(1), EventFilter { from_seq: Some(0), ..Default::default() }).err().unwrap();
-        assert_eq!(err.reason, "replay_gap");
+        assert_eq!(err.reason, ErrorReason::ReplayGap);
         assert!(err.extra["oldestSeq"].as_u64().unwrap() > 1);
     }
 
