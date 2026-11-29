@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { AgentRunEvent } from '@hive/contracts';
 import { defineTool, type PluginHost, type ProviderSessionOptions, type ProviderUserContext } from '@hive/plugin-sdk';
-import { appServerArgs, codexEnv } from '../1.0.0/cli.ts';
-import { CodexTurnMapper, normalizeRateLimits, unknownLimits } from '../1.0.0/events.ts';
-import { createCodexProvider } from '../1.0.0/index.ts';
-import { approvalTitle, codexModel, forbiddenPaths, permissionPolicy } from '../1.0.0/session.ts';
+import { appServerArgs, codexEnv } from '../1.1.0/cli.ts';
+import { CodexTurnMapper, normalizeRateLimits, unknownLimits } from '../1.1.0/events.ts';
+import { createCodexProvider } from '../1.1.0/index.ts';
+import { approvalTitle, codexModel, forbiddenPaths, permissionPolicy } from '../1.1.0/session.ts';
 
 const FAKE = join(import.meta.dirname, 'fake-codex.mjs');
 const log = { debug() {}, info() {}, warn() {}, error() {} };
@@ -99,7 +99,8 @@ describe('mapping (unit)', () => {
   it('never widens the permission mode', () => {
     expect(permissionPolicy('read_only', '/w')).toMatchObject({ approvalPolicy: 'never', sandbox: 'read-only', sandboxPolicy: { type: 'readOnly', networkAccess: false } });
     expect(permissionPolicy('ask_first', '/w')).toMatchObject({ approvalPolicy: 'untrusted', sandboxPolicy: { type: 'workspaceWrite', writableRoots: ['/w'], networkAccess: false } });
-    expect(permissionPolicy('full', '/w').sandbox).toBe('workspace-write');
+    // PLQ-434: full keeps the network but still asks Hive5 (which allows all but stop rules)
+    expect(permissionPolicy('full', '/w')).toMatchObject({ approvalPolicy: 'untrusted', sandbox: 'workspace-write', sandboxPolicy: { networkAccess: true } });
     expect(codexModel('sonnet')).toBeNull();
     expect(codexModel('default')).toBeNull();
     expect(codexModel('gpt-6.2-sol')).toBe('gpt-6.2-sol');

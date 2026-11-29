@@ -1,6 +1,7 @@
 import type { Actor, Agent, AgentRun, AgentRunEvent, Channel, Id, IsoDate, JsonObject, ProviderLimits, RunStatus, Task } from './domain.ts';
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';
+import type { StopRuleRef } from './stop-rules.ts';
 
 /**
  * Cross-module wire types, events and service methods that the modules added on top of the base
@@ -85,6 +86,8 @@ export interface AgentApproval {
   chat?: AgentApprovalChatRef;
   /** PLQ-428: approved automatically by this permission rule (no person decided) */
   ruleId?: Id | null;
+  /** PLQ-434: the call hit this stop rule — it always waits for a person (no „Zawsze pozwalaj”) */
+  stopRule?: StopRuleRef | null;
 }
 
 /** The chat turn an approval belongs to: the agent's reply to `triggerMessageId`. */

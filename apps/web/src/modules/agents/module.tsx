@@ -1,5 +1,5 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Bot, Gauge, LayoutTemplate, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { Bot, Gauge, LayoutTemplate, OctagonPause, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { AgentsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
@@ -15,6 +15,7 @@ import { NewAgentDialogHost } from './NewAgentDialogHost';
 import { openNewAgent } from './team-templates';
 import { AgentSetupDmSlot } from './AgentSetupSlot';
 import { PermissionRulesPanel } from './permission-rules';
+import { StopRulesPanel } from './stop-rules';
 import './types';
 
 export default defineWebModule({
@@ -34,6 +35,8 @@ export default defineWebModule({
     { id: 'agents-autonomy', label: 'Autonomia agentów', icon: Gauge, order: 15, minRole: 'admin', component: AgentAutonomyPanel },
     // PLQ-428: „Zawsze pozwalaj na…” rules — everyone sees the ones that concern them, admins all
     { id: 'agents-permission-rules', label: 'Reguły zgód', icon: ShieldCheck, order: 16, component: PermissionRulesPanel },
+    // PLQ-434: always-ask commands — everyone sees them, admins add their own
+    { id: 'agents-stop-rules', label: 'Reguły zatrzymania', icon: OctagonPause, order: 17, component: StopRulesPanel },
   ],
   // „Prosto / Technicznie” — how agents answer this person (F10)
   settingsCards: [{ id: 'agents.reply-style', slot: 'profile', order: 500, component: ReplyStyleSettingsCard }],

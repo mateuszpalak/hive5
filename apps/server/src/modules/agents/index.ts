@@ -9,7 +9,8 @@ import { createLearning, registerLearningRoutes } from './learning.ts';
 import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
 import { registerLimitRoutes } from './limit-routes.ts';
 import { createPermissionRules } from './permission-rules.ts';
-import { registerPermissionRuleRoutes } from './permission-rules-routes.ts';
+import { createStopRules } from './stop-rules.ts';
+import { registerPermissionRuleRoutes, registerStopRuleRoutes } from './permission-rules-routes.ts';
 import { createProvidersService } from './providers.ts';
 import { createQuickJudge } from './quick-judge.ts';
 import * as repo from './repo.ts';
@@ -40,10 +41,11 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const runtime = runtimeMode();
   const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir), db: ctx.db, log: ctx.log.child({ component: 'hive-core' }) });
   const tokens = new RunTokens(ctx);
-  const rules = createPermissionRules(ctx);
+  const stopRules = createStopRules(ctx);
+  const rules = createPermissionRules(ctx, stopRules);
   // PLQ-429: versions of agent results in task worktrees, accepted / revised by people
   const reviews = new ResultReviews(ctx);
-  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, reviews });
+  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews });
   const startTurn = async (request: ReviseRequest) => {
     const live = await runs.start(request.agentId, { prompt: request.prompt, actingUserId: request.actingUserId, context: request.context, idempotencyKey: request.idempotencyKey });
     return { runId: live.runId };
@@ -98,6 +100,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
 
   registerRoutes(ctx, { service, runs, approvals, providers, rules, comments });
   registerPermissionRuleRoutes(ctx, rules);
+  registerStopRuleRoutes(ctx, stopRules);
   registerLearningRoutes(ctx, learning);
   registerLimitRoutes(ctx, { runs, chains });
   registerReviewRoutes(ctx, reviews, comments);
