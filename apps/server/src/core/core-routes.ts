@@ -1,3 +1,4 @@
+import type { MeResponse } from '@hive/contracts';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -9,7 +10,6 @@ import {
   updateSettingsBodySchema,
   serverContractInfo,
   type ApiTokenInfo,
-  type Me,
   type OrgMemberResponse,
   type OrgMembersResponse,
   type OrgWithRole,
@@ -51,7 +51,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
 
   // ---- me --------------------------------------------------------------------------------------
 
-  app.get('/api/me', { preHandler: auth.requireUser }, async (req): Promise<Me> => {
+  app.get('/api/me', { preHandler: auth.requireUser }, async (req): Promise<MeResponse> => {
     const me = await identity.getMe(auth.user(req).id);
     if (!me) throw notFound();
     return me;

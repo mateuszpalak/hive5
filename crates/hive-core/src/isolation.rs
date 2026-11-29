@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
-use crate::error::{RpcError, RpcResult};
+use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::store;
 use crate::types::{IsolationLimits, IsolationOptions, SandboxMode};
 
@@ -63,14 +63,14 @@ fn valid_env_name(name: &str) -> bool {
 /// Validate the request's `env` additions (names, sizes, deny list).
 pub fn validate_request_env(env: &BTreeMap<String, String>) -> RpcResult<()> {
     if env.len() > 100 {
-        return Err(RpcError::invalid_params_reason("invalid_env", "Za dużo zmiennych środowiska (maks. 100)"));
+        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, "Za dużo zmiennych środowiska (maks. 100)"));
     }
     for (k, v) in env {
         if !valid_env_name(k) || is_denied_request_env(k) {
-            return Err(RpcError::invalid_params_reason("invalid_env", format!("Zmienna środowiska niedozwolona: {k}")));
+            return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, format!("Zmienna środowiska niedozwolona: {k}")));
         }
         if v.len() > 32 * 1024 {
-            return Err(RpcError::invalid_params_reason("invalid_env", format!("Wartość zmiennej {k} jest za długa")));
+            return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, format!("Wartość zmiennej {k} jest za długa")));
         }
     }
     Ok(())
@@ -111,9 +111,9 @@ pub fn build_env(
 pub fn confine(roots: &[PathBuf], path: &str) -> RpcResult<PathBuf> {
     let p = Path::new(path);
     if !p.is_absolute() {
-        return Err(RpcError::invalid_params_reason("invalid_cwd", "cwd musi być ścieżką bezwzględną"));
+        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidCwd, "cwd musi być ścieżką bezwzględną"));
     }
-    let canon = std::fs::canonicalize(p).map_err(|_| RpcError::invalid_params_reason("invalid_cwd", format!("Katalog nie istnieje: {path}")))?;
+    let canon = std::fs::canonicalize(p).map_err(|_| RpcError::invalid_params_reason(ErrorReason::InvalidCwd, format!("Katalog nie istnieje: {path}")))?;
     if inside_roots(roots, &canon) {
         Ok(canon)
     } else {
@@ -127,10 +127,10 @@ pub fn confine(roots: &[PathBuf], path: &str) -> RpcResult<PathBuf> {
 pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Path, dir: &str) -> RpcResult<PathBuf> {
     let p = Path::new(dir);
     if !p.is_absolute() {
-        return Err(RpcError::invalid_params_reason("invalid_config_dir", "claudeConfigDir musi być ścieżką bezwzględną"));
+        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidConfigDir, "claudeConfigDir musi być ścieżką bezwzględną"));
     }
     let canon = std::fs::canonicalize(p)
-        .map_err(|_| RpcError::invalid_params_reason("invalid_config_dir", format!("Katalog konfiguracji Claude nie istnieje: {dir}")))?;
+        .map_err(|_| RpcError::invalid_params_reason(ErrorReason::InvalidConfigDir, format!("Katalog konfiguracji Claude nie istnieje: {dir}")))?;
     let mut roots: Vec<PathBuf> = cfg.isolation.run_as.config_roots.clone();
     roots.extend(workspace_roots.iter().cloned());
     let canon_roots: Vec<PathBuf> = roots.iter().map(|r| std::fs::canonicalize(r).unwrap_or_else(|_| r.clone())).collect();
@@ -140,7 +140,7 @@ pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Pat
         Ok(canon)
     } else {
         Err(RpcError::invalid_params_reason(
-            "config_dir_forbidden",
+            ErrorReason::ConfigDirForbidden,
             format!("Katalog konfiguracji Claude {dir} jest poza dozwolonymi katalogami (isolation.runAs.configRoots)"),
         ))
     }
@@ -153,7 +153,7 @@ pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::Session
         return Ok(());
     }
     Err(RpcError::spawn_failed(
-        "isolation_required",
+        ErrorReason::IsolationRequired,
         match kind {
             crate::types::SessionKind::Terminal => "Terminale są niedostępne, gdy Hive5 Core działa jako root (sesje muszą działać jako osobny użytkownik)",
             crate::types::SessionKind::Agent => {
@@ -316,7 +316,7 @@ pub fn plan(
             plan.gid = Some(uid);
         } else if required {
             return Err(RpcError::spawn_failed(
-                "isolation_unavailable",
+                ErrorReason::IsolationUnavailable,
                 "Uruchamianie jako osobny użytkownik jest niedostępne (wymaga demona z uprawnieniami root i isolation.runAs.enabled)",
             ));
         }
@@ -328,7 +328,7 @@ pub fn plan(
         SandboxMode::Bwrap | SandboxMode::Auto => match caps.bwrap_for(plan.uid) {
             Some(b) => plan.bwrap = Some(b),
             None if required => {
-                return Err(RpcError::spawn_failed("isolation_unavailable", "Sandbox bwrap jest niedostępny na tym komputerze"));
+                return Err(RpcError::spawn_failed(ErrorReason::IsolationUnavailable, "Sandbox bwrap jest niedostępny na tym komputerze"));
             }
             None => plan.sandbox_unavailable = mode == SandboxMode::Bwrap,
         },
@@ -580,7 +580,7 @@ impl UidAllocator {
         let used: std::collections::HashSet<u32> = s.keys.values().copied().collect();
         let uid = (self.range[0]..=self.range[1])
             .find(|u| !used.contains(u))
-            .ok_or_else(|| RpcError::limit("uid_range_exhausted", "Wyczerpano pulę identyfikatorów użytkowników"))?;
+            .ok_or_else(|| RpcError::limit(ErrorReason::UidRangeExhausted, "Wyczerpano pulę identyfikatorów użytkowników"))?;
         s.keys.insert(key.to_string(), uid);
         store::write_json_atomic(&self.path, &*s, 0o600).map_err(|e| RpcError::internal(e.to_string()))?;
         Ok(uid)
@@ -620,7 +620,7 @@ mod tests {
             let mut r = BTreeMap::new();
             r.insert(bad.to_string(), "v".to_string());
             let e = build_env(&cfg, &daemon, Some(&r), &[]).unwrap_err();
-            assert_eq!(e.reason, "invalid_env", "{bad}");
+            assert_eq!(e.reason, ErrorReason::InvalidEnv, "{bad}");
         }
         let mut r = BTreeMap::new();
         r.insert("BIG".to_string(), "x".repeat(40 * 1024));
@@ -635,15 +635,15 @@ mod tests {
         std::fs::create_dir_all(&inner).unwrap();
         let roots = vec![root.path().join("ws")];
         assert!(confine(&roots, inner.to_str().unwrap()).is_ok());
-        assert_eq!(confine(&roots, "relative/x").unwrap_err().reason, "invalid_cwd");
-        assert_eq!(confine(&roots, outside.path().to_str().unwrap()).unwrap_err().reason, "cwd_forbidden");
+        assert_eq!(confine(&roots, "relative/x").unwrap_err().reason, ErrorReason::InvalidCwd);
+        assert_eq!(confine(&roots, outside.path().to_str().unwrap()).unwrap_err().reason, ErrorReason::CwdForbidden);
         #[cfg(unix)]
         {
             let link = root.path().join("ws/escape");
             std::os::unix::fs::symlink(outside.path(), &link).unwrap();
-            assert_eq!(confine(&roots, link.to_str().unwrap()).unwrap_err().reason, "cwd_forbidden");
+            assert_eq!(confine(&roots, link.to_str().unwrap()).unwrap_err().reason, ErrorReason::CwdForbidden);
             let dotdot = format!("{}/../../", inner.display());
-            assert_eq!(confine(&roots, &dotdot).unwrap_err().reason, "cwd_forbidden");
+            assert_eq!(confine(&roots, &dotdot).unwrap_err().reason, ErrorReason::CwdForbidden);
         }
     }
 
@@ -657,7 +657,7 @@ mod tests {
         assert_eq!(p.bwrap, None);
         assert!(!p.sandbox_unavailable);
         let o2 = IsolationOptions { required: Some(true), ..o.clone() };
-        assert_eq!(plan(&caps, &cfg, Some(&o2), &[], true, |_| Ok(1)).unwrap_err().reason, "isolation_unavailable");
+        assert_eq!(plan(&caps, &cfg, Some(&o2), &[], true, |_| Ok(1)).unwrap_err().reason, ErrorReason::IsolationUnavailable);
         let o3 = IsolationOptions { sandbox: Some(SandboxMode::Bwrap), ..Default::default() };
         assert!(plan(&caps, &cfg, Some(&o3), &[], true, |_| Ok(1)).unwrap().sandbox_unavailable);
 
@@ -722,8 +722,8 @@ mod tests {
         let user = Caps { root: false, ..Default::default() };
         let none = Plan::default();
         let dropped = Plan { uid: Some(20000), gid: Some(20000), ..Default::default() };
-        assert_eq!(require_dropped_uid(&root, &none, SessionKind::Terminal).unwrap_err().reason, "isolation_required");
-        assert_eq!(require_dropped_uid(&root, &none, SessionKind::Agent).unwrap_err().reason, "isolation_required");
+        assert_eq!(require_dropped_uid(&root, &none, SessionKind::Terminal).unwrap_err().reason, ErrorReason::IsolationRequired);
+        assert_eq!(require_dropped_uid(&root, &none, SessionKind::Agent).unwrap_err().reason, ErrorReason::IsolationRequired);
         assert!(require_dropped_uid(&root, &dropped, SessionKind::Agent).is_ok());
         assert!(require_dropped_uid(&user, &none, SessionKind::Terminal).is_ok());
     }
@@ -739,15 +739,15 @@ mod tests {
         cfg.isolation.run_as.config_roots = vec![users.clone()];
         let ok = confine_config_dir(&cfg, &[], &state, users.join("u1/claude").to_str().unwrap()).unwrap();
         assert!(ok.ends_with("u1/claude"));
-        assert_eq!(confine_config_dir(&cfg, &[], &state, "/etc").unwrap_err().reason, "config_dir_forbidden");
-        assert_eq!(confine_config_dir(&cfg, &[], &state, users.to_str().unwrap()).unwrap_err().reason, "config_dir_forbidden");
-        assert_eq!(confine_config_dir(&cfg, &[], &state, state.to_str().unwrap()).unwrap_err().reason, "config_dir_forbidden");
-        assert_eq!(confine_config_dir(&cfg, &[], &state, "rel/x").unwrap_err().reason, "invalid_config_dir");
-        assert_eq!(confine_config_dir(&cfg, &[], &state, users.join("nope").to_str().unwrap()).unwrap_err().reason, "invalid_config_dir");
+        assert_eq!(confine_config_dir(&cfg, &[], &state, "/etc").unwrap_err().reason, ErrorReason::ConfigDirForbidden);
+        assert_eq!(confine_config_dir(&cfg, &[], &state, users.to_str().unwrap()).unwrap_err().reason, ErrorReason::ConfigDirForbidden);
+        assert_eq!(confine_config_dir(&cfg, &[], &state, state.to_str().unwrap()).unwrap_err().reason, ErrorReason::ConfigDirForbidden);
+        assert_eq!(confine_config_dir(&cfg, &[], &state, "rel/x").unwrap_err().reason, ErrorReason::InvalidConfigDir);
+        assert_eq!(confine_config_dir(&cfg, &[], &state, users.join("nope").to_str().unwrap()).unwrap_err().reason, ErrorReason::InvalidConfigDir);
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink("/etc", users.join("u1/evil")).unwrap();
-            assert_eq!(confine_config_dir(&cfg, &[], &state, users.join("u1/evil").to_str().unwrap()).unwrap_err().reason, "config_dir_forbidden");
+            assert_eq!(confine_config_dir(&cfg, &[], &state, users.join("u1/evil").to_str().unwrap()).unwrap_err().reason, ErrorReason::ConfigDirForbidden);
         }
     }
 
@@ -759,7 +759,7 @@ mod tests {
         assert_eq!(a.uid_for("user:a").unwrap(), 100);
         assert_eq!(a.uid_for("user:b").unwrap(), 101);
         assert_eq!(a.uid_for("user:a").unwrap(), 100);
-        assert_eq!(a.uid_for("user:c").unwrap_err().reason, "uid_range_exhausted");
+        assert_eq!(a.uid_for("user:c").unwrap_err().reason, ErrorReason::UidRangeExhausted);
         let b = UidAllocator::open(path, [100, 101]);
         assert_eq!(b.uid_for("user:b").unwrap(), 101);
     }

@@ -1,3 +1,4 @@
+import { meResponseSchema } from '@hive/contracts';
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Me, OrgWithRole, Project, ProjectsResponse, User, UserSettings } from '@hive/contracts';
@@ -37,9 +38,9 @@ export function useMeQuery() {
     queryKey: coreKeys.me,
     queryFn: async () => {
       try {
-        return await api.get<Me>('/api/me', { noOrg: true });
+        return await api.get('/api/me', meResponseSchema, { noOrg: true });
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401) return null;
+        if (err instanceof ApiError && err.code === 'unauthorized') return null;
         throw err;
       }
     },

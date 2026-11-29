@@ -1,12 +1,13 @@
+import { handoffResponseSchema, handoffsResponseSchema, teamSettingsResponseSchema } from '@hive/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DecideHandoffBody, Handoff, HandoffStatus, TeamSettings, TeamSettingsBody } from '@hive/contracts';
+import type { DecideHandoffBody, HandoffStatus, TeamSettingsBody } from '@hive/contracts';
 import { api, teamKeys, useSession } from '@/shell';
 
 export function useHandoffs(box: 'incoming' | 'outgoing', statuses?: HandoffStatus[]) {
   const { org } = useSession();
   return useQuery({
     queryKey: [...teamKeys.handoffs(org.id, box), statuses?.join(',') ?? ''],
-    queryFn: async () => (await api.get<{ handoffs: Handoff[] }>('/api/team/handoffs', { query: { box, ...(statuses ? { status: statuses.join(',') } : {}) } })).handoffs,
+    queryFn: async () => (await api.get('/api/team/handoffs', handoffsResponseSchema, { query: { box, ...(statuses ? { status: statuses.join(',') } : {}) } })).handoffs,
   });
 }
 
@@ -15,19 +16,19 @@ export function useHandoff(id: string | null) {
     queryKey: ['team', 'handoff', id ?? ''],
     enabled: Boolean(id),
     retry: false,
-    queryFn: async () => (await api.get<{ handoff: Handoff }>(`/api/team/handoffs/${id}`)).handoff,
+    queryFn: async () => (await api.get(`/api/team/handoffs/${id}`, handoffResponseSchema)).handoff,
   });
 }
 
 export function useTeamSettings() {
   const { org } = useSession();
-  return useQuery({ queryKey: teamKeys.settings(org.id), queryFn: async () => (await api.get<{ settings: TeamSettings }>('/api/team/settings')).settings });
+  return useQuery({ queryKey: teamKeys.settings(org.id), queryFn: async () => (await api.get('/api/team/settings', teamSettingsResponseSchema)).settings });
 }
 
 export function useSaveTeamSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: TeamSettingsBody) => api.put<{ settings: TeamSettings }>('/api/team/settings', body),
+    mutationFn: (body: TeamSettingsBody) => api.put('/api/team/settings', body, teamSettingsResponseSchema),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['team'] }),
   });
 }
@@ -37,7 +38,7 @@ export function useDecideHandoff() {
   return useMutation({
     mutationFn: (input: { id: string } & DecideHandoffBody) => {
       const { id, ...body } = input;
-      return api.post<{ handoff: Handoff }>(`/api/team/handoffs/${id}/decide`, body);
+      return api.post(`/api/team/handoffs/${id}/decide`, body, handoffResponseSchema);
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['team'] }),
   });
@@ -46,7 +47,7 @@ export function useDecideHandoff() {
 export function useCancelHandoff() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.post<{ handoff: Handoff }>(`/api/team/handoffs/${id}/cancel`, {}),
+    mutationFn: (id: string) => api.post(`/api/team/handoffs/${id}/cancel`, {}, handoffResponseSchema),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['team'] }),
   });
 }
