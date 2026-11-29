@@ -45,7 +45,7 @@ Every clickable control is one of three heights, defined once in `styles.css`:
 
 ## Chat appearance (per person)
 
-- Ustawienia → Wygląd (and „Wygląd rozmowy…” in the conversation ⋯ menu) set the layout (Płasko / Dymki),
+- Ustawienia → Wygląd (and „Wygląd rozmowy” in a channel's options in the right sidebar, or the DM ⋯ menu) set the layout (Płasko / Dymki),
   text size (S / M / L), density and wallpaper. Stored in `UserSettings.chatAppearance`, read with
   `chatAppearanceOf()`; it changes only what this person sees, on every device.
 - `MessageList` puts the choice on its box as `data-chat-*`; `MessageItem` marks its parts

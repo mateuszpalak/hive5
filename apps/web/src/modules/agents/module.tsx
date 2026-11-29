@@ -16,7 +16,7 @@ import { openNewAgent } from './team-templates';
 import { AgentSetupDmSlot } from './AgentSetupSlot';
 import { PermissionRulesPanel } from './permission-rules';
 import { ChannelPlanFirstToggle, ChatPlanCards, PlanNoticeActions, PlanRealtime } from './plan-first';
-import { ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
+import { ChannelAutonomyOptions, ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
 import { StopRulesPanel } from './stop-rules';
 import './types';
 
@@ -76,6 +76,8 @@ export default defineWebModule({
       { id: 'agents.plan-first', order: 85, component: ChannelPlanFirstToggle },
       { id: 'agents.autonomy', order: 90, component: ChannelAutonomySlot },
     ],
+    // PLQ-464: the same level with its picker in the channel's options (right sidebar)
+    'channel.options': [{ id: 'agents.autonomy', order: 10, component: ChannelAutonomyOptions }],
     'project.settings': [{ id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot }],
     // F8: the diff of an agent's instruction proposal in Skrzynka
     'dashboard.decision': [{ id: 'agents.instructions-proposal', order: 10, component: ProposalDecisionSlot }],
