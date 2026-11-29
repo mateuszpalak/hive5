@@ -1,0 +1,86 @@
+import { lazy, Suspense } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { AlertCircle, Bot, MessageSquare } from 'lucide-react';
+import { useSession, useStartDm, type AgentProfileSlotProps } from '@/shell';
+import { Badge, Button, Card, Spinner, StatusText, agentStatus } from '@/ui';
+import { useAgent } from './api';
+import { AgentAvatar, AgentStatusBadge } from './components';
+
+// the agent page is a lazy route: its „Profil agenta” block loads with it, not with the shell
+const AgentProfileBlock = lazy(() => import('./AgentPage').then((m) => ({ default: m.AgentProfileBlock })));
+
+function Loading() {
+  return (
+    <div className="grid h-32 place-items-center" role="status" aria-label="Wczytywanie profilu agenta">
+      <Spinner className="size-5" />
+    </div>
+  );
+}
+
+/**
+ * `profile.agent`: an agent's profile outside its page (the chat's right sidebar, PLQ-463) — the
+ * header with „Napisz wiadomość” / „Otwórz pełny profil” and the agent page's „Profil agenta” block.
+ */
+export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
+  const q = useAgent(agentId);
+  const { user, hasRole } = useSession();
+  const navigate = useNavigate();
+  const dm = useStartDm();
+  const agent = q.data?.agent;
+  if (!agent) {
+    if (q.isLoading) return <Loading />;
+    return (
+      <p className="flex items-start gap-2 text-sm text-muted" role="alert">
+        <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+        {(q.error as Error | null)?.message ?? 'Nie udało się wczytać profilu agenta.'}
+      </p>
+    );
+  }
+  const canManage = (agent.ownerId ?? agent.authorId) === user.id || hasRole('admin');
+  const status = agentStatus(agent);
+  return (
+    <>
+      <Card>
+        <div className="flex items-start gap-3 p-4 pb-3">
+          <AgentAvatar agent={agent} size="xl" live />
+          <div className="min-w-0 flex-1 pt-0.5">
+            <h3 id={titleId} className="font-display text-lg leading-tight font-bold break-words">
+              {agent.name}
+            </h3>
+            {agent.role && <p className="mt-0.5 text-sm text-muted">{agent.role}</p>}
+            <div className="mt-1.5">{agent.disabledAt ? <Badge tone="danger">Wyłączony</Badge> : <AgentStatusBadge status={agent.status} />}</div>
+          </div>
+        </div>
+        {status && (
+          <p className="mx-4 mb-3 flex rounded-lg bg-surface-2 px-3 py-2 text-sm text-fg ring-1 ring-border/60 ring-inset">
+            <StatusText status={status} until />
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2 border-t border-border p-3">
+          <Button
+            className="flex-auto whitespace-nowrap"
+            size="sm"
+            variant="primary"
+            icon={<MessageSquare className="size-3.5" />}
+            loading={dm.isPending}
+            onClick={() => dm.mutate({ kind: 'agent', id: agent.id })}
+          >
+            Napisz wiadomość
+          </Button>
+          <Button
+            className="flex-auto whitespace-nowrap"
+            size="sm"
+            variant="outline"
+            icon={<Bot className="size-3.5" />}
+            onClick={() => void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } })}
+          >
+            Otwórz pełny profil
+          </Button>
+        </div>
+      </Card>
+      <Suspense fallback={<Loading />}>
+        <AgentProfileBlock agent={agent} canManage={canManage} />
+      </Suspense>
+    </>
+  );
+}
