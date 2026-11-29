@@ -74,6 +74,7 @@ pub mod windows {
 
     // SAFETY: the descriptor is immutable after creation and only read by CreateNamedPipeW.
     unsafe impl Send for OwnerOnly {}
+    // SAFETY: as above, shared access only ever reads the descriptor.
     unsafe impl Sync for OwnerOnly {}
 
     impl OwnerOnly {
@@ -91,7 +92,8 @@ pub mod windows {
 
         fn create(&self, options: &ServerOptions, name: &str) -> io::Result<NamedPipeServer> {
             use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
-            let mut attrs = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: self.descriptor, bInheritHandle: 0 };
+            let mut attrs =
+                SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: self.descriptor, bInheritHandle: 0 };
             // SAFETY: `attrs` outlives the call; the descriptor stays valid while `self` lives.
             unsafe { options.create_with_security_attributes_raw(name, &mut attrs as *mut SECURITY_ATTRIBUTES as *mut std::ffi::c_void) }
         }

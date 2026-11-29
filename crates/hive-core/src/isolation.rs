@@ -129,7 +129,8 @@ pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Pat
     if !p.is_absolute() {
         return Err(RpcError::invalid_params_reason("invalid_config_dir", "claudeConfigDir musi być ścieżką bezwzględną"));
     }
-    let canon = std::fs::canonicalize(p).map_err(|_| RpcError::invalid_params_reason("invalid_config_dir", format!("Katalog konfiguracji Claude nie istnieje: {dir}")))?;
+    let canon = std::fs::canonicalize(p)
+        .map_err(|_| RpcError::invalid_params_reason("invalid_config_dir", format!("Katalog konfiguracji Claude nie istnieje: {dir}")))?;
     let mut roots: Vec<PathBuf> = cfg.isolation.run_as.config_roots.clone();
     roots.extend(workspace_roots.iter().cloned());
     let canon_roots: Vec<PathBuf> = roots.iter().map(|r| std::fs::canonicalize(r).unwrap_or_else(|_| r.clone())).collect();
@@ -138,7 +139,10 @@ pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Pat
     if ok {
         Ok(canon)
     } else {
-        Err(RpcError::invalid_params_reason("config_dir_forbidden", format!("Katalog konfiguracji Claude {dir} jest poza dozwolonymi katalogami (isolation.runAs.configRoots)")))
+        Err(RpcError::invalid_params_reason(
+            "config_dir_forbidden",
+            format!("Katalog konfiguracji Claude {dir} jest poza dozwolonymi katalogami (isolation.runAs.configRoots)"),
+        ))
     }
 }
 
@@ -152,7 +156,9 @@ pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::Session
         "isolation_required",
         match kind {
             crate::types::SessionKind::Terminal => "Terminale są niedostępne, gdy Hive5 Core działa jako root (sesje muszą działać jako osobny użytkownik)",
-            crate::types::SessionKind::Agent => "Hive5 Core działa jako root — sesja agenta wymaga osobnego użytkownika (isolation.runAsKey i isolation.runAs.enabled)",
+            crate::types::SessionKind::Agent => {
+                "Hive5 Core działa jako root — sesja agenta wymaga osobnego użytkownika (isolation.runAsKey i isolation.runAs.enabled)"
+            }
         },
     ))
 }
