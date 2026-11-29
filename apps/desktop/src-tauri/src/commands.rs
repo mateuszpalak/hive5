@@ -1,0 +1,577 @@
+//! Every Tauri command the webview can invoke (PLQ-423).
+//!
+//! - One command per intent with typed arguments and results; there is no generic passthrough to
+//!   the daemon. Each hive-core method the UI uses has its own `core_*` command, and the daemon
+//!   connection only sends [`crate::core::Method`]s.
+//! - Every command returns `Result<_, CommandError>` (`error.rs`), a tagged union the web UI
+//!   handles exhaustively.
+//! - [`builder`] collects them for both the invoke handler and the TypeScript bindings
+//!   (`apps/web/src/platform/bindings.ts`); the `bindings_are_up_to_date` test fails when the
+//!   committed file differs from what these signatures generate. Regenerate with
+//!   `npm run desktop:bindings`.
+//!
+//! Mobile builds have no daemon, keychain or updater: those commands answer
+//! `CommandError::Unsupported` / `CoreUnavailable` (or an empty result where the UI expects one).
+
+use tauri::AppHandle;
+#[cfg(desktop)]
+use tauri::Manager;
+
+use crate::error::{CommandError, CommandResult};
+use crate::ipc::{
+    AppUpdateInfo, ApprovalDecision, AttachMode, CoreAttachment, CoreInfo, CoreRunnerInfo, DeviceHerdrSettings, HostMetrics, LocalClaudeStatus,
+    LocalCoreSession, LocalDeviceInfo, LocalHerdrStatus, RunnerConfigureInput, SecureKey, TerminalStartInput, UpdateChannel,
+};
+
+#[cfg(desktop)]
+use crate::core::{self as hive_core, CoreManager};
+
+#[cfg(mobile)]
+const NO_CORE: &str = "Hive5 Core nie jest dostępny na tym urządzeniu";
+
+#[cfg(mobile)]
+fn no_core<T>() -> CommandResult<T> {
+    Err(CommandError::core_unavailable(NO_CORE))
+}
+
+#[cfg(mobile)]
+fn unsupported<T>(what: &str) -> CommandResult<T> {
+    Err(CommandError::unsupported(format!("{what} nie jest dostępne na tym urządzeniu")))
+}
+
+// ---- keychain (session token only) --------------------------------------------------------------
+
+#[tauri::command]
+#[specta::specta]
+pub fn secure_get(key: SecureKey) -> CommandResult<Option<String>> {
+    #[cfg(desktop)]
+    return crate::secure::get(key.as_str());
+    #[cfg(mobile)]
+    {
+        let _ = key;
+        unsupported("Pęk kluczy")
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn secure_set(key: SecureKey, value: String) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return crate::secure::set(key.as_str(), &value);
+    #[cfg(mobile)]
+    {
+        let _ = (key, value);
+        unsupported("Pęk kluczy")
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn secure_delete(key: SecureKey) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return crate::secure::delete(key.as_str());
+    #[cfg(mobile)]
+    {
+        let _ = key;
+        unsupported("Pęk kluczy")
+    }
+}
+
+// ---- login, links, server ------------------------------------------------------------------------
+
+/// Start a one-shot HTTP listener on 127.0.0.1 for the Google login redirect; returns its port.
+/// The callback URL is emitted to the webview as the `auth-callback` event.
+#[tauri::command]
+#[specta::specta]
+pub fn start_auth_listener(app: AppHandle) -> CommandResult<u16> {
+    #[cfg(desktop)]
+    return crate::auth_listener::start(app);
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        unsupported("Logowanie przez przeglądarkę systemową")
+    }
+}
+
+/// Open a link outside the app (system browser / mail client): `https:`, `mailto:`, and plain
+/// `http:` only for loopback or the configured server (see `webview_guard::external_open_allowed`).
+#[tauri::command]
+#[specta::specta]
+pub fn open_external(app: AppHandle, url: String) -> CommandResult<()> {
+    crate::webview_guard::open_external(&app, &url)
+}
+
+/// Check that an address is a Hive5 server (`GET /auth/config`) before the UI saves it; the
+/// webview's CSP only reaches the server it is already configured for.
+#[tauri::command]
+#[specta::specta]
+pub async fn probe_server(url: String) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return crate::webview_guard::probe_server(&url).await;
+    #[cfg(mobile)]
+    {
+        let _ = url;
+        unsupported("Sprawdzanie serwera")
+    }
+}
+
+/// Unread counter → tray tooltip/title (the dock/taskbar badge is set from JS).
+#[tauri::command]
+#[specta::specta]
+pub fn set_unread(app: AppHandle, count: u32) -> CommandResult<()> {
+    #[cfg(desktop)]
+    crate::tray::set_unread(&app, count);
+    #[cfg(mobile)]
+    let _ = (app, count);
+    Ok(())
+}
+
+// ---- Hive5 Core: lifecycle and app settings -------------------------------------------------------
+
+/// Daemon availability, connection, version and the app's core settings.
+#[tauri::command]
+#[specta::specta]
+pub async fn core_info(app: AppHandle) -> CommandResult<CoreInfo> {
+    #[cfg(desktop)]
+    return Ok(app.state::<CoreManager>().info(&app).await);
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        Ok(CoreInfo {
+            installed: false,
+            connected: false,
+            socket: String::new(),
+            state_dir: String::new(),
+            sidecar: None,
+            version: None,
+            daemon_id: None,
+            error: Some(NO_CORE.into()),
+            settings: crate::ipc::CoreSettings::default(),
+        })
+    }
+}
+
+/// Connect to (or start) the local daemon.
+#[tauri::command]
+#[specta::specta]
+pub async fn core_start(app: AppHandle) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return app.state::<CoreManager>().ensure(&app).await.map(|_| ());
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        no_core()
+    }
+}
+
+/// Stop the local daemon (`drain` = let running agent turns finish; default on).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_stop(app: AppHandle, drain: Option<bool>) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return app.state::<CoreManager>().stop(drain.unwrap_or(true)).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, drain);
+        no_core()
+    }
+}
+
+/// "Działaj w tle po zamknięciu aplikacji".
+#[tauri::command]
+#[specta::specta]
+pub fn core_set_keep_running(app: AppHandle, keep: bool) -> CommandResult<()> {
+    #[cfg(desktop)]
+    {
+        let mut s = hive_core::load_settings(&app);
+        s.keep_running = keep;
+        hive_core::save_settings(&app, &s)
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, keep);
+        no_core()
+    }
+}
+
+// ---- Hive5 Core: device runner ----------------------------------------------------------------------
+
+/// Runner mode state of the local daemon (`runner.status`).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_runner_status(app: AppHandle) -> CommandResult<CoreRunnerInfo> {
+    #[cfg(desktop)]
+    return hive_core::runner_status(&app, &app.state::<CoreManager>()).await;
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        no_core()
+    }
+}
+
+/// Start/refresh the device runner; a new device token is stored in the OS keychain first.
+#[tauri::command]
+#[specta::specta]
+pub async fn core_runner_configure(app: AppHandle, input: RunnerConfigureInput) -> CommandResult<CoreRunnerInfo> {
+    #[cfg(desktop)]
+    return hive_core::configure_runner(&app, &app.state::<CoreManager>(), input).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, input);
+        no_core()
+    }
+}
+
+/// Stop sharing this device (`forget` also removes the device token from the keychain).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_runner_disable(app: AppHandle, forget: Option<bool>) -> CommandResult<CoreRunnerInfo> {
+    #[cfg(desktop)]
+    return hive_core::disable_runner(&app, &app.state::<CoreManager>(), forget.unwrap_or(false)).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, forget);
+        no_core()
+    }
+}
+
+/// Is a device token stored in the keychain?
+#[tauri::command]
+#[specta::specta]
+pub fn core_runner_paired() -> CommandResult<bool> {
+    #[cfg(desktop)]
+    return Ok(hive_core::has_token());
+    #[cfg(mobile)]
+    Ok(false)
+}
+
+// ---- Hive5 Core: herdr --------------------------------------------------------------------------------
+
+/// herdr integration on this computer: the herdr found, counts, last error (`herdr.status`).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_herdr_status(app: AppHandle) -> CommandResult<LocalHerdrStatus> {
+    #[cfg(desktop)]
+    return hive_core::herdr_status(&app, &app.state::<CoreManager>()).await;
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        no_core()
+    }
+}
+
+/// Local herdr opt-in, used when the server cannot store the device setting (`herdr.configure`).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_herdr_configure(app: AppHandle, settings: DeviceHerdrSettings) -> CommandResult<LocalHerdrStatus> {
+    #[cfg(desktop)]
+    return hive_core::herdr_configure(&app, &app.state::<CoreManager>(), settings).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, settings);
+        no_core()
+    }
+}
+
+// ---- Hive5 Core: sessions and terminals ----------------------------------------------------------------
+
+/// Sessions of the local daemon (`session.list`; exited ones only with `includeExited`).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_session_list(app: AppHandle, include_exited: Option<bool>) -> CommandResult<Vec<LocalCoreSession>> {
+    #[cfg(desktop)]
+    return hive_core::list_sessions(&app, &app.state::<CoreManager>(), include_exited.unwrap_or(false)).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, include_exited);
+        no_core()
+    }
+}
+
+/// Transcript (markdown) of an agent session, or the screen of a terminal (`session.read`).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_session_transcript(app: AppHandle, session_id: String) -> CommandResult<String> {
+    #[cfg(desktop)]
+    return hive_core::read_transcript(&app, &app.state::<CoreManager>(), &session_id).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, session_id);
+        no_core()
+    }
+}
+
+/// A person's answer to a tool approval of a local session (`session.approve`, decided by the
+/// desktop user).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_session_approve(app: AppHandle, session_id: String, request_id: String, decision: ApprovalDecision) -> CommandResult<LocalCoreSession> {
+    #[cfg(desktop)]
+    return hive_core::approve(&app, &app.state::<CoreManager>(), &session_id, &request_id, decision).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, session_id, request_id, decision);
+        no_core()
+    }
+}
+
+/// Live attachment (`session.attach`): `observe` only watches, `control` may type; `force` takes
+/// control over from whoever has it (they get `core://detached`).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_session_attach(app: AppHandle, session_id: String, mode: AttachMode, force: bool) -> CommandResult<CoreAttachment> {
+    #[cfg(desktop)]
+    return hive_core::attach(&app, &app.state::<CoreManager>(), &session_id, mode, force).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, session_id, mode, force);
+        no_core()
+    }
+}
+
+/// End an attachment (`session.detach`).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_session_detach(app: AppHandle, attachment_id: String) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return hive_core::detach(&app, &app.state::<CoreManager>(), &attachment_id).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, attachment_id);
+        no_core()
+    }
+}
+
+/// New terminal (default shell) in a mapped local project directory (`session.start`).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_terminal_start(app: AppHandle, input: TerminalStartInput) -> CommandResult<LocalCoreSession> {
+    #[cfg(desktop)]
+    return hive_core::start_terminal(&app, &app.state::<CoreManager>(), input).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, input);
+        no_core()
+    }
+}
+
+/// Keystrokes for a terminal (`terminal.input`; only the controller may type).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_terminal_input(app: AppHandle, session_id: String, data: String) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return hive_core::terminal_input(&app, &app.state::<CoreManager>(), &session_id, &data).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, session_id, data);
+        no_core()
+    }
+}
+
+/// Resize a terminal's PTY (`terminal.resize`).
+#[tauri::command]
+#[specta::specta]
+pub async fn core_terminal_resize(app: AppHandle, session_id: String, cols: u16, rows: u16) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return hive_core::terminal_resize(&app, &app.state::<CoreManager>(), &session_id, cols, rows).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, session_id, cols, rows);
+        no_core()
+    }
+}
+
+// ---- this computer ----------------------------------------------------------------------------------
+
+/// Local Claude Code login of this computer (`claude auth status --json`).
+#[tauri::command]
+#[specta::specta]
+pub async fn claude_status() -> CommandResult<LocalClaudeStatus> {
+    #[cfg(desktop)]
+    return Ok(hive_core::claude_status().await);
+    #[cfg(mobile)]
+    Ok(LocalClaudeStatus { error: Some(NO_CORE.into()), ..Default::default() })
+}
+
+/// Folder picker (project → local repository). Returns null when cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn pick_folder(app: AppHandle, title: Option<String>) -> CommandResult<Option<String>> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let mut dialog = app.dialog().file();
+        if let Some(t) = title {
+            dialog = dialog.set_title(t);
+        }
+        dialog.pick_folder(move |folder| {
+            let _ = tx.send(folder.and_then(|f| f.into_path().ok()).map(|p| p.to_string_lossy().into_owned()));
+        });
+        rx.await.map_err(|e| CommandError::io(e.to_string()))
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, title);
+        unsupported("Wybór folderu")
+    }
+}
+
+/// Check that a path is a local git repository (project mapping).
+#[tauri::command]
+#[specta::specta]
+pub fn check_repo_path(path: String) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return hive_core::validate_repo_path(&path);
+    #[cfg(mobile)]
+    {
+        let _ = path;
+        no_core()
+    }
+}
+
+/// CPU, RAM and battery of this computer for the status bar (polled while the window is visible).
+#[tauri::command]
+#[specta::specta]
+pub async fn host_metrics() -> CommandResult<HostMetrics> {
+    #[cfg(desktop)]
+    return crate::host_metrics::read().await;
+    #[cfg(mobile)]
+    unsupported("Obciążenie komputera")
+}
+
+/// Name and OS of this computer (prefills the device name when pairing).
+#[tauri::command]
+#[specta::specta]
+pub fn device_info() -> CommandResult<LocalDeviceInfo> {
+    Ok(LocalDeviceInfo { hostname: hostname(), os: std::env::consts::OS.into(), arch: std::env::consts::ARCH.into() })
+}
+
+fn hostname() -> Option<String> {
+    let clean = |s: String| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+    #[cfg(target_os = "macos")]
+    if let Ok(out) = std::process::Command::new("scutil").args(["--get", "ComputerName"]).output() {
+        if let Some(n) = clean(String::from_utf8_lossy(&out.stdout).into_owned()) {
+            return Some(n);
+        }
+    }
+    if let Some(n) = std::env::var("COMPUTERNAME").ok().and_then(clean) {
+        return Some(n);
+    }
+    if let Some(n) = std::fs::read_to_string("/etc/hostname").ok().and_then(clean) {
+        return Some(n);
+    }
+    std::process::Command::new("hostname").output().ok().and_then(|o| clean(String::from_utf8_lossy(&o.stdout).into_owned()))
+}
+
+// ---- app updates (D23) --------------------------------------------------------------------------------
+
+/// Check for an app update through the configured Hive5 server (or the build-time endpoint).
+/// Returns null when the app is up to date. `channel` (PLQ-436): `stable` (default) or `preview`.
+#[tauri::command]
+#[specta::specta]
+pub async fn app_update_check(app: AppHandle, server_url: String, channel: Option<UpdateChannel>) -> CommandResult<Option<AppUpdateInfo>> {
+    #[cfg(desktop)]
+    return crate::updates::check(&app, &server_url, channel.unwrap_or_default()).await;
+    #[cfg(mobile)]
+    {
+        let _ = (app, server_url, channel);
+        Ok(None)
+    }
+}
+
+/// Download and install the update found by the last `app_update_check` (signature-verified).
+#[tauri::command]
+#[specta::specta]
+pub async fn app_update_install(app: AppHandle) -> CommandResult<()> {
+    #[cfg(desktop)]
+    return crate::updates::install(&app).await;
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        unsupported("Aktualizacja aplikacji")
+    }
+}
+
+// ---- registration and bindings ------------------------------------------------------------------------
+
+/// All commands, for the invoke handler and the TypeScript bindings. A command missing here is
+/// neither callable nor typed.
+pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
+    tauri_specta::Builder::<tauri::Wry>::new()
+        .commands(tauri_specta::collect_commands![
+            secure_get,
+            secure_set,
+            secure_delete,
+            start_auth_listener,
+            open_external,
+            probe_server,
+            set_unread,
+            core_info,
+            core_start,
+            core_stop,
+            core_set_keep_running,
+            core_runner_status,
+            core_runner_configure,
+            core_runner_disable,
+            core_runner_paired,
+            core_herdr_status,
+            core_herdr_configure,
+            core_session_list,
+            core_session_transcript,
+            core_session_approve,
+            core_session_attach,
+            core_session_detach,
+            core_terminal_start,
+            core_terminal_input,
+            core_terminal_resize,
+            claude_status,
+            pick_folder,
+            check_repo_path,
+            host_metrics,
+            device_info,
+            app_update_check,
+            app_update_install,
+        ])
+        // commands resolve to `{ status: "ok", data } | { status: "error", error: CommandError }`;
+        // the platform layer (apps/web/src/platform/commands.ts) unwraps them. Serde phases stay
+        // on: results are typed `<Type>_Serialize` (what Rust sends), arguments
+        // `<Type>_Deserialize` (what Rust accepts, optional fields included).
+        .error_handling(tauri_specta::ErrorHandlingMode::Result)
+}
+
+/// Where the generated bindings are committed, relative to this crate.
+#[cfg(test)]
+const BINDINGS: &str = "../../web/src/platform/bindings.ts";
+
+#[cfg(test)]
+const BINDINGS_HEADER: &str = "// Generated by apps/desktop/src-tauri (tauri-specta) from the Tauri command signatures — do not edit.
+// Regenerate: npm run desktop:bindings. `cargo test` in apps/desktop/src-tauri fails when this file is stale.
+/* eslint-disable */";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    fn export_to(path: &Path) {
+        builder().export(specta_typescript::Typescript::default().header(BINDINGS_HEADER), path).unwrap();
+    }
+
+    /// `UPDATE_BINDINGS=1 cargo test bindings` rewrites the committed file; otherwise any
+    /// difference between the commands and the file fails the test.
+    #[test]
+    fn bindings_are_up_to_date() {
+        let committed = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(BINDINGS);
+        if std::env::var_os("UPDATE_BINDINGS").is_some() {
+            export_to(&committed);
+            return;
+        }
+        let fresh = std::env::temp_dir().join(format!("hive-desktop-bindings-{}.ts", std::process::id()));
+        export_to(&fresh);
+        let generated = std::fs::read_to_string(&fresh).unwrap();
+        let _ = std::fs::remove_file(&fresh);
+        let current = std::fs::read_to_string(&committed).unwrap_or_default();
+        assert!(generated == current, "apps/web/src/platform/bindings.ts is stale: run `npm run desktop:bindings` and commit the result");
+    }
+}
