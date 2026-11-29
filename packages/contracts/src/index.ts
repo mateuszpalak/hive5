@@ -36,3 +36,4 @@ export * from './wire-schema.ts';
 export * from './api-responses.ts';
 export * from './permission-rules.ts';
 export * from './result-review.ts';
+export * from './diff-comments.ts';
