@@ -3,7 +3,8 @@ import { useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, LogOut, UserMinus, UserPlus } from 'lucide-react';
 import type { Mention } from '@hive/contracts';
-import { ProfileTrigger, RunnerSelect, usePresence, useSession } from '@/shell';
+import { RunnerSelect, usePresence, useSession } from '@/shell';
+import { ChatProfileLink } from '../components/ProfileLink';
 import { Avatar, Badge, Button, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusText, Tabs, Textarea, agentStatus, personStatus, toast } from '@/ui';
 import { useDirectory } from '../hooks';
 import { chatApi, chatKeys } from '../api';
@@ -22,13 +23,13 @@ type Tab = 'about' | 'members' | 'agents';
 /** 'runner' opens „Informacje” focused on where the agents work */
 type Initial = Tab | 'runner';
 
-function MemberRow({ m, canRemove, onRemove, isMe }: { m: ChannelMemberInfo; canRemove: boolean; onRemove: () => void; isMe: boolean }) {
+function MemberRow({ m, canRemove, onRemove, isMe, onOpenProfile }: { m: ChannelMemberInfo; canRemove: boolean; onRemove: () => void; isMe: boolean; onOpenProfile: () => void }) {
   const presence = usePresence(m.kind === 'user' ? m.id : null);
   const { data: directory } = useDirectory();
   const status = m.kind === 'agent' ? agentStatus(directory?.agents.find((a) => a.id === m.id)) : personStatus(directory?.users.find((u) => u.id === m.id));
   return (
     <li className="flex items-center gap-3 px-3 py-2">
-      <ProfileTrigger target={{ kind: m.kind, id: m.id }} name={m.name} labelled className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 hover:bg-surface-2">
+      <ChatProfileLink target={{ kind: m.kind, id: m.id }} name={m.name} labelled onOpen={onOpenProfile} className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 hover:bg-surface-2">
         <Avatar name={m.name} src={m.avatarUrl} size="sm" kind={m.kind} {...(m.kind === 'user' ? { status: presence } : {})} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">
@@ -44,7 +45,7 @@ function MemberRow({ m, canRemove, onRemove, isMe }: { m: ChannelMemberInfo; can
             )}
           </span>
         </span>
-      </ProfileTrigger>
+      </ChatProfileLink>
       {m.kind === 'agent' && <Badge>agent</Badge>}
       {canRemove && (
         <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Usuń ${m.name}`} title="Usuń z kanału">
@@ -316,6 +317,8 @@ export function ChannelSettingsDialog({
                     isMe={m.kind === 'user' && m.id === user.id}
                     canRemove={canManage && !(m.kind === 'user' && m.id === user.id) && !(channel.isDefault && m.kind === 'user')}
                     onRemove={() => remove.mutate({ kind: m.kind, id: m.id })}
+                    // the profile opens in the right sidebar (PLQ-463): the dialog steps aside
+                    onOpenProfile={onClose}
                   />
                 ))}
               </ul>

@@ -312,6 +312,23 @@ function Details({ agent }: { agent: AgentDetails }) {
   );
 }
 
+/**
+ * The „Profil agenta” block: the agent page's right sidebar, and the agent profile other screens
+ * show through the `profile.agent` slot (the chat's right sidebar, PLQ-463).
+ */
+export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; canManage: boolean }) {
+  return (
+    <>
+      <Details agent={agent} />
+      <AgentUsageCard agent={agent} />
+      <AgentFeedbackCard agent={agent} canManage={canManage} />
+      <AgentMemoryCard agentId={agent.id} />
+      <AutonomyCard place={{ agentId: agent.id }} description="Ile ten agent może rozstrzygnąć sam w Twoich przebiegach, gdy operacja wymaga zgody." />
+      <AgentPermissionRulesCard agentId={agent.id} />
+    </>
+  );
+}
+
 export function AgentPage() {
   const { agentId } = useParams({ strict: false }) as { agentId: string };
   const navigate = useNavigate();
@@ -427,12 +444,7 @@ export function AgentPage() {
       </div>
       {/* the right sidebar (PLQ-444): ⌥⌘\ / the top bar on desktop, the header's button on phones */}
       <RightPanel title="Profil agenta">
-        <Details agent={agent} />
-        <AgentUsageCard agent={agent} />
-        <AgentFeedbackCard agent={agent} canManage={canManage} />
-        <AgentMemoryCard agentId={agent.id} />
-        <AutonomyCard place={{ agentId: agent.id }} description="Ile ten agent może rozstrzygnąć sam w Twoich przebiegach, gdy operacja wymaga zgody." />
-        <AgentPermissionRulesCard agentId={agent.id} />
+        <AgentProfileBlock agent={agent} canManage={canManage} />
       </RightPanel>
     </div>
   );

@@ -78,9 +78,11 @@ export interface ActionOptions {
   size?: 'sm' | 'md';
   /** buttons share the row evenly (profile card) */
   stretch?: boolean;
+  /** label of the full-profile button (default „Otwórz profil”) */
+  profileLabel?: string;
 }
 
-export function PersonActions({ userId, onAction, onProfilePage, size = 'sm', stretch = false }: { userId: Id } & ActionOptions) {
+export function PersonActions({ userId, onAction, onProfilePage, size = 'sm', stretch = false, profileLabel = 'Otwórz profil' }: { userId: Id } & ActionOptions) {
   const { user } = useSession();
   const navigate = useNavigate();
   const dm = useStartDm();
@@ -121,7 +123,7 @@ export function PersonActions({ userId, onAction, onProfilePage, size = 'sm', st
           icon={<UserRound className="size-3.5" />}
           onClick={() => go('/people/$userId', { userId })}
         >
-          Otwórz profil
+          {profileLabel}
         </Button>
       )}
     </div>
