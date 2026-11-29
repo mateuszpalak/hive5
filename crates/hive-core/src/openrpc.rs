@@ -577,6 +577,7 @@ pub fn document() -> Value {
 }
 
 /// Pretty JSON as committed in `schema/hive-core.openrpc.json`.
+#[expect(clippy::expect_used, reason = "a serde_json::Value always serializes")]
 pub fn pretty() -> String {
     let mut s = serde_json::to_string_pretty(&document()).expect("serializable");
     s.push('\n');

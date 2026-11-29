@@ -37,6 +37,7 @@ follows in code and product), **links**.
 | [D20](#d20) | 2026-11-28 | an AGPL chat app (AGPL): ideas only; an MIT project (MIT): code with attribution |
 | [D21](#d21) | 2026-11-27 | Post-merge verification PR after merges without CI |
 | [D22](#d22) | 2026-11-29 | Agent governance: AGENTS.md, CLAUDE.md and this register |
+| [D23](#d23) | 2026-11-29 | Desktop updates are served through the Hive5 server proxy |
 
 ---
 
@@ -361,3 +362,20 @@ follows in code and product), **links**.
   merge their own PRs.
 - **Consequences:** a PR that implements an owner decision adds its entry here in the same PR.
 - **Links:** PLQ-417 (this change).
+
+<a id="d23"></a>
+## D23 (2026-11-29) Desktop updates are served through the Hive5 server proxy
+
+- **Context:** the updater endpoint was a hardcoded tailnet host; the GitHub repository
+  (`mateuszpalak/hive5`) is private, so its `releases/latest/download/latest.json` is not
+  reachable for the desktop app without credentials.
+- **Decision:** the desktop app checks for updates at runtime at the Hive5 server the user
+  configured: `<server>/api/desktop/updates/{{target}}/{{arch}}/{{current_version}}` (the server
+  proxies the release's `latest.json`, `HIVE_DESKTOP_UPDATE_MANIFEST_URL`). No hostname is baked
+  into the app. A build-time override (`HIVE_UPDATER_ENDPOINT` repository variable, https only)
+  replaces it; GitHub Releases' `latest.json` is the option once the repository or its releases
+  are public. Bundles are always verified with the updater public key.
+- **Consequences:** updates require an https server URL; the updater plugin's JS `check()` is not
+  used (no `updater:default` permission), the shell exposes `app_update_check` /
+  `app_update_install`.
+- **Links:** PLQ-426, PR #66.

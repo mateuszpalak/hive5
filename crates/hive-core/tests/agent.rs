@@ -1,5 +1,5 @@
 #![cfg(unix)] // daemon end-to-end tests use unix sockets and a POSIX fake CLI
-#![allow(clippy::result_large_err)]
+#![allow(clippy::result_large_err, clippy::unwrap_used, clippy::expect_used)] // test helpers outside #[test] fns
 //! Agent sessions end to end: daemon binary + fake claude (stream-json, steer, interrupt,
 //! permission tool via `hive-core mcp-permission`, --resume, crashes, daemon restarts).
 

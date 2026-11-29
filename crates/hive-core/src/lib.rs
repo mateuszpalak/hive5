@@ -10,17 +10,20 @@ pub mod daemon;
 pub mod error;
 pub mod herdr;
 pub mod hook;
+#[allow(unsafe_code)] // FFI: fork/exec hooks (setuid, setgroups, rlimits) and fd adoption; every block has a SAFETY comment
 pub mod isolation;
 pub mod journal;
 pub mod openrpc;
 pub mod paths;
 pub mod permission;
+#[allow(unsafe_code)] // FFI: flock, the daemonizing double fork, dup2; every block has a SAFETY comment
 pub mod process;
 pub mod rpc;
 pub mod runner;
 pub mod session;
 pub mod store;
 pub mod terminal;
+#[allow(unsafe_code)] // FFI: the Windows named-pipe DACL (windows-sys); every block has a SAFETY comment
 pub mod transport;
 pub mod types;
 pub mod util;

@@ -364,7 +364,8 @@ impl Daemon {
         if let Some(uid) = plan.uid {
             // the session dir (session.json, journal) stays daemon-only; what the session uid
             // needs lives in its exchange dir (root-owned, readable by the uid's group only)
-            self.prepare_exchange_dir(&id, uid).map_err(|e| RpcError::spawn_failed("isolation_unavailable", format!("Nie można przygotować katalogu wymiany sesji: {e}")))?;
+            self.prepare_exchange_dir(&id, uid)
+                .map_err(|e| RpcError::spawn_failed("isolation_unavailable", format!("Nie można przygotować katalogu wymiany sesji: {e}")))?;
             let home = self.paths.homes().join(uid.to_string());
             let mut dirs: Vec<&Path> = vec![&home, &cwd];
             let cfgdir = private.agent_spec.as_ref().and_then(|s| s.claude_config_dir.clone()).map(PathBuf::from);

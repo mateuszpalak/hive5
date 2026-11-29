@@ -721,7 +721,11 @@ impl Runner {
         let shared = project_path.as_ref().is_some_and(|pp| self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(pp.as_str())));
         let worktree = if shared {
             if !cwd.join(".git").exists() {
-                self.reject(&run_id, "busy", "Na tym projekcie trwa już inny przebieg, a katalog nie jest repozytorium git — spróbuj ponownie po jego zakończeniu".into());
+                self.reject(
+                    &run_id,
+                    "busy",
+                    "Na tym projekcie trwa już inny przebieg, a katalog nie jest repozytorium git — spróbuj ponownie po jego zakończeniu".into(),
+                );
                 return;
             }
             Some(self.d.paths.worktrees().join(sanitize_name(&run_id)))
@@ -750,7 +754,10 @@ impl Runner {
                 Some(wt) => match add_worktree(&cwd, wt).await {
                     Ok(()) => wt.clone(),
                     Err(e) => {
-                        let _ = tx.send(StartDone { run_id: job.run_id.clone(), result: Err(("internal", format!("Nie można utworzyć git worktree dla równoległego przebiegu: {e}"))) });
+                        let _ = tx.send(StartDone {
+                            run_id: job.run_id.clone(),
+                            result: Err(("internal", format!("Nie można utworzyć git worktree dla równoległego przebiegu: {e}"))),
+                        });
                         return;
                     }
                 },

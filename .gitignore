@@ -14,4 +14,6 @@ playwright-report/
 .DS_Store
 crates/*/target/
 apps/desktop/src-tauri/binaries/
+# written by release.yml when HIVE_UPDATER_ENDPOINT is set
+apps/desktop/src-tauri/tauri.updater.conf.json
 .wrangler/

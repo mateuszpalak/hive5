@@ -169,14 +169,7 @@ pub fn open_external<R: Runtime>(app: &AppHandle<R>, raw: &str) -> Result<(), St
 /// Build the window from its `tauri.conf.json` entry (`create: false` there) with the CSP,
 /// navigation and new-window guards attached.
 pub fn build_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<tauri::WebviewWindow<R>> {
-    let config = app
-        .config()
-        .app
-        .windows
-        .iter()
-        .find(|w| w.label == label)
-        .cloned()
-        .ok_or(tauri::Error::WindowNotFound)?;
+    let config = app.config().app.windows.iter().find(|w| w.label == label).cloned().ok_or(tauri::Error::WindowNotFound)?;
 
     let csp_app = app.clone();
     let nav_app = app.clone();
@@ -237,17 +230,9 @@ pub async fn probe_server(raw: &str) -> Result<(), String> {
         // fails only when another thread installed one in the meantime
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .redirect(reqwest::redirect::Policy::limited(3))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut res = client
-        .get(url)
-        .header(reqwest::header::ACCEPT, "application/json")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let client =
+        reqwest::Client::builder().timeout(Duration::from_secs(8)).redirect(reqwest::redirect::Policy::limited(3)).build().map_err(|e| e.to_string())?;
+    let mut res = client.get(url).header(reqwest::header::ACCEPT, "application/json").send().await.map_err(|e| e.to_string())?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status().as_u16()));
     }
@@ -300,7 +285,9 @@ mod tests {
 
     #[test]
     fn server_origin_rejects_non_http_and_credentials() {
-        for bad in ["", "minipc:10000", "ftp://host", "javascript:alert(1)", "file:///etc/passwd", "https://user:pw@host", "https://user@host", "data:text/html,x"] {
+        for bad in
+            ["", "minipc:10000", "ftp://host", "javascript:alert(1)", "file:///etc/passwd", "https://user:pw@host", "https://user@host", "data:text/html,x"]
+        {
             assert_eq!(ServerOrigin::parse(bad), None, "{bad}");
         }
     }
@@ -342,7 +329,8 @@ mod tests {
             assert!(is_app_url(&url(ok), None), "{ok}");
         }
         assert!(is_app_url(&url("http://127.0.0.1:5173/settings"), Some(&dev)));
-        for no in ["tauri://evil.example", "http://127.0.0.1:5173/", "https://host.example.ts.net:10000/", "http://tauri.localhost.evil.example/", "about:config"] {
+        for no in ["tauri://evil.example", "http://127.0.0.1:5173/", "https://host.example.ts.net:10000/", "http://tauri.localhost.evil.example/", "about:config"]
+        {
             assert!(!is_app_url(&url(no), None), "{no}");
         }
         assert!(!is_app_url(&url("http://127.0.0.1:5174/"), Some(&dev)));
