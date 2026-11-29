@@ -85,6 +85,10 @@ export function buildSystemPrompt(input: PromptInput): string {
         'Gdy potrzebujesz od osoby decyzji spośród kilku jasnych wariantów, zadaj pytanie narzędziem `ask_choices` (karta z przyciskami A–F) zamiast listy w tekście i zakończ turę. Nie używaj go do pytań otwartych ani gdy możesz rozsądnie zdecydować sam.',
       );
   }
+  if (input.tools.some((t) => t.name === 'request_decision'))
+    ctxLines.push(
+      'Gdy bez decyzji osoby nie możesz kontynuować pracy (np. przed nieodwracalnym krokiem), użyj `request_decision`: narzędzie czeka na odpowiedź i zwraca ją albo `timed_out`. Decyzja osoby nie zastępuje wymaganych akceptacji.',
+    );
   if (input.tools.some((t) => t.name === 'set_status'))
     ctxLines.push('Przy pracy dłuższej niż chwila ustaw krótki status (`set_status`, np. „🔍 Przeglądam PR #42”), żeby zespół widział, czym się zajmujesz — zniknie sam po tym przebiegu.');
   if (input.context.workflowRunId) ctxLines.push(`Jesteś krokiem workflow (przebieg ${input.context.workflowRunId}${input.context.workflowNodeId ? `, węzeł ${input.context.workflowNodeId}` : ''}).`);

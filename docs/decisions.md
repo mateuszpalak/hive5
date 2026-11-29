@@ -492,6 +492,30 @@ follows in code and product), **links**.
   gate that on acceptance too); line comments on the diff come with PLQ-431.
 - **Links:** PLQ-429.
 
+<a id="d30"></a>
+## D30 (2026-11-29) Decision requests and scoped decision tokens
+
+- **Context:** agents and scripts (CI) need to ask a person a structured question and wait for
+  the answer (PLQ-432). Personal API tokens are full sessions; giving one to CI would hand it
+  everything the person can do. Choice cards addressed to a person in a channel without a mention
+  reached the Notice Island silently.
+- **Decision:** one mechanism, `chat_decisions` + a choice card (`metadata.choices.decision`),
+  used by the hive tool `request_decision` (blocks the tool call; default 30 min, max 24 h →
+  `timed_out`) and by `hive ask` / `POST /api/chat/decisions`. The first answer wins (conditional
+  update), later answers get 409 with who answered; the answer posts no reply and starts no agent
+  turn. Scripts authenticate only with **decision tokens** (`hive_dec_…`, scope `decisions:ask`,
+  optionally bound to one channel, stored as HMAC, shown once, created / revoked in Ustawienia →
+  Tokeny API) — they never work as a session and read only their owner's decisions. Without
+  `to`, anyone who may write in the conversation answers (in a 1:1 DM: its person); an agent asks
+  someone other than the person it works for only in a channel. An open card / decision addressed
+  to a person always notifies them as an `approval` (the waiting sound, Notice Island, Skrzynka),
+  whatever the channel's notification level. A person's decision never replaces a required
+  approval (D5).
+- **Consequences:** `/mcp/run` answers calls of tools that wait for a person (`request_decision`,
+  `request_approval`) as SSE with keepalive comments. `POST /messages/:id/choice` returns
+  `reply: null` for decision cards.
+- **Links:** PLQ-432.
+
 <a id="d33"></a>
 ## D33 (2026-11-29) Stop rules: dangerous commands always wait for a person
 
