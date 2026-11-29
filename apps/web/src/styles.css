@@ -605,13 +605,20 @@
 .titlebar-inset {
   display: none;
 }
+/*
+ * The traffic lights (`trafficLightPosition` { x: 20, y: 22 } in tauri.macos.conf.json, PLQ-450)
+ * are 14 px buttons 23 px apart: left edge 20 px, vertical centre 20 px = the middle of the 40 px
+ * top bar, green button's right edge at 80 px. The bar's content starts 12 px after it, so the
+ * sidebar toggle sits on the same line with a native-looking gap. Keep both files in step
+ * (checked by `traffic_lights_line_up_with_the_web_title_bar` in src-tauri).
+ */
 :root[data-platform='macos'] {
   --titlebar-height: 40px;
-  --titlebar-pad-left: 84px;
+  --titlebar-pad-left: 92px;
 }
 :root[data-platform='macos'] .titlebar-inset {
   display: block;
-  height: calc(var(--titlebar-height) - 0.75rem);
+  height: calc(var(--titlebar-height) - 0.5rem);
   flex-shrink: 0;
 }
 :root[data-platform='macos'][data-fullscreen] .titlebar-inset {

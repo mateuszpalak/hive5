@@ -132,3 +132,39 @@ pub fn run() {
             let _ = (app, event);
         });
 }
+
+#[cfg(test)]
+mod tests {
+    /// The macOS traffic lights (`trafficLightPosition` in tauri.macos.conf.json) and the web top
+    /// bar (`--titlebar-height` / `--titlebar-pad-left` in apps/web/src/styles.css) are laid out
+    /// together (PLQ-450). AppKit geometry, measured on macOS 26+: the buttons are 14 pt wide and
+    /// 23 pt apart, and tao/wry keep each button 9 pt above the bottom of a title bar `14 + y`
+    /// tall, so `y` is not the top margin: the buttons' top is `y - 9` and their centre `y - 2`.
+    #[test]
+    fn traffic_lights_line_up_with_the_web_title_bar() {
+        const BUTTON: f64 = 14.0;
+        const SPACING: f64 = 23.0;
+        const BOTTOM_MARGIN: f64 = 9.0;
+
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.macos.conf.json")).unwrap();
+        let pos = &conf["app"]["windows"][0]["trafficLightPosition"];
+        let (x, y) = (pos["x"].as_f64().unwrap(), pos["y"].as_f64().unwrap());
+
+        let css = include_str!("../../../web/src/styles.css");
+        let px = |var: &str| -> f64 {
+            let start = css.find(&format!("{var}:")).unwrap_or_else(|| panic!("{var} missing in styles.css")) + var.len() + 1;
+            let value = css[start..].split(';').next().unwrap().trim();
+            value.strip_suffix("px").unwrap_or_else(|| panic!("{var} is not in px: {value}")).parse().unwrap()
+        };
+        let bar_height = px("--titlebar-height");
+        let pad_left = px("--titlebar-pad-left");
+
+        let top = y - BOTTOM_MARGIN;
+        let centre_y = top + BUTTON / 2.0;
+        assert!((centre_y - bar_height / 2.0).abs() <= 0.5, "traffic lights centred at {centre_y}, top bar centre {}", bar_height / 2.0);
+        // clear of the rounded window corner
+        assert!(x >= 18.0 && top >= 10.0, "traffic lights too close to the corner: left {x}, top {top}");
+        let gap = pad_left - (x + 2.0 * SPACING + BUTTON);
+        assert!((8.0..=20.0).contains(&gap), "gap between the green button and the top bar content is {gap} px");
+    }
+}
