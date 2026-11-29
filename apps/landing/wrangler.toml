@@ -1,5 +1,7 @@
-# Cloudflare Worker (static assets only) for the Hive5 landing page (see README.md).
+# Cloudflare Worker for the Hive5 landing page (see README.md): static assets, plus a small script
+# for /video/* only, because Workers Static Assets ignore `Range` (Safari needs 206 for mp4, PLQ-482).
 name = "hive5-landing"
+main = "src/worker.ts"
 compatibility_date = "2026-11-01"
 routes = [
   { pattern = "hive5.run", custom_domain = true },
@@ -8,3 +10,6 @@ routes = [
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
+# Only these paths invoke the script; everything else stays pure static (free, not billed).
+run_worker_first = ["/video/*"]

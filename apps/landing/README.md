@@ -5,6 +5,7 @@ Statyczna strona produktu (PL/EN) z przyciskami pobierania (na razie „wkrótce
 - `src/page.html` — treść i style (polski w HTML, angielski w słowniku `EN` w skrypcie na dole).
 - `build.ts` — składa `dist/index.html` (logo integracji z apps/web/src/modules/marketplace/logos, ikony, pszczoła).
 - Język: automatycznie z przeglądarki, przełącznik PL/EN, albo `?lang=en`.
+- `src/worker.ts` + `src/range.ts` — a tiny Worker that runs only for `/video/*` (`run_worker_first`) and answers `Range` with `206` (Workers Static Assets ignore `Range`, and Safari plays mp4 only with byte ranges; PLQ-482). Tests: `npx vitest run --project packages apps/landing`.
 - `src/hero-video.{html,css,js}` — the hero backdrop: a 10 s seamless loop (`public/video/`), poster `<picture>` (AVIF/WebP; a 720x1280 cut for portrait screens), playback only on screen, in a visible tab and without `prefers-reduced-motion`.
 
 ## Hero loop (`video/`)
