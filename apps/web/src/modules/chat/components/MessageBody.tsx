@@ -2,7 +2,8 @@ import { memo, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useNavigate } from '@tanstack/react-router';
-import { platform, ProfileTrigger, useSession } from '@/shell';
+import { platform, useSession } from '@/shell';
+import { ChatProfileLink } from './ProfileLink';
 import { cn } from '@/ui';
 import { markupToMarkdownLinks } from '../mentions';
 import { isBareLink, parsePermalink } from '../permalink';
@@ -37,9 +38,9 @@ export const MessageBody = memo(function MessageBody({ body, className }: { body
           );
           if ((kind === 'user' || kind === 'agent') && id) {
             return (
-              <ProfileTrigger target={{ kind, id }} name={String(children)} labelled className={cn(pill, 'inline align-baseline hover:underline')}>
+              <ChatProfileLink target={{ kind, id }} name={String(children)} labelled className={cn(pill, 'inline align-baseline hover:underline')}>
                 <span data-mention={kind}>{children}</span>
-              </ProfileTrigger>
+              </ChatProfileLink>
             );
           }
           return (

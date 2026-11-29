@@ -36,6 +36,7 @@ export {
   type NoticeSlotProps,
   type AgentReplySlotProps,
   type AgentDmSlotProps,
+  type AgentProfileSlotProps,
   type ModuleSlotName,
   type ModuleSlotProps,
   type ModuleSlotEntry,
@@ -57,6 +58,8 @@ export { PublishButton } from './app/PublishDialog';
 export { noticeIsland } from './app/notice-island/store';
 export { ProfileTrigger, type ProfileTriggerProps } from './app/profile/ProfileTrigger';
 export { openProfileCard, closeProfileCard, type ProfileTarget } from './app/profile/store';
+export { PersonProfileCard, type PersonProfileCardProps } from './app/profile/PersonProfile';
+export { useStartDm } from './app/profile/api';
 export type { PublishPayload } from './lib/publish';
 export { RunnerSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
 export { HandoffButton, HandoffDialog, LimitBar, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
