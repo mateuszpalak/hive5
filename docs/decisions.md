@@ -50,6 +50,7 @@ follows in code and product), **links**.
 | [D33](#d33) | 2026-11-29 | Stop rules: dangerous commands always wait for a person |
 | [D34](#d34) | 2026-11-29 | Line comments reach the agent through the composer |
 | [D35](#d35) | 2026-11-29 | „Najpierw plan”: read-only until a person approves the plan |
+| [D36](#d36) | 2026-11-29 | Project model: project = product, boards = streams of work, 0..N repositories |
 
 ---
 
@@ -703,3 +704,55 @@ follows in code and product), **links**.
 - **Consequences:** migration 235; Claude provider plugin 1.5.0; a parked run survives a server
   restart like a limit pause (D19). Pulpit / Skrzynka do not list plan cards yet (follow-up).
 - **Links:** PLQ-433; `packages/contracts/src/plan-first.ts`, `apps/server/src/modules/agents/plans.ts`.
+
+<a id="d36"></a>
+## D36 (2026-11-29) Project model: project = product, boards = streams of work, 0..N repositories
+
+- **Context:** today a project is exactly one repository and one task board. The owner also runs
+  a large microservices product with several teams, each with its own board, and many
+  repositories in one project. `docs/proposals/project-model.md` compared three variants; on
+  2026-11-29 the owner accepted all of its recommendations ("akceptuję rekomendacje"): variant A,
+  sections 4–9.
+- **Decision:**
+  - **Project = product** (the unit of rules, knowledge and stop rules, as today). A **board** is
+    a stream of work, usually one team, ≥ 1 per project. A board does not have to be a team (e.g.
+    „Bugi”, „Release”); the team is an optional board attribute. A **repository** is where an
+    agent works, 0..N per project, with a role and a description.
+  - **The team is a label** (filters, notifications, default assignment). It does not restrict
+    visibility in v1: every member of the organization sees every board.
+  - **Task numbering stays per project** (`PLAT-42`) and a task keeps its key when it moves
+    between boards.
+  - **Work across several repositories = sub-tasks**, one repository each (own worktree, own PR,
+    own review, D28). A single task spanning several repositories is v2, only on request.
+  - **Repository routing — an agent never guesses the repository.** Resolution order: the run's
+    repository (`context.repoId`) → the task's repository (`tasks.repo_id`) → the board's default
+    repository → the project's only repository. When it is still ambiguous, the UI requires a
+    choice before start („Zleć zadanie” shows the field when there is more than one candidate);
+    for starts without a UI (webhooks, automations, channels, agent ↔ agent) the agent asks with
+    `request_decision` (D30) and creates the worktree only after a person chose. The agent gets a
+    map of the project's repositories in its prompt — data, not authority.
+  - **The top bar selects only the project.** The board is chosen on the Zadania screen (with
+    „Wszystkie tablice”) and remembered per person and project; the other screens do not split by
+    board.
+  - **Linear:** a Linear team = a Hive5 board, a Linear project = a Hive5 project. A mapping
+    setting lets one Linear team serve several Hive5 projects; then the Linear project or a label
+    decides which one.
+  - **Scopes:** the only per-repository scope in v1 is file-based „Zawsze pozwalaj” rules (D25)
+    carrying `repo_id`, so `src/**` approved in one repository does not apply in another.
+    Autonomy levels (D32) and stop rules (D33) stay per project; "payments always asks" is a
+    per-path custom stop rule.
+  - **The code index is opt-in per repository**, on by default for the project's main
+    repository.
+  - **A team channel may have a default board** for tasks created from its messages.
+- **Consequences:** migration: every existing project gets one board „Główna” and 0..1 repository
+  from its current settings (`repoPath` / `repoUrl` / `githubRepo`); existing task keys, columns
+  and settings stay, and nothing changes for the user until a second board or repository is
+  added. `projects.settings` repository fields stay readable for backward compatibility. The
+  Hive5 Core path mapping moves from project to repository, a protocol change in all three places
+  at once (`AGENTS.md` §3) with a new capability and a fallback from the old project key.
+  `UserSettings.dashboard.projectId` goes away.
+- **Links:** PLQ-449; proposal `docs/proposals/project-model.md` (PR #86). Implementation:
+  PLQ-451 repozytoria projektu, PLQ-452 tablice w Zadaniach, PLQ-453 repo w zadaniu i wybór repo
+  przez agenta, PLQ-454 indeks kodu per repo, PLQ-455 Hive5 Core ścieżka per repo, PLQ-456 Linear
+  zespół→tablica, PLQ-457 webhooki i checki CI per repo, PLQ-458 reguły plikowe per repo, PLQ-459
+  domyślna tablica kanału, PLQ-460 sprzątanie kontekstu.

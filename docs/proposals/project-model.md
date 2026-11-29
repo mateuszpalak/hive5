@@ -1,5 +1,7 @@
 # Propozycja: model projektu — projekt, tablice zespołów, wiele repozytoriów
 
+Status: przyjęta przez właściciela 2026-11-29 jako D36 (wariant A)
+
 > **Status:** propozycja do decyzji właściciela (PLQ-449). Nic tu nie jest jeszcze decyzją — po
 > wyborze wariantu powstanie wpis `Dn` w `docs/decisions.md` i osobne zadania wdrożeniowe.
 > Dokument jest po polsku, bo jest dla właściciela; nazwy tabel, plików i pól są w oryginale.
