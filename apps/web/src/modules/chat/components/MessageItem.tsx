@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListTodo, MessageSquareReply, MoreHorizontal, PauseCircle, Pencil, SmilePlus, Trash2 } from 'lucide-react';
-import { messageChoices, type Id } from '@hive/contracts';
+import type { Id } from '@hive/contracts';
 import { HandoffButton, ModuleSlot, ProfileTrigger, useServerCapability, useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
@@ -8,6 +8,7 @@ import { fromMarkup } from '../mentions';
 import { AttachmentList } from '../attachments/AttachmentList';
 import { FeedbackButtons, FeedbackPanel, isRateableAgentReply, MyRatingMark, useMyRating, useRateAgentReply } from './AgentFeedback';
 import { ChoiceCard } from './ChoiceCard';
+import { cardChoices } from '../choices';
 import { useAgentActivity } from '../store';
 import type { ChatMessage, Directory } from '../types';
 import { Composer } from './Composer';
@@ -202,8 +203,8 @@ export const MessageItem = memo(function MessageItem({
   const react = (emoji: string) => (rateable && emoji === '👎' ? rateDown() : actions.onReact(m, emoji));
   const reactions = rateable ? m.reactions.filter((r) => r.emoji !== '👎') : m.reactions;
   const runId = typeof m.metadata?.['runId'] === 'string' ? (m.metadata['runId'] as Id) : null;
-  // an agent's question with lettered options (hive tool `ask_choices`); the body is its text fallback
-  const choices = m.author.kind === 'agent' ? messageChoices(m.metadata) : null;
+  // an agent's question with lettered options (hive tool `ask_choices`) or a decision request; the body is its text fallback
+  const choices = cardChoices(m);
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
 
   if (m.deletedAt) {
