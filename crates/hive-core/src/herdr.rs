@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::watch;
@@ -64,7 +65,7 @@ pub fn hc_space_id() -> String {
 
 /// Which directions are on. Stored in `runner.json` (`herdr`, pushed by the server's
 /// `device.settings`) and/or `config.json` (`herdr`, local override); either one enables.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HerdrSettings {
     /// show Hive5 sessions in herdr („Pokaż sesje w herdr")
@@ -86,7 +87,7 @@ impl HerdrSettings {
 // ---- discovery ------------------------------------------------------------------------------------
 
 /// Which herdr speaks on a socket.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum Flavor {
     /// herdr core (`hc` / `herdr-core`, the Herdr app)
@@ -191,7 +192,7 @@ fn config_socket(toml: &str) -> Option<String> {
 }
 
 /// One herdr server (an hc session, the default herdr or a named herdr session).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HerdrEndpoint {
     /// `hc` / `hc-<session>` for herdr core, `default` / `<session>` for the herdr TUI
@@ -411,7 +412,7 @@ async fn call_socket(_socket: &Path, _flavor: Flavor, _method: &str, _params: Va
 // ---- probe (diagnostics) -------------------------------------------------------------------------------
 
 /// What one endpoint answered to a handshake (`herdr.status`, Ustawienia → Urządzenia).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EndpointProbe {
     pub name: String,
@@ -448,7 +449,7 @@ pub async fn probe<A: HerdrApi>(ep: &HerdrEndpoint, api: &A) -> EndpointProbe {
 // ---- import (herdr → Hive5) ---------------------------------------------------------------------------
 
 /// A herdr agent, as reported to the Hive5 server (`LocalSession` in contracts).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalSession {
     /// `herdr:<endpoint name>:<pane id / hc terminal address>`
@@ -557,7 +558,7 @@ pub fn map_terminals(session: &str, result: &Value) -> Vec<LocalSession> {
 }
 
 /// What the import found in one pass.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSnapshot {
     /// at least one herdr server answered
@@ -1043,7 +1044,7 @@ impl Default for HerdrHub {
 }
 
 /// `herdr.status`
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HerdrStatus {
     pub settings: HerdrSettings,

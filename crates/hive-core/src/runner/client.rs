@@ -21,6 +21,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::agent::input::sanitize_name;
 use crate::daemon::{ApproveParams, Daemon};
 use crate::error::RpcError;
+use crate::protocol::{ServerContract, SERVER_CONTRACT_REVISION};
 use crate::runner::outbox::{Outbox, RunState, RunsFile};
 use crate::runner::{RunnerConfig, RunnerShared, RUNNER_PROTOCOL};
 use crate::types::*;
@@ -30,6 +31,23 @@ const TEXT_COALESCE: Duration = Duration::from_millis(50);
 const PING_EVERY: Duration = Duration::from_secs(25);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_DOWNLOAD: usize = 25 * 1024 * 1024;
+
+/// Log what the server announced about its REST/WS contract (PLQ-421 / PLQ-424). A mismatch is
+/// a warning only: the runner protocol (`protocol` / `features`) is what the runner relies on.
+fn log_server_contract(hello: &Value) {
+    match crate::protocol::server_contract(hello) {
+        ServerContract::Same { capabilities } => {
+            tracing::info!(revision = SERVER_CONTRACT_REVISION, capabilities = capabilities.len(), "Hive5 server contract matches")
+        }
+        ServerContract::Different { server, capabilities } => tracing::warn!(
+            server_revision = server,
+            expected_revision = SERVER_CONTRACT_REVISION,
+            capabilities = ?capabilities,
+            "Hive5 server speaks another contract revision; the runner keeps working with the negotiated runner protocol (update Hive5 Core or the server)"
+        ),
+        ServerContract::Unknown => tracing::info!("Hive5 server announces no contract revision (built before PLQ-421)"),
+    }
+}
 
 pub struct Connection {
     pub url: String,
@@ -276,6 +294,7 @@ impl Runner {
                 return Outcome::Reconnect(Some("Serwer nie przywitał się".into()));
             }
         };
+        log_server_contract(&hello);
         let server_proto = hello.get("protocol").and_then(Value::as_u64).unwrap_or(1) as u32;
         self.protocol = server_proto.clamp(1, RUNNER_PROTOCOL);
         self.local_sessions = self.protocol >= 2 && hello.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x == "local_sessions"));

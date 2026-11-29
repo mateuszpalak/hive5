@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:net';
 import { duplexPair, type Duplex } from 'node:stream';
-import type { AgentRunEvent, CoreDaemonInfo, CoreRunnerInfo, CoreSessionStatus, TokenUsage } from '@hive/contracts';
+import { CORE_CAPABILITIES, CORE_CONTRACT_REVISION, type AgentRunEvent, type CoreDaemonInfo, type CoreRunnerInfo, type CoreSessionStatus, type TokenUsage } from '@hive/contracts';
 import { encodeLine, LineTooLongError, NdjsonDecoder } from './ndjson.ts';
 import {
   CORE_ERROR,
@@ -75,6 +75,8 @@ export interface FakeCoreOptions {
   maxSessions?: number;
   /** pretend the server's methods need this long (ms) */
   latencyMs?: number;
+  /** contract revision announced in server.hello (default CORE_CONTRACT_REVISION; null = omit it, like a daemon built before PLQ-424) */
+  contractRevision?: number | null;
 }
 
 const defaultScript: FakeAgentScript = async (t) => {
@@ -156,6 +158,7 @@ export class FakeCore {
       workspaceRoots: options.workspaceRoots ?? [],
       maxSessions: options.maxSessions ?? 64,
       latencyMs: options.latencyMs ?? 0,
+      contractRevision: options.contractRevision === undefined ? CORE_CONTRACT_REVISION : options.contractRevision,
     };
   }
 
@@ -332,6 +335,7 @@ export class FakeCore {
           startedAt: this.#startedAt,
           features: ['agent', 'terminal', 'approvals', 'replay', 'runner'],
           connectionId: conn.id,
+          ...(this.#opts.contractRevision === null ? {} : { contractRevision: this.#opts.contractRevision, capabilities: [...CORE_CAPABILITIES] }),
         });
       }
       case 'server.status':
