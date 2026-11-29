@@ -499,8 +499,12 @@ export type AgentRunEvent =
   | { type: 'tool_use'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; id: string; output: unknown; isError: boolean }
   | { type: 'approval_request'; requestId: string; title: string; detail?: string }
-  /** PLQ-428: a tool call that would ask was allowed by a permission rule („dozwolone regułą …”) */
-  | { type: 'approval_auto'; requestId: string; title: string; ruleId: Id; rule: string }
+  /**
+   * PLQ-428: a tool call that would ask was allowed by a permission rule („dozwolone regułą …”);
+   * PLQ-430: or by the run's autonomy level (`via: 'autonomy'`, `rule` = „poziom autonomii Auto”,
+   * `source` = „z projektu Hive5”). Events without `via` are rule decisions.
+   */
+  | { type: 'approval_auto'; requestId: string; title: string; ruleId?: Id; rule: string; via?: 'rule' | 'autonomy'; level?: 'auto' | 'full'; source?: string }
   | { type: 'usage'; usage: TokenUsage }
   | { type: 'rate_limit'; limits: ProviderLimits }
   /** v2: a human correction sent to the run while it works (steer) */

@@ -37,6 +37,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'chat-appearance': 'wygląd rozmowy',
   'text-statuses': 'statusy tekstowe',
   'permission-rules': 'reguły „Zawsze pozwalaj na…” przy zgodach agentów',
+  'autonomy-levels': 'poziomy autonomii agentów (Ask / Auto / Full)',
 };
 
 let current: ServerContract | null = null;

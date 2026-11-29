@@ -85,6 +85,8 @@ export interface AgentApproval {
   chat?: AgentApprovalChatRef;
   /** PLQ-428: approved automatically by this permission rule (no person decided) */
   ruleId?: Id | null;
+  /** PLQ-430: approved automatically by the run's autonomy level (no person decided) */
+  autonomyLevel?: 'auto' | 'full' | null;
 }
 
 /** The chat turn an approval belongs to: the agent's reply to `triggerMessageId`. */

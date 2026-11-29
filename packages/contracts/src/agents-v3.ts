@@ -305,6 +305,8 @@ export interface AgentActivityRow {
     /** `asked` / `allowed`: the tool row the permission request is about (shown right before it) */ forRowId?: string;
     /** `allowed`: the permission rule that allowed the call (PLQ-428) */
     ruleId?: string;
+    /** `allowed` by an autonomy level, not a rule (PLQ-430) */
+    autonomy?: 'auto' | 'full';
   };
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
