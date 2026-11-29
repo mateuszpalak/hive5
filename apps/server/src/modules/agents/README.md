@@ -31,6 +31,13 @@ Agenci (PLAN §4) i konta AI użytkowników (PLAN §5): definicje agentów, stat
 - **Status**: raw `agents.status` + `turn`; per-user `agent_seen.seen_turn` turns `done` into `idle` (`POST /:id/seen`).
 - **Choice cards**: `ask_choices` posts a question with lettered options (A–F) into the run's conversation (read-only tool, no
   approval); the person's answer comes back as their chat reply and starts the next turn (see `chat/README.md`).
+- **Decision requests** (PLQ-432): `request_decision` posts a choice card with `metadata.choices.decision` into the run's
+  conversation (no conversation: the DM with the acting user) and **blocks the tool call** until a person answers, the time
+  runs out (default 30 min, max 24 h → `{status: 'timed_out'}`) or the run stops (the card is withdrawn). Returns
+  `{status, choice, key, text, answered_by, answered_at}`; the answer posts no reply, so no new turn starts. Over `/mcp/run`
+  calls of `request_decision` / `request_approval` are answered as SSE with a `: keepalive` comment every 20 s (Node's fetch
+  drops a silent response after 300 s); the in-process SDK server has no tool-call timeout (`MCP_TOOL_TIMEOUT` unset =
+  unbounded). Rows and HTTP live in the chat module (`chat/decisions.ts`).
 - **Approvals**: `ask_first` tool calls and the `request_approval` tool create `agent_approvals` rows; run/agent become
   `blocked`; `POST /api/agents/approvals/:id {decision, comment, lesson?}` (acting user or admin). Approvals do not
   expire: they stay pending until decided or until the run ends (then `cancelled`), so the cards show how long the
@@ -70,6 +77,16 @@ A daemon restart ends a turn `interrupted`; with the recovery prompt the daemon 
 the runners hub (`ApprovalRelaySink.approval`) to the run's requester. On boot `keepDeviceRuns()`
 keeps device runs for `RUNNER_RESUME_GRACE_MS`; the device's hello lists them and
 `adoptDeviceRun()` re-binds them (pending approvals are asked again), the rest fail.
+
+**Codex agents** (`provider = 'codex'`, PLQ-427, D29): the same three runtimes. `core` only when
+the daemon announces the `codex` feature (`coreSupportsProvider`; the session gets
+`agent.provider: 'codex'` and `codexHome = providers.configDir(executor, 'codex')`, Claude-only
+fields are left out), otherwise the in-process plugin `plugins/codex` (Hive5 tools as Codex
+dynamic tools, approvals through `requestApproval`). Devices run Codex with the user's own
+`~/.codex`. Codex events use Claude's tool names (`Bash`, `Edit`, `Write`, `mcp__…`), so approval
+cards, risk chips, the work block and `agent_turn_usage` (provider `codex`) work unchanged; rate
+limits arrive as `rate_limit` with provider `codex` (unknown windows `usedPercent: null` →
+„nieznane”). Known gap: the chain brake's percent rule reads Claude's window only.
 
 Routes added: `GET /api/agents/runtime` → `{ server: 'core' | 'sdk' | 'unavailable' }`. The run
 detail includes `run.runtime`. Migration `202_agents_core_runtime.sql`. The experimental herdr runtime

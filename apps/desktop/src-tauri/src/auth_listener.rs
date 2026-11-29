@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter};
 
+use crate::error::CommandResult;
+
 const TIMEOUT: Duration = Duration::from_secs(300);
 const CALLBACK_PATH: &str = "/auth/callback";
 
@@ -16,10 +18,10 @@ const DONE_PAGE: &str = r#"<!doctype html><html lang="pl"><head><meta charset="u
 main{text-align:center}h1{font-size:1.25rem}p{color:#9aa3b2}</style></head>
 <body><main><h1>Zalogowano do Hive5</h1><p>Możesz zamknąć tę kartę i wrócić do aplikacji.</p></main></body></html>"#;
 
-pub fn start(app: AppHandle) -> Result<u16, String> {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+pub fn start(app: AppHandle) -> CommandResult<u16> {
+    let listener = TcpListener::bind(("127.0.0.1", 0))?;
+    let port = listener.local_addr()?.port();
+    listener.set_nonblocking(true)?;
 
     std::thread::spawn(move || {
         let deadline = Instant::now() + TIMEOUT;
