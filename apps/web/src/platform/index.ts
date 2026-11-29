@@ -6,11 +6,16 @@
  * in the browser (dev, e2e), in the Tauri desktop app, and later in Tauri mobile.
  */
 import type { UnlistenFn } from '@tauri-apps/api/event';
+import type { HostMetrics_Serialize, SecureKey } from './bindings';
+import { desktopCommands, run } from './commands';
 import { PlatformCore } from './core';
 import { installMacWindowChrome, isMacUserAgent } from './macos';
 
-export { PlatformCore, CoreCallError, CoreUnavailableError, runnerStateLabel } from './core';
+export { PlatformCore, runnerStateLabel } from './core';
+export { CoreUnavailableError, PlatformCommandError, commandErrorMessage } from './commands';
+export type { CommandError, CommandErrorKind } from './commands';
 export type {
+  ApprovalDecision,
   AttachMode,
   CoreAttachment,
   CoreInfo,
@@ -47,7 +52,7 @@ function detectKind(): PlatformKind {
 }
 
 const STORE_FILE = 'hive.json';
-const TOKEN_KEY = 'session.token';
+const TOKEN_KEY = 'session.token' satisfies SecureKey;
 /** PKCE verifier of a native login in progress — survives a relaunch (cold-start deep link) */
 const PENDING_LOGIN_KEY = 'auth.pending';
 const PENDING_LOGIN_TTL_MS = 15 * 60_000;
@@ -61,10 +66,8 @@ function nativeStore(): Promise<StoreLike> {
   return storePromise;
 }
 
-async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<T>(cmd, args);
-}
+/** the typed desktop commands (bindings.ts, generated from src-tauri) */
+const native = desktopCommands;
 
 /** Normalise user input like "minipc:10000" → "https://minipc:10000". */
 export function normalizeServerUrl(input: string): string {
@@ -109,16 +112,14 @@ export interface LocalDeviceBinding {
 
 const DEVICE_KEY = 'runner.device';
 
-/** load of this computer (desktop app, `host_metrics` in src-tauri/src/host_metrics.rs) */
-export interface HostMetrics {
-  /** average over all cores, 0..100 */
-  cpuPercent: number;
-  cpuCount: number;
-  /** bytes */
-  memoryUsed: number;
-  memoryTotal: number;
-  /** null = no battery (desktop computer) or unknown */
-  battery: { percent: number; plugged: boolean; charging: boolean } | null;
+/**
+ * Load of this computer (desktop app, `host_metrics` in src-tauri/src/host_metrics.rs). The
+ * generated type allows `null` for floats (NaN serializes as null); this one has numbers only.
+ */
+export type HostMetrics = { [K in keyof HostMetrics_Serialize]: K extends 'battery' ? HostMetrics_Serialize[K] : NonNullable<HostMetrics_Serialize[K]> };
+
+export function normalizeHostMetrics(m: HostMetrics_Serialize): HostMetrics {
+  return { cpuPercent: m.cpuPercent ?? 0, cpuCount: m.cpuCount, memoryUsed: m.memoryUsed ?? 0, memoryTotal: m.memoryTotal ?? 0, battery: m.battery };
 }
 
 class Platform {
@@ -232,7 +233,7 @@ class Platform {
    */
   async probeServer(normalized: string): Promise<void> {
     if (this.kind === 'desktop') {
-      await invoke('probe_server', { url: normalized });
+      await run((await native()).probeServer(normalized));
       return;
     }
     const res = await fetch(`${normalized}/auth/config`, { signal: AbortSignal.timeout(8000) });
@@ -269,7 +270,7 @@ class Platform {
   /** OS keychain via Rust commands; falls back to the app store (e.g. on mobile / no keyring). */
   async #secureGet(): Promise<string | null> {
     try {
-      const v = await invoke<string | null>('secure_get', { key: TOKEN_KEY });
+      const v = await run((await native()).secureGet(TOKEN_KEY));
       if (v) return v;
     } catch {
       /* keyring unavailable */
@@ -281,8 +282,9 @@ class Platform {
   async #secureSet(value: string | null): Promise<void> {
     let inKeyring = false;
     try {
-      if (value) await invoke('secure_set', { key: TOKEN_KEY, value });
-      else await invoke('secure_delete', { key: TOKEN_KEY });
+      const commands = await native();
+      if (value) await run(commands.secureSet(TOKEN_KEY, value));
+      else await run(commands.secureDelete(TOKEN_KEY));
       inKeyring = true;
     } catch {
       /* keyring unavailable */
@@ -321,7 +323,7 @@ class Platform {
     }
     // Rust checks the URL (https:, mailto:, loopback / configured-server http:) — the webview has no
     // opener permissions of its own (PLQ-420)
-    await invoke('open_external', { url });
+    await run((await native()).openExternal(url));
   }
 
   /** System notification (native) or the browser Notification API when permitted. */
@@ -431,7 +433,7 @@ class Platform {
     } catch {
       /* not supported on this OS */
     }
-    if (this.kind === 'desktop') await invoke('set_unread', { count: n }).catch(() => {});
+    if (this.kind === 'desktop') await run((await native()).setUnread(n)).catch(() => {});
   }
 
   /** CPU / RAM / battery of this computer are readable (desktop app only) */
@@ -442,7 +444,7 @@ class Platform {
   /** current load of this computer; rejects outside the desktop app */
   async hostMetrics(): Promise<HostMetrics> {
     if (!this.hostMetricsAvailable) throw new Error('Obciążenie komputera jest dostępne tylko w aplikacji desktop Hive5');
-    return invoke<HostMetrics>('host_metrics');
+    return normalizeHostMetrics(await run((await native()).hostMetrics()));
   }
 
   /** version of the native app (null in the browser) */
@@ -494,7 +496,7 @@ class Platform {
       try {
         const { listen } = await import('@tauri-apps/api/event');
         unlisteners.push(await listen<string>('auth-callback', (e) => handleUrl(e.payload)));
-        const port = await invoke<number>('start_auth_listener');
+        const port = await run((await native()).startAuthListener());
         redirectUri = `http://127.0.0.1:${port}/auth/callback`;
       } catch {
         /* loopback unavailable → deep link */
@@ -513,13 +515,14 @@ class Platform {
   async checkForUpdate(): Promise<{ version: string; notes: string; install: () => Promise<void> } | null> {
     if (this.kind !== 'desktop') return null;
     // the Rust side asks this server's updater proxy (/api/desktop/updates/…, D23)
-    const update = await invoke<{ version: string; notes: string } | null>('app_update_check', { serverUrl: this.serverUrl() });
+    const commands = await native();
+    const update = await run(commands.appUpdateCheck(this.serverUrl()));
     if (!update) return null;
     return {
       version: update.version,
       notes: update.notes,
       install: async () => {
-        await invoke('app_update_install');
+        await run(commands.appUpdateInstall());
         const { relaunch } = await import('@tauri-apps/plugin-process');
         await relaunch();
       },

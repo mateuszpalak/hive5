@@ -6,6 +6,8 @@ package-lock.json
 apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/binaries/
 apps/desktop/src-tauri/icons/
+# generated from the Tauri command signatures (cargo test checks it byte for byte)
+apps/web/src/platform/bindings.ts
 data/
 
 # published plugin versions and catalog items are integrity-hashed (manifest sha256):

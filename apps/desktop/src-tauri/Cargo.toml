@@ -26,6 +26,13 @@ serde_json = "1"
 log = "0.4"
 url = "2"
 tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros", "process", "rt"] }
+# typed Tauri commands (PLQ-423): TS bindings generated from the command signatures into
+# apps/web/src/platform/bindings.ts (`cargo test` fails when the committed file is stale).
+# Pinned exactly: tauri-specta / specta are release candidates and change between rcs.
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+specta-typescript = "=0.0.15"
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+thiserror = "2"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
