@@ -5,6 +5,7 @@ description = "Hive5 — desktop client (Tauri 2)"
 authors = ["Hive5"]
 edition = "2021"
 rust-version = "1.80"
+publish = false
 
 [lib]
 # staticlib + cdylib are needed for future iOS/Android builds (`tauri ios|android init`)
