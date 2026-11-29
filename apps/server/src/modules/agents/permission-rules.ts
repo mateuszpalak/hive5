@@ -127,8 +127,7 @@ export type PermissionRules = ReturnType<typeof createPermissionRules>;
 
 /** a tool call allowed without asking: by a rule (PLQ-428) or by the run's autonomy level (PLQ-430) */
 export type AutoAllowed =
-  | { approval: AgentApproval; via: 'rule'; rule: AgentPermissionRule }
-  | { approval: AgentApproval; via: 'autonomy'; level: 'auto' | 'full'; reason: string; source: string | null };
+  { approval: AgentApproval; via: 'rule'; rule: AgentPermissionRule } | { approval: AgentApproval; via: 'autonomy'; level: 'auto' | 'full'; reason: string; source: string | null };
 
 export function createPermissionRules(ctx: ModuleContext, autonomy?: Autonomy | null) {
   const { db } = ctx;

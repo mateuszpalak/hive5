@@ -288,13 +288,13 @@ export function createAutonomy(ctx: ModuleContext) {
       const editable: AutonomyView['editable'] =
         narrowest && (narrowest !== 'automation' || viewer.isAdmin)
           ? {
-            scope: narrowest,
-            scopeId: place[narrowest]!,
-            levels: [...autonomyLevelsFor(narrowest)],
-            canSetForEveryone: viewer.isAdmin && narrowest !== 'run' && narrowest !== 'automation',
-            personal: narrowest !== 'run' && narrowest !== 'automation',
-          }
-        : null;
+              scope: narrowest,
+              scopeId: place[narrowest]!,
+              levels: [...autonomyLevelsFor(narrowest)],
+              canSetForEveryone: viewer.isAdmin && narrowest !== 'run' && narrowest !== 'automation',
+              personal: narrowest !== 'run' && narrowest !== 'automation',
+            }
+          : null;
       return { effective, label: autonomyLabel(effective), settings: rows.map((r) => toSetting(r, names[r.scope] ?? null)), editable };
     },
 
@@ -377,7 +377,11 @@ export function createAutonomy(ctx: ModuleContext) {
         tool: r.tool,
         decidedAt: iso(r.decidedAt),
         via: r.autonomyLevel ? 'autonomy' : 'rule',
-        reason: r.autonomyLevel ? `poziom autonomii ${r.autonomyLevel === 'full' ? 'Full' : 'Auto'}` : r.ruleKind && r.rulePattern ? permissionRuleLabel({ kind: r.ruleKind, pattern: r.rulePattern }) : 'reguła „Zawsze pozwalaj”',
+        reason: r.autonomyLevel
+          ? `poziom autonomii ${r.autonomyLevel === 'full' ? 'Full' : 'Auto'}`
+          : r.ruleKind && r.rulePattern
+            ? permissionRuleLabel({ kind: r.ruleKind, pattern: r.rulePattern })
+            : 'reguła „Zawsze pozwalaj”',
         level: r.autonomyLevel,
         source: r.autonomySource,
         ruleId: r.ruleId,
