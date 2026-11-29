@@ -306,7 +306,13 @@ export function graphToWorkflowFile(graph: WorkflowGraph, agentSlugById: Readonl
       }
       return { id: n.id, type: n.kind, position: n.position ?? { x: 0, y: 0 }, data: { label: n.label || n.kind, ...config } };
     }),
-    edges: graph.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, ...(e.condition !== undefined ? { condition: e.condition } : {}), ...(e.label !== undefined ? { label: e.label } : {}) })),
+    edges: graph.edges.map((e) => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      ...(e.condition !== undefined ? { condition: e.condition } : {}),
+      ...(e.label !== undefined ? { label: e.label } : {}),
+    })),
   };
 }
 
@@ -393,12 +399,9 @@ export function loopBackPath(source: Point, target: Point): { path: string; labe
   const side = Math.max(source.x, target.x) + 150; // half a node card (240/2) + margin
   const down = source.y + 36;
   const up = target.y - 36;
-  const path = [
-    `M ${source.x},${source.y}`,
-    `C ${source.x},${down} ${side},${down} ${side},${source.y}`,
-    `L ${side},${target.y}`,
-    `C ${side},${up} ${target.x},${up} ${target.x},${target.y}`,
-  ].join(' ');
+  const path = [`M ${source.x},${source.y}`, `C ${source.x},${down} ${side},${down} ${side},${source.y}`, `L ${side},${target.y}`, `C ${side},${up} ${target.x},${up} ${target.x},${target.y}`].join(
+    ' ',
+  );
   return { path, label: { x: side, y: (source.y + target.y) / 2 } };
 }
 

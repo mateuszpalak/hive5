@@ -274,7 +274,12 @@ export class WorkflowEngine {
     const graph = await this.graphFor(def.id, def.version);
     const issues = validateGraph(graph);
     if (hasErrors(issues)) {
-      throw badRequest(`Workflow zawiera błędy: ${issues.filter((i) => i.level === 'error').map((i) => i.message).join('; ')}`);
+      throw badRequest(
+        `Workflow zawiera błędy: ${issues
+          .filter((i) => i.level === 'error')
+          .map((i) => i.message)
+          .join('; ')}`,
+      );
     }
 
     const context: JsonObject = { ...(input.context ?? {}) };
@@ -321,8 +326,7 @@ export class WorkflowEngine {
     const derived = runProvenance(input, actingUserId);
     // PLQ-414: an event / schedule start pays from the workflow author's limit, but the author did
     // not set up that trigger (e.g. someone else's automation) — no owner authority then
-    const provenance =
-      isUnattendedStart(input) && input.startedBy.kind === 'user' && input.startedBy.id !== actingUserId ? { ...derived, onBehalfOfOwner: false } : derived;
+    const provenance = isUnattendedStart(input) && input.startedBy.kind === 'user' && input.startedBy.id !== actingUserId ? { ...derived, onBehalfOfOwner: false } : derived;
 
     const run = await this.#ctx.db.begin(async (tx) => {
       const row = await store.insertRun(tx, {
@@ -350,7 +354,13 @@ export class WorkflowEngine {
       if (!existing) throw conflict('Nie udało się uruchomić przebiegu');
       return (await this.view(existing.id))!;
     }
-    await this.#ctx.audit({ orgId: input.orgId, actor: input.startedBy, action: 'workflow.run.started', target: run.id, data: { workflowId: def.id, version: def.version, provenance: provenance as unknown as JsonObject } });
+    await this.#ctx.audit({
+      orgId: input.orgId,
+      actor: input.startedBy,
+      action: 'workflow.run.started',
+      target: run.id,
+      data: { workflowId: def.id, version: def.version, provenance: provenance as unknown as JsonObject },
+    });
     if (taskId) void this.#track(this.#linkRunToTask(taskId, run.id));
     await this.#emit(run, { steps: [], run: true }, def.name);
     await this.#track(this.#withLock(run.id, () => this.#advanceLocked(run.id)));
@@ -424,10 +434,7 @@ export class WorkflowEngine {
           if (!st || !node) continue;
           const scope = { ...scopeBase, prev: this.#previousOutput(idx, nodeId, edges, byNode) };
           const rendered = renderInput(node, scope);
-          const notes = [
-            ...rendered.missing.map((m) => `Brak wartości zmiennej {{${m}}}`),
-            ...rendered.errors.map((e) => `Błąd szablonu ${e}`),
-          ];
+          const notes = [...rendered.missing.map((m) => `Brak wartości zmiennej {{${m}}}`), ...rendered.errors.map((e) => `Błąd szablonu ${e}`)];
           const upd = await store.updateStep(tx, st.id, {
             status: 'running',
             input: rendered.input,
@@ -693,9 +700,7 @@ export class WorkflowEngine {
         }
         // stop whatever is still running inside the loop body, then reset it to fresh attempts
         const inBody = latestNow.filter((s) => body.has(s.nodeId));
-        changed.push(
-          ...(await this.#interruptActive(tx, run.id, inBody, stepId, 'Przerwano — powrót w pętli', toAbort, 'skipped')),
-        );
+        changed.push(...(await this.#interruptActive(tx, run.id, inBody, stepId, 'Przerwano — powrót w pętli', toAbort, 'skipped')));
         const cleared = new Set(edgesFrom(idx, body));
         edges = Object.fromEntries(Object.entries(edges).filter(([id]) => !cleared.has(id)));
         const fresh = await store.insertSteps(
@@ -758,15 +763,7 @@ export class WorkflowEngine {
   }
 
   /** Mark running/blocked steps (except `exceptId`) as interrupted; returns changed rows. */
-  async #interruptActive(
-    tx: Queryable,
-    runId: Id,
-    steps: StepRow[],
-    exceptId: Id | null,
-    reason: string,
-    toAbort: Id[],
-    status: 'failed' | 'skipped' = 'failed',
-  ): Promise<StepRow[]> {
+  async #interruptActive(tx: Queryable, runId: Id, steps: StepRow[], exceptId: Id | null, reason: string, toAbort: Id[], status: 'failed' | 'skipped' = 'failed'): Promise<StepRow[]> {
     const out: StepRow[] = [];
     const ids: Id[] = [];
     for (const s of steps) {
@@ -870,14 +867,7 @@ export class WorkflowEngine {
    * person's rejection closes it. With independent review the work's authors cannot approve.
    * `checkedCriteria`: checklist items the approver confirms (omitted = approving confirms all).
    */
-  async approveGate(input: {
-    runId: Id;
-    nodeId: string;
-    decision: 'approve' | 'reject';
-    comment?: string;
-    actingUserId: Id;
-    checkedCriteria?: string[];
-  }): Promise<WorkflowRunView> {
+  async approveGate(input: { runId: Id; nodeId: string; decision: 'approve' | 'reject'; comment?: string; actingUserId: Id; checkedCriteria?: string[] }): Promise<WorkflowRunView> {
     const comment = input.comment?.trim() || null;
     const pre = await this.#openGate(input.runId, input.nodeId);
     const env = await gateEnv(this.#ctx, this.#ctx.db, pre.run, pre.approval, this.#ci);
@@ -953,7 +943,10 @@ export class WorkflowEngine {
   async decideGateAsAgent(input: { runId: Id; nodeId: string; agentId: Id; decision: 'approve' | 'reject'; comment?: string; onBehalfOfOwner?: boolean }): Promise<WorkflowRunView> {
     const comment = input.comment?.trim() || null;
     const pre = await this.#openGate(input.runId, input.nodeId);
-    const agent = await this.#ctx.services.optional('agents')?.getAgent(input.agentId).catch(() => null);
+    const agent = await this.#ctx.services
+      .optional('agents')
+      ?.getAgent(input.agentId)
+      .catch(() => null);
     if (!agent || agent.orgId !== pre.run.orgId) throw notFound('Nie znaleziono agenta');
     // an opinion from a run without the owner's authority (webhook, someone else's workflow…) is
     // the agent's alone — it is not presented as the owner's decision
@@ -999,7 +992,9 @@ export class WorkflowEngine {
       if (!approval.checklist.some((c) => c.id === input.itemId)) throw notFound('Nie znaleziono kryterium');
       const at = now();
       return {
-        checklist: approval.checklist.map((c) => (c.id === input.itemId ? (input.checked ? { ...c, checkedBy: c.checkedBy ?? input.actingUserId, checkedAt: c.checkedAt ?? at } : { ...c, checkedBy: null, checkedAt: null }) : c)),
+        checklist: approval.checklist.map((c) =>
+          c.id === input.itemId ? (input.checked ? { ...c, checkedBy: c.checkedBy ?? input.actingUserId, checkedAt: c.checkedAt ?? at } : { ...c, checkedBy: null, checkedAt: null }) : c,
+        ),
       };
     });
     return (await this.view(input.runId))!;
@@ -1107,8 +1102,20 @@ export class WorkflowEngine {
    */
   async gateCardsForTask(orgId: Id, taskId: Id): Promise<GateCardEntry[]> {
     const gates = await store.listPendingApprovals(this.#ctx.db, orgId, { all: true, taskId });
-    const out: GateCardEntry[] = gates.filter((g) => g.card).map((g) => ({ runId: g.runId, nodeId: g.nodeId, title: g.title, workflowName: g.workflowName, card: g.card!, ...(g.ciTarget?.pullNumber && g.ciTarget.repo ? { pullRequest: { repo: g.ciTarget.repo, number: g.ciTarget.pullNumber } } : {}) }));
-    const task = await this.#ctx.services.optional('tasks')?.getTask(taskId).catch(() => null);
+    const out: GateCardEntry[] = gates
+      .filter((g) => g.card)
+      .map((g) => ({
+        runId: g.runId,
+        nodeId: g.nodeId,
+        title: g.title,
+        workflowName: g.workflowName,
+        card: g.card!,
+        ...(g.ciTarget?.pullNumber && g.ciTarget.repo ? { pullRequest: { repo: g.ciTarget.repo, number: g.ciTarget.pullNumber } } : {}),
+      }));
+    const task = await this.#ctx.services
+      .optional('tasks')
+      ?.getTask(taskId)
+      .catch(() => null);
     const pr = task && task.orgId === orgId ? pullRequestOfTask(task) : null;
     if (pr) {
       for (const g of await this.gateCardsForPullRequest(orgId, pr.repo, pr.number)) {
@@ -1194,7 +1201,16 @@ export class WorkflowEngine {
           const scope = await this.buildScope(this.#ctx.db, prepared.run, latest, idx, await this.#workflowName(prepared.run.workflowId));
           const spec = artifactSpec(renderInput(node, scope).input, node);
           if (spec) {
-            const art = await this.saveArtifact({ runId: prepared.run.id, stepId: prepared.step.id, nodeId: node.id, name: spec.name, title: spec.title, body: text, docType: spec.docType, author: { kind: 'user', id: input.actingUserId } });
+            const art = await this.saveArtifact({
+              runId: prepared.run.id,
+              stepId: prepared.step.id,
+              nodeId: node.id,
+              name: spec.name,
+              title: spec.title,
+              body: text,
+              docType: spec.docType,
+              author: { kind: 'user', id: input.actingUserId },
+            });
             output['artifact'] = { id: art.id, name: art.name, docId: art.docId };
           }
         }
@@ -1203,7 +1219,13 @@ export class WorkflowEngine {
           output,
           log: `Wynik uzupełniony ręcznie przez ${who}${input.comment?.trim() ? `: ${input.comment.trim()}` : ''}`,
         });
-        await this.#ctx.audit({ orgId: prepared.run.orgId, actor: { kind: 'user', id: input.actingUserId }, action: 'workflow.step.completed_manually', target: prepared.step.id, data: { runId: prepared.run.id, nodeId: input.nodeId } });
+        await this.#ctx.audit({
+          orgId: prepared.run.orgId,
+          actor: { kind: 'user', id: input.actingUserId },
+          action: 'workflow.step.completed_manually',
+          target: prepared.step.id,
+          data: { runId: prepared.run.id, nodeId: input.nodeId },
+        });
       }),
     );
     return (await this.view(input.runId))!;
@@ -1309,16 +1331,7 @@ export class WorkflowEngine {
   // artifacts
   // -------------------------------------------------------------------------------------------
 
-  async saveArtifact(input: {
-    runId: Id;
-    stepId: Id | null;
-    nodeId: string | null;
-    name: string;
-    title: string;
-    body: string;
-    author: Actor;
-    docType?: KnowledgeDocType;
-  }): Promise<WorkflowArtifact> {
+  async saveArtifact(input: { runId: Id; stepId: Id | null; nodeId: string | null; name: string; title: string; body: string; author: Actor; docType?: KnowledgeDocType }): Promise<WorkflowArtifact> {
     const run = await store.getRunRow(this.#ctx.db, input.runId);
     if (!run) throw notFound('Nie znaleziono przebiegu');
     const knowledge = this.#ctx.services.optional('knowledge');
@@ -1471,7 +1484,10 @@ export class WorkflowEngine {
    */
   async #recoveryPlan(run: RunRow, st: StepRow): Promise<{ kind: 'complete'; outcome: StepOutcome } | { kind: 'requeue'; inheritKey: boolean; log: string }> {
     if (st.nodeKind === 'agent' && typeof st.meta['agentRunId'] === 'string') {
-      const agentRun = await this.#ctx.services.optional('agents')?.getRun(st.meta['agentRunId']).catch(() => null);
+      const agentRun = await this.#ctx.services
+        .optional('agents')
+        ?.getRun(st.meta['agentRunId'])
+        .catch(() => null);
       if (agentRun?.status === 'succeeded') {
         return {
           kind: 'complete',
@@ -1490,7 +1506,10 @@ export class WorkflowEngine {
       const action = typeof st.input['action'] === 'string' ? st.input['action'] : '';
       const check = await checkActionEffect(this.#ctx, run, action, actionParams(st.input), key);
       if (check.status === 'found') {
-        return { kind: 'complete', outcome: { status: 'succeeded', output: { ...check.output, idempotent: true, recovered: true }, log: `Akcja ${action} została wykonana przed restartem (klucz ${key})` } };
+        return {
+          kind: 'complete',
+          outcome: { status: 'succeeded', output: { ...check.output, idempotent: true, recovered: true }, log: `Akcja ${action} została wykonana przed restartem (klucz ${key})` },
+        };
       }
       if (check.status === 'not_found') return { kind: 'requeue', inheritKey: true, log: `Wznowiono po restarcie serwera — akcja ${action} nie została wykonana` };
       return {
@@ -1536,7 +1555,11 @@ export class WorkflowEngine {
                 out.push(await store.updateStep(tx, step.id, { status: 'failed', error: 'Przerwano przez restart serwera', finished: true }));
               }
               // a gate opened by the dead attempt (approval row written, meta not yet) is closed
-              await store.cancelPendingApprovals(tx, runId, requeue.map((r) => r.step.id));
+              await store.cancelPendingApprovals(
+                tx,
+                runId,
+                requeue.map((r) => r.step.id),
+              );
               out.push(
                 ...(await store.insertSteps(
                   tx,
@@ -1560,7 +1583,10 @@ export class WorkflowEngine {
       // blocked human tasks whose task finished while we were down
       const blocked = (await store.latestSteps(this.#ctx.db, runId)).filter((s) => s.status === 'blocked' && s.nodeKind === 'human_task' && typeof s.meta['taskId'] === 'string');
       for (const st of blocked) {
-        const task = await this.#ctx.services.optional('tasks')?.getTask(st.meta['taskId'] as string).catch(() => null);
+        const task = await this.#ctx.services
+          .optional('tasks')
+          ?.getTask(st.meta['taskId'] as string)
+          .catch(() => null);
         if (task) await this.onTaskChanged(task);
       }
     }

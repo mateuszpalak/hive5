@@ -104,7 +104,15 @@ const api = async <T = any>(method: string, url: string, token: string, payload?
 };
 
 async function channelWithAgent(name: string, router?: object): Promise<ChannelSummary> {
-  const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name, members: [{ kind: 'agent', id: AGENT_ID }, { kind: 'user', id: bob.id }] })).body.channel;
+  const ch = (
+    await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, {
+      name,
+      members: [
+        { kind: 'agent', id: AGENT_ID },
+        { kind: 'user', id: bob.id },
+      ],
+    })
+  ).body.channel;
   if (router) expect((await api('PATCH', `/channels/${ch.id}`, ala.token, { agentRouter: router })).status).toBe(200);
   return ch;
 }

@@ -26,7 +26,14 @@ afterEach(() => {
 });
 
 const now = new Date().toISOString();
-const decision = (kind: DashboardDecision['kind'], title: string, ref: Record<string, string> = {}): DashboardDecision => ({ key: `${kind}:${title}`, kind, title, link: `/x/${kind}`, createdAt: now, ref });
+const decision = (kind: DashboardDecision['kind'], title: string, ref: Record<string, string> = {}): DashboardDecision => ({
+  key: `${kind}:${title}`,
+  kind,
+  title,
+  link: `/x/${kind}`,
+  createdAt: now,
+  ref,
+});
 const failedRun: DashboardActivityItem = {
   key: 'workflow_run:r1',
   kind: 'workflow_finished',
@@ -40,7 +47,13 @@ const failedRun: DashboardActivityItem = {
 describe('DecisionsWidget', () => {
   it('keeps mentions out of the hero and lists them under „Do przeczytania”', () => {
     const onOpenInbox = vi.fn();
-    wrap(<DecisionsWidget decisions={[decision('mention', 'Bartek wspomina Cię'), decision('workflow_gate', 'Akceptacja wydania', { runId: 'r', nodeId: 'n' })]} activity={[]} onOpenInbox={onOpenInbox} />);
+    wrap(
+      <DecisionsWidget
+        decisions={[decision('mention', 'Bartek wspomina Cię'), decision('workflow_gate', 'Akceptacja wydania', { runId: 'r', nodeId: 'n' })]}
+        activity={[]}
+        onOpenInbox={onOpenInbox}
+      />,
+    );
     const hero = screen.getByRole('region', { name: /Wymaga Twojej decyzji/ });
     expect(within(hero).getByText('Akceptacja wydania')).toBeTruthy();
     expect(within(hero).queryByText('Bartek wspomina Cię')).toBeNull();

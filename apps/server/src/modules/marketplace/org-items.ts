@@ -209,7 +209,7 @@ function templateFieldsFromManifest(raw: unknown): z.infer<typeof channelTemplat
   return { ...rest, canvasTitle: canvas?.title ?? '' };
 }
 
-interface OrgItemRow extends OrgItemVersion {}
+type OrgItemRow = OrgItemVersion;
 
 export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServiceImpl) {
   const { db } = ctx;
@@ -239,7 +239,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
   }
 
   function inputFromRow(row: OrgItemRow): Omit<BuildInput, 'version' | 'changelog' | 'author'> {
-    const m = row.manifest as Record<string, any>;
+    const m = row.manifest as Record<string, unknown>;
     const kind = m['kind'] as OrgItemKind;
     const e = toEditable(row);
     const rawDeps = (m['dependencies'] ?? {}) as z.infer<typeof deps>;
@@ -255,7 +255,7 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
       dependencies: rawDeps,
       ...(kind === 'agent' ? { agent: agentFields.parse(m['agent'] ?? {}) } : {}),
       ...(kind === 'channel-template' ? { channelTemplate: templateFieldsFromManifest(m['channelTemplate']) } : {}),
-      appliesTo: (m['guideline']?.appliesTo as string[] | undefined) ?? [],
+      appliesTo: (m['guideline'] as { appliesTo?: string[] } | undefined)?.appliesTo ?? [],
     };
   }
 
@@ -279,7 +279,18 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
         const key = `${r.kind}:${r.slug}`;
         let g = groups.get(key);
         if (!g) {
-          g = { kind: r.kind, slug: r.slug, name: r.name, description: r.description, icon: r.icon, latestPublished: null, draft: null, versions: [], createdBy: r.createdBy, installedVersion: r.installedVersion };
+          g = {
+            kind: r.kind,
+            slug: r.slug,
+            name: r.name,
+            description: r.description,
+            icon: r.icon,
+            latestPublished: null,
+            draft: null,
+            versions: [],
+            createdBy: r.createdBy,
+            installedVersion: r.installedVersion,
+          };
           groups.set(key, g);
         }
         g.versions.push({ id: r.id, version: r.version, status: r.status, publishedAt: r.publishedAt });

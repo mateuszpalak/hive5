@@ -56,11 +56,7 @@ export function useReminderActions() {
 
 // ---- the create dialog (opened from a message menu or the reminders page) ------------------
 
-export type ReminderDialogState =
-  | { mode: 'message'; message: ChatMessage }
-  | { mode: 'note'; note?: string }
-  | { mode: 'snooze'; reminder: Reminder }
-  | null;
+export type ReminderDialogState = { mode: 'message'; message: ChatMessage } | { mode: 'note'; note?: string } | { mode: 'snooze'; reminder: Reminder } | null;
 
 let dialog: ReminderDialogState = null;
 const listeners = new Set<() => void>();

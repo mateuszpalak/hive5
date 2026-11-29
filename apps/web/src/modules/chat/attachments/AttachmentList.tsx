@@ -79,12 +79,7 @@ function MediaPlayer({ attachment: a, kind }: { attachment: Attachment; kind: 'v
           <Download className="size-4" />
         </Button>
       </div>
-      {src &&
-        (kind === 'video' ? (
-          <video src={src} controls preload="metadata" className="max-h-72 w-full rounded-md bg-black" />
-        ) : (
-          <audio src={src} controls preload="metadata" className="w-full" />
-        ))}
+      {src && (kind === 'video' ? <video src={src} controls preload="metadata" className="max-h-72 w-full rounded-md bg-black" /> : <audio src={src} controls preload="metadata" className="w-full" />)}
     </div>
   );
 }
@@ -95,7 +90,12 @@ export function FileCard({ attachment: a, highlighted }: { attachment: Attachmen
     <div className={cn('flex max-w-md items-center gap-3 rounded-lg border border-border bg-surface px-2.5 py-2', highlighted && 'border-accent ring-1 ring-accent')}>
       <FileIcon mimeType={a.mimeType} name={a.name} />
       <div className="min-w-0 flex-1">
-        <button type="button" className="block max-w-full truncate text-left text-sm font-medium text-fg hover:underline" title={a.name} onClick={() => void (openable ? openAttachment(a) : downloadAttachment(a))}>
+        <button
+          type="button"
+          className="block max-w-full truncate text-left text-sm font-medium text-fg hover:underline"
+          title={a.name}
+          onClick={() => void (openable ? openAttachment(a) : downloadAttachment(a))}
+        >
           {a.name}
         </button>
         <div className="truncate text-xs text-subtle">

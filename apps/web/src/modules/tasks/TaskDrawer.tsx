@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Bot, ExternalLink, History, Link2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Trash2, Workflow, X } from 'lucide-react';
-import type { Task } from '@hive/contracts';
 import { HandoffButton, ModuleSlot, platform, useSession } from '@/shell';
 import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { useCommentMutations, useDeleteTask, useTaskDetail, useUpdateTask } from './api';
@@ -152,7 +151,11 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
               <div className="max-h-72 overflow-y-auto rounded-xl border border-border bg-surface-2/60 px-3 py-2 text-sm scrollbar-thin">
                 <Markdown>{conversation.transcript || '_Pusta rozmowa_'}</Markdown>
               </div>
-              <Link to={`/chat/${conversation.channelId}`} search={{ message: conversation.messageId } as never} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent-hover hover:underline dark:text-accent">
+              <Link
+                to={`/chat/${conversation.channelId}`}
+                search={{ message: conversation.messageId } as never}
+                className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent-hover hover:underline dark:text-accent"
+              >
                 <MessageSquare className="size-3.5" /> Otwórz w czacie
               </Link>
             </Section>
@@ -188,7 +191,11 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
                           {v.label}
                         </Link>
                       ) : (
-                        <button type="button" onClick={() => void platform.openExternal(v.href!)} className="inline-flex max-w-full items-center gap-1.5 text-left text-accent-hover hover:underline dark:text-accent">
+                        <button
+                          type="button"
+                          onClick={() => void platform.openExternal(v.href!)}
+                          className="inline-flex max-w-full items-center gap-1.5 text-left text-accent-hover hover:underline dark:text-accent"
+                        >
                           <ExternalLink className="size-3.5 shrink-0" />
                           <span className="truncate">{v.label}</span>
                         </button>
@@ -430,4 +437,3 @@ function ActivityList({ detail }: { detail: TaskDetailResponse }) {
     </ol>
   );
 }
-

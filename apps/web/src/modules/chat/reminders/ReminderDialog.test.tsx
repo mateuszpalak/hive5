@@ -59,7 +59,21 @@ describe('ReminderDialog', () => {
     act(() =>
       openReminderDialog({
         mode: 'message',
-        message: { id: 'm1', channelId: 'c1', threadId: 't1', author: { kind: 'user', id: 'u2' }, body: 'Przejrzyj PR', mentions: [], reactions: [], attachments: [], replyCount: 0, metadata: {}, editedAt: null, deletedAt: null, createdAt: new Date().toISOString() },
+        message: {
+          id: 'm1',
+          channelId: 'c1',
+          threadId: 't1',
+          author: { kind: 'user', id: 'u2' },
+          body: 'Przejrzyj PR',
+          mentions: [],
+          reactions: [],
+          attachments: [],
+          replyCount: 0,
+          metadata: {},
+          editedAt: null,
+          deletedAt: null,
+          createdAt: new Date().toISOString(),
+        },
       }),
     );
     expect(screen.getByText('Przypomnij mi później')).toBeTruthy();

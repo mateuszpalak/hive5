@@ -60,7 +60,12 @@ export function RunsList({ filter, showWorkflow = true, emptyText }: { filter: R
                   <span>czas: {formatDuration(run.startedAt, run.finishedAt)}</span>
                   <span>v{run.workflowVersion}</span>
                   {progress && <span>kroki: {progress}</span>}
-                  {run.provenance && <span>przyczyna: {provenanceView(run.provenance).label}{run.provenance.onBehalfOfOwner ? '' : ' (bez uprawnień właściciela)'}</span>}
+                  {run.provenance && (
+                    <span>
+                      przyczyna: {provenanceView(run.provenance).label}
+                      {run.provenance.onBehalfOfOwner ? '' : ' (bez uprawnień właściciela)'}
+                    </span>
+                  )}
                 </div>
                 {run.error && <div className="mt-1 truncate text-xs text-danger">{run.error}</div>}
               </div>

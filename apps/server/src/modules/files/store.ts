@@ -137,7 +137,11 @@ export class BlobStore {
     }
     const textPreview =
       isTextMime(mimeType) && looksLikeText(head)
-        ? new TextDecoder('utf-8').decode(head).replace(/^\uFEFF/, '').replace(/\u0000/g, '').slice(0, TEXT_PREVIEW_CHARS)
+        ? new TextDecoder('utf-8')
+            .decode(head)
+            .replace(/^\uFEFF/, '')
+            .replaceAll('\0', '')
+            .slice(0, TEXT_PREVIEW_CHARS)
         : null;
     return { sha256, size, mimeType, width: dims?.width ?? null, height: dims?.height ?? null, head, textPreview };
   }

@@ -1,16 +1,5 @@
 import { z } from 'zod';
-import type {
-  Agent,
-  AgentRun,
-  AgentRunEvent,
-  AgentRunHandle,
-  AgentsService,
-  AgentStatus,
-  Id,
-  IsoDate,
-  JsonObject,
-  ProviderAccountStatus,
-} from '@hive/contracts';
+import type { Agent, AgentRunHandle, AgentsService, AgentStatus, Id, JsonObject } from '@hive/contracts';
 
 import { agentGuardSettingsSchema, agentInvocationPolicySchema, type AgentDetails } from '@hive/contracts';
 import type { AgentsUsageService } from '@hive/contracts';

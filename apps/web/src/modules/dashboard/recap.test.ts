@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
 import { buildRecap, recapCount, recapSince } from './recap';
 
-const act = (p: Partial<DashboardActivityItem> & Pick<DashboardActivityItem, 'key' | 'title' | 'at'>): DashboardActivityItem => ({ kind: 'agent_finished', link: `/x/${p.key}`, status: 'succeeded', ...p });
+const act = (p: Partial<DashboardActivityItem> & Pick<DashboardActivityItem, 'key' | 'title' | 'at'>): DashboardActivityItem => ({
+  kind: 'agent_finished',
+  link: `/x/${p.key}`,
+  status: 'succeeded',
+  ...p,
+});
 const dec = (p: Partial<DashboardDecision> & Pick<DashboardDecision, 'key' | 'kind' | 'createdAt'>): DashboardDecision => ({ title: p.key, link: `/d/${p.key}`, ref: {}, ...p });
 
 const SINCE = '2026-11-27T10:00:00.000Z';

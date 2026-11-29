@@ -7,8 +7,8 @@ import type { RunStep, RunView } from './types';
 
 const mutateAsync = vi.fn(async () => ({}));
 vi.mock('./api', () => ({ useReviewStep: () => ({ mutateAsync, isPending: false }) }));
-let admin = false;
-vi.mock('@/shell', () => ({ useSession: () => ({ user: { id: 'u1' }, hasRole: () => admin }) }));
+const admin = false;
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')), useSession: () => ({ user: { id: 'u1' }, hasRole: () => admin }) }));
 
 const { Legend, ReviewBox } = await import('./RunPage');
 
@@ -116,8 +116,21 @@ describe('approval gate lock', () => {
 
 describe('„Sprawdź ręcznie”', () => {
   const step = {
-    id: 's1', runId: 'r1', nodeId: 'comment', nodeKind: 'action', status: 'needs_review', attempt: 1, input: {}, output: null, log: '', error: null, startedAt: null, finishedAt: null, meta: {},
-    idempotencyKey: 'r1:comment:1', review: { reason: 'Serwer został zrestartowany w trakcie akcji github.comment.', requestedAt: '2026-11-26T10:00:00Z' },
+    id: 's1',
+    runId: 'r1',
+    nodeId: 'comment',
+    nodeKind: 'action',
+    status: 'needs_review',
+    attempt: 1,
+    input: {},
+    output: null,
+    log: '',
+    error: null,
+    startedAt: null,
+    finishedAt: null,
+    meta: {},
+    idempotencyKey: 'r1:comment:1',
+    review: { reason: 'Serwer został zrestartowany w trakcie akcji github.comment.', requestedAt: '2026-11-26T10:00:00Z' },
   } as RunStep;
   const run = { id: 'r1', startedBy: { kind: 'user', id: 'u1' } } as unknown as RunView;
 

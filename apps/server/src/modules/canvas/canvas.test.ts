@@ -212,7 +212,9 @@ describe('canvas agent tools', () => {
 
   it('runs without the owner authority reach only their own channel and public ones (p.3b)', async () => {
     const restricted = (channel: string | null) =>
-      Object.fromEntries((t.services.canvas as CanvasServiceImpl).agentTools({ orgId, agentId: AGENT, actingUserId: ala.id, channelId: channel, onlyRunChannelOrPublic: true }).map((d) => [d.name, d]));
+      Object.fromEntries(
+        (t.services.canvas as CanvasServiceImpl).agentTools({ orgId, agentId: AGENT, actingUserId: ala.id, channelId: channel, onlyRunChannelOrPublic: true }).map((d) => [d.name, d]),
+      );
     const run = (channel: string | null, input: Record<string, unknown>) => {
       const def = restricted(channel)['canvas_get']!;
       return def.handler(def.inputSchema.parse(input), { orgId, actingUserId: ala.id });

@@ -22,15 +22,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /** Clickable list of template variables (inserted at the end of the focused field by the caller). */
 function VariablesHelp({ nodeIds, onInsert }: { nodeIds: string[]; onInsert?: (v: string) => void }) {
-  const vars = [
-    'task.title',
-    'task.description',
-    'context.<klucz>',
-    'prev.result',
-    ...nodeIds.slice(0, 8).map((id) => `steps.${id}.result`),
-    'artifacts.<nazwa>.title',
-    'lastRejection.comment',
-  ];
+  const vars = ['task.title', 'task.description', 'context.<klucz>', 'prev.result', ...nodeIds.slice(0, 8).map((id) => `steps.${id}.result`), 'artifacts.<nazwa>.title', 'lastRejection.comment'];
   return (
     <div className="rounded-lg bg-surface-2 p-2.5 text-xs text-muted">
       <p className="mb-1.5">
@@ -38,12 +30,7 @@ function VariablesHelp({ nodeIds, onInsert }: { nodeIds: string[]; onInsert?: (v
       </p>
       <div className="flex flex-wrap gap-1">
         {vars.map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => onInsert?.(`{{${v}}}`)}
-            className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-fg ring-1 ring-border hover:ring-accent"
-          >
+          <button key={v} type="button" onClick={() => onInsert?.(`{{${v}}}`)} className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-fg ring-1 ring-border hover:ring-accent">
             {`{{${v}}}`}
           </button>
         ))}
@@ -52,7 +39,23 @@ function VariablesHelp({ nodeIds, onInsert }: { nodeIds: string[]; onInsert?: (v
   );
 }
 
-function TemplateArea({ label, value, onChange, nodeIds, rows = 5, help, placeholder }: { label: string; value: string; onChange: (v: string) => void; nodeIds: string[]; rows?: number; help?: string; placeholder?: string }) {
+function TemplateArea({
+  label,
+  value,
+  onChange,
+  nodeIds,
+  rows = 5,
+  help,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  nodeIds: string[];
+  rows?: number;
+  help?: string;
+  placeholder?: string;
+}) {
   return (
     <div className="space-y-2">
       <Field label={label} {...(help ? { help } : {})}>
@@ -80,9 +83,7 @@ function ArtifactFields({ config, set }: { config: JsonObject; set: (k: string, 
           <Field label="Nazwa" help="np. prd — do wymagań bramki">
             {(p) => <Input {...p} value={name} onChange={(e) => set('artifact', { name: e.target.value, title })} />}
           </Field>
-          <Field label="Tytuł dokumentu">
-            {(p) => <Input {...p} value={title} placeholder="{{task.title}}" onChange={(e) => set('artifact', { name, title: e.target.value })} />}
-          </Field>
+          <Field label="Tytuł dokumentu">{(p) => <Input {...p} value={title} placeholder="{{task.title}}" onChange={(e) => set('artifact', { name, title: e.target.value })} />}</Field>
         </div>
       )}
     </div>
@@ -122,7 +123,16 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
   return (
     <>
       <Section title="Agent">
-        <Field label="Agent" help={agents.length === 0 && remoteAgents.length === 0 ? 'Brak agentów w organizacji — wpisz slug agenta (np. z marketplace).' : remote ? 'Zdalny agent A2A: dostaje instrukcję i zwraca wynik; gdy poprosi o więcej informacji, krok trafia do „Sprawdź ręcznie”.' : undefined}>
+        <Field
+          label="Agent"
+          help={
+            agents.length === 0 && remoteAgents.length === 0
+              ? 'Brak agentów w organizacji — wpisz slug agenta (np. z marketplace).'
+              : remote
+                ? 'Zdalny agent A2A: dostaje instrukcję i zwraca wynik; gdy poprosi o więcej informacji, krok trafia do „Sprawdź ręcznie”.'
+                : undefined
+          }
+        >
           {(p) =>
             agents.length || remoteAgents.length ? (
               <Select {...p} value={known ? agentChoiceValue(config, catalog) : ''} onChange={(e) => choose(e.target.value)}>
@@ -155,7 +165,14 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
         {!known && current && (agents.length > 0 || remoteAgents.length > 0) && (
           <p className="text-xs text-warning">{remote ? `Zdalny agent „${current}” nie jest zarejestrowany w organizacji.` : `Agent „${current}” nie jest zainstalowany w organizacji.`}</p>
         )}
-        <TemplateArea label="Instrukcja" value={str(config['instruction'])} onChange={(v) => set('instruction', v)} nodeIds={nodeIds} rows={7} placeholder="Przygotuj plan techniczny dla {{task.title}}…" />
+        <TemplateArea
+          label="Instrukcja"
+          value={str(config['instruction'])}
+          onChange={(v) => set('instruction', v)}
+          nodeIds={nodeIds}
+          rows={7}
+          placeholder="Przygotuj plan techniczny dla {{task.title}}…"
+        />
       </Section>
       <Section title="Wynik">
         <ArtifactFields config={config} set={set} />
@@ -203,11 +220,7 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
     <fieldset disabled={locked} className="space-y-4">
       {locked && <LockNote>{APPROVAL_LOCK_MESSAGE}</LockNote>}
       <Section title="Kto zatwierdza">
-        <Select
-          aria-label="Zatwierdzający"
-          value={mode}
-          onChange={(e) => set('approvers', e.target.value === 'specific' ? [] : e.target.value === 'admins' ? 'project_admins' : 'starter')}
-        >
+        <Select aria-label="Zatwierdzający" value={mode} onChange={(e) => set('approvers', e.target.value === 'specific' ? [] : e.target.value === 'admins' ? 'project_admins' : 'starter')}>
           <option value="starter">Osoba uruchamiająca przebieg</option>
           <option value="admins">Administratorzy organizacji</option>
           <option value="specific">Wybrane osoby…</option>
@@ -248,7 +261,15 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
               value={requiredText}
               placeholder="prd, plan"
               onChange={(e) => setRequiredText(e.target.value)}
-              onBlur={() => set('requiredArtifacts', requiredText.split(',').map((s) => s.trim()).filter(Boolean))}
+              onBlur={() =>
+                set(
+                  'requiredArtifacts',
+                  requiredText
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                )
+              }
             />
           )}
         </Field>
@@ -270,7 +291,15 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
  * Reguły bramek) add to these; the gate passes only when the whole rules card is green.
  */
 function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | 'set' | 'catalog'>) {
-  const list = (key: string) => (Array.isArray(config[key]) ? (config[key] as unknown[]).map(String) : typeof config[key] === 'string' ? String(config[key]).split(',').map((x) => x.trim()).filter(Boolean) : []);
+  const list = (key: string) =>
+    Array.isArray(config[key])
+      ? (config[key] as unknown[]).map(String)
+      : typeof config[key] === 'string'
+        ? String(config[key])
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : [];
   const roles = new Set(list('requiredRoles'));
   const users = new Set(list('requiredUsers'));
   const checks = list('requiredChecks');
@@ -313,7 +342,14 @@ function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | '
             placeholder="build, test"
             onChange={(e) => setChecksText(e.target.value)}
             onBlur={() => {
-              const next = [...new Set(checksText.split(',').map((x) => x.trim()).filter(Boolean))];
+              const next = [
+                ...new Set(
+                  checksText
+                    .split(',')
+                    .map((x) => x.trim())
+                    .filter(Boolean),
+                ),
+              ];
               set('requiredChecks', next.length ? next : undefined);
             }}
           />
@@ -337,8 +373,8 @@ function ConditionForm({ config, set }: FormProps) {
         {(p) => <Textarea {...p} rows={3} className="font-mono text-[13px]" value={str(config['expression'])} onChange={(e) => set('expression', e.target.value)} />}
       </Field>
       <div className="rounded-lg bg-surface-2 p-2.5 text-xs leading-relaxed text-muted">
-        Operatory: <code>== != &lt; &gt; &amp;&amp; || not in contains startsWith matches</code>. Funkcje: <code>len lower upper exists empty</code>. Krawędzie
-        wychodzące oznacz warunkiem <b>Tak</b> / <b>Nie</b>.
+        Operatory: <code>== != &lt; &gt; &amp;&amp; || not in contains startsWith matches</code>. Funkcje: <code>len lower upper exists empty</code>. Krawędzie wychodzące oznacz warunkiem <b>Tak</b> /{' '}
+        <b>Nie</b>.
       </div>
     </Section>
   );
@@ -356,9 +392,20 @@ function ParamsEditor({ action, value, onChange, nodeIds }: { action: CatalogAct
         <Field key={k} label={`${k}${action?.params?.required?.includes(k) ? ' *' : ''}`} {...(props[k]?.description ? { help: props[k]!.description } : {})}>
           {(p) =>
             k === 'body' || k === 'text' || k === 'description' ? (
-              <Textarea {...p} rows={3} className="font-mono text-[13px]" value={typeof value[k] === 'string' ? (value[k] as string) : value[k] === undefined ? '' : JSON.stringify(value[k])} onChange={(e) => onChange({ ...value, [k]: e.target.value })} />
+              <Textarea
+                {...p}
+                rows={3}
+                className="font-mono text-[13px]"
+                value={typeof value[k] === 'string' ? (value[k] as string) : value[k] === undefined ? '' : JSON.stringify(value[k])}
+                onChange={(e) => onChange({ ...value, [k]: e.target.value })}
+              />
             ) : (
-              <Input {...p} className="font-mono text-[13px]" value={typeof value[k] === 'string' ? (value[k] as string) : value[k] === undefined ? '' : JSON.stringify(value[k])} onChange={(e) => onChange({ ...value, [k]: e.target.value })} />
+              <Input
+                {...p}
+                className="font-mono text-[13px]"
+                value={typeof value[k] === 'string' ? (value[k] as string) : value[k] === undefined ? '' : JSON.stringify(value[k])}
+                onChange={(e) => onChange({ ...value, [k]: e.target.value })}
+              />
             )
           }
         </Field>
@@ -390,7 +437,7 @@ function ParamsEditor({ action, value, onChange, nodeIds }: { action: CatalogAct
 }
 
 function ActionForm({ config, set, catalog, nodeIds }: FormProps) {
-  const actions = catalog?.actions ?? [];
+  const actions = useMemo(() => catalog?.actions ?? [], [catalog]);
   const current = str(config['action']);
   const action = actions.find((a) => a.name === current);
   const byApp = useMemo(() => {
@@ -422,7 +469,12 @@ function ActionForm({ config, set, catalog, nodeIds }: FormProps) {
         {action && !action.installed && <Badge tone="warning">Aplikacja {action.app} nie jest zainstalowana — zainstaluj ją w Marketplace</Badge>}
       </Section>
       <Section title="Parametry">
-        <ParamsEditor action={action} value={(config['params'] && typeof config['params'] === 'object' && !Array.isArray(config['params']) ? config['params'] : {}) as JsonObject} onChange={(v) => set('params', v)} nodeIds={nodeIds} />
+        <ParamsEditor
+          action={action}
+          value={(config['params'] && typeof config['params'] === 'object' && !Array.isArray(config['params']) ? config['params'] : {}) as JsonObject}
+          onChange={(v) => set('params', v)}
+          nodeIds={nodeIds}
+        />
       </Section>
       <Section title="Zaawansowane">
         <Field label="Ponowienia przy błędzie">
@@ -436,7 +488,8 @@ function ActionForm({ config, set, catalog, nodeIds }: FormProps) {
 
 function HumanTaskForm({ config, set, catalog, nodeIds }: FormProps) {
   const assignee = config['assignee'];
-  const value = assignee === 'starter' ? 'starter' : assignee && typeof assignee === 'object' && !Array.isArray(assignee) ? str((assignee as JsonObject)['id']) : typeof assignee === 'string' ? assignee : '';
+  const value =
+    assignee === 'starter' ? 'starter' : assignee && typeof assignee === 'object' && !Array.isArray(assignee) ? str((assignee as JsonObject)['id']) : typeof assignee === 'string' ? assignee : '';
   return (
     <Section title="Zadanie">
       <Field label="Tytuł zadania">{(p) => <Input {...p} value={str(config['title'])} placeholder="Wdróż {{task.title}}" onChange={(e) => set('title', e.target.value)} />}</Field>
@@ -560,7 +613,11 @@ export function NodeConfigPanel({
         <Section title="Ogólne">
           <Field label="Nazwa">{(p) => <Input {...p} value={node.data.label} onChange={(e) => onChange({ label: e.target.value })} />}</Field>
         </Section>
-        {Form ? <Form config={config} set={set} catalog={catalog} nodeIds={nodeIds.filter((id) => id !== node.id)} locked={!!locked} /> : <p className="text-sm text-muted">{meta.description}. Ten węzeł nie ma ustawień.</p>}
+        {Form ? (
+          <Form config={config} set={set} catalog={catalog} nodeIds={nodeIds.filter((id) => id !== node.id)} locked={!!locked} />
+        ) : (
+          <p className="text-sm text-muted">{meta.description}. Ten węzeł nie ma ustawień.</p>
+        )}
         {incomingCount > 1 && (
           <Section title="Łączenie ścieżek">
             <Select aria-label="Łączenie ścieżek" value={config['join'] === 'any' ? 'any' : 'all'} onChange={(e) => set('join', e.target.value === 'any' ? 'any' : undefined)}>
@@ -631,7 +688,12 @@ export function EdgeConfigPanel({
         <Section title="Kiedy przejść">
           <div className="flex flex-wrap gap-1.5">
             {presets.map((p) => (
-              <Button key={p.value || 'always'} size="sm" variant={condition === p.value || (p.value === 'approve' && kind === 'approve' && condition === '') ? 'primary' : 'outline'} onClick={() => onChange({ condition: p.value })}>
+              <Button
+                key={p.value || 'always'}
+                size="sm"
+                variant={condition === p.value || (p.value === 'approve' && kind === 'approve' && condition === '') ? 'primary' : 'outline'}
+                onClick={() => onChange({ condition: p.value })}
+              >
                 {p.label}
               </Button>
             ))}

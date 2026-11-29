@@ -11,11 +11,11 @@ import {
   type Message,
   type RunAgentOptions,
 } from '@hive/contracts';
-import { createTestApp, type TestApp } from '../../../test/helpers.ts';
-import { buildHiveTools } from '../agents/tools.ts';
-import { choiceAnswerAgent } from './agent-runner.ts';
-import { mentionMarkup } from './mentions.ts';
-import type { ChannelSummary } from './types.ts';
+import { createTestApp, type TestApp } from './helpers.ts';
+import { buildHiveTools } from '../src/modules/agents/tools.ts';
+import { choiceAnswerAgent } from '../src/modules/chat/agent-runner.ts';
+import { mentionMarkup } from '../src/modules/chat/mentions.ts';
+import type { ChannelSummary } from '../src/modules/chat/types.ts';
 
 /**
  * Choice cards: the hive tool `ask_choices` posts a card into the run's conversation; a person's
@@ -96,8 +96,27 @@ beforeAll(async () => {
   orgId = (await t.identity.listOrgs(ala.id))[0]!.id;
   const now = new Date().toISOString();
   const agent = {
-    id: A_ID, orgId, slug: 'asystent', name: 'Asystent', avatar: null, role: '', description: '', persona: '', instructions: '', model: 'sonnet', provider: 'claude', skills: [], apps: [],
-    permissions: 'read_only', knowledgeScope: { kind: 'org' }, authorId: null, version: '1.0.0', source: 'custom', status: 'idle', createdAt: now, updatedAt: now,
+    id: A_ID,
+    orgId,
+    slug: 'asystent',
+    name: 'Asystent',
+    avatar: null,
+    role: '',
+    description: '',
+    persona: '',
+    instructions: '',
+    model: 'sonnet',
+    provider: 'claude',
+    skills: [],
+    apps: [],
+    permissions: 'read_only',
+    knowledgeScope: { kind: 'org' },
+    authorId: null,
+    version: '1.0.0',
+    source: 'custom',
+    status: 'idle',
+    createdAt: now,
+    updatedAt: now,
   } as unknown as Agent;
   const agents: Partial<AgentsService> = {
     getAgent: async (id) => (id === A_ID ? agent : null),

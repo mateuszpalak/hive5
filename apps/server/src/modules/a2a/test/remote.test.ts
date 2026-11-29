@@ -41,7 +41,9 @@ const routes: Record<string, typeof fetch> = {
 };
 
 const api = <T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT', url: string, token: string, payload?: unknown) =>
-  t.app.inject({ method, url, headers: t.bearer(token), ...(payload !== undefined ? { payload: payload as object } : {}) }).then((r) => ({ status: r.statusCode, body: (r.body ? r.json() : null) as T }));
+  t.app
+    .inject({ method, url, headers: t.bearer(token), ...(payload !== undefined ? { payload: payload as object } : {}) })
+    .then((r) => ({ status: r.statusCode, body: (r.body ? r.json() : null) as T }));
 
 async function register(cardUrl: string, auth: unknown = { kind: 'none' }, extra: Record<string, unknown> = {}): Promise<RemoteAgent> {
   const res = await api<{ remoteAgent: RemoteAgent }>('POST', '/api/a2a/remote-agents', admin.token, { cardUrl, auth, ...extra });

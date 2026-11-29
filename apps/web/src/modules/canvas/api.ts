@@ -35,7 +35,12 @@ export const canvasApi = {
 
 export function useCanvas(channelId: Id, enabled = true) {
   const { org } = useSession();
-  return useQuery({ queryKey: canvasKeys.doc(org.id, channelId), queryFn: () => canvasApi.get(channelId), enabled, retry: (n, err) => n < 2 && (err as { status?: number }).status !== 403 && (err as { status?: number }).status !== 404 });
+  return useQuery({
+    queryKey: canvasKeys.doc(org.id, channelId),
+    queryFn: () => canvasApi.get(channelId),
+    enabled,
+    retry: (n, err) => n < 2 && (err as { status?: number }).status !== 403 && (err as { status?: number }).status !== 404,
+  });
 }
 
 export function useRevisions(channelId: Id, enabled = true) {

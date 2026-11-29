@@ -1,4 +1,4 @@
-import type { Id, JsonObject } from '@hive/contracts';
+import type { Id } from '@hive/contracts';
 import type { AppContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { createPluginKv } from '../../sdk.ts';

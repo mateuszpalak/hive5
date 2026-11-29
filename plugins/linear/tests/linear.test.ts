@@ -166,9 +166,7 @@ describe('webhook', () => {
 
 describe('LinearClient', () => {
   it('sends the api key and team filter', async () => {
-    const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
-      jsonResponse({ data: { issues: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }),
-    );
+    const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => jsonResponse({ data: { issues: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }));
     const client = new LinearClient('lin_api_abc', fetchMock as unknown as typeof fetch);
     await client.listIssues('ENG', { updatedSince: '2026-11-01T00:00:00.000Z' });
     const init = fetchMock.mock.calls[0]![1]!;

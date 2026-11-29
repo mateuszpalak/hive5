@@ -74,13 +74,21 @@ const featureDelivery = chain(
       id: 'review',
       kind: 'agent',
       label: 'Code review',
-      config: { agentSlug: 'code-reviewer', instruction: 'Zrób code review implementacji zadania „{{task.title}}”.\n\n{{steps.implement.result}}', artifact: { name: 'review', title: 'Review: {{task.title}}' } },
+      config: {
+        agentSlug: 'code-reviewer',
+        instruction: 'Zrób code review implementacji zadania „{{task.title}}”.\n\n{{steps.implement.result}}',
+        artifact: { name: 'review', title: 'Review: {{task.title}}' },
+      },
     },
     {
       id: 'tests',
       kind: 'agent',
       label: 'Testy',
-      config: { agentSlug: 'qa-tester', instruction: 'Przetestuj zmianę i opisz wyniki testów.\n\n{{steps.implement.result}}', artifact: { name: 'test-report', title: 'Raport z testów: {{task.title}}' } },
+      config: {
+        agentSlug: 'qa-tester',
+        instruction: 'Przetestuj zmianę i opisz wyniki testów.\n\n{{steps.implement.result}}',
+        artifact: { name: 'test-report', title: 'Raport z testów: {{task.title}}' },
+      },
     },
     {
       id: 'gate-release',
@@ -114,7 +122,12 @@ const bugfix = chain(
     { id: 'needs-fix', kind: 'condition', label: 'Wymaga poprawki?', config: { expression: 'lower(steps.triage.result) contains "decyzja: popraw"' } },
     { id: 'fix', kind: 'agent', label: 'Poprawka', config: { agentSlug: 'implementer', instruction: 'Przygotuj poprawkę błędu.\n\nAnaliza:\n{{steps.triage.result}}' } },
     { id: 'review', kind: 'agent', label: 'Code review', config: { agentSlug: 'code-reviewer', instruction: 'Zrób review poprawki.\n\n{{steps.fix.result}}' } },
-    { id: 'gate', kind: 'approval', label: 'Akceptacja poprawki', config: { approvers: 'project_admins', criteria: 'Poprawka usuwa przyczynę i ma test regresji.', requiredArtifacts: ['root-cause'], onReject: 'route' } },
+    {
+      id: 'gate',
+      kind: 'approval',
+      label: 'Akceptacja poprawki',
+      config: { approvers: 'project_admins', criteria: 'Poprawka usuwa przyczynę i ma test regresji.', requiredArtifacts: ['root-cause'], onReject: 'route' },
+    },
     { id: 'end', kind: 'end', label: 'Koniec', config: {} },
     { id: 'close', kind: 'end', label: 'Zamknięte bez zmian', config: { message: 'Błąd nie wymaga poprawki' } },
   ],
@@ -148,12 +161,20 @@ const prReview = chain([
   { id: 'end', kind: 'end', label: 'Koniec', config: {} },
 ]);
 
-const simpleApproval = chain([
-  { id: 'start', kind: 'start', label: 'Start', config: {} },
-  { id: 'work', kind: 'agent', label: 'Praca agenta', config: { agentSlug: '', instruction: '{{task.title}}\n\n{{task.description}}', artifact: { name: 'result', title: 'Wynik: {{task.title}}' } } },
-  { id: 'gate', kind: 'approval', label: 'Akceptacja', config: { approvers: 'starter', criteria: 'Wynik spełnia oczekiwania.', requiredArtifacts: ['result'], onReject: 'route' } },
-  { id: 'end', kind: 'end', label: 'Koniec', config: {} },
-], [{ id: 'e-gate-reject', source: 'gate', target: 'work', condition: 'reject', label: 'Odrzucono' }]);
+const simpleApproval = chain(
+  [
+    { id: 'start', kind: 'start', label: 'Start', config: {} },
+    {
+      id: 'work',
+      kind: 'agent',
+      label: 'Praca agenta',
+      config: { agentSlug: '', instruction: '{{task.title}}\n\n{{task.description}}', artifact: { name: 'result', title: 'Wynik: {{task.title}}' } },
+    },
+    { id: 'gate', kind: 'approval', label: 'Akceptacja', config: { approvers: 'starter', criteria: 'Wynik spełnia oczekiwania.', requiredArtifacts: ['result'], onReject: 'route' } },
+    { id: 'end', kind: 'end', label: 'Koniec', config: {} },
+  ],
+  [{ id: 'e-gate-reject', source: 'gate', target: 'work', condition: 'reject', label: 'Odrzucono' }],
+);
 
 export const TEMPLATES: WorkflowTemplate[] = [
   { id: 'blank', name: 'Pusty', description: 'Tylko Start i Koniec — zbuduj własny proces.', graph: emptyGraph() },

@@ -28,7 +28,17 @@ export function RunPage() {
   const catalog = useCatalog();
   if (q.isLoading) return <FullPageSpinner />;
   if (q.error || !q.data) {
-    return <EmptyState title="Nie znaleziono przebiegu" description={(q.error as Error | null)?.message} action={<Link to="/workflows" search={{ tab: 'runs' } as never} className="text-sm underline">Wróć do przebiegów</Link>} />;
+    return (
+      <EmptyState
+        title="Nie znaleziono przebiegu"
+        description={(q.error as Error | null)?.message}
+        action={
+          <Link to="/workflows" search={{ tab: 'runs' } as never} className="text-sm underline">
+            Wróć do przebiegów
+          </Link>
+        }
+      />
+    );
   }
   return (
     <ReactFlowProvider>
@@ -125,7 +135,9 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
   useRunCelebrations(detail);
   const [nodes, setNodes, onNodesChange] = useNodesState<HiveFlowNode>(computed.nodes);
   useEffect(() => {
-    setNodes((prev) => computed.nodes.map((n) => ({ ...n, selected: n.id === selected, ...(prev.find((p) => p.id === n.id)?.measured ? { measured: prev.find((p) => p.id === n.id)!.measured! } : {}) })));
+    setNodes((prev) =>
+      computed.nodes.map((n) => ({ ...n, selected: n.id === selected, ...(prev.find((p) => p.id === n.id)?.measured ? { measured: prev.find((p) => p.id === n.id)!.measured! } : {}) })),
+    );
   }, [computed, selected, setNodes]);
   // follow the run: focus the node that needs attention when nothing is selected
   const lastFocus = useRef<string | null>(null);
@@ -169,7 +181,11 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
         </div>
         <div className="flex items-center gap-2">
           {detail.workflow && (
-            <Link to="/workflows/$workflowId" params={{ workflowId: detail.workflow.id }} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg">
+            <Link
+              to="/workflows/$workflowId"
+              params={{ workflowId: detail.workflow.id }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg"
+            >
               <Pencil className="size-3.5" />
               <span className="hidden sm:inline">Edytuj workflow</span>
             </Link>
@@ -226,29 +242,29 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
         <div className="relative flex min-h-[340px] flex-1 flex-col">
           <Legend />
           <div className="relative min-h-0 flex-1">
-          <ReactFlow<HiveFlowNode>
-            nodes={nodes}
-            edges={computed.edges}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            defaultEdgeOptions={defaultEdgeOptions}
-            onNodesChange={onNodesChange}
-            nodesDraggable={false}
-            nodesConnectable={false}
-            elementsSelectable
-            onNodeClick={(_, n) => setSelected(n.id)}
-            onPaneClick={() => setSelected(null)}
-            fitView
-            fitViewOptions={{ padding: 0.25, maxZoom: 1.1 }}
-            minZoom={0.2}
-            deleteKeyCode={null}
-            proOptions={{ hideAttribution: true }}
-            className="bg-bg"
-          >
-            <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
-            <Controls showInteractive={false} position="bottom-left" />
-            <ReadableFit focus={selected} />
-          </ReactFlow>
+            <ReactFlow<HiveFlowNode>
+              nodes={nodes}
+              edges={computed.edges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              defaultEdgeOptions={defaultEdgeOptions}
+              onNodesChange={onNodesChange}
+              nodesDraggable={false}
+              nodesConnectable={false}
+              elementsSelectable
+              onNodeClick={(_, n) => setSelected(n.id)}
+              onPaneClick={() => setSelected(null)}
+              fitView
+              fitViewOptions={{ padding: 0.25, maxZoom: 1.1 }}
+              minZoom={0.2}
+              deleteKeyCode={null}
+              proOptions={{ hideAttribution: true }}
+              className="bg-bg"
+            >
+              <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} />
+              <Controls showInteractive={false} position="bottom-left" />
+              <ReadableFit focus={selected} />
+            </ReactFlow>
           </div>
         </div>
         <aside className="flex max-h-[55%] min-h-0 flex-col border-t border-border bg-surface lg:max-h-none lg:w-[26rem] lg:border-t-0 lg:border-l">
@@ -300,7 +316,10 @@ export const LEGEND_STATUSES: RunStep['status'][] = ['pending', 'running', 'bloc
  */
 export function Legend() {
   return (
-    <div aria-label="Legenda statusów" className="flex shrink-0 gap-x-3 overflow-x-auto border-b border-border bg-surface px-4 py-1.5 text-[11px] whitespace-nowrap text-muted scrollbar-thin sm:flex-wrap sm:gap-y-1 sm:overflow-visible">
+    <div
+      aria-label="Legenda statusów"
+      className="flex shrink-0 gap-x-3 overflow-x-auto border-b border-border bg-surface px-4 py-1.5 text-[11px] whitespace-nowrap text-muted scrollbar-thin sm:flex-wrap sm:gap-y-1 sm:overflow-visible"
+    >
       {LEGEND_STATUSES.map((s) => {
         const m = STEP_STATUS_META[s];
         const StatusIcon = m.icon;
@@ -335,7 +354,12 @@ function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: str
         ]}
       />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 scrollbar-thin">
-        {tab === 'step' && (nodeId ? <StepDetails key={nodeId} detail={detail} nodeId={nodeId} catalog={catalog} /> : <p className="text-sm text-muted">Kliknij węzeł na diagramie, aby zobaczyć jego stan, wynik i log.</p>)}
+        {tab === 'step' &&
+          (nodeId ? (
+            <StepDetails key={nodeId} detail={detail} nodeId={nodeId} catalog={catalog} />
+          ) : (
+            <p className="text-sm text-muted">Kliknij węzeł na diagramie, aby zobaczyć jego stan, wynik i log.</p>
+          ))}
         {tab === 'artifacts' && <ArtifactsTab detail={detail} />}
         {tab === 'context' && <JsonBlock value={detail.run.context} />}
       </div>
@@ -424,7 +448,8 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && typeof step.output?.['payerBlocked'] === 'string' && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1">
-            Krok czeka: {step.output['payerBlocked'] === 'limit' ? 'wyczerpany limit Claude' : 'brak połączonego konta Claude'} osoby, na której limicie działa ten workflow. Zleć go komuś z wolnym limitem — ruszy na jej koncie.
+            Krok czeka: {step.output['payerBlocked'] === 'limit' ? 'wyczerpany limit Claude' : 'brak połączonego konta Claude'} osoby, na której limicie działa ten workflow. Zleć go komuś z wolnym
+            limitem — ruszy na jej koncie.
           </span>
           <HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />
         </div>
@@ -514,7 +539,13 @@ export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: str
       )}
       {mayDecide ? (
         <div className="space-y-2 border-t border-border pt-3">
-          <Textarea aria-label="Komentarz" rows={2} placeholder={rejecting ? 'Dlaczego odrzucasz? (wymagane)' : 'Co sprawdzono? (opcjonalnie)'} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <Textarea
+            aria-label="Komentarz"
+            rows={2}
+            placeholder={rejecting ? 'Dlaczego odrzucasz? (wymagane)' : 'Co sprawdzono? (opcjonalnie)'}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
           <div className="flex flex-wrap justify-end gap-2">
             {rejecting ? (
               <>
@@ -619,7 +650,9 @@ function HumanTaskBox({ runId, nodeId, step, canComplete }: { runId: Id; nodeId:
               size="sm"
               variant="outline"
               loading={complete.isPending}
-              onClick={() => void complete.mutateAsync({ nodeId, failed: true, ...(comment.trim() ? { comment: comment.trim() } : {}) }).catch((err: Error) => toast.error('Błąd', { description: err.message }))}
+              onClick={() =>
+                void complete.mutateAsync({ nodeId, failed: true, ...(comment.trim() ? { comment: comment.trim() } : {}) }).catch((err: Error) => toast.error('Błąd', { description: err.message }))
+              }
             >
               Nie da się wykonać
             </Button>

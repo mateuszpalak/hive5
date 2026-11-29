@@ -278,7 +278,13 @@ export class CoreBridge {
       }
       case 'session.exited':
         if (!b.finished && !b.interruptTimer) {
-          this.#finish(b, { status: 'failed', result: null, error: e.data.reason ? `Sesja agenta zakończyła się (${e.data.reason})` : 'Sesja agenta zakończyła się nieoczekiwanie', usage: null, claudeSessionId: null });
+          this.#finish(b, {
+            status: 'failed',
+            result: null,
+            error: e.data.reason ? `Sesja agenta zakończyła się (${e.data.reason})` : 'Sesja agenta zakończyła się nieoczekiwanie',
+            usage: null,
+            claudeSessionId: null,
+          });
         }
         return;
       case 'session.removed':

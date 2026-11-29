@@ -26,11 +26,7 @@ export const SLASH_GROUP_LABEL: Record<SlashCommand['group'], string> = { action
 
 /** lowercase without Polish diacritics (`zleć` → `zlec`) */
 export function fold(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/ł/g, 'l');
+  return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l');
 }
 
 /** The command being typed: the text starts with `/` and the caret is still in the first word. */

@@ -93,7 +93,9 @@ describe('buildQueryOptions sandbox', () => {
 
   it('registers a PreToolUse hook that denies before permission rules apply', async () => {
     const hook = options.hooks!.PreToolUse![0]!.hooks[0]!;
-    const out = await hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'cat /proc/1/environ' }, tool_use_id: 't' } as never, 't', { signal: new AbortController().signal });
+    const out = await hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'cat /proc/1/environ' }, tool_use_id: 't' } as never, 't', {
+      signal: new AbortController().signal,
+    });
     expect(out).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
     const pass = await hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_use_id: 't' } as never, 't', { signal: new AbortController().signal });
     expect(pass).toEqual({});

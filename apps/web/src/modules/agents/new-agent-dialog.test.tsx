@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 
 /** U6 + U7 — „Nowy agent” in two steps in a dialog; a team template creates several agents the same way. */
 
@@ -60,7 +60,22 @@ const get = vi.fn(async (url: string): Promise<unknown> => {
     const c = catalog.find(([s]) => s === m[1])!;
     return { item: detail(c[0], c[1], c[2]) };
   }
-  if (url === '/api/agents/options') return { providers: [{ id: 'claude', name: 'Claude', available: true, models: [{ id: 'sonnet', label: 'Sonnet' }, { id: 'opus', label: 'Opus' }] }], skills: [], apps: [] };
+  if (url === '/api/agents/options')
+    return {
+      providers: [
+        {
+          id: 'claude',
+          name: 'Claude',
+          available: true,
+          models: [
+            { id: 'sonnet', label: 'Sonnet' },
+            { id: 'opus', label: 'Opus' },
+          ],
+        },
+      ],
+      skills: [],
+      apps: [],
+    };
   throw new Error(`unexpected GET ${url}`);
 });
 
@@ -68,7 +83,13 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
   Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a>,
 }));
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/catalog-keys')>('@/lib/catalog-keys')),
+  useCatalogItems: (kind?: string) =>
+    useQuery({ queryKey: ['marketplace', 'o1', 'items', kind ?? 'all', ''], queryFn: () => get('/api/marketplace/items').then((r) => (r as { items: unknown }).items) }),
+  useCatalogItem: (kind: string, slug: string) =>
+    useQuery({ queryKey: ['marketplace', 'o1', 'item', kind, slug, 'latest'], queryFn: () => get(`/api/marketplace/items/${kind}/${slug}`).then((r) => (r as { item: unknown }).item) }),
+
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [], project: null, settings: { agentSetup: { old: { createdAt: 'x' } } }, updateSettings, hasRole: () => false }),
   api: { get: (url: string) => get(url), post: (url: string, body: Record<string, unknown>) => post(url, body) },
 }));

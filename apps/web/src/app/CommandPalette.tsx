@@ -93,26 +93,50 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
   const currentChannelId = channelIdFromPath(pathname);
   const contextCommands = useMemo<PaletteItem[]>(() => {
     const out: PaletteItem[] = [
-      { key: 'cmd:core.new-message', kind: 'command', label: 'Nowa wiadomość', keywords: ['napisz', 'dm', 'rozmowa', 'new message'], group: GROUP.commands, icon: MessageSquarePlus, shortcut: 'mod+shift+k', run: () => (onModeChange('new-message'), 'keep-open') },
+      {
+        key: 'cmd:core.new-message',
+        kind: 'command',
+        label: 'Nowa wiadomość',
+        keywords: ['napisz', 'dm', 'rozmowa', 'new message'],
+        group: GROUP.commands,
+        icon: MessageSquarePlus,
+        shortcut: 'mod+shift+k',
+        run: () => (onModeChange('new-message'), 'keep-open'),
+      },
     ];
     const list = sidebarOrder(channels.data ?? []);
     const current = list.find((c) => c.id === currentChannelId);
     if (current && hasUnread(current)) {
-      out.push({ key: 'cmd:core.mark-read', kind: 'command', label: 'Oznacz kanał jako przeczytany', keywords: ['przeczytane', 'mark read'], group: GROUP.commands, icon: CheckCheck, shortcut: 'escape', run: () => void markRead(current.id) });
+      out.push({
+        key: 'cmd:core.mark-read',
+        kind: 'command',
+        label: 'Oznacz kanał jako przeczytany',
+        keywords: ['przeczytane', 'mark read'],
+        group: GROUP.commands,
+        icon: CheckCheck,
+        shortcut: 'escape',
+        run: () => void markRead(current.id),
+      });
     }
     const next = adjacentUnread(list, currentChannelId, 1);
     if (next) {
-      out.push({ key: 'cmd:core.next-unread', kind: 'command', label: 'Następny nieprzeczytany kanał', keywords: ['nieprzeczytane', 'unread'], group: GROUP.commands, icon: ArrowDown, shortcut: 'alt+arrowdown', to: `/chat/${next.id}` });
+      out.push({
+        key: 'cmd:core.next-unread',
+        kind: 'command',
+        label: 'Następny nieprzeczytany kanał',
+        keywords: ['nieprzeczytane', 'unread'],
+        group: GROUP.commands,
+        icon: ArrowDown,
+        shortcut: 'alt+arrowdown',
+        to: `/chat/${next.id}`,
+      });
     }
     return out;
   }, [channels.data, currentChannelId, markRead, onModeChange]);
 
   const search = usePaletteItems(mode === 'search', query, contextCommands, filtered ? chips.query : null);
   const pickChip = chips.pick;
-  const filterItems = useMemo<PaletteItem[]>(
-    () => (mode === 'search' ? chips.suggestions.map((sg) => suggestionItem(sg, () => pickChip(sg))) : []),
-    [mode, chips.suggestions, pickChip],
-  );
+  const filterItems = useMemo<PaletteItem[]>(() => (mode === 'search' ? chips.suggestions.map((sg) => suggestionItem(sg, () => pickChip(sg))) : []), [mode, chips.suggestions, pickChip]);
 
   const openDm = useCallback(
     async (member: Mention, label: string) => {
@@ -203,9 +227,7 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
         >
           <div className="flex items-center gap-2 border-b border-border px-3 safe-area-pad">
             {searching || busy ? <Spinner className="size-4 shrink-0" /> : <Search className="size-4 shrink-0 text-muted" />}
-            {mode === 'new-message' && (
-              <span className="shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">Nowa wiadomość</span>
-            )}
+            {mode === 'new-message' && <span className="shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">Nowa wiadomość</span>}
             {filtered && (
               <span className="flex max-w-[60%] shrink-0 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:none]" aria-label="Aktywne filtry wiadomości">
                 {chips.chips.map((c) => (
@@ -245,7 +267,11 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
                   : 'Nie znaleziono osoby ani agenta'}
             </Command.Empty>
             {groups.map((g) => (
-              <Command.Group key={g.heading} heading={g.heading} className="mb-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-subtle">
+              <Command.Group
+                key={g.heading}
+                heading={g.heading}
+                className="mb-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-subtle"
+              >
                 {g.items.map((item) => (
                   <PaletteRow key={`${g.heading}:${item.key}`} item={item} value={`${g.heading}:${item.key}`} showKind={g.heading === GROUP.recent} onSelect={() => void select(item)} />
                 ))}
@@ -277,11 +303,7 @@ export function CommandPalette({ mode, onModeChange, onClose }: { mode: PaletteM
 function PaletteRow({ item, value, showKind, onSelect }: { item: PaletteItem; value: string; showKind: boolean; onSelect: () => void }) {
   const Icon = item.icon;
   return (
-    <Command.Item
-      value={value}
-      onSelect={onSelect}
-      className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-sm text-fg select-none data-[selected=true]:bg-surface-2 sm:py-1.5"
-    >
+    <Command.Item value={value} onSelect={onSelect} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-sm text-fg select-none data-[selected=true]:bg-surface-2 sm:py-1.5">
       <span className="grid size-6 shrink-0 place-items-center text-muted [&>svg]:size-4">
         {item.avatar ? <Avatar name={item.avatar.name} src={item.avatar.src} kind={item.avatar.kind} size="xs" /> : Icon ? <Icon /> : null}
       </span>

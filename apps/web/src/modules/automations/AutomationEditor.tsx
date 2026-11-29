@@ -109,7 +109,11 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
         }}
       >
         <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
-          {serverError && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">{serverError}</p>}
+          {serverError && (
+            <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+              {serverError}
+            </p>
+          )}
 
           <Section title="Podstawowe">
             <Field label="Nazwa" error={shown['name']}>
@@ -192,7 +196,8 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
               </p>
               <VariableChips variables={variables} />
               <p className="text-xs text-subtle">
-                Wynik wcześniejszej akcji: <code className="font-mono">{'{{actions.0.result}}'}</code>, utworzone zadanie: <code className="font-mono">{'{{task.id}}'}</code>. Wartość domyślna: <code className="font-mono">{'{{issue.title | brak}}'}</code>.
+                Wynik wcześniejszej akcji: <code className="font-mono">{'{{actions.0.result}}'}</code>, utworzone zadanie: <code className="font-mono">{'{{task.id}}'}</code>. Wartość domyślna:{' '}
+                <code className="font-mono">{'{{issue.title | brak}}'}</code>.
               </p>
             </div>
           </Section>
@@ -222,7 +227,13 @@ function Editor({ initial, id }: { initial?: Draft; id?: string }) {
 function formatApiError(err: ApiError): string {
   const issues = Array.isArray(err.details) ? (err.details as { path?: (string | number)[]; message?: string }[]) : [];
   if (!issues.length) return err.message;
-  return issues.map((i) => i.message).filter(Boolean).slice(0, 3).join(' · ') || err.message;
+  return (
+    issues
+      .map((i) => i.message)
+      .filter(Boolean)
+      .slice(0, 3)
+      .join(' · ') || err.message
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -245,11 +256,17 @@ function TriggerSection({ draft, update, options, errors }: { draft: Draft; upda
         <div className="space-y-3">
           <WebhookEditor draft={draft} update={update} options={options} error={errors['trigger']} polling />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Odpytuj co (minuty)" error={errors['poll']} help={`Hive5 sam sprawdza integrację ${describeIntervalSeconds(Math.round((draft.poll.intervalMinutes || 0) * 60))} — publiczny adres webhooka nie jest potrzebny.`}>
+            <Field
+              label="Odpytuj co (minuty)"
+              error={errors['poll']}
+              help={`Hive5 sam sprawdza integrację ${describeIntervalSeconds(Math.round((draft.poll.intervalMinutes || 0) * 60))} — publiczny adres webhooka nie jest potrzebny.`}
+            >
               {(p) => <Input {...p} type="number" min={1} max={10080} value={draft.poll.intervalMinutes} onChange={(e) => update({ poll: { intervalMinutes: Number(e.target.value) } })} />}
             </Field>
           </div>
-          <p className="text-xs text-muted">Pierwsze odpytanie zapamiętuje stan (istniejące elementy nie uruchamiają automatyzacji). Zdarzenia, które dotrą też webhookiem, są uruchamiane tylko raz.</p>
+          <p className="text-xs text-muted">
+            Pierwsze odpytanie zapamiętuje stan (istniejące elementy nie uruchamiają automatyzacji). Zdarzenia, które dotrą też webhookiem, są uruchamiane tylko raz.
+          </p>
         </div>
       )}
       {draft.triggerKind === 'event' && (
@@ -276,7 +293,9 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
   const set = (patch: Partial<Draft['schedule']>) => update({ schedule: { ...s, ...patch } });
   const presetInput = useDebounced(draftTrigger(draft), 400);
   const preview = useSchedulePreview(
-    presetInput.kind === 'schedule' && presetInput.preset ? { preset: presetInput.preset as SchedulePreset, ...(presetInput.preset.type === 'cron' ? { cron: presetInput.cron } : {}), timezone: presetInput.timezone ?? 'Europe/Warsaw' } : null,
+    presetInput.kind === 'schedule' && presetInput.preset
+      ? { preset: presetInput.preset as SchedulePreset, ...(presetInput.preset.type === 'cron' ? { cron: presetInput.cron } : {}), timezone: presetInput.timezone ?? 'Europe/Warsaw' }
+      : null,
   );
   const presets: { id: Draft['schedule']['preset']; label: string }[] = [
     { id: 'weekdays', label: 'Dni robocze' },
@@ -353,7 +372,19 @@ function ScheduleEditor({ draft, update, error }: { draft: Draft; update: (p: Pa
   );
 }
 
-function WebhookEditor({ draft, update, options, error, polling }: { draft: Draft; update: (p: Partial<Draft>) => void; options: AutomationOptions | undefined; error: string | undefined; polling?: boolean }) {
+function WebhookEditor({
+  draft,
+  update,
+  options,
+  error,
+  polling,
+}: {
+  draft: Draft;
+  update: (p: Partial<Draft>) => void;
+  options: AutomationOptions | undefined;
+  error: string | undefined;
+  polling?: boolean;
+}) {
   const apps = options?.apps ?? [];
   const app = apps.find((a) => a.slug === draft.webhook.source);
   return (
@@ -409,7 +440,9 @@ function FilterEditor({ draft, update, error, variables }: { draft: Draft; updat
   return (
     <div className="space-y-2 rounded-lg border border-border bg-surface-2/40 p-3">
       <div className="flex items-center gap-2">
-        <p className="flex-1 text-sm font-medium">Warunki <span className="font-normal text-muted">(wszystkie muszą być spełnione)</span></p>
+        <p className="flex-1 text-sm font-medium">
+          Warunki <span className="font-normal text-muted">(wszystkie muszą być spełnione)</span>
+        </p>
         <Button
           size="sm"
           variant="ghost"
@@ -449,7 +482,14 @@ function FilterEditor({ draft, update, error, variables }: { draft: Draft; updat
           </datalist>
           {rows.map((r, i) => (
             <div key={i} className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1.2fr_1fr_1.2fr_auto]">
-              <Input value={r.path} onChange={(e) => setRow(i, { path: e.target.value })} placeholder="pole, np. issue.level" list="automation-filter-paths" className="col-span-1 font-mono text-xs" aria-label="Pole" />
+              <Input
+                value={r.path}
+                onChange={(e) => setRow(i, { path: e.target.value })}
+                placeholder="pole, np. issue.level"
+                list="automation-filter-paths"
+                className="col-span-1 font-mono text-xs"
+                aria-label="Pole"
+              />
               <Select value={r.op} onChange={(e) => setRow(i, { op: e.target.value as FilterOp })} className="order-3 col-span-2 sm:order-none sm:col-span-1" aria-label="Warunek">
                 {FILTER_OPS.map((o) => (
                   <option key={o.op} value={o.op}>
@@ -457,7 +497,14 @@ function FilterEditor({ draft, update, error, variables }: { draft: Draft; updat
                   </option>
                 ))}
               </Select>
-              <Input value={r.value} onChange={(e) => setRow(i, { value: e.target.value })} disabled={r.op === 'exists'} placeholder="wartość" className="order-4 col-span-2 sm:order-none sm:col-span-1" aria-label="Wartość" />
+              <Input
+                value={r.value}
+                onChange={(e) => setRow(i, { value: e.target.value })}
+                disabled={r.op === 'exists'}
+                placeholder="wartość"
+                className="order-4 col-span-2 sm:order-none sm:col-span-1"
+                aria-label="Wartość"
+              />
               <Button variant="ghost" size="icon" aria-label="Usuń warunek" onClick={() => update({ filters: rows.filter((_, j) => j !== i) })}>
                 <X className="size-4" />
               </Button>
@@ -516,7 +563,11 @@ function ActionCard({
       </div>
       <div className="space-y-3 p-3">
         <ActionFields action={action} onChange={onChange} options={options} draft={draft} />
-        {error && <p className="text-xs text-danger" role="alert">{error}</p>}
+        {error && (
+          <p className="text-xs text-danger" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     </li>
   );
@@ -533,10 +584,27 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
       return (
         <>
           <Field label="Agent">
-            {(p) => <EntityPicker {...p} value={action.agentId} onChange={(agentId) => onChange(withAgent(action, agentId))} items={agents} placeholder="Wybierz agenta" emptyLabel={action.agentSlug ? `Wg sluga: ${action.agentSlug}` : 'Wybierz agenta'} />}
+            {(p) => (
+              <EntityPicker
+                {...p}
+                value={action.agentId}
+                onChange={(agentId) => onChange(withAgent(action, agentId))}
+                items={agents}
+                placeholder="Wybierz agenta"
+                emptyLabel={action.agentSlug ? `Wg sluga: ${action.agentSlug}` : 'Wybierz agenta'}
+              />
+            )}
           </Field>
           <Field label="Instrukcja" help="Agent dostaje też dane wyzwalacza. Jeśli nie ma nic nowego, odpowie [[brak-zmian]] i nic nie zostanie opublikowane.">
-            {(p) => <Textarea {...p} value={action.instruction} onChange={(e) => onChange({ ...action, instruction: e.target.value })} rows={4} placeholder="np. Zrób review PR #{{pr.number}} i opublikuj komentarz." />}
+            {(p) => (
+              <Textarea
+                {...p}
+                value={action.instruction}
+                onChange={(e) => onChange({ ...action, instruction: e.target.value })}
+                rows={4}
+                placeholder="np. Zrób review PR #{{pr.number}} i opublikuj komentarz."
+              />
+            )}
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Opublikuj odpowiedź na kanale" help="Opcjonalnie.">
@@ -579,9 +647,7 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
           <Field label="Tytuł">
             {(p) => <Input {...p} value={action.title} onChange={(e) => onChange({ ...action, title: e.target.value })} placeholder="np. Weryfikacja przyczyny i poprawka: {{issue.title}}" />}
           </Field>
-          <Field label="Opis (markdown)">
-            {(p) => <Textarea {...p} value={action.description ?? ''} onChange={(e) => onChange({ ...action, description: e.target.value })} rows={3} />}
-          </Field>
+          <Field label="Opis (markdown)">{(p) => <Textarea {...p} value={action.description ?? ''} onChange={(e) => onChange({ ...action, description: e.target.value })} rows={3} />}</Field>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Projekt">
               {(p) => (
@@ -632,13 +698,21 @@ function ActionFields({ action, onChange, options, draft }: { action: Automation
 
 function LabelsInput({ value, onChange, ...rest }: { value: string[]; onChange: (v: string[]) => void; id?: string }) {
   const [text, setText] = useState(value.join(', '));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sync only when the labels change, not on every new array
   useEffect(() => setText(value.join(', ')), [value.join(',')]);
   return (
     <Input
       {...rest}
       value={text}
       onChange={(e) => setText(e.target.value)}
-      onBlur={() => onChange(text.split(',').map((s) => s.trim()).filter(Boolean))}
+      onBlur={() =>
+        onChange(
+          text
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        )
+      }
       placeholder="bug, sentry"
     />
   );
@@ -650,6 +724,7 @@ function useDebounced<T>(value: T, ms: number): T {
   useEffect(() => {
     const h = setTimeout(() => setV(value), ms);
     return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the serialized value, so an equal new object does not restart the timer
   }, [key, ms]);
   return v;
 }

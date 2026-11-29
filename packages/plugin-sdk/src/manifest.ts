@@ -17,9 +17,7 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 export const slugSchema = z.string().regex(SLUG_RE, 'slug: małe litery, cyfry i myślniki');
 
-export const semverSchema = z
-  .string()
-  .refine((v) => semver.valid(v) !== null && semver.clean(v) === v, 'niepoprawna wersja semver');
+export const semverSchema = z.string().refine((v) => semver.valid(v) !== null && semver.clean(v) === v, 'niepoprawna wersja semver');
 
 export const semverRangeSchema = z.string().refine((v) => semver.validRange(v) !== null, 'niepoprawny zakres semver');
 

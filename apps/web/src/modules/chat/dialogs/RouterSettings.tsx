@@ -1,15 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
-import {
-  channelRouterSettings,
-  ROUTER_MAX_PER_HOUR_LIMIT,
-  ROUTER_OUTCOME_LABELS,
-  ROUTER_SIGNAL_LABELS,
-  type Id,
-  type RouterDecision,
-  type RouterOutcome,
-} from '@hive/contracts';
+import { channelRouterSettings, ROUTER_MAX_PER_HOUR_LIMIT, ROUTER_OUTCOME_LABELS, ROUTER_SIGNAL_LABELS, type Id, type RouterDecision, type RouterOutcome } from '@hive/contracts';
 import { useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Field, Input, Spinner, Switch, toast, type BadgeTone } from '@/ui';
 import { chatApi, chatKeys } from '../api';
@@ -50,8 +42,8 @@ export function ServerLacksRouter() {
     <div className="flex gap-2.5 rounded-xl border border-border bg-surface-2 p-3 text-xs text-muted" role="note">
       <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
       <p>
-        <span className="font-medium text-fg">Ten serwer Hive5 nie obsługuje jeszcze odpowiedzi bez @wzmianki.</span> Agenci odpowiadają tylko, gdy ktoś ich oznaczy. Poproś
-        administratora o aktualizację serwera, aby to włączyć.
+        <span className="font-medium text-fg">Ten serwer Hive5 nie obsługuje jeszcze odpowiedzi bez @wzmianki.</span> Agenci odpowiadają tylko, gdy ktoś ich oznaczy. Poproś administratora o
+        aktualizację serwera, aby to włączyć.
       </p>
     </div>
   );
@@ -80,10 +72,7 @@ function RouterSettingsForm({ channel, canManage, members }: { channel: ChannelS
     const list = parseTopics(topics[a.id] ?? '');
     if (list.length) nextTopics[a.id] = list;
   }
-  const dirty =
-    enabled !== saved.enabled ||
-    (maxValid && max !== saved.maxPerHour) ||
-    agents.some((a) => topicsText(nextTopics[a.id]) !== topicsText(saved.topics[a.id]));
+  const dirty = enabled !== saved.enabled || (maxValid && max !== saved.maxPerHour) || agents.some((a) => topicsText(nextTopics[a.id]) !== topicsText(saved.topics[a.id]));
 
   const save = useMutation({
     mutationFn: () => chatApi.updateChannel(channel.id, { agentRouter: { enabled, maxPerHour: max, topics: nextTopics } }),
@@ -103,8 +92,8 @@ function RouterSettingsForm({ channel, canManage, members }: { channel: ChannelS
             Agenci mogą odpowiadać bez @wzmianki
           </p>
           <p className="text-xs text-muted">
-            Gdy ktoś napisze na kanale, nie oznaczając nikogo, Hive5 sprawdza, czy wiadomość pasuje do któregoś z agentów tego kanału. Odpowiada najwyżej jeden, a jeśli
-            uzna, że to nie do niego, nic nie pisze.
+            Gdy ktoś napisze na kanale, nie oznaczając nikogo, Hive5 sprawdza, czy wiadomość pasuje do któregoś z agentów tego kanału. Odpowiada najwyżej jeden, a jeśli uzna, że to nie do niego, nic
+            nie pisze.
           </p>
         </div>
         <Switch checked={enabled} onChange={setEnabled} disabled={!canManage} label="Agenci mogą odpowiadać bez @wzmianki" />
@@ -113,21 +102,27 @@ function RouterSettingsForm({ channel, canManage, members }: { channel: ChannelS
       <div className="flex gap-2.5 rounded-xl border border-border bg-surface-2 p-3 text-xs text-muted">
         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-fg/70" aria-hidden />
         <p>
-          <span className="font-medium text-fg">Płaci osoba, która napisała wiadomość.</span> Krótka ocena, kto pasuje, i odpowiedź agenta idą z jej limitu Claude, tak jak
-          przy @wzmiance. Jeśli nie ma połączonego konta albo limitu, agent po prostu nie odpowie.
+          <span className="font-medium text-fg">Płaci osoba, która napisała wiadomość.</span> Krótka ocena, kto pasuje, i odpowiedź agenta idą z jej limitu Claude, tak jak przy @wzmiance. Jeśli nie ma
+          połączonego konta albo limitu, agent po prostu nie odpowie.
         </p>
       </div>
 
       {canManage ? (
         <>
-          <Field label="Najwyżej odpowiedzi na godzinę" help="Dotyczy tylko odpowiedzi bez @wzmianki w tym kanale. @wzmianki działają jak dotąd." {...(!maxValid ? { error: `Wpisz liczbę od 1 do ${ROUTER_MAX_PER_HOUR_LIMIT}` } : {})}>
+          <Field
+            label="Najwyżej odpowiedzi na godzinę"
+            help="Dotyczy tylko odpowiedzi bez @wzmianki w tym kanale. @wzmianki działają jak dotąd."
+            {...(!maxValid ? { error: `Wpisz liczbę od 1 do ${ROUTER_MAX_PER_HOUR_LIMIT}` } : {})}
+          >
             {(p) => <Input {...p} type="number" inputMode="numeric" min={1} max={ROUTER_MAX_PER_HOUR_LIMIT} className="w-28" value={maxPerHour} onChange={(e) => setMaxPerHour(e.target.value)} />}
           </Field>
           {agents.length > 0 ? (
             <div className="space-y-3">
               <div className="space-y-1">
                 <p className="text-sm font-medium text-fg">Tematy agentów w tym kanale</p>
-                <p className="text-xs text-muted">Agent jest brany pod uwagę, gdy wiadomość dotyczy jego tematu, roli lub umiejętności albo gdy niedawno pisał w tej rozmowie. Tematy oddziel przecinkami.</p>
+                <p className="text-xs text-muted">
+                  Agent jest brany pod uwagę, gdy wiadomość dotyczy jego tematu, roli lub umiejętności albo gdy niedawno pisał w tej rozmowie. Tematy oddziel przecinkami.
+                </p>
               </div>
               {agents.map((a) => (
                 <Field key={a.id} label={a.name}>

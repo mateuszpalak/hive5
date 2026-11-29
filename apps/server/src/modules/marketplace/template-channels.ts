@@ -11,12 +11,10 @@ import {
   type CanvasDocument,
   type Channel,
   type ChannelPin,
-  type ChatService,
   type ChannelTemplateSpec,
   type ChannelTemplateType,
   type ChannelTemplateVariable,
   type Id,
-  type Mention,
   type OrgRole,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
@@ -217,9 +215,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     const workflowsSvc = ctx.services.optional('workflows');
     const index = await marketplace.orgIndex(orgId);
     const label = (kind: 'agent' | 'workflow' | 'automation', slug: string) => index.latest(kind, slug)?.manifest.name ?? slug;
-    const agents = await Promise.all(
-      spec.agents.map(async (slug) => ({ slug, name: (await agentsSvc?.getAgentBySlug(orgId, slug).catch(() => null))?.name ?? label('agent', slug) })),
-    );
+    const agents = await Promise.all(spec.agents.map(async (slug) => ({ slug, name: (await agentsSvc?.getAgentBySlug(orgId, slug).catch(() => null))?.name ?? label('agent', slug) })));
     const workflows = await Promise.all(
       spec.workflows.map(async (slug) => ({ slug, name: (await workflowsSvc?.getDefinitionBySlug(orgId, slug).catch(() => null))?.name ?? label('workflow', slug) })),
     );
@@ -299,9 +295,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     async list(orgId: Id): Promise<ChannelTemplateView[]> {
       const items = await marketplace.listAll({ orgId, kind: CHANNEL_TEMPLATE_KIND });
       const views = await Promise.all(items.map((i) => view(orgId, i.slug)));
-      return views
-        .filter((v): v is ChannelTemplateView => v !== null)
-        .sort((a, b) => Number(b.installedVersion !== null) - Number(a.installedVersion !== null) || a.name.localeCompare(b.name, 'pl'));
+      return views.filter((v): v is ChannelTemplateView => v !== null).sort((a, b) => Number(b.installedVersion !== null) - Number(a.installedVersion !== null) || a.name.localeCompare(b.name, 'pl'));
     },
 
     get: view,
@@ -351,7 +345,9 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       const tz = input.timeZone ? { timeZone: input.timeZone } : {};
       const rendered = renderTemplate(spec, canvasText, { variables: input.variables, creator: user.name, project: project?.name ?? null, ...tz, ...(input.name ? { nameOverride: input.name } : {}) });
       if (rendered.missing.length) {
-        const labels = formVariables(spec, canvasText).filter((v) => rendered.missing.includes(v.key)).map((v) => v.label);
+        const labels = formVariables(spec, canvasText)
+          .filter((v) => rendered.missing.includes(v.key))
+          .map((v) => v.label);
         throw badRequest(`Uzupełnij: ${labels.join(', ')}`, { missing: rendered.missing });
       }
       // 3. agents (members of the new channel)
@@ -368,7 +364,8 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       let final = rendered;
       let created: { id: Id; name: string } | null = null;
       for (let attempt = 0; !created; attempt++) {
-        final = name === rendered.channelName ? rendered : renderTemplate(spec, canvasText, { variables: input.variables, creator: user.name, project: project?.name ?? null, ...tz, nameOverride: name });
+        final =
+          name === rendered.channelName ? rendered : renderTemplate(spec, canvasText, { variables: input.variables, creator: user.name, project: project?.name ?? null, ...tz, nameOverride: name });
         try {
           created = await chat.createChannel({
             orgId,
@@ -425,7 +422,12 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
           VALUES (${orgId}, ${channelId}, 'workflow', ${slug}, ${def?.id ?? null}, ${def?.name ?? slug}, ${position++}, ${user.id})
           ON CONFLICT (channel_id, kind, slug) DO NOTHING`;
       }
-      const orgAutomations = spec.automations.length ? await ctx.services.optional('automations')?.listAutomations(orgId).catch(() => []) : [];
+      const orgAutomations = spec.automations.length
+        ? await ctx.services
+            .optional('automations')
+            ?.listAutomations(orgId)
+            .catch(() => [])
+        : [];
       for (const slug of spec.automations) {
         // the automation installed from the catalog (oldest first)
         const auto = (orgAutomations ?? []).filter((a) => a.catalogSlug === slug).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];

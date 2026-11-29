@@ -36,7 +36,9 @@ export function StatusBarSettingsCard() {
           </li>
         ))}
       </ul>
-      {!platform.hostMetricsAvailable && <p className="border-t border-border px-4 py-3 text-xs text-muted">Obciążenie komputera (procesor, pamięć, bateria) pokazuje tylko aplikacja desktop Hive5.</p>}
+      {!platform.hostMetricsAvailable && (
+        <p className="border-t border-border px-4 py-3 text-xs text-muted">Obciążenie komputera (procesor, pamięć, bateria) pokazuje tylko aplikacja desktop Hive5.</p>
+      )}
     </Card>
   );
 }

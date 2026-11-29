@@ -7,8 +7,7 @@ import { countOf } from './format';
  */
 
 export type ActivityItem =
-  | { kind: 'row'; key: string; row: AgentActivityRow }
-  | { kind: 'group'; key: string; collapsedKind: 'read' | 'search'; rows: AgentActivityRow[]; summary: string; running: boolean };
+  { kind: 'row'; key: string; row: AgentActivityRow } | { kind: 'group'; key: string; collapsedKind: 'read' | 'search'; rows: AgentActivityRow[]; summary: string; running: boolean };
 
 export function groupSummary(kind: 'read' | 'search', rows: readonly AgentActivityRow[]): string {
   if (kind === 'search') return `Szukał ${countOf(rows.length, 'raz', 'razy', 'razy')}`;

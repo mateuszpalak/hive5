@@ -22,7 +22,10 @@ let bob: { token: string; id: string };
 let orgId: string;
 let projectId: string;
 
-const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).toString().trim();
+const git = (...args: string[]) =>
+  execFileSync('git', args, { cwd: repo, env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
+    .toString()
+    .trim();
 function write(path: string, content: string | Buffer) {
   mkdirSync(dirname(join(repo, path)), { recursive: true });
   writeFileSync(join(repo, path), content);
@@ -149,7 +152,11 @@ describe('code index', () => {
   });
 
   it('reads indexed files only', async () => {
-    const file = await call<{ file: { content: string; totalLines: number; startLine: number; endLine: number } }>(ala.token, 'GET', `/code/file?projectId=${projectId}&path=src/service.ts&start=4&end=6`);
+    const file = await call<{ file: { content: string; totalLines: number; startLine: number; endLine: number } }>(
+      ala.token,
+      'GET',
+      `/code/file?projectId=${projectId}&path=src/service.ts&start=4&end=6`,
+    );
     expect(file.status).toBe(200);
     expect(file.body.file).toMatchObject({ startLine: 4, endLine: 6, totalLines: 12 });
     expect(file.body.file.content.split('\n')[0]).toBe('export async function searchDetailed(query: string) {');

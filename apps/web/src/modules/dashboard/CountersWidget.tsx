@@ -58,9 +58,7 @@ function ErrorTrend({ values }: { values: number[] }) {
           <span key={i} className={cn('w-1.5 rounded-[2px]', v ? 'bg-danger/75' : 'bg-border')} style={{ height: v ? `${Math.max(25, (v / max) * 100)}%` : '2px' }} />
         ))}
       </span>
-      <span className="tabular-nums">
-        +{total} w 7 dni
-      </span>
+      <span className="tabular-nums">+{total} w 7 dni</span>
     </span>
   );
 }
@@ -143,7 +141,11 @@ export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardD
               ? { value: blocked, caption: plural(blocked, 'zablokowany przebieg', 'zablokowane przebiegi', 'zablokowanych przebiegów') }
               : { value: w.running, caption: plural(w.running, 'przebieg w toku', 'przebiegi w toku', 'przebiegów w toku') }
           }
-          footer={<span className="tabular-nums">w toku {w.running} · zablokowane {w.blocked}</span>}
+          footer={
+            <span className="tabular-nums">
+              w toku {w.running} · zablokowane {w.blocked}
+            </span>
+          }
         />,
       );
     else calm.push('nic nie utknęło');
@@ -159,7 +161,11 @@ export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardD
           label="Moje zadania"
           to="/tasks"
           metric={{ value: mine, caption: plural(mine, 'otwarte zadanie', 'otwarte zadania', 'otwartych zadań') }}
-          footer={<span className="tabular-nums">Zespół: {team} {plural(team, 'otwarte', 'otwarte', 'otwartych')}</span>}
+          footer={
+            <span className="tabular-nums">
+              Zespół: {team} {plural(team, 'otwarte', 'otwarte', 'otwartych')}
+            </span>
+          }
         />,
       );
     else calm.push('nic na Tobie');
@@ -174,7 +180,11 @@ export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardD
           label="Czeka na review"
           to="/tasks"
           metric={{ value: total, caption: 'do przejrzenia' }}
-          footer={<span className="tabular-nums">PR: {c.reviews.pullRequests} · zadania: {c.reviews.tasksInReview}</span>}
+          footer={
+            <span className="tabular-nums">
+              PR: {c.reviews.pullRequests} · zadania: {c.reviews.tasksInReview}
+            </span>
+          }
         />,
       );
     else calm.push('nic do przejrzenia');
@@ -184,7 +194,13 @@ export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardD
   if (c.agents)
     secondary.push(
       <SecondaryItem key="agents" icon={<Bot />} label="Agenci teraz" to="/agents" tone={c.agents.blocked ? 'warning' : undefined}>
-        {c.agents.blocked ? `${c.agents.working} pracuje · ${c.agents.blocked} czeka` : c.agents.working ? `${c.agents.working} pracuje` : <span className="font-normal text-muted">nikt nie pracuje</span>}
+        {c.agents.blocked ? (
+          `${c.agents.working} pracuje · ${c.agents.blocked} czeka`
+        ) : c.agents.working ? (
+          `${c.agents.working} pracuje`
+        ) : (
+          <span className="font-normal text-muted">nikt nie pracuje</span>
+        )}
       </SecondaryItem>,
     );
   if (c.automations)

@@ -21,7 +21,10 @@ function ctxWith(handler: (req: Gql) => unknown): { ctx: AppContext<LinearSettin
     calls.push(req);
     return new Response(JSON.stringify(handler(req)), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as unknown as typeof fetch;
-  return { ctx: { orgId: 'org', settings, log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, kv: { get: vi.fn(), set: vi.fn(), delete: vi.fn() }, fetch: fetchImpl, emit: vi.fn() }, calls };
+  return {
+    ctx: { orgId: 'org', settings, log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }, kv: { get: vi.fn(), set: vi.fn(), delete: vi.fn() }, fetch: fetchImpl, emit: vi.fn() },
+    calls,
+  };
 }
 
 const rawIssue = (over: Record<string, unknown> = {}) => ({

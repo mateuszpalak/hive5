@@ -25,7 +25,16 @@ const row = (extra: Partial<AgentActivityRow>): AgentActivityRow => ({
   ...extra,
 });
 
-const totals = (extra: Partial<Parameters<typeof formatTotals>[0]> = {}) => ({ turns: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0, costPartial: false, ...extra });
+const totals = (extra: Partial<Parameters<typeof formatTotals>[0]> = {}) => ({
+  turns: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  costUsd: 0,
+  costPartial: false,
+  ...extra,
+});
 
 describe('readable activity', () => {
   it('folds consecutive reads and searches, never failures', () => {
@@ -48,7 +57,13 @@ describe('readable activity', () => {
   it('merges live rows in place and appends new ones', () => {
     const a = row({ id: 'a', status: 'running' });
     const b = row({ id: 'b' });
-    const merged = mergeActivity([a, b], new Map([['a', { ...a, status: 'ok' as const }], ['c', row({ id: 'c', verb: 'tested' })]]));
+    const merged = mergeActivity(
+      [a, b],
+      new Map([
+        ['a', { ...a, status: 'ok' as const }],
+        ['c', row({ id: 'c', verb: 'tested' })],
+      ]),
+    );
     expect(merged.map((r) => [r.id, r.status])).toEqual([
       ['a', 'ok'],
       ['b', 'ok'],
@@ -91,7 +106,14 @@ describe('usage formatting', () => {
   });
 
   it('draws one bar per day', () => {
-    render(<DailyBars days={[{ day: '2026-11-25', totals: totals() }, { day: '2026-11-26', totals: totals({ turns: 1, costUsd: 0.5 }) }]} />);
+    render(
+      <DailyBars
+        days={[
+          { day: '2026-11-25', totals: totals() },
+          { day: '2026-11-26', totals: totals({ turns: 1, costUsd: 0.5 }) },
+        ]}
+      />,
+    );
     expect(screen.getByRole('img', { name: 'Zużycie dzienne (koszt)' }).children).toHaveLength(2);
   });
 });

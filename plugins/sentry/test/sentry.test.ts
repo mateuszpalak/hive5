@@ -57,7 +57,18 @@ const event: SentryEvent = {
               frames: [
                 { filename: 'node:internal/process', function: 'processTicks', lineNo: 10, inApp: false },
                 { filename: 'src/routes.ts', function: 'handler', lineNo: 42, inApp: true },
-                { filename: 'src/users.ts', function: 'getUser', lineNo: 7, colNo: 12, inApp: true, context: [[6, 'function getUser(u) {'], [7, '  return u.profile.id;'], [8, '}']] },
+                {
+                  filename: 'src/users.ts',
+                  function: 'getUser',
+                  lineNo: 7,
+                  colNo: 12,
+                  inApp: true,
+                  context: [
+                    [6, 'function getUser(u) {'],
+                    [7, '  return u.profile.id;'],
+                    [8, '}'],
+                  ],
+                },
               ],
             },
           },
@@ -114,7 +125,14 @@ describe('sentry plugin', () => {
     expect(text).toContain("TypeError: Cannot read properties of undefined (reading 'id')");
     expect(text).toContain('→ at getUser (src/users.ts:7:12)');
     // truncation keeps in-app frames
-    const many: SentryEvent = { entries: [{ type: 'exception', data: { values: [{ type: 'E', value: 'v', stacktrace: { frames: [...Array.from({ length: 50 }, (_, i) => ({ function: `lib${i}`, inApp: false })), { function: 'mine', inApp: true }] } }] } }] };
+    const many: SentryEvent = {
+      entries: [
+        {
+          type: 'exception',
+          data: { values: [{ type: 'E', value: 'v', stacktrace: { frames: [...Array.from({ length: 50 }, (_, i) => ({ function: `lib${i}`, inApp: false })), { function: 'mine', inApp: true }] } }] },
+        },
+      ],
+    };
     const short = formatExceptions(many, 10);
     expect(short[0]!.frames).toHaveLength(10);
     expect(short[0]!.frames[0]!.function).toBe('mine');

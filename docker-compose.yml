@@ -14,12 +14,12 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-hive}
     ports:
       # dev access only; never exposed beyond localhost
-      - "127.0.0.1:5442:5432"
+      - '127.0.0.1:5442:5432'
     volumes:
       - hive-pg:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-hive} -d $${POSTGRES_DB:-hive}"]
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER:-hive} -d $${POSTGRES_DB:-hive}']
       interval: 5s
       timeout: 3s
       retries: 20
@@ -33,7 +33,7 @@ services:
     restart: unless-stopped
     # the entrypoint runs the hive-core daemon as root (it drops every agent session to its own
     # uid, docker/hive-entrypoint.sh) and hive-server as `node`
-    user: "0:0"
+    user: '0:0'
     # time for hive-server to stop and hive-core to drain running agent turns
     stop_grace_period: 60s
     depends_on:
@@ -48,12 +48,12 @@ services:
       # anything running as the same uid, e.g. an agent's shell): they are read from the
       # mounted secrets file instead (HIVE_SECRETS_FILE fills keys that are empty here).
       # compose interpolation fails without POSTGRES_PASSWORD (hive-postgres above).
-      SESSION_SECRET: ""
-      GOOGLE_CLIENT_SECRET: ""
-      POSTGRES_PASSWORD: ""
+      SESSION_SECRET: ''
+      GOOGLE_CLIENT_SECRET: ''
+      POSTGRES_PASSWORD: ''
       # the URL is assembled at startup from HIVE_DATABASE_HOST + POSTGRES_PASSWORD (secrets file);
       # never a DATABASE_URL with the password in the process environment
-      DATABASE_URL: ""
+      DATABASE_URL: ''
       HIVE_DATABASE_HOST: hive-postgres:5432
       POSTGRES_USER: ${POSTGRES_USER:-hive}
       POSTGRES_DB: ${POSTGRES_DB:-hive}
@@ -64,7 +64,7 @@ services:
       HIVE_DESKTOP_UPDATE_MANIFEST_URL: ${HIVE_DESKTOP_UPDATE_MANIFEST_URL:-https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json}
       NODE_ENV: production
       HOST: 0.0.0.0
-      PORT: "3560"
+      PORT: '3560'
       LOG_LEVEL: ${HIVE_LOG_LEVEL:-info}
       # public URL behind `tailscale serve --https=10000` (OAuth redirect = <url>/auth/google/callback)
       HIVE_BASE_URL: ${HIVE_PUBLIC_URL:-https://minipc.example.ts.net:10000}
@@ -72,7 +72,7 @@ services:
       ALLOW_DEV_LOGIN: ${HIVE_DOCKER_DEV_LOGIN:-0}
       HIVE_PLUGINS_DIR: /app/plugins
       HIVE_CATALOG_DIR: /app/catalog
-      TEST_DATABASE_URL: ""
+      TEST_DATABASE_URL: ''
       # agents: hive-core daemon in this container (sessions survive hive-server restarts);
       # auto = in-process Agent SDK when the daemon is unavailable, core = require it, sdk = never use it
       HIVE_AGENT_RUNTIME: ${HIVE_AGENT_RUNTIME:-auto}
@@ -85,7 +85,7 @@ services:
       HIVE_DATA_DIR: /data
       HIVE_WEB_DIST: /app/apps/web/dist
     ports:
-      - "127.0.0.1:3560:3560"
+      - '127.0.0.1:3560:3560'
     volumes:
       - hive-data:/data
     secrets:

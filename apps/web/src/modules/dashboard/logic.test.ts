@@ -1,10 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
-import { actionRequest, countersHealth, decisionActions, failedRuns, gateDecisionLink, moveVisibleWidget, moveWidget, plural, positionLabel, reorderWidget, resolveWidgets, splitDecisions, widgetSpans } from './logic';
+import {
+  actionRequest,
+  countersHealth,
+  decisionActions,
+  failedRuns,
+  gateDecisionLink,
+  moveVisibleWidget,
+  moveWidget,
+  plural,
+  positionLabel,
+  reorderWidget,
+  resolveWidgets,
+  splitDecisions,
+  widgetSpans,
+} from './logic';
 
 describe('dashboard widgets', () => {
   it('keeps saved order and visibility, places new widgets after their default predecessor', () => {
-    const w = resolveWidgets({ widgets: [{ id: 'activity', visible: false }, { id: 'decisions', visible: true }, { id: 'nope' as never, visible: true }] });
+    const w = resolveWidgets({
+      widgets: [
+        { id: 'activity', visible: false },
+        { id: 'decisions', visible: true },
+        { id: 'nope' as never, visible: true },
+      ],
+    });
     expect(w.map((x) => x.id)).toEqual(['ask', 'activity', 'reminders', 'usage', 'decisions', 'counters', 'recap', 'agents', 'limits']);
     expect(w.find((x) => x.id === 'activity')!.visible).toBe(false);
     // a layout saved before „Poproś agenta” / „Od ostatniej wizyty”: the first goes on top, the second after the counters
@@ -104,5 +124,16 @@ describe('dashboard widgets', () => {
       ['Feature delivery', 'a', 'connect-claude'],
       ['Raport', 'd', 'retry'],
     ]);
+  });
+});
+
+describe('limit decisions', () => {
+  it('offers the limit pause and chain brake decisions in place', () => {
+    const p = { kind: 'limit_pause' as const, ref: { pauseId: 'p1', runId: 'r1' } };
+    expect(decisionActions(p).map((a) => a.label)).toEqual(['Kontynuuj teraz', 'Wznów po odnowieniu']);
+    expect(actionRequest(p, 'after_reset')).toEqual({ path: '/api/agents/limit-pauses/p1/decide', body: { action: 'after_reset' } });
+    const b = { kind: 'chain_brake' as const, ref: { brakeId: 'b1', channelId: 'c1', grant: '6' } };
+    expect(decisionActions(b).map((a) => a.label)).toEqual(['Kontynuuj (+6)', 'Zatrzymaj łańcuch']);
+    expect(actionRequest(b, 'stop')).toEqual({ path: '/api/agents/chain-brakes/b1/decide', body: { action: 'stop' } });
   });
 });

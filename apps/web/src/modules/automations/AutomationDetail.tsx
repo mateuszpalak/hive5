@@ -96,7 +96,10 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
                 icon={<Play className="size-4" />}
                 loading={runNow.isPending}
                 onClick={() =>
-                  runNow.mutate({ id: a.id }, { onSuccess: () => toast.success('Uruchomiono — wynik pojawi się w historii'), onError: (err) => toast.error('Nie udało się uruchomić', { description: (err as Error).message }) })
+                  runNow.mutate(
+                    { id: a.id },
+                    { onSuccess: () => toast.success('Uruchomiono — wynik pojawi się w historii'), onError: (err) => toast.error('Nie udało się uruchomić', { description: (err as Error).message }) },
+                  )
                 }
               >
                 <span className="hidden sm:inline">Uruchom teraz</span>
@@ -161,10 +164,12 @@ function Detail({ automation: a }: { automation: AutomationDef }) {
                       )}
                     </span>
                   </dd>
-                  {a.enabled && a.trigger.kind === 'schedule' && <div className="mt-1 pl-6"><NextRun iso={a.nextRunAt} /></div>}
-                  {a.trigger.kind === 'schedule' && (
-                    <p className="mt-1 pl-6 text-xs text-muted">Po przestoju serwera: {catchUpLabel(a)}</p>
+                  {a.enabled && a.trigger.kind === 'schedule' && (
+                    <div className="mt-1 pl-6">
+                      <NextRun iso={a.nextRunAt} />
+                    </div>
                   )}
+                  {a.trigger.kind === 'schedule' && <p className="mt-1 pl-6 text-xs text-muted">Po przestoju serwera: {catchUpLabel(a)}</p>}
                   {a.trigger.kind === 'poll' && <PollStatus automation={a} canPoll={canEdit} />}
                 </div>
                 <div>
@@ -272,7 +277,10 @@ function RunRow({ run }: { run: AutomationRunRecord }) {
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 text-sm">
             <span className="font-medium">{formatDateTime(run.startedAt)}</span>
-            <span className="text-xs text-muted">{RUN_TRIGGER_LABEL[run.triggerKind]}{run.triggerEvent ? ` · ${run.triggerEvent}` : ''}</span>
+            <span className="text-xs text-muted">
+              {RUN_TRIGGER_LABEL[run.triggerKind]}
+              {run.triggerEvent ? ` · ${run.triggerEvent}` : ''}
+            </span>
             {run.repeatCount > 1 && <Badge title={`Ostatnio ${timeAgo(run.lastRepeatAt)}`}>×{run.repeatCount}</Badge>}
             {provenance && !provenance.trusted && (
               <Badge tone="warning" title={provenance.authority}>
@@ -329,8 +337,16 @@ function StepRow({ step }: { step: RunStep }) {
         <span className={cn('text-xs', step.status === 'failed' ? 'text-danger' : step.status === 'succeeded' ? 'text-success' : 'text-muted')}>{STEP_STATUS[step.status]}</span>
       </div>
       {step.error && <p className="mt-1 text-xs text-danger">{step.error}</p>}
-      {task?.title && <p className="mt-1 text-xs text-muted">Zadanie #{task.number}: {task.title}</p>}
-      {typeof out['workflowRunId'] === 'string' && <p className="mt-1 text-xs text-muted">Przebieg workflow: <span className="font-mono">{String(out['workflowRunId']).slice(0, 8)}</span></p>}
+      {task?.title && (
+        <p className="mt-1 text-xs text-muted">
+          Zadanie #{task.number}: {task.title}
+        </p>
+      )}
+      {typeof out['workflowRunId'] === 'string' && (
+        <p className="mt-1 text-xs text-muted">
+          Przebieg workflow: <span className="font-mono">{String(out['workflowRunId']).slice(0, 8)}</span>
+        </p>
+      )}
       {result && <p className="mt-1 line-clamp-4 text-xs whitespace-pre-wrap text-muted">{result}</p>}
     </li>
   );

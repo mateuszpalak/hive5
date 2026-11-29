@@ -322,7 +322,11 @@ describe('agent activity and usage', () => {
 
 describe('reminders (chat module service)', () => {
   it('shows fired reminders of the owner; snooze and done go to the chat module', async () => {
-    const created = await api<{ reminder: Reminder }>('POST', '/api/chat/reminders', ala.token, { target: { kind: 'note' }, note: 'Wyślij raport', remindAt: new Date(Date.now() + 3600_000).toISOString() });
+    const created = await api<{ reminder: Reminder }>('POST', '/api/chat/reminders', ala.token, {
+      target: { kind: 'note' },
+      note: 'Wyślij raport',
+      remindAt: new Date(Date.now() + 3600_000).toISOString(),
+    });
     expect(created.status).toBe(201);
     const id = created.body.reminder.id;
     let widget = await api<RemindersWidgetResponse>('GET', '/api/dashboard/reminders', ala.token);

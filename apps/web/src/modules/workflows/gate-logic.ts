@@ -88,7 +88,14 @@ export interface RuleForm {
   independentReview: boolean;
 }
 
-const splitList = (v: string): string[] => [...new Set(v.split(/[\n,]/).map((x) => x.trim()).filter(Boolean))];
+const splitList = (v: string): string[] => [
+  ...new Set(
+    v
+      .split(/[\n,]/)
+      .map((x) => x.trim())
+      .filter(Boolean),
+  ),
+];
 
 export function formFromRules(rules: GateRuleSet | null | undefined): RuleForm {
   return {

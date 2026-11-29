@@ -13,7 +13,6 @@ const idParams = z.object({ id: z.string().uuid() });
 const slugParams = z.object({ slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
 const jsonObject = z.record(z.string(), z.json()) as unknown as z.ZodType<JsonObject>;
 
-
 async function optionalList<T>(fn: (() => Promise<T[]>) | undefined): Promise<T[] | null> {
   if (!fn) return null;
   try {
@@ -93,9 +92,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
 
   /** Preview a schedule: next fire times or a validation error. */
   app.post('/schedule-preview', member, async (req) => {
-    const body = z
-      .object({ preset: schedulePresetSchema, cron: z.string().max(120).optional(), timezone: z.string().max(64).optional() })
-      .parse(req.body);
+    const body = z.object({ preset: schedulePresetSchema, cron: z.string().max(120).optional(), timezone: z.string().max(64).optional() }).parse(req.body);
     let trigger;
     try {
       trigger = scheduleFromPreset(body.preset, { ...(body.cron !== undefined ? { cron: body.cron } : {}), ...(body.timezone ? { timezone: body.timezone } : {}) });
@@ -211,7 +208,17 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     const org = auth.org(req);
     const user = auth.user(req);
     const { slug } = slugParams.parse(req.params);
-    const body = z.object({ enabled: z.boolean(), intervalSeconds: z.number().int().min(60).max(7 * 24 * 3600).optional() }).parse(req.body);
+    const body = z
+      .object({
+        enabled: z.boolean(),
+        intervalSeconds: z
+          .number()
+          .int()
+          .min(60)
+          .max(7 * 24 * 3600)
+          .optional(),
+      })
+      .parse(req.body);
     return { integration: await integrations.setPolling(org.id, slug, body, user.id) };
   });
 

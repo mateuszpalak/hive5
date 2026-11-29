@@ -1,4 +1,4 @@
-import type { Id, JsonObject } from '@hive/contracts';
+import type { JsonObject } from '@hive/contracts';
 
 /**
  * CI status of a commit on GitHub (PLAN §15.1 p.12 — „wymagane checki CI” on workflow gates).
@@ -56,11 +56,7 @@ export function mergeChecks(runs: readonly CheckRun[], statuses: readonly Commit
   return [...out.values()];
 }
 
-export async function fetchCiChecks(
-  settings: JsonObject | null,
-  query: Omit<CiChecksQuery, 'repo'> & { repo: string | null },
-  fetchImpl: typeof fetch = fetch,
-): Promise<CiChecksResult> {
+export async function fetchCiChecks(settings: JsonObject | null, query: Omit<CiChecksQuery, 'repo'> & { repo: string | null }, fetchImpl: typeof fetch = fetch): Promise<CiChecksResult> {
   const token = typeof settings?.['token'] === 'string' ? settings['token'] : '';
   const repo = query.repo ?? null;
   if (!token) return { configured: false, repo, ref: query.ref ?? null, checks: [] };

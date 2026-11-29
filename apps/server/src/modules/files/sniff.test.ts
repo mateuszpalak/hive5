@@ -12,9 +12,7 @@ describe('sniffMime', () => {
     expect(sniffMime(bytes(0xff, 0xd8, 0xff, 0xe0), 'x')).toBe('image/jpeg');
     expect(sniffMime(text('GIF89a\x01\x00\x01\x00'), 'a.gif')).toBe('image/gif');
     expect(sniffMime(text('%PDF-1.7\n'), 'raport')).toBe('application/pdf');
-    expect(sniffMime(bytes(0x50, 0x4b, 0x03, 0x04, ...text('word/document.xml')), 'a.zip')).toBe(
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    );
+    expect(sniffMime(bytes(0x50, 0x4b, 0x03, 0x04, ...text('word/document.xml')), 'a.zip')).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     expect(sniffMime(bytes(0x50, 0x4b, 0x03, 0x04, 1, 2, 3), 'a.docx')).toBe('application/zip');
     expect(sniffMime(bytes(0x7f, 0x45, 0x4c, 0x46, 2, 1), 'innocent.png')).toBe('application/x-executable');
   });

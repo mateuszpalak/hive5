@@ -114,7 +114,10 @@ export interface AgentChainSettings {
 export const agentChainSettingsBodySchema = z.object({
   org: agentChainLimitsSchema.optional(),
   /** null limits = remove the channel's override */
-  channels: z.array(z.object({ channelId: z.string().uuid(), limits: agentChainLimitsSchema.nullable() })).max(200).optional(),
+  channels: z
+    .array(z.object({ channelId: z.string().uuid(), limits: agentChainLimitsSchema.nullable() }))
+    .max(200)
+    .optional(),
 });
 export type AgentChainSettingsBody = z.input<typeof agentChainSettingsBodySchema>;
 

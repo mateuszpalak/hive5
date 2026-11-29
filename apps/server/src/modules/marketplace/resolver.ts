@@ -50,11 +50,7 @@ export function isInstallable(v: CatalogVersion): boolean {
  * - a dependency would never be downgraded implicitly (→ `conflict`);
  * - dependency cycles are tolerated (each item appears once).
  */
-export function planInstall(
-  index: CatalogIndex,
-  installed: ReadonlyMap<string, InstalledRef>,
-  root: { kind: CatalogKind; slug: string; version?: string },
-): PlanStep[] {
+export function planInstall(index: CatalogIndex, installed: ReadonlyMap<string, InstalledRef>, root: { kind: CatalogKind; slug: string; version?: string }): PlanStep[] {
   const steps: PlanStep[] = [];
   const planned = new Map<string, PlanStep>();
   const visiting = new Set<string>();
@@ -97,10 +93,7 @@ export function planInstall(
       chosen = max ? (versions.find((v) => v.version === max) ?? null) : null;
       if (!chosen) throw new ResolveError('conflict', `Żadna wersja ${label(kind, slug)} nie spełnia zakresu ${range}${who}`);
       if (current && requiredBy && semver.lt(chosen.version, current.version)) {
-        throw new ResolveError(
-          'conflict',
-          `Konflikt wersji: zainstalowany jest ${label(kind, slug)} ${current.version}, a wymagany zakres ${range}${who} oznaczałby powrót do starszej wersji`,
-        );
+        throw new ResolveError('conflict', `Konflikt wersji: zainstalowany jest ${label(kind, slug)} ${current.version}, a wymagany zakres ${range}${who} oznaczałby powrót do starszej wersji`);
       }
     }
     if (!isInstallable(chosen)) throw new ResolveError('unavailable', `${label(kind, slug)} nie jest jeszcze dostępny (wkrótce)${who}`);
@@ -127,11 +120,7 @@ export interface InstalledWithDeps {
 }
 
 /** Installed items that depend on (kind, slug). */
-export function dependentsOf(
-  index: CatalogIndex,
-  installed: readonly InstalledWithDeps[],
-  target: { kind: CatalogKind; slug: string },
-): InstalledWithDeps[] {
+export function dependentsOf(index: CatalogIndex, installed: readonly InstalledWithDeps[], target: { kind: CatalogKind; slug: string }): InstalledWithDeps[] {
   return installed.filter((i) => {
     if (i.kind === target.kind && i.slug === target.slug) return false;
     const entry = index.get(i.kind, i.slug, i.version);

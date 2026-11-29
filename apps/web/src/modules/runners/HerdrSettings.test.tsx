@@ -22,7 +22,20 @@ const on = { export: true, import: true };
 const base: LocalHerdrStatus = { settings: on, available: true, probes: [], exportTarget: null, searched: [], exported: 0, imported: 0, lastError: null };
 
 const device = (herdr: Device['herdr']): Device =>
-  ({ id: 'd1', name: 'MacBook', ownerId: 'u1', ownerName: null, os: 'macos', runnerVersion: '0.2.0', online: true, lastSeenAt: null, createdAt: '', sharedWith: [], myDevice: true, ...(herdr ? { herdr } : {}) }) as unknown as Device;
+  ({
+    id: 'd1',
+    name: 'MacBook',
+    ownerId: 'u1',
+    ownerName: null,
+    os: 'macos',
+    runnerVersion: '0.2.0',
+    online: true,
+    lastSeenAt: null,
+    createdAt: '',
+    sharedWith: [],
+    myDevice: true,
+    ...(herdr ? { herdr } : {}),
+  }) as unknown as Device;
 
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
@@ -59,7 +72,9 @@ describe('herdrDiagnosis', () => {
   });
 
   it('explains an unanswered socket, an old sidecar and the switches being off', () => {
-    expect(herdrDiagnosis({ ...base, probes: [{ name: 'hc', flavor: 'core', socket: '/s.sock', ok: false, version: null, error: 'herdr niedostępny' }] }, false)?.text).toContain('herdr nie odpowiada (/s.sock): herdr niedostępny');
+    expect(herdrDiagnosis({ ...base, probes: [{ name: 'hc', flavor: 'core', socket: '/s.sock', ok: false, version: null, error: 'herdr niedostępny' }] }, false)?.text).toContain(
+      'herdr nie odpowiada (/s.sock): herdr niedostępny',
+    );
     // a hive-core from before herdr core support reports no probes
     const { probes: _p, ...old } = base;
     expect(herdrDiagnosis(old, false)?.text).toContain('zaktualizuj aplikację Hive5');

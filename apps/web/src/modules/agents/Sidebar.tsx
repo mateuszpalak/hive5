@@ -125,7 +125,15 @@ export function AgentsSection() {
             </span>
           }
           muted={agent.status === 'idle' && agent.id !== activeId}
-          trailing={pending > 0 ? <CountBadge count={pending} /> : agent.status === 'working' ? <WorkingBee status={line ? statusLabel(line) : null} /> : agent.status !== 'idle' ? <StatusDot status={agent.status} /> : undefined}
+          trailing={
+            pending > 0 ? (
+              <CountBadge count={pending} />
+            ) : agent.status === 'working' ? (
+              <WorkingBee status={line ? statusLabel(line) : null} />
+            ) : agent.status !== 'idle' ? (
+              <StatusDot status={agent.status} />
+            ) : undefined
+          }
           onOpen={() => open(agent.id)}
           menu={actions.itemMenu(agent.id, [{ label: 'Otwórz', icon: <Bot />, onSelect: () => open(agent.id) }])}
           {...(kind === 'custom' ? { onMove: (delta: -1 | 1) => sg.setGroups((cur) => nudgeItem(cur, agent.id, delta)) } : {})}

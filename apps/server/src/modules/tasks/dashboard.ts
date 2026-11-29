@@ -38,10 +38,10 @@ export function tasksDashboard(db: Queryable): DashboardContributor {
         team[s.status] = s.team;
       }
 
-      const [errors] = await db.unsafe<{ open: number }[]>(
-        `SELECT count(*)::int AS open FROM tasks t WHERE t.org_id = $1 AND ($2::uuid IS NULL OR t.project_id = $2) AND ${SENTRY} AND ${OPEN}`,
-        [q.orgId, pid] as never[],
-      );
+      const [errors] = await db.unsafe<{ open: number }[]>(`SELECT count(*)::int AS open FROM tasks t WHERE t.org_id = $1 AND ($2::uuid IS NULL OR t.project_id = $2) AND ${SENTRY} AND ${OPEN}`, [
+        q.orgId,
+        pid,
+      ] as never[]);
       const perDayRows = await db.unsafe<{ day: number; n: number }[]>(
         `SELECT (current_date - t.created_at::date)::int AS day, count(*)::int AS n FROM tasks t
          WHERE t.org_id = $1 AND ($2::uuid IS NULL OR t.project_id = $2) AND ${SENTRY} AND t.created_at > current_date - 6

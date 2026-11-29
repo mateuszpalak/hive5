@@ -32,14 +32,26 @@ import {
   type RunStatus,
   type TokenUsage,
 } from '@hive/contracts';
-import type { AgentSessionSpec, CoreApproval, HiveCoreClient } from '@hive/hive-core-client';
+import type { CoreApproval, HiveCoreClient } from '@hive/hive-core-client';
 import type { ProviderSession, ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, HttpError, notFound, REPO_ROOT } from '../../sdk.ts';
 import { ActivityTracker, type ActivityEvent } from './activity.ts';
 import type { ApprovalCenter, ApprovalOutcome } from './approvals.ts';
 import { buildGuardSpec, guardSettingsOf, type RunGuardSpec } from './guards.ts';
-import { agentOwnerId, capabilitiesFor, decideInvocation, deriveProvenance, effectivePermissionMode, invocationPolicyOf, OWNER_COMMAND_HELP, parseOwnerCommand, refusalMessage, type OwnerCommand, type RunCapabilities } from './policy.ts';
+import {
+  agentOwnerId,
+  capabilitiesFor,
+  decideInvocation,
+  deriveProvenance,
+  effectivePermissionMode,
+  invocationPolicyOf,
+  OWNER_COMMAND_HELP,
+  parseOwnerCommand,
+  refusalMessage,
+  type OwnerCommand,
+  type RunCapabilities,
+} from './policy.ts';
 import { UsageRecorder, type TurnUsageInput } from './usage.ts';
 import { loadAppTools } from './apps.ts';
 import { SERVER_SOURCE, type AgentRuntimeMode, type CoreBridge, type CoreRunHandlers } from './core-bridge.ts';
@@ -170,17 +182,16 @@ export class LiveRun implements AgentRunHandle {
   }
 
   get events(): AsyncIterable<AgentRunEvent> {
-    const self = this;
-    return {
-      async *[Symbol.asyncIterator]() {
-        let i = 0;
-        while (true) {
-          while (i < self.#buffer.length) yield self.#buffer[i++]!;
-          if (self.#finished) return;
-          await new Promise<void>((resolve) => self.#waiters.add(resolve));
-        }
-      },
-    };
+    return { [Symbol.asyncIterator]: () => this.#replay() };
+  }
+
+  async *#replay(): AsyncGenerator<AgentRunEvent> {
+    let i = 0;
+    while (true) {
+      while (i < this.#buffer.length) yield this.#buffer[i++]!;
+      if (this.#finished) return;
+      await new Promise<void>((resolve) => this.#waiters.add(resolve));
+    }
   }
 
   async cancel(reason?: string): Promise<void> {
@@ -206,7 +217,10 @@ export function transcriptInPrompt(prompt: string, context: AgentRunContext): Ag
  * Filesystem policy for an agent run: only the workspace is reachable; the data dir (other users'
  * Claude logins, other workspaces), the server checkout, the secrets file and process info never are.
  */
-export function agentSandbox(config: Pick<ModuleContext['config'], 'dataDir' | 'pluginsDir' | 'catalogDir' | 'secretsFile'>, workspace: Pick<WorkspaceInfo, 'cwd'>): { allowedRoots: string[]; deniedPaths: string[] } {
+export function agentSandbox(
+  config: Pick<ModuleContext['config'], 'dataDir' | 'pluginsDir' | 'catalogDir' | 'secretsFile'>,
+  workspace: Pick<WorkspaceInfo, 'cwd'>,
+): { allowedRoots: string[]; deniedPaths: string[] } {
   return {
     allowedRoots: [workspace.cwd],
     deniedPaths: [config.dataDir, join(config.dataDir, 'users'), REPO_ROOT, config.pluginsDir, config.catalogDir, ...(config.secretsFile ? [config.secretsFile] : []), '/app', '/data'],
@@ -527,7 +541,13 @@ export class RunManager {
       actor: { kind: 'user', id: callerId },
       action: 'agent.invocation.refused',
       target: agent.id,
-      data: { reason: decision.reason, via, ...(trigger ? { messageId: trigger.messageId } : {}), ...(context.workflowRunId ? { workflowRunId: context.workflowRunId } : {}), ...(context.automationId ? { automationId: context.automationId } : {}) },
+      data: {
+        reason: decision.reason,
+        via,
+        ...(trigger ? { messageId: trigger.messageId } : {}),
+        ...(context.workflowRunId ? { workflowRunId: context.workflowRunId } : {}),
+        ...(context.automationId ? { automationId: context.automationId } : {}),
+      },
     });
     throw new HttpError(403, decision.reason === 'disabled' ? 'agent_disabled' : 'agent_invocation_denied', message);
   }
@@ -554,9 +574,7 @@ export class RunManager {
         const targets = here.length ? here : active;
         let stopped = 0;
         for (const r of targets) if (await this.cancel(r.id, `Zatrzymane komendą !stop (${who})`).catch(() => false)) stopped++;
-        reply = stopped
-          ? `Zatrzymano ${stopped === 1 ? 'bieżący przebieg' : `przebiegi (${stopped})`} agenta ${agent.name}.`
-          : `Agent ${agent.name} nie ma teraz żadnego przebiegu do zatrzymania.`;
+        reply = stopped ? `Zatrzymano ${stopped === 1 ? 'bieżący przebieg' : `przebiegi (${stopped})`} agenta ${agent.name}.` : `Agent ${agent.name} nie ma teraz żadnego przebiegu do zatrzymania.`;
         break;
       }
       case 'reset':
@@ -588,7 +606,12 @@ export class RunManager {
     const context: AgentRunContext = {
       ...options.context,
       ownerCommand: command,
-      provenance: { kind: 'user', actorId: callerId, ...(options.context['chatMessageId'] ? { sourceId: String(options.context['chatMessageId']) } : {}), onBehalfOfOwner: callerId === agentOwnerId(agent) },
+      provenance: {
+        kind: 'user',
+        actorId: callerId,
+        ...(options.context['chatMessageId'] ? { sourceId: String(options.context['chatMessageId']) } : {}),
+        onBehalfOfOwner: callerId === agentOwnerId(agent),
+      },
     };
     const run = await repo.insertRun(ctx.db, {
       agentId: agent.id,
@@ -679,7 +702,7 @@ export class RunManager {
     let entry = this.#activity.get(runId);
     if (entry) return entry;
     const tracker = new ActivityTracker(runId);
-    const seeded = entry = {
+    const seeded = (entry = {
       tracker,
       chain:
         startSeq > 0
@@ -690,7 +713,7 @@ export class RunManager {
               })
               .catch(() => {})
           : Promise.resolve(),
-    };
+    });
     this.#activity.set(runId, seeded);
     return seeded;
   }
@@ -728,7 +751,13 @@ export class RunManager {
           const agent = run ? await repo.getAgent(this.#d.ctx.db, run.agentId) : null;
           if (run && agent && io && !execLive.finished) {
             execLive.execution = null;
-            await this.#finalize(execLive, agent, io, { status: 'cancelled', result: null, error: execLive.cancelReason ?? 'Anulowano', usage: null }, { actingUserId: run.actingUserId, context: run.context });
+            await this.#finalize(
+              execLive,
+              agent,
+              io,
+              { status: 'cancelled', result: null, error: execLive.cancelReason ?? 'Anulowano', usage: null },
+              { actingUserId: run.actingUserId, context: run.context },
+            );
           }
         });
       }, 15_000).unref?.();
@@ -809,7 +838,9 @@ export class RunManager {
         if (event.type === 'done') closed = true;
         // limits pushed by the CLI (hive-core / device / SDK runs) feed the executor's limits
         if (event.type === 'rate_limit') {
-          void this.#d.providers.recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits).catch((err: unknown) => ctx.log.warn({ err, runId }, 'recording pushed limits failed'));
+          void this.#d.providers
+            .recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits)
+            .catch((err: unknown) => ctx.log.warn({ err, runId }, 'recording pushed limits failed'));
           this.#noteLimits(live, event.limits);
         }
         // PLAN §15.1 p.8: every usage report is one turn
@@ -892,7 +923,12 @@ export class RunManager {
     await this.refreshAgentStatus(agent.id, { runId, finishedTurn: true, reason: status === 'succeeded' ? null : status });
     // PLQ-414: the result of a run from a private conversation (DM) reaches only its people, not the org
     const channelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
-    const channel = channelId ? await ctx.services.optional('chat')?.getChannel(channelId).catch(() => null) : null;
+    const channel = channelId
+      ? await ctx.services
+          .optional('chat')
+          ?.getChannel(channelId)
+          .catch(() => null)
+      : null;
     const direct = channel?.kind === 'dm' || channel?.kind === 'group_dm';
     await ctx.bus.emit(
       'agent.run.finished',
@@ -907,7 +943,13 @@ export class RunManager {
     if (status === 'failed') {
       await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name}: błąd`, body: error ?? '', link: `/agents/runs/${runId}` });
     } else if (status === 'succeeded' && !fromChat) {
-      const link = background && channelId ? pauseLink({ runId, chat: { channelId, threadId: null, triggerMessageId: null, conversationId: typeof options.context['conversationId'] === 'string' ? options.context['conversationId'] : null } }) : `/agents/runs/${runId}`;
+      const link =
+        background && channelId
+          ? pauseLink({
+              runId,
+              chat: { channelId, threadId: null, triggerMessageId: null, conversationId: typeof options.context['conversationId'] === 'string' ? options.context['conversationId'] : null },
+            })
+          : `/agents/runs/${runId}`;
       await this.#notify(options.actingUserId, { kind: 'agent', title: `${agent.name} skończył pracę${background ? ' w tle' : ''}`, body: (result ?? '').slice(0, 200), link });
     }
     setTimeout(() => {
@@ -1007,7 +1049,12 @@ export class RunManager {
     await this.emitPause(pause);
     const payer = live.executorUserId === live.actingUserId ? 'Twój limit' : `Limit ${pause.payerName ?? 'wykonawcy'}`;
     for (const userId of new Set([live.actingUserId, live.executorUserId])) {
-      await this.#notify(userId, { kind: 'approval', title: `${agent.name}: wstrzymano przy ${pause.usedPercent}% limitu`, body: `${payer} Claude (${hit.label}) jest prawie wyczerpany. ${pause.title}`, link: pauseNoticeLink(pause) });
+      await this.#notify(userId, {
+        kind: 'approval',
+        title: `${agent.name}: wstrzymano przy ${pause.usedPercent}% limitu`,
+        body: `${payer} Claude (${hit.label}) jest prawie wyczerpany. ${pause.title}`,
+        link: pauseNoticeLink(pause),
+      });
     }
   }
 
@@ -1181,9 +1228,7 @@ export class RunManager {
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skills, tools));
       const resumeSessionId =
         live.resumeSessionId ??
-        (typeof options.context['conversationKey'] === 'string' && caps.resume
-          ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
-          : null);
+        (typeof options.context['conversationKey'] === 'string' && caps.resume ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey']) : null);
       const guards = await this.#guards(agent, options);
 
       const plugin = await providers.plugin(agent.provider);
@@ -1242,7 +1287,12 @@ export class RunManager {
   // ---- hive-core runtime (docs/HIVE-CORE.md §11) ------------------------------------------------
 
   /** Hive5 tools + app tools of a run, with approvals wired to the run (served by /mcp/run). */
-  async #buildRunTools(live: LiveRun, agent: AgentDetails, io: RunIO, options: { actingUserId: Id; context: AgentRunContext }): Promise<RunToolSet & { unavailable: { slug: string; reason: string }[] }> {
+  async #buildRunTools(
+    live: LiveRun,
+    agent: AgentDetails,
+    io: RunIO,
+    options: { actingUserId: Id; context: AgentRunContext },
+  ): Promise<RunToolSet & { unavailable: { slug: string; reason: string }[] }> {
     const { ctx } = this.#d;
     const requestApproval = this.#approvalRequester(live, agent, io, live.executorUserId);
     const hiveTools = buildHiveTools({
@@ -1257,7 +1307,13 @@ export class RunManager {
       requestApproval: (r) => requestApproval({ kind: 'request', title: r.title, detail: r.detail }),
     });
     const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
-    const context: ToolCallContext = { orgId: agent.orgId, actingUserId: options.actingUserId, agentId: agent.id, runId: live.runId, ...(options.context.projectId ? { projectId: options.context.projectId } : {}) };
+    const context: ToolCallContext = {
+      orgId: agent.orgId,
+      actingUserId: options.actingUserId,
+      agentId: agent.id,
+      runId: live.runId,
+      ...(options.context.projectId ? { projectId: options.context.projectId } : {}),
+    };
     return { tools: [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, this.#caps(options)), ...apps.tools], context, unavailable: apps.unavailable };
   }
 
@@ -1275,11 +1331,12 @@ export class RunManager {
         const defaultPerson = replyStylePerson(options.context.provenance, options.actingUserId) ?? options.actingUserId;
         const members = await ctx.identity.listMembers(agent.orgId);
         const q = person?.trim().toLowerCase().replace(/^@/, '') ?? '';
-        const found = !q || q === 'me'
-          ? members.find((m) => m.userId === defaultPerson)
-          : (members.find((m) => m.userId === person || m.user.email.toLowerCase() === q) ??
-            members.find((m) => m.user.name.toLowerCase() === q) ??
-            members.find((m) => m.user.name.toLowerCase().startsWith(q)));
+        const found =
+          !q || q === 'me'
+            ? members.find((m) => m.userId === defaultPerson)
+            : (members.find((m) => m.userId === person || m.user.email.toLowerCase() === q) ??
+              members.find((m) => m.user.name.toLowerCase() === q) ??
+              members.find((m) => m.user.name.toLowerCase().startsWith(q)));
         if (!found) return { person: null, questions: [] };
         const questions = await listOpenQuestions(ctx, { orgId: agent.orgId, personId: found.userId, viewerId: options.actingUserId, runChannelId, limit: 20 });
         return { person: { id: found.userId, name: found.user.name }, questions };
@@ -1320,7 +1377,13 @@ export class RunManager {
    * files itself: `context.inlinedAttachmentIds`) → run input: text inlined, images as image
    * blocks (`supportsImages`) or files, everything else written to `.hive/attachments/<runId>/`.
    */
-  async #attachmentInput(runId: Id, options: RunAgentOptions & { context: AgentRunContext }, workspaceDir: string, supportsImages: boolean, emit: (e: AgentRunEvent) => void): Promise<RunInput | null> {
+  async #attachmentInput(
+    runId: Id,
+    options: RunAgentOptions & { context: AgentRunContext },
+    workspaceDir: string,
+    supportsImages: boolean,
+    emit: (e: AgentRunEvent) => void,
+  ): Promise<RunInput | null> {
     const attachments = pendingAttachments(options);
     if (!attachments.length) return null;
     const files = this.#d.ctx.services.optional('files');
@@ -1444,7 +1507,7 @@ export class RunManager {
           ...(input?.images.length ? { attachments: input.images.map((im) => ({ name: im.name, mimeType: im.mediaType, dataBase64: im.dataBase64 })) } : {}),
           systemPrompt,
           systemPromptMode: 'append',
-          ...(options.model ?? agent.model ? { model: (options.model ?? agent.model)! } : {}),
+          ...((options.model ?? agent.model) ? { model: (options.model ?? agent.model)! } : {}),
           permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
           allowedTools: readOnlyToolNames(set.tools),
           mcpServers: { [HIVE_MCP_SERVER]: { type: 'http', url: runMcpUrls(ctx).local, headers: { Authorization: `Bearer ${token.token}` } } },
@@ -1520,7 +1583,8 @@ export class RunManager {
           const [existing] = await ctx.db<{ id: Id; status: string; comment: string | null; decidedBy: Id | null }[]>`
             SELECT id, status, comment, decided_by FROM agent_approvals WHERE run_id = ${runId} AND external_id = ${a.requestId} ORDER BY created_at DESC LIMIT 1`;
           if (existing && existing.status !== 'pending') {
-            if (existing.status !== 'cancelled') await answer(a.requestId, { approved: existing.status === 'approved', status: existing.status as ApprovalOutcome['status'], comment: existing.comment, decidedBy: existing.decidedBy });
+            if (existing.status !== 'cancelled')
+              await answer(a.requestId, { approved: existing.status === 'approved', status: existing.status as ApprovalOutcome['status'], comment: existing.comment, decidedBy: existing.decidedBy });
             return;
           }
           let outcome: ApprovalOutcome;
@@ -1556,13 +1620,19 @@ export class RunManager {
           await approvals.cancelRun(runId).catch(() => {});
           if (outcome.claudeSessionId) await repo.updateRun(ctx.db, runId, { providerSessionId: outcome.claudeSessionId });
           if (status === 'failed' && outcome.error && !live.limitPausing) io.emit({ type: 'error', message: outcome.error });
-          await this.#finalize(live, agent, io, {
-            status,
-            result: outcome.result,
-            error: status === 'cancelled' ? (live.cancelReason ?? outcome.error ?? 'Anulowano') : status === 'failed' ? (outcome.error ?? 'Uruchomienie agenta nie powiodło się') : null,
-            usage: outcome.usage ?? usage,
-            ...(outcome.claudeSessionId ? { providerSessionId: outcome.claudeSessionId } : {}),
-          }, { actingUserId, context: (await repo.getRun(ctx.db, runId))?.context ?? {} });
+          await this.#finalize(
+            live,
+            agent,
+            io,
+            {
+              status,
+              result: outcome.result,
+              error: status === 'cancelled' ? (live.cancelReason ?? outcome.error ?? 'Anulowano') : status === 'failed' ? (outcome.error ?? 'Uruchomienie agenta nie powiodło się') : null,
+              usage: outcome.usage ?? usage,
+              ...(outcome.claudeSessionId ? { providerSessionId: outcome.claudeSessionId } : {}),
+            },
+            { actingUserId, context: (await repo.getRun(ctx.db, runId))?.context ?? {} },
+          );
         })().catch((err: unknown) => ctx.log.error({ err, runId }, 'finishing hive-core run failed'));
       },
     };
@@ -1680,7 +1750,13 @@ export class RunManager {
         resumeSessionId,
         project:
           project && project.orgId === agent.orgId
-            ? { id: project.id, name: project.name, slug: project.slug, githubRepo: project.settings.githubRepo ?? null, defaultBranch: typeof project.settings.defaultBranch === 'string' ? project.settings.defaultBranch : null }
+            ? {
+                id: project.id,
+                name: project.name,
+                slug: project.slug,
+                githubRepo: project.settings.githubRepo ?? null,
+                defaultBranch: typeof project.settings.defaultBranch === 'string' ? project.settings.defaultBranch : null,
+              }
             : null,
         workspace: options.context.workspace === 'none' || !project ? 'none' : 'task_worktree',
         mcp: token ? { url: runMcpUrls(ctx).public, token: token.token, expiresAt: token.expiresAt } : null,
@@ -1702,7 +1778,14 @@ export class RunManager {
   }
 
   /** Send the job to its device, or park the run in `waiting_for_runner` when the device is offline. */
-  async #dispatch(live: LiveRun, agent: AgentDetails, io: RunIO, job: RunnerJob, runnerTarget: string, options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext }): Promise<boolean> {
+  async #dispatch(
+    live: LiveRun,
+    agent: AgentDetails,
+    io: RunIO,
+    job: RunnerJob,
+    runnerTarget: string,
+    options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext },
+  ): Promise<boolean> {
     const { ctx } = this.#d;
     const deviceId = runnerTarget.startsWith('device:') ? runnerTarget.slice('device:'.length) : null;
     const runner = deviceId ? (ctx.services.optional('runners')?.deviceRunner(deviceId) ?? null) : null;
@@ -1710,7 +1793,12 @@ export class RunManager {
       if (live.status !== 'waiting_for_runner') {
         await io.setStatus('waiting_for_runner');
         io.emit({ type: 'thinking', text: 'Urządzenie jest offline — przebieg wystartuje, gdy wróci online (albo przenieś go na serwer).' });
-        await this.#notify(live.executorUserId, { kind: 'agent', title: `${agent.name} czeka na Twoje urządzenie`, body: 'Włącz aplikację Hive5 na urządzeniu albo przenieś przebieg na serwer.', link: `/agents/runs/${live.runId}` });
+        await this.#notify(live.executorUserId, {
+          kind: 'agent',
+          title: `${agent.name} czeka na Twoje urządzenie`,
+          body: 'Włącz aplikację Hive5 na urządzeniu albo przenieś przebieg na serwer.',
+          link: `/agents/runs/${live.runId}`,
+        });
       }
       return false;
     }
@@ -1739,7 +1827,13 @@ export class RunManager {
         const outcome = await requestApproval({ kind: 'tool', title: req.title, detail: req.detail ?? '', tool: req.tool, toolInput: req.input, externalId: req.requestId });
         return {
           decision: outcome.approved ? 'allow' : 'deny',
-          message: outcome.approved ? null : outcome.comment ? `Użytkownik odmówił: ${outcome.comment}` : outcome.status === 'cancelled' ? 'Przebieg przerwany' : 'Użytkownik nie zgodził się na tę operację.',
+          message: outcome.approved
+            ? null
+            : outcome.comment
+              ? `Użytkownik odmówił: ${outcome.comment}`
+              : outcome.status === 'cancelled'
+                ? 'Przebieg przerwany'
+                : 'Użytkownik nie zgodził się na tę operację.',
         };
       },
       // the last stored seq survives a server restart (resume without duplicates)
@@ -1747,7 +1841,10 @@ export class RunManager {
         lastSeq = Math.max(lastSeq, seq);
         seqTimer ??= setTimeout(() => {
           seqTimer = null;
-          void io.flush().then(() => setCoreLastSeq(ctx.db, live.runId, lastSeq)).catch(() => {});
+          void io
+            .flush()
+            .then(() => setCoreLastSeq(ctx.db, live.runId, lastSeq))
+            .catch(() => {});
         }, 500);
         seqTimer.unref?.();
       },
@@ -1796,7 +1893,9 @@ export class RunManager {
     setTimeout(() => {
       for (const id of [...this.#orphanDeviceRuns]) {
         this.#orphanDeviceRuns.delete(id);
-        void this.#failOrphan(id, 'Urządzenie nie wznowiło przebiegu po restarcie serwera — uruchom go ponownie.').catch((err: unknown) => ctx.log.warn({ err, runId: id }, 'failing device run failed'));
+        void this.#failOrphan(id, 'Urządzenie nie wznowiło przebiegu po restarcie serwera — uruchom go ponownie.').catch((err: unknown) =>
+          ctx.log.warn({ err, runId: id }, 'failing device run failed'),
+        );
       }
     }, graceMs).unref?.();
     return rows.map((r) => r.id);
@@ -1923,7 +2022,7 @@ export class RunManager {
   async steer(runId: Id, text: string, author?: { id: Id; name: string }): Promise<void> {
     const live = this.#live.get(runId);
     // F7: a run paused (or pausing) near the payer's limit takes no corrections — the chat queues them for the next turn
-    if (live && (live.parked || live.limitPausing) || (!live && (await openPauseOf(this.#d.ctx.db, runId)))) {
+    if ((live && (live.parked || live.limitPausing)) || (!live && (await openPauseOf(this.#d.ctx.db, runId)))) {
       throw new HttpError(409, 'run_paused', 'Ten przebieg jest wstrzymany przy limicie — wiadomość trafi do następnej tury');
     }
     if (!live?.execution) throw new HttpError(409, 'not_steerable', 'Tego przebiegu nie można korygować w trakcie (zakończył się albo działa w trybie bez korekt)');
@@ -2012,7 +2111,9 @@ export class RunManager {
       options.context.taskId ? safe(async () => (await ctx.services.optional('tasks')?.getTask(options.context.taskId!)) ?? null, null) : Promise.resolve(null),
       knowledge ? safe(async () => (await knowledge.guidelinesFor(projectId, agent.orgId)).text, '') : Promise.resolve(''),
       // PLAN §15.1 p.3b: owner-only memories stay out of runs without the owner's authority
-      knowledge && caps.personalMemory ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'user', id: options.actingUserId }, limit: 20 }), [] as MemoryItem[]) : Promise.resolve([] as MemoryItem[]),
+      knowledge && caps.personalMemory
+        ? safe(() => knowledge.recall({ orgId: agent.orgId, owner: { kind: 'user', id: options.actingUserId }, limit: 20 }), [] as MemoryItem[])
+        : Promise.resolve([] as MemoryItem[]),
       // PLQ-414: the owner's runs see every agent memory, everyone else only the shared ones
       knowledge && caps.agentMemory
         ? safe(async () => {

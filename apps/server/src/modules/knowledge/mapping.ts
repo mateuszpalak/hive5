@@ -35,4 +35,3 @@ export function toDoc(r: Row): KnowledgeDoc {
     updatedAt: r.updatedAt,
   };
 }
-

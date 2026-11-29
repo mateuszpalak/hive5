@@ -1,15 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
-import {
-  serverContractInfo,
-  WS_CLOSE,
-  wsClientMessageSchema,
-  type Id,
-  type PresenceStatus,
-  type WsClientMessage,
-  type WsServerMessage,
-} from '@hive/contracts';
+import { serverContractInfo, WS_CLOSE, wsClientMessageSchema, type Id, type PresenceStatus, type WsClientMessage, type WsServerMessage } from '@hive/contracts';
 import type { AuthUser } from './auth/guards.ts';
 import { extractToken } from './auth/guards.ts';
 import type { EventBus } from './bus.ts';

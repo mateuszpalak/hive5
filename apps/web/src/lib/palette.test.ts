@@ -67,14 +67,17 @@ describe('unread navigation', () => {
     createdAt: '2026-01-01T00:00:00Z',
     ...extra,
   });
-  const list = sidebarOrder([
-    ch('dm1', '', 2, { kind: 'dm', lastMessageAt: '2026-02-01T00:00:00Z' }),
-    ch('b', 'backend', 1),
-    ch('a', 'ogólny', 0, { isDefault: true }),
-    ch('z', 'żółty', 4),
-    ch('dm2', '', 0, { kind: 'dm', lastMessageAt: '2026-03-01T00:00:00Z' }),
-    ch('p', 'inny-projekt', 5, { projectId: 'other' }),
-  ], 'mine');
+  const list = sidebarOrder(
+    [
+      ch('dm1', '', 2, { kind: 'dm', lastMessageAt: '2026-02-01T00:00:00Z' }),
+      ch('b', 'backend', 1),
+      ch('a', 'ogólny', 0, { isDefault: true }),
+      ch('z', 'żółty', 4),
+      ch('dm2', '', 0, { kind: 'dm', lastMessageAt: '2026-03-01T00:00:00Z' }),
+      ch('p', 'inny-projekt', 5, { projectId: 'other' }),
+    ],
+    'mine',
+  );
 
   it('orders like the sidebar and filters other projects', () => {
     expect(list.map((c) => c.id)).toEqual(['a', 'b', 'z', 'dm2', 'dm1']);

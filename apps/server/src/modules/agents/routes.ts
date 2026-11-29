@@ -37,7 +37,8 @@ function stable(v: unknown): string {
 export function safeguardChanges(agent: AgentDetails, patch: AgentPatch): { ownerId: boolean; invocationPolicy: boolean; guards: boolean; disabled: boolean } {
   return {
     ownerId: patch.ownerId !== undefined && patch.ownerId !== agentOwnerId(agent),
-    invocationPolicy: patch.invocationPolicy !== undefined && stable(invocationPolicyOf({ invocationPolicy: patch.invocationPolicy as AgentDetails['invocationPolicy'] })) !== stable(invocationPolicyOf(agent)),
+    invocationPolicy:
+      patch.invocationPolicy !== undefined && stable(invocationPolicyOf({ invocationPolicy: patch.invocationPolicy as AgentDetails['invocationPolicy'] })) !== stable(invocationPolicyOf(agent)),
     guards: patch.guards !== undefined && stable(guardSettingsOf(patch.guards)) !== stable(guardSettingsOf(agent.guards)),
     disabled: patch.disabled !== undefined && patch.disabled !== Boolean(agent.disabledAt),
   };
@@ -126,7 +127,10 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
       FROM agent_runs r
       WHERE r.agent_id = ${agent.id} AND EXISTS (SELECT 1 FROM agent_turn_usage u WHERE u.run_id = r.id AND u.created_at >= ${range.from} AND u.created_at < ${range.to})
       ORDER BY r.started_at DESC LIMIT 50`;
-    const totals = await runTotals(db, rows.map((r) => r.runId));
+    const totals = await runTotals(
+      db,
+      rows.map((r) => r.runId),
+    );
     // the owner sees the cost of every run, but the prompt only of runs they may open (a manual
     // run or a DM of another member with the agent stays private to that member)
     const readable = new Set((await access.filter(user.id, rows, role)).map((r) => r.runId));
@@ -222,15 +226,29 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
    */
   app.get('/runs/summaries', member, async (req) => {
     const q = z.object({ ids: z.string().max(40 * 60) }).parse(req.query);
-    const ids = [...new Set(q.ids.split(',').map((s) => s.trim()).filter(Boolean))];
+    const ids = [
+      ...new Set(
+        q.ids
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ),
+    ];
     if (ids.length > 50 || ids.some((id) => !z.string().uuid().safeParse(id).success)) throw badRequest('Niepoprawna lista przebiegów');
     const org = auth.org(req);
     const userId = auth.user(req).id;
     const inOrg = (await repo.getRuns(db, ids)).filter((r) => r.orgId === org.id);
     const visible = await access.filter(userId, inOrg, org.role);
-    const events = await repo.listSummaryEvents(db, visible.map((r) => r.id));
+    const events = await repo.listSummaryEvents(
+      db,
+      visible.map((r) => r.id),
+    );
     const summaries = visible.map((run) => {
-      const rows = activityFromEvents(run.id, (events.get(run.id) ?? []).map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })), { cwd: run.cwd });
+      const rows = activityFromEvents(
+        run.id,
+        (events.get(run.id) ?? []).map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })),
+        { cwd: run.cwd },
+      );
       return summarizeActivity(rows, { id: run.id, status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt });
     });
     return { summaries };
@@ -253,7 +271,13 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
   app.get('/runs/:runId/activity', signedIn, async (req) => {
     const { run } = await runFor(req);
     const events = await repo.listRunEvents(db, run.id);
-    return { rows: activityFromEvents(run.id, events.map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })), { cwd: run.cwd }) };
+    return {
+      rows: activityFromEvents(
+        run.id,
+        events.map((e) => ({ seq: e.seq, data: e.data as ActivityEvent, createdAt: e.createdAt })),
+        { cwd: run.cwd },
+      ),
+    };
   });
 
   /**
@@ -365,7 +389,13 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     if (decided.status === 'rejected' && decided.comment && body.lesson !== false) {
       const agent = await repo.getAgent(db, decided.agentId).catch(() => null);
       if (agent)
-        lesson = await saveRejectionLesson(ctx.services.optional('knowledge'), { approval: decided, agent, rejecterId: user.id, reason: decided.comment, notifyOwner: lessonNotifier(ctx, agent, user.id) }).catch((err: unknown) => {
+        lesson = await saveRejectionLesson(ctx.services.optional('knowledge'), {
+          approval: decided,
+          agent,
+          rejecterId: user.id,
+          reason: decided.comment,
+          notifyOwner: lessonNotifier(ctx, agent, user.id),
+        }).catch((err: unknown) => {
           ctx.log.warn({ err, approvalId: decided.id }, 'saving the rejection lesson failed');
           return null;
         });

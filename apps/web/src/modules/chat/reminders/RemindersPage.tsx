@@ -134,7 +134,14 @@ function ReminderRow({ reminder: r, actions, onDelete }: { reminder: Reminder; a
           </Button>
         )}
         {!done && !cancelled && (
-          <Button variant="ghost" size="icon-sm" aria-label="Oznacz jako zrobione" title="Zrobione" loading={actions.complete.isPending && actions.complete.variables === r.id} onClick={() => actions.complete.mutate(r.id)}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Oznacz jako zrobione"
+            title="Zrobione"
+            loading={actions.complete.isPending && actions.complete.variables === r.id}
+            onClick={() => actions.complete.mutate(r.id)}
+          >
             <Check className="size-4" />
           </Button>
         )}

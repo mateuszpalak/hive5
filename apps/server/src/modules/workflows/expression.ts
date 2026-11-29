@@ -32,12 +32,7 @@ export class ExpressionError extends Error {
 // Tokenizer
 // ---------------------------------------------------------------------------------------------
 
-type Token =
-  | { t: 'num'; v: number; pos: number }
-  | { t: 'str'; v: string; pos: number }
-  | { t: 'ident'; v: string; pos: number }
-  | { t: 'op'; v: string; pos: number }
-  | { t: 'eof'; pos: number };
+type Token = { t: 'num'; v: number; pos: number } | { t: 'str'; v: string; pos: number } | { t: 'ident'; v: string; pos: number } | { t: 'op'; v: string; pos: number } | { t: 'eof'; pos: number };
 
 const OPERATORS = ['===', '!==', '==', '!=', '<=', '>=', '&&', '||', '{{', '}}', '<', '>', '!', '+', '-', '*', '/', '%', '(', ')', '[', ']', ',', '.'];
 const WORD_OPERATORS = new Set(['and', 'or', 'not', 'in', 'contains', 'startsWith', 'endsWith', 'matches']);

@@ -54,7 +54,9 @@ describe('marketplace automation settings', () => {
     // settings come from automation.json (project picker + agent slug)
     const fields = await api<{ fields: { key: string; type: string; required: boolean }[] }>('GET', '/api/marketplace/installations/automation/sentry-bugfix/settings');
     expect(fields.status).toBe(200);
-    expect(fields.body.fields).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'projectId', type: 'project', required: true }), expect.objectContaining({ key: 'assigneeAgent', type: 'string' })]));
+    expect(fields.body.fields).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'projectId', type: 'project', required: true }), expect.objectContaining({ key: 'assigneeAgent', type: 'string' })]),
+    );
 
     const wrong = await api('PATCH', '/api/marketplace/installations/automation/sentry-bugfix', { settings: { projectId: '00000000-0000-4000-8000-000000000000' } });
     expect(wrong.status).toBe(400);

@@ -108,7 +108,12 @@ export async function listChannelPauses(db: Queryable, orgId: Id, channelId: Id)
 }
 
 /** Move an open pause to `status`; null when it was decided meanwhile. */
-export async function settlePause(db: Queryable, id: Id, status: LimitPauseStatus, input: { by: Id | null; resumeAt?: string | null; handoffId?: Id | null; from?: readonly LimitPauseStatus[] }): Promise<LimitPause | null> {
+export async function settlePause(
+  db: Queryable,
+  id: Id,
+  status: LimitPauseStatus,
+  input: { by: Id | null; resumeAt?: string | null; handoffId?: Id | null; from?: readonly LimitPauseStatus[] },
+): Promise<LimitPause | null> {
   const from = input.from ?? OPEN_PAUSE_STATUSES;
   const [row] = await db<{ id: Id }[]>`
     UPDATE agent_run_pauses SET status = ${status}, decided_by = coalesce(${input.by}, decided_by), decided_at = now(),

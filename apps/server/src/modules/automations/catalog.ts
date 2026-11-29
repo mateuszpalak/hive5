@@ -14,8 +14,18 @@ export interface EventOption {
 
 export const INTERNAL_EVENTS: EventOption[] = [
   { event: 'task.created', label: 'Utworzono zadanie', variables: ['task.id', 'task.title', 'task.description', 'task.priority', 'task.status', 'task.labels', 'projectId'] },
-  { event: 'task.updated', label: 'Zmieniono zadanie', description: 'Np. zmiana statusu lub przypisania', variables: ['task.id', 'task.title', 'task.status', 'task.assignee.kind', 'changes', 'projectId'] },
-  { event: 'chat.message.created', label: 'Nowa wiadomość na czacie', description: 'Użyj filtra „zawiera”, by reagować na frazę', variables: ['message.body', 'message.channelId', 'message.author.id', 'message.threadId'] },
+  {
+    event: 'task.updated',
+    label: 'Zmieniono zadanie',
+    description: 'Np. zmiana statusu lub przypisania',
+    variables: ['task.id', 'task.title', 'task.status', 'task.assignee.kind', 'changes', 'projectId'],
+  },
+  {
+    event: 'chat.message.created',
+    label: 'Nowa wiadomość na czacie',
+    description: 'Użyj filtra „zawiera”, by reagować na frazę',
+    variables: ['message.body', 'message.channelId', 'message.author.id', 'message.threadId'],
+  },
   { event: 'workflow.run.updated', label: 'Zmiana statusu workflow', variables: ['run.id', 'run.status', 'run.workflowId', 'run.taskId', 'projectId'] },
   { event: 'workflow.approval.requested', label: 'Bramka akceptacji czeka', variables: ['runId', 'nodeId', 'title', 'criteria'] },
   { event: 'agent.run.finished', label: 'Agent zakończył pracę', variables: ['runId', 'agentId', 'status', 'result', 'error'] },

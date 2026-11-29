@@ -28,7 +28,12 @@ export function repoSourceOf(settings: ProjectSettings | Record<string, unknown>
   const s = settings as Record<string, unknown>;
   if (typeof s['repoPath'] === 'string' && s['repoPath'] && isAbsolute(s['repoPath'])) return { kind: 'path', path: s['repoPath'] };
   if (typeof s['repoUrl'] === 'string' && /^(https:\/\/|git@|ssh:\/\/|file:\/\/)/.test(s['repoUrl'])) return { kind: 'url', url: s['repoUrl'] };
-  const gh = typeof s['githubRepo'] === 'string' && GITHUB_REPO_RE.test(s['githubRepo']) ? s['githubRepo'] : typeof mappedGithubRepo === 'string' && GITHUB_REPO_RE.test(mappedGithubRepo) ? mappedGithubRepo : null;
+  const gh =
+    typeof s['githubRepo'] === 'string' && GITHUB_REPO_RE.test(s['githubRepo'])
+      ? s['githubRepo']
+      : typeof mappedGithubRepo === 'string' && GITHUB_REPO_RE.test(mappedGithubRepo)
+        ? mappedGithubRepo
+        : null;
   if (gh) return { kind: 'url', url: `https://github.com/${gh}.git`, github: gh };
   return null;
 }
@@ -64,7 +69,13 @@ async function git(args: string[], cwd: string, env: Record<string, string> = {}
     return stdout;
   } catch (err) {
     const e = err as { stderr?: string; message?: string };
-    const msg = (e.stderr || e.message || 'git failed').replace(/AUTHORIZATION: basic \S+/gi, 'AUTHORIZATION: ***').trim().split('\n').slice(-3).join(' ');
+    const msg = (e.stderr || e.message || 'git failed')
+      .replace(/AUTHORIZATION: basic \S+/gi, 'AUTHORIZATION: ***')
+      .trim()
+      .split('\n')
+      .slice(-3)
+      .join(' ');
+    // eslint-disable-next-line preserve-caught-error -- the raw error carries the unredacted AUTHORIZATION header; only the redacted message leaves
     throw new Error(msg.slice(0, 500));
   }
 }

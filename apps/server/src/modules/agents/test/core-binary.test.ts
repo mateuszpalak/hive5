@@ -12,7 +12,7 @@ import { createLogger } from '../../../core/logger.ts';
 import { REPO_ROOT } from '../../../core/config.ts';
 import { createTestDatabase, dropDatabase } from '../../../../test/test-db.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
  * Conformance with the real `hive-core` daemon (docs/HIVE-CORE.md §14): runs only when
@@ -59,7 +59,10 @@ describe.skipIf(!enabled)('hive-core binary conformance', () => {
     await mkdir(join(dataDir, 'workspaces'), { recursive: true });
     await mkdir(state, { recursive: true });
     await writeFile(join(state, 'config.json'), JSON.stringify({ workspaceRoots: [join(dataDir, 'workspaces')], claudePath: fakeClaude }));
-    daemon = spawn(bin!, ['daemon', '--foreground', '--state-dir', state, '--socket', socket], { stdio: 'ignore', env: { PATH: process.env['PATH'] ?? '', HOME: base, HIVE_CORE_CLAUDE_PATH: fakeClaude } });
+    daemon = spawn(bin!, ['daemon', '--foreground', '--state-dir', state, '--socket', socket], {
+      stdio: 'ignore',
+      env: { PATH: process.env['PATH'] ?? '', HOME: base, HIVE_CORE_CLAUDE_PATH: fakeClaude },
+    });
     for (let i = 0; i < 100 && !existsSync(socket); i++) await new Promise((r) => setTimeout(r, 50));
     process.env['HIVE_AGENT_RUNTIME'] = 'core';
     process.env['HIVE_CORE_SOCKET'] = socket;

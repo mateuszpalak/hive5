@@ -58,7 +58,7 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
     queryKey: coreKeys.projects(org.id),
     queryFn: () => api.get<ProjectsResponse>('/api/projects'),
   });
-  const projects = projectsQuery.data?.projects ?? [];
+  const projects = useMemo(() => projectsQuery.data?.projects ?? [], [projectsQuery.data]);
   const project = projects.find((p) => p.id === me.settings.currentProjectId) ?? null;
 
   const settingsMutation = useMutation({
@@ -82,9 +82,12 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
     void qc.invalidateQueries({ queryKey: coreKeys.member(org.id, user.id) });
   });
 
-  const updateSettings = useCallback(async (patch: Record<string, unknown>) => {
-    await settingsMutation.mutateAsync(patch);
-  }, [settingsMutation]);
+  const updateSettings = useCallback(
+    async (patch: Record<string, unknown>) => {
+      await settingsMutation.mutateAsync(patch);
+    },
+    [settingsMutation],
+  );
 
   const value = useMemo<SessionValue>(
     () => ({

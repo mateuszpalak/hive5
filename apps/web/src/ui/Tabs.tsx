@@ -9,7 +9,19 @@ export interface TabItem<T extends string = string> {
 }
 
 /** Controlled tab bar (roving focus with ←/→). Render the panel yourself based on `value`. */
-export function Tabs<T extends string>({ items, value, onChange, className, variant = 'underline' }: { items: TabItem<T>[]; value: T; onChange: (id: T) => void; className?: string; variant?: 'underline' | 'pill' }) {
+export function Tabs<T extends string>({
+  items,
+  value,
+  onChange,
+  className,
+  variant = 'underline',
+}: {
+  items: TabItem<T>[];
+  value: T;
+  onChange: (id: T) => void;
+  className?: string;
+  variant?: 'underline' | 'pill';
+}) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   return (
     <div role="tablist" className={cn('flex gap-1 overflow-x-auto scrollbar-thin', variant === 'underline' && 'border-b border-border', className)}>

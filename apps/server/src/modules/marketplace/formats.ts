@@ -35,7 +35,12 @@ const nodeData = {
     artifact: z.object({ key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/), type: z.enum(['note', 'prd', 'adr', 'acceptance_criteria', 'artifact']).default('artifact'), title: z.string() }).optional(),
     /** run inside the task's git worktree */
     workspace: z.enum(['none', 'task_worktree']).default('none'),
-    timeoutMinutes: z.number().int().positive().max(24 * 60).optional(),
+    timeoutMinutes: z
+      .number()
+      .int()
+      .positive()
+      .max(24 * 60)
+      .optional(),
   }),
   approval: z.object({
     label,
@@ -118,7 +123,11 @@ export const workflowFileSchema = z
       const queue = [start.id];
       while (queue.length) {
         const id = queue.shift()!;
-        for (const e of g.edges) if (e.source === id && !seen.has(e.target)) (seen.add(e.target), queue.push(e.target));
+        for (const e of g.edges)
+          if (e.source === id && !seen.has(e.target)) {
+            seen.add(e.target);
+            queue.push(e.target);
+          }
       }
       for (const n of g.nodes) if (!seen.has(n.id)) ctx.addIssue({ code: 'custom', message: `Węzeł "${n.id}" jest nieosiągalny ze startu`, path: ['nodes'] });
     }
@@ -171,7 +180,10 @@ export const automationTriggerSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('event'), event: z.string().min(1), filter: filterSchema.optional() }),
 ]);
 
-const actionId = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/).optional();
+const actionId = z
+  .string()
+  .regex(/^[a-zA-Z][a-zA-Z0-9_]*$/)
+  .optional();
 
 export const automationActionSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -247,7 +259,12 @@ export function automationRefs(file: AutomationFile): { agents: string[]; workfl
 
 /** `dependencies.workflows` (automation → workflow); read from the raw manifest JSON. */
 export const extraDependenciesSchema = z
-  .object({ dependencies: z.object({ workflows: z.array(dependencyRefSchema).default([]) }).partial().default({}) })
+  .object({
+    dependencies: z
+      .object({ workflows: z.array(dependencyRefSchema).default([]) })
+      .partial()
+      .default({}),
+  })
   .partial();
 
 export function extraWorkflowDeps(raw: unknown): string[] {

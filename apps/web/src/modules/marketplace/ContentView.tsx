@@ -81,9 +81,7 @@ export function WorkflowSteps({ json }: { json: string }) {
               {n.type === 'condition' && <code className="mt-1 block font-mono text-xs text-muted">{String(n.data['expression'] ?? '')}</code>}
               {n.type === 'human_task' && <p className="mt-1 text-sm text-muted">{String(n.data['instruction'] ?? '')}</p>}
               {branches.length > 0 && (
-                <p className="mt-1 text-xs text-subtle">
-                  {branches.map((b) => `${b.condition === 'rejected' ? 'odrzucenie' : b.label ?? b.condition} → ${label(b.target)}`).join(' · ')}
-                </p>
+                <p className="mt-1 text-xs text-subtle">{branches.map((b) => `${b.condition === 'rejected' ? 'odrzucenie' : (b.label ?? b.condition)} → ${label(b.target)}`).join(' · ')}</p>
               )}
             </div>
           </li>
@@ -102,7 +100,11 @@ const ACTION_LABEL: Record<string, string> = {
 };
 
 export function AutomationSummary({ json }: { json: string }) {
-  let a: { trigger: Record<string, unknown> & { kind: 'schedule' | 'webhook' | 'event' }; actions: (Record<string, unknown> & { kind: string })[]; settings?: { key: string; label: string; required?: boolean }[] };
+  let a: {
+    trigger: Record<string, unknown> & { kind: 'schedule' | 'webhook' | 'event' };
+    actions: (Record<string, unknown> & { kind: string })[];
+    settings?: { key: string; label: string; required?: boolean }[];
+  };
   try {
     a = JSON.parse(json) as typeof a;
   } catch {
@@ -110,7 +112,11 @@ export function AutomationSummary({ json }: { json: string }) {
   }
   const t = a.trigger;
   const triggerText =
-    t.kind === 'schedule' ? `Harmonogram: ${String(t['cron'])} (${String(t['timezone'] ?? 'Europe/Warsaw')})` : t.kind === 'webhook' ? `Webhook ${String(t['source'])}: ${String(t['event'])}` : `Zdarzenie: ${String(t['event'])}`;
+    t.kind === 'schedule'
+      ? `Harmonogram: ${String(t['cron'])} (${String(t['timezone'] ?? 'Europe/Warsaw')})`
+      : t.kind === 'webhook'
+        ? `Webhook ${String(t['source'])}: ${String(t['event'])}`
+        : `Zdarzenie: ${String(t['event'])}`;
   return (
     <div className="space-y-3">
       <Card className="flex items-center gap-3 p-3 [&>svg]:size-5 [&>svg]:text-accent">
@@ -135,9 +141,7 @@ export function AutomationSummary({ json }: { json: string }) {
           </li>
         ))}
       </ol>
-      {a.settings && a.settings.length > 0 && (
-        <p className="text-xs text-muted">Przy włączaniu podasz: {a.settings.map((s) => `${s.label}${s.required ? ' *' : ''}`).join(', ')}.</p>
-      )}
+      {a.settings && a.settings.length > 0 && <p className="text-xs text-muted">Przy włączaniu podasz: {a.settings.map((s) => `${s.label}${s.required ? ' *' : ''}`).join(', ')}.</p>}
     </div>
   );
 }
@@ -162,7 +166,10 @@ function AppSummary({ item }: { item: CatalogItemDetail }) {
       {list('Narzędzia dla agentów', section.tools)}
       {list('Akcje workflow', section.actions)}
       {list('Webhooki', section.webhooks)}
-      {list('Modele', section.models?.map((m) => m.label))}
+      {list(
+        'Modele',
+        section.models?.map((m) => m.label),
+      )}
       {item.codeAvailable === false && item.installable && <p className="text-sm text-warning">Kod tej aplikacji nie jest jeszcze dostępny na serwerze.</p>}
     </div>
   );

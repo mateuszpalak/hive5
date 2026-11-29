@@ -212,7 +212,11 @@ export function InboxView({ defaultProjectId }: { defaultProjectId: string | nul
         <div className="grid min-h-[60vh] gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <section aria-label="Lista skrzynki" className={cn('min-w-0 rounded-xl border border-border bg-surface', detailOpen && selected ? 'hidden lg:block' : '')}>
             {items.length === 0 ? (
-              <EmptyState illustration={ILLUSTRATIONS.bee} title="Pusto — wszystko załatwione" description="Możesz spokojnie wrócić do swojej pracy. Nowe wzmianki, decyzje i przypomnienia pojawią się tutaj." />
+              <EmptyState
+                illustration={ILLUSTRATIONS.bee}
+                title="Pusto — wszystko załatwione"
+                description="Możesz spokojnie wrócić do swojej pracy. Nowe wzmianki, decyzje i przypomnienia pojawią się tutaj."
+              />
             ) : (
               <ul ref={listRef} role="listbox" aria-label="Pozycje" className="divide-y divide-border">
                 {items.map((it) => (
@@ -446,11 +450,25 @@ export function InboxDetail({
               <div className="flex flex-wrap gap-2">
                 {decisionActions(decision).map((a) =>
                   a.id === 'approve' && decision.kind === 'tool_approval' && riskFromRef(decision.ref)?.level === 'high' ? (
-                    <HoldButton key={a.id} size="md" loading={act.isPending && act.variables === a.id} disabled={act.isPending} hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić" confirmLabel="Na pewno zatwierdź" onConfirm={() => act.mutate(a.id)}>
+                    <HoldButton
+                      key={a.id}
+                      size="md"
+                      loading={act.isPending && act.variables === a.id}
+                      disabled={act.isPending}
+                      hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić"
+                      confirmLabel="Na pewno zatwierdź"
+                      onConfirm={() => act.mutate(a.id)}
+                    >
                       Przytrzymaj, aby zatwierdzić
                     </HoldButton>
                   ) : (
-                    <Button key={a.id} variant={a.tone === 'primary' ? 'primary' : 'outline'} loading={act.isPending && act.variables === a.id} disabled={act.isPending} onClick={() => act.mutate(a.id)}>
+                    <Button
+                      key={a.id}
+                      variant={a.tone === 'primary' ? 'primary' : 'outline'}
+                      loading={act.isPending && act.variables === a.id}
+                      disabled={act.isPending}
+                      onClick={() => act.mutate(a.id)}
+                    >
                       {a.label}
                     </Button>
                   ),
@@ -613,32 +631,32 @@ export function ReplyComposer({
       }}
     >
       <div className="flex items-end gap-2">
-      <Textarea
-        ref={replyRef}
-        aria-label={threadId ? 'Odpowiedz w wątku' : 'Napisz wiadomość'}
-        placeholder={threadId ? 'Odpowiedz w wątku…' : 'Napisz wiadomość…'}
-        rows={2}
-        className="min-h-[2.5rem] flex-1 resize-y"
-        value={body}
-        onChange={(e) => {
-          const text = e.target.value;
-          setBody(text);
-          if (timer.current) clearTimeout(timer.current);
-          timer.current = setTimeout(() => saveDraft(text), DRAFT_DEBOUNCE_MS);
-        }}
-        onKeyDown={(e) => {
-          // same as the chat composer: Enter sends, Shift+Enter adds a new line
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            submit();
-          } else if (e.key === 'Escape') {
-            (e.target as HTMLTextAreaElement).blur();
-          }
-        }}
-      />
-      <Button type="submit" variant="primary" size="icon" aria-label="Wyślij" loading={send.isPending} disabled={!body.trim()}>
-        <Send className="size-4" />
-      </Button>
+        <Textarea
+          ref={replyRef}
+          aria-label={threadId ? 'Odpowiedz w wątku' : 'Napisz wiadomość'}
+          placeholder={threadId ? 'Odpowiedz w wątku…' : 'Napisz wiadomość…'}
+          rows={2}
+          className="min-h-[2.5rem] flex-1 resize-y"
+          value={body}
+          onChange={(e) => {
+            const text = e.target.value;
+            setBody(text);
+            if (timer.current) clearTimeout(timer.current);
+            timer.current = setTimeout(() => saveDraft(text), DRAFT_DEBOUNCE_MS);
+          }}
+          onKeyDown={(e) => {
+            // same as the chat composer: Enter sends, Shift+Enter adds a new line
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submit();
+            } else if (e.key === 'Escape') {
+              (e.target as HTMLTextAreaElement).blur();
+            }
+          }}
+        />
+        <Button type="submit" variant="primary" size="icon" aria-label="Wyślij" loading={send.isPending} disabled={!body.trim()}>
+          <Send className="size-4" />
+        </Button>
       </div>
       <p className="mt-1 text-xs text-muted">Enter wysyła, Shift+Enter dodaje nową linię.</p>
     </form>

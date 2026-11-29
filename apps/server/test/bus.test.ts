@@ -7,8 +7,7 @@ import { createServiceRegistry } from '../src/core/services.ts';
 import { ServiceUnavailableError } from '../src/core/errors.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
-const task = (id: string) =>
-  ({ task: { id, orgId: 'o', projectId: 'p' } }) as unknown as { task: import('@hive/contracts').Task };
+const task = (id: string) => ({ task: { id, orgId: 'o', projectId: 'p' } }) as unknown as { task: import('@hive/contracts').Task };
 
 describe('EventBus (in-process)', () => {
   it('delivers typed events to listeners asynchronously and isolates failures', async () => {

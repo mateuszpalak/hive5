@@ -74,7 +74,14 @@ afterEach(() => {
 });
 
 const agentDm = (name: string, patch: Partial<ChannelSummary> = {}) =>
-  ch(name, { kind: 'dm', members: [{ kind: 'user', id: 'me' }, { kind: 'agent', id: `a-${name}` }], ...patch } as Partial<ChannelSummary>);
+  ch(name, {
+    kind: 'dm',
+    members: [
+      { kind: 'user', id: 'me' },
+      { kind: 'agent', id: `a-${name}` },
+    ],
+    ...patch,
+  } as Partial<ChannelSummary>);
 
 describe('chat sidebar sections', () => {
   it('pins unread conversations on top and leaves them out of their lists', () => {
@@ -121,9 +128,15 @@ describe('chat sidebar sections', () => {
       const heads = screen.getAllByRole('treeitem').filter((el) => el.getAttribute('aria-level') === '1');
       expect(heads.map((h) => h.getAttribute('aria-label'))).toEqual(['Projekty', 'Incydenty', 'Kanały']);
       // the category's own order; unknown ids ignored
-      const proj = within(heads[0]!).getAllByRole('treeitem').map((r) => r.getAttribute('aria-label'));
+      const proj = within(heads[0]!)
+        .getAllByRole('treeitem')
+        .map((r) => r.getAttribute('aria-label'));
       expect(proj).toEqual(['beta', 'alfa']);
-      expect(within(heads[2]!).getAllByRole('treeitem').map((r) => r.getAttribute('aria-label'))).toEqual(['ogólny']);
+      expect(
+        within(heads[2]!)
+          .getAllByRole('treeitem')
+          .map((r) => r.getAttribute('aria-label')),
+      ).toEqual(['ogólny']);
     });
 
     it('a collapsed category hides its channels and counts the unread ones', () => {

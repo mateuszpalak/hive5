@@ -5,10 +5,7 @@ import { ApiError, apiUrl, platform } from '@/shell';
  * Upload one file to `POST /api/chat/attachments` with progress (XMLHttpRequest — fetch has no
  * upload progress). Auth like `api`: cookie in the browser, bearer in the desktop app.
  */
-export function uploadAttachment(
-  file: File,
-  opts: { channelId: Id; orgId: Id; onProgress?: (fraction: number) => void; signal?: AbortSignal },
-): Promise<Attachment> {
+export function uploadAttachment(file: File, opts: { channelId: Id; orgId: Id; onProgress?: (fraction: number) => void; signal?: AbortSignal }): Promise<Attachment> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', apiUrl('/api/chat/attachments', { channelId: opts.channelId }));

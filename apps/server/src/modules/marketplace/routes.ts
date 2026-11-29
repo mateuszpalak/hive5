@@ -76,9 +76,7 @@ export function registerRoutes(ctx: ModuleContext, service: MarketplaceServiceIm
 
   app.patch('/installations/:kind/:slug', admin, async (req) => {
     const { kind, slug } = itemParams.parse(req.params);
-    const body = z
-      .object({ enabled: z.boolean().optional(), settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional() })
-      .parse(req.body);
+    const body = z.object({ enabled: z.boolean().optional(), settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional() }).parse(req.body);
     const orgId = auth.org(req).id;
     const actingUserId = auth.user(req).id;
     if (body.enabled === undefined && !body.settings) throw badRequest('Nic do zmiany');

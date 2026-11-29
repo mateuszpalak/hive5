@@ -89,7 +89,10 @@ function EmojiGrid({ label, options, value, onPick }: { label: string; options: 
           aria-checked={value === e}
           aria-label={e}
           onClick={() => onPick(e)}
-          className={cn('grid size-9 place-items-center rounded-lg text-lg transition-colors hover:bg-surface-2', value === e && 'bg-accent-soft ring-2 ring-accent/50 ring-inset hover:bg-accent-soft')}
+          className={cn(
+            'grid size-9 place-items-center rounded-lg text-lg transition-colors hover:bg-surface-2',
+            value === e && 'bg-accent-soft ring-2 ring-accent/50 ring-inset hover:bg-accent-soft',
+          )}
         >
           {e}
         </button>

@@ -20,7 +20,10 @@ describe('api client', () => {
   });
 
   it('maps error bodies to ApiError and notifies on 401', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Wymagane logowanie' } }), { status: 401 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'Wymagane logowanie' } }), { status: 401 })),
+    );
     const listener = vi.fn();
     const off = onUnauthorized(listener);
     const err = await api.get('/api/me').catch((e: unknown) => e);
@@ -32,7 +35,10 @@ describe('api client', () => {
   });
 
   it('reports network failures in Polish', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('failed'))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('failed'))),
+    );
     await expect(api.get('/api/me')).rejects.toMatchObject({ code: 'network', status: 0, message: 'Brak połączenia z serwerem Hive5' });
   });
 
@@ -51,7 +57,10 @@ describe('api client', () => {
   });
 
   it('surfaces the server error message for PUT requests', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'forbidden', message: 'Tylko administrator' } }), { status: 403 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ error: { code: 'forbidden', message: 'Tylko administrator' } }), { status: 403 })),
+    );
     await expect(api.put('/api/team/settings', {})).rejects.toMatchObject({ status: 403, code: 'forbidden', message: 'Tylko administrator' });
   });
 });

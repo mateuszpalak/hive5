@@ -35,7 +35,11 @@ const STOPWORDS = new Set(
 
 /** Words of a text that can carry meaning (≥ 4 letters, no stopwords), lower case. */
 export function routerWords(text: string): string[] {
-  return (stripMentionMarkup(text).toLocaleLowerCase('pl').match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length >= 4 && !STOPWORDS.has(w));
+  return (
+    stripMentionMarkup(text)
+      .toLocaleLowerCase('pl')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  ).filter((w) => w.length >= 4 && !STOPWORDS.has(w));
 }
 
 /** Rough stem for Polish inflection: „testy”, „testów”, „testami” share the first 5 letters. */
@@ -242,7 +246,16 @@ export class ChannelRouter {
       const agent = await agents.getAgent(memberId).catch(() => null);
       if (!agent || agent.orgId !== channel.orgId) continue;
       // „kto może mnie wołać” and `!off` hold for routed turns too
-      if (!canInvokeAgent({ policy: agent.invocationPolicy ?? null, ownerId: agent.ownerId ?? agent.authorId ?? null, callerId: authorId, callerIsChannelMember: authorIsMember, disabled: Boolean(agent.disabledAt) })) continue;
+      if (
+        !canInvokeAgent({
+          policy: agent.invocationPolicy ?? null,
+          ownerId: agent.ownerId ?? agent.authorId ?? null,
+          callerId: authorId,
+          callerIsChannelMember: authorIsMember,
+          disabled: Boolean(agent.disabledAt),
+        })
+      )
+        continue;
       pool.push(agent);
     }
     if (!pool.length) return null;
@@ -270,14 +283,19 @@ export class ChannelRouter {
     }
     // PLQ-414: the message author pays for the scoring; nobody else's account is used
     const provider = keyed[0]!.agent.provider || 'claude';
-    const judged = await agents.quickJudge({ orgId: channel.orgId, payerUserId: authorId, provider, system: JUDGE_SYSTEM, prompt }).catch((err: Error) => ({ ok: false as const, reason: 'error' as const, error: err.message }));
+    const judged = await agents
+      .quickJudge({ orgId: channel.orgId, payerUserId: authorId, provider, system: JUDGE_SYSTEM, prompt })
+      .catch((err: Error) => ({ ok: false as const, reason: 'error' as const, error: err.message }));
     if (!judged.ok) {
       if (judged.reason === 'no_account' || judged.reason === 'limit')
         await log('payer_skipped', { reason: judged.reason === 'no_account' ? 'Autor nie ma połączonego konta' : 'Limit autora jest wyczerpany', candidates });
       else await log('judge_failed', { reason: judged.error ?? 'Ocena nie powiodła się', candidates });
       return null;
     }
-    const scores = parseJudgeScores(judged.text, keyed.map((k) => k.key));
+    const scores = parseJudgeScores(
+      judged.text,
+      keyed.map((k) => k.key),
+    );
     if (!scores.size) {
       await log('judge_failed', { reason: 'Nieczytelna odpowiedź oceny', candidates });
       return null;
@@ -286,9 +304,7 @@ export class ChannelRouter {
       const s = scores.get(k.key);
       if (s) Object.assign(k.candidate, { score: s.score, reason: s.reason });
     }
-    const best = keyed
-      .filter((k) => typeof k.candidate.score === 'number')
-      .sort((a, b) => b.candidate.score! - a.candidate.score! || b.candidate.relevance - a.candidate.relevance)[0];
+    const best = keyed.filter((k) => typeof k.candidate.score === 'number').sort((a, b) => b.candidate.score! - a.candidate.score! || b.candidate.relevance - a.candidate.relevance)[0];
     if (!best || best.candidate.score! < ROUTER_SCORE_THRESHOLD) {
       await log('below_threshold', { agentId: best?.agent.id ?? null, score: best?.candidate.score ?? null, reason: best?.candidate.reason ?? null, candidates });
       return null;
@@ -334,4 +350,3 @@ export class ChannelRouter {
     return row!.id;
   }
 }
-

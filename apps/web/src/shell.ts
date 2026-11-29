@@ -6,20 +6,7 @@
 export { useSession, type SessionValue } from './app/session';
 export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded, useSidebarExpandedSet } from './app/sidebar-parts';
 export { useSidebarFilter } from './app/sidebar-filter';
-export {
-  REST_GROUP,
-  arrangeGroups,
-  createGroup,
-  deleteGroup,
-  groupOf,
-  moveGroup,
-  moveItem,
-  newGroupId,
-  nudgeItem,
-  renameGroup,
-  useSidebarGroups,
-  type SidebarGroupsApi,
-} from './app/sidebar-groups';
+export { REST_GROUP, arrangeGroups, createGroup, deleteGroup, groupOf, moveGroup, moveItem, newGroupId, nudgeItem, renameGroup, useSidebarGroups, type SidebarGroupsApi } from './app/sidebar-groups';
 export { SidebarTree, SidebarTreeGroup, SidebarTreeItem, SidebarTreeMore, SidebarTreeOverlay, itemMoveMenu, useGroupActions, type GroupCopy, type TreeContainer } from './app/SidebarTree';
 export { useSectionSidebarOpen } from './app/shell-layout';
 export { TopBarSlot, TopBarButton, type TopBarSlotName } from './app/top-bar-slots';
@@ -71,3 +58,12 @@ export type { PublishPayload } from './lib/publish';
 export { RunnerSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
 export { HandoffButton, HandoffDialog, LimitBar, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
 export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus } from './platform';
+export { detectMac, formatShortcut, isEditableTarget, isModalOpen, matchesShortcut, shortcutKeys } from './lib/shortcuts';
+export { isLinkOnScreen } from './lib/links';
+export { markdownToPlain } from './lib/plain-text';
+export { chipAriaLabel, chipKey, hasSearchInput, OPERATOR_HELP, type ChipContext, type SearchChip } from './lib/search-chips';
+export { filterMenuItems, SearchChipPill, SuggestionContent, useSearchChips } from './lib/search-chips-ui';
+export { noteAgentStatus, noteRunEvent, useAgentMood } from './lib/agent-mood';
+export { catalogKeys } from './lib/catalog-keys';
+export { useCatalogItem, useCatalogItems } from './lib/catalog';
+export { runnerStateLabel } from './platform';

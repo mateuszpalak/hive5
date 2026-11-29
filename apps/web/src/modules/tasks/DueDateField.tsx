@@ -127,12 +127,23 @@ export function DueDateField({
         <span className={cn('min-w-0 flex-1 truncate', !selected && 'text-subtle')}>{selected ? dueDateLabel(value) : 'Bez terminu'}</span>
       </button>
       {selected && (
-        <button type="button" aria-label="Usuń termin" title="Usuń termin" onClick={() => pick(null)} className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg">
+        <button
+          type="button"
+          aria-label="Usuń termin"
+          title="Usuń termin"
+          onClick={() => pick(null)}
+          className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"
+        >
           <X className="size-3.5" />
         </button>
       )}
       {open && (
-        <div id={dialogId} role="dialog" aria-label="Wybierz termin" className="absolute top-full right-0 z-40 mt-1 w-72 max-w-[calc(100vw-2rem)] animate-pop-in rounded-xl border border-border bg-surface p-3 shadow-pop">
+        <div
+          id={dialogId}
+          role="dialog"
+          aria-label="Wybierz termin"
+          className="absolute top-full right-0 z-40 mt-1 w-72 max-w-[calc(100vw-2rem)] animate-pop-in rounded-xl border border-border bg-surface p-3 shadow-pop"
+        >
           <div className="mb-3 flex flex-wrap gap-1.5">
             {quick.map((q) => (
               <Button key={q.label} variant="outline" size="sm" className="px-2.5 text-xs" onClick={() => pick(q.date)}>

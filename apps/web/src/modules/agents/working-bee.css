@@ -1,12 +1,25 @@
 /* A working agent in the sidebar: a tiny bee hovering in place. Still under reduced motion. */
 @keyframes working-bee-hover {
   0%,
-  100% { transform: translate(0, 0) rotate(-6deg); }
-  25% { transform: translate(1px, -1.5px) rotate(2deg); }
-  50% { transform: translate(0, -0.5px) rotate(6deg); }
-  75% { transform: translate(-1px, -1.5px) rotate(-2deg); }
+  100% {
+    transform: translate(0, 0) rotate(-6deg);
+  }
+  25% {
+    transform: translate(1px, -1.5px) rotate(2deg);
+  }
+  50% {
+    transform: translate(0, -0.5px) rotate(6deg);
+  }
+  75% {
+    transform: translate(-1px, -1.5px) rotate(-2deg);
+  }
 }
-.working-bee { animation: working-bee-hover 2.4s ease-in-out infinite; transform-origin: 50% 70%; }
+.working-bee {
+  animation: working-bee-hover 2.4s ease-in-out infinite;
+  transform-origin: 50% 70%;
+}
 @media (prefers-reduced-motion: reduce) {
-  .working-bee { animation: none; }
+  .working-bee {
+    animation: none;
+  }
 }

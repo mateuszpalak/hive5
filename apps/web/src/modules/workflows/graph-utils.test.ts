@@ -125,7 +125,13 @@ describe('run launcher context', () => {
   });
 
   it('builds the context object from rows, skipping empty keys', () => {
-    expect(rowsToContext([{ key: 'repo', value: 'acme/hive' }, { key: ' number ', value: '7' }, { key: '', value: 'x' }])).toEqual({ repo: 'acme/hive', number: 7 });
+    expect(
+      rowsToContext([
+        { key: 'repo', value: 'acme/hive' },
+        { key: ' number ', value: '7' },
+        { key: '', value: 'x' },
+      ]),
+    ).toEqual({ repo: 'acme/hive', number: 7 });
   });
 });
 

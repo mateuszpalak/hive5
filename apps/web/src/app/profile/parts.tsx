@@ -92,16 +92,35 @@ export function PersonActions({ userId, onAction, onProfilePage, size = 'sm', st
   return (
     <div className="flex flex-wrap gap-2">
       {me ? (
-        <Button className={stretch ? 'flex-auto whitespace-nowrap' : undefined} size={size} variant="primary" icon={<Pencil className="size-3.5" />} onClick={() => go('/settings', undefined, { tab: 'profile' })}>
+        <Button
+          className={stretch ? 'flex-auto whitespace-nowrap' : undefined}
+          size={size}
+          variant="primary"
+          icon={<Pencil className="size-3.5" />}
+          onClick={() => go('/settings', undefined, { tab: 'profile' })}
+        >
           Edytuj profil
         </Button>
       ) : (
-        <Button className={stretch ? 'flex-auto whitespace-nowrap' : undefined} size={size} variant="primary" icon={<MessageSquare className="size-3.5" />} loading={dm.isPending} onClick={() => dm.mutate({ kind: 'user', id: userId }, { onSuccess: () => onAction?.() })}>
+        <Button
+          className={stretch ? 'flex-auto whitespace-nowrap' : undefined}
+          size={size}
+          variant="primary"
+          icon={<MessageSquare className="size-3.5" />}
+          loading={dm.isPending}
+          onClick={() => dm.mutate({ kind: 'user', id: userId }, { onSuccess: () => onAction?.() })}
+        >
           Napisz wiadomość
         </Button>
       )}
       {!onProfilePage && (
-        <Button className={stretch ? 'flex-auto whitespace-nowrap' : undefined} size={size} variant="outline" icon={<UserRound className="size-3.5" />} onClick={() => go('/people/$userId', { userId })}>
+        <Button
+          className={stretch ? 'flex-auto whitespace-nowrap' : undefined}
+          size={size}
+          variant="outline"
+          icon={<UserRound className="size-3.5" />}
+          onClick={() => go('/people/$userId', { userId })}
+        >
           Otwórz profil
         </Button>
       )}
@@ -118,10 +137,25 @@ export function AgentActions({ agent, onAction, size = 'sm', stretch = false }: 
   };
   return (
     <div className="flex flex-wrap gap-2">
-      <Button className={stretch ? 'flex-auto whitespace-nowrap' : undefined} size={size} variant="primary" icon={<MessageSquare className="size-3.5" />} loading={dm.isPending} onClick={() => dm.mutate({ kind: 'agent', id: agent.id }, { onSuccess: () => onAction?.() })}>
+      <Button
+        className={stretch ? 'flex-auto whitespace-nowrap' : undefined}
+        size={size}
+        variant="primary"
+        icon={<MessageSquare className="size-3.5" />}
+        loading={dm.isPending}
+        onClick={() => dm.mutate({ kind: 'agent', id: agent.id }, { onSuccess: () => onAction?.() })}
+      >
         Napisz wiadomość
       </Button>
-      <Button className={stretch ? 'flex-auto whitespace-nowrap' : undefined} size={size} variant="outline" icon={<ListTodo className="size-3.5" />} disabled={Boolean(agent.disabledAt)} title={agent.disabledAt ? 'Agent jest wyłączony' : undefined} onClick={() => go({ task: '1' })}>
+      <Button
+        className={stretch ? 'flex-auto whitespace-nowrap' : undefined}
+        size={size}
+        variant="outline"
+        icon={<ListTodo className="size-3.5" />}
+        disabled={Boolean(agent.disabledAt)}
+        title={agent.disabledAt ? 'Agent jest wyłączony' : undefined}
+        onClick={() => go({ task: '1' })}
+      >
         Zleć zadanie
       </Button>
       <Button className={stretch ? 'flex-auto whitespace-nowrap' : undefined} size={size} variant="ghost" icon={<Bot className="size-3.5" />} onClick={() => go()}>

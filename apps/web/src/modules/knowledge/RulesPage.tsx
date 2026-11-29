@@ -191,11 +191,7 @@ function PreviewCard({ text }: { text: string }) {
         </span>
         <ChevronDown className={cn('size-4 text-muted transition-transform', open && 'rotate-180')} />
       </button>
-      {open && (
-        <div className="border-t border-border p-4">
-          {text ? <Markdown>{text}</Markdown> : <p className="text-sm text-muted">Brak zasad — agenci nie dostaną dodatkowych instrukcji.</p>}
-        </div>
-      )}
+      {open && <div className="border-t border-border p-4">{text ? <Markdown>{text}</Markdown> : <p className="text-sm text-muted">Brak zasad — agenci nie dostaną dodatkowych instrukcji.</p>}</div>}
     </Card>
   );
 }

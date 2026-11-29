@@ -92,9 +92,7 @@ function TemplatePicker({ templates, onPick, onCancel }: { templates: ChannelTem
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{t.name}</span>
                     {/* the kind only when it says something the name does not („Incydent / Incydent”) */}
-                    {CHANNEL_TEMPLATE_TYPE_LABELS[t.type].toLowerCase() !== t.name.trim().toLowerCase() && (
-                      <span className="block text-xs text-muted">{CHANNEL_TEMPLATE_TYPE_LABELS[t.type]}</span>
-                    )}
+                    {CHANNEL_TEMPLATE_TYPE_LABELS[t.type].toLowerCase() !== t.name.trim().toLowerCase() && <span className="block text-xs text-muted">{CHANNEL_TEMPLATE_TYPE_LABELS[t.type]}</span>}
                   </span>
                 </span>
                 <span className="line-clamp-2 text-xs text-muted">{t.description}</span>
@@ -148,19 +146,16 @@ function TemplateForm({ template: t, onBack, onDone }: { template: ChannelTempla
   const canvasOn = useFeature(PREVIEW_FEATURE_IDS.canvas);
   const canvasState = useFeatureState(PREVIEW_FEATURE_IDS.canvas);
 
-  const input: CreateFromTemplateInput = useMemo(
-    () => {
-      const timeZone = browserTimeZone();
-      return {
-        slug: t.slug,
-        projectId,
-        variables: Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim())),
-        ...(timeZone ? { timeZone } : {}),
-        ...(nameEdited && name.trim() ? { name: name.trim() } : {}),
-      };
-    },
-    [t.slug, projectId, values, nameEdited, name],
-  );
+  const input: CreateFromTemplateInput = useMemo(() => {
+    const timeZone = browserTimeZone();
+    return {
+      slug: t.slug,
+      projectId,
+      variables: Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim())),
+      ...(timeZone ? { timeZone } : {}),
+      ...(nameEdited && name.trim() ? { name: name.trim() } : {}),
+    };
+  }, [t.slug, projectId, values, nameEdited, name]);
   const preview = useTemplatePreview(input);
   useEffect(() => {
     if (!nameEdited && preview.data) setName(preview.data.channelName);
@@ -199,12 +194,7 @@ function TemplateForm({ template: t, onBack, onDone }: { template: ChannelTempla
       </div>
 
       {t.variables.map((v) => (
-        <Field
-          key={v.key}
-          label={`${v.label}${v.required && !v.default ? ' *' : ''}`}
-          error={touched && missing.includes(v.key) ? 'To pole jest wymagane' : undefined}
-          help={variableHelp(v)}
-        >
+        <Field key={v.key} label={`${v.label}${v.required && !v.default ? ' *' : ''}`} error={touched && missing.includes(v.key) ? 'To pole jest wymagane' : undefined} help={variableHelp(v)}>
           {(p) => (
             <Input
               {...p}

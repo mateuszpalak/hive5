@@ -1,23 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from '@tanstack/react-router';
-import {
-  AlertTriangle,
-  Battery,
-  BatteryCharging,
-  BatteryLow,
-  BatteryWarning,
-  Bot,
-  Check,
-  CircleCheck,
-  CircleHelp,
-  Cpu,
-  Inbox,
-  Laptop,
-  MemoryStick,
-  OctagonAlert,
-  RefreshCw,
-} from 'lucide-react';
+import { AlertTriangle, Battery, BatteryCharging, BatteryLow, BatteryWarning, Bot, Check, CircleCheck, CircleHelp, Cpu, Inbox, Laptop, MemoryStick, OctagonAlert, RefreshCw } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS } from '@hive/contracts';
 import { useFeature } from '@/lib/features';
 import { useWsStatus } from '@/lib/hooks';
@@ -64,7 +48,25 @@ export const SETTINGS_LINK = '/settings?tab=app';
 // ---- building blocks -------------------------------------------------------------------------------
 
 /** One item: a link (or button) the height of the bar, with a tooltip above it on hover/focus. */
-function BarItem({ label, tip, to, onClick, align = 'start', className, children, item }: { label: string; tip: ReactNode; to?: string; onClick?: () => void; align?: 'start' | 'end'; className?: string; children: ReactNode; item: StatusBarItemId | 'decisions' }) {
+function BarItem({
+  label,
+  tip,
+  to,
+  onClick,
+  align = 'start',
+  className,
+  children,
+  item,
+}: {
+  label: string;
+  tip: ReactNode;
+  to?: string;
+  onClick?: () => void;
+  align?: 'start' | 'end';
+  className?: string;
+  children: ReactNode;
+  item: StatusBarItemId | 'decisions';
+}) {
   const router = useRouter();
   const tipId = useId();
   const cls = cn(
@@ -141,7 +143,10 @@ function AgentsItems({ summary, inbox }: { summary: ReturnType<typeof agentsSumm
   if (!summary) return null;
   const { working, blocked, decisions } = summary;
   const workingText = working ? `${working} ${plural(working, 'pracuje', 'pracują', 'pracuje')}` : 'Nikt nie pracuje';
-  const agentsLabel = [working ? `${working} ${plural(working, 'agent pracuje', 'agenci pracują', 'agentów pracuje')}` : 'Żaden agent nie pracuje', blocked ? `${blocked} ${plural(blocked, 'czeka', 'czekają', 'czeka')} na Ciebie` : null]
+  const agentsLabel = [
+    working ? `${working} ${plural(working, 'agent pracuje', 'agenci pracują', 'agentów pracuje')}` : 'Żaden agent nie pracuje',
+    blocked ? `${blocked} ${plural(blocked, 'czeka', 'czekają', 'czeka')} na Ciebie` : null,
+  ]
     .filter(Boolean)
     .join(', ');
   return (
@@ -149,7 +154,11 @@ function AgentsItems({ summary, inbox }: { summary: ReturnType<typeof agentsSumm
       <BarItem item="agents" label={`Agenci: ${agentsLabel}`} tip={`${agentsLabel}.\nKliknij, aby otworzyć Pulpit.`} to="/dashboard">
         <Bot aria-hidden className={working ? 'text-status-working' : 'text-subtle'} />
         <span className="tabular-nums">{workingText}</span>
-        {blocked > 0 && <span className={cn('tabular-nums', WARN_INK)}>· {blocked} {plural(blocked, 'czeka', 'czekają', 'czeka')}</span>}
+        {blocked > 0 && (
+          <span className={cn('tabular-nums', WARN_INK)}>
+            · {blocked} {plural(blocked, 'czeka', 'czekają', 'czeka')}
+          </span>
+        )}
       </BarItem>
       {decisions > 0 && (
         <BarItem
@@ -179,7 +188,13 @@ function BatteryIcon({ b }: { b: NonNullable<HostMetrics['battery']> }) {
 function HostItem({ metrics, failed }: { metrics: HostMetrics | undefined; failed: boolean }) {
   if (!metrics) {
     return (
-      <BarItem item="host" label="Obciążenie komputera: brak odczytu" tip={failed ? 'Nie udało się odczytać obciążenia komputera.' : 'Odczytuję obciążenie komputera…'} to="/settings?tab=devices" align="end">
+      <BarItem
+        item="host"
+        label="Obciążenie komputera: brak odczytu"
+        tip={failed ? 'Nie udało się odczytać obciążenia komputera.' : 'Odczytuję obciążenie komputera…'}
+        to="/settings?tab=devices"
+        align="end"
+      >
         <Cpu aria-hidden className="text-subtle" />
         <span>{failed ? 'Brak odczytu' : 'CPU…'}</span>
       </BarItem>
@@ -242,7 +257,14 @@ function ConnectionItem({
     ...summary.lines,
   ].filter(Boolean) as string[];
   return (
-    <BarItem item="connection" label={`Połączenie. ${lines.join('. ')}`} tip={`${lines.join('\n')}\nKliknij, aby otworzyć ustawienia aplikacji.`} to={SETTINGS_LINK} align="end" className={cn(state === 'offline' && 'text-danger')}>
+    <BarItem
+      item="connection"
+      label={`Połączenie. ${lines.join('. ')}`}
+      tip={`${lines.join('\n')}\nKliknij, aby otworzyć ustawienia aplikacji.`}
+      to={SETTINGS_LINK}
+      align="end"
+      className={cn(state === 'offline' && 'text-danger')}
+    >
       <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[state])} />
       <span>{CONNECTION_LABEL[state]}</span>
       {state === 'online' && latencyMs !== null && <span className="text-subtle tabular-nums @max-3xl:hidden">{latencyMs} ms</span>}
@@ -318,14 +340,7 @@ function BarMenu({ at, prefs, onChange, onClose }: { at: { x: number; y: number 
     <div ref={ref} role="menu" aria-label="Pasek stanu" onKeyDown={move} style={pos} className="fixed z-50 min-w-60 animate-pop-in rounded-xl border border-border bg-surface p-1 shadow-pop">
       <div className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-subtle">Pokazuj na pasku stanu</div>
       {items.map((it) => (
-        <button
-          key={it.id}
-          type="button"
-          role="menuitemcheckbox"
-          aria-checked={resolved.items[it.id]}
-          className={row}
-          onClick={() => onChange(withItem(prefs, it.id, !resolved.items[it.id]))}
-        >
+        <button key={it.id} type="button" role="menuitemcheckbox" aria-checked={resolved.items[it.id]} className={row} onClick={() => onChange(withItem(prefs, it.id, !resolved.items[it.id]))}>
           <span className="grid size-4 place-items-center [&>svg]:size-4">{resolved.items[it.id] && <Check aria-hidden />}</span>
           {it.label}
         </button>
@@ -403,6 +418,7 @@ export function StatusBar() {
   // live region: only changes that matter (connection lost/back, a limit under 20 %, low battery)
   const [said, setSaid] = useState('');
   const watched = useRef<Watched>({ connection: null, limits: {}, battery: null });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every render on purpose: it diffs against the watched ref and only announces changes
   useEffect(() => {
     const next: Watched = {
       connection: show('connection') && wsStatus !== 'idle' ? conn : null,
@@ -426,7 +442,10 @@ export function StatusBar() {
     setMenu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.top });
   };
 
-  const left = [show('limits') && <LimitsItem key="limits" limits={limits} loading={dash.isPending} />, show('agents') && summary && <AgentsItems key="agents" summary={summary} inbox={inbox} />].filter(Boolean);
+  const left = [
+    show('limits') && <LimitsItem key="limits" limits={limits} loading={dash.isPending} />,
+    show('agents') && summary && <AgentsItems key="agents" summary={summary} inbox={inbox} />,
+  ].filter(Boolean);
   const right = [
     show('host') && <HostItem key="host" metrics={host.data} failed={host.isError} />,
     show('connection') && (

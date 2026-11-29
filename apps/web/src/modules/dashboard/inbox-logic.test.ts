@@ -28,7 +28,10 @@ describe('inbox logic', () => {
   });
 
   it('reads the decision behind an item', () => {
-    expect(decisionOf({ reply: { kind: 'decision', ref: { decisionKind: 'tool_approval', approvalId: 'a1' } } })).toEqual({ kind: 'tool_approval', ref: { decisionKind: 'tool_approval', approvalId: 'a1' } });
+    expect(decisionOf({ reply: { kind: 'decision', ref: { decisionKind: 'tool_approval', approvalId: 'a1' } } })).toEqual({
+      kind: 'tool_approval',
+      ref: { decisionKind: 'tool_approval', approvalId: 'a1' },
+    });
     expect(decisionOf({ reply: { kind: 'decision', ref: {} } })).toBeNull();
     expect(decisionOf({ reply: { kind: 'none' } })).toBeNull();
   });

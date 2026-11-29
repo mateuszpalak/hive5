@@ -1,14 +1,4 @@
-import {
-  CHOICE_KEYS,
-  choiceAnswerText,
-  choicesExpired,
-  messageChoices,
-  type ChoiceAnswer,
-  type ChoiceAnswerRef,
-  type ChoiceKey,
-  type Id,
-  type MessageChoices,
-} from '@hive/contracts';
+import { CHOICE_KEYS, choiceAnswerText, choicesExpired, messageChoices, type ChoiceAnswer, type ChoiceAnswerRef, type ChoiceKey, type Id, type MessageChoices } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, conflict, forbidden, notFound } from '../../sdk.ts';
 import type { Chat, ChatMessage } from './service.ts';

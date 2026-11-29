@@ -105,9 +105,7 @@ export function cardToLegacyJson(card: AgentCard): Record<string, unknown> {
       stateTransitionHistory: false,
     },
     ...(Object.keys(securitySchemes).length ? { securitySchemes } : {}),
-    ...(card.securityRequirements.length
-      ? { security: card.securityRequirements.map((r) => Object.fromEntries(Object.entries(r.schemes).map(([k, v]) => [k, v.list]))) }
-      : {}),
+    ...(card.securityRequirements.length ? { security: card.securityRequirements.map((r) => Object.fromEntries(Object.entries(r.schemes).map(([k, v]) => [k, v.list]))) } : {}),
     defaultInputModes: card.defaultInputModes,
     defaultOutputModes: card.defaultOutputModes,
     skills: card.skills.map((s) => ({ id: s.id, name: s.name, description: s.description, tags: s.tags, ...(s.examples.length ? { examples: s.examples } : {}) })),
@@ -175,7 +173,8 @@ export function assertSameOrigin(card: AgentCard, cardUrl: string): AgentCard {
     } catch {
       throw new CardFetchError('invalid_card', `Karta agenta podaje niepoprawny adres endpointu (${i.url})`, true);
     }
-    if (o !== origin) throw new CardFetchError('invalid_card', `Karta agenta wskazuje endpoint na innym hoście (${o}) niż adres karty (${origin}) — ze względów bezpieczeństwa nie jest obsługiwana`, true);
+    if (o !== origin)
+      throw new CardFetchError('invalid_card', `Karta agenta wskazuje endpoint na innym hoście (${o}) niż adres karty (${origin}) — ze względów bezpieczeństwa nie jest obsługiwana`, true);
   }
   return card;
 }

@@ -10,7 +10,7 @@ import { InstallDialog } from './InstallDialog';
 import { formatBytes, formatDate, isEditableKind, isCatalogKind, KIND_META } from './lib';
 import { SettingsForm } from './SettingsForm';
 import { NewChannelFromTemplateDialog } from './templates/NewChannelFromTemplate';
-import type { CatalogItemDetail, CatalogKind } from './types';
+import type { CatalogItemDetail } from './types';
 
 type Tab = 'overview' | 'deps' | 'changelog' | 'files' | 'settings';
 
@@ -308,9 +308,7 @@ function FilesTab({ item }: { item: CatalogItemDetail }) {
               <span className="flex-1 truncate font-mono text-sm">{f.path}</span>
               <span className="text-xs text-muted">{formatBytes(f.size)}</span>
             </button>
-            {open === f.path && f.content !== null && (
-              <pre className="max-h-[60vh] overflow-auto border-t border-border bg-surface-2 p-3 font-mono text-xs scrollbar-thin">{f.content}</pre>
-            )}
+            {open === f.path && f.content !== null && <pre className="max-h-[60vh] overflow-auto border-t border-border bg-surface-2 p-3 font-mono text-xs scrollbar-thin">{f.content}</pre>}
           </li>
         ))}
       </ul>

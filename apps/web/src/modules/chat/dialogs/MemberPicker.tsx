@@ -53,7 +53,12 @@ export function MemberPicker({
   const [q, setQ] = useState('');
   const excluded = useMemo(() => new Set(exclude.map((m) => `${m.kind}:${m.id}`)), [exclude]);
   const list = useMemo(
-    () => filterCandidates(candidates.filter((c): c is MemberCandidate => c.kind !== 'remote' && !excluded.has(`${c.kind}:${c.id}`)), q, 200) as MemberCandidate[],
+    () =>
+      filterCandidates(
+        candidates.filter((c): c is MemberCandidate => c.kind !== 'remote' && !excluded.has(`${c.kind}:${c.id}`)),
+        q,
+        200,
+      ) as MemberCandidate[],
     [candidates, excluded, q],
   );
   const selected = new Set(value.map((m) => `${m.kind}:${m.id}`));

@@ -78,10 +78,7 @@ export function SidebarTree({ label, groups, onGroupsChange, containers, renderO
   const root = useRef<HTMLDivElement>(null);
   const [lists, setLists] = useState<Lists | null>(null);
   const [active, setActive] = useState<{ type: 'item' | 'group'; id: string } | null>(null);
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
-  );
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }));
 
   // roving tabindex: exactly one row is in the tab order (the open one, else the last focused, else the first)
   useLayoutEffect(() => {
@@ -313,11 +310,7 @@ export function SidebarTreeGroup(props: SidebarTreeGroupProps) {
         <span aria-hidden className="grid size-4 shrink-0 place-items-center">
           {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
         </span>
-        {renaming && onRename ? (
-          <RenameInput initial={name} onDone={onRename} />
-        ) : (
-          <span className="min-w-0 flex-1 truncate">{name}</span>
-        )}
+        {renaming && onRename ? <RenameInput initial={name} onDone={onRename} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}
         {collapsed && badge > 0 && (
           <span aria-hidden>
             <CountBadge count={badge} className="h-4 min-w-4 px-1 text-[10px] shadow-none" />
@@ -500,13 +493,12 @@ export function SidebarTreeItem({ id, groupId, kind, active, icon, label, name, 
 /** The row (or group heading) following the pointer while dragging. */
 export function SidebarTreeOverlay({ icon, label, heading }: { icon?: ReactNode; label: ReactNode; heading?: boolean }) {
   return (
-    <div
-      className={cn(
-        'flex w-60 cursor-grabbing items-center gap-2 px-2',
-        heading ? 'h-7 text-xs font-semibold tracking-wide text-sidebar-fg uppercase' : 'py-[3px] text-sm text-white',
+    <div className={cn('flex w-60 cursor-grabbing items-center gap-2 px-2', heading ? 'h-7 text-xs font-semibold tracking-wide text-sidebar-fg uppercase' : 'py-[3px] text-sm text-white')}>
+      {heading ? (
+        <ChevronDown aria-hidden className="size-3.5 text-sidebar-muted" />
+      ) : (
+        icon && <span className="flex size-5 shrink-0 items-center justify-center text-sidebar-muted [&>svg]:size-4">{icon}</span>
       )}
-    >
-      {heading ? <ChevronDown aria-hidden className="size-3.5 text-sidebar-muted" /> : icon && <span className="flex size-5 shrink-0 items-center justify-center text-sidebar-muted [&>svg]:size-4">{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </div>
   );
@@ -584,7 +576,13 @@ export function itemMoveMenu(opts: {
   items.push({ label: `${copy.create}…`, icon: <FolderPlus />, onSelect: () => onCreate(itemId) });
   if (current && current.items.length > 1) {
     items.push({ type: 'separator' });
-    items.push({ label: 'Przesuń wyżej', icon: <MoveUp />, hint: 'Alt+↑', disabled: index <= 0, onSelect: () => onChange(moveItem(groups, itemId, current.id, index <= 1 ? 'start' : { before: current.items[index - 1]! })) });
+    items.push({
+      label: 'Przesuń wyżej',
+      icon: <MoveUp />,
+      hint: 'Alt+↑',
+      disabled: index <= 0,
+      onSelect: () => onChange(moveItem(groups, itemId, current.id, index <= 1 ? 'start' : { before: current.items[index - 1]! })),
+    });
     items.push({
       label: 'Przesuń niżej',
       icon: <MoveDown />,
@@ -644,8 +642,7 @@ export function useGroupActions(sg: SidebarGroupsApi, copy: GroupCopy) {
     ];
   };
 
-  const itemMenu = (itemId: string, extra?: MenuItem[]) =>
-    itemMoveMenu({ groups, itemId, copy, onChange: (next) => sg.setGroups(next), onCreate: create, ...(extra ? { extra } : {}) });
+  const itemMenu = (itemId: string, extra?: MenuItem[]) => itemMoveMenu({ groups, itemId, copy, onChange: (next) => sg.setGroups(next), onCreate: create, ...(extra ? { extra } : {}) });
 
   /** the rest group's ⋯: new group, back to the org default, publish (admins) */
   const layoutMenu = (): MenuItem[] => {

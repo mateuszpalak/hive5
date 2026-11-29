@@ -1,4 +1,4 @@
-import type { Actor, Id, IsoDate, JsonObject, RunProvenance, WorkflowDefinition, WorkflowGraph, WorkflowRun, WorkflowStep, WorkflowStepReview } from '@hive/contracts';
+import type { Actor, Id, IsoDate, JsonObject, RunProvenance, WorkflowGraph, WorkflowRun, WorkflowStep, WorkflowStepReview } from '@hive/contracts';
 import type { AgentOpinion, ChecklistItem, GateCard, GateRuleLevels } from './gate-rules.ts';
 
 export type { WorkflowStepReview } from '@hive/contracts';
@@ -122,4 +122,3 @@ export type StepOutcome =
  * safe to repeat) → run it again, `unknown` → a person decides (`needs_review`).
  */
 export type { ActionCheckResult } from '@hive/plugin-sdk';
-

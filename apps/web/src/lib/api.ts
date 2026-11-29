@@ -98,11 +98,7 @@ async function networkError(method: string, path: string): Promise<ApiError> {
   // PLQ-421: a server that says it lacks `cors-methods` blocks PUT/PATCH/DELETE from the desktop app
   if (serverSupports('cors-methods') === false && method !== 'GET' && method !== 'POST')
     return new ApiError(0, 'blocked', `Ten serwer Hive5 nie przyjmuje żądań ${method} z aplikacji desktopowej. Poproś administratora o aktualizację serwera.`);
-  return new ApiError(
-    0,
-    'blocked',
-    `Serwer Hive5 odpowiada, ale żądanie ${method} ${path.split('?')[0]} zostało zablokowane. Sprawdź, czy serwer jest zaktualizowany.`,
-  );
+  return new ApiError(0, 'blocked', `Serwer Hive5 odpowiada, ale żądanie ${method} ${path.split('?')[0]} zostało zablokowane. Sprawdź, czy serwer jest zaktualizowany.`);
 }
 
 function safeJson(text: string): unknown {

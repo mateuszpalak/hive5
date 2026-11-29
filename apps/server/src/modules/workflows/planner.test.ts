@@ -18,7 +18,14 @@ const linear: WorkflowGraph = {
 
 // start → cond → (true) yes → join ; (false) no → join ; join → end
 const branching: WorkflowGraph = {
-  nodes: [n('start', 'start'), n('cond', 'condition', { expression: 'x > 1' }), n('yes', 'action', { action: 'hive.set' }), n('no', 'action', { action: 'hive.set' }), n('join', 'action', { action: 'hive.set' }), n('end', 'end')],
+  nodes: [
+    n('start', 'start'),
+    n('cond', 'condition', { expression: 'x > 1' }),
+    n('yes', 'action', { action: 'hive.set' }),
+    n('no', 'action', { action: 'hive.set' }),
+    n('join', 'action', { action: 'hive.set' }),
+    n('end', 'end'),
+  ],
   edges: [e('start', 'cond'), e('cond', 'yes', 'true'), e('cond', 'no', 'false'), e('yes', 'join'), e('no', 'join'), e('join', 'end')],
 };
 

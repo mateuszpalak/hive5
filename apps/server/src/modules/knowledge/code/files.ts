@@ -61,15 +61,50 @@ const NAMES: Record<string, LanguageInfo> = {
 
 /** Directories never indexed (dependencies, build output, caches, VCS metadata). */
 const SKIP_DIRS = new Set([
-  'node_modules', 'vendor', 'bower_components', 'dist', 'build', 'out', 'target', 'coverage', '.next', '.nuxt',
-  '.svelte-kit', '.turbo', '.cache', '.git', '.hg', '.venv', 'venv', '__pycache__', '.mypy_cache', '.pytest_cache',
-  '.gradle', '.idea', '.vscode', 'Pods', 'DerivedData', '.terraform', 'third_party',
+  'node_modules',
+  'vendor',
+  'bower_components',
+  'dist',
+  'build',
+  'out',
+  'target',
+  'coverage',
+  '.next',
+  '.nuxt',
+  '.svelte-kit',
+  '.turbo',
+  '.cache',
+  '.git',
+  '.hg',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.mypy_cache',
+  '.pytest_cache',
+  '.gradle',
+  '.idea',
+  '.vscode',
+  'Pods',
+  'DerivedData',
+  '.terraform',
+  'third_party',
 ]);
 
 /** Generated or vendored files by name. */
 const SKIP_FILES = new Set([
-  'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lockb', 'Cargo.lock', 'Gemfile.lock', 'poetry.lock',
-  'composer.lock', 'go.sum', 'Pipfile.lock', 'mix.lock', 'flake.lock', 'npm-shrinkwrap.json',
+  'package-lock.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'bun.lockb',
+  'Cargo.lock',
+  'Gemfile.lock',
+  'poetry.lock',
+  'composer.lock',
+  'go.sum',
+  'Pipfile.lock',
+  'mix.lock',
+  'flake.lock',
+  'npm-shrinkwrap.json',
 ]);
 
 const SKIP_SUFFIX = ['.min.js', '.min.css', '.map', '.bundle.js', '.snap', '.pb.go', '_pb2.py', '.generated.ts', '.d.ts.map'];

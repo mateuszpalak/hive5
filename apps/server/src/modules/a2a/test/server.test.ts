@@ -266,7 +266,11 @@ describe('JSON-RPC endpoint', () => {
   });
 
   it('marks tasks interrupted by a restart as failed', async () => {
-    const res = await rpc(endpoint(), { jsonrpc: '2.0', id: 5, method: 'SendMessage', params: { message: { messageId: 'r1', role: 'ROLE_USER', parts: [{ text: 'pracuj wolno' }] }, configuration: { returnImmediately: true } } }, { ...t.bearer(member.apiToken), 'a2a-version': '1.0' });
+    const res = await rpc(
+      endpoint(),
+      { jsonrpc: '2.0', id: 5, method: 'SendMessage', params: { message: { messageId: 'r1', role: 'ROLE_USER', parts: [{ text: 'pracuj wolno' }] }, configuration: { returnImmediately: true } } },
+      { ...t.bearer(member.apiToken), 'a2a-version': '1.0' },
+    );
     const id = (res.json() as { result: { task: { id: string } } }).result.task.id;
     await new Promise((r) => setTimeout(r, 30));
     expect(await markInterruptedTasks(t.db)).toMatchObject({ served: 1 });

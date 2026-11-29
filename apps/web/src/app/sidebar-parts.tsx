@@ -12,21 +12,7 @@ export function SidebarHeading({ children, action }: { children: ReactNode; acti
   );
 }
 
-export function SidebarItem({
-  active,
-  icon,
-  label,
-  trailing,
-  onClick,
-  muted,
-}: {
-  active?: boolean;
-  icon?: ReactNode;
-  label: ReactNode;
-  trailing?: ReactNode;
-  onClick?: () => void;
-  muted?: boolean;
-}) {
+export function SidebarItem({ active, icon, label, trailing, onClick, muted }: { active?: boolean; icon?: ReactNode; label: ReactNode; trailing?: ReactNode; onClick?: () => void; muted?: boolean }) {
   return (
     <button
       type="button"

@@ -1,6 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, FileText, FlaskConical, FolderKanban, Hash, KanbanSquare, Keyboard, Lock, MessageSquare, MessageSquareText, Monitor, Moon, Palette, Sun, User as UserIcon, Users, Workflow } from 'lucide-react';
+import {
+  Bell,
+  FileText,
+  FlaskConical,
+  FolderKanban,
+  Hash,
+  KanbanSquare,
+  Keyboard,
+  Lock,
+  MessageSquare,
+  MessageSquareText,
+  Monitor,
+  Moon,
+  Palette,
+  Sun,
+  User as UserIcon,
+  Users,
+  Workflow,
+} from 'lucide-react';
 import { freeText, parseChatSearch, type Id, type KnowledgeSearchHit, type Mention, type Task, type WorkflowDefinition } from '@hive/contracts';
 import type { PaletteCommand } from '@/module-api';
 import { api } from '@/lib/api';
@@ -91,13 +109,16 @@ export function dmTitle(c: PaletteChannel, me: Id, dir: PaletteDirectory | undef
   if (!isDirectKind(c.kind)) return c.name;
   const others = (c.members ?? []).filter((m) => !(m.kind === 'user' && m.id === me));
   if (!others.length) return 'Ty';
-  return others
-    .map((m) => (m.kind === 'user' ? (dir?.users.find((u) => u.id === m.id)?.name ?? 'Nieznany użytkownik') : (dir?.agents.find((a) => a.id === m.id)?.name ?? 'Agent')))
-    .join(', ');
+  return others.map((m) => (m.kind === 'user' ? (dir?.users.find((u) => u.id === m.id)?.name ?? 'Nieznany użytkownik') : (dir?.agents.find((a) => a.id === m.id)?.name ?? 'Agent'))).join(', ');
 }
 
 export function taskKeyPrefix(projectSlug: string): string {
-  return projectSlug.replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 4) || 'TASK';
+  return (
+    projectSlug
+      .replace(/[^a-z0-9]/gi, '')
+      .toUpperCase()
+      .slice(0, 4) || 'TASK'
+  );
 }
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -188,10 +209,7 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
     staleTime: 15_000,
   });
 
-  const moduleCommands = useMemo<PaletteCommand[]>(
-    () => webModules.flatMap((m) => [...(m.navItems ?? []).flatMap((n) => n.commands ?? []), ...(m.paletteCommands ?? [])]),
-    [],
-  );
+  const moduleCommands = useMemo<PaletteCommand[]>(() => webModules.flatMap((m) => [...(m.navItems ?? []).flatMap((n) => n.commands ?? []), ...(m.paletteCommands ?? [])]), []);
 
   const local = useMemo<PaletteItem[]>(() => {
     const out: PaletteItem[] = [];
@@ -217,7 +235,16 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
       }
     }
     for (const a of dir?.agents ?? []) {
-      out.push({ key: `agent:${a.id}`, kind: 'agent', label: a.name, hint: a.role || undefined, keywords: [a.slug, 'agent'], group: GROUP.agents, to: `/agents/${a.id}`, avatar: { name: a.name, src: a.avatar, kind: 'agent' } });
+      out.push({
+        key: `agent:${a.id}`,
+        kind: 'agent',
+        label: a.name,
+        hint: a.role || undefined,
+        keywords: [a.slug, 'agent'],
+        group: GROUP.agents,
+        to: `/agents/${a.id}`,
+        avatar: { name: a.name, src: a.avatar, kind: 'agent' },
+      });
     }
     for (const w of workflows.data ?? []) {
       out.push({ key: `workflow:${w.id}`, kind: 'workflow', label: w.name, hint: w.description || undefined, keywords: [w.slug], group: GROUP.workflows, to: `/workflows/${w.id}`, icon: Workflow });
@@ -241,11 +268,23 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
     out.push(...extraCommands);
     out.push(cmd({ id: 'core.shortcuts', label: 'Skróty klawiaturowe', keywords: ['klawiatura', 'pomoc', 'shortcuts'], icon: Keyboard, shortcut: 'mod+/', run: () => openShortcutsHelp() }));
     for (const t of THEMES) {
-      out.push(cmd({ id: `core.theme.${t.id}`, label: t.label, keywords: ['motyw', 'wygląd', 'theme'], icon: t.icon, run: () => { setTheme(t.id); void updateSettings({ theme: t.id }); } }));
+      out.push(
+        cmd({
+          id: `core.theme.${t.id}`,
+          label: t.label,
+          keywords: ['motyw', 'wygląd', 'theme'],
+          icon: t.icon,
+          run: () => {
+            setTheme(t.id);
+            void updateSettings({ theme: t.id });
+          },
+        }),
+      );
     }
     for (const o of orgs) if (o.id !== org.id) out.push(cmd({ id: `core.org.${o.id}`, label: `Przełącz organizację: ${o.name}`, keywords: ['organizacja'], icon: Users, run: () => setOrg(o.id) }));
     if (project) out.push(cmd({ id: 'core.project.all', label: 'Pokaż wszystkie projekty', keywords: ['projekt'], icon: FolderKanban, run: () => setProject(null) }));
-    for (const p of projects) if (p.id !== project?.id) out.push(cmd({ id: `core.project.${p.id}`, label: `Przełącz projekt: ${p.name}`, keywords: ['projekt', p.slug], icon: FolderKanban, run: () => setProject(p.id) }));
+    for (const p of projects)
+      if (p.id !== project?.id) out.push(cmd({ id: `core.project.${p.id}`, label: `Przełącz projekt: ${p.name}`, keywords: ['projekt', p.slug], icon: FolderKanban, run: () => setProject(p.id) }));
     for (const c of [...moduleCommands, ...registered]) if (!c.minRole || hasRole(c.minRole)) out.push(cmd(c));
     return out;
   }, [channels.data, directory.data, workflows.data, user.id, projects, project, orgs, org.id, moduleCommands, registered, extraCommands, hasRole, setOrg, setProject, setTheme, updateSettings]);
@@ -255,17 +294,50 @@ export function usePaletteItems(open: boolean, query: string, extraCommands: Pal
     if (!remoteOn && !messagesOn) return out;
     for (const { task, prefix, projectName } of remoteOn ? (tasks.data ?? []) : []) {
       const key = `${prefix}-${task.number}`;
-      out.push({ key: `task:${task.id}`, kind: 'task', label: task.title, hint: `${key} · ${projectName}`, keywords: [key, `#${task.number}`], group: GROUP.tasks, to: `/tasks/${task.id}`, icon: KanbanSquare, serverRanked: true });
+      out.push({
+        key: `task:${task.id}`,
+        kind: 'task',
+        label: task.title,
+        hint: `${key} · ${projectName}`,
+        keywords: [key, `#${task.number}`],
+        group: GROUP.tasks,
+        to: `/tasks/${task.id}`,
+        icon: KanbanSquare,
+        serverRanked: true,
+      });
     }
     for (const h of remoteOn ? (docs.data ?? []) : []) {
-      out.push({ key: `doc:${h.doc.id}`, kind: 'doc', label: h.doc.title, hint: stripMarks(h.snippet).slice(0, 80) || undefined, keywords: h.doc.tags, group: GROUP.docs, to: `/knowledge/doc/${h.doc.id}`, icon: FileText, serverRanked: true });
+      out.push({
+        key: `doc:${h.doc.id}`,
+        kind: 'doc',
+        label: h.doc.title,
+        hint: stripMarks(h.snippet).slice(0, 80) || undefined,
+        keywords: h.doc.tags,
+        group: GROUP.docs,
+        to: `/knowledge/doc/${h.doc.id}`,
+        icon: FileText,
+        serverRanked: true,
+      });
     }
     const dir = directory.data;
     for (const h of messagesOn ? (messages.data ?? []) : []) {
       const channel = channels.data?.find((c) => c.id === h.channel.id);
       const where = channel ? (isDirectKind(channel.kind) ? dmTitle(channel, user.id, dir) : `#${channel.name}`) : h.channel.name ? `#${h.channel.name}` : 'rozmowa';
-      const search = new URLSearchParams({ message: h.message.id, ...(h.message.threadId ? { thread: h.message.threadId } : {}), ...(h.message.conversationId ? { c: h.message.conversationId } : {}) });
-      out.push({ key: `msg:${h.message.id}`, kind: 'message', label: stripMarks(h.snippet) || markdownToPlain(h.message.body).slice(0, 80), hint: where, group: GROUP.messages, to: `/chat/${h.channel.id}?${search.toString()}`, icon: MessageSquareText, serverRanked: true });
+      const search = new URLSearchParams({
+        message: h.message.id,
+        ...(h.message.threadId ? { thread: h.message.threadId } : {}),
+        ...(h.message.conversationId ? { c: h.message.conversationId } : {}),
+      });
+      out.push({
+        key: `msg:${h.message.id}`,
+        kind: 'message',
+        label: stripMarks(h.snippet) || markdownToPlain(h.message.body).slice(0, 80),
+        hint: where,
+        group: GROUP.messages,
+        to: `/chat/${h.channel.id}?${search.toString()}`,
+        icon: MessageSquareText,
+        serverRanked: true,
+      });
     }
     return out;
   }, [remoteOn, messagesOn, tasks.data, docs.data, messages.data, channels.data, directory.data, user.id]);

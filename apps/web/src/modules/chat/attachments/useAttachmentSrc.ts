@@ -24,7 +24,10 @@ export function blobUrlFor(url: string): Promise<string> {
     cache.set(url, p);
     if (cache.size > MAX_CACHE) {
       const oldest = cache.keys().next().value as string;
-      void cache.get(oldest)?.then((u) => URL.revokeObjectURL(u)).catch(() => {});
+      void cache
+        .get(oldest)
+        ?.then((u) => URL.revokeObjectURL(u))
+        .catch(() => {});
       cache.delete(oldest);
     }
   }

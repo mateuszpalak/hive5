@@ -26,13 +26,7 @@ export function describeLink(link: TaskLink): string {
  * Prompt for an agent working on a task: the task itself, its conversation context, links,
  * recent comments and the extra instruction of the person who assigned it.
  */
-export function buildAgentPrompt(input: {
-  task: Task;
-  key: string;
-  columns: TaskColumn[];
-  comments?: TaskComment[];
-  instruction?: string;
-}): string {
+export function buildAgentPrompt(input: { task: Task; key: string; columns: TaskColumn[]; comments?: TaskComment[]; instruction?: string }): string {
   const { task, key, columns } = input;
   const column = columns.find((c) => c.key === task.status);
   const lines: string[] = [];
@@ -62,9 +56,6 @@ export function buildAgentPrompt(input: {
   if (input.instruction?.trim()) {
     lines.push('', '## Instrukcja', input.instruction.trim());
   }
-  lines.push(
-    '',
-    'Wykonaj zadanie. Aktualizuj jego status narzędziem update_task, a na koniec podsumuj, co zostało zrobione i co wymaga uwagi człowieka.',
-  );
+  lines.push('', 'Wykonaj zadanie. Aktualizuj jego status narzędziem update_task, a na koniec podsumuj, co zostało zrobione i co wymaga uwagi człowieka.');
   return lines.join('\n');
 }

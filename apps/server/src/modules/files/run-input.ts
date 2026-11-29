@@ -76,7 +76,7 @@ function isInlinableText(a: Attachment, data: Uint8Array): boolean {
 
 function decodeText(b: Uint8Array): string {
   // a cut in the middle of a multi-byte character becomes U+FFFD (non-fatal decoder)
-  return new TextDecoder('utf-8').decode(b).replace(/^﻿/, '');
+  return new TextDecoder('utf-8').decode(b).replace(/^\uFEFF/, '');
 }
 
 /** Fence longer than any backtick run inside the content. */
@@ -86,10 +86,26 @@ export function fenceFor(text: string): string {
 }
 
 const LANG_BY_MIME: Record<string, string> = {
-  'application/json': 'json', 'application/x-ndjson': 'json', 'application/yaml': 'yaml', 'application/toml': 'toml', 'application/xml': 'xml',
-  'application/sql': 'sql', 'text/markdown': 'markdown', 'text/csv': 'csv', 'text/html': 'html', 'text/css': 'css', 'text/javascript': 'javascript',
-  'text/x-typescript': 'typescript', 'text/x-python': 'python', 'text/x-ruby': 'ruby', 'text/x-go': 'go', 'text/x-rust': 'rust',
-  'text/x-java': 'java', 'text/x-shellscript': 'sh', 'text/x-diff': 'diff', 'image/svg+xml': 'xml',
+  'application/json': 'json',
+  'application/x-ndjson': 'json',
+  'application/yaml': 'yaml',
+  'application/toml': 'toml',
+  'application/xml': 'xml',
+  'application/sql': 'sql',
+  'text/markdown': 'markdown',
+  'text/csv': 'csv',
+  'text/html': 'html',
+  'text/css': 'css',
+  'text/javascript': 'javascript',
+  'text/x-typescript': 'typescript',
+  'text/x-python': 'python',
+  'text/x-ruby': 'ruby',
+  'text/x-go': 'go',
+  'text/x-rust': 'rust',
+  'text/x-java': 'java',
+  'text/x-shellscript': 'sh',
+  'text/x-diff': 'diff',
+  'image/svg+xml': 'xml',
 };
 
 export function renderRunInputPrompt(

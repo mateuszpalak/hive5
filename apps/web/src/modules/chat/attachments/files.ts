@@ -73,7 +73,11 @@ export function filesFromDataTransfer(dt: DataTransfer | null, now = new Date())
       out.push(f);
       continue;
     }
-    const ext = f.type.split('/')[1]?.replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '') || 'png';
+    const ext =
+      f.type
+        .split('/')[1]
+        ?.replace('jpeg', 'jpg')
+        .replace(/[^a-z0-9]/g, '') || 'png';
     const stamp = now.toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '.');
     out.push(new File([f], `Wklejony obraz ${stamp}${out.length ? ` (${out.length + 1})` : ''}.${ext}`, { type: f.type, lastModified: f.lastModified }));
   }

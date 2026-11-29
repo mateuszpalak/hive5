@@ -10,16 +10,17 @@ import './types.ts';
 /** Revisions kept per canvas (older ones are pruned on write). */
 export const CANVAS_REVISIONS_KEPT = 500;
 
-export type CanvasServiceImpl = CanvasService & Required<Pick<CanvasService, 'append' | 'restore' | 'listRevisions' | 'getRevision'>> & {
-  /** channel (non-DM) of the org, or 404 */
-  channelOf(channelId: Id, orgId?: Id): Promise<Channel>;
-  assertRead(userId: Id, channelId: Id, orgId?: Id): Promise<Channel>;
-  assertWrite(userId: Id, channelId: Id, orgId?: Id): Promise<Channel>;
-  canWrite(userId: Id, channelId: Id): Promise<boolean>;
-  /** org server flag of the preview feature (`channel-canvas`) */
-  orgEnabled(orgId: Id): Promise<boolean>;
-  publish(channelId: Id, input: { scope?: 'org' | 'project'; title?: string }, user: { id: Id }): Promise<CanvasPublishResult>;
-};
+export type CanvasServiceImpl = CanvasService &
+  Required<Pick<CanvasService, 'append' | 'restore' | 'listRevisions' | 'getRevision'>> & {
+    /** channel (non-DM) of the org, or 404 */
+    channelOf(channelId: Id, orgId?: Id): Promise<Channel>;
+    assertRead(userId: Id, channelId: Id, orgId?: Id): Promise<Channel>;
+    assertWrite(userId: Id, channelId: Id, orgId?: Id): Promise<Channel>;
+    canWrite(userId: Id, channelId: Id): Promise<boolean>;
+    /** org server flag of the preview feature (`channel-canvas`) */
+    orgEnabled(orgId: Id): Promise<boolean>;
+    publish(channelId: Id, input: { scope?: 'org' | 'project'; title?: string }, user: { id: Id }): Promise<CanvasPublishResult>;
+  };
 
 const toActor = (kind: Actor['kind'] | null, id: Id | null): Actor | null => {
   if (!kind) return null;
@@ -243,7 +244,12 @@ export function createCanvasService(ctx: ModuleContext): CanvasServiceImpl {
       const kind = input.scope ?? (usable ? (usable.scope.kind === 'project' ? 'project' : 'org') : channel.projectId ? 'project' : 'org');
       // a private channel's document becomes readable for the whole org (or project) — only the
       // channel owner or an admin decides that
-      if (channel.kind === 'private' && !(await chat().canManage?.(user.id, channelId).catch(() => false))) {
+      if (
+        channel.kind === 'private' &&
+        !(await chat()
+          .canManage?.(user.id, channelId)
+          .catch(() => false))
+      ) {
         throw forbidden('Dokument kanału prywatnego może opublikować właściciel kanału albo administrator');
       }
       // republishing overwrites the published document: `knowledge.write` (author = the caller)

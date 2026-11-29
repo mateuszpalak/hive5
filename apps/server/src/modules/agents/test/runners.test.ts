@@ -6,7 +6,7 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, Device, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** PLAN §4a: device registry, /ws/runner protocol, waiting_for_runner, resume / move to server. */
 

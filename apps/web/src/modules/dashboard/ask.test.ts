@@ -35,7 +35,15 @@ describe('the request', () => {
 
 describe('progress from chat events', () => {
   const base: AskProgress = { id: 'ask-1', agentId: 'ag', agentName: 'AG', text: 'x', status: 'sent', channelId: 'ch', conversationId: 'cv', messageId: 'm1' };
-  const msg = (p: Partial<Parameters<typeof askOnMessage>[1]>): Parameters<typeof askOnMessage>[1] => ({ id: 'r1', channelId: 'ch', conversationId: 'cv', author: { kind: 'agent', id: 'ag' }, body: '', metadata: {}, ...p });
+  const msg = (p: Partial<Parameters<typeof askOnMessage>[1]>): Parameters<typeof askOnMessage>[1] => ({
+    id: 'r1',
+    channelId: 'ch',
+    conversationId: 'cv',
+    author: { kind: 'agent', id: 'ag' },
+    body: '',
+    metadata: {},
+    ...p,
+  });
 
   it('follows the reply placeholder until it is final', () => {
     const working = askOnMessage(base, msg({ metadata: { streaming: true, inReplyTo: 'm1' } }));
@@ -51,7 +59,10 @@ describe('progress from chat events', () => {
     expect(askOnMessage(base, msg({ metadata: { streaming: true, inReplyTo: 'someone-else' } }))).toBe(base);
   });
   it('reports refusals and a blocked payer', () => {
-    expect(askOnMessage(base, msg({ author: { kind: 'system' }, body: 'Agent jest wyłączony.', metadata: { kind: 'agent_unavailable', agentId: 'ag' } }))).toMatchObject({ status: 'failed', note: 'Agent jest wyłączony.' });
+    expect(askOnMessage(base, msg({ author: { kind: 'system' }, body: 'Agent jest wyłączony.', metadata: { kind: 'agent_unavailable', agentId: 'ag' } }))).toMatchObject({
+      status: 'failed',
+      note: 'Agent jest wyłączony.',
+    });
     expect(askOnMessage(base, msg({ metadata: { streaming: false, payerBlocked: 'no_account' } }))).toMatchObject({ status: 'failed' });
   });
 });

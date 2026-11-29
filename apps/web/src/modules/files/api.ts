@@ -15,8 +15,7 @@ export const filesKeys = {
 export const PAGE_SIZE = 40;
 
 export const filesApi = {
-  list: (f: FilesFilter, before?: string) =>
-    api.get<FilesPage>('/api/chat/attachments', { query: { q: f.q || undefined, kind: f.kind ?? undefined, before, limit: PAGE_SIZE } }),
+  list: (f: FilesFilter, before?: string) => api.get<FilesPage>('/api/chat/attachments', { query: { q: f.q || undefined, kind: f.kind ?? undefined, before, limit: PAGE_SIZE } }),
   link: (id: Id, opts: { download?: boolean }) => api.post<{ url: string; expiresAt: string }>(`/api/chat/attachments/${id}/link`, opts),
   directory: () => api.get<DirectoryLite>('/api/chat/directory'),
 };

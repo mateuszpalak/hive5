@@ -110,9 +110,7 @@ export function useSaveDoc() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...input }: SaveDocInput) =>
-      id
-        ? (await api.patch<{ doc: KnowledgeDoc }>(`${BASE}/docs/${id}`, input)).doc
-        : (await api.post<{ doc: KnowledgeDoc }>(`${BASE}/docs`, input)).doc,
+      id ? (await api.patch<{ doc: KnowledgeDoc }>(`${BASE}/docs/${id}`, input)).doc : (await api.post<{ doc: KnowledgeDoc }>(`${BASE}/docs`, input)).doc,
     onSuccess: (doc) => {
       void qc.invalidateQueries({ queryKey: kKeys.all });
       void qc.invalidateQueries({ queryKey: kKeys.doc(doc.id) });
@@ -211,8 +209,7 @@ export function useSemantic(enabled = true) {
 export function useSemanticMutations() {
   const qc = useQueryClient();
   const { org } = useSession();
-  const store = (status: SemanticStatus) =>
-    qc.setQueryData<SemanticInfo>(kKeys.semantic(org.id), (prev) => (prev ? { ...prev, status } : { status, canManage: true }));
+  const store = (status: SemanticStatus) => qc.setQueryData<SemanticInfo>(kKeys.semantic(org.id), (prev) => (prev ? { ...prev, status } : { status, canManage: true }));
   return {
     setEnabled: useMutation({
       mutationFn: (semanticEnabled: boolean) => api.put<{ status: SemanticStatus }>(`${BASE}/semantic/settings`, { semanticEnabled }),

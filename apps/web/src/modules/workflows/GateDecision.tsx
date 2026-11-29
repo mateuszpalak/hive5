@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CircleHelp, ShieldCheck, XCircle } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { useSession } from '@/shell';
-import { detectMac, isEditableTarget, isModalOpen, matchesShortcut, shortcutKeys } from '@/lib/shortcuts';
+import { useSession, detectMac, isEditableTarget, isModalOpen, matchesShortcut, shortcutKeys } from '@/shell';
 import { Badge, Button, Card, cn, Textarea, toast } from '@/ui';
 import { useDecideGate, useRefreshGate, useSetGateCriterion } from './api';
 import { gateDecisionState, voteFeedback } from './gate-decision';
@@ -25,8 +24,8 @@ export function GateHelp({ className }: { className?: string }) {
         Co to jest bramka?
       </summary>
       <p className="mt-1.5 max-w-prose rounded-lg bg-surface-2 px-3 py-2 text-xs leading-relaxed text-muted">
-        Bramka to punkt kontrolny w workflow: przebieg zatrzymuje się, dopóki wyznaczeni ludzie nie zatwierdzą wyniku, a wszystkie wymagania z karty reguł (kryteria,
-        artefakty, checki CI) nie będą spełnione. Agenci mogą dodać opinię, ale ich głos nigdy nie zastępuje akceptacji człowieka.
+        Bramka to punkt kontrolny w workflow: przebieg zatrzymuje się, dopóki wyznaczeni ludzie nie zatwierdzą wyniku, a wszystkie wymagania z karty reguł (kryteria, artefakty, checki CI) nie będą
+        spełnione. Agenci mogą dodać opinię, ale ich głos nigdy nie zastępuje akceptacji człowieka.
       </p>
     </details>
   );
@@ -81,7 +80,11 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
         // approving confirms the criteria ticked on the card (others stay open)
         ...(decision === 'approve' && checklist.length ? { checkedCriteria: checklist.filter((c) => c.checkedBy).map((c) => c.id) } : {}),
       });
-      const fb = voteFeedback(decision, next?.approvals?.find((a) => a.id === approval.id), memberName);
+      const fb = voteFeedback(
+        decision,
+        next?.approvals?.find((a) => a.id === approval.id),
+        memberName,
+      );
       toast[fb.tone](fb.title, { description: fb.description });
       setComment('');
       setRejecting(false);
@@ -149,7 +152,12 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
           canTick={mayDecide}
           onTick={onTick}
           ticking={tick.isPending}
-          {...(hasCiRequirement(approval.card) ? { onRefresh: () => void refresh.mutateAsync({ nodeId: approval.nodeId }).catch((err: Error) => toast.error('Nie udało się odświeżyć', { description: err.message })), refreshing: refresh.isPending } : {})}
+          {...(hasCiRequirement(approval.card)
+            ? {
+                onRefresh: () => void refresh.mutateAsync({ nodeId: approval.nodeId }).catch((err: Error) => toast.error('Nie udało się odświeżyć', { description: err.message })),
+                refreshing: refresh.isPending,
+              }
+            : {})}
         />
       ) : (
         approval.requiredArtifacts.length > 0 && (
@@ -206,7 +214,14 @@ export function GateDecisionCard({ detail, approval, catalog, current }: { detai
                 <Button size="sm" variant="ghost" onClick={() => setRejecting(false)} aria-keyshortcuts="Escape">
                   Wróć
                 </Button>
-                <Button size="sm" variant="danger" disabled={!comment.trim()} loading={decide.isPending} onClick={() => void submit('reject')} aria-keyshortcuts={IS_MAC ? 'Meta+Enter' : 'Control+Enter'}>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={!comment.trim()}
+                  loading={decide.isPending}
+                  onClick={() => void submit('reject')}
+                  aria-keyshortcuts={IS_MAC ? 'Meta+Enter' : 'Control+Enter'}
+                >
                   Odrzuć
                 </Button>
               </>

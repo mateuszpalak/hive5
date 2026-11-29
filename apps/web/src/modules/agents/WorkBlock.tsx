@@ -22,7 +22,16 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { AGENT_ACTIVITY_VERB_LABELS, BACKGROUND_RUN_MS, summarizeActivity, type AgentActivityRow, type AgentActivityVerb, type AgentRunWorkSummary, type AgentWorkTool, type RunStatus } from '@hive/contracts';
+import {
+  AGENT_ACTIVITY_VERB_LABELS,
+  BACKGROUND_RUN_MS,
+  summarizeActivity,
+  type AgentActivityRow,
+  type AgentActivityVerb,
+  type AgentRunWorkSummary,
+  type AgentWorkTool,
+  type RunStatus,
+} from '@hive/contracts';
 import { useWsEvent, useWsTopic, type AgentReplySlotProps } from '@/shell';
 import { cn, Spinner } from '@/ui';
 import { foldActivity, mergeActivity, type ActivityItem } from './activity';
@@ -270,7 +279,16 @@ function ToolList({ tools }: { tools: AgentWorkTool[] }) {
           </span>
         );
       })}
-      {rest > 0 && <span title={tools.slice(3).map((t) => t.label).join(', ')}>+{rest}</span>}
+      {rest > 0 && (
+        <span
+          title={tools
+            .slice(3)
+            .map((t) => t.label)
+            .join(', ')}
+        >
+          +{rest}
+        </span>
+      )}
     </span>
   );
 }
@@ -314,7 +332,11 @@ function Steps({ runId, rows, now }: { runId: string; rows: readonly AgentActivi
           <li key={item.key}>{item.kind === 'group' ? <Group item={item} runId={runId} now={now} /> : <Step row={item.row} runId={runId} now={now} />}</li>
         ))}
       </ol>
-      {items.length > shown.length && <p className="px-2 py-1 text-xs text-subtle">Pokazano {shown.length} z {items.length} — reszta w pełnym przebiegu.</p>}
+      {items.length > shown.length && (
+        <p className="px-2 py-1 text-xs text-subtle">
+          Pokazano {shown.length} z {items.length} — reszta w pełnym przebiegu.
+        </p>
+      )}
     </>
   );
 }
@@ -382,7 +404,13 @@ function Step({ row, runId, now }: { row: AgentActivityRow; runId: string; now: 
   }
   return (
     <div data-status={row.status}>
-      <button type="button" aria-expanded={open} aria-controls={open ? ioId : undefined} onClick={() => setOpen((o) => !o)} className={cn(line, 'transition-colors hover:bg-surface-2 aria-expanded:bg-surface-2')}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? ioId : undefined}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(line, 'transition-colors hover:bg-surface-2 aria-expanded:bg-surface-2')}
+      >
         <StepIcon row={row} />
         <StepText row={row} />
         <StepMeta row={row} now={now} />

@@ -8,9 +8,7 @@ export function TranscriptPreview({ loading, markdown, count }: { loading: boole
       <div className="border-b border-border px-3 py-1.5 text-xs font-medium text-muted">
         Kontekst: {count ?? '…'} {plural(count ?? 0, 'wiadomość', 'wiadomości', 'wiadomości')}
       </div>
-      <div className="max-h-48 overflow-y-auto px-3 py-2 scrollbar-thin">
-        {loading ? <Spinner /> : <MessageBody body={markdown ?? ''} className="text-sm text-muted" />}
-      </div>
+      <div className="max-h-48 overflow-y-auto px-3 py-2 scrollbar-thin">{loading ? <Spinner /> : <MessageBody body={markdown ?? ''} className="text-sm text-muted" />}</div>
     </div>
   );
 }

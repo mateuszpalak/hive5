@@ -164,7 +164,13 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-subtle" aria-hidden />
         <Input value={filters.q} onChange={(e) => set({ q: e.target.value })} placeholder="Szukaj zadań…" controlSize="sm" className="pl-8" aria-label="Szukaj zadań" />
       </div>
-      <Select value={filters.assignee} onChange={(e) => set({ assignee: e.target.value })} controlSize="sm" className={cn('w-auto shrink-0', filters.assignee !== 'all' && 'border-accent')} aria-label="Filtr: przypisanie">
+      <Select
+        value={filters.assignee}
+        onChange={(e) => set({ assignee: e.target.value })}
+        controlSize="sm"
+        className={cn('w-auto shrink-0', filters.assignee !== 'all' && 'border-accent')}
+        aria-label="Filtr: przypisanie"
+      >
         <option value="all">Wszyscy</option>
         <option value="me">Przypisane do mnie</option>
         <option value="none">Nieprzypisane</option>
@@ -187,7 +193,13 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
           </optgroup>
         )}
       </Select>
-      <Select value={filters.label} onChange={(e) => set({ label: e.target.value })} controlSize="sm" className={cn('w-auto shrink-0', filters.label !== 'all' && 'border-accent')} aria-label="Filtr: etykieta">
+      <Select
+        value={filters.label}
+        onChange={(e) => set({ label: e.target.value })}
+        controlSize="sm"
+        className={cn('w-auto shrink-0', filters.label !== 'all' && 'border-accent')}
+        aria-label="Filtr: etykieta"
+      >
         <option value="all">Wszystkie etykiety</option>
         {labels.map((l) => (
           <option key={l} value={l}>
@@ -195,7 +207,13 @@ function FilterBar({ filters, onChange, labels, shown, total }: { filters: TaskF
           </option>
         ))}
       </Select>
-      <Select value={filters.source} onChange={(e) => set({ source: e.target.value as TaskFilters['source'] })} controlSize="sm" className={cn('w-auto shrink-0', filters.source !== 'all' && 'border-accent')} aria-label="Filtr: źródło">
+      <Select
+        value={filters.source}
+        onChange={(e) => set({ source: e.target.value as TaskFilters['source'] })}
+        controlSize="sm"
+        className={cn('w-auto shrink-0', filters.source !== 'all' && 'border-accent')}
+        aria-label="Filtr: źródło"
+      >
         <option value="all">Każde źródło</option>
         {(Object.keys(SOURCE_LABEL) as (keyof typeof SOURCE_LABEL)[]).map((k) => (
           <option key={k} value={k}>

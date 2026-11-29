@@ -1,6 +1,5 @@
 import type { Automation, AutomationRun, Id, IsoDate, JsonObject } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
-import type { CiChecksQuery, CiChecksResult } from './ci-checks.ts';
 
 /**
  * Local extensions of the shared automation contracts.
@@ -15,11 +14,7 @@ import type { CiChecksQuery, CiChecksResult } from './ci-checks.ts';
 // ---------------------------------------------------------------------------------------------
 
 /** UI preset a schedule was built from (the compiled cron is always stored too). */
-export type SchedulePreset =
-  | { type: 'daily'; time: string }
-  | { type: 'weekdays'; time: string }
-  | { type: 'interval'; minutes: number }
-  | { type: 'cron' };
+export type SchedulePreset = { type: 'daily'; time: string } | { type: 'weekdays'; time: string } | { type: 'interval'; minutes: number } | { type: 'cron' };
 
 /**
  * What to do with ticks missed while the server was down (or asleep): `skip` them, run `once`

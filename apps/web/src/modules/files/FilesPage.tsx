@@ -124,7 +124,12 @@ export function FilesPage() {
             <Spinner />
           </div>
         ) : list.isError ? (
-          <EmptyState icon={<Paperclip />} title="Nie udało się wczytać plików" description={(list.error as Error).message} action={<Button onClick={() => void list.refetch()}>Spróbuj ponownie</Button>} />
+          <EmptyState
+            icon={<Paperclip />}
+            title="Nie udało się wczytać plików"
+            description={(list.error as Error).message}
+            action={<Button onClick={() => void list.refetch()}>Spróbuj ponownie</Button>}
+          />
         ) : items.length === 0 ? (
           <EmptyState
             icon={<Paperclip />}
@@ -165,11 +170,7 @@ function FileTile({ item, author, onPreview }: { item: FileItem; author: string;
         aria-label={image ? `Podgląd ${a.name}` : `Otwórz ${a.name}`}
         className="relative grid h-36 w-full shrink-0 place-items-center overflow-hidden bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
-        {image && thumb ? (
-          <img src={thumb} alt={a.name} loading="lazy" className="absolute inset-0 size-full object-cover" />
-        ) : (
-          <KindIcon a={a} className="size-10 text-muted" />
-        )}
+        {image && thumb ? <img src={thumb} alt={a.name} loading="lazy" className="absolute inset-0 size-full object-cover" /> : <KindIcon a={a} className="size-10 text-muted" />}
       </button>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 p-3">
         <span className="truncate text-sm font-medium" title={a.name}>

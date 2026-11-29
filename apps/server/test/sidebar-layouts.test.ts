@@ -23,10 +23,8 @@ describe('sidebar layouts (idea U8)', () => {
     expect(res.statusCode).toBe(200);
     return (res.json() as { layout: SidebarLayout }).layout;
   };
-  const patch = (token: string, payload: object, scope = 'channels') =>
-    t.app.inject({ method: 'PATCH', url: `/api/sidebar-layouts/${scope}`, headers: t.bearer(token), payload });
-  const setDefault = (token: string, payload: object, scope = 'channels') =>
-    t.app.inject({ method: 'PUT', url: `/api/sidebar-layouts/${scope}/org-default`, headers: t.bearer(token), payload });
+  const patch = (token: string, payload: object, scope = 'channels') => t.app.inject({ method: 'PATCH', url: `/api/sidebar-layouts/${scope}`, headers: t.bearer(token), payload });
+  const setDefault = (token: string, payload: object, scope = 'channels') => t.app.inject({ method: 'PUT', url: `/api/sidebar-layouts/${scope}/org-default`, headers: t.bearer(token), payload });
 
   it('starts empty and saves own groups, deduplicating items', async () => {
     expect(await get(ala.token)).toEqual({ scope: 'channels', groups: [], collapsed: [], source: 'none', orgDefault: null });

@@ -36,6 +36,7 @@ type ResolverKind = 'org' | 'channel' | 'project';
  * - `idle()` resolves once all listener invocations scheduled so far have settled (tests).
  */
 export class EventBus {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one map for every event type; on() and emit() keep the type per key
   #handlers = new Map<string, Set<EventHandler<any>>>();
   #anyHandlers = new Set<AnyEventHandler>();
   #resolvers = new Map<ResolverKind, AudienceResolver>();
@@ -69,11 +70,7 @@ export class EventBus {
   }
 
   /** Wait for the next event of a type (optionally matching a predicate). */
-  waitFor<K extends HiveEventType>(
-    type: K,
-    predicate: (payload: HiveEventMap[K]) => boolean = () => true,
-    timeoutMs = 5000,
-  ): Promise<HiveEventMap[K]> {
+  waitFor<K extends HiveEventType>(type: K, predicate: (payload: HiveEventMap[K]) => boolean = () => true, timeoutMs = 5000): Promise<HiveEventMap[K]> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         off();

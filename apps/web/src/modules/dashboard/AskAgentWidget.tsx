@@ -22,7 +22,17 @@ const STATUS_TEXT: Record<AskProgress['status'], string> = {
  * me, so the run goes on my Claude limit. Then it either goes to that tab or — „Zostań na Pulpicie” —
  * follows the run here.
  */
-export function AskAgentWidget({ settings, onSave, defaultProjectId, inputRef }: { settings: DashboardSettings; onSave: (patch: Partial<DashboardSettings>) => void; defaultProjectId: Id | null; inputRef?: Ref<HTMLTextAreaElement> }) {
+export function AskAgentWidget({
+  settings,
+  onSave,
+  defaultProjectId,
+  inputRef,
+}: {
+  settings: DashboardSettings;
+  onSave: (patch: Partial<DashboardSettings>) => void;
+  defaultProjectId: Id | null;
+  inputRef?: Ref<HTMLTextAreaElement>;
+}) {
   const { org, projects } = useSession();
   const router = useRouter();
   const ids = useId();
@@ -47,11 +57,7 @@ export function AskAgentWidget({ settings, onSave, defaultProjectId, inputRef }:
   const onMessage = ({ message }: { message: Message }) => setRuns((list) => (list.length ? list.map((r) => askOnMessage(r, message)) : list));
   useWsEvent('chat.message.created', onMessage, runs.length > 0);
   useWsEvent('chat.message.updated', onMessage, runs.length > 0);
-  useWsEvent(
-    'chat.agent.activity',
-    ({ messageId, activity }) => setRuns((list) => list.map((r) => (r.replyId === messageId && r.status === 'working' ? { ...r, activity } : r))),
-    runs.length > 0,
-  );
+  useWsEvent('chat.agent.activity', ({ messageId, activity }) => setRuns((list) => list.map((r) => (r.replyId === messageId && r.status === 'working' ? { ...r, activity } : r))), runs.length > 0);
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -65,7 +71,11 @@ export function AskAgentWidget({ settings, onSave, defaultProjectId, inputRef }:
       // a fresh tab: the request starts its own conversation instead of landing in the DM's history
       const { conversation } = await api.post<{ conversation: { id: Id } }>(`/api/chat/channels/${channel.id}/conversations`, {});
       patchRun(id, { channelId: channel.id, conversationId: conversation.id });
-      const { message } = await api.post<{ message: { id: Id } }>(`/api/chat/channels/${channel.id}/messages`, { body: askBody(request, project?.name ?? null), conversationId: conversation.id, clientId: id });
+      const { message } = await api.post<{ message: { id: Id } }>(`/api/chat/channels/${channel.id}/messages`, {
+        body: askBody(request, project?.name ?? null),
+        conversationId: conversation.id,
+        clientId: id,
+      });
       patchRun(id, (r) => (r.status === 'sending' ? { ...r, status: 'sent', messageId: message.id } : { ...r, messageId: message.id }));
       setText('');
       if (settings.askAgentId?.[org.id] !== agent.id) onSave({ askAgentId: { ...settings.askAgentId, [org.id]: agent.id } });
@@ -174,7 +184,15 @@ export function AskAgentWidget({ settings, onSave, defaultProjectId, inputRef }:
                 Zostań na Pulpicie
               </span>
             </label>
-            <Button type="submit" size="icon-sm" variant="primary" className="size-8 rounded-full" disabled={!text.trim() || !agent || busy} aria-label={agent ? `Wyślij do ${agent.name}` : 'Wyślij'} title="Wyślij (Enter)">
+            <Button
+              type="submit"
+              size="icon-sm"
+              variant="primary"
+              className="size-8 rounded-full"
+              disabled={!text.trim() || !agent || busy}
+              aria-label={agent ? `Wyślij do ${agent.name}` : 'Wyślij'}
+              title="Wyślij (Enter)"
+            >
               {busy ? <Spinner className="size-4" /> : <ArrowUp className="size-4" />}
             </Button>
           </div>

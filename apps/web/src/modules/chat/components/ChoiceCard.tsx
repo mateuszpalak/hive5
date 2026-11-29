@@ -2,8 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, PenLine, SendHorizontal } from 'lucide-react';
 import type { ChoiceKey, MessageChoices } from '@hive/contracts';
-import { isEditableTarget, isModalOpen } from '@/lib/shortcuts';
-import { useSession } from '@/shell';
+import { useSession, isEditableTarget, isModalOpen } from '@/shell';
 import { Button, cn, toast } from '@/ui';
 import { chatApi } from '../api';
 import { applyMessage } from '../cache';
@@ -260,8 +259,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
 
       {answer && (
         <p className="mt-2.5 text-xs text-muted">
-          {answer.userId === user.id ? 'Twoja odpowiedź' : `Odpowiedź: ${lookup.userName(answer.userId)}`} ·{' '}
-          <time dateTime={answer.answeredAt}>{timeLabel(answer.answeredAt)}</time>
+          {answer.userId === user.id ? 'Twoja odpowiedź' : `Odpowiedź: ${lookup.userName(answer.userId)}`} · <time dateTime={answer.answeredAt}>{timeLabel(answer.answeredAt)}</time>
         </p>
       )}
     </section>

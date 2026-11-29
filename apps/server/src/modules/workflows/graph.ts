@@ -129,11 +129,7 @@ export function emptyGraph(): WorkflowGraph {
 // ---------------------------------------------------------------------------------------------
 
 export type EdgeConditionKind =
-  | { kind: 'always' }
-  | { kind: 'else' }
-  | { kind: 'decision'; decision: 'approve' | 'reject' }
-  | { kind: 'bool'; value: boolean }
-  | { kind: 'expression'; expression: string };
+  { kind: 'always' } | { kind: 'else' } | { kind: 'decision'; decision: 'approve' | 'reject' } | { kind: 'bool'; value: boolean } | { kind: 'expression'; expression: string };
 
 const APPROVE_WORDS = new Set(['approve', 'approved', 'zatwierdzono', 'zatwierdź', 'zatwierdz', 'akceptacja', 'tak', 'yes']);
 const REJECT_WORDS = new Set(['reject', 'rejected', 'odrzucono', 'odrzuć', 'odrzuc', 'odrzucenie', 'nie', 'no']);

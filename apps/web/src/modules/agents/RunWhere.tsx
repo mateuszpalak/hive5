@@ -26,7 +26,9 @@ export function describeRunLocation(run: Pick<AgentRunDetails, 'runner' | 'conte
   return {
     kind: 'device',
     label: `${mine ? 'Moje urządzenie' : 'Urządzenie'}: ${device?.name ?? 'nieznane'}`,
-    detail: device ? `${device.os || 'urządzenie'}${device.ownerName ? ` · ${device.ownerName}` : ''} · lokalne repozytorium i logowanie Claude właściciela` : 'urządzenie zostało usunięte albo nie masz do niego dostępu',
+    detail: device
+      ? `${device.os || 'urządzenie'}${device.ownerName ? ` · ${device.ownerName}` : ''} · lokalne repozytorium i logowanie Claude właściciela`
+      : 'urządzenie zostało usunięte albo nie masz do niego dostępu',
     online: device ? device.online : false,
   };
 }
@@ -70,7 +72,14 @@ export function SteerBox({ runId }: { runId: string }) {
         void send();
       }}
     >
-      <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Skoryguj agenta w trakcie pracy (np. „użyj istniejącego helpera”)…" aria-label="Korekta dla agenta" className="flex-1" maxLength={20_000} />
+      <Input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Skoryguj agenta w trakcie pracy (np. „użyj istniejącego helpera”)…"
+        aria-label="Korekta dla agenta"
+        className="flex-1"
+        maxLength={20_000}
+      />
       <Button type="submit" size="sm" variant="primary" icon={<Send className="size-3.5" />} loading={sending} disabled={!text.trim()}>
         Wyślij
       </Button>

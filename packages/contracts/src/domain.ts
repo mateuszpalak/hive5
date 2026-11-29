@@ -183,10 +183,7 @@ export interface Me {
 }
 
 /** Who did something. Agents act on behalf of a user (see AgentRun.actingUserId). */
-export type Actor =
-  | { kind: 'user'; id: Id }
-  | { kind: 'agent'; id: Id }
-  | { kind: 'system'; id?: undefined };
+export type Actor = { kind: 'user'; id: Id } | { kind: 'agent'; id: Id } | { kind: 'system'; id?: undefined };
 
 export type PresenceStatus = 'online' | 'away' | 'offline';
 
@@ -615,11 +612,7 @@ export interface TaskContext {
   [key: string]: unknown;
 }
 
-export type TaskLink =
-  | { kind: 'message'; channelId: Id; messageId: Id }
-  | { kind: 'workflow_run'; runId: Id }
-  | { kind: 'knowledge'; docId: Id }
-  | { kind: 'url'; url: string; title?: string };
+export type TaskLink = { kind: 'message'; channelId: Id; messageId: Id } | { kind: 'workflow_run'; runId: Id } | { kind: 'knowledge'; docId: Id } | { kind: 'url'; url: string; title?: string };
 
 export interface Task {
   id: Id;
@@ -670,12 +663,7 @@ export interface CreateTaskInput {
   dedupeKey?: string;
 }
 
-export type UpdateTaskInput = Partial<
-  Pick<
-    Task,
-    'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'position' | 'dueAt' | 'context'
-  >
->;
+export type UpdateTaskInput = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'assignee' | 'labels' | 'links' | 'position' | 'dueAt' | 'context'>>;
 
 // ---------------------------------------------------------------------------------------------
 // Workflows
@@ -883,20 +871,9 @@ export interface AutomationRun {
 // Knowledge
 // ---------------------------------------------------------------------------------------------
 
-export type KnowledgeScope =
-  | { kind: 'org'; orgId: Id }
-  | { kind: 'project'; orgId: Id; projectId: Id }
-  | { kind: 'user'; orgId: Id; userId: Id }
-  | { kind: 'agent'; orgId: Id; agentId: Id };
+export type KnowledgeScope = { kind: 'org'; orgId: Id } | { kind: 'project'; orgId: Id; projectId: Id } | { kind: 'user'; orgId: Id; userId: Id } | { kind: 'agent'; orgId: Id; agentId: Id };
 
-export type KnowledgeDocType =
-  | 'note'
-  | 'prd'
-  | 'adr'
-  | 'acceptance_criteria'
-  | 'guideline'
-  | 'artifact'
-  | 'memory';
+export type KnowledgeDocType = 'note' | 'prd' | 'adr' | 'acceptance_criteria' | 'guideline' | 'artifact' | 'memory';
 
 export interface KnowledgeDoc {
   id: Id;

@@ -81,7 +81,9 @@ export function buildSystemPrompt(input: PromptInput): string {
   if (input.context.channelId) {
     ctxLines.push('Uruchomiono z rozmowy na czacie — Twoja odpowiedź trafi do tej rozmowy.');
     if (input.tools.some((t) => t.name === 'ask_choices'))
-      ctxLines.push('Gdy potrzebujesz od osoby decyzji spośród kilku jasnych wariantów, zadaj pytanie narzędziem `ask_choices` (karta z przyciskami A–F) zamiast listy w tekście i zakończ turę. Nie używaj go do pytań otwartych ani gdy możesz rozsądnie zdecydować sam.');
+      ctxLines.push(
+        'Gdy potrzebujesz od osoby decyzji spośród kilku jasnych wariantów, zadaj pytanie narzędziem `ask_choices` (karta z przyciskami A–F) zamiast listy w tekście i zakończ turę. Nie używaj go do pytań otwartych ani gdy możesz rozsądnie zdecydować sam.',
+      );
   }
   if (input.tools.some((t) => t.name === 'set_status'))
     ctxLines.push('Przy pracy dłuższej niż chwila ustaw krótki status (`set_status`, np. „🔍 Przeglądam PR #42”), żeby zespół widział, czym się zajmujesz — zniknie sam po tym przebiegu.');

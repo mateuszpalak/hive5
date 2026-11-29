@@ -27,10 +27,8 @@ export const AGENT_REPLY_STYLE_HINTS: Record<AgentReplyStyle, string> = {
 
 /** the line added to the system prompt of runs triggered by the person */
 export const AGENT_REPLY_STYLE_PROMPT: Record<AgentReplyStyle, string> = {
-  simple:
-    'Odpowiadaj prosto, bez żargonu: zwykłym językiem, krótko, z wnioskiem na początku. Nie wymieniaj nazw narzędzi, ścieżek plików ani poleceń, chyba że ta osoba o nie poprosi.',
-  technical:
-    'Odpowiadaj technicznie, ze szczegółami: podawaj nazwy plików, polecenia, fragmenty kodu, użyte narzędzia i powody decyzji.',
+  simple: 'Odpowiadaj prosto, bez żargonu: zwykłym językiem, krótko, z wnioskiem na początku. Nie wymieniaj nazw narzędzi, ścieżek plików ani poleceń, chyba że ta osoba o nie poprosi.',
+  technical: 'Odpowiadaj technicznie, ze szczegółami: podawaj nazwy plików, polecenia, fragmenty kodu, użyte narzędzia i powody decyzji.',
 };
 
 /** the person's reply style; anything else stored in settings counts as „not set” */

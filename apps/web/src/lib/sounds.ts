@@ -212,11 +212,7 @@ interface SoundSpec {
 }
 
 /** a note with a soft attack and an exponential tail; `glideTo` bends the pitch over `glide` seconds */
-function note(
-  ctx: BaseAudioContext,
-  out: AudioNode,
-  o: { type?: OscillatorType; freq: number; glideTo?: number; glide?: number; at: number; attack?: number; decay: number; gain?: number },
-): void {
+function note(ctx: BaseAudioContext, out: AudioNode, o: { type?: OscillatorType; freq: number; glideTo?: number; glide?: number; at: number; attack?: number; decay: number; gain?: number }): void {
   const osc = ctx.createOscillator();
   osc.type = o.type ?? 'sine';
   osc.frequency.setValueAtTime(o.freq, o.at);

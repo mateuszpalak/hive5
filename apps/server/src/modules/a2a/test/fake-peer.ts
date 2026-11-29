@@ -1,16 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { AgentCard, Task, TaskState, formatSSEEvent, type Message } from '@a2a-js/sdk';
-import {
-  AgentEvent,
-  DefaultRequestHandler,
-  InMemoryTaskStore,
-  JsonRpcTransportHandler,
-  ServerCallContext,
-  type AgentExecutor,
-  type ExecutionEventBus,
-  type RequestContext,
-} from '@a2a-js/sdk/server';
+import { AgentEvent, DefaultRequestHandler, InMemoryTaskStore, JsonRpcTransportHandler, ServerCallContext, type AgentExecutor, type ExecutionEventBus, type RequestContext } from '@a2a-js/sdk/server';
 import { LegacyJsonRpcTransportHandler } from '@a2a-js/sdk/compat/v0_3/server';
 import { agentMessage, partsToText, textPart } from '../mapping.ts';
 
@@ -80,7 +71,9 @@ export function createSdkPeer(opts: SdkPeerOptions) {
       log.texts.push(text);
       const now = () => new Date().toISOString();
       const status = (state: TaskState, msg?: string) =>
-        bus.publish(AgentEvent.statusUpdate({ taskId, contextId, status: { state, message: msg ? agentMessage({ text: msg, taskId, contextId }) : undefined, timestamp: now() }, metadata: undefined }));
+        bus.publish(
+          AgentEvent.statusUpdate({ taskId, contextId, status: { state, message: msg ? agentMessage({ text: msg, taskId, contextId }) : undefined, timestamp: now() }, metadata: undefined }),
+        );
       bus.publish(
         AgentEvent.task(
           rc.task ?? { id: taskId, contextId, status: { state: TaskState.TASK_STATE_SUBMITTED, message: undefined, timestamp: now() }, artifacts: [], history: [rc.userMessage], metadata: undefined },

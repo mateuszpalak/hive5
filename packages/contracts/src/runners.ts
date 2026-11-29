@@ -304,11 +304,7 @@ export interface PairingStartResponse {
 export const PAIRING_USER_CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
 export const pairingApproveBodySchema = z.object({
-  userCode: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(PAIRING_USER_CODE_RE, 'Niepoprawny kod parowania'),
+  userCode: z.string().trim().toUpperCase().regex(PAIRING_USER_CODE_RE, 'Niepoprawny kod parowania'),
   /** rename the device while approving */
   name: z.string().trim().min(1).max(80).optional(),
   /** the owner confirms it is their own machine: `my-device` runs may go there */
@@ -317,11 +313,7 @@ export const pairingApproveBodySchema = z.object({
 
 export const pairingPollBodySchema = z.object({ pollToken: z.string().min(16).max(200) });
 
-export type PairingPollResponse =
-  | { status: 'pending'; expiresAt: IsoDate }
-  | { status: 'approved'; device: Device; token: string }
-  | { status: 'denied' }
-  | { status: 'expired' };
+export type PairingPollResponse = { status: 'pending'; expiresAt: IsoDate } | { status: 'approved'; device: Device; token: string } | { status: 'denied' } | { status: 'expired' };
 
 // ---------------------------------------------------------------------------------------------
 // /ws/runner protocol

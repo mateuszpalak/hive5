@@ -22,9 +22,7 @@ const CORE_SOCKET = process.env['HIVE_CORE_SOCKET'] || join(CORE_STATE, 'run', '
 
 /** first existing hive-core binary (HIVE_CORE_BIN, release, debug) */
 export function coreBinary(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string | null {
-  const candidates = [env['HIVE_CORE_BIN'], join(REPO, 'crates/hive-core/target/release/hive-core'), join(REPO, 'crates/hive-core/target/debug/hive-core')].filter(
-    (p): p is string => Boolean(p),
-  );
+  const candidates = [env['HIVE_CORE_BIN'], join(REPO, 'crates/hive-core/target/release/hive-core'), join(REPO, 'crates/hive-core/target/debug/hive-core')].filter((p): p is string => Boolean(p));
   return candidates.find((p) => exists(p)) ?? null;
 }
 

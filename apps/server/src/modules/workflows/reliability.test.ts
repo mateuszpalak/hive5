@@ -1,5 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AgentsService, ChatService, HiveEventMap, Id, KnowledgeService, MarketplaceService, TasksService, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind, WorkflowRun } from '@hive/contracts';
+import type {
+  AgentsService,
+  ChatService,
+  HiveEventMap,
+  Id,
+  KnowledgeService,
+  MarketplaceService,
+  TasksService,
+  WorkflowEdge,
+  WorkflowGraph,
+  WorkflowNode,
+  WorkflowNodeKind,
+  WorkflowRun,
+} from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { WorkflowEngine } from './engine.ts';
 import { approvalChanges } from './graph.ts';
@@ -154,7 +167,12 @@ describe('idempotent workflow actions', () => {
     const denied = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/comment/review`, headers: t.bearer(member.token), payload: { decision: 'accept' } });
     expect(denied.statusCode).toBe(403);
     const before = marketplace.actions.length;
-    const res = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/comment/review`, headers: t.bearer(owner.token), payload: { decision: 'retry', comment: 'Sprawdziłam — brak komentarza' } });
+    const res = await t.app.inject({
+      method: 'POST',
+      url: `/api/workflows/runs/${r.id}/steps/comment/review`,
+      headers: t.bearer(owner.token),
+      payload: { decision: 'retry', comment: 'Sprawdziłam — brak komentarza' },
+    });
     expect(res.statusCode, res.body).toBe(200);
     run = await waitFor(r.id, (x) => x.status === 'succeeded');
     expect(marketplace.actions.length).toBe(before + 1);
@@ -173,7 +191,12 @@ describe('idempotent workflow actions', () => {
     const before = marketplace.actions.length;
     const bad = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/comment/review`, headers: t.bearer(owner.token), payload: { decision: 'reject' } });
     expect(bad.statusCode).toBe(400); // a rejection needs a reason
-    const res = await t.app.inject({ method: 'POST', url: `/api/workflows/runs/${r.id}/steps/comment/review`, headers: t.bearer(owner.token), payload: { decision: 'accept', comment: 'Komentarz jest na GitHubie' } });
+    const res = await t.app.inject({
+      method: 'POST',
+      url: `/api/workflows/runs/${r.id}/steps/comment/review`,
+      headers: t.bearer(owner.token),
+      payload: { decision: 'accept', comment: 'Komentarz jest na GitHubie' },
+    });
     expect(res.statusCode, res.body).toBe(200);
     const run = await waitFor(r.id, (x) => x.status === 'succeeded');
     expect(marketplace.actions.length).toBe(before);

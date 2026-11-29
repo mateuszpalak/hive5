@@ -150,8 +150,7 @@ export function cleanRuleSet(raw: unknown): GateRuleSet {
   return out;
 }
 
-const strList = (v: unknown): string[] =>
-  (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\n,]/) : []).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
+const strList = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\n,]/) : []).map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
 
 /**
  * Workflow-level rules from an approval node's (rendered) config:
@@ -353,7 +352,13 @@ export function evaluateGate(input: GateEvalInput): GateCard {
       label: `Akceptacja ${ROLE_GENITIVE[r.value]}`,
       source: r.source,
       state: by ? 'met' : 'pending',
-      detail: by ? `Zatwierdził(a): ${name(by)}` : r.value === 'owner' ? 'Czeka na właściciela organizacji' : r.value === 'admin' ? 'Czeka na administratora lub właściciela organizacji' : 'Czeka na dowolnego członka zespołu',
+      detail: by
+        ? `Zatwierdził(a): ${name(by)}`
+        : r.value === 'owner'
+          ? 'Czeka na właściciela organizacji'
+          : r.value === 'admin'
+            ? 'Czeka na administratora lub właściciela organizacji'
+            : 'Czeka na dowolnego członka zespołu',
     });
   }
 

@@ -63,7 +63,9 @@ describe('BlobStore', () => {
   it('creates image thumbnails and dimensions with sharp', async () => {
     const sharp = await loadSharp();
     if (!sharp) return; // optional native dependency
-    const png = await sharp({ create: { width: 1200, height: 600, channels: 3, background: '#3366ff' } }).png().toBuffer();
+    const png = await sharp({ create: { width: 1200, height: 600, channels: 3, background: '#3366ff' } })
+      .png()
+      .toBuffer();
     const store = new BlobStore(root);
     const w = await store.write('chat', chunks(png), { name: 'zrzut.png', maxBytes: 10_000_000 });
     expect(w).toMatchObject({ mimeType: 'image/png', width: 1200, height: 600 });
@@ -119,7 +121,13 @@ describe('prepareRunInput', () => {
       runId: 'run-1',
       workspaceDir: ws,
       supportsImages: true,
-      attachments: [att('t', 'notatka.md', 'text/markdown', 18), att('i', 'ekran.png', 'image/png', 4), att('p', '../../raport.pdf', 'application/pdf', 12), att('p2', 'raport.pdf', 'application/pdf', 13), att('x', 'zgubiony.txt', 'text/plain', 1)],
+      attachments: [
+        att('t', 'notatka.md', 'text/markdown', 18),
+        att('i', 'ekran.png', 'image/png', 4),
+        att('p', '../../raport.pdf', 'application/pdf', 12),
+        att('p2', 'raport.pdf', 'application/pdf', 13),
+        att('x', 'zgubiony.txt', 'text/plain', 1),
+      ],
     });
     expect(input.inlined).toEqual(['t']);
     expect(input.images).toEqual([{ id: 'i', name: 'ekran.png', mediaType: 'image/png', dataBase64: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64') }]);

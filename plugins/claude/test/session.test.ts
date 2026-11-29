@@ -76,7 +76,10 @@ describe('toSdkTool', () => {
   });
 
   it('turns handler exceptions into tool errors', async () => {
-    const boom = toSdkTool(defineTool({ name: 'boom', description: '', inputSchema: z.string(), handler: async () => Promise.reject(new Error('zepsute')) }), () => ({ orgId: 'o', actingUserId: 'u' }));
+    const boom = toSdkTool(defineTool({ name: 'boom', description: '', inputSchema: z.string(), handler: async () => Promise.reject(new Error('zepsute')) }), () => ({
+      orgId: 'o',
+      actingUserId: 'u',
+    }));
     const res = await boom.handler({ input: 'x' } as never, {});
     expect(res).toMatchObject({ isError: true, content: [{ text: 'Błąd narzędzia boom: zepsute' }] });
   });

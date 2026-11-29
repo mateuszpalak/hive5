@@ -1,5 +1,4 @@
-import type { AgentPermissionMode } from '@hive/contracts';
-import type { CatalogItemDetail, DependencyView } from '../marketplace/types';
+import type { AgentPermissionMode, CatalogItemDetail, DependencyView } from '@hive/contracts';
 import { defaultValues } from './AgentForm';
 import type { AgentFormValues } from './types';
 

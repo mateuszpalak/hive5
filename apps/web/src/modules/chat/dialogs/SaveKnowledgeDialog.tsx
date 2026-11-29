@@ -56,7 +56,7 @@ export function SaveKnowledgeDialog({ message, channel, onClose }: { message: Ch
         includeThread: includeThread && hasThread,
       }),
     onSuccess: (doc) => {
-      toast.success('Zapisano do wiedzy', { description: doc.title, action: { label: 'Pokaż', onClick: () => void navigate({ to: "/knowledge/doc/$docId", params: { docId: doc.id } }) } });
+      toast.success('Zapisano do wiedzy', { description: doc.title, action: { label: 'Pokaż', onClick: () => void navigate({ to: '/knowledge/doc/$docId', params: { docId: doc.id } }) } });
       onClose();
     },
     onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),

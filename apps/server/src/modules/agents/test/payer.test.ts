@@ -15,7 +15,7 @@ import {
   type UsageReport,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** PLQ-414 — „shared agent, the caller pays”: who pays for a run, and no silent fallback. */
 
@@ -88,7 +88,18 @@ const fakeChat = {
 } as unknown as ChatService;
 
 function channel(kind: Channel['kind'], members: string[]): Channel & { members: string[] } {
-  const c = { id: crypto.randomUUID(), orgId, kind, name: 'ogolny', topic: '', projectId: null, createdBy: members[0], createdAt: new Date().toISOString(), archivedAt: null, members } as unknown as Channel & { members: string[] };
+  const c = {
+    id: crypto.randomUUID(),
+    orgId,
+    kind,
+    name: 'ogolny',
+    topic: '',
+    projectId: null,
+    createdBy: members[0],
+    createdAt: new Date().toISOString(),
+    archivedAt: null,
+    members,
+  } as unknown as Channel & { members: string[] };
   channels.set(c.id, c);
   return c;
 }
@@ -98,9 +109,32 @@ const agents = () => t.services.agents as unknown as { runAgent(id: string, o: u
 
 /** a chat turn the way the chat module starts it: acting user = the message author */
 async function chatTurn(ch: Channel, authorId: string, body: string, threadId: string | null = null, conversationId: string | null = null): Promise<Handle> {
-  const m = { id: crypto.randomUUID(), channelId: ch.id, threadId, author: { kind: 'user', id: authorId }, body, mentions: [], attachments: [], reactions: [], metadata: {}, editedAt: null, deletedAt: null, createdAt: new Date().toISOString() } as unknown as Message;
+  const m = {
+    id: crypto.randomUUID(),
+    channelId: ch.id,
+    threadId,
+    author: { kind: 'user', id: authorId },
+    body,
+    mentions: [],
+    attachments: [],
+    reactions: [],
+    metadata: {},
+    editedAt: null,
+    deletedAt: null,
+    createdAt: new Date().toISOString(),
+  } as unknown as Message;
   messages.set(m.id, m);
-  return agents().runAgent(agentId, { prompt: body, actingUserId: authorId, context: { channelId: ch.id, ...(threadId ? { threadId } : {}), ...(conversationId ? { conversationId, conversationKey: `chat:${ch.id}:${conversationId}` } : {}), chatMessageId: m.id, transcript: body } });
+  return agents().runAgent(agentId, {
+    prompt: body,
+    actingUserId: authorId,
+    context: {
+      channelId: ch.id,
+      ...(threadId ? { threadId } : {}),
+      ...(conversationId ? { conversationId, conversationKey: `chat:${ch.id}:${conversationId}` } : {}),
+      chatMessageId: m.id,
+      transcript: body,
+    },
+  });
 }
 
 async function api<T = unknown>(method: string, url: string, token: string, payload?: unknown): Promise<{ status: number; body: T }> {
@@ -182,7 +216,9 @@ describe('shared agent, the caller pays (server)', () => {
   it('an exhausted limit fails fast on the caller — no fallback to another account — and the run can be handed off into the conversation', async () => {
     const ch = channel('public', [ala.user.id, bartek.user.id, cezary.user.id]);
     const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
-    await t.services.get('providers').recordLimits(bartek.user.id, 'claude', { provider: 'claude', windows: [{ id: 'five_hour', label: '5 godzin', usedPercent: 100, resetsAt }], fetchedAt: new Date().toISOString(), stale: false });
+    await t.services
+      .get('providers')
+      .recordLimits(bartek.user.id, 'claude', { provider: 'claude', windows: [{ id: 'five_hour', label: '5 godzin', usedPercent: 100, resetsAt }], fetchedAt: new Date().toISOString(), stale: false });
 
     const blocked = await chatTurn(ch, bartek.user.id, 'Zrób przegląd', crypto.randomUUID());
     const done = await blocked.done;
@@ -259,7 +295,12 @@ describe('handoffs from DM tabs (PLQ-414 × PLQ-407)', () => {
 
     // the conversation menu of a DM tab („Zleć wykonanie…”): the tab travels with the request
     const gone = crypto.randomUUID();
-    const fromMenu = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, { executorId: ala.user.id, agentId, prompt: 'hej', source: { kind: 'chat', channelId: dm.id, threadId: null, conversationId: gone } });
+    const fromMenu = await api<{ handoff: Handoff }>('POST', '/api/team/handoffs', bartek.token, {
+      executorId: ala.user.id,
+      agentId,
+      prompt: 'hej',
+      source: { kind: 'chat', channelId: dm.id, threadId: null, conversationId: gone },
+    });
     expect(fromMenu.status).toBe(201);
     expect(fromMenu.body.handoff.source).toMatchObject({ conversationId: gone });
     await api('POST', `/api/team/handoffs/${fromMenu.body.handoff.id}/decide`, ala.token, { decision: 'accept', runnerTarget: 'server' });
@@ -283,7 +324,8 @@ describe('admins and private conversations (PLQ-414)', () => {
     const usage = await api<{ totals: { turns: number } }>('GET', `/api/agents/runs/${inDm.runId}/usage`, ala.token);
     expect(usage.status).toBe(200);
     expect(usage.body.totals.turns).toBeGreaterThan(0);
-    const report = (await api<UsageReport & { perRun: { runId: string; prompt: string; private: boolean; payer?: { userId: string } }[] }>('GET', `/api/agents/${agentId}/usage?days=1`, ala.token)).body;
+    const report = (await api<UsageReport & { perRun: { runId: string; prompt: string; private: boolean; payer?: { userId: string } }[] }>('GET', `/api/agents/${agentId}/usage?days=1`, ala.token))
+      .body;
     expect(report.perRun.find((r) => r.runId === inDm.runId)).toMatchObject({ prompt: '', private: true, payer: { userId: bartek.user.id } });
     expect(report.perUser.some((u) => u.userId === bartek.user.id)).toBe(true);
     // Bartek himself sees everything; another member nothing

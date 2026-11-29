@@ -8,7 +8,10 @@ import type { AutomationActionDef, AutomationInput, AutomationTriggerDef } from 
 
 const uuid = z.string().uuid();
 /** a uuid or a template like "{{projectId}}" (or empty) */
-const idOrTemplate = z.string().max(200).refine((v) => v === '' || /^[0-9a-f-]{36}$/i.test(v) || /\{\{.+\}\}/.test(v), 'Wymagany identyfikator albo zmienna {{…}}');
+const idOrTemplate = z
+  .string()
+  .max(200)
+  .refine((v) => v === '' || /^[0-9a-f-]{36}$/i.test(v) || /\{\{.+\}\}/.test(v), 'Wymagany identyfikator albo zmienna {{…}}');
 const uniqueIds = (actions: { id?: string | undefined }[], ctx: z.RefinementCtx) => {
   const ids = actions.flatMap((a) => (a.id ? [a.id] : []));
   if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'Zduplikowane id akcji' });
@@ -23,12 +26,24 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Godzina w formacie H
 export const schedulePresetSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('daily'), time }),
   z.object({ type: z.literal('weekdays'), time }),
-  z.object({ type: z.literal('interval'), minutes: z.number().int().min(1).max(7 * 24 * 60) }),
+  z.object({
+    type: z.literal('interval'),
+    minutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(7 * 24 * 60),
+  }),
   z.object({ type: z.literal('cron') }),
 ]);
 
 const INTERNAL_EVENT_NAMES = new Set(INTERNAL_EVENTS.map((e) => e.event));
-const eventName = z.string().trim().min(1).max(120).regex(/^[a-z0-9_.*-]+$/i, 'Niepoprawna nazwa zdarzenia');
+const eventName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .regex(/^[a-z0-9_.*-]+$/i, 'Niepoprawna nazwa zdarzenia');
 
 export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
   .discriminatedUnion('kind', [
@@ -41,7 +56,12 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
     }),
     z.object({
       kind: z.literal('poll'),
-      source: z.string().trim().min(1).max(64).regex(/^[a-z0-9-]+$/),
+      source: z
+        .string()
+        .trim()
+        .min(1)
+        .max(64)
+        .regex(/^[a-z0-9-]+$/),
       event: eventName,
       intervalSeconds: z
         .number()
@@ -54,7 +74,12 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
     }),
     z.object({
       kind: z.literal('webhook'),
-      source: z.string().trim().min(1).max(64).regex(/^[a-z0-9-]+$/),
+      source: z
+        .string()
+        .trim()
+        .min(1)
+        .max(64)
+        .regex(/^[a-z0-9-]+$/),
       event: eventName,
       filter: filterSchema.optional(),
     }),
@@ -76,7 +101,11 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
   }) as unknown as z.ZodType<AutomationTriggerDef>;
 
 const text = (max: number) => z.string().max(max);
-const actionId = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/, 'Id akcji: litery, cyfry i _').max(40).optional();
+const actionId = z
+  .string()
+  .regex(/^[a-zA-Z][a-zA-Z0-9_]*$/, 'Id akcji: litery, cyfry i _')
+  .max(40)
+  .optional();
 
 export const actionSchema: z.ZodType<AutomationActionDef> = z
   .discriminatedUnion('kind', [
@@ -90,7 +119,11 @@ export const actionSchema: z.ZodType<AutomationActionDef> = z
       wait: z.boolean().optional(),
       noChangesMarker: z.string().max(100).optional(),
       /** where the agent runs (PLAN §4a); default: the agent's runner */
-      runner: z.string().trim().regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>').optional(),
+      runner: z
+        .string()
+        .trim()
+        .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>')
+        .optional(),
     }),
     z.object({
       id: actionId,

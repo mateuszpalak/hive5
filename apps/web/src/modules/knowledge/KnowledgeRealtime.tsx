@@ -12,9 +12,7 @@ export function KnowledgeRealtime() {
     void qc.invalidateQueries({ queryKey: kKeys.all });
   });
   useWsEvent('knowledge.memory.changed', ({ memory }) => void qc.invalidateQueries({ queryKey: [...kKeys.org(memory.orgId), 'memories'] }));
-  useWsEvent('knowledge.embeddings.status', ({ orgId, status }) =>
-    qc.setQueryData<SemanticInfo>(kKeys.semantic(orgId), (prev) => (prev ? { ...prev, status: { ...prev.status, ...status } } : prev)),
-  );
+  useWsEvent('knowledge.embeddings.status', ({ orgId, status }) => qc.setQueryData<SemanticInfo>(kKeys.semantic(orgId), (prev) => (prev ? { ...prev, status: { ...prev.status, ...status } } : prev)));
   useWsEvent('knowledge.code.status', ({ orgId, repo }) => {
     qc.setQueryData<CodeIndexOverview>(kKeys.code(orgId), (prev) => (prev ? { ...prev, repos: prev.repos.map((r) => (r.projectId === repo.projectId ? repo : r)) } : prev));
     if (repo.status === 'ready' || repo.status === 'off') void qc.invalidateQueries({ queryKey: [...kKeys.code(orgId), 'search'] });

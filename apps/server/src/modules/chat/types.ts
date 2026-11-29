@@ -1,18 +1,4 @@
-import type {
-  Actor,
-  AgentStatusLine,
-  Attachment,
-  Channel,
-  ChannelNotificationLevel,
-  Id,
-  IsoDate,
-  Mention,
-  Message,
-  Reminder,
-  ReminderStatus,
-  ReminderTarget,
-  ThreadSubscriptionState,
-} from '@hive/contracts';
+import type { Actor, AgentStatusLine, Attachment, Channel, ChannelNotificationLevel, Id, IsoDate, Mention, Message, ThreadSubscriptionState } from '@hive/contracts';
 
 export type ChannelMemberRole = 'owner' | 'member';
 
@@ -129,4 +115,3 @@ export interface ThreadSubscriptionInfo {
 }
 
 export type { ChatRemindersService } from '@hive/contracts';
-

@@ -55,16 +55,7 @@ describe('buildRows', () => {
       msg('e', 'y', '2026-11-26T09:01:00'),
     ];
     const rows = buildRows(list, { unreadFromId: firstUnreadId(list, ME, '2026-11-26T08:00:00'), now: new Date('2026-11-26T12:00:00') });
-    expect(rows.map((r) => (r.type === 'message' ? `${r.message.id}${r.compact ? '*' : ''}` : r.type === 'day' ? r.label : 'NEW'))).toEqual([
-      'Wczoraj',
-      'a',
-      'b*',
-      'c',
-      'Dzisiaj',
-      'NEW',
-      'd',
-      'e*',
-    ]);
+    expect(rows.map((r) => (r.type === 'message' ? `${r.message.id}${r.compact ? '*' : ''}` : r.type === 'day' ? r.label : 'NEW'))).toEqual(['Wczoraj', 'a', 'b*', 'c', 'Dzisiaj', 'NEW', 'd', 'e*']);
   });
 
   it('starts a new group for a thread reply also sent to the channel', () => {
@@ -102,7 +93,14 @@ describe('helpers', () => {
 
   it('names DMs by the other participants', () => {
     const lookup = makeLookup({ users: [{ id: 'u1', name: 'Ala', email: '', avatarUrl: null }], agents: [{ id: 'a1', slug: 'r', name: 'Reviewer', avatar: null, role: '', status: 'idle' }] });
-    const dm = channel({ kind: 'group_dm', members: [{ kind: 'user', id: ME }, { kind: 'user', id: 'u1' }, { kind: 'agent', id: 'a1' }] });
+    const dm = channel({
+      kind: 'group_dm',
+      members: [
+        { kind: 'user', id: ME },
+        { kind: 'user', id: 'u1' },
+        { kind: 'agent', id: 'a1' },
+      ],
+    });
     expect(channelTitle(dm, ME, lookup)).toBe('Ala, Reviewer');
     expect(channelTitle(channel({ name: 'dev' }), ME, lookup)).toBe('dev');
   });
