@@ -1,5 +1,6 @@
 import type { HiveEventMap, HiveEventType, Id, PresenceStatus, WsClientMessage, WsServerMessage } from '@hive/contracts';
 import { platform } from '@/platform';
+import { serverContract } from './server-contract';
 
 export type WsStatus = 'idle' | 'connecting' | 'open' | 'closed';
 
@@ -139,6 +140,8 @@ export class WsClient {
       case 'hello':
         this.userId = msg.userId;
         this.connectionId = msg.connectionId;
+        // PLQ-421: compared on every connect — a reconnect may land on an updated server
+        serverContract.announce(msg);
         this.#presence = new Map(msg.online.map((o) => [o.userId, o.status]));
         this.#presence.set(msg.userId, 'online');
         this.#emitPresence();

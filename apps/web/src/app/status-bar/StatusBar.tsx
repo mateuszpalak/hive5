@@ -21,6 +21,7 @@ import {
 import { PREVIEW_FEATURE_IDS } from '@hive/contracts';
 import { useFeature } from '@/lib/features';
 import { useWsStatus } from '@/lib/hooks';
+import { useContractState, type ContractState } from '@/lib/server-contract';
 import { platform, type HostMetrics } from '@/platform';
 import { cn, toast, type LimitLevel } from '@/ui';
 import { useSession } from '../session';
@@ -33,6 +34,7 @@ import {
   batteryTone,
   CONNECTION_LABEL,
   connectionState,
+  contractSummary,
   formatGb,
   loadTone,
   memoryPercent,
@@ -220,7 +222,9 @@ function ConnectionItem({
   appVersion,
   devices,
   syncing,
+  contract,
 }: {
+  contract: ContractState | null;
   state: ConnectionState;
   latencyMs: number | null;
   serverVersion: string | null;
@@ -228,12 +232,14 @@ function ConnectionItem({
   devices: { online: number; total: number } | null;
   syncing: string[];
 }) {
+  const summary = contractSummary(contract);
   const lines = [
     `Serwer: ${CONNECTION_LABEL[state].toLowerCase()}${state === 'online' && latencyMs !== null ? `, odpowiedź w ${latencyMs} ms` : ''}`,
     devices && devices.total > 0 ? `Urządzenia: ${devices.online} z ${devices.total} online` : null,
     syncing.length ? `Indeksowanie kodu: ${syncing.join(', ')}` : null,
     serverVersion ? `Wersja serwera: ${serverVersion}` : null,
     appVersion ? `Wersja aplikacji: ${appVersion}` : null,
+    ...summary.lines,
   ].filter(Boolean) as string[];
   return (
     <BarItem item="connection" label={`Połączenie. ${lines.join('. ')}`} tip={`${lines.join('\n')}\nKliknij, aby otworzyć ustawienia aplikacji.`} to={SETTINGS_LINK} align="end" className={cn(state === 'offline' && 'text-danger')}>
@@ -255,6 +261,12 @@ function ConnectionItem({
         </span>
       )}
       {serverVersion && <span className="text-subtle tabular-nums @max-4xl:hidden">v{serverVersion}</span>}
+      {summary.short && (
+        <span data-testid="contract-mismatch" className={cn('inline-flex items-center gap-1', WARN_INK)}>
+          <AlertTriangle aria-hidden />
+          <span className="@max-3xl:hidden">{summary.short}</span>
+        </span>
+      )}
     </BarItem>
   );
 }
@@ -368,6 +380,7 @@ export function StatusBar() {
   const health = useServerHealth(show('connection'));
   const appVersion = useAppVersion(show('connection'));
   const syncing = useCodeSync(show('connection'));
+  const contract = useContractState();
   const wsStatus = useWsStatus();
   const online = useBrowserOnline();
   const inbox = useFeature(PREVIEW_FEATURE_IDS.inbox);
@@ -425,6 +438,7 @@ export function StatusBar() {
         appVersion={appVersion.data ?? null}
         devices={dash.data?.counters.devices ?? null}
         syncing={syncing}
+        contract={contract}
       />
     ),
   ].filter(Boolean);

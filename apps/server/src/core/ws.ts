@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import {
+  serverContractInfo,
   WS_CLOSE,
   wsClientMessageSchema,
   type Id,
@@ -182,6 +183,7 @@ export class WsHub implements PresenceApi {
       userId: user.id,
       connectionId: conn.id,
       online: [...online].map(([userId, status]) => ({ userId, status })),
+      ...serverContractInfo(),
     });
     if (!wasOnline) this.#broadcastPresence(user.id);
     return conn;

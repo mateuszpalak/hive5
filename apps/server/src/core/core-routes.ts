@@ -7,6 +7,7 @@ import {
   updateProfileBodySchema,
   updateProjectBodySchema,
   updateSettingsBodySchema,
+  serverContractInfo,
   type ApiTokenInfo,
   type Me,
   type OrgMemberResponse,
@@ -14,6 +15,7 @@ import {
   type OrgWithRole,
   type Project,
   type ProjectsResponse,
+  type ServerHealth,
 } from '@hive/contracts';
 import type { AuthApi } from './auth/guards.ts';
 import type { SessionStore } from './auth/sessions.ts';
@@ -43,7 +45,8 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
 
   app.get('/api/health', async () => {
     await db`SELECT 1`;
-    return { ok: true, version: deps.version, connections: hub.connectionCount };
+    const health: ServerHealth = { ok: true, version: deps.version, connections: hub.connectionCount, ...serverContractInfo() };
+    return health;
   });
 
   // ---- me --------------------------------------------------------------------------------------

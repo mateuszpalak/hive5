@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListTodo, MessageSquareReply, MoreHorizontal, PauseCircle, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import { messageChoices, type Id } from '@hive/contracts';
-import { HandoffButton, ModuleSlot, ProfileTrigger, useSession } from '@/shell';
+import { HandoffButton, ModuleSlot, ProfileTrigger, useServerCapability, useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
@@ -164,7 +164,9 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
   const guest = isGuestReply(m);
   const steer = steerMark(m);
   // private 👍 / 👎 on agent replies (AgentFeedback.tsx) — never a public 👎 count
-  const rateable = !preview && isRateableAgentReply(m);
+  // PLQ-421: no 👍/👎 on a server that cannot store them
+  const feedbackSupported = useServerCapability('agent-learning') !== false;
+  const rateable = !preview && feedbackSupported && isRateableAgentReply(m);
   const rating = useMyRating(m.channelId, m.id, rateable);
   const rate = useRateAgentReply(m);
   const [improve, setImprove] = useState(false);
