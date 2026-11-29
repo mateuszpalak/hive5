@@ -1,8 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Gauge, ListChecks, LogOut, Monitor, Moon, Settings, Sun, WifiOff } from 'lucide-react';
+import { Check, ListChecks, LogOut, Monitor, Moon, Sun, WifiOff } from 'lucide-react';
 import type { NavItem } from '@/module-api';
 import { logout } from '@/lib/auth';
 import { usePresence, useWsStatus } from '@/lib/hooks';
@@ -11,8 +11,6 @@ import { useTheme } from '@/lib/theme';
 import { ws } from '@/lib/ws';
 import { Avatar, cn, Menu } from '@/ui';
 import { useSession } from './session';
-import { useStatusDashboard } from './status-bar/data';
-import { barLimits, worstLevel } from './status-bar/format';
 import { railFooterNavItems, railNavItems } from './TopNav';
 
 // ---- tooltip ---------------------------------------------------------------------------------------
@@ -93,12 +91,7 @@ function UserMenu() {
   const [theme, setTheme] = useTheme();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  // PLQ-447: the rail's limit rings are gone (the status bar shows the same numbers); the menu keeps
-  // them reachable when the status bar or its limits item is switched off
-  const dash = useStatusDashboard(true);
-  const limits = useMemo(() => barLimits(dash.data?.limits), [dash.data?.limits]);
-  const critical = limits.length > 0 && worstLevel(limits.map((l) => l.level)) === 'critical';
-  const limitsHint = limits.map((l) => `${l.short} ${l.left === null ? '?' : `${l.left}%`}`).join(' · ');
+  // the Claude limits live in the status bar only (no limit rings in the rail, no user menu item)
   return (
     <Menu
       items={[
@@ -115,13 +108,6 @@ function UserMenu() {
           onSelect: () => void navigate({ to: '/people/$userId', params: { userId: user.id } } as never),
         },
         { type: 'separator' },
-        { label: 'Ustawienia', icon: <Settings />, onSelect: () => void navigate({ to: '/settings' }) },
-        {
-          label: 'Limity Claude',
-          icon: <Gauge />,
-          ...(limitsHint ? { hint: <span className={cn('tabular-nums', critical && 'font-medium text-danger')}>{limitsHint}</span> } : {}),
-          onSelect: () => void navigate({ to: '/settings', search: { tab: 'ai-accounts' } as never }),
-        },
         {
           // U7: brings back the onboarding bar on Pulpit (hidden, finished or for an older account)
           label: 'Pierwsze kroki',
