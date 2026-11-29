@@ -342,6 +342,19 @@ interface ChatTrigger {
   parentRunId: Id | null;
 }
 
+/** Name of a provider in Polish messages („konta Codex”, „Limit … Claude”). */
+export function providerLabel(provider: string | null | undefined): string {
+  return provider === 'codex' ? 'Codex' : !provider || provider === 'claude' ? 'Claude' : provider;
+}
+
+/**
+ * Can this hive-core daemon run sessions of the provider? Claude always; other providers only
+ * when the daemon announces them in `server.hello.features` (PLQ-427: `codex`).
+ */
+export function coreSupportsProvider(features: readonly string[], provider: string | null | undefined): boolean {
+  return !provider || provider === 'claude' || features.includes(provider);
+}
+
 const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
 /** hive-core turns get this after a daemon restart interrupted them (HIVE-CORE.md §6.6) */
@@ -967,6 +980,8 @@ export class RunManager {
     const mode = this.#d.runtime ?? 'sdk';
     if (mode !== 'sdk' && this.#d.core && !options.cwd) {
       const client = await this.#d.core.ready();
+      // PLQ-427: a daemon without the provider (older hive-core: Claude only) → the in-process provider plugin
+      if (client && !coreSupportsProvider(client.hello.features, agent.provider)) return this.#executeOnSdk(live, agent, options, io);
       if (client) return this.#executeOnCore(live, agent, options, io, client);
       if (mode === 'core') {
         const error = 'Hive5 Core (runtime agentów na serwerze) jest niedostępny — spróbuj ponownie za chwilę.';
@@ -988,7 +1003,7 @@ export class RunManager {
     const user = await ctx.identity.getUser(live.executorUserId).catch(() => null);
     const who = live.executorUserId === live.actingUserId ? 'Twój limit' : `Limit wykonawcy (${user?.name || user?.email || 'inna osoba'})`;
     const at = new Date(window.resetsAt).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    return `${who} Claude jest wyczerpany (${window.label}, odnowienie ${at}). Agent działa na limicie osoby, która go wywołała — zleć wykonanie komuś z wolnym limitem („Zleć wykonanie…”) albo poczekaj na odnowienie.`;
+    return `${who} ${providerLabel(provider)} jest wyczerpany (${window.label}, odnowienie ${at}). Agent działa na limicie osoby, która go wywołała — zleć wykonanie komuś z wolnym limitem („Zleć wykonanie…”) albo poczekaj na odnowienie.`;
   }
 
   // ---- F7: pause at 95 % of the payer's limit (packages/contracts/src/limit-guard.ts) ---------------
@@ -1191,7 +1206,7 @@ export class RunManager {
         throw new RunError(
           account.error && account.error !== 'Wkrótce'
             ? `${account.error}`
-            : `${live.executorUserId === options.actingUserId ? 'Osoba uruchamiająca agenta' : 'Wykonawca zlecenia'} nie ma połączonego konta ${agent.provider === 'claude' ? 'Claude' : agent.provider} — połącz je w Ustawieniach → Konta AI.`,
+            : `${live.executorUserId === options.actingUserId ? 'Osoba uruchamiająca agenta' : 'Wykonawca zlecenia'} nie ma połączonego konta ${providerLabel(agent.provider)} — połącz je w Ustawieniach → Konta AI.`,
         );
       }
 
