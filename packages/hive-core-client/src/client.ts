@@ -1,6 +1,16 @@
 import { EventEmitter } from 'node:events';
 import { createConnection } from 'node:net';
 import type { Duplex } from 'node:stream';
+import {
+  CORE_CLIENT_REQUIREMENTS,
+  CORE_CONTRACT_REVISION,
+  coreCompatibility,
+  coreCompatibilityMessage,
+  readCoreContract,
+  type CoreClientRequirements,
+  type CoreCompatibility,
+  type CoreContract,
+} from '@hive/contracts';
 import { encodeLine, LineTooLongError, NdjsonDecoder } from './ndjson.ts';
 import {
   CORE_ERROR,
@@ -22,6 +32,7 @@ import {
   type SessionAttachParams,
   type SessionStartParams,
 } from './protocol.ts';
+import { parseCoreFrame, parseCoreNotification, parseCoreResult, type CoreFrame, type ParsedNotification } from './schema.ts';
 
 /** Error returned by the daemon (or produced locally: disconnected / timeout). */
 export class CoreRpcError extends Error {
@@ -48,7 +59,55 @@ export class CoreRpcError extends Error {
 export const CLIENT_ERROR = {
   disconnected: -32090,
   closed: -32091,
+  /** the daemon answered with a result that does not match the protocol (PLQ-424) */
+  invalidResponse: -32092,
 } as const;
+
+/**
+ * The daemon cannot be used by this client: another protocol, or a contract revision outside what
+ * the client supports. `message` is the Polish sentence for the UI („Hive5 Core wymaga
+ * aktualizacji…”); `compatibility` says which side must be updated.
+ */
+export class CoreIncompatibleError extends CoreRpcError {
+  override name = 'CoreIncompatibleError';
+  readonly compatibility: Exclude<CoreCompatibility, { status: 'ok' }>;
+  readonly coreVersion: string;
+
+  constructor(compatibility: Exclude<CoreCompatibility, { status: 'ok' }>, coreVersion: string) {
+    super(CORE_ERROR.unauthorized, coreCompatibilityMessage(compatibility, coreVersion) ?? 'Hive5 Core is incompatible', {
+      reason: compatibility.reason === 'protocol' ? 'protocol_mismatch' : 'contract_mismatch',
+    });
+    this.compatibility = compatibility;
+    this.coreVersion = coreVersion;
+  }
+}
+
+export type CoreFrameErrorKind = 'invalid-json' | 'invalid-frame' | 'invalid-notification' | 'invalid-result';
+
+/**
+ * A line the daemon sent that does not match the protocol. The client drops it (an invalid result
+ * rejects its call with `CLIENT_ERROR.invalidResponse`), logs it and emits `frameError`; it is never
+ * thrown into callers. `issues` names the fields, never their contents.
+ */
+export class CoreFrameError extends Error {
+  override name = 'CoreFrameError';
+  readonly kind: CoreFrameErrorKind;
+  readonly method: string | null;
+  readonly issues: string;
+
+  constructor(kind: CoreFrameErrorKind, method: string | null, issues: string) {
+    super(`hive-core sent ${kind === 'invalid-json' ? 'a line that is not JSON' : `an invalid ${kind.slice('invalid-'.length)}${method ? ` (${method})` : ''}`}: ${issues}`);
+    this.kind = kind;
+    this.method = method;
+    this.issues = issues;
+  }
+}
+
+export interface CoreClientLogger {
+  warn(message: string, meta?: Record<string, unknown>): void;
+}
+
+const consoleLogger: CoreClientLogger = { warn: (message, meta) => console.warn(`[hive-core-client] ${message}`, meta ?? '') };
 
 export interface ReconnectOptions {
   initialDelayMs?: number;
@@ -68,6 +127,10 @@ export interface HiveCoreClientOptions {
   requestTimeoutMs?: number;
   /** reconnect after the connection drops; subscriptions resume from their last seq */
   reconnect?: boolean | ReconnectOptions;
+  /** where dropped (malformed) frames are logged (default: console.warn) */
+  logger?: CoreClientLogger;
+  /** protocol / contract revisions this client accepts (default: `CORE_CLIENT_REQUIREMENTS`) */
+  requirements?: CoreClientRequirements;
 }
 
 export interface CallOptions {
@@ -140,6 +203,10 @@ export interface HiveCoreClientEvents {
   /** reconnect gave up / close() called */
   close: [];
   error: [error: Error];
+  /** a frame was dropped because it does not match the protocol (PLQ-424) */
+  frameError: [error: CoreFrameError];
+  /** a (re)connect found a daemon this client cannot use; reconnects keep trying */
+  incompatible: [error: CoreIncompatibleError];
 }
 
 const MAX_ORPHANS = 10_000;
@@ -166,6 +233,9 @@ export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
   /** notifications for subscription ids not registered yet (response/notification race guard) */
   readonly #orphans = new Map<string, CoreEvent[]>();
   #hello: ServerHelloResult | null = null;
+  #contract: CoreContract | null = null;
+  #incompatible: CoreIncompatibleError | null = null;
+  readonly #log: CoreClientLogger;
   #closed = false;
   #finished = false;
   #reconnecting: Promise<void> | null = null;
@@ -181,6 +251,7 @@ export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
           maxAttempts: (typeof r === 'object' && r.maxAttempts) || Number.POSITIVE_INFINITY,
         }
       : null;
+    this.#log = opts.logger ?? consoleLogger;
     // 'error' without listeners would throw — errors are reported through calls instead
     this.on('error', () => {});
   }
@@ -202,6 +273,16 @@ export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
     return this.#stream !== null && this.#hello !== null;
   }
 
+  /** contract of the connected daemon (revision 0 + null capabilities = built before PLQ-424) */
+  get contract(): CoreContract | null {
+    return this.#contract;
+  }
+
+  /** set while the last (re)connect found an incompatible daemon (UI: „Hive5 Core wymaga aktualizacji”) */
+  get incompatibility(): CoreIncompatibleError | null {
+    return this.#incompatible;
+  }
+
   // ---- connection --------------------------------------------------------------------------------
 
   async #open(): Promise<ServerHelloResult> {
@@ -215,11 +296,26 @@ export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
     const hello = (await this.#rawCall('server.hello', {
       client: { name: this.#opts.clientName, version: this.#opts.clientVersion },
       protocol: CORE_PROTOCOL_VERSION,
-    })) as ServerHelloResult;
-    if (hello.protocol !== CORE_PROTOCOL_VERSION) {
+      contractRevision: CORE_CONTRACT_REVISION,
+    }).catch((err: unknown) => {
       stream.destroy();
-      throw new CoreRpcError(CORE_ERROR.unauthorized, `hive-core protocol ${hello.protocol} is not supported (expected ${CORE_PROTOCOL_VERSION})`, { reason: 'protocol_mismatch' });
+      throw err;
+    })) as ServerHelloResult;
+    const contract = readCoreContract(hello);
+    const compatibility = coreCompatibility(contract, this.#opts.requirements ?? CORE_CLIENT_REQUIREMENTS);
+    if (compatibility.status !== 'ok') {
+      stream.destroy();
+      const err = new CoreIncompatibleError(compatibility, hello.version);
+      const changed = this.#incompatible?.message !== err.message;
+      this.#incompatible = err;
+      if (changed) {
+        this.#log.warn(err.message, { core: hello.version, protocol: hello.protocol, contractRevision: contract.revision });
+        this.emit('incompatible', err);
+      }
+      throw err;
     }
+    this.#incompatible = null;
+    this.#contract = contract;
     this.#hello = hello;
     return hello;
   }
@@ -248,40 +344,60 @@ export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
       return;
     }
     for (const line of lines) {
-      let msg: Record<string, unknown>;
+      let msg: unknown;
       try {
-        msg = JSON.parse(line) as Record<string, unknown>;
+        msg = JSON.parse(line);
       } catch {
-        this.emit('error', new Error('hive-core sent invalid JSON'));
+        this.#dropFrame(new CoreFrameError('invalid-json', null, `${Buffer.byteLength(line)} bytes`));
         continue;
       }
-      this.#dispatch(msg);
+      const frame = parseCoreFrame(msg);
+      if (frame.status === 'ok') this.#dispatch(frame.value);
+      else if (frame.status === 'invalid') this.#dropFrame(new CoreFrameError('invalid-frame', null, frame.issues));
     }
   }
 
-  #dispatch(msg: Record<string, unknown>): void {
-    const id = msg['id'] as JsonRpcId | null | undefined;
-    if (typeof msg['method'] === 'string' && (id === undefined || id === null)) {
-      this.#onNotification(msg['method'], msg['params']);
+  #dropFrame(err: CoreFrameError): void {
+    this.#log.warn(err.message, { kind: err.kind, method: err.method });
+    this.emit('frameError', err);
+  }
+
+  #dispatch(frame: CoreFrame): void {
+    if (frame.kind === 'notification') {
+      const parsed = parseCoreNotification(frame.method, frame.params);
+      if (parsed.status === 'invalid') this.#dropFrame(new CoreFrameError('invalid-notification', frame.method, parsed.issues));
+      else if (parsed.status === 'ok') this.#onNotification(parsed.value);
       return;
     }
-    if (id === undefined || id === null) {
+    if (frame.id === null) {
       // error without id (parse error on our side of the wire) — nothing to correlate
-      if (msg['error']) this.emit('error', CoreRpcError.from(msg['error'] as JsonRpcErrorObject));
+      if (frame.kind === 'error') this.emit('error', CoreRpcError.from(frame.error));
       return;
     }
-    const pending = this.#pending.get(id);
+    const pending = this.#pending.get(frame.id);
     if (!pending) return;
-    this.#pending.delete(id);
+    this.#pending.delete(frame.id);
     pending.cleanup();
-    if (msg['error']) pending.reject(CoreRpcError.from(msg['error'] as JsonRpcErrorObject));
-    else pending.resolve(msg['result']);
+    if (frame.kind === 'error') {
+      pending.reject(CoreRpcError.from(frame.error));
+      return;
+    }
+    const result = parseCoreResult(pending.method, frame.result);
+    if (result.status === 'invalid') {
+      const err = new CoreFrameError('invalid-result', pending.method, result.issues);
+      this.#dropFrame(err);
+      pending.reject(new CoreRpcError(CLIENT_ERROR.invalidResponse, err.message, { reason: 'invalid_response' }));
+      return;
+    }
+    pending.resolve(result.status === 'ok' ? result.value : frame.result);
   }
 
-  #onNotification(method: string, params: unknown): void {
-    switch (method) {
+  #onNotification(n: ParsedNotification): void {
+    switch (n.method) {
+      case 'unknown':
+        return;
       case 'event': {
-        const p = params as CoreNotificationMap['event'];
+        const p = n.params;
         const sub = this.#subs.get(p.subscriptionId);
         if (!sub) {
           const list = this.#orphans.get(p.subscriptionId) ?? [];
@@ -293,7 +409,7 @@ export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
         break;
       }
       case 'events.overflow': {
-        const p = params as CoreNotificationMap['events.overflow'];
+        const p = n.params;
         const sub = this.#subs.get(p.subscriptionId);
         if (sub && !sub.closed) {
           this.#subs.delete(sub.id);
@@ -302,12 +418,12 @@ export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
         break;
       }
       case 'terminal.output': {
-        const p = params as CoreNotificationMap['terminal.output'];
+        const p = n.params;
         this.#attachments.get(p.attachmentId)?.onOutput?.(Buffer.from(p.dataBase64, 'base64'), p.outputSeq);
         break;
       }
       case 'session.detached': {
-        const p = params as CoreNotificationMap['session.detached'];
+        const p = n.params;
         const a = this.#attachments.get(p.attachmentId);
         if (a) {
           this.#attachments.delete(p.attachmentId);
@@ -316,7 +432,7 @@ export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
         break;
       }
     }
-    this.emit('notification', method, params);
+    this.emit('notification', n.method, n.params);
   }
 
   #deliver(sub: SubState, event: CoreEvent): void {

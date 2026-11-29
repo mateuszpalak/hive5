@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 
 use crate::daemon::{ApproveParams, Daemon, ReadParams};
 use crate::error::{RpcError, RpcResult};
+use crate::protocol::{HelloResult, CAPABILITIES, CONTRACT_REVISION};
 use crate::rpc::conn::{AttachMode, ConnHandle};
 use crate::terminal::key_bytes;
 use crate::types::*;
@@ -35,14 +36,22 @@ pub fn hello(d: &Daemon, conn: &ConnHandle, params: &Value) -> RpcResult<Value> 
         )
         .with("supported", json!([PROTOCOL_VERSION])));
     }
-    Ok(json!({
-        "protocol": PROTOCOL_VERSION,
-        "version": VERSION,
-        "daemonId": d.daemon_id,
-        "startedAt": d.started_at,
-        "features": d.features(),
-        "connectionId": conn.id,
-    }))
+    if let Some(rev) = params.get("contractRevision").and_then(Value::as_u64) {
+        if rev != u64::from(CONTRACT_REVISION) {
+            tracing::info!(client = ?params.get("client"), client_revision = rev, revision = CONTRACT_REVISION, "client speaks another contract revision");
+        }
+    }
+    let result = HelloResult {
+        protocol: PROTOCOL_VERSION,
+        version: VERSION.to_string(),
+        daemon_id: d.daemon_id.clone(),
+        started_at: d.started_at.clone(),
+        features: d.features().into_iter().map(str::to_string).collect(),
+        connection_id: conn.id.clone(),
+        contract_revision: CONTRACT_REVISION,
+        capabilities: CAPABILITIES.iter().map(|c| (*c).to_string()).collect(),
+    };
+    serde_json::to_value(result).map_err(|e| RpcError::internal(e.to_string()))
 }
 
 /// Dispatch one request. `Ok(None)` = the method already wrote its response.

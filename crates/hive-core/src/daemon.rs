@@ -17,6 +17,7 @@ use crate::error::{RpcError, RpcResult};
 use crate::isolation::{self, Caps, UidAllocator};
 use crate::journal::JournalOptions;
 use crate::paths::Paths;
+use crate::protocol::{DaemonInfo, IsolationInfo, SandboxKind, SessionsCounts};
 use crate::rpc::conn::{AttachMode, AttachmentInfo, ConnHandle};
 use crate::session::{self, ApprovalAnswer, PendingApproval, PrivateState, Session, SessionFile, SessionState};
 use crate::store;
@@ -859,24 +860,22 @@ impl Daemon {
     pub fn daemon_info(&self) -> Value {
         let all: Vec<CoreSession> = self.all_sessions().iter().map(|s| s.snapshot()).filter(|s| s.lifecycle != Lifecycle::Exited).collect();
         let runner = self.runner_info();
-        json!({
-            "version": VERSION,
-            "protocol": PROTOCOL_VERSION,
-            "pid": std::process::id(),
-            "startedAt": self.started_at,
-            "stateDir": self.paths.state,
-            "socket": self.paths.socket,
-            "sessions": {
-                "total": all.len(),
-                "working": all.iter().filter(|s| s.status == SessionStatus::Working).count(),
-                "blocked": all.iter().filter(|s| s.status == SessionStatus::Blocked).count(),
+        let count = |status: SessionStatus| all.iter().filter(|s| s.status == status).count() as u64;
+        let info = DaemonInfo {
+            version: VERSION.to_string(),
+            protocol: PROTOCOL_VERSION,
+            pid: std::process::id(),
+            started_at: self.started_at.clone(),
+            state_dir: self.paths.state.display().to_string(),
+            socket: self.paths.socket.display().to_string(),
+            sessions: SessionsCounts { total: all.len() as u64, working: count(SessionStatus::Working), blocked: count(SessionStatus::Blocked) },
+            runner: (runner.state != "disabled").then_some(runner),
+            isolation: IsolationInfo {
+                run_as: self.cfg.isolation.run_as.enabled && self.caps.root,
+                sandbox: if self.caps.bwrap.is_some() { SandboxKind::Bwrap } else { SandboxKind::None },
             },
-            "runner": if runner.state == "disabled" { Value::Null } else { serde_json::to_value(&runner).unwrap_or(Value::Null) },
-            "isolation": {
-                "runAs": self.cfg.isolation.run_as.enabled && self.caps.root,
-                "sandbox": if self.caps.bwrap.is_some() { "bwrap" } else { "none" },
-            },
-        })
+        };
+        serde_json::to_value(info).unwrap_or(Value::Null)
     }
 
     /// Re-read the herdr opt-in (`runner.json` from the server, `config.json` locally).
@@ -1129,7 +1128,7 @@ fn validate_mcp_servers(servers: Option<&BTreeMap<String, Value>>) -> RpcResult<
     Ok(())
 }
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ApproveParams {
     pub session_id: String,
@@ -1140,7 +1139,7 @@ pub struct ApproveParams {
     pub decided_by: Option<String>,
 }
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadParams {
     pub session_id: String,

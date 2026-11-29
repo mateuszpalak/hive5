@@ -18,6 +18,7 @@ pub mod paths;
 pub mod permission;
 #[allow(unsafe_code)] // FFI: flock, the daemonizing double fork, dup2; every block has a SAFETY comment
 pub mod process;
+pub mod protocol;
 pub mod rpc;
 pub mod runner;
 pub mod session;
