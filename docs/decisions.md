@@ -43,8 +43,12 @@ follows in code and product), **links**.
 | [D26](#d26) | 2026-11-29 | Hive5 Core frames are validated against a Rust-generated schema |
 | [D27](#d27) | 2026-11-29 | Typed Tauri commands; no generic daemon passthrough from the webview |
 | [D28](#d28) | 2026-11-29 | Agent results are reviewed by version; commit only after acceptance |
+| [D29](#d29) | 2026-11-29 | Codex is the second agent provider, driven by `codex app-server` |
+| [D30](#d30) | 2026-11-29 | Decision requests and scoped decision tokens |
 | [D31](#d31) | 2026-11-29 | Restarts wait for „Kontynuuj”; Claude Code CLI conversations are imported read-only |
 | [D32](#d32) | 2026-11-29 | Autonomy levels Ask / Auto / Full with scoped overrides; stops always win |
+| [D33](#d33) | 2026-11-29 | Stop rules: dangerous commands always wait for a person |
+| [D34](#d34) | 2026-11-29 | Line comments reach the agent through the composer |
 | [D35](#d35) | 2026-11-29 | „Najpierw plan”: read-only until a person approves the plan |
 
 ---
@@ -642,6 +646,7 @@ follows in code and product), **links**.
   turn a `stop` into `allow`.
 - **Links:** PLQ-434; `packages/contracts/src/stop-rules.ts`, `apps/server/src/modules/agents/stop-rules.ts`.
 
+<a id="d34"></a>
 ## D34 (2026-11-29) Line comments reach the agent through the composer
 
 - **Context:** D28 left line comments on the result diff for PLQ-431; the owner asked that „Wyślij
