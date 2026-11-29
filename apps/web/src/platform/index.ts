@@ -508,12 +508,12 @@ class Platform {
   /**
    * Check for an app update; returns a function that installs it and restarts, or null when the
    * app is up to date. Throws when the check itself fails (network, signature, server) so the UI
-   * never claims "latest version" without knowing.
+   * never claims "latest version" without knowing. `channel` = „Kanał aktualizacji” (PLQ-436).
    */
-  async checkForUpdate(): Promise<{ version: string; notes: string; install: () => Promise<void> } | null> {
+  async checkForUpdate(channel: 'stable' | 'preview' = 'stable'): Promise<{ version: string; notes: string; install: () => Promise<void> } | null> {
     if (this.kind !== 'desktop') return null;
-    // the Rust side asks this server's updater proxy (/api/desktop/updates/…, D23)
-    const update = await invoke<{ version: string; notes: string } | null>('app_update_check', { serverUrl: this.serverUrl() });
+    // the Rust side asks this server's updater proxy (/api/desktop/updates/…?channel=…, D23)
+    const update = await invoke<{ version: string; notes: string } | null>('app_update_check', { serverUrl: this.serverUrl(), channel });
     if (!update) return null;
     return {
       version: update.version,

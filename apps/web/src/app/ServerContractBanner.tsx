@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { compatibilityTitle, missingLabels, useContractState, type ContractState } from '@/lib/server-contract';
 import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
+import { getUpdateChannel } from '@/lib/update-channel';
 import { platform } from '@/platform';
 import { Button, toast } from '@/ui';
 
@@ -30,7 +31,7 @@ function UpdateAppButton() {
     const run = async () => {
       setChecking(true);
       try {
-        const update = await platform.checkForUpdate();
+        const update = await platform.checkForUpdate(getUpdateChannel());
         if (!update) {
           toast.info('Brak nowszej wersji aplikacji', { description: 'Serwer jest nowszy niż najnowsze wydanie aplikacji. Spróbuj ponownie później.' });
           return;

@@ -26,6 +26,7 @@ import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
 import { useSplashSound } from '@/lib/splash-sound';
 import { useTheme } from '@/lib/theme';
+import { parseUpdateChannel, UPDATE_CHANNEL_LABEL, UPDATE_CHANNELS, useUpdateChannel } from '@/lib/update-channel';
 import { platform } from '@/platform';
 import type { SettingsCardSlot } from '@/module-api';
 import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, PageHeader, Select, StatusMark, Switch, Tabs, cn, personStatus, toast, type TabItem } from '@/ui';
@@ -352,10 +353,12 @@ function AppPanel() {
   const [changing, setChanging] = useState(false);
   const [checking, setChecking] = useState(false);
   const [splashSound, setSplashSound] = useSplashSound();
+  const [channel, setChannel] = useUpdateChannel();
+  const channelId = useId();
   async function checkUpdate() {
     setChecking(true);
     try {
-      const update = await platform.checkForUpdate();
+      const update = await platform.checkForUpdate(channel);
       if (!update) toast.success('Masz najnowszą wersję');
       else
         toast.info(`Dostępna wersja ${update.version}`, {
@@ -396,6 +399,21 @@ function AppPanel() {
                       <p className="text-sm text-muted">Brzęczenie pszczół przy uruchamianiu aplikacji.</p>
                     </div>
                     <Switch checked={splashSound} label={`Dźwięk ekranu powitalnego: ${splashSound ? 'wyłącz' : 'włącz'}`} onChange={setSplashSound} />
+                  </div>
+                  <div className="flex flex-wrap items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <label htmlFor={channelId} className="text-sm font-medium">
+                        Kanał aktualizacji
+                      </label>
+                      <p className="text-sm text-muted">Podgląd dostaje nowe wersje wcześniej, zanim trafią do wszystkich — mogą mieć błędy.</p>
+                    </div>
+                    <Select id={channelId} value={channel} onChange={(e) => setChannel(parseUpdateChannel(e.target.value))} className="w-40">
+                      {UPDATE_CHANNELS.map((c) => (
+                        <option key={c} value={c}>
+                          {UPDATE_CHANNEL_LABEL[c]}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
                   <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
                     Sprawdź aktualizacje
