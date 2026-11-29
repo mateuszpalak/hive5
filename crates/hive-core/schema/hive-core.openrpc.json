@@ -4,7 +4,9 @@
     "title": "hive-core",
     "version": "0.2.0",
     "description": "Hive5 Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached.",
-    "x-protocol": 1
+    "x-protocol": 1,
+    "x-contractRevision": 1,
+    "x-jsonSchema": "schema/hive-core.schema.json"
   },
   "methods": [
     {
@@ -37,6 +39,13 @@
             "const": 1
           },
           "required": true
+        },
+        {
+          "name": "contractRevision",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
         }
       ],
       "result": {
@@ -64,6 +73,15 @@
             },
             "connectionId": {
               "type": "string"
+            },
+            "contractRevision": {
+              "type": "integer"
+            },
+            "capabilities": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -72,7 +90,9 @@
             "daemonId",
             "startedAt",
             "features",
-            "connectionId"
+            "connectionId",
+            "contractRevision",
+            "capabilities"
           ]
         }
       },

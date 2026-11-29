@@ -25,7 +25,7 @@ pub mod code {
 /// The snake_case strings are the wire contract: never rename one. A reason this build does not
 /// know (sent by a newer daemon) deserializes to [`ErrorReason::Unknown`]. Mirrored in
 /// `packages/hive-core-client/src/error-reasons.ts` and in the OpenRPC schema (`ErrorReason`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ErrorReason {
