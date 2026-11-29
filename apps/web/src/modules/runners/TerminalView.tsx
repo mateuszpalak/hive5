@@ -3,7 +3,7 @@ import { Eye, Keyboard, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { platform, type AttachMode, type CoreScreen } from '@/shell';
+import { platform, PlatformCommandError, type AttachMode, type CoreScreen } from '@/shell';
 import { Badge, Button, Spinner, toast } from '@/ui';
 
 /** Paint a daemon screen snapshot (text lines + cursor) into a fresh xterm. */
@@ -69,7 +69,7 @@ export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId
       } catch (err) {
         const message = (err as Error).message;
         // someone else controls it: offer a forced take-over
-        if (next === 'control' && !force && /controll|steruj|kontrol|invalid_state/i.test(message)) {
+        if (next === 'control' && !force && err instanceof PlatformCommandError && err.reason === 'not_controller') {
           setState({ kind: 'error', message: 'Terminalem steruje teraz ktoś inny. Możesz przejąć sterowanie.' });
         } else setState({ kind: 'error', message });
       }

@@ -27,6 +27,8 @@ export default tseslint.config(
       '**/target/**',
       'apps/desktop/src-tauri/gen/**',
       'apps/desktop/src-tauri/binaries/**',
+      // generated from the Tauri command signatures (PLQ-423); cargo test checks it is up to date
+      'apps/web/src/platform/bindings.ts',
       'apps/landing/public/**',
       'apps/web/public/**',
       // published plugin versions are integrity-hashed (manifest.json sha256); changing them needs a new version
