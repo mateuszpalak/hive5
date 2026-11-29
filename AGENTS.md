@@ -188,7 +188,7 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 
 | change | commands |
 |---|---|
-| any TS | `npm run typecheck` |
+| any TS | `npm run typecheck`, `npm run lint`, `npm run format:check` (or all of it plus the DB-free tests: `npm run check`) |
 | web / packages / plugins | `npx vitest run apps/web packages` (one module: `npx vitest run apps/web/src/modules/<m>`) |
 | server | needs Postgres: `npm run db:up` (127.0.0.1:5442), then `TEST_DATABASE_URL=postgres://hive:<pw>@127.0.0.1:5442/hive_test npx vitest run apps/server/src/modules/<m>` (whole server: `npx vitest run --project server`). Without `TEST_DATABASE_URL` the tests use `POSTGRES_PASSWORD` (default `hive`) on the same port |
 | web build | `npm run build` |
@@ -196,9 +196,17 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 | desktop shell | `cargo check` in `apps/desktop/src-tauri` |
 | end to end | `npm run smoke` against a fresh DB with `ALLOW_DEV_LOGIN=1` (see `docs/ARCHITECTURE.md`) |
 
-- Lint and formatting (ESLint / Prettier and an aggregate `npm run check`) are being introduced
-  in PLQ-418. Until that lands, use the commands above; don't invent scripts that don't exist.
-- CI (`.github/workflows/ci.yml`) runs typecheck, build, `npm test` on pgvector Postgres,
+- `npm run check` = typecheck + lint + format check + `npm run test:unit` (the web and packages
+  vitest projects; server tests need Postgres and are not in it). `npm run format` / `npm run lint:fix`
+  fix what they can. Prettier skips Markdown, HTML, Rust and the integrity-hashed `plugins/*/<version>/`
+  and `catalog/` (`.prettierignore`).
+- Module boundaries are lint errors (`tools/eslint-config`, rule `hive/module-boundaries`): a web
+  module imports only `@/shell`, `@/ui`, `@hive/contracts`, packages and its own files; a server
+  module never imports another module (use `ctx.services`) and reaches the core only through
+  `src/sdk.ts` (tests may use `app.ts`/`core`, never another module; shared fixtures live in
+  `apps/server/test/`); `@hive/contracts` imports only `zod`. Need something from the app in a web
+  module? Export it from `apps/web/src/shell.ts`.
+- CI (`.github/workflows/ci.yml`) runs lint + format check, typecheck, build, `npm test` on pgvector Postgres,
   `cargo test` + clippy, root run-as tests and Windows checks.
 - Tests use no network: inject fakes (provider plugin, `FakeCore`, fetch). Server tests clone a
   per-run template DB, so parallel runs don't interfere.

@@ -15,7 +15,8 @@
     "packages/hive-core-client",
     "apps/server",
     "apps/web",
-    "apps/desktop"
+    "apps/desktop",
+    "tools/eslint-config"
   ],
   "scripts": {
     "dev": "node scripts/dev.ts",
@@ -23,8 +24,14 @@
     "dev:web": "npm run dev -w @hive/web",
     "build": "npm run build -w @hive/web",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.plugins.json",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:unit": "vitest run --project web --project packages",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit",
     "start": "node apps/server/src/main.ts",
     "migrate": "node apps/server/src/migrate-cli.ts",
     "smoke": "node scripts/e2e-smoke.ts",
@@ -46,6 +53,7 @@
     "@types/ws": "8.18.2",
     "happy-dom": "21.0.4",
     "playwright": "1.65.1",
+    "prettier": "3.10.1",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },

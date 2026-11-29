@@ -71,6 +71,9 @@ Pierwsza zalogowana osoba zostaje właścicielem organizacji, kolejne — człon
 | `npm run dev` | serwer (watch) + Vite + Hive5 Core (gdy zbudowany) |
 | `npm run build` | build UI (`apps/web/dist`, serwowany przez serwer w produkcji) |
 | `npm run typecheck` | TypeScript we wszystkich workspace'ach + pluginy |
+| `npm run lint` / `lint:fix` | ESLint (typescript-eslint, react-hooks, granice modułów `hive/module-boundaries`) |
+| `npm run format` / `format:check` | Prettier (bez Markdown i HTML, zob. `.prettierignore`) |
+| `npm run check` | typecheck + lint + format:check + testy bez bazy (`test:unit`: web i pakiety) |
 | `npm test` | vitest: serwer (prawdziwy Postgres, osobna baza na plik testów), web (happy-dom), pakiety, pluginy |
 | `npm start` | serwer produkcyjny (`node apps/server/src/main.ts`) |
 | `npm run migrate` | zastosuj migracje bez startu serwera (serwer robi to też przy starcie) |
@@ -679,6 +682,6 @@ decyduje o zgodach narzędzi i może go przerwać. Kto, komu, kiedy i ile zużyt
 
 ## CI
 
-`.github/workflows/ci.yml`: typecheck, build UI, `npm test` (Postgres z pgvector), test zgodności
+`.github/workflows/ci.yml`: lint i format:check, typecheck, build UI, `npm test` (Postgres z pgvector), test zgodności
 z binarką hive-core, `cargo test` + clippy, testy izolacji uid z daemonem jako root oraz Hive5 Core na
 Windows. Lokalnie: `scripts/core-root-test.sh` i `scripts/core-windows-check.sh` (w kontenerze).
