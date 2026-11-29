@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { Id, ResultDiff, ResultReview } from '@hive/contracts';
+import { reviewDiffResponseSchema, reviewResponseSchema, reviewsByRunsResponseSchema, reviseResponseSchema, runReviewResponseSchema, type Id, type ResultReview } from '@hive/contracts';
 import { api, useWsEvent } from '@/shell';
 import { agentKeys } from '../api';
 
@@ -15,7 +15,7 @@ export function useRunReview(runId: Id, enabled = true) {
   return useQuery({
     queryKey: reviewKeys.ofRun(runId),
     enabled,
-    queryFn: async () => (await api.get<{ review: ResultReview | null }>(`/api/agents/runs/${runId}/review`)).review,
+    queryFn: async () => (await api.get(`/api/agents/runs/${runId}/review`, runReviewResponseSchema)).review,
   });
 }
 
@@ -25,7 +25,7 @@ export function useReviewDiff(reviewId: Id, version: number, against: number | n
     queryKey: reviewKeys.diff(reviewId, version, against),
     staleTime: Infinity,
     retry: false,
-    queryFn: async () => (await api.get<{ diff: ResultDiff }>(`/api/agents/reviews/${reviewId}/diff`, { query: { version, ...(against ? { against } : {}) } })).diff,
+    queryFn: async () => (await api.get(`/api/agents/reviews/${reviewId}/diff`, reviewDiffResponseSchema, { query: { version, ...(against ? { against } : {}) } })).diff,
   });
 }
 
@@ -43,7 +43,7 @@ async function flush(): Promise<void> {
   for (let i = 0; i < ids.length; i += BATCH) {
     const chunk = ids.slice(i, i + BATCH);
     const found = await api
-      .get<{ runs: { runId: Id; reviewId: Id }[]; reviews: ResultReview[] }>('/api/agents/reviews/by-runs', { query: { ids: chunk.join(',') } })
+      .get('/api/agents/reviews/by-runs', reviewsByRunsResponseSchema, { query: { ids: chunk.join(',') } })
       .then((r) => {
         const byId = new Map(r.reviews.map((rv) => [rv.id, rv]));
         return new Map(r.runs.map((x) => [x.runId, byId.get(x.reviewId) ?? null]));
@@ -82,7 +82,7 @@ function settle(qc: QueryClient, review: ResultReview): void {
 export function useAcceptResult() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { reviewId: Id; version: number }) => (await api.post<{ review: ResultReview }>(`/api/agents/reviews/${input.reviewId}/accept`, { version: input.version })).review,
+    mutationFn: async (input: { reviewId: Id; version: number }) => (await api.post(`/api/agents/reviews/${input.reviewId}/accept`, { version: input.version }, reviewResponseSchema)).review,
     onSuccess: (review) => settle(qc, review),
   });
 }
@@ -91,7 +91,7 @@ export function useReviseResult() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { reviewId: Id; version: number; feedback: string; requestId: string }) =>
-      api.post<{ review: ResultReview; runId: Id }>(`/api/agents/reviews/${input.reviewId}/revise`, { version: input.version, feedback: input.feedback, requestId: input.requestId }),
+      api.post(`/api/agents/reviews/${input.reviewId}/revise`, { version: input.version, feedback: input.feedback, requestId: input.requestId }, reviseResponseSchema),
     onSuccess: ({ review, runId }) => {
       settle(qc, review);
       qc.setQueryData(reviewKeys.ofRun(runId), review);
@@ -103,7 +103,7 @@ export function useReviseResult() {
 export function useMergeResult() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { reviewId: Id; version: number }) => (await api.post<{ review: ResultReview }>(`/api/agents/reviews/${input.reviewId}/merge`, { version: input.version })).review,
+    mutationFn: async (input: { reviewId: Id; version: number }) => (await api.post(`/api/agents/reviews/${input.reviewId}/merge`, { version: input.version }, reviewResponseSchema)).review,
     onSuccess: (review) => settle(qc, review),
   });
 }

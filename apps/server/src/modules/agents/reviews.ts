@@ -376,12 +376,12 @@ export class ResultReviews {
     const to = found.versions.find((v) => v.version === query.version);
     const from = query.against === undefined ? null : found.versions.find((v) => v.version === query.against);
     if (!to || from === undefined) throw notFound('Nie ma takiej wersji');
-    if (!this.#git.isRepository(found.row.workspace)) throw new HttpError(410, 'workspace_gone', 'Katalog roboczy tego zadania już nie istnieje — diff jest niedostępny');
+    if (!this.#git.isRepository(found.row.workspace)) throw new HttpError(410, 'gone', 'Katalog roboczy tego zadania już nie istnieje — diff jest niedostępny');
     try {
       const result = await this.#git.diff(found.row.workspace, from ? from.commitSha : found.row.baseSha, to.commitSha);
       return { reviewId, from: from ? from.version : null, to: to.version, ...result };
     } catch (err) {
-      if (err instanceof ReviewGitError) throw new HttpError(410, 'workspace_gone', err.message);
+      if (err instanceof ReviewGitError) throw new HttpError(410, 'gone', err.message);
       throw err;
     }
   }
@@ -481,7 +481,7 @@ export class ResultReviews {
     const { db } = this.#ctx;
     const [active] = await db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE cwd = ${row.workspace} AND status IN ${db(ACTIVE_RUN_STATUSES)} LIMIT 1`;
     if (active) refuse('Agent pracuje teraz w tym katalogu roboczym — poczekaj, aż skończy');
-    if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'workspace_gone', 'Katalog roboczy tego zadania już nie istnieje');
+    if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'gone', 'Katalog roboczy tego zadania już nie istnieje');
     const merged = await this.#locked(row.workspace, async () => {
       const now = await this.#git.snapshot(row.workspace);
       if (now.tree !== latest.treeSha) refuse('Pliki w katalogu roboczym zmieniły się od przyjętej wersji — poproś agenta o nową wersję albo przywróć zmiany');

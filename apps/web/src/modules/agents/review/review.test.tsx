@@ -101,9 +101,10 @@ function wrap(children: ReactNode) {
 }
 
 beforeEach(() => {
-  get.mockImplementation(async (url: string, opts?: { query?: { version?: number; against?: number; ids?: string } }) => {
-    if (url === '/api/agents/reviews/rv1/diff') return { diff: diffs[`${opts!.query!.version}:${opts!.query!.against ?? ''}`] };
-    if (url === '/api/agents/reviews/by-runs') return { runs: [{ runId: 'run2', reviewId: 'rv1' }], reviews: [reviewOf()] };
+  get.mockImplementation(async (url: string, schema: { parse: (v: unknown) => unknown }, opts?: { query?: { version?: number; against?: number; ids?: string } }) => {
+    const answer = (body: unknown) => schema.parse(body);
+    if (url === '/api/agents/reviews/rv1/diff') return answer({ diff: diffs[`${opts!.query!.version}:${opts!.query!.against ?? ''}`] });
+    if (url === '/api/agents/reviews/by-runs') return answer({ runs: [{ runId: 'run2', reviewId: 'rv1' }], reviews: [reviewOf()] });
     throw new Error(`unexpected ${url}`);
   });
 });
@@ -177,7 +178,7 @@ describe('ResultReviewPanel', () => {
     expect(merge.disabled).toBe(true);
     expect(screen.getByText('Dostępne po przyjęciu najnowszej wersji.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Przyjmij tę wersję' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/accept', { version: 2 }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/accept', { version: 2 }, expect.anything()));
 
     cleanup();
     render(wrap(<ResultReviewPanel review={reviewOf({ status: 'accepted', acceptedVersion: 2, acceptedBy: { id: 'u1', name: 'Ala' }, acceptedAt: new Date().toISOString() })} />));
@@ -187,7 +188,7 @@ describe('ResultReviewPanel', () => {
     expect(enabled.disabled).toBe(false);
     post.mockResolvedValue({ review: reviewOf({ status: 'merged' }) });
     fireEvent.click(enabled);
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/merge', { version: 2 }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/merge', { version: 2 }, expect.anything()));
   });
 
   it('sends „Popraw” feedback for the latest version with a stable request id', async () => {
