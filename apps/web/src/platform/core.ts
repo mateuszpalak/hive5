@@ -1,115 +1,36 @@
 /**
  * `platform.core` — the local Hive5 Core daemon of the desktop app (docs/HIVE-CORE.md §12).
  *
- * Only the Tauri desktop app has it (Rust commands in apps/desktop/src-tauri/src/core.rs); in the
- * browser and on mobile `available` is false and every call rejects with CoreUnavailableError.
+ * Only the Tauri desktop app has it (typed Rust commands in apps/desktop/src-tauri/src/commands.rs,
+ * PLQ-423); in the browser and on mobile `available` is false and every call rejects with
+ * CoreUnavailableError. Failed commands reject with `PlatformCommandError` (`error.kind`).
+ *
+ * The webview cannot name daemon methods: each one the UI needs has its own command.
  */
 import type { UnlistenFn } from '@tauri-apps/api/event';
-import type { CoreRunnerInfo, CoreSessionLifecycle, CoreSessionStatus, DeviceHerdrSettings, Id } from '@hive/contracts';
+import type { CoreRunnerInfo, DeviceHerdrSettings } from '@hive/contracts';
+import type * as B from './bindings';
+import { CoreUnavailableError, desktopCommands, run, type DesktopCommands } from './commands';
 
-export interface CoreSettings {
-  /** "Działaj w tle po zamknięciu aplikacji" */
-  keepRunning: boolean;
-  /** "Udostępniaj to urządzenie" */
-  shareDevice: boolean;
-  server: string | null;
-}
-
-export interface CoreInfo {
-  installed: boolean;
-  connected: boolean;
-  socket: string;
-  stateDir: string;
-  sidecar: string | null;
-  version: string | null;
-  daemonId: string | null;
-  error: string | null;
-  settings: CoreSettings;
-}
-
+// The shapes Rust sends (`*_Serialize`) and accepts (`*_Deserialize`), generated from src-tauri/src/ipc.rs.
+export type CoreSettings = B.CoreSettings_Serialize;
+export type CoreInfo = B.CoreInfo_Serialize;
 /** `claude auth status --json` of this computer */
-export interface LocalClaudeStatus {
-  installed: boolean;
-  path: string | null;
-  version: string | null;
-  loggedIn: boolean;
-  email: string | null;
-  plan: string | null;
-  organization: string | null;
-  authMethod: string | null;
-  error: string | null;
-}
-
-export interface LocalDeviceInfo {
-  hostname: string | null;
-  os: string;
-  arch: string;
-}
-
-export interface RunnerConfigureInput {
-  server: string;
-  /** a token from a pairing that just finished (stored in the OS keychain); omitted = the stored one */
-  deviceToken?: string;
-  /** project id → local repository path (null removes the mapping) */
-  projects?: Record<Id, string | null>;
-  enable?: boolean;
-  maxConcurrentRuns?: number;
-}
-
+export type LocalClaudeStatus = B.LocalClaudeStatus_Serialize;
+export type LocalDeviceInfo = B.LocalDeviceInfo_Serialize;
+export type RunnerConfigureInput = B.RunnerConfigureInput_Deserialize;
+export type TerminalStartInput = B.TerminalStartInput_Deserialize;
 /** Local session as the daemon reports it (subset of CoreSession used by the UI). */
-export interface LocalCoreSession {
-  id: string;
-  kind: 'agent' | 'terminal';
-  name: string | null;
-  labels: Record<string, string>;
-  status: CoreSessionStatus;
-  statusReason: string | null;
-  lifecycle: CoreSessionLifecycle;
-  cwd: string;
-  createdAt: string;
-  updatedAt: string;
-  pendingApprovals: { requestId: string; tool: string; title: string; detail: string | null; createdAt: string }[];
-}
-
+export type LocalCoreSession = B.LocalCoreSession_Serialize;
 /** text screen of a terminal session (vt100 state) */
-export interface CoreScreen {
-  cols: number;
-  rows: number;
-  lines: string[];
-  cursor: { row: number; col: number; visible: boolean };
-  title?: string | null;
-}
-
+export type CoreScreen = B.CoreScreen_Serialize;
 /** one herdr socket the local daemon found (`herdr.status`): `core` = herdr core (`hc`, the Herdr app), `legacy` = herdr TUI */
-export interface LocalHerdrProbe {
-  name: string;
-  flavor: 'core' | 'legacy';
-  socket: string;
-  ok: boolean;
-  version: string | null;
-  error: string | null;
-}
-
-/** `herdr.status` of the local daemon (docs/HIVE-CORE.md §17) */
-export interface LocalHerdrStatus {
-  settings: DeviceHerdrSettings;
-  available: boolean;
-  /** absent on hive-core builds older than herdr core support */
-  probes?: LocalHerdrProbe[];
-  exportTarget?: string | null;
-  searched?: string[];
-  exported: number;
-  imported: number;
-  lastError: string | null;
-}
-
-export type AttachMode = 'observe' | 'control';
-
-export interface CoreAttachment {
-  attachmentId: string;
-  session: LocalCoreSession & { terminal?: { cols: number; rows: number; controller: string | null; exitCode: number | null } | null };
-  screen: CoreScreen | null;
-}
+export type LocalHerdrProbe = B.LocalHerdrProbe_Serialize;
+/** `herdr.status` of the local daemon (docs/HIVE-CORE.md §17); `probes` is null on hive-core builds older than herdr core support */
+export type LocalHerdrStatus = B.LocalHerdrStatus_Serialize;
+export type AttachMode = B.AttachMode;
+export type ApprovalDecision = B.ApprovalDecision;
+export type CoreAttachment = B.CoreAttachment_Serialize;
 
 /** `terminal.output` notification of one attachment */
 export interface TerminalOutput {
@@ -119,168 +40,136 @@ export interface TerminalOutput {
   dataBase64: string;
 }
 
-/** JSON-RPC error forwarded from the daemon */
-export class CoreCallError extends Error {
-  override name = 'CoreCallError';
-  readonly code: number;
-  readonly data: unknown;
-  constructor(code: number, message: string, data?: unknown) {
-    super(message);
-    this.code = code;
-    this.data = data;
-  }
-  get reason(): string | undefined {
-    const d = this.data as { reason?: unknown } | undefined;
-    return typeof d?.reason === 'string' ? d.reason : undefined;
-  }
-}
-
-export class CoreUnavailableError extends Error {
-  override name = 'CoreUnavailableError';
-  constructor() {
-    super('Hive5 Core jest dostępny tylko w aplikacji desktop Hive5');
-  }
-}
-
-function toError(err: unknown): Error {
-  if (err instanceof Error) return err;
-  if (err && typeof err === 'object' && 'message' in err) {
-    const e = err as { code?: unknown; message: unknown; data?: unknown };
-    return new CoreCallError(typeof e.code === 'number' ? e.code : -32603, String(e.message), e.data);
-  }
-  return new Error(String(err));
-}
-
-type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 type Listen = <T>(event: string, handler: (payload: T) => void) => Promise<UnlistenFn>;
+/** the generated command accessors; tests pass the subset they exercise */
+type LoadCommands = () => Promise<Partial<DesktopCommands>>;
+type CommandName = keyof DesktopCommands;
+/** what a command resolves to once unwrapped */
+type Data<K extends CommandName> = Extract<Awaited<ReturnType<DesktopCommands[K]>>, { status: 'ok' }>['data'];
 
-const defaultInvoke: Invoke = async (cmd, args) => (await import('@tauri-apps/api/core')).invoke(cmd, args);
 const defaultListen: Listen = async (event, handler) => (await import('@tauri-apps/api/event')).listen(event, (e) => handler(e.payload as never));
 
 export class PlatformCore {
   readonly available: boolean;
-  readonly #invoke: Invoke;
+  readonly #commands: LoadCommands;
   readonly #listen: Listen;
 
-  constructor(available: boolean, deps: { invoke?: Invoke; listen?: Listen } = {}) {
+  constructor(available: boolean, deps: { commands?: LoadCommands; listen?: Listen } = {}) {
     this.available = available;
-    this.#invoke = deps.invoke ?? defaultInvoke;
+    this.#commands = deps.commands ?? desktopCommands;
     this.#listen = deps.listen ?? defaultListen;
   }
 
-  async #cmd<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  /** run one generated command (desktop only) and unwrap its result */
+  async #cmd<K extends CommandName>(name: K, ...args: Parameters<DesktopCommands[K]>): Promise<Data<K>> {
     if (!this.available) throw new CoreUnavailableError();
-    try {
-      return await this.#invoke<T>(cmd, args);
-    } catch (err) {
-      throw toError(err);
-    }
+    const fn = (await this.#commands())[name] as ((...a: Parameters<DesktopCommands[K]>) => ReturnType<DesktopCommands[K]>) | undefined;
+    if (!fn) throw new Error(`Brak polecenia ${name}`);
+    // the accessor's own result type, narrowed to this command by K
+    return run<Data<K>>(fn(...args) as never);
   }
 
   info(): Promise<CoreInfo> {
-    return this.#cmd('core_info');
+    return this.#cmd('coreInfo');
   }
 
   /** connect to (or start) the local daemon */
-  start(): Promise<void> {
-    return this.#cmd('core_start');
+  async start(): Promise<void> {
+    await this.#cmd('coreStart');
   }
 
-  stop(drain = true): Promise<void> {
-    return this.#cmd('core_stop', { drain });
+  async stop(drain = true): Promise<void> {
+    await this.#cmd('coreStop', drain);
   }
 
-  /** allow-listed daemon method (server.status, session.*, terminal.*, runner.status) */
-  call<T = unknown>(method: string, params?: unknown): Promise<T> {
-    return this.#cmd('core_call', { method, params: params ?? null });
-  }
-
-  async runnerStatus(): Promise<CoreRunnerInfo> {
-    return (await this.call<{ runner: CoreRunnerInfo }>('runner.status')).runner;
+  runnerStatus(): Promise<CoreRunnerInfo> {
+    return this.#cmd('coreRunnerStatus');
   }
 
   /** herdr integration on this computer: the herdr found, counts, last error */
-  async herdrStatus(): Promise<LocalHerdrStatus> {
-    return (await this.call<{ herdr: LocalHerdrStatus }>('herdr.status')).herdr;
+  herdrStatus(): Promise<LocalHerdrStatus> {
+    return this.#cmd('coreHerdrStatus');
   }
 
   /** local herdr opt-in (used when the server cannot store the device setting) */
-  async configureHerdr(settings: DeviceHerdrSettings): Promise<LocalHerdrStatus> {
-    return (await this.call<{ herdr: LocalHerdrStatus }>('herdr.configure', settings)).herdr;
+  configureHerdr(settings: DeviceHerdrSettings): Promise<LocalHerdrStatus> {
+    return this.#cmd('coreHerdrConfigure', settings);
   }
 
-  async listSessions(): Promise<LocalCoreSession[]> {
-    return (await this.call<{ sessions: LocalCoreSession[] }>('session.list', { includeExited: false })).sessions;
+  listSessions(): Promise<LocalCoreSession[]> {
+    return this.#cmd('coreSessionList', false);
   }
 
-  async configureRunner(input: RunnerConfigureInput): Promise<CoreRunnerInfo> {
-    return (await this.#cmd<{ runner: CoreRunnerInfo }>('core_runner_configure', { input })).runner;
+  /** a person's answer to a tool approval of a local session (decided on this desktop) */
+  approve(sessionId: string, requestId: string, decision: ApprovalDecision): Promise<LocalCoreSession> {
+    return this.#cmd('coreSessionApprove', sessionId, requestId, decision);
   }
 
-  async disableRunner(forget = false): Promise<CoreRunnerInfo> {
-    return (await this.#cmd<{ runner: CoreRunnerInfo }>('core_runner_disable', { forget })).runner;
+  configureRunner(input: RunnerConfigureInput): Promise<CoreRunnerInfo> {
+    return this.#cmd('coreRunnerConfigure', input);
+  }
+
+  disableRunner(forget = false): Promise<CoreRunnerInfo> {
+    return this.#cmd('coreRunnerDisable', forget);
   }
 
   /** a device token is in the OS keychain */
   isPaired(): Promise<boolean> {
-    return this.available ? this.#cmd('core_runner_paired') : Promise.resolve(false);
+    return this.available ? this.#cmd('coreRunnerPaired') : Promise.resolve(false);
   }
 
-  setKeepRunning(keep: boolean): Promise<void> {
-    return this.#cmd('core_set_keep_running', { keep });
+  async setKeepRunning(keep: boolean): Promise<void> {
+    await this.#cmd('coreSetKeepRunning', keep);
   }
 
   claudeStatus(): Promise<LocalClaudeStatus> {
-    return this.#cmd('claude_status');
+    return this.#cmd('claudeStatus');
   }
 
   pickFolder(title?: string): Promise<string | null> {
-    return this.#cmd('pick_folder', title ? { title } : {});
+    return this.#cmd('pickFolder', title || null);
   }
 
-  /** rejects with a Polish message when the path is not a local git repository */
-  checkRepoPath(path: string): Promise<void> {
-    return this.#cmd('check_repo_path', { path });
+  /** rejects with a Polish message (`kind: 'InvalidArgument'`) when the path is not a local git repository */
+  async checkRepoPath(path: string): Promise<void> {
+    await this.#cmd('checkRepoPath', path);
   }
 
   deviceInfo(): Promise<LocalDeviceInfo> {
-    return this.#cmd('device_info');
+    return this.#cmd('deviceInfo');
   }
 
   // ---- terminals and live sessions (docs/HIVE-CORE.md §7) --------------------------------------
 
   /** start a terminal (the user's shell) in a mapped project directory */
-  async startTerminal(input: { cwd: string; cols: number; rows: number; name?: string }): Promise<LocalCoreSession> {
-    return (await this.#cmd<{ session: LocalCoreSession }>('core_terminal_start', { input })).session;
+  startTerminal(input: TerminalStartInput): Promise<LocalCoreSession> {
+    return this.#cmd('coreTerminalStart', input);
   }
 
   /**
    * Live attachment: `observe` only watches, `control` may type (one controller at a time —
-   * `force` takes control over from whoever has it; they get `session.detached`).
+   * `force` takes control over from whoever has it; they get `session.detached`). Someone else
+   * controlling it rejects with `kind: 'Core'`, `reason: 'not_controller'`.
    */
   attach(sessionId: string, mode: AttachMode, force = false): Promise<CoreAttachment> {
-    return this.call<CoreAttachment>('session.attach', { sessionId, mode, force });
+    return this.#cmd('coreSessionAttach', sessionId, mode, force);
   }
 
   async detach(attachmentId: string): Promise<void> {
-    await this.call('session.detach', { attachmentId });
+    await this.#cmd('coreSessionDetach', attachmentId);
   }
 
   async terminalInput(sessionId: string, data: string): Promise<void> {
-    await this.call('terminal.input', { sessionId, data });
+    await this.#cmd('coreTerminalInput', sessionId, data);
   }
 
   async terminalResize(sessionId: string, cols: number, rows: number): Promise<void> {
-    await this.call('terminal.resize', { sessionId, cols, rows });
+    await this.#cmd('coreTerminalResize', sessionId, cols, rows);
   }
 
   /** transcript (markdown) of an agent session, or the screen of a terminal */
-  async readTranscript(sessionId: string): Promise<string> {
-    return (await this.call<{ text: string }>('session.read', { sessionId, format: 'transcript' })).text;
-  }
-
-  async killSession(sessionId: string): Promise<void> {
-    await this.call('session.kill', { sessionId });
+  readTranscript(sessionId: string): Promise<string> {
+    return this.#cmd('coreSessionTranscript', sessionId);
   }
 
   onTerminalOutput(handler: (out: TerminalOutput) => void): Promise<UnlistenFn> {

@@ -51,6 +51,10 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 # Claude Code CLI (agents run through the Agent SDK + per-user CLAUDE_CONFIG_DIR)
 RUN npm install -g @anthropic-ai/claude-code --no-audit --no-fund && npm cache clean --force
+# Codex CLI (PLQ-427, Apache-2.0): Codex agents run through `codex app-server` with a per-user
+# CODEX_HOME. Build with --build-arg HIVE_CODEX=0 to leave it out (Codex then reports a missing CLI).
+ARG HIVE_CODEX=1
+RUN if [ "$HIVE_CODEX" = "1" ]; then npm install -g @openai/codex --no-audit --no-fund && npm cache clean --force; fi
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3560 HIVE_DATA_DIR=/data HIVE_WEB_DIST=/app/apps/web/dist
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules

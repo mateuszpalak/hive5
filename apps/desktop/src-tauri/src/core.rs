@@ -10,6 +10,9 @@
 //!   `core://terminal-output`, connection changes as `core://state`.
 //! - The device token lives in the OS keychain (`runner.deviceToken`) and is handed to the daemon
 //!   with `runner.configure`.
+//! - The webview never names a daemon method (PLQ-423): each method it needs has its own typed
+//!   Tauri command (`commands.rs`), and the connection only sends [`Method`]s — the allow-list of
+//!   everything this app ever asks the daemon.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,43 +20,104 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, Mutex};
+
+use crate::error::{CommandError, CommandResult};
+use crate::ipc::{
+    ApprovalDecision, AttachMode, CoreAttachment, CoreInfo, CoreRunnerInfo, CoreSettings, DeviceHerdrSettings, LocalClaudeStatus, LocalCoreSession,
+    LocalHerdrStatus, RunnerConfigureInput, TerminalStartInput,
+};
 
 const PROTOCOL: u64 = 1;
 const CLIENT_NAME: &str = "hive-desktop";
 const TOKEN_KEY: &str = "runner.deviceToken";
 const SETTINGS_FILE: &str = "core-settings.json";
 const MAX_LINE: usize = 8 * 1024 * 1024;
+const CONNECTION_LOST: &str = "Połączenie z Hive5 Core zostało zerwane";
 
-/// Methods the web UI may call through `core_call` (HIVE-CORE.md §12).
-pub const ALLOWED_METHODS: &[&str] = &[
-    "server.status",
-    "session.list",
-    "session.get",
-    "session.read",
-    "session.attach",
-    "session.detach",
-    "session.approve",
-    "session.ack",
-    "session.send",
-    "session.interrupt",
-    "session.kill",
-    "terminal.input",
-    "terminal.resize",
-    "runner.status",
-    "runner.disable",
-    // herdr integration (§17): diagnostics in Ustawienia → Urządzenia, and the local opt-in
-    // when the server is too old to store the device setting
-    "herdr.status",
-    "herdr.configure",
-];
+/// Bounds on what the webview may pass through to the daemon.
+const MAX_ID_LEN: usize = 128;
+const MAX_TERMINAL_INPUT: usize = 64 * 1024;
 
-pub fn method_allowed(method: &str) -> bool {
-    ALLOWED_METHODS.contains(&method)
+/// Every daemon method this app sends — the allow-list (HIVE-CORE.md §12). The webview reaches
+/// only the ones a command in `commands.rs` wraps; `runner.configure` (device token from the
+/// keychain), `session.start` (terminal only, the webview never picks the command) and
+/// `server.stop` are sent by Rust code with parameters Rust builds itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Method {
+    ServerHello,
+    ServerStop,
+    EventsSubscribe,
+    SessionList,
+    SessionStart,
+    SessionRead,
+    SessionAttach,
+    SessionDetach,
+    SessionApprove,
+    TerminalInput,
+    TerminalResize,
+    RunnerStatus,
+    RunnerConfigure,
+    RunnerDisable,
+    HerdrStatus,
+    HerdrConfigure,
+}
+
+impl Method {
+    #[cfg(test)]
+    pub const ALL: [Method; 16] = [
+        Method::ServerHello,
+        Method::ServerStop,
+        Method::EventsSubscribe,
+        Method::SessionList,
+        Method::SessionStart,
+        Method::SessionRead,
+        Method::SessionAttach,
+        Method::SessionDetach,
+        Method::SessionApprove,
+        Method::TerminalInput,
+        Method::TerminalResize,
+        Method::RunnerStatus,
+        Method::RunnerConfigure,
+        Method::RunnerDisable,
+        Method::HerdrStatus,
+        Method::HerdrConfigure,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Method::ServerHello => "server.hello",
+            Method::ServerStop => "server.stop",
+            Method::EventsSubscribe => "events.subscribe",
+            Method::SessionList => "session.list",
+            Method::SessionStart => "session.start",
+            Method::SessionRead => "session.read",
+            Method::SessionAttach => "session.attach",
+            Method::SessionDetach => "session.detach",
+            Method::SessionApprove => "session.approve",
+            Method::TerminalInput => "terminal.input",
+            Method::TerminalResize => "terminal.resize",
+            Method::RunnerStatus => "runner.status",
+            Method::RunnerConfigure => "runner.configure",
+            Method::RunnerDisable => "runner.disable",
+            Method::HerdrStatus => "herdr.status",
+            Method::HerdrConfigure => "herdr.configure",
+        }
+    }
+
+    fn timeout(self) -> Duration {
+        match self {
+            Method::ServerHello => Duration::from_secs(5),
+            Method::EventsSubscribe => Duration::from_secs(10),
+            Method::ServerStop => Duration::from_secs(90),
+            _ => Duration::from_secs(30),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -176,23 +240,6 @@ pub fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
 // settings (keep the daemon running after the app quits)
 // ---------------------------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct CoreSettings {
-    /// "Działaj w tle po zamknięciu aplikacji" (default on)
-    pub keep_running: bool,
-    /// "Udostępniaj to urządzenie" — start the runner with the stored device token
-    pub share_device: bool,
-    /// Hive5 server the device token belongs to
-    pub server: Option<String>,
-}
-
-impl Default for CoreSettings {
-    fn default() -> Self {
-        Self { keep_running: true, share_device: false, server: None }
-    }
-}
-
 fn settings_path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join(SETTINGS_FILE))
 }
@@ -201,41 +248,22 @@ pub fn load_settings(app: &AppHandle) -> CoreSettings {
     settings_path(app).and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-pub fn save_settings(app: &AppHandle, s: &CoreSettings) -> Result<(), String> {
-    let path = settings_path(app).ok_or("brak katalogu konfiguracji aplikacji")?;
+pub fn save_settings(app: &AppHandle, s: &CoreSettings) -> CommandResult<()> {
+    let path = settings_path(app).ok_or_else(|| CommandError::io("brak katalogu konfiguracji aplikacji"))?;
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(s).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    std::fs::rename(tmp, path).map_err(|e| e.to_string())
+    std::fs::write(&tmp, serde_json::to_vec_pretty(s).map_err(|e| CommandError::io(e.to_string()))?)?;
+    std::fs::rename(tmp, path)?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------------
 // JSON-RPC connection
 // ---------------------------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RpcError {
-    pub code: i64,
-    pub message: String,
-    pub data: Option<Value>,
-}
-
-impl RpcError {
-    fn local(message: impl Into<String>) -> Self {
-        Self { code: -32090, message: message.into(), data: None }
-    }
-}
-
-impl std::fmt::Display for RpcError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.message)
-    }
-}
-
-type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>>>;
+type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<CommandResult<Value>>>>>;
 
 pub struct Conn {
     tx: mpsc::UnboundedSender<String>,
@@ -246,28 +274,29 @@ pub struct Conn {
 }
 
 impl Conn {
-    async fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, RpcError> {
+    async fn call(&self, method: Method, params: Value) -> CommandResult<Value> {
         if !self.alive.load(Ordering::SeqCst) {
-            return Err(RpcError::local("Połączenie z Hive5 Core zostało zerwane"));
+            return Err(CommandError::core_unavailable(CONNECTION_LOST));
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (otx, orx) = oneshot::channel();
         self.pending.lock().await.insert(id, otx);
+        let name = method.as_str();
         let msg = if params.is_null() {
-            json!({"jsonrpc": "2.0", "id": id, "method": method})
+            json!({"jsonrpc": "2.0", "id": id, "method": name})
         } else {
-            json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+            json!({"jsonrpc": "2.0", "id": id, "method": name, "params": params})
         };
         if self.tx.send(format!("{msg}\n")).is_err() {
             self.pending.lock().await.remove(&id);
-            return Err(RpcError::local("Połączenie z Hive5 Core zostało zerwane"));
+            return Err(CommandError::core_unavailable(CONNECTION_LOST));
         }
-        match tokio::time::timeout(timeout, orx).await {
+        match tokio::time::timeout(method.timeout(), orx).await {
             Ok(Ok(r)) => r,
-            Ok(Err(_)) => Err(RpcError::local("Połączenie z Hive5 Core zostało zerwane")),
+            Ok(Err(_)) => Err(CommandError::core_unavailable(CONNECTION_LOST)),
             Err(_) => {
                 self.pending.lock().await.remove(&id);
-                Err(RpcError { code: -32008, message: format!("{method}: przekroczono czas oczekiwania"), data: None })
+                Err(CommandError::timeout(format!("{name}: przekroczono czas oczekiwania")))
             }
         }
     }
@@ -336,11 +365,7 @@ async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, String> {
                     Some(id) if msg.get("method").is_none() => {
                         if let Some(tx) = pending.lock().await.remove(&id) {
                             let res = match msg.get("error") {
-                                Some(e) => Err(RpcError {
-                                    code: e.get("code").and_then(Value::as_i64).unwrap_or(-32603),
-                                    message: e.get("message").and_then(Value::as_str).unwrap_or("błąd Hive5 Core").to_string(),
-                                    data: e.get("data").cloned(),
-                                }),
+                                Some(e) => Err(CommandError::from_rpc(e)),
                                 None => Ok(msg.get("result").cloned().unwrap_or(Value::Null)),
                             };
                             let _ = tx.send(res);
@@ -351,7 +376,7 @@ async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, String> {
             }
             alive.store(false, Ordering::SeqCst);
             for (_, tx) in pending.lock().await.drain() {
-                let _ = tx.send(Err(RpcError::local("Połączenie z Hive5 Core zostało zerwane")));
+                let _ = tx.send(Err(CommandError::core_unavailable(CONNECTION_LOST)));
             }
             let _ = app.emit("core://state", json!({"connected": false}));
         }
@@ -359,15 +384,15 @@ async fn connect(app: &AppHandle, socket: &Path) -> Result<Conn, String> {
 
     let conn = Conn { tx, pending, next_id: AtomicU64::new(1), hello: Value::Null, alive };
     let hello = conn
-        .call("server.hello", json!({"client": {"name": CLIENT_NAME, "version": env!("CARGO_PKG_VERSION")}, "protocol": PROTOCOL}), Duration::from_secs(5))
+        .call(Method::ServerHello, json!({"client": {"name": CLIENT_NAME, "version": env!("CARGO_PKG_VERSION")}, "protocol": PROTOCOL}))
         .await
-        .map_err(|e| e.message)?;
+        .map_err(|e| e.message().to_string())?;
     if hello.get("protocol").and_then(Value::as_u64) != Some(PROTOCOL) {
         return Err("Niezgodna wersja protokołu Hive5 Core".into());
     }
     let conn = Conn { hello, ..conn };
     // live events for the UI (devices panel, local sessions, approvals)
-    conn.call("events.subscribe", json!({}), Duration::from_secs(10)).await.map_err(|e| e.message)?;
+    conn.call(Method::EventsSubscribe, json!({})).await.map_err(|e| e.message().to_string())?;
     Ok(conn)
 }
 
@@ -389,6 +414,12 @@ fn forward_notification(app: &AppHandle, msg: &Value) {
     }
 }
 
+/// Decode a daemon reply into the type the UI expects; a mismatch is a protocol error, not a
+/// silently half-filled object.
+fn decode<T: DeserializeOwned>(method: Method, value: Value) -> CommandResult<T> {
+    serde_json::from_value(value).map_err(|e| CommandError::protocol(format!("Nieoczekiwana odpowiedź Hive5 Core na {}: {e}", method.as_str())))
+}
+
 // ---------------------------------------------------------------------------------------------
 // manager
 // ---------------------------------------------------------------------------------------------
@@ -398,21 +429,6 @@ pub struct CoreManager {
     conn: Mutex<Option<Arc<Conn>>>,
     last_error: Mutex<Option<String>>,
     starting: Mutex<()>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CoreInfo {
-    /// a hive-core binary is available (bundled sidecar or on PATH)
-    pub installed: bool,
-    pub connected: bool,
-    pub socket: String,
-    pub state_dir: String,
-    pub sidecar: Option<String>,
-    pub version: Option<String>,
-    pub daemon_id: Option<String>,
-    pub error: Option<String>,
-    pub settings: CoreSettings,
 }
 
 impl CoreManager {
@@ -437,7 +453,7 @@ impl CoreManager {
     }
 
     /// Connect to a running daemon or start the bundled one.
-    pub async fn ensure(&self, app: &AppHandle) -> Result<Arc<Conn>, String> {
+    pub async fn ensure(&self, app: &AppHandle) -> CommandResult<Arc<Conn>> {
         if let Some(c) = self.current().await {
             return Ok(c);
         }
@@ -455,7 +471,7 @@ impl CoreManager {
                     (Some(r), Some(b)) if r < b => {
                         // older daemon (app was updated): drain it and start the bundled one
                         log::info!("hive-core {r:?} is older than the bundled {b:?} — upgrading");
-                        let _ = conn.call("server.stop", json!({"drain": true, "timeoutSec": 60}), Duration::from_secs(90)).await;
+                        let _ = conn.call(Method::ServerStop, json!({"drain": true, "timeoutSec": 60})).await;
                         tokio::time::sleep(Duration::from_millis(500)).await;
                     }
                     _ => return Ok(conn),
@@ -484,21 +500,21 @@ impl CoreManager {
             }
             Err(e) => {
                 *self.last_error.lock().await = Some(e.clone());
-                Err(e)
+                Err(CommandError::core_unavailable(e))
             }
         }
     }
 
-    pub async fn call(&self, app: &AppHandle, method: &str, params: Value) -> Result<Value, RpcError> {
-        let conn = self.ensure(app).await.map_err(RpcError::local)?;
-        let timeout = if method == "server.stop" { Duration::from_secs(120) } else { Duration::from_secs(30) };
-        conn.call(method, params, timeout).await
+    /// One allow-listed daemon call, connecting first when needed.
+    async fn call(&self, app: &AppHandle, method: Method, params: Value) -> CommandResult<Value> {
+        let conn = self.ensure(app).await?;
+        conn.call(method, params).await
     }
 
     /// Stop the daemon (drain = let running turns finish first).
-    pub async fn stop(&self, drain: bool) -> Result<(), String> {
+    pub async fn stop(&self, drain: bool) -> CommandResult<()> {
         let Some(conn) = self.current().await else { return Ok(()) };
-        conn.call("server.stop", json!({"drain": drain, "timeoutSec": 60}), Duration::from_secs(90)).await.map_err(|e| e.message)?;
+        conn.call(Method::ServerStop, json!({"drain": drain, "timeoutSec": 60})).await?;
         *self.conn.lock().await = None;
         Ok(())
     }
@@ -544,24 +560,10 @@ fn spawn_daemon(bin: &Path) -> Result<(), String> {
 // local Claude Code login (`claude auth status --json`)
 // ---------------------------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ClaudeStatus {
-    pub installed: bool,
-    pub path: Option<String>,
-    pub version: Option<String>,
-    pub logged_in: bool,
-    pub email: Option<String>,
-    pub plan: Option<String>,
-    pub organization: Option<String>,
-    pub auth_method: Option<String>,
-    pub error: Option<String>,
-}
-
-pub fn parse_claude_status(raw: &str) -> Result<ClaudeStatus, String> {
+pub fn parse_claude_status(raw: &str) -> Result<LocalClaudeStatus, String> {
     let v: Value = serde_json::from_str(raw.trim()).map_err(|e| format!("Nieoczekiwana odpowiedź claude auth status: {e}"))?;
     let s = |k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
-    Ok(ClaudeStatus {
+    Ok(LocalClaudeStatus {
         installed: true,
         logged_in: v.get("loggedIn").and_then(Value::as_bool).unwrap_or(false),
         email: s("email"),
@@ -572,9 +574,9 @@ pub fn parse_claude_status(raw: &str) -> Result<ClaudeStatus, String> {
     })
 }
 
-pub async fn claude_status() -> ClaudeStatus {
+pub async fn claude_status() -> LocalClaudeStatus {
     let Some(bin) = claude_path() else {
-        return ClaudeStatus {
+        return LocalClaudeStatus {
             error: Some("Nie znaleziono Claude Code CLI (claude) — zainstaluj go: npm install -g @anthropic-ai/claude-code".into()),
             ..Default::default()
         };
@@ -594,62 +596,153 @@ pub async fn claude_status() -> ClaudeStatus {
     };
     match run(&["auth", "status", "--json"]).await {
         Ok(Ok(out)) => match parse_claude_status(&String::from_utf8_lossy(&out.stdout)) {
-            Ok(s) => ClaudeStatus { path, version, ..s },
-            Err(e) => ClaudeStatus { installed: true, path, version, error: Some(e), ..Default::default() },
+            Ok(s) => LocalClaudeStatus { path, version, ..s },
+            Err(e) => LocalClaudeStatus { installed: true, path, version, error: Some(e), ..Default::default() },
         },
-        Ok(Err(e)) => ClaudeStatus { installed: true, path, version, error: Some(e.to_string()), ..Default::default() },
-        Err(_) => ClaudeStatus { installed: true, path, version, error: Some("claude auth status nie odpowiedział w 20 s".into()), ..Default::default() },
+        Ok(Err(e)) => LocalClaudeStatus { installed: true, path, version, error: Some(e.to_string()), ..Default::default() },
+        Err(_) => LocalClaudeStatus { installed: true, path, version, error: Some("claude auth status nie odpowiedział w 20 s".into()), ..Default::default() },
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// typed daemon calls (one per method the web UI uses)
+// ---------------------------------------------------------------------------------------------
+
+/// A session / attachment id from the webview: non-empty, short, no control characters.
+fn checked_id<'a>(what: &str, id: &'a str) -> CommandResult<&'a str> {
+    if id.is_empty() || id.len() > MAX_ID_LEN || id.chars().any(char::is_control) {
+        return Err(CommandError::invalid(format!("Niepoprawny identyfikator ({what})")));
+    }
+    Ok(id)
+}
+
+#[derive(Deserialize)]
+struct RunnerReply {
+    runner: CoreRunnerInfo,
+}
+
+#[derive(Deserialize)]
+struct SessionsReply {
+    sessions: Vec<LocalCoreSession>,
+}
+
+#[derive(Deserialize)]
+struct SessionReply {
+    session: LocalCoreSession,
+}
+
+#[derive(Deserialize)]
+struct TextReply {
+    text: String,
+}
+
+#[derive(Deserialize)]
+struct HerdrReply {
+    herdr: LocalHerdrStatus,
+}
+
+pub async fn runner_status(app: &AppHandle, mgr: &CoreManager) -> CommandResult<CoreRunnerInfo> {
+    let reply: RunnerReply = decode(Method::RunnerStatus, mgr.call(app, Method::RunnerStatus, Value::Null).await?)?;
+    Ok(reply.runner)
+}
+
+pub async fn herdr_status(app: &AppHandle, mgr: &CoreManager) -> CommandResult<LocalHerdrStatus> {
+    let reply: HerdrReply = decode(Method::HerdrStatus, mgr.call(app, Method::HerdrStatus, Value::Null).await?)?;
+    Ok(reply.herdr)
+}
+
+pub async fn herdr_configure(app: &AppHandle, mgr: &CoreManager, settings: DeviceHerdrSettings) -> CommandResult<LocalHerdrStatus> {
+    let params = json!({"export": settings.export, "import": settings.import});
+    let reply: HerdrReply = decode(Method::HerdrConfigure, mgr.call(app, Method::HerdrConfigure, params).await?)?;
+    Ok(reply.herdr)
+}
+
+/// Live sessions (exited ones only when asked).
+pub async fn list_sessions(app: &AppHandle, mgr: &CoreManager, include_exited: bool) -> CommandResult<Vec<LocalCoreSession>> {
+    let reply: SessionsReply = decode(Method::SessionList, mgr.call(app, Method::SessionList, json!({"includeExited": include_exited})).await?)?;
+    Ok(reply.sessions)
+}
+
+/// Transcript (markdown) of an agent session, or the screen text of a terminal.
+pub async fn read_transcript(app: &AppHandle, mgr: &CoreManager, session_id: &str) -> CommandResult<String> {
+    let params = json!({"sessionId": checked_id("sesja", session_id)?, "format": "transcript"});
+    let reply: TextReply = decode(Method::SessionRead, mgr.call(app, Method::SessionRead, params).await?)?;
+    Ok(reply.text)
+}
+
+pub async fn attach(app: &AppHandle, mgr: &CoreManager, session_id: &str, mode: AttachMode, force: bool) -> CommandResult<CoreAttachment> {
+    let params = json!({"sessionId": checked_id("sesja", session_id)?, "mode": mode, "force": force});
+    decode(Method::SessionAttach, mgr.call(app, Method::SessionAttach, params).await?)
+}
+
+pub async fn detach(app: &AppHandle, mgr: &CoreManager, attachment_id: &str) -> CommandResult<()> {
+    mgr.call(app, Method::SessionDetach, json!({"attachmentId": checked_id("podłączenie", attachment_id)?})).await?;
+    Ok(())
+}
+
+/// A person's answer to a tool approval of a local session (`decidedBy: desktop`).
+pub async fn approve(app: &AppHandle, mgr: &CoreManager, session_id: &str, request_id: &str, decision: ApprovalDecision) -> CommandResult<LocalCoreSession> {
+    let params = json!({
+        "sessionId": checked_id("sesja", session_id)?,
+        "requestId": checked_id("prośba o zgodę", request_id)?,
+        "decision": decision,
+        "decidedBy": "desktop",
+    });
+    let reply: SessionReply = decode(Method::SessionApprove, mgr.call(app, Method::SessionApprove, params).await?)?;
+    Ok(reply.session)
+}
+
+/// Keystrokes for a terminal this app controls (the daemon checks the controller).
+pub async fn terminal_input(app: &AppHandle, mgr: &CoreManager, session_id: &str, data: &str) -> CommandResult<()> {
+    if data.len() > MAX_TERMINAL_INPUT {
+        return Err(CommandError::invalid("Za dużo znaków naraz"));
+    }
+    mgr.call(app, Method::TerminalInput, json!({"sessionId": checked_id("sesja", session_id)?, "data": data})).await?;
+    Ok(())
+}
+
+pub async fn terminal_resize(app: &AppHandle, mgr: &CoreManager, session_id: &str, cols: u16, rows: u16) -> CommandResult<()> {
+    let params = json!({"sessionId": checked_id("sesja", session_id)?, "cols": cols.clamp(20, 400), "rows": rows.clamp(5, 200)});
+    mgr.call(app, Method::TerminalResize, params).await?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------------
 // runner (device token in the keychain)
 // ---------------------------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RunnerConfigureInput {
-    pub server: String,
-    /// new token (pairing just finished); omitted = the one in the keychain
-    pub device_token: Option<String>,
-    /// project id → local repo path (null removes)
-    pub projects: Option<HashMap<String, Option<String>>>,
-    pub enable: Option<bool>,
-    pub max_concurrent_runs: Option<u32>,
-}
-
-pub fn validate_repo_path(path: &str) -> Result<(), String> {
+pub fn validate_repo_path(path: &str) -> CommandResult<()> {
     let p = Path::new(path);
     if !p.is_absolute() {
-        return Err(format!("Ścieżka {path} nie jest bezwzględna"));
+        return Err(CommandError::invalid(format!("Ścieżka {path} nie jest bezwzględna")));
     }
     if !p.is_dir() {
-        return Err(format!("Katalog {path} nie istnieje"));
+        return Err(CommandError::invalid(format!("Katalog {path} nie istnieje")));
     }
     if !p.join(".git").exists() {
-        return Err(format!("{path} nie jest repozytorium git (brak .git)"));
+        return Err(CommandError::invalid(format!("{path} nie jest repozytorium git (brak .git)")));
     }
     Ok(())
 }
 
-pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerConfigureInput) -> Result<Value, RpcError> {
+pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerConfigureInput) -> CommandResult<CoreRunnerInfo> {
     if !(input.server.starts_with("https://") || input.server.starts_with("http://")) {
-        return Err(RpcError::local("Niepoprawny adres serwera"));
+        return Err(CommandError::invalid("Niepoprawny adres serwera"));
     }
     if let Some(projects) = &input.projects {
         for path in projects.values().flatten() {
-            validate_repo_path(path).map_err(RpcError::local)?;
+            validate_repo_path(path)?;
         }
     }
     let token = match input.device_token.filter(|t| !t.is_empty()) {
         Some(t) => {
             if !t.starts_with("hive_dev_") {
-                return Err(RpcError::local("Niepoprawny token urządzenia"));
+                return Err(CommandError::invalid("Niepoprawny token urządzenia"));
             }
             store_token(&t)?;
             t
         }
-        None => load_token()?.ok_or_else(|| RpcError::local("To urządzenie nie jest sparowane — sparuj je w Ustawienia → Urządzenia"))?,
+        None => load_token()?.ok_or_else(|| CommandError::invalid("To urządzenie nie jest sparowane — sparuj je w Ustawienia → Urządzenia"))?,
     };
     let enable = input.enable.unwrap_or(true);
     let mut params = json!({"server": input.server, "deviceToken": token, "enable": enable});
@@ -659,28 +752,19 @@ pub async fn configure_runner(app: &AppHandle, mgr: &CoreManager, input: RunnerC
     if let Some(n) = input.max_concurrent_runs {
         params["maxConcurrentRuns"] = json!(n);
     }
-    let res = mgr.call(app, "runner.configure", params).await?;
+    let reply: RunnerReply = decode(Method::RunnerConfigure, mgr.call(app, Method::RunnerConfigure, params).await?)?;
     let mut s = load_settings(app);
     s.share_device = enable;
     s.server = Some(input.server);
-    save_settings(app, &s).map_err(RpcError::local)?;
-    Ok(res)
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TerminalStartInput {
-    pub cwd: String,
-    pub cols: u16,
-    pub rows: u16,
-    pub name: Option<String>,
+    save_settings(app, &s)?;
+    Ok(reply.runner)
 }
 
 /// Start a terminal session with the user's default shell in a local directory. The webview never
 /// chooses the command (only `session.start` with `kind: terminal`, no `terminal.command`); the
 /// daemon confines `cwd` to its workspace roots (mapped project repositories).
-pub async fn start_terminal(app: &AppHandle, mgr: &CoreManager, input: TerminalStartInput) -> Result<Value, RpcError> {
-    validate_repo_path(&input.cwd).map_err(RpcError::local)?;
+pub async fn start_terminal(app: &AppHandle, mgr: &CoreManager, input: TerminalStartInput) -> CommandResult<LocalCoreSession> {
+    validate_repo_path(&input.cwd)?;
     let name = input.name.unwrap_or_else(|| "Terminal".into()).chars().take(80).collect::<String>();
     let params = json!({
         "kind": "terminal",
@@ -689,32 +773,33 @@ pub async fn start_terminal(app: &AppHandle, mgr: &CoreManager, input: TerminalS
         "labels": {"hive.source": "desktop"},
         "terminal": {"cols": input.cols.clamp(20, 400), "rows": input.rows.clamp(5, 200)},
     });
-    mgr.call(app, "session.start", params).await
+    let reply: SessionReply = decode(Method::SessionStart, mgr.call(app, Method::SessionStart, params).await?)?;
+    Ok(reply.session)
 }
 
-pub async fn disable_runner(app: &AppHandle, mgr: &CoreManager, forget: bool) -> Result<Value, RpcError> {
-    let res = mgr.call(app, "runner.disable", json!({"forget": forget})).await;
+pub async fn disable_runner(app: &AppHandle, mgr: &CoreManager, forget: bool) -> CommandResult<CoreRunnerInfo> {
+    let res = mgr.call(app, Method::RunnerDisable, json!({"forget": forget})).await;
     let mut s = load_settings(app);
     s.share_device = false;
     if forget {
         s.server = None;
         delete_token()?;
     }
-    save_settings(app, &s).map_err(RpcError::local)?;
-    res
+    save_settings(app, &s)?;
+    let reply: RunnerReply = decode(Method::RunnerDisable, res?)?;
+    Ok(reply.runner)
 }
 
-#[cfg(desktop)]
-fn store_token(token: &str) -> Result<(), RpcError> {
-    crate::secure::set(TOKEN_KEY, token).map_err(|e| RpcError::local(format!("Nie udało się zapisać tokenu urządzenia w pęku kluczy: {e}")))
+fn store_token(token: &str) -> CommandResult<()> {
+    crate::secure::set(TOKEN_KEY, token).map_err(|e| CommandError::io(format!("Nie udało się zapisać tokenu urządzenia w pęku kluczy: {}", e.message())))
 }
-#[cfg(desktop)]
-fn load_token() -> Result<Option<String>, RpcError> {
-    crate::secure::get(TOKEN_KEY).map_err(|e| RpcError::local(format!("Nie udało się odczytać tokenu urządzenia z pęku kluczy: {e}")))
+
+fn load_token() -> CommandResult<Option<String>> {
+    crate::secure::get(TOKEN_KEY).map_err(|e| CommandError::io(format!("Nie udało się odczytać tokenu urządzenia z pęku kluczy: {}", e.message())))
 }
-#[cfg(desktop)]
-fn delete_token() -> Result<(), RpcError> {
-    crate::secure::delete(TOKEN_KEY).map_err(RpcError::local)
+
+fn delete_token() -> CommandResult<()> {
+    crate::secure::delete(TOKEN_KEY)
 }
 
 pub fn has_token() -> bool {
@@ -793,15 +878,54 @@ mod tests {
         assert!(parse_claude_status("Not logged in").is_err());
     }
 
+    /// The complete list of daemon methods this app can send. Adding one is a security decision
+    /// (HIVE-CORE.md §12): it must come with its own typed command in `commands.rs`.
     #[test]
     fn allow_lists_methods() {
-        assert!(method_allowed("session.list"));
-        assert!(method_allowed("session.approve"));
-        assert!(!method_allowed("runner.configure")); // only through core_runner_configure (keychain)
-        assert!(!method_allowed("session.start"));
-        assert!(!method_allowed("server.stop"));
-        assert!(method_allowed("herdr.status"));
-        assert!(!method_allowed("herdr.read")); // herdr screens reach the web UI only through the owner's server
+        let names: Vec<&str> = Method::ALL.iter().map(|m| m.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "server.hello",
+                "server.stop",
+                "events.subscribe",
+                "session.list",
+                "session.start",
+                "session.read",
+                "session.attach",
+                "session.detach",
+                "session.approve",
+                "terminal.input",
+                "terminal.resize",
+                "runner.status",
+                "runner.configure",
+                "runner.disable",
+                "herdr.status",
+                "herdr.configure",
+            ]
+        );
+        // herdr screens reach the web UI only through the owner's server; arbitrary input and
+        // sessions with a webview-chosen command are not reachable
+        for forbidden in ["herdr.read", "session.send", "session.kill", "session.update", "rpc.discover"] {
+            assert!(!names.contains(&forbidden), "{forbidden}");
+        }
+    }
+
+    #[test]
+    fn checks_ids_from_the_webview() {
+        assert!(checked_id("sesja", "s_01HXYZ").is_ok());
+        assert!(checked_id("sesja", "").is_err());
+        assert!(checked_id("sesja", &"x".repeat(MAX_ID_LEN + 1)).is_err());
+        assert!(checked_id("sesja", "a\nb").is_err());
+    }
+
+    #[test]
+    fn decodes_replies_or_reports_a_protocol_error() {
+        let ok: TextReply = decode(Method::SessionRead, json!({"format": "transcript", "text": "hej"})).unwrap();
+        assert_eq!(ok.text, "hej");
+        let err = decode::<TextReply>(Method::SessionRead, json!({"format": "screen"})).err().unwrap();
+        assert!(matches!(err, CommandError::Protocol { .. }), "{err:?}");
+        assert!(err.message().contains("session.read"));
     }
 
     #[test]
