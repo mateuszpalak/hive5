@@ -47,15 +47,15 @@ Agenci (PLAN §4) i konta AI użytkowników (PLAN §5): definicje agentów, stat
   (`source: marketplace`); app tools via `automations.appTools` (includes the project ↔ repo / Sentry mapping), falling back to `marketplace.getAppTools`.
 - Routes: `/api/agents` (CRUD, `/options`, `/:id/runs`, `/runs/:runId[/cancel]`, `/approvals`, `/providers/:provider/{status,login,login/complete,logout,limits,update}`).
 
-## Runtimes (PLAN §4a/§4b, docs/HIVE-CORE.md §11)
+## Runtimes (PLAN §4a/§4b, docs/HIVE5-CORE.md §11)
 
 Server runs execute in one of two runtimes (`agent_runs.runtime`):
 
-- **`core`** — a session of the **hive-core** daemon (`core-bridge.ts`, `RunManager.#executeOnCore`).
-  `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when `HIVE_CORE_SOCKET` /
-  `<HIVE_DATA_DIR>/core/run/hive-core.sock` answers, else SDK). The session runs as a per-user uid
-  (`isolation.runAsKey = user:<id>`, `HIVE_CORE_REQUIRE_ISOLATION=1` to require it,
-  `HIVE_CORE_SANDBOX=auto|bwrap|none`), with only explicit env additions (`sandbox-policy.ts`:
+- **`core`** — a session of the **hive5-core** daemon (`core-bridge.ts`, `RunManager.#executeOnCore`).
+  `HIVE_AGENT_RUNTIME=core|sdk|auto` (default `auto`: core when `HIVE5_CORE_SOCKET` /
+  `<HIVE_DATA_DIR>/core/run/hive5-core.sock` answers, else SDK). The session runs as a per-user uid
+  (`isolation.runAsKey = user:<id>`, `HIVE5_CORE_REQUIRE_ISOLATION=1` to require it,
+  `HIVE5_CORE_SANDBOX=auto|bwrap|none`), with only explicit env additions (`sandbox-policy.ts`:
   `HIVE_GIT_TOKEN`; never DATABASE_URL/SESSION_SECRET/…), in a **per-user workspace**
   (`workspaces/agents/<agent>/users/<user>`, tasks: standalone clone `workspaces/users/<user>/<task>`)
   whose repository Claude Code settings are neutralised first (`WorkspaceManager.neutralizeClaudeSettings`).
@@ -146,8 +146,8 @@ The run page shows the missing ones (`GET /runs/:id` → `restrictions`).
 guard applies to chat runs only (`context.chatMessageId`); the re-injected context is the prompt, the
 task and its „Kryteria akceptacji” (task description section or `context.acceptanceCriteria`). SDK runs:
 `ProviderSessionOptions.guards` → SDK hooks (`plugins/claude/1.4.0/guards.ts`; guard interventions come
-back as `{type: 'guard'}` run events). hive-core and device runs: `agent.guards` / `RunnerJob.guards` →
-the daemon's `--settings` file with `hive-core hook` command hooks (crates/hive-core `hook.rs`).
+back as `{type: 'guard'}` run events). hive5-core and device runs: `agent.guards` / `RunnerJob.guards` →
+the daemon's `--settings` file with `hive5-core hook` command hooks (crates/hive5-core `hook.rs`).
 
 **Usage (p.8)** — every `usage` event is one `agent_turn_usage` row (`usage.ts`: tokens per turn, the
 CLI's cumulative `total_cost_usd` turned into per-turn deltas; payer = executor, see
@@ -275,7 +275,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
 
 - **Where it is checked:** `RunManager.#approvalRequester` asks `PermissionRules.autoAllow`
   (`permission-rules.ts`) before every `kind: 'tool'` approval — SDK runs (the Claude plugin's
-  `canUseTool` → `requestApproval`), hive-core sessions (`approval.requested`) and device runs
+  `canUseTool` → `requestApproval`), hive5-core sessions (`approval.requested`) and device runs
   (runners hub relay) all pass through it, so the plugin itself is unchanged. Matching is the pure
   `decideToolPermission` in `packages/contracts/src/permission-rules.ts` (tokenizer
   `parseShellWords`, built-in stops `BUILTIN_PERMISSION_STOPS`).
@@ -420,7 +420,7 @@ service `diff-comments.ts` (`DiffComments`), routes in `review-routes.ts`.
 - **Sending** (the composer's tokens): `POST /reviews/:id/revise {version, feedback, commentIds}` —
   „Popraw” with the comments in the prompt (`diffCommentsMessage`: `file:lines`, the quoted code,
   the comment); `POST /runs/:runId/comments/send {commentIds, text}` — while the run works a steer
-  (only its acting user, only runs that take steers: device / hive-core), after it the next turn:
+  (only its acting user, only runs that take steers: device / hive5-core), after it the next turn:
   „Popraw” of the worktree's open review when it has a version, else a resumed turn of the run
   (`followUpContext`), always on the sender's limit (D9). `POST /diff-comments/sent {commentIds,
   chatMessageId}` records comments the chat composer sent (the message must be the sender's).
@@ -463,6 +463,6 @@ Migration `235_agents_plan_first.sql`; contracts in `packages/contracts/src/plan
 - **Web:** `plan-first.tsx` — `PlanCard` (chat slot `chat.message.after`, run page, Notice Island
   `notice.actions`), `ChannelPlanFirstToggle` (`channel.header`), `PlanFirstSwitch` (agent form,
   disabled with the reason for providers without plan mode), „Najpierw plan” on the manual run.
-- **Known gaps:** Pulpit / Skrzynka do not list plan cards; hive-core and device runs get no
+- **Known gaps:** Pulpit / Skrzynka do not list plan cards; hive5-core and device runs get no
   Claude plan mode of their own (they plan read-only and hand over with `submit_plan`).
 

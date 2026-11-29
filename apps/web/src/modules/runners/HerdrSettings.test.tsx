@@ -75,7 +75,7 @@ describe('herdrDiagnosis', () => {
     expect(herdrDiagnosis({ ...base, probes: [{ name: 'hc', flavor: 'core', socket: '/s.sock', ok: false, version: null, error: 'herdr niedostępny' }] }, false)?.text).toContain(
       'herdr nie odpowiada (/s.sock): herdr niedostępny',
     );
-    // a hive-core from before herdr core support reports no probes
+    // a hive5-core from before herdr core support reports no probes
     const old: LocalHerdrStatus = { ...base, probes: null };
     expect(herdrDiagnosis(old, false)?.text).toContain('zaktualizuj aplikację Hive5');
     expect(herdrDiagnosis(undefined, true)?.text).toContain('zaktualizuj aplikację Hive5');

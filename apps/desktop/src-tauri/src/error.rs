@@ -19,7 +19,7 @@ pub enum CommandError {
     #[error("{message}")]
     CoreUnavailable { message: String },
     /// The daemon answered with a JSON-RPC error. `reason` is its stable `data.reason`
-    /// (docs/HIVE-CORE.md §3), e.g. `session_not_found`, `not_controller`.
+    /// (docs/HIVE5-CORE.md §3), e.g. `session_not_found`, `not_controller`.
     #[error("{message}")]
     Core { code: i32, reason: Option<String>, message: String },
     /// The daemon answered, but not in the shape this app version expects.

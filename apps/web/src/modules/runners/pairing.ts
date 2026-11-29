@@ -1,7 +1,7 @@
 import type { Device, PairingPollResponse, PairingStartResponse } from '@hive/contracts';
 
 /**
- * Pairing this desktop with the logged-in account (docs/HIVE-CORE.md §10.2):
+ * Pairing this desktop with the logged-in account (docs/HIVE5-CORE.md §10.2):
  *   1. the app requests a pairing          POST /api/runners/pairings        → user code
  *   2. the user confirms it in the app     POST /api/runners/pairings/approve
  *   3. the app collects the device token   POST /api/runners/pairings/:id/poll (once)

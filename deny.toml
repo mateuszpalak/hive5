@@ -1,4 +1,4 @@
-# cargo-deny policy for the Rust crates (crates/hive-core and apps/desktop/src-tauri; each is its
+# cargo-deny policy for the Rust crates (crates/hive5-core and apps/desktop/src-tauri; each is its
 # own workspace, CI runs `cargo deny --manifest-path <crate>/Cargo.toml check --config deny.toml`).
 # Docs: https://embarkstudios.github.io/cargo-deny/
 
@@ -58,7 +58,7 @@ multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
 highlight = "all"
-# native TLS stays out: both crates use rustls (hive-core: webpki roots; desktop: the platform verifier)
+# native TLS stays out: both crates use rustls (hive5-core: webpki roots; desktop: the platform verifier)
 deny = [
   { name = "openssl", reason = "use rustls" },
   { name = "openssl-sys", reason = "use rustls" },

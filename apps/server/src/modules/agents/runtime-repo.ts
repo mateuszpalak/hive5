@@ -2,7 +2,7 @@ import type { Id } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 import type { AgentApproval } from './types.ts';
 
-/** Database access for the hive-core runtime and run tokens (migration 202). */
+/** Database access for the hive5-core runtime and run tokens (migration 202). */
 
 export interface CoreRunRow {
   id: Id;
@@ -14,7 +14,7 @@ export interface CoreRunRow {
   coreLastSeq: number;
 }
 
-/** Server runs executed by hive-core that a previous server process left active. */
+/** Server runs executed by hive5-core that a previous server process left active. */
 export async function activeCoreRuns(db: Queryable): Promise<CoreRunRow[]> {
   const rows = await db<(Omit<CoreRunRow, 'coreLastSeq'> & { coreLastSeq: string | number })[]>`
     SELECT id, agent_id, org_id, acting_user_id, status, core_session_id, core_last_seq FROM agent_runs
@@ -43,7 +43,7 @@ export async function setCoreCursor(db: Queryable, daemonId: string, seq: number
     ON CONFLICT (daemon_id) DO UPDATE SET seq = greatest(agent_core_cursor.seq, excluded.seq), updated_at = now()`;
 }
 
-/** Pending approvals of a run that carry an external (hive-core / device) request id. */
+/** Pending approvals of a run that carry an external (hive5-core / device) request id. */
 export async function pendingExternalApprovals(db: Queryable, runId: Id): Promise<(AgentApproval & { externalId: string })[]> {
   return db<(AgentApproval & { externalId: string })[]>`
     SELECT * FROM agent_approvals WHERE run_id = ${runId} AND status = 'pending' AND external_id IS NOT NULL ORDER BY created_at`;

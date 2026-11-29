@@ -553,7 +553,7 @@ export class AgentRunner {
         await this.#chat.annotateMessage(message.id, { agentSteer: { ...mark } });
         return;
       } catch (err) {
-        // SDK fallback runs are turn based (409 not_steerable), a hive-core session may not be up yet
+        // SDK fallback runs are turn based (409 not_steerable), a hive5-core session may not be up yet
         this.#ctx.log.debug({ err, runId }, 'steer not possible — queued for the next turn');
       }
     }

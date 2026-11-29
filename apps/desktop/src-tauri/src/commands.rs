@@ -1,7 +1,7 @@
 //! Every Tauri command the webview can invoke (PLQ-423).
 //!
 //! - One command per intent with typed arguments and results; there is no generic passthrough to
-//!   the daemon. Each hive-core method the UI uses has its own `core_*` command, and the daemon
+//!   the daemon. Each hive5-core method the UI uses has its own `core_*` command, and the daemon
 //!   connection only sends [`crate::core::Method`]s.
 //! - Every command returns `Result<_, CommandError>` (`error.rs`), a tagged union the web UI
 //!   handles exhaustively.
@@ -24,7 +24,7 @@ use crate::ipc::{
 };
 
 #[cfg(desktop)]
-use crate::core::{self as hive_core, CoreManager};
+use crate::core::{self as hive5_core, CoreManager};
 
 #[cfg(mobile)]
 const NO_CORE: &str = "Hive5 Core nie jest dostępny na tym urządzeniu";
@@ -193,9 +193,9 @@ pub async fn core_stop(app: AppHandle, drain: Option<bool>) -> CommandResult<()>
 pub fn core_set_keep_running(app: AppHandle, keep: bool) -> CommandResult<()> {
     #[cfg(desktop)]
     {
-        let mut s = hive_core::load_settings(&app);
+        let mut s = hive5_core::load_settings(&app);
         s.keep_running = keep;
-        hive_core::save_settings(&app, &s)
+        hive5_core::save_settings(&app, &s)
     }
     #[cfg(mobile)]
     {
@@ -211,7 +211,7 @@ pub fn core_set_keep_running(app: AppHandle, keep: bool) -> CommandResult<()> {
 #[specta::specta]
 pub async fn core_runner_status(app: AppHandle) -> CommandResult<CoreRunnerInfo> {
     #[cfg(desktop)]
-    return hive_core::runner_status(&app, &app.state::<CoreManager>()).await;
+    return hive5_core::runner_status(&app, &app.state::<CoreManager>()).await;
     #[cfg(mobile)]
     {
         let _ = app;
@@ -224,7 +224,7 @@ pub async fn core_runner_status(app: AppHandle) -> CommandResult<CoreRunnerInfo>
 #[specta::specta]
 pub async fn core_runner_configure(app: AppHandle, input: RunnerConfigureInput) -> CommandResult<CoreRunnerInfo> {
     #[cfg(desktop)]
-    return hive_core::configure_runner(&app, &app.state::<CoreManager>(), input).await;
+    return hive5_core::configure_runner(&app, &app.state::<CoreManager>(), input).await;
     #[cfg(mobile)]
     {
         let _ = (app, input);
@@ -237,7 +237,7 @@ pub async fn core_runner_configure(app: AppHandle, input: RunnerConfigureInput) 
 #[specta::specta]
 pub async fn core_runner_disable(app: AppHandle, forget: Option<bool>) -> CommandResult<CoreRunnerInfo> {
     #[cfg(desktop)]
-    return hive_core::disable_runner(&app, &app.state::<CoreManager>(), forget.unwrap_or(false)).await;
+    return hive5_core::disable_runner(&app, &app.state::<CoreManager>(), forget.unwrap_or(false)).await;
     #[cfg(mobile)]
     {
         let _ = (app, forget);
@@ -250,7 +250,7 @@ pub async fn core_runner_disable(app: AppHandle, forget: Option<bool>) -> Comman
 #[specta::specta]
 pub fn core_runner_paired() -> CommandResult<bool> {
     #[cfg(desktop)]
-    return Ok(hive_core::has_token());
+    return Ok(hive5_core::has_token());
     #[cfg(mobile)]
     Ok(false)
 }
@@ -262,7 +262,7 @@ pub fn core_runner_paired() -> CommandResult<bool> {
 #[specta::specta]
 pub async fn core_herdr_status(app: AppHandle) -> CommandResult<LocalHerdrStatus> {
     #[cfg(desktop)]
-    return hive_core::herdr_status(&app, &app.state::<CoreManager>()).await;
+    return hive5_core::herdr_status(&app, &app.state::<CoreManager>()).await;
     #[cfg(mobile)]
     {
         let _ = app;
@@ -275,7 +275,7 @@ pub async fn core_herdr_status(app: AppHandle) -> CommandResult<LocalHerdrStatus
 #[specta::specta]
 pub async fn core_herdr_configure(app: AppHandle, settings: DeviceHerdrSettings) -> CommandResult<LocalHerdrStatus> {
     #[cfg(desktop)]
-    return hive_core::herdr_configure(&app, &app.state::<CoreManager>(), settings).await;
+    return hive5_core::herdr_configure(&app, &app.state::<CoreManager>(), settings).await;
     #[cfg(mobile)]
     {
         let _ = (app, settings);
@@ -290,7 +290,7 @@ pub async fn core_herdr_configure(app: AppHandle, settings: DeviceHerdrSettings)
 #[specta::specta]
 pub async fn core_session_list(app: AppHandle, include_exited: Option<bool>) -> CommandResult<Vec<LocalCoreSession>> {
     #[cfg(desktop)]
-    return hive_core::list_sessions(&app, &app.state::<CoreManager>(), include_exited.unwrap_or(false)).await;
+    return hive5_core::list_sessions(&app, &app.state::<CoreManager>(), include_exited.unwrap_or(false)).await;
     #[cfg(mobile)]
     {
         let _ = (app, include_exited);
@@ -303,7 +303,7 @@ pub async fn core_session_list(app: AppHandle, include_exited: Option<bool>) -> 
 #[specta::specta]
 pub async fn core_session_transcript(app: AppHandle, session_id: String) -> CommandResult<String> {
     #[cfg(desktop)]
-    return hive_core::read_transcript(&app, &app.state::<CoreManager>(), &session_id).await;
+    return hive5_core::read_transcript(&app, &app.state::<CoreManager>(), &session_id).await;
     #[cfg(mobile)]
     {
         let _ = (app, session_id);
@@ -317,7 +317,7 @@ pub async fn core_session_transcript(app: AppHandle, session_id: String) -> Comm
 #[specta::specta]
 pub async fn core_session_approve(app: AppHandle, session_id: String, request_id: String, decision: ApprovalDecision) -> CommandResult<LocalCoreSession> {
     #[cfg(desktop)]
-    return hive_core::approve(&app, &app.state::<CoreManager>(), &session_id, &request_id, decision).await;
+    return hive5_core::approve(&app, &app.state::<CoreManager>(), &session_id, &request_id, decision).await;
     #[cfg(mobile)]
     {
         let _ = (app, session_id, request_id, decision);
@@ -331,7 +331,7 @@ pub async fn core_session_approve(app: AppHandle, session_id: String, request_id
 #[specta::specta]
 pub async fn core_session_attach(app: AppHandle, session_id: String, mode: AttachMode, force: bool) -> CommandResult<CoreAttachment> {
     #[cfg(desktop)]
-    return hive_core::attach(&app, &app.state::<CoreManager>(), &session_id, mode, force).await;
+    return hive5_core::attach(&app, &app.state::<CoreManager>(), &session_id, mode, force).await;
     #[cfg(mobile)]
     {
         let _ = (app, session_id, mode, force);
@@ -344,7 +344,7 @@ pub async fn core_session_attach(app: AppHandle, session_id: String, mode: Attac
 #[specta::specta]
 pub async fn core_session_detach(app: AppHandle, attachment_id: String) -> CommandResult<()> {
     #[cfg(desktop)]
-    return hive_core::detach(&app, &app.state::<CoreManager>(), &attachment_id).await;
+    return hive5_core::detach(&app, &app.state::<CoreManager>(), &attachment_id).await;
     #[cfg(mobile)]
     {
         let _ = (app, attachment_id);
@@ -357,7 +357,7 @@ pub async fn core_session_detach(app: AppHandle, attachment_id: String) -> Comma
 #[specta::specta]
 pub async fn core_terminal_start(app: AppHandle, input: TerminalStartInput) -> CommandResult<LocalCoreSession> {
     #[cfg(desktop)]
-    return hive_core::start_terminal(&app, &app.state::<CoreManager>(), input).await;
+    return hive5_core::start_terminal(&app, &app.state::<CoreManager>(), input).await;
     #[cfg(mobile)]
     {
         let _ = (app, input);
@@ -370,7 +370,7 @@ pub async fn core_terminal_start(app: AppHandle, input: TerminalStartInput) -> C
 #[specta::specta]
 pub async fn core_terminal_input(app: AppHandle, session_id: String, data: String) -> CommandResult<()> {
     #[cfg(desktop)]
-    return hive_core::terminal_input(&app, &app.state::<CoreManager>(), &session_id, &data).await;
+    return hive5_core::terminal_input(&app, &app.state::<CoreManager>(), &session_id, &data).await;
     #[cfg(mobile)]
     {
         let _ = (app, session_id, data);
@@ -383,7 +383,7 @@ pub async fn core_terminal_input(app: AppHandle, session_id: String, data: Strin
 #[specta::specta]
 pub async fn core_terminal_resize(app: AppHandle, session_id: String, cols: u16, rows: u16) -> CommandResult<()> {
     #[cfg(desktop)]
-    return hive_core::terminal_resize(&app, &app.state::<CoreManager>(), &session_id, cols, rows).await;
+    return hive5_core::terminal_resize(&app, &app.state::<CoreManager>(), &session_id, cols, rows).await;
     #[cfg(mobile)]
     {
         let _ = (app, session_id, cols, rows);
@@ -398,7 +398,7 @@ pub async fn core_terminal_resize(app: AppHandle, session_id: String, cols: u16,
 #[specta::specta]
 pub async fn claude_status() -> CommandResult<LocalClaudeStatus> {
     #[cfg(desktop)]
-    return Ok(hive_core::claude_status().await);
+    return Ok(hive5_core::claude_status().await);
     #[cfg(mobile)]
     Ok(LocalClaudeStatus { error: Some(NO_CORE.into()), ..Default::default() })
 }
@@ -432,7 +432,7 @@ pub async fn pick_folder(app: AppHandle, title: Option<String>) -> CommandResult
 #[specta::specta]
 pub fn check_repo_path(path: String) -> CommandResult<()> {
     #[cfg(desktop)]
-    return hive_core::validate_repo_path(&path);
+    return hive5_core::validate_repo_path(&path);
     #[cfg(mobile)]
     {
         let _ = path;

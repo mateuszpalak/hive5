@@ -42,7 +42,7 @@ export function chatTargetOf(context: AgentRunContext): ComposerTarget | null {
   return { channelId, threadId, conversationId };
 }
 
-/** device and hive-core runs take corrections while they work (SDK runs are turn based) */
+/** device and hive5-core runs take corrections while they work (SDK runs are turn based) */
 export const runTakesSteers = (run: Pick<WorktreeRun, 'runner' | 'runtime'>) => run.runner.startsWith('device:') || run.runtime === 'core';
 
 export function WorktreePanel({ run, mode, className }: { run: WorktreeRun; mode: DiffMode; className?: string }) {

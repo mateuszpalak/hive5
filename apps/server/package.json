@@ -21,7 +21,7 @@
     "@fastify/static": "10.1.12",
     "@fastify/websocket": "11.3.7",
     "@hive/contracts": "*",
-    "@hive/hive-core-client": "*",
+    "@hive/hive5-core-client": "*",
     "@hive/plugin-sdk": "*",
     "@huggingface/transformers": "4.3.2",
     "@modelcontextprotocol/sdk": "1.32.2",

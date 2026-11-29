@@ -1,18 +1,18 @@
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { CORE_LABELS, type AgentRunEvent, type Id, type TokenUsage } from '@hive/contracts';
-import { CORE_ERROR, CoreIncompatibleError, CoreRpcError, HiveCoreClient, type CoreApproval, type CoreEvent, type CoreSession, type CoreSubscription } from '@hive/hive-core-client';
+import { CORE_ERROR, CoreIncompatibleError, CoreRpcError, Hive5CoreClient, type CoreApproval, type CoreEvent, type CoreSession, type CoreSubscription } from '@hive/hive5-core-client';
 import type { Db, Logger } from '../../sdk.ts';
 import { getCoreCursor, setCoreCursor, setCoreLastSeq } from './runtime-repo.ts';
 
 /**
- * Connection of hive-server to the hive-core daemon (docs/HIVE-CORE.md §11): one client, one
+ * Connection of hive-server to the hive5-core daemon (docs/HIVE5-CORE.md §11): one client, one
  * event subscription for all server sessions (`hive.source = server`), events routed to the run
  * they belong to (label `hive.runId`), a persisted global cursor so a restarted hive-server
  * replays what it missed, and per-run dedupe by daemon seq.
  */
 
-/** HIVE_AGENT_RUNTIME: core = always hive-core, sdk = in-process Agent SDK, auto = core when the socket answers. */
+/** HIVE_AGENT_RUNTIME: core = always hive5-core, sdk = in-process Agent SDK, auto = core when the socket answers. */
 export type AgentRuntimeMode = 'core' | 'sdk' | 'auto';
 
 export function runtimeMode(env: NodeJS.ProcessEnv = process.env): AgentRuntimeMode {
@@ -20,9 +20,9 @@ export function runtimeMode(env: NodeJS.ProcessEnv = process.env): AgentRuntimeM
   return v === 'core' || v === 'sdk' ? v : 'auto';
 }
 
-/** Socket of the server's daemon: HIVE_CORE_SOCKET, else <HIVE_DATA_DIR>/core/run/hive-core.sock (§2.3). */
+/** Socket of the server's daemon: HIVE5_CORE_SOCKET, else <HIVE_DATA_DIR>/core/run/hive5-core.sock (§2.3). */
 export function coreSocketPath(dataDir: string, env: NodeJS.ProcessEnv = process.env): string {
-  return env['HIVE_CORE_SOCKET'] || join(env['HIVE_CORE_STATE_DIR'] || join(dataDir, 'core'), 'run', 'hive-core.sock');
+  return env['HIVE5_CORE_SOCKET'] || join(env['HIVE5_CORE_STATE_DIR'] || join(dataDir, 'core'), 'run', 'hive5-core.sock');
 }
 
 export const SERVER_SOURCE = 'server';
@@ -77,8 +77,8 @@ const CURSOR_FLUSH_MS = 1000;
 
 export class CoreBridge {
   readonly #o: Required<Omit<CoreBridgeOptions, 'connect'>> & Pick<CoreBridgeOptions, 'connect'>;
-  #client: HiveCoreClient | null = null;
-  #connecting: Promise<HiveCoreClient | null> | null = null;
+  #client: Hive5CoreClient | null = null;
+  #connecting: Promise<Hive5CoreClient | null> | null = null;
   #failedAt = 0;
   #sub: CoreSubscription | null = null;
   #subscribing: Promise<void> | null = null;
@@ -98,18 +98,18 @@ export class CoreBridge {
     return this.#client?.connected ?? false;
   }
 
-  get client(): HiveCoreClient | null {
+  get client(): Hive5CoreClient | null {
     return this.#client;
   }
 
   /** Connect (once; failures are remembered for `retryAfterMs`). Returns null when the daemon is unreachable. */
-  async connect(options: { force?: boolean } = {}): Promise<HiveCoreClient | null> {
+  async connect(options: { force?: boolean } = {}): Promise<Hive5CoreClient | null> {
     if (this.#closed) return null;
     if (this.#client) return this.#client;
     if (!options.force && this.#failedAt && Date.now() - this.#failedAt < this.#o.retryAfterMs) return null;
     this.#connecting ??= (async () => {
       try {
-        const client = await HiveCoreClient.connect({
+        const client = await Hive5CoreClient.connect({
           ...(this.#o.connect ? { connect: this.#o.connect } : { socketPath: this.#o.socketPath }),
           clientName: 'hive-server',
           clientVersion: this.#o.clientVersion,
@@ -118,7 +118,7 @@ export class CoreBridge {
         });
         this.#daemonId = client.hello.daemonId;
         client.on('reconnect', (hello) => void this.#onReconnect(hello.daemonId));
-        client.on('disconnect', (err) => this.#o.log.warn({ err: err?.message }, 'hive-core connection lost'));
+        client.on('disconnect', (err) => this.#o.log.warn({ err: err?.message }, 'hive5-core connection lost'));
         client.on('close', () => {
           if (this.#client === client) {
             this.#client = null;
@@ -127,12 +127,12 @@ export class CoreBridge {
         });
         this.#client = client;
         this.#failedAt = 0;
-        this.#o.log.info({ socket: this.#o.socketPath, daemon: client.hello.version, daemonId: client.hello.daemonId }, 'connected to hive-core');
+        this.#o.log.info({ socket: this.#o.socketPath, daemon: client.hello.version, daemonId: client.hello.daemonId }, 'connected to hive5-core');
         return client;
       } catch (err) {
         this.#failedAt = Date.now();
         if (err instanceof CoreIncompatibleError) this.#o.log.warn({ socket: this.#o.socketPath, compatibility: err.compatibility, core: err.coreVersion }, err.message);
-        else this.#o.log.debug({ err, socket: this.#o.socketPath }, 'hive-core not reachable');
+        else this.#o.log.debug({ err, socket: this.#o.socketPath }, 'hive5-core not reachable');
         return null;
       } finally {
         this.#connecting = null;
@@ -142,7 +142,7 @@ export class CoreBridge {
   }
 
   /** Connected client with the event subscription running. */
-  async ready(): Promise<HiveCoreClient | null> {
+  async ready(): Promise<Hive5CoreClient | null> {
     const client = await this.connect();
     if (!client) return null;
     await this.startSubscription();
@@ -162,13 +162,13 @@ export class CoreBridge {
         labels: { [CORE_LABELS.source]: SERVER_SOURCE },
         onEvent: (e) => this.#route(e),
         onGap: (info) => {
-          this.#o.log.warn(info, 'hive-core journal gap — resyncing server sessions');
+          this.#o.log.warn(info, 'hive5-core journal gap — resyncing server sessions');
           void this.resync();
         },
       });
       // first contact with this daemon: start counting from its head
       if (cursor === null) await setCoreCursor(this.#o.db, daemonId, this.#sub.headSeq);
-      this.#flushTimer ??= setInterval(() => void this.flush().catch((err) => this.#o.log.warn({ err }, 'saving hive-core cursor failed')), CURSOR_FLUSH_MS);
+      this.#flushTimer ??= setInterval(() => void this.flush().catch((err) => this.#o.log.warn({ err }, 'saving hive5-core cursor failed')), CURSOR_FLUSH_MS);
       this.#flushTimer.unref();
     })().finally(() => (this.#subscribing = null));
     await this.#subscribing;
@@ -234,7 +234,7 @@ export class CoreBridge {
     try {
       this.#dispatch(b, e);
     } catch (err) {
-      this.#o.log.error({ err, runId: b.runId, type: e.type }, 'handling hive-core event failed');
+      this.#o.log.error({ err, runId: b.runId, type: e.type }, 'handling hive5-core event failed');
     }
   }
 
@@ -355,7 +355,7 @@ export class CoreBridge {
         }
       } catch (err) {
         if (!(err instanceof CoreRpcError && err.code === CORE_ERROR.notFound)) {
-          this.#o.log.warn({ err, runId: b.runId }, 'hive-core session lookup failed');
+          this.#o.log.warn({ err, runId: b.runId }, 'hive5-core session lookup failed');
           continue;
         }
       }
@@ -374,10 +374,10 @@ export class CoreBridge {
 
   async #onReconnect(daemonId: string): Promise<void> {
     if (daemonId !== this.#daemonId) {
-      this.#o.log.warn({ previous: this.#daemonId, daemonId }, 'hive-core daemon was replaced — resyncing sessions');
+      this.#o.log.warn({ previous: this.#daemonId, daemonId }, 'hive5-core daemon was replaced — resyncing sessions');
       this.#daemonId = daemonId;
     }
-    await this.resync({ waitForReplayMs: 3000 }).catch((err) => this.#o.log.warn({ err }, 'hive-core resync failed'));
+    await this.resync({ waitForReplayMs: 3000 }).catch((err) => this.#o.log.warn({ err }, 'hive5-core resync failed'));
   }
 
   /** Persist the cursor and per-run seqs. */
@@ -402,7 +402,7 @@ export class CoreBridge {
     this.#closed = true;
     if (this.#flushTimer) clearInterval(this.#flushTimer);
     this.#flushTimer = null;
-    await this.flush().catch((err) => this.#o.log.warn({ err }, 'saving hive-core cursor failed'));
+    await this.flush().catch((err) => this.#o.log.warn({ err }, 'saving hive5-core cursor failed'));
     for (const b of this.#bindings.values()) if (b.interruptTimer) clearTimeout(b.interruptTimer);
     this.#bindings.clear();
     this.#sessionToRun.clear();

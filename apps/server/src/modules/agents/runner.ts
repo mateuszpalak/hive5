@@ -44,7 +44,7 @@ import {
   type StopRuleRef,
   type TokenUsage,
 } from '@hive/contracts';
-import type { CoreApproval, HiveCoreClient } from '@hive/hive-core-client';
+import type { CoreApproval, Hive5CoreClient } from '@hive/hive5-core-client';
 import type { ProviderSession, ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, HttpError, notFound, REPO_ROOT } from '../../sdk.ts';
@@ -99,7 +99,7 @@ import type { ResultReviews } from './reviews.ts';
  * events to the bus (topic `agent.run:<runId>`), persists the transcript, and keeps the agent's
  * sidebar status in sync.
  *
- * Server runs execute either in the hive-core daemon (`runtime = core`, docs/HIVE-CORE.md §11:
+ * Server runs execute either in the hive5-core daemon (`runtime = core`, docs/HIVE5-CORE.md §11:
  * sessions survive hive-server restarts, run as a separate uid with a clean environment) or — as
  * a fallback (`HIVE_AGENT_RUNTIME=sdk`, or `auto` without a daemon) — in-process through the
  * provider plugin (Agent SDK). Device runs are sent to the user's device (runners module).
@@ -331,7 +331,7 @@ export interface RunManagerDeps {
   providers: ProvidersServiceImpl;
   approvals: ApprovalCenter;
   workspaces: WorkspaceManager;
-  /** hive-core connection (null = SDK only) */
+  /** hive5-core connection (null = SDK only) */
   core?: CoreBridge | null;
   runtime?: AgentRuntimeMode;
   tokens?: RunTokens | null;
@@ -384,7 +384,7 @@ export function providerLabel(provider: string | null | undefined): string {
 }
 
 /**
- * Can this hive-core daemon run sessions of the provider? Claude always; other providers only
+ * Can this hive5-core daemon run sessions of the provider? Claude always; other providers only
  * when the daemon announces them in `server.hello.features` (PLQ-427: `codex`).
  */
 export function coreSupportsProvider(features: readonly string[], provider: string | null | undefined): boolean {
@@ -407,8 +407,8 @@ export class RunManager {
   readonly #live = new Map<Id, LiveRun>();
   readonly #ios = new Map<Id, RunIO>();
   readonly #statusLocks = new Map<Id, Promise<unknown>>();
-  /** runs executed by hive-core (they survive this process) */
-  readonly #coreRuns = new Map<Id, { sessionId: string | null; client: HiveCoreClient }>();
+  /** runs executed by hive5-core (they survive this process) */
+  readonly #coreRuns = new Map<Id, { sessionId: string | null; client: Hive5CoreClient }>();
   /** runs currently executing on a device */
   readonly #deviceRuns = new Set<Id>();
   /** tool sets served by /mcp/run, per run */
@@ -548,7 +548,7 @@ export class RunManager {
 
   /**
    * Handle of the run started earlier with this idempotency key: the live run (also one re-attached
-   * after a restart — hive-core / device runs), or a finished handle with the stored result.
+   * after a restart — hive5-core / device runs), or a finished handle with the stored result.
    */
   async #existingRun(agentId: Id, key: string): Promise<LiveRun | null> {
     const { ctx } = this.#d;
@@ -913,7 +913,7 @@ export class RunManager {
   async close(): Promise<void> {
     this.#closing = true;
     const active = [...this.#live.values()].filter((r) => !r.finished);
-    // hive-core sessions outlive this process: detach (approvals stay pending, re-attached on boot)
+    // hive5-core sessions outlive this process: detach (approvals stay pending, re-attached on boot)
     const survivors = active.filter((r) => this.#coreRuns.has(r.runId));
     for (const r of survivors) {
       this.#d.core?.unbind(r.runId);
@@ -981,7 +981,7 @@ export class RunManager {
       emit: (event: AgentRunEvent) => {
         if (closed) return;
         if (event.type === 'done') closed = true;
-        // limits pushed by the CLI (hive-core / device / SDK runs) feed the executor's limits
+        // limits pushed by the CLI (hive5-core / device / SDK runs) feed the executor's limits
         if (event.type === 'rate_limit') {
           void this.#d.providers
             .recordLimits(live.executorUserId, event.limits.provider || 'claude', event.limits)
@@ -1117,12 +1117,12 @@ export class RunManager {
     }, KEEP_FINISHED_MS).unref?.();
   }
 
-  /** Server runner: hive-core when available (or required), else the in-process Agent SDK. */
+  /** Server runner: hive5-core when available (or required), else the in-process Agent SDK. */
   async #executeOnServer(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {
     const mode = this.#d.runtime ?? 'sdk';
     if (mode !== 'sdk' && this.#d.core && !options.cwd) {
       const client = await this.#d.core.ready();
-      // PLQ-427: a daemon without the provider (older hive-core: Claude only) → the in-process provider plugin
+      // PLQ-427: a daemon without the provider (older hive5-core: Claude only) → the in-process provider plugin
       if (client && !coreSupportsProvider(client.hello.features, agent.provider)) return this.#executeOnSdk(live, agent, options, io);
       if (client) return this.#executeOnCore(live, agent, options, io, client);
       if (mode === 'core') {
@@ -1581,7 +1581,7 @@ export class RunManager {
     await this.#finalize(live, agent, io, { status, result, error, usage }, options);
   }
 
-  // ---- hive-core runtime (docs/HIVE-CORE.md §11) ------------------------------------------------
+  // ---- hive5-core runtime (docs/HIVE5-CORE.md §11) ------------------------------------------------
 
   /** Hive5 tools + app tools of a run, with approvals wired to the run (served by /mcp/run). */
   async #buildRunTools(
@@ -1716,8 +1716,8 @@ export class RunManager {
     return set;
   }
 
-  /** Execute a server run as a hive-core agent session. */
-  async #executeOnCore(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO, client: HiveCoreClient): Promise<void> {
+  /** Execute a server run as a hive5-core agent session. */
+  async #executeOnCore(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO, client: Hive5CoreClient): Promise<void> {
     const { ctx, providers } = this.#d;
     const core = this.#d.core!;
     const { runId } = live;
@@ -1827,7 +1827,7 @@ export class RunManager {
       core.setSession(runId, session.id);
       await repo.updateRun(ctx.db, runId, { coreSessionId: session.id });
       // isolation is run metadata, not part of the agent's transcript
-      if (session.isolation.uid === null) ctx.log.info({ runId, sessionId: session.id }, 'hive-core session runs without a separate system user (isolation unavailable)');
+      if (session.isolation.uid === null) ctx.log.info({ runId, sessionId: session.id }, 'hive5-core session runs without a separate system user (isolation unavailable)');
       if (live.abort.signal.aborted) await client.interrupt(session.id, live.cancelReason ?? 'Anulowano').catch(() => {});
     } catch (err) {
       this.#coreRuns.delete(runId);
@@ -1836,7 +1836,7 @@ export class RunManager {
       const cancelled = live.abort.signal.aborted;
       const error = cancelled ? (live.cancelReason ?? 'Anulowano') : err instanceof Error ? err.message : String(err);
       if (!cancelled) {
-        if (!(err instanceof RunError) && !(err instanceof HttpError)) ctx.log.error({ err, runId }, 'hive-core run failed to start');
+        if (!(err instanceof RunError) && !(err instanceof HttpError)) ctx.log.error({ err, runId }, 'hive5-core run failed to start');
         io.emit({ type: 'error', message: error });
       }
       await this.#d.approvals.cancelRun(runId).catch(() => {});
@@ -1844,8 +1844,8 @@ export class RunManager {
     }
   }
 
-  /** Route a hive-core session's events into the run (live and after a restart). */
-  #bindCore(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id, client: HiveCoreClient, input: { sessionId: string | null; lastSeq: number }): CoreRunHandlers {
+  /** Route a hive5-core session's events into the run (live and after a restart). */
+  #bindCore(live: LiveRun, agent: AgentDetails, io: RunIO, actingUserId: Id, client: Hive5CoreClient, input: { sessionId: string | null; lastSeq: number }): CoreRunHandlers {
     const { ctx, approvals } = this.#d;
     const core = this.#d.core!;
     const { runId } = live;
@@ -1865,7 +1865,7 @@ export class RunManager {
           ...(outcome.approved ? {} : { message: outcome.comment ? `Użytkownik odmówił: ${outcome.comment}` : 'Użytkownik nie zgodził się na tę operację. Zaproponuj inne rozwiązanie albo zakończ.' }),
           ...(outcome.decidedBy ? { decidedBy: `user:${outcome.decidedBy}` } : {}),
         })
-        .catch((err: unknown) => ctx.log.warn({ err, runId, requestId }, 'sending approval decision to hive-core failed'));
+        .catch((err: unknown) => ctx.log.warn({ err, runId, requestId }, 'sending approval decision to hive5-core failed'));
     };
 
     const handlers: CoreRunHandlers = {
@@ -1902,7 +1902,7 @@ export class RunManager {
             outcome = await requestApproval({ kind: 'tool', title: a.title, detail: a.detail ?? '', tool: a.tool, toolInput: a.input, externalId: a.requestId });
           }
           await answer(a.requestId, outcome);
-        })().catch((err: unknown) => ctx.log.error({ err, runId }, 'hive-core approval failed'));
+        })().catch((err: unknown) => ctx.log.error({ err, runId }, 'hive5-core approval failed'));
       },
       approvalResolved: (requestId, decision) => {
         if (decision !== 'cancelled') return;
@@ -1932,7 +1932,7 @@ export class RunManager {
             },
             { actingUserId, context: (await repo.getRun(ctx.db, runId))?.context ?? {} },
           );
-        })().catch((err: unknown) => ctx.log.error({ err, runId }, 'finishing hive-core run failed'));
+        })().catch((err: unknown) => ctx.log.error({ err, runId }, 'finishing hive5-core run failed'));
       },
     };
     core.bind(runId, { sessionId: input.sessionId, lastSeq: input.lastSeq, handlers });
@@ -1940,7 +1940,7 @@ export class RunManager {
   }
 
   /**
-   * Boot (after a hive-server restart): server runs executed by hive-core are still alive in the
+   * Boot (after a hive-server restart): server runs executed by hive5-core are still alive in the
    * daemon — re-bind them (missed events are replayed from the persisted cursor), adopt their
    * pending approvals, and fail the ones whose session vanished. Returns the re-attached run ids;
    * everything else interrupted by the restart is failed by the caller.
@@ -1952,7 +1952,7 @@ export class RunManager {
     const rows = await activeCoreRuns(ctx.db);
     const client = await core.connect({ force: true });
     if (!client) {
-      if (rows.length) ctx.log.warn({ runs: rows.length }, 'hive-core unreachable on boot — its runs are failed');
+      if (rows.length) ctx.log.warn({ runs: rows.length }, 'hive5-core unreachable on boot — its runs are failed');
       return [];
     }
     const kept: Id[] = [];
@@ -1961,18 +1961,18 @@ export class RunManager {
         await this.#reattach(row, client);
         kept.push(row.id);
       } catch (err) {
-        ctx.log.warn({ err, runId: row.id }, 're-attaching hive-core run failed');
+        ctx.log.warn({ err, runId: row.id }, 're-attaching hive5-core run failed');
       }
     }
     await core.startSubscription();
     if (kept.length) {
-      ctx.log.info({ runs: kept.length }, 're-attached hive-core runs');
-      void core.resync({ waitForReplayMs: 5000 }).catch((err: unknown) => ctx.log.warn({ err }, 'hive-core resync failed'));
+      ctx.log.info({ runs: kept.length }, 're-attached hive5-core runs');
+      void core.resync({ waitForReplayMs: 5000 }).catch((err: unknown) => ctx.log.warn({ err }, 'hive5-core resync failed'));
     }
     return kept;
   }
 
-  async #reattach(row: CoreRunRow, client: HiveCoreClient): Promise<void> {
+  async #reattach(row: CoreRunRow, client: Hive5CoreClient): Promise<void> {
     const h = await this.#rehydrate(row.id);
     if (!h) throw new Error('run not found');
     const { live, agent, io } = h;
@@ -2324,7 +2324,7 @@ export class RunManager {
     return started;
   }
 
-  /** Extra instruction for a run in progress (device runs and hive-core runs; SDK runs are turn based). */
+  /** Extra instruction for a run in progress (device runs and hive5-core runs; SDK runs are turn based). */
   async steer(runId: Id, text: string, author?: { id: Id; name: string }): Promise<void> {
     const live = this.#live.get(runId);
     // F7: a run paused (or pausing) near the payer's limit takes no corrections — the chat queues them for the next turn
@@ -2371,7 +2371,7 @@ export class RunManager {
   }
 
   /**
-   * Workspace of a server run. `perUser` (hive-core sessions run as a per-user uid): the scratch
+   * Workspace of a server run. `perUser` (hive5-core sessions run as a per-user uid): the scratch
    * dir and the task checkout are private to the acting user — a standalone clone instead of a
    * worktree, so the session never needs access to the shared base repository.
    */

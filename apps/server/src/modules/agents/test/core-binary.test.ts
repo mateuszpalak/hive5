@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { AuthTokenResponse, Device, RegisterDeviceResponse } from '@hive/contracts';
-import { HiveCoreClient } from '@hive/hive-core-client';
+import { Hive5CoreClient } from '@hive/hive5-core-client';
 import { buildApp, type HiveApp } from '../../../app.ts';
 import { loadConfig } from '../../../core/config.ts';
 import { createLogger } from '../../../core/logger.ts';
@@ -15,18 +15,18 @@ import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } 
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
- * Conformance with the real `hive5-core` daemon (docs/HIVE-CORE.md §14): runs only when
- * HIVE_CORE_BIN points at a built binary; Claude is the crate's fake CLI (tests/fake_claude.py).
+ * Conformance with the real `hive5-core` daemon (docs/HIVE5-CORE.md §14): runs only when
+ * HIVE5_CORE_BIN points at a built binary; Claude is the crate's fake CLI (tests/fake_claude.py).
  *
- *   cargo build --manifest-path crates/hive-core/Cargo.toml
- *   HIVE_CORE_BIN=crates/hive-core/target/debug/hive5-core npx vitest run apps/server/src/modules/agents/test/core-binary.test.ts
+ *   cargo build --manifest-path crates/hive5-core/Cargo.toml
+ *   HIVE5_CORE_BIN=crates/hive5-core/target/debug/hive5-core npx vitest run apps/server/src/modules/agents/test/core-binary.test.ts
  */
 
-const bin = process.env['HIVE_CORE_BIN'];
-const fakeClaude = join(REPO_ROOT, 'crates/hive-core/tests/fake_claude.py');
+const bin = process.env['HIVE5_CORE_BIN'];
+const fakeClaude = join(REPO_ROOT, 'crates/hive5-core/tests/fake_claude.py');
 const enabled = Boolean(bin && existsSync(bin) && existsSync(fakeClaude));
 
-describe.skipIf(!enabled)('hive-core binary conformance', () => {
+describe.skipIf(!enabled)('hive5-core binary conformance', () => {
   let base: string;
   let daemon: ChildProcess;
   let hive: HiveApp;
@@ -61,13 +61,13 @@ describe.skipIf(!enabled)('hive-core binary conformance', () => {
     await writeFile(join(state, 'config.json'), JSON.stringify({ workspaceRoots: [join(dataDir, 'workspaces')], claudePath: fakeClaude }));
     daemon = spawn(bin!, ['daemon', '--foreground', '--state-dir', state, '--socket', socket], {
       stdio: 'ignore',
-      env: { PATH: process.env['PATH'] ?? '', HOME: base, HIVE_CORE_CLAUDE_PATH: fakeClaude },
+      env: { PATH: process.env['PATH'] ?? '', HOME: base, HIVE5_CORE_CLAUDE_PATH: fakeClaude },
     });
     for (let i = 0; i < 100 && !existsSync(socket); i++) await new Promise((r) => setTimeout(r, 50));
     process.env['HIVE_AGENT_RUNTIME'] = 'core';
-    process.env['HIVE_CORE_SOCKET'] = socket;
+    process.env['HIVE5_CORE_SOCKET'] = socket;
     // bubblewrap needs unprivileged user namespaces, which CI hosts often forbid
-    process.env['HIVE_CORE_SANDBOX'] = process.env['HIVE_CORE_TEST_SANDBOX'] ?? 'none';
+    process.env['HIVE5_CORE_SANDBOX'] = process.env['HIVE5_CORE_TEST_SANDBOX'] ?? 'none';
     pluginsDir = await writeFakePlugins();
     databaseUrl = await createTestDatabase(inject('hiveTemplateDbUrl'));
     const config = loadConfig({
@@ -95,8 +95,8 @@ describe.skipIf(!enabled)('hive-core binary conformance', () => {
     daemon?.kill('SIGTERM');
     if (databaseUrl) await dropDatabase(databaseUrl);
     delete process.env['HIVE_AGENT_RUNTIME'];
-    delete process.env['HIVE_CORE_SOCKET'];
-    delete process.env['HIVE_CORE_SANDBOX'];
+    delete process.env['HIVE5_CORE_SOCKET'];
+    delete process.env['HIVE5_CORE_SANDBOX'];
     if (base) await rm(base, { recursive: true, force: true });
     if (pluginsDir) await rm(pluginsDir, { recursive: true, force: true });
   });
@@ -153,7 +153,7 @@ describe.skipIf(!enabled)('hive-core binary conformance', () => {
     const addr = hive.app.server.address();
     const url = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
     const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', { name: 'Ten laptop', os: 'linux' })).body;
-    const client = await HiveCoreClient.connect({ socketPath: socket, clientName: 'test', clientVersion: '0' });
+    const client = await Hive5CoreClient.connect({ socketPath: socket, clientName: 'test', clientVersion: '0' });
     await client.call('runner.configure', { server: url, deviceToken: reg.token, enable: true });
     await waitFor(async () => (await api<{ devices: Device[] }>('GET', '/api/runners/devices')).body.devices.find((d) => d.id === reg.device.id)?.online);
     const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Lokalny', permissions: 'ask_first', runnerTarget: `device:${reg.device.id}` })).body.agent;

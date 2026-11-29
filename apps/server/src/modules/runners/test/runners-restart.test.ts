@@ -10,7 +10,7 @@ import { createLogger } from '../../../core/logger.ts';
 import { createTestDatabase, dropDatabase } from '../../../../test/test-db.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** HIVE-CORE.md §10.4: a device keeps running across a hive-server restart and the new process adopts the run. */
+/** HIVE5-CORE.md §10.4: a device keeps running across a hive-server restart and the new process adopts the run. */
 
 let config: HiveConfig;
 let databaseUrl: string;

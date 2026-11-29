@@ -56,7 +56,7 @@ export class ApprovalCenter {
 
   /**
    * Wait again for an approval that is still pending in the database (asked before a server
-   * restart by a run that survived it — hive-core session / device). No events are emitted.
+   * restart by a run that survived it — hive5-core session / device). No events are emitted.
    */
   adopt(approval: AgentApproval, hooks: { signal?: AbortSignal } = {}): Promise<ApprovalOutcome> {
     const existing = this.#waiters.get(approval.id);

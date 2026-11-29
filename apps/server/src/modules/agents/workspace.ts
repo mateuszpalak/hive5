@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile);
  * Agent workspaces under <HIVE_DATA_DIR>/workspaces:
  * - scratch:  workspaces/agents/<agentId>   — default for non-coding runs
  * - worktree: workspaces/<taskId>           — git worktree of the project repo on branch hive/task-<n>
- * Isolated (hive-core, per-user uid) runs get private copies instead:
+ * Isolated (hive5-core, per-user uid) runs get private copies instead:
  * - scratch:  workspaces/agents/<agentId>/users/<userId>
  * - clone:    workspaces/users/<userId>/<taskId> — standalone clone (objects copied, no link to the
  *   shared base repo, which the session's uid cannot access) with `origin` = the upstream URL

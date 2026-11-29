@@ -1,4 +1,4 @@
-//! Hive5 Core sidecar (docs/HIVE-CORE.md §12): the bundled `hive5-core` daemon runs the user's
+//! Hive5 Core sidecar (docs/HIVE5-CORE.md §12): the bundled `hive5-core` daemon runs the user's
 //! agent sessions locally (own Claude login and limits, local repositories) and — when the user
 //! shares this device — executes Hive5 runs as a device runner.
 //!
@@ -44,7 +44,7 @@ const CONNECTION_LOST: &str = "Połączenie z Hive5 Core zostało zerwane";
 const MAX_ID_LEN: usize = 128;
 const MAX_TERMINAL_INPUT: usize = 64 * 1024;
 
-/// Every daemon method this app sends — the allow-list (HIVE-CORE.md §12). The webview reaches
+/// Every daemon method this app sends — the allow-list (HIVE5-CORE.md §12). The webview reaches
 /// only the ones a command in `commands.rs` wraps; `runner.configure` (device token from the
 /// keychain), `session.start` (terminal only, the webview never picks the command) and
 /// `server.stop` are sent by Rust code with parameters Rust builds itself.
@@ -121,7 +121,7 @@ impl Method {
 }
 
 // ---------------------------------------------------------------------------------------------
-// paths (same rules as `defaultSocketPath` in packages/hive-core-client)
+// paths (same rules as `defaultSocketPath` in packages/hive5-core-client)
 // ---------------------------------------------------------------------------------------------
 
 fn env_nonempty(key: &str) -> Option<String> {
@@ -133,33 +133,33 @@ fn home_dir() -> PathBuf {
 }
 
 pub fn default_state_dir() -> PathBuf {
-    if let Some(d) = env_nonempty("HIVE_CORE_STATE_DIR") {
+    if let Some(d) = env_nonempty("HIVE5_CORE_STATE_DIR") {
         return PathBuf::from(d);
     }
     if cfg!(windows) {
         let base = env_nonempty("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home_dir().join("AppData").join("Local"));
-        return base.join("hive-core");
+        return base.join("hive5-core");
     }
     if cfg!(target_os = "macos") {
-        return home_dir().join("Library").join("Application Support").join("hive-core");
+        return home_dir().join("Library").join("Application Support").join("hive5-core");
     }
-    env_nonempty("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home_dir().join(".local").join("state")).join("hive-core")
+    env_nonempty("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home_dir().join(".local").join("state")).join("hive5-core")
 }
 
 pub fn default_socket_path() -> PathBuf {
-    if let Some(s) = env_nonempty("HIVE_CORE_SOCKET") {
+    if let Some(s) = env_nonempty("HIVE5_CORE_SOCKET") {
         return PathBuf::from(s);
     }
     if cfg!(windows) {
         let user = env_nonempty("USERNAME").unwrap_or_else(|| "user".into());
-        return PathBuf::from(format!(r"\\.\pipe\hive-core-{user}"));
+        return PathBuf::from(format!(r"\\.\pipe\hive5-core-{user}"));
     }
-    if cfg!(target_os = "linux") && env_nonempty("HIVE_CORE_STATE_DIR").is_none() {
+    if cfg!(target_os = "linux") && env_nonempty("HIVE5_CORE_STATE_DIR").is_none() {
         if let Some(rt) = env_nonempty("XDG_RUNTIME_DIR") {
-            return PathBuf::from(rt).join("hive-core").join("hive-core.sock");
+            return PathBuf::from(rt).join("hive5-core").join("hive5-core.sock");
         }
     }
-    default_state_dir().join("run").join("hive-core.sock")
+    default_state_dir().join("run").join("hive5-core.sock")
 }
 
 /// Directories where CLIs like `claude` live but which GUI apps (macOS Finder launch) lack on PATH.
@@ -207,31 +207,28 @@ fn find_on_path(name: &str) -> Option<PathBuf> {
     None
 }
 
-/// Names of the daemon binary: `hive5-core`, then its backward-compatible alias `hive-core`
-/// (older installs, release archives and packages that only have the old name).
-const CORE_BIN_NAMES: [&str; 2] = ["hive5-core", "hive-core"];
-
-/// $HIVE_CORE_BIN, then the bundled sidecar (next to the app executable), then PATH.
+/// The bundled sidecar (next to the app executable), then $HIVE5_CORE_BIN, then PATH.
 pub fn sidecar_path() -> Option<PathBuf> {
-    if let Some(p) = env_nonempty("HIVE_CORE_BIN").map(PathBuf::from).filter(|p| p.is_file()) {
+    if let Some(p) = env_nonempty("HIVE5_CORE_BIN").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(p);
     }
-    if let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) {
-        for name in CORE_BIN_NAMES {
-            let p = dir.join(if cfg!(windows) { format!("{name}.exe") } else { name.to_string() });
+    let exe_name = if cfg!(windows) { "hive5-core.exe" } else { "hive5-core" };
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let p = dir.join(exe_name);
             if p.is_file() {
                 return Some(p);
             }
         }
     }
-    CORE_BIN_NAMES.into_iter().find_map(find_on_path)
+    find_on_path("hive5-core")
 }
 
 pub fn claude_path() -> Option<PathBuf> {
     env_nonempty("HIVE_CLAUDE_BIN").map(PathBuf::from).filter(|p| p.is_file()).or_else(|| find_on_path("claude"))
 }
 
-/// "hive-core 0.2.0 (protocol 1)" → (0, 2, 0)
+/// "hive5-core 0.2.0 (protocol 1)" → (0, 2, 0)
 pub fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
     let token = text.split_whitespace().find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()))?;
     let core = token.split(['-', '+']).next()?;
@@ -473,7 +470,7 @@ impl CoreManager {
                 match (running, bundled_version) {
                     (Some(r), Some(b)) if r < b => {
                         // older daemon (app was updated): drain it and start the bundled one
-                        log::info!("hive-core {r:?} is older than the bundled {b:?} — upgrading");
+                        log::info!("hive5-core {r:?} is older than the bundled {b:?} — upgrading");
                         let _ = conn.call(Method::ServerStop, json!({"drain": true, "timeoutSec": 60})).await;
                         tokio::time::sleep(Duration::from_millis(500)).await;
                     }
@@ -541,7 +538,7 @@ fn spawn_daemon(bin: &Path) -> Result<(), String> {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     if let Some(claude) = claude_path() {
-        cmd.env("HIVE_CORE_CLAUDE_PATH", claude);
+        cmd.env("HIVE5_CORE_CLAUDE_PATH", claude);
     }
     #[cfg(windows)]
     {
@@ -819,7 +816,7 @@ pub async fn on_app_start(app: AppHandle) {
         }
     }
     if let Err(e) = mgr.ensure(&app).await {
-        log::warn!("hive-core unavailable: {e}");
+        log::warn!("hive5-core unavailable: {e}");
         return;
     }
     let s = load_settings(&app);
@@ -849,7 +846,7 @@ pub async fn on_app_exit(app: &AppHandle) {
     let mgr = app.state::<CoreManager>();
     if !s.keep_running {
         if let Err(e) = mgr.stop(true).await {
-            log::warn!("stopping hive-core failed: {e}");
+            log::warn!("stopping hive5-core failed: {e}");
         }
     }
     mgr.disconnect().await;
@@ -861,9 +858,9 @@ mod tests {
 
     #[test]
     fn parses_versions() {
-        assert_eq!(parse_version("hive-core 0.2.0 (protocol 1)"), Some((0, 2, 0)));
+        assert_eq!(parse_version("hive5-core 0.2.0 (protocol 1)"), Some((0, 2, 0)));
         assert_eq!(parse_version("1.10.3-beta.1"), Some((1, 10, 3)));
-        assert_eq!(parse_version("hive-core 2"), Some((2, 0, 0)));
+        assert_eq!(parse_version("hive5-core 2"), Some((2, 0, 0)));
         assert_eq!(parse_version("nothing"), None);
         assert!(parse_version("0.10.0").unwrap() > parse_version("0.9.9").unwrap());
     }
@@ -882,7 +879,7 @@ mod tests {
     }
 
     /// The complete list of daemon methods this app can send. Adding one is a security decision
-    /// (HIVE-CORE.md §12): it must come with its own typed command in `commands.rs`.
+    /// (HIVE5-CORE.md §12): it must come with its own typed command in `commands.rs`.
     #[test]
     fn allow_lists_methods() {
         let names: Vec<&str> = Method::ALL.iter().map(|m| m.as_str()).collect();
@@ -943,11 +940,11 @@ mod tests {
 
     #[test]
     fn socket_path_honours_overrides() {
-        std::env::set_var("HIVE_CORE_SOCKET", "/tmp/x.sock");
+        std::env::set_var("HIVE5_CORE_SOCKET", "/tmp/x.sock");
         assert_eq!(default_socket_path(), PathBuf::from("/tmp/x.sock"));
-        std::env::remove_var("HIVE_CORE_SOCKET");
-        std::env::set_var("HIVE_CORE_STATE_DIR", "/tmp/hcstate");
-        assert_eq!(default_socket_path(), PathBuf::from("/tmp/hcstate/run/hive-core.sock"));
-        std::env::remove_var("HIVE_CORE_STATE_DIR");
+        std::env::remove_var("HIVE5_CORE_SOCKET");
+        std::env::set_var("HIVE5_CORE_STATE_DIR", "/tmp/hcstate");
+        assert_eq!(default_socket_path(), PathBuf::from("/tmp/hcstate/run/hive5-core.sock"));
+        std::env::remove_var("HIVE5_CORE_STATE_DIR");
     }
 }
