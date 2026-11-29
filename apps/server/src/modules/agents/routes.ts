@@ -17,6 +17,7 @@ import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, st
 import { guardSettingsOf } from './guards.ts';
 import { saveRejectionLesson, type LessonScope } from './lessons.ts';
 import { lessonNotifier } from './learning.ts';
+import type { PermissionRules } from './permission-rules.ts';
 
 type Service = ReturnType<typeof createAgentsService>;
 
@@ -47,9 +48,9 @@ export function safeguardChanges(agent: AgentDetails, patch: AgentPatch): { owne
 const idParam = (key: string) => z.object({ [key]: z.string().uuid('Niepoprawny identyfikator') });
 const providerParam = z.object({ provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
 
-export function registerRoutes(ctx: ModuleContext, deps: { service: Service; runs: RunManager; approvals: ApprovalCenter; providers: ProvidersServiceImpl }): void {
+export function registerRoutes(ctx: ModuleContext, deps: { service: Service; runs: RunManager; approvals: ApprovalCenter; providers: ProvidersServiceImpl; rules: PermissionRules }): void {
   const { app, auth, db } = ctx;
-  const { service, runs, approvals, providers } = deps;
+  const { service, runs, approvals, providers, rules } = deps;
   const member = { preHandler: auth.requireOrgRole('member') };
   const signedIn = { preHandler: auth.requireUser };
   const access = createRunAccess(ctx);
@@ -381,8 +382,13 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const role = await auth.getOrgRole(user.id, approval.orgId);
     if (!role) throw notFound('Nie znaleziono prośby o akceptację');
     if (approval.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
+    if (body.rule && body.decision !== 'approve') throw badRequest('Regułę „Zawsze pozwalaj” tworzy się tylko przy zatwierdzeniu');
+    if (body.rule && approval.status !== 'pending') throw badRequest('Ta prośba została już rozstrzygnięta');
+    // PLQ-428: the rule is checked before deciding, so a refused rule leaves the approval pending
+    const ruleSpec = body.rule ? await rules.prepare(approval, { userId: user.id, isAdmin: roleAtLeast(role, 'admin') }, body.rule) : null;
     const decided = await approvals.decide(approval.id, { userId: user.id, decision: body.decision, comment: body.comment ?? null });
     if (!decided) throw badRequest('Ta prośba została już rozstrzygnięta');
+    const rule = ruleSpec ? await rules.create(ruleSpec) : null;
     // the reason of a rejection is fed back to the agent (ApprovalOutcome.comment) and, unless the
     // person opted out, kept as a lesson in memory (lessons.ts: owner → shared, anyone else → a suggestion for the owner)
     let lesson: LessonScope | null = null;
@@ -400,7 +406,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
           return null;
         });
     }
-    return { approval: decided, lesson };
+    return { approval: decided, lesson, ...(rule ? { rule } : {}) };
   });
 
   // ---- providers (Settings → Konta AI) ---------------------------------------------------------
