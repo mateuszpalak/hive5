@@ -7,9 +7,12 @@ const get = vi.fn();
 const post = vi.fn();
 const put = vi.fn();
 const push = vi.fn();
+const PROJECT = { id: 'p1', name: 'Płatności' };
+// the app's project context (top bar); null = all projects
+let currentProject: typeof PROJECT | null = null;
 vi.mock('@/shell', () => ({
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: (...a: unknown[]) => put(...a) },
-  useSession: () => ({ org: { id: 'org-1' }, projects: [{ id: 'p1', name: 'Płatności' }] }),
+  useSession: () => ({ org: { id: 'org-1' }, projects: [PROJECT], project: currentProject }),
   useWsEvent: vi.fn(),
   ModuleSlot: () => null,
 }));
@@ -51,7 +54,7 @@ function renderInbox() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <InboxView defaultProjectId={null} />
+      <InboxView />
     </QueryClientProvider>,
   );
 }
@@ -85,6 +88,7 @@ afterEach(() => {
   post.mockReset();
   put.mockReset();
   push.mockReset();
+  currentProject = null;
 });
 
 describe('InboxView', () => {
@@ -165,5 +169,43 @@ describe('InboxView', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Gotowe' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/dashboard/inbox/reminders/rem1/done'));
     expect(screen.getByRole('button', { name: 'Przypomnij później' })).toBeTruthy();
+  });
+  it('with all projects in the top bar: no „Projekt” tab and no project in the query', async () => {
+    renderInbox();
+    await row('Pozycja thread:c1:m1');
+    expect(screen.queryByRole('tab', { name: /^Projekt/ })).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(get).toHaveBeenCalledWith('/api/dashboard/inbox', { query: { filter: 'all', projectId: null, before: null, limit: 50 } });
+  });
+
+  it('follows the project chosen in the top bar; „Projekt” uses it without a select of its own', async () => {
+    currentProject = PROJECT;
+    renderInbox();
+    await row('Pozycja thread:c1:m1');
+    expect(get).toHaveBeenCalledWith('/api/dashboard/inbox', { query: { filter: 'all', projectId: 'p1', before: null, limit: 50 } });
+    fireEvent.click(screen.getByRole('tab', { name: /^Projekt/ }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard/inbox', { query: { filter: 'project', projectId: 'p1', before: null, limit: 50 } }));
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+  it('falls back to „Wszystko” when the top bar switches to all projects while „Projekt” is open', async () => {
+    currentProject = PROJECT;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(
+      <QueryClientProvider client={qc}>
+        <InboxView />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('tab', { name: /^Projekt/ }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard/inbox', expect.objectContaining({ query: expect.objectContaining({ filter: 'project' }) })));
+    get.mockClear();
+    currentProject = null;
+    rerender(
+      <QueryClientProvider client={qc}>
+        <InboxView />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard/inbox', { query: { filter: 'all', projectId: null, before: null, limit: 50 } }));
+    expect(screen.queryByRole('tab', { name: /^Projekt/ })).toBeNull();
+    expect(screen.getByRole('tab', { name: /Wszystko/, selected: true })).toBeTruthy();
   });
 });

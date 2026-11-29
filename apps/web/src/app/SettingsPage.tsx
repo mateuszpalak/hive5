@@ -67,7 +67,7 @@ const SECTION_HINT: Record<string, string> = {
   tokens: 'Dostęp dla Claude Code i własnych skryptów',
 };
 
-/** light / dark / follow the system — in the profile overview and in Wygląd */
+/** light / dark / follow the system — only in Wygląd (the overview shows the current choice and links here) */
 function ThemePicker() {
   const { updateSettings } = useSession();
   const [theme, setTheme] = useTheme();
@@ -115,11 +115,15 @@ function AppearancePanel() {
 
 function ProfilePanel() {
   const { org, projects, hasRole } = useSession();
+  const [theme] = useTheme();
   const openSection = useContext(OpenSection);
   const panels = settingsPanelDefs(hasRole);
   const sections = Object.keys(SECTION_HINT).flatMap((id) => panels.filter((p) => p.id === id)); // in SECTION_HINT order
   const projectWord = { one: 'projekt', few: 'projekty' }[new Intl.PluralRules('pl-PL').select(projects.length) as 'one' | 'few'] ?? 'projektów';
-  const meta: Record<string, string | undefined> = { projects: projects.length ? `${projects.length} ${projectWord}` : undefined };
+  const meta: Record<string, string | undefined> = {
+    appearance: `Motyw: ${THEMES.find((t) => t.id === theme)?.label.toLowerCase() ?? theme}`,
+    projects: projects.length ? `${projects.length} ${projectWord}` : undefined,
+  };
   return (
     <div className="space-y-4">
       <OwnProfileCard />
@@ -128,8 +132,6 @@ function ProfilePanel() {
           <Badge tone={org.role === 'owner' ? 'accent' : 'neutral'}>
             {ROLE_LABEL[org.role]} · {org.name}
           </Badge>
-          <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden />
-          <ThemePicker />
         </div>
       </Card>
       {sections.length > 0 && (

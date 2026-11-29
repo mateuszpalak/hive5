@@ -144,6 +144,10 @@ export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
 /** `UserSettings.dashboard` (stored with PATCH /api/me/settings) */
 export interface DashboardSettings {
   widgets?: { id: DashboardWidgetId; visible: boolean }[];
+  /**
+   * @deprecated PLQ-441: the dashboard follows the app's project context (`currentProjectId`).
+   * Older settings may still carry it; nothing reads or writes it any more.
+   */
   projectId?: Id | null;
   /** „Oznacz jako przejrzane” of „Od ostatniej wizyty”, per org (server time of the dashboard data) */
   recapSeenAt?: Record<Id, IsoDate>;
