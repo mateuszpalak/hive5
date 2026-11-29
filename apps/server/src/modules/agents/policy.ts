@@ -249,6 +249,16 @@ export function effectivePermissionMode(mode: AgentPermissionMode, caps: Pick<Ru
   return mode === 'full' && !caps.autoApproveTools ? 'ask_first' : mode;
 }
 
+/**
+ * The mode handed to the executor (Agent SDK session, Hive5 Core, device). PLQ-434: with stop
+ * rules on the server a „full” run runs as `ask_first`, so every non-read-only call reaches the
+ * server, which allows it at once unless it hits a stop rule (`RunManager.#approvalRequester`).
+ */
+export function executorPermissionMode(mode: AgentPermissionMode, caps: Pick<RunCapabilities, 'autoApproveTools'>, serverStops: boolean): AgentPermissionMode {
+  const effective = effectivePermissionMode(mode, caps);
+  return effective === 'full' && serverStops ? 'ask_first' : effective;
+}
+
 /** Human-readable list for the run page / docs. */
 export function describeRestrictions(c: RunCapabilities): string[] {
   const out: string[] = [];

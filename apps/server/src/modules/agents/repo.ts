@@ -15,6 +15,7 @@ import {
   type RunPayer,
   type RunProvenance,
   type RunStatus,
+  type StopRuleRef,
   type TokenUsage,
 } from '@hive/contracts';
 import { guardSettingsOf } from './guards.ts';
@@ -494,12 +495,13 @@ export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<n
 
 export async function insertApproval(
   db: Queryable,
-  input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'> & { externalId?: string | null },
+  input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'> & { externalId?: string | null; stopRule?: StopRuleRef | null },
 ): Promise<AgentApproval> {
   const [row] = await db<AgentApproval[]>`
-    INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, detail, tool, input, external_id)
+    INSERT INTO agent_approvals (run_id, agent_id, org_id, acting_user_id, kind, title, detail, tool, input, external_id, stop_rule)
     VALUES (${input.runId}, ${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.kind}, ${input.title}, ${input.detail},
-            ${input.tool}, ${input.input === undefined ? null : db.json(input.input as never)}, ${input.externalId ?? null})
+            ${input.tool}, ${input.input === undefined ? null : db.json(input.input as never)}, ${input.externalId ?? null},
+            ${input.stopRule ? db.json(input.stopRule as never) : null})
     RETURNING *`;
   return row!;
 }
