@@ -22,9 +22,14 @@ export function withSectionRoutes(items: readonly NavItem[], routes: readonly { 
 
 export const allNavItems: NavItem[] = withSectionRoutes([...navItems, SETTINGS_NAV_ITEM], [...sectionRoutes, ...CORE_SECTION_ROUTES]);
 
-/** the icon rail's section stack (settings sits in the rail footer instead) */
+/** the icon rail's section stack (settings and `rail: 'footer'` items sit in the rail footer instead) */
 export function railNavItems(items: NavItem[] = allNavItems): NavItem[] {
-  return items.filter((item) => item.rail !== false);
+  return items.filter((item) => item.rail === undefined);
+}
+
+/** module items at the bottom of the icon rail, right above the user menu (Marketplace) */
+export function railFooterNavItems(items: NavItem[] = allNavItems): NavItem[] {
+  return items.filter((item) => item.rail === 'footer');
 }
 
 function useActive(to: string): boolean {

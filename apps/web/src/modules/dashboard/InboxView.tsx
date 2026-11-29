@@ -4,7 +4,7 @@ import { useRouter } from '@tanstack/react-router';
 import { AlarmClock, ArrowLeft, Bot, CheckCheck, CheckCircle2, Clock, ExternalLink, FileText, GitBranch, Keyboard, MailOpen, Mail, MessageSquare, Send, ShieldAlert } from 'lucide-react';
 import { riskFromRef, type InboxFilter, type InboxItem, type InboxResponse } from '@hive/contracts';
 import { api, ModuleSlot, useSession, useWsEvent } from '@/shell';
-import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, RiskChips, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Badge, Button, Dialog, EmptyState, HoldButton, ILLUSTRATIONS, Input, Kbd, Markdown, Menu, RiskChips, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { actionRequest, DECIDED_IN_SLOT, decisionActions, gateDecisionLink, type DecisionAction } from './logic';
 import { INBOX_SHORTCUTS, INBOX_TABS, KIND_LABEL, SNOOZE_PRESETS, customSnoozeTime, decisionOf, inboxKeyAction, moveSelection, relativeTime, snoozeTime, stateRef, tabLabel } from './inbox-logic';
 import type { ConversationResponse } from './types';
@@ -55,22 +55,26 @@ function useInboxState() {
   });
 }
 
-export function InboxView({ defaultProjectId }: { defaultProjectId: string | null }) {
-  const { org, projects } = useSession();
+/**
+ * The project comes only from the app's context (top bar). „Projekt” narrows the list to that
+ * project's own items and is offered only while a project is chosen there.
+ */
+export function InboxView() {
+  const { org, project } = useSession();
+  const projectId = project?.id ?? null;
   const qc = useQueryClient();
-  const [filter, setFilter] = useState<InboxFilter>('all');
-  const [tabProject, setTabProject] = useState<string | null>(defaultProjectId ?? projects[0]?.id ?? null);
+  const [filterChoice, setFilter] = useState<InboxFilter>('all');
+  // „Projekt” without a project in the context falls back to „Wszystko” (e.g. after switching to all projects)
+  const filter: InboxFilter = filterChoice === 'project' && !projectId ? 'all' : filterChoice;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   const replyRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
-  const projectId = filter === 'project' ? tabProject : defaultProjectId;
   const setState = useInboxState();
 
   const query = useInfiniteQuery({
     queryKey: inboxKey(org.id, filter, projectId),
-    enabled: filter !== 'project' || !!tabProject,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       api.get<InboxResponse>('/api/dashboard/inbox', {
@@ -174,21 +178,12 @@ export function InboxView({ defaultProjectId }: { defaultProjectId: string | nul
             setSelectedId(null);
             setDetailOpen(false);
           }}
-          items={INBOX_TABS.filter((f) => f !== 'project' || projects.length > 0).map((f) => ({
+          items={INBOX_TABS.filter((f) => f !== 'project' || projectId !== null).map((f) => ({
             id: f,
             label: tabLabel(f),
             badge: counts[f] ? <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-hover">{counts[f]}</span> : undefined,
           }))}
         />
-        {filter === 'project' && (
-          <Select aria-label="Projekt skrzynki" className="w-full min-w-0 sm:w-48" value={tabProject ?? ''} onChange={(e) => setTabProject(e.target.value || null)}>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        )}
         <Button size="sm" variant="ghost" className="ml-auto" icon={<CheckCheck className="size-4" />} loading={readAll.isPending} onClick={() => readAll.mutate()}>
           Oznacz wszystko jako przeczytane
         </Button>
