@@ -386,7 +386,12 @@ async fn local_sessions_and_device_settings() {
 /// reported as `run.done {reason: restart}` (covered by the agent tests' interrupted turns).
 #[tokio::test]
 async fn claude_sessions_are_listed_read_and_resumed_in_their_folder() {
-    let d = TestDaemon::start().await;
+    let mut d = TestDaemon::start().await;
+    // the Claude Code history comes from the test dir, never the developer's ~/.claude
+    d.crash();
+    let claude_dir = d.dir.path().join("claude").to_string_lossy().into_owned();
+    d.extra_env.push(("CLAUDE_CONFIG_DIR".into(), claude_dir));
+    d.spawn().await;
     let folder = d.path("cc-repo");
     std::fs::create_dir_all(&folder).unwrap();
     let id = "0b5a6a51-6f0e-4a4e-9d2b-3c1f2f6b7a10";

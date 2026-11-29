@@ -88,7 +88,7 @@ fn session_files(root: &Path) -> Vec<(PathBuf, std::time::SystemTime)> {
             out.push((path, modified));
         }
     }
-    out.sort_by(|a, b| b.1.cmp(&a.1));
+    out.sort_by_key(|f| std::cmp::Reverse(f.1));
     out
 }
 

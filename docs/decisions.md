@@ -40,8 +40,6 @@ follows in code and product), **links**.
 | [D23](#d23) | 2026-11-29 | Desktop updates are served through the Hive5 server proxy |
 | [D24](#d24) | 2026-11-29 | Closed error codes on the wire (HTTP API and Hive5 Core) |
 | [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
-| [D26](#d26) | 2026-11-29 | A run a restart interrupted waits for „Kontynuuj” (no automatic resume) |
-| [D27](#d27) | 2026-11-29 | Claude Code CLI conversations: read-only import into a DM tab, continued on the same device |
 
 ---
 
@@ -432,8 +430,10 @@ follows in code and product), **links**.
   chips stay a hint for the person; the stops are the permission check.
 - **Links:** PLQ-428; `packages/contracts/src/permission-rules.ts`, `apps/server/src/modules/agents/permission-rules.ts`.
 
-<a id="d26"></a>
-## D26 (2026-11-29) A run a restart interrupted waits for „Kontynuuj” (no automatic resume)
+<a id="d31"></a>
+## D31 (2026-11-29) Restarts wait for „Kontynuuj”; Claude Code CLI conversations are imported read-only
+
+### Part 1 — a run a restart interrupted waits for „Kontynuuj” (no automatic resume)
 
 - **Context:** a hive-server restart failed the runs it interrupted, while a Hive5 Core or device
   restart resumed them by itself with a recovery prompt — work (and the payer's limit) went on
@@ -451,8 +451,7 @@ follows in code and product), **links**.
   default prompt.
 - **Links:** PLQ-436.
 
-<a id="d27"></a>
-## D27 (2026-11-29) Claude Code CLI conversations: read-only import into a DM tab, continued on the same device
+### Part 2 — Claude Code CLI conversations: read-only import into a DM tab, continued on the same device
 
 - **Context:** people start work in Claude Code CLI and want to continue it with a Hive5 agent.
 - **Decision:** the device (Hive5 Core) lists and reads `~/.claude/projects/**/<session>.jsonl`
