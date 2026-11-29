@@ -504,7 +504,7 @@ function LocalSessions() {
                         variant={decision === 'allow' ? 'primary' : 'ghost'}
                         onClick={() =>
                           void platform.core
-                            .call('session.approve', { sessionId: s.id, requestId: a.requestId, decision, decidedBy: 'desktop' })
+                            .approve(s.id, a.requestId, decision)
                             .then(() => qc.invalidateQueries({ queryKey: [...runnerKeys.local, 'sessions'] }))
                             .catch((err: Error) => toast.error('Nie udało się zapisać decyzji', { description: err.message }))
                         }

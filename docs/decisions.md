@@ -41,6 +41,7 @@ follows in code and product), **links**.
 | [D24](#d24) | 2026-11-29 | Closed error codes on the wire (HTTP API and Hive5 Core) |
 | [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
 | [D26](#d26) | 2026-11-29 | Hive5 Core frames are validated against a Rust-generated schema |
+| [D27](#d27) | 2026-11-29 | Typed Tauri commands; no generic daemon passthrough from the webview |
 | [D28](#d28) | 2026-11-29 | Agent results are reviewed by version; commit only after acceptance |
 | [D31](#d31) | 2026-11-29 | Restarts wait for „Kontynuuj”; Claude Code CLI conversations are imported read-only |
 
@@ -452,6 +453,24 @@ follows in code and product), **links**.
 - **Consequences:** a frame change regenerates the schema and the samples and updates `schema.ts`;
   raising `CORE_MIN_CONTRACT_REVISION` is how the client starts requiring a newer daemon.
 - **Links:** PLQ-424, D24, PLQ-421.
+
+<a id="d27"></a>
+## D27 (2026-11-29) Typed Tauri commands; no generic daemon passthrough from the webview
+
+- **Context:** the desktop shell exposed `core_call(method, params)` (any allow-listed hive-core
+  method with untyped JSON) and ad-hoc commands returning `String` errors, with hand-written TS
+  types in `apps/web/src/platform/*` that could drift from Rust (PLQ-423).
+- **Decision:** every Tauri command is typed with `tauri-specta` (+ `specta`, pinned exactly while
+  they are release candidates). One command per intent; each hive-core method the UI uses has its
+  own command, and the daemon connection sends only `core::Method` variants. All commands return
+  the tagged `CommandError` (`kind` + Polish `message`; daemon errors keep `code` and `reason`).
+  The TS bindings (`apps/web/src/platform/bindings.ts`) are generated and committed; a cargo test
+  fails when they are stale. Web code reaches them only through `platform`.
+- **Consequences:** a new native capability or daemon method for the UI is a new Rust command
+  (and `Method` variant), never a wider passthrough; changing a command means running
+  `npm run desktop:bindings`. The desktop crate mirrors the subset of hive-core reply shapes the
+  UI reads (`src/ipc.rs`); hive-core and its OpenRPC schema stay the protocol's source of truth.
+- **Links:** PLQ-423.
 
 <a id="d28"></a>
 ## D28 (2026-11-29) Agent results are reviewed by version; commit only after acceptance
