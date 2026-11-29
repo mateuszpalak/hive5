@@ -578,3 +578,31 @@ follows in code and product), **links**.
 - **Consequences:** runner feature `claude_sessions`, local RPC `claude.sessions` / `claude.read`,
   `RunnerJob.cwdSource`, migration 121 (`chat_conversations.import_meta`), `docs/HIVE-CORE.md` §18.
 - **Links:** PLQ-436.
+
+<a id="d33"></a>
+## D33 (2026-11-29) Stop rules: dangerous commands always wait for a person
+
+- **Context:** „Zawsze pozwalaj” rules (D25) and the agent's „pełny dostęp” mode let calls run
+  without asking; before `git push --force`, `git reset --hard`, `rm -rf` or a production
+  migration a person must always be asked, whatever else allows it (PLQ-434). Autonomy levels
+  (PLQ-430) need the same guarantee.
+- **Decision:**
+  - A registry of built-in stop rules (`STOP_RULES`, `packages/contracts/src/stop-rules.ts`) is
+    part of every permission decision; built-ins **can't be switched off or downgraded** by
+    anyone. Admins add their own patterns for the organisation or one project (program + words
+    in order); members see all rules in Settings › Reguły zatrzymania.
+  - Detection works on the commands a shell would really run (wrappers, `sudo`, env prefixes,
+    `bash -c`, `eval`, chains, pipelines, substitutions, aliases set in the call). One matching
+    command stops the whole call; input too complex to read stops too. When in doubt, stop.
+  - A stop always wins: no „Zawsze pozwalaj” rule matches it and none is proposed; „pełny
+    dostęp” and future autonomy levels never allow it. The approval stores the rule and the card
+    shows „Reguła zatrzymania: …” with press-and-hold.
+  - „Pełny dostęp” is enforced by the server: executors (Agent SDK, Hive5 Core, protocol v2
+    devices) run such agents as `ask_first` and the server allows every call that hits no stop
+    rule without recording an approval. If the check fails, a person is asked. Codex keeps its
+    `full` sandbox (network on) but asks in it (approval `untrusted`), reaching the same check.
+- **Consequences:** migration 227 (`agent_stop_rules`, `agent_approvals.stop_rule`); protocol v1
+  devices keep deciding locally; scripts run from files and the user's own git aliases are not
+  inspected. PLQ-430 passes `permissionStopsWith(custom)` to `decideToolPermission` and must not
+  turn a `stop` into `allow`.
+- **Links:** PLQ-434; `packages/contracts/src/stop-rules.ts`, `apps/server/src/modules/agents/stop-rules.ts`.

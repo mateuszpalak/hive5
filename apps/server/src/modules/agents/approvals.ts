@@ -1,4 +1,4 @@
-import type { Id } from '@hive/contracts';
+import type { Id, StopRuleRef } from '@hive/contracts';
 import type { Db, EventBus } from '../../sdk.ts';
 import { decideApprovalRow, insertApproval } from './repo.ts';
 import type { AgentApproval } from './types.ts';
@@ -36,7 +36,7 @@ export class ApprovalCenter {
 
   /** Create an approval request; `onCreated` runs before waiting (emit events, set status). */
   async request(
-    input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'> & { externalId?: string | null },
+    input: Pick<AgentApproval, 'runId' | 'agentId' | 'orgId' | 'actingUserId' | 'kind' | 'title' | 'detail' | 'tool' | 'input'> & { externalId?: string | null; stopRule?: StopRuleRef | null },
     hooks: { onCreated?: (a: AgentApproval) => Promise<void> | void; signal?: AbortSignal } = {},
   ): Promise<ApprovalOutcome> {
     const approval = await insertApproval(this.#db, input);
