@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
+  CLAUDE_SESSION_ID_RE,
   DEVICE_TOKEN_PREFIX,
+  importClaudeSessionBodySchema,
   pairingApproveBodySchema,
   pairingPollBodySchema,
   pairingStartBodySchema,
@@ -10,9 +12,12 @@ import {
   roleAtLeast,
   shareDeviceBodySchema,
   updateDeviceBodySchema,
+  type ClaudeCliSessionsResponse,
+  type ClaudeCliTranscript,
   type Device,
   type DeviceLocalSessions,
   type Id,
+  type ImportClaudeSessionResponse,
   type LocalSessionScreenResponse,
   type LocalSessionsResponse,
   type PairingPollResponse,
@@ -20,6 +25,7 @@ import {
   type RegisterDeviceResponse,
   type RunnersService,
 } from '@hive/contracts';
+import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, hmac, notFound, randomToken } from '../../sdk.ts';
 import { RUNNER_CLOSE, RunnerHub } from './hub.ts';
@@ -42,6 +48,8 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   DELETE /api/runners/devices/:id                revoke (owner or admin) — closes the connection
  *   GET    /api/runners/local-sessions             herdr sessions on the caller's own devices (import on)
  *   GET    /api/runners/local-sessions/:id/screen  ?sessionId= — recent text of one (read on the device)
+ *   GET    /api/runners/devices/:id/claude-sessions                 Claude Code CLI conversations on the caller's own device (PLQ-436)
+ *   POST   /api/runners/devices/:id/claude-sessions/:sessionId/import { agentId } → a read-only DM tab with the agent
  *   POST   /api/runners/pairings                   device-code pairing: runner asks (no auth, rate limited)
  *   GET    /api/runners/pairings/:userCode         what is being paired (for the confirmation)
  *   POST   /api/runners/pairings/approve|deny      the logged-in user decides { userCode, name? }
@@ -215,6 +223,48 @@ export async function register(ctx: ModuleContext): Promise<void> {
       throw badRequest((err as Error).message);
     }
   });
+
+  // PLQ-436: Claude Code CLI conversations of the caller's own device — read on the device only
+  // when the person asks (the list when the import opens, one transcript when they import it)
+  async function ownOnlineDevice(req: FastifyRequest): Promise<{ device: DeviceRecord; userId: Id; orgId: Id }> {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const { id } = idParams.parse(req.params);
+    const device = await loadDevice(org.id, id);
+    if (device.ownerId !== user.id) throw forbidden('Rozmowy Claude Code z urządzenia widzi tylko jego właściciel');
+    if (!hub.isOnline(id)) throw badRequest('Urządzenie jest offline — włącz na nim aplikację Hive5');
+    if (!hub.supportsClaudeSessions(id)) throw badRequest('Urządzenie ma starszą wersję hive-core — zaktualizuj aplikację Hive5');
+    return { device, userId: user.id, orgId: org.id };
+  }
+
+  ctx.app.get('/devices/:id/claude-sessions', { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req): Promise<ClaudeCliSessionsResponse> => {
+    const { device } = await ownOnlineDevice(req);
+    try {
+      return { deviceId: device.id, sessions: await hub.claudeSessions(device.id) };
+    } catch (err) {
+      throw badRequest((err as Error).message);
+    }
+  });
+
+  ctx.app.post(
+    '/devices/:id/claude-sessions/:sessionId/import',
+    { ...member, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply): Promise<ImportClaudeSessionResponse> => {
+      const { device, userId, orgId } = await ownOnlineDevice(req);
+      const { sessionId } = z.object({ sessionId: z.string().regex(CLAUDE_SESSION_ID_RE, 'Niepoprawny identyfikator rozmowy') }).parse(req.params);
+      const { agentId } = importClaudeSessionBodySchema.parse(req.body ?? {});
+      let transcript: ClaudeCliTranscript;
+      try {
+        transcript = await hub.claudeTranscript(device.id, sessionId);
+      } catch (err) {
+        throw badRequest((err as Error).message);
+      }
+      if (!transcript.messages.length) throw badRequest('Ta rozmowa Claude Code nie ma wiadomości do zaimportowania');
+      const out = await ctx.services.chat.importClaudeConversation({ orgId, userId, agentId, deviceId: device.id, transcript });
+      reply.code(201);
+      return { ...out, truncated: transcript.truncated };
+    },
+  );
 
   ctx.app.post('/devices/:id/shares', member, async (req) => {
     const org = ctx.auth.org(req);

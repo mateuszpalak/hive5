@@ -3,6 +3,7 @@ import {
   decideToolPermission,
   PERMISSION_RULE_KINDS,
   permissionRuleLabel,
+  permissionStopsWith,
   proposePermissionRules,
   type AgentPermissionRule,
   type AgentRunContext,
@@ -17,6 +18,7 @@ import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { autonomySourceText, type Autonomy } from './autonomy.ts';
 import { capabilitiesFor } from './policy.ts';
 import { decideApprovalRow, insertApproval } from './repo.ts';
+import type { StopRules } from './stop-rules.ts';
 import type { AgentApproval, RuleChoice } from './types.ts';
 
 /**
@@ -129,8 +131,13 @@ export type PermissionRules = ReturnType<typeof createPermissionRules>;
 export type AutoAllowed =
   { approval: AgentApproval; via: 'rule'; rule: AgentPermissionRule } | { approval: AgentApproval; via: 'autonomy'; level: 'auto' | 'full'; reason: string; source: string | null };
 
-export function createPermissionRules(ctx: ModuleContext, autonomy?: Autonomy | null) {
+export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules | null = null, autonomy: Autonomy | null = null) {
   const { db } = ctx;
+
+  /** PLQ-434: the built-in stops plus the organisation's / project's own stop rules */
+  async function stopsFor(orgId: Id, run: RunRow | null) {
+    return permissionStopsWith(stopRules ? await stopRules.customFor(orgId, run ? projectOf(run) : null) : []);
+  }
 
   async function loadRun(runId: Id): Promise<RunRow | null> {
     const [row] = await db<RunRow[]>`SELECT id, org_id, agent_id, acting_user_id, cwd, context FROM agent_runs WHERE id = ${runId}`;
@@ -185,7 +192,11 @@ export function createPermissionRules(ctx: ModuleContext, autonomy?: Autonomy | 
       const level = autonomy ? await autonomy.forRun(run) : null;
       const autonomyLevel = level?.effective.level ?? 'ask';
       if (!rules.length && autonomyLevel === 'ask') return null;
-      const decision = decideToolPermission({ kind: 'tool', tool: input.tool, input: input.toolInput, title: input.title, detail: input.detail }, rules, envOf(run), { autonomy: autonomyLevel });
+      // PLQ-434: the built-in stops and the org's / project's stop rules always win over rules and levels
+      const decision = decideToolPermission({ kind: 'tool', tool: input.tool, input: input.toolInput, title: input.title, detail: input.detail }, rules, envOf(run), {
+        stops: await stopsFor(input.orgId, run),
+        autonomy: autonomyLevel,
+      });
       if (decision.action !== 'allow') return null;
       const asked = await insertApproval(db, {
         runId: input.runId,
@@ -217,7 +228,7 @@ export function createPermissionRules(ctx: ModuleContext, autonomy?: Autonomy | 
       if (!canDecide(approval, viewer)) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
       if (approval.status !== 'pending') return { eligible: false, reason: 'Ta prośba została już rozstrzygnięta.' };
       const run = await loadRun(approval.runId);
-      const proposed = proposePermissionRules(callOf(approval), envOf(run));
+      const proposed = proposePermissionRules(callOf(approval), envOf(run), await stopsFor(approval.orgId, run));
       if (!proposed.ok) return { eligible: false, reason: proposed.reason };
       return {
         eligible: true,
@@ -235,7 +246,7 @@ export function createPermissionRules(ctx: ModuleContext, autonomy?: Autonomy | 
       if (!canDecide(approval, viewer)) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
       if (approval.kind !== 'tool') throw badRequest('Reguły dotyczą tylko zgód na narzędzia');
       const run = await loadRun(approval.runId);
-      const proposed = proposePermissionRules(callOf(approval), envOf(run));
+      const proposed = proposePermissionRules(callOf(approval), envOf(run), await stopsFor(approval.orgId, run));
       if (!proposed.ok) throw badRequest(proposed.reason);
       const chosen = proposed.proposals.find((p) => p.key === choice.key);
       if (!chosen) throw badRequest('Tej reguły nie da się utworzyć z tej prośby');

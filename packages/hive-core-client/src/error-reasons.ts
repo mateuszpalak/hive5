@@ -42,6 +42,7 @@ export const CORE_ERROR_REASONS = [
   'runner_not_configured',
   'codex_not_found',
   'invalid_provider',
+  'claude_unavailable',
   'unknown',
 ] as const;
 

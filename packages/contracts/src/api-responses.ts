@@ -23,6 +23,7 @@ import type {
 import type { AgentApproval, AgentApprovalChatRef, AgentDetails, AgentRunDetails, PersistedRunEvent } from './modules.ts';
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';
+import type { StopRuleRef } from './stop-rules.ts';
 import type { AgentStatusLine } from './statuses.ts';
 import type { ChannelRouterSettings } from './channel-router.ts';
 import type { RunPayer, RunPayerRule } from './payer.ts';
@@ -386,6 +387,8 @@ export const agentApprovalSchema = conforms<AgentApproval>()(
     ruleId: nullableId.optional(),
     /** PLQ-430: decided by an autonomy level */
     autonomyLevel: z.enum(['auto', 'full']).nullable().optional(),
+    /** PLQ-434: the stop rule the call hit */
+    stopRule: droppable(unvalidatedObject<StopRuleRef>()),
   }),
 );
 

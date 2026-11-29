@@ -43,6 +43,8 @@ pub const CAPABILITIES: &[&str] = &[
     "plugin-dirs",
     // herdr.* methods (§17), herdr core and the legacy herdr TUI
     "herdr",
+    // claude.sessions / claude.read (§18, PLQ-436)
+    "claude-sessions",
 ];
 
 /// The Hive5 server REST/WS contract revision this build was written against
@@ -461,6 +463,18 @@ pub struct TextResult {
     pub text: String,
 }
 
+/// `claude.sessions` (§18)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ClaudeSessionsResult {
+    pub sessions: Vec<crate::claude_history::ClaudeCliSession>,
+}
+
+/// `claude.read` (§18)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ClaudeReadResult {
+    pub transcript: crate::claude_history::ClaudeCliTranscript,
+}
+
 // ---------------------------------------------------------------------------------------------
 // Errors and envelopes
 // ---------------------------------------------------------------------------------------------
@@ -564,6 +578,8 @@ fn results(g: &mut SchemaGenerator) -> Map<String, Value> {
     put("herdr.configure", herdr);
     put("herdr.sessions", g.subschema_for::<ImportSnapshot>().to_value());
     put("herdr.read", g.subschema_for::<TextResult>().to_value());
+    put("claude.sessions", g.subschema_for::<ClaudeSessionsResult>().to_value());
+    put("claude.read", g.subschema_for::<ClaudeReadResult>().to_value());
     m
 }
 

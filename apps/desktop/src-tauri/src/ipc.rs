@@ -76,6 +76,15 @@ pub struct HostMetrics {
     pub battery: Option<HostBattery>,
 }
 
+/// „Kanał aktualizacji” chosen in Ustawienia → Aplikacja (PLQ-436); a closed enum.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    Preview,
+}
+
 /// An app update found by `app_update_check`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]

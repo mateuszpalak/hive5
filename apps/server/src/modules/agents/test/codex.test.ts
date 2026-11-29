@@ -8,7 +8,7 @@ import { writeFakePlugins } from '../../../../test/fake-provider.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent, ProviderInfo } from '../types.ts';
 
 /**
- * PLQ-427 end to end on the server (SDK runtime): the real plugins/codex/1.0.0 driving a scripted
+ * PLQ-427 end to end on the server (SDK runtime): the real plugins/codex/1.1.0 driving a scripted
  * fake `codex app-server` (plugins/codex/test/fake-codex.mjs). Proves: account status, a Codex
  * agent next to Claude, a command approval through the Hive5 approval card (never auto-approved),
  * the reply and the usage accounting.
@@ -41,7 +41,7 @@ beforeAll(async () => {
   const fakeClaude = await writeFakePlugins();
   await cp(fakeClaude, pluginsDir, { recursive: true });
   await rm(fakeClaude, { recursive: true, force: true });
-  await cp(join(REPO, 'plugins/codex/1.0.0'), join(pluginsDir, 'codex', '1.0.0'), { recursive: true });
+  await cp(join(REPO, 'plugins/codex/1.1.0'), join(pluginsDir, 'codex', '1.1.0'), { recursive: true });
   process.env['HIVE_CODEX_BIN'] = FAKE;
   const catalogDir = await mkdtemp(join(tmpdir(), 'hive-codex-catalog-'));
   t = await createTestApp({ modules: ['agents'], env: { HIVE_PLUGINS_DIR: pluginsDir, HIVE_CATALOG_DIR: catalogDir } });
@@ -108,5 +108,29 @@ describe('Codex provider (PLQ-427)', () => {
     await api('POST', `/api/agents/approvals/${requested.approval.id}`, member.token, { decision: 'reject', comment: 'Nie usuwaj' });
     const handle = (t.services.agents as unknown as { getHandle(id: string): { done: Promise<{ result: string | null }> } }).getHandle(runId);
     expect((await handle.done).result).toBe('Nie dostałem zgody.');
+  });
+
+  it('PLQ-434: a full-access Codex run still stops on a stop rule (rm -rf) and waits for the person', async () => {
+    await fakeScenario(member.user.id, 'approval');
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Kodeks pełny', provider: 'codex', model: 'default', permissions: 'full' })).body.agent;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'Posprzątaj' })).body.run.id;
+    const requested = await t.bus.waitFor('agent.approval.requested', (p) => p.approval.runId === runId);
+    expect(requested.approval).toMatchObject({ tool: 'Bash', stopRule: { id: 'rm_recursive', builtin: true } });
+    const opts = await api<{ options: { eligible: boolean } }>('GET', `/api/agents/approvals/${requested.approval.id}/rule-options`, member.token);
+    expect(opts.body.options.eligible).toBe(false);
+    await api('POST', `/api/agents/approvals/${requested.approval.id}`, member.token, { decision: 'reject' });
+    const handle = (t.services.agents as unknown as { getHandle(id: string): { done: Promise<{ result: string | null }> } }).getHandle(runId);
+    expect((await handle.done).result).toBe('Nie dostałem zgody.');
+  });
+
+  it('PLQ-434: a full-access Codex run gets everything else allowed by the server without a card', async () => {
+    const home = join(t.config.dataDir, 'users', member.user.id, 'codex');
+    await writeFile(join(home, 'fake-env.json'), JSON.stringify({ FAKE_CODEX_SCENARIO: 'approval', FAKE_CODEX_COMMAND: 'npm test' }));
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', member.token, { name: 'Kodeks pełny 2', provider: 'codex', model: 'default', permissions: 'full' })).body.agent;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, member.token, { prompt: 'Uruchom testy' })).body.run.id;
+    const handle = (t.services.agents as unknown as { getHandle(id: string): { done: Promise<{ result: string | null }> } }).getHandle(runId);
+    expect((await handle.done).result).toBe('Zrobione.');
+    const rows = await t.db<{ n: number }[]>`SELECT count(*)::int AS n FROM agent_approvals WHERE run_id = ${runId}`;
+    expect(rows[0]!.n).toBe(0);
   });
 });

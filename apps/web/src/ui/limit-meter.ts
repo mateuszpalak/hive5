@@ -6,7 +6,7 @@
  * - `plenty`   > 50 %        green, nothing to plan around
  * - `low`      20 – 50 %     amber, plan bigger jobs around the reset
  * - `critical` < 20 %        red, the window is almost gone
- * - `unknown`  no reading    neutral track, „brak danych”
+ * - `unknown`  no reading    neutral track, „nieznane” — never shown as 0 % (unknown ≠ zero)
  */
 export type LimitLevel = 'plenty' | 'low' | 'critical' | 'unknown';
 
@@ -29,7 +29,7 @@ export const LIMIT_LEVEL_LABEL: Record<LimitLevel, string> = {
   plenty: 'Wystarczy',
   low: 'Kończy się',
   critical: 'Prawie wyczerpany',
-  unknown: 'Brak danych',
+  unknown: 'Brak odczytu',
 };
 
 const MIN = 60_000;

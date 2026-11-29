@@ -68,6 +68,7 @@ pub enum ErrorReason {
     // PLQ-427: `codex` not found / `agent.provider` other than claude, codex
     CodexNotFound,
     InvalidProvider,
+    ClaudeUnavailable,
     #[serde(other)]
     Unknown,
 }
@@ -113,6 +114,7 @@ impl ErrorReason {
         Self::RunnerNotConfigured,
         Self::CodexNotFound,
         Self::InvalidProvider,
+        Self::ClaudeUnavailable,
         Self::Unknown,
     ];
 
@@ -156,6 +158,7 @@ impl ErrorReason {
             Self::RunnerNotConfigured => "runner_not_configured",
             Self::CodexNotFound => "codex_not_found",
             Self::InvalidProvider => "invalid_provider",
+            Self::ClaudeUnavailable => "claude_unavailable",
             Self::Unknown => "unknown",
         }
     }

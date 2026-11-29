@@ -1,6 +1,7 @@
 import { approvalRisk, type ApprovalRiskInput } from './approval-risk.ts';
 import { autonomyAllows, type AutonomyLevel } from './autonomy.ts';
 import type { Id, IsoDate } from './domain.ts';
+import { matchStopRule, type CustomStopRuleSpec, type StopRuleRef } from './stop-rules.ts';
 
 /**
  * PLQ-428 „Zawsze pozwalaj na…” — persistent permission rules created by a person from a tool
@@ -490,19 +491,35 @@ const MCP_TOOL = /^mcp__([A-Za-z0-9_.-]+?)__([A-Za-z0-9_.-]+)$/;
 // ---- stops (always ask) -----------------------------------------------------------------------
 
 /**
- * A reason why a call always needs a person, whatever rules or autonomy level exist. Built-in
- * stops come first; PLQ-434 (stop rules that always block) adds its own checks to the list given
- * to `decideToolPermission`. No autonomy level (PLQ-430) ever passes a stop.
+ * A reason why a call always needs a person, whatever rules or autonomy level exist. Built-in stops
+ * come first; the stop rules of PLQ-434 (`STOP_RULES`, stop-rules.ts) are part of them, an
+ * organisation's own stop rules are added with `permissionStopsWith`, and PLQ-430 (autonomy levels)
+ * passes the same list — no level ever passes a stop. A check returns a reason, or a hit that also
+ * names the stop rule (shown on the card).
  */
-export type PermissionStopCheck = (call: PermissionToolCall, env: PermissionEnv) => string | null;
+export interface PermissionStopHit {
+  reason: string;
+  stopRule?: StopRuleRef;
+}
+
+export type PermissionStopCheck = (call: PermissionToolCall, env: PermissionEnv) => string | PermissionStopHit | null;
 
 const SHELL_NETWORK = /\b(curl|wget|ssh|scp|sftp|ftp|nc|ncat|telnet|rsync|git\s+push|gh|npm\s+publish|pnpm\s+publish|yarn\s+publish)\b/i;
 const SHELL_SECRETS =
   /(\.env\b|\.envrc|\.npmrc|\.netrc|\.ssh\b|\.aws\b|id_(rsa|ed25519)|secret|token|passw(or)?d|credential|api[_-]?key|private[_-]?key|\bprintenv\b|\benv\b|\$\{?[A-Z0-9_]*(KEY|TOKEN|SECRET|PASSWORD)\b)/i;
 const SHELL_PRIVILEGE = /(^|[\s;&|(])(sudo|su|doas|chroot)\s/;
 
-export const BUILTIN_PERMISSION_STOPS: readonly PermissionStopCheck[] = [
-  (call) => (call.kind !== 'tool' || !call.tool ? 'Prośba agenta o decyzję zawsze czeka na człowieka.' : null),
+/** PLQ-434: the built-in stop rules plus an organisation's / project's own */
+export function stopRulesCheck(custom: readonly CustomStopRuleSpec[] = []): PermissionStopCheck {
+  return (call, env) => {
+    const rule = matchStopRule(call, env, custom);
+    return rule ? { reason: `Reguła zatrzymania: ${rule.label} — zawsze wymaga zgody człowieka.`, stopRule: rule } : null;
+  };
+}
+
+const REQUEST_STOP: PermissionStopCheck = (call) => (call.kind !== 'tool' || !call.tool ? 'Prośba agenta o decyzję zawsze czeka na człowieka.' : null);
+
+const OTHER_STOPS: readonly PermissionStopCheck[] = [
   (call) => (approvalRisk(call).level === 'high' ? 'Operacje wysokiego ryzyka (produkcja, nieodwracalne, kilka cech ryzyka naraz) zawsze wymagają zgody.' : null),
   (call) => {
     if (call.tool !== 'Bash') return null;
@@ -524,12 +541,24 @@ export const BUILTIN_PERMISSION_STOPS: readonly PermissionStopCheck[] = [
   },
 ];
 
-export function permissionStop(call: PermissionToolCall, env: PermissionEnv, stops: readonly PermissionStopCheck[] = BUILTIN_PERMISSION_STOPS): string | null {
+/** The built-in stops with an organisation's own stop rules (PLQ-434). */
+export function permissionStopsWith(custom: readonly CustomStopRuleSpec[]): readonly PermissionStopCheck[] {
+  return [REQUEST_STOP, stopRulesCheck(custom), ...OTHER_STOPS];
+}
+
+export const BUILTIN_PERMISSION_STOPS: readonly PermissionStopCheck[] = permissionStopsWith([]);
+
+/** The first stop the call hits (with the stop rule, when it was one). */
+export function permissionStopHit(call: PermissionToolCall, env: PermissionEnv, stops: readonly PermissionStopCheck[] = BUILTIN_PERMISSION_STOPS): PermissionStopHit | null {
   for (const check of stops) {
-    const reason = check(call, env);
-    if (reason) return reason;
+    const hit = check(call, env);
+    if (hit) return typeof hit === 'string' ? { reason: hit } : hit;
   }
   return null;
+}
+
+export function permissionStop(call: PermissionToolCall, env: PermissionEnv, stops: readonly PermissionStopCheck[] = BUILTIN_PERMISSION_STOPS): string | null {
+  return permissionStopHit(call, env, stops)?.reason ?? null;
 }
 
 function unknownKind(kind: never): false {
@@ -581,7 +610,7 @@ export function matchesPermissionRule(rule: PermissionRuleSpec, call: Permission
 export type ToolPermissionDecision<R extends PermissionRuleSpec = PermissionRuleSpec> =
   | { action: 'allow'; via: 'rule'; rule: R }
   | { action: 'allow'; via: 'autonomy'; level: Exclude<AutonomyLevel, 'ask'> }
-  | { action: 'ask'; reason: 'stop'; stop: string }
+  | { action: 'ask'; reason: 'stop'; stop: string; stopRule?: StopRuleRef }
   | { action: 'ask'; reason: 'no_rule' };
 
 export function decideToolPermission<R extends PermissionRuleSpec>(
@@ -590,8 +619,8 @@ export function decideToolPermission<R extends PermissionRuleSpec>(
   env: PermissionEnv,
   options: { stops?: readonly PermissionStopCheck[]; autonomy?: AutonomyLevel } = {},
 ): ToolPermissionDecision<R> {
-  const stop = permissionStop(call, env, options.stops ?? BUILTIN_PERMISSION_STOPS);
-  if (stop) return { action: 'ask', reason: 'stop', stop };
+  const hit = permissionStopHit(call, env, options.stops ?? BUILTIN_PERMISSION_STOPS);
+  if (hit) return { action: 'ask', reason: 'stop', stop: hit.reason, ...(hit.stopRule ? { stopRule: hit.stopRule } : {}) };
   const rule = rules.find((r) => matchesPermissionRule(r, call, env));
   if (rule) return { action: 'allow', via: 'rule', rule };
   const level = options.autonomy ?? 'ask';

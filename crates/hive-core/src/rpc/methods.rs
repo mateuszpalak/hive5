@@ -279,6 +279,31 @@ pub async fn dispatch(d: &Arc<Daemon>, conn: &Arc<ConnHandle>, method: &str, par
             d.refresh_herdr_settings();
             json!({"herdr": d.herdr.status()})
         }
+        "claude.sessions" | "claude.read" => {
+            #[derive(Deserialize, Default)]
+            #[serde(rename_all = "camelCase")]
+            struct P {
+                limit: Option<u32>,
+                session_id: Option<String>,
+            }
+            let p: P = parse(params)?;
+            let root = crate::claude_history::projects_dir(&d.daemon_env)
+                .ok_or_else(|| RpcError::invalid_state(ErrorReason::ClaudeUnavailable, "Nie znaleziono katalogu Claude Code (~/.claude)"))?;
+            let list = method == "claude.sessions";
+            let out = tokio::task::spawn_blocking(move || {
+                if list {
+                    let limit = p
+                        .limit
+                        .map_or(crate::claude_history::MAX_LISTED, |l| usize::try_from(l).unwrap_or(usize::MAX).clamp(1, crate::claude_history::MAX_LISTED));
+                    Ok(json!({"sessions": crate::claude_history::list(&root, limit)}))
+                } else {
+                    crate::claude_history::read(&root, p.session_id.as_deref().unwrap_or("")).map(|t| json!({"transcript": t}))
+                }
+            })
+            .await
+            .map_err(|e| RpcError::internal(e.to_string()))?;
+            out.map_err(|e| RpcError::invalid_state(ErrorReason::ClaudeUnavailable, e))?
+        }
         other => return Err(RpcError::method_not_found(other)),
     };
     Ok(Some(v))
@@ -313,4 +338,6 @@ pub const METHODS: &[&str] = &[
     "herdr.sessions",
     "herdr.read",
     "herdr.configure",
+    "claude.sessions",
+    "claude.read",
 ];

@@ -338,6 +338,37 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   their own (they follow the cascade when started by their person, else Ask); the agent permission
   mode „Pełne uprawnienia” is separate (PLQ-434 enforces stop rules for it) and its calls are not in
   the log.
+## Reguły zatrzymania — always-ask commands (PLQ-434, D33)
+
+- **Registry:** `STOP_RULES` in `packages/contracts/src/stop-rules.ts` (id, Polish label,
+  description, examples, matcher) — force push (incl. `+ref`, `--force-with-lease`, `--mirror`),
+  remote branch deletion, `git reset --hard`, `git clean -f`, `git branch -D` on protected
+  branches, history rewrite, `rm -rf` / `rm -r` beyond the workspace, destructive SQL and DB
+  resets, production migrations, `kubectl delete` / `helm uninstall`, `terraform apply|destroy`
+  (and tofu / terragrunt / pulumi / cdk), package publishing, `chmod -R 777`, `curl … | sh`,
+  disk wipes, and commands too complex to read. Built-ins can't be switched off.
+- **Reading commands:** `analyzeShellCommand` (`shell-analysis.ts`) returns every command the
+  shell would run: chains, pipelines, subshells, substitutions, here-docs, `bash -c` / `eval` /
+  `ssh host …` / `watch` / `find -exec` / `xargs`, wrappers (`sudo`, `env`, `nohup`, `timeout`,
+  `bundle exec`, `npx`, …), variables and exports set earlier in the call, brace expansion,
+  ANSI-C quotes, `git -c alias.x=…` and `git config alias.x …`. Any matching command stops the
+  whole call. Unknown program names (`$X -rf /`) are checked against the dangerous programs.
+- **Custom rules:** `agent_stop_rules` (migration 227), org-wide or per project, admins only
+  (`GET|POST /api/agents/stop-rules`, `DELETE /api/agents/stop-rules/:id`, audited as
+  `agent.stop_rule.created|revoked`). Pattern = program + words in order (`*` = any text,
+  `NAME=value` = a variable), e.g. `docker system prune`, `npm run deploy:*`.
+- **Enforcement:** `RunManager.#approvalRequester` asks `StopRules.check` first for every tool
+  call. A hit goes to a person with `agent_approvals.stop_rule` set; `PermissionRules` passes the
+  custom rules to `decideToolPermission` / `proposePermissionRules`, so no „Zawsze pozwalaj” rule
+  matches it and none is offered. **„Pełny dostęp”:** executors get `ask_first`
+  (`executorPermissionMode`) and the server allows every call at once (no approval row, as
+  before) unless it hits a stop rule. A failing check asks a person. Codex keeps `full` (network
+  on) but asks in it (approval `untrusted`, external MCP servers `prompt`: plugin
+  `codex/1.1.0` and Hive5 Core's codex session), so it reaches the same check.
+- **Known gaps:** protocol v1 devices still get `full` (they decide locally); scripts run from a
+  file (`bash deploy.sh`, `make`, `npm run x` whose script is destructive) and git aliases from the
+  user's own git config are not seen; obfuscation the analyser can't resolve (`eval "$X"` with an
+  unknown `X`) is not stopped.
 
 ## Result review: versioned diff, „Przyjmij tę wersję” / „Popraw” (PLQ-429, D28)
 
