@@ -9,7 +9,20 @@ import { z } from 'zod';
  *   { version, notes, pub_date, url, signature }.
  * The source is a static `latest.json` as produced by tauri-action (GitHub Releases) or a file
  * dropped into <HIVE_DATA_DIR>/desktop/latest.json.
+ *
+ * PLQ-436 update channels: `?channel=preview` also reads `latest-preview.json` (next to the stable
+ * manifest, or its own URL / file) and serves whichever of the two is newer; without a preview
+ * manifest the preview channel gets the stable updates.
  */
+
+export const UPDATE_CHANNELS = ['stable', 'preview'] as const;
+export type UpdateChannel = (typeof UPDATE_CHANNELS)[number];
+
+/** `…/latest.json` → `…/latest-preview.json`; '' when the stable URL does not end with latest.json. */
+export function previewManifestUrl(stableUrl: string): string {
+  const match = /^(.*\/)latest\.json(\?.*)?$/.exec(stableUrl);
+  return match ? `${match[1]}latest-preview.json${match[2] ?? ''}` : '';
+}
 
 const platformSchema = z.object({ url: z.string().url(), signature: z.string().min(1) });
 
@@ -41,6 +54,12 @@ export function pickUpdate(manifest: StaticManifest, target: string, arch: strin
   const entry = manifest.platforms[key] ?? Object.entries(manifest.platforms).find(([k]) => k.startsWith(`${key}-`))?.[1];
   if (!entry) return null;
   return { version: latest, notes: manifest.notes ?? '', ...(manifest.pub_date ? { pub_date: manifest.pub_date } : {}), url: entry.url, signature: entry.signature };
+}
+
+/** The newer of two candidate updates (preview channel: preview vs stable). */
+export function newerUpdate(a: UpdateResponse | null, b: UpdateResponse | null): UpdateResponse | null {
+  if (!a || !b) return a ?? b;
+  return semver.gte(a.version, b.version) ? a : b;
 }
 
 export interface ManifestSource {

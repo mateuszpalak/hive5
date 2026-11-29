@@ -59,6 +59,8 @@ pub struct IsolationConfig {
 pub struct Config {
     pub workspace_roots: Vec<PathBuf>,
     pub claude_path: Option<String>,
+    /// the `codex` executable (PLQ-427); `HIVE_CORE_CODEX_PATH` wins
+    pub codex_path: Option<String>,
     pub max_sessions: usize,
     pub agent_idle_timeout_sec: u64,
     pub session_retention_days: u64,
@@ -77,6 +79,7 @@ impl Default for Config {
         Self {
             workspace_roots: Vec::new(),
             claude_path: None,
+            codex_path: None,
             max_sessions: 32,
             agent_idle_timeout_sec: 600,
             session_retention_days: 14,
@@ -103,6 +106,11 @@ impl Config {
     /// The claude executable: `HIVE_CORE_CLAUDE_PATH`, then `claudePath`, then `claude`.
     pub fn claude_program(&self) -> String {
         std::env::var("HIVE_CORE_CLAUDE_PATH").ok().filter(|s| !s.is_empty()).or_else(|| self.claude_path.clone()).unwrap_or_else(|| "claude".to_string())
+    }
+
+    /// The codex executable: `HIVE_CORE_CODEX_PATH`, then `codexPath`, then `codex`.
+    pub fn codex_program(&self) -> String {
+        std::env::var("HIVE_CORE_CODEX_PATH").ok().filter(|s| !s.is_empty()).or_else(|| self.codex_path.clone()).unwrap_or_else(|| "codex".to_string())
     }
 }
 

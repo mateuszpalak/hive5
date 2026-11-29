@@ -153,7 +153,8 @@ describe('hive-core server runtime', () => {
     expect(params.isolation).toMatchObject({ runAsKey: `user:${user.user.id}`, sandbox: 'auto' });
     expect(params.agent.permissionMode).toBe('ask_first');
     expect(params.agent.claudeConfigDir).toBe(join(config.dataDir, 'users', user.user.id, 'claude'));
-    expect(params.agent.recoveryPrompt).toBeTruthy();
+    // PLQ-436: an interrupted turn waits for „Kontynuuj” instead of resuming by itself
+    expect(params.agent.recoveryPrompt).toBeUndefined();
     // no settings files (repository hooks / permission rules never load)
     expect(params.agent.settingSources).toEqual([]);
     expect(params.agent.systemPrompt).toContain('Rdzeń');
@@ -217,6 +218,18 @@ describe('hive-core server runtime', () => {
     const call = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'recall', arguments: { query: 'x' } } });
     expect(call.status).toBe(200);
     expect(JSON.stringify(call.body)).toContain('nie jest dostępny');
+    // PLQ-432: a tool that waits for a person answers as an SSE stream (keepalive comments while it waits)
+    const waiting = app.app.inject({
+      method: 'POST',
+      url: '/mcp/run',
+      headers: { authorization: auth, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+      payload: { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'request_approval', arguments: { title: 'Wdrożyć?', detail: 'prod' } } },
+    });
+    const asked = await waitFor(async () => (await runOf(runId)).approvals.find((x) => x.title === 'Wdrożyć?'));
+    expect((await api('POST', `/api/agents/approvals/${asked.id}`, { decision: 'approve' })).status).toBe(200);
+    const streamed = await waiting;
+    expect(streamed.headers['content-type']).toContain('text/event-stream');
+    expect(streamed.body).toMatch(/^event: message\ndata: .*approved/m);
     release();
     await waitFor(async () => (await runOf(runId)).run.status === 'succeeded');
     expect((await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/list', params: {} })).status).toBe(410);

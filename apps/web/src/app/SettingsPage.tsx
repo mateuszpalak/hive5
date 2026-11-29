@@ -26,6 +26,7 @@ import { usePresence } from '@/lib/hooks';
 import { coreKeys } from '@/lib/query';
 import { useSplashSound } from '@/lib/splash-sound';
 import { useTheme } from '@/lib/theme';
+import { parseUpdateChannel, UPDATE_CHANNEL_LABEL, UPDATE_CHANNELS, useUpdateChannel } from '@/lib/update-channel';
 import { platform } from '@/platform';
 import type { SettingsCardSlot } from '@/module-api';
 import { Avatar, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Input, PageHeader, Select, StatusMark, Switch, Tabs, cn, personStatus, toast, type TabItem } from '@/ui';
@@ -56,7 +57,7 @@ const THEMES: { id: ThemePreference; label: string; icon: LucideIcon }[] = [
 const SECTION_HINT: Record<string, string> = {
   appearance: 'Motyw, dymki, rozmiar tekstu i tapeta rozmów',
   notifications: 'Co Cię powiadamia i na którym urządzeniu',
-  'ai-accounts': 'Konto Claude, na którym pracują Twoi agenci',
+  'ai-accounts': 'Konta Claude i Codex, na których pracują Twoi agenci',
   devices: 'Komputery, na których mogą pracować agenci',
   projects: 'Repozytoria, Linear i Sentry dla projektów',
   org: 'Osoby w organizacji i ich role',
@@ -352,10 +353,12 @@ function AppPanel() {
   const [changing, setChanging] = useState(false);
   const [checking, setChecking] = useState(false);
   const [splashSound, setSplashSound] = useSplashSound();
+  const [channel, setChannel] = useUpdateChannel();
+  const channelId = useId();
   async function checkUpdate() {
     setChecking(true);
     try {
-      const update = await platform.checkForUpdate();
+      const update = await platform.checkForUpdate(channel);
       if (!update) toast.success('Masz najnowszą wersję');
       else
         toast.info(`Dostępna wersja ${update.version}`, {
@@ -396,6 +399,21 @@ function AppPanel() {
                       <p className="text-sm text-muted">Brzęczenie pszczół przy uruchamianiu aplikacji.</p>
                     </div>
                     <Switch checked={splashSound} label={`Dźwięk ekranu powitalnego: ${splashSound ? 'wyłącz' : 'włącz'}`} onChange={setSplashSound} />
+                  </div>
+                  <div className="flex flex-wrap items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <label htmlFor={channelId} className="text-sm font-medium">
+                        Kanał aktualizacji
+                      </label>
+                      <p className="text-sm text-muted">Podgląd dostaje nowe wersje wcześniej, zanim trafią do wszystkich — mogą mieć błędy.</p>
+                    </div>
+                    <Select id={channelId} value={channel} onChange={(e) => setChannel(parseUpdateChannel(e.target.value))} className="w-40">
+                      {UPDATE_CHANNELS.map((c) => (
+                        <option key={c} value={c}>
+                          {UPDATE_CHANNEL_LABEL[c]}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
                   <Button variant="outline" icon={<Download className="size-4" />} loading={checking} onClick={checkUpdate}>
                     Sprawdź aktualizacje
@@ -473,7 +491,7 @@ const CORE_PANELS: PanelDef[] = [
   { id: 'profile', label: 'Przegląd i profil', icon: UserIcon, group: 'account', component: withSlot('profile', ProfilePanel) },
   { id: 'appearance', label: 'Wygląd', icon: Palette, group: 'account', component: withSlot('appearance', AppearancePanel) },
   { id: 'notifications', label: 'Powiadomienia', icon: Bell, group: 'account', component: NotificationsPanel },
-  { id: 'tokens', label: 'Tokeny API', icon: KeyRound, group: 'account', component: TokensPanel },
+  { id: 'tokens', label: 'Tokeny API', icon: KeyRound, group: 'account', component: withSlot('tokens', TokensPanel) },
   { id: 'org', label: 'Członkowie', icon: Building2, group: 'team', component: OrgPanel },
   { id: 'projects', label: 'Projekty', icon: FolderKanban, group: 'team', component: ProjectsPanel },
   { id: 'app', label: 'Aplikacja', icon: MonitorSmartphone, group: 'app', component: withSlot('app', AppPanel) },

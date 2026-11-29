@@ -6,12 +6,12 @@ import type { ModuleContext } from '../../sdk.ts';
 import { HttpError, notFound } from '../../sdk.ts';
 import { SLUG_RE, type ProviderInfo } from './types.ts';
 
-/** Providers announced in the UI before their plugin exists (PLAN §5: Codex in the next iteration). */
+/** Providers announced in the UI while their plugin is not on this server (plugins/codex since PLQ-427). */
 export const COMING_SOON_PROVIDERS: ProviderInfo[] = [
   {
     id: 'codex',
     name: 'Codex',
-    description: 'Agenci na koncie ChatGPT/OpenAI (Codex CLI). Dostępne w kolejnej wersji.',
+    description: 'Agenci na koncie ChatGPT/OpenAI (Codex CLI). Plugin Codex nie jest zainstalowany na tym serwerze.',
     version: '',
     latestVersion: '',
     versions: [],
@@ -41,7 +41,7 @@ export function providerError(err: unknown, status = 400): HttpError {
   if (err instanceof HttpError) return err;
   const e = err as { name?: string; message?: string; code?: string };
   if (e?.name === 'LimitsUnavailableError') return new HttpError(503, 'limits_unavailable', e.message ?? 'Limity są chwilowo niedostępne');
-  if (e?.name === 'ClaudeCliMissingError') return new HttpError(503, 'provider_cli_missing', e.message ?? 'Brak CLI providera');
+  if (e?.name === 'ClaudeCliMissingError' || e?.name === 'CodexCliMissingError') return new HttpError(503, 'provider_cli_missing', e.message ?? 'Brak CLI providera');
   return new HttpError(status, providerErrorCode(e?.code), e?.message || 'Błąd providera');
 }
 

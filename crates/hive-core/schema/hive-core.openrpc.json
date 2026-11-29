@@ -1413,6 +1413,75 @@
         }
       },
       "errors": []
+    },
+    {
+      "name": "claude.sessions",
+      "summary": "Claude Code CLI conversations on this device (§18), newest first, read-only (Hive5's own sessions left out).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ClaudeCliSession"
+              }
+            }
+          },
+          "required": [
+            "sessions"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
+    },
+    {
+      "name": "claude.read",
+      "summary": "Bounded transcript (user / assistant text) of one Claude Code CLI conversation (§18), read-only.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "transcript": {
+              "$ref": "#/components/schemas/ClaudeCliTranscript"
+            }
+          },
+          "required": [
+            "transcript"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/InvalidState"
+        }
+      ]
     }
   ],
   "components": {
@@ -1523,6 +1592,12 @@
       "AgentInfo": {
         "type": "object",
         "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "codex"
+            ]
+          },
           "model": {
             "oneOf": [
               {
@@ -1940,6 +2015,16 @@
       "AgentSessionSpec": {
         "type": "object",
         "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex"
+            ]
+          },
+          "codexHome": {
+            "type": "string"
+          },
           "prompt": {
             "type": "string"
           },
@@ -2481,6 +2566,125 @@
           "focused"
         ]
       },
+      "ClaudeCliSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "projectPath": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gitBranch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastActivityAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "messageCount": {
+            "type": "integer"
+          },
+          "entrypoint": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "projectPath",
+          "gitBranch",
+          "lastActivityAt",
+          "messageCount",
+          "entrypoint"
+        ]
+      },
+      "ClaudeCliTranscript": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/ClaudeCliSession"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "at": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "role",
+                "text",
+                "at"
+              ]
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "session",
+          "messages",
+          "truncated"
+        ]
+      },
       "DaemonInfo": {
         "type": "object",
         "properties": {
@@ -2602,6 +2806,9 @@
           "shutting_down",
           "herdr_unavailable",
           "runner_not_configured",
+          "codex_not_found",
+          "invalid_provider",
+          "claude_unavailable",
           "unknown"
         ]
       }
@@ -2621,7 +2828,7 @@
       },
       "InvalidParams": {
         "code": -32602,
-        "message": "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden)"
+        "message": "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden, invalid_provider)"
       },
       "Internal": {
         "code": -32603,
@@ -2633,7 +2840,7 @@
       },
       "InvalidState": {
         "code": -32002,
-        "message": "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable)"
+        "message": "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable, claude_unavailable)"
       },
       "Unauthorized": {
         "code": -32003,
@@ -2645,7 +2852,7 @@
       },
       "SpawnFailed": {
         "code": -32005,
-        "message": "spawn failed (claude_not_found, isolation_unavailable, isolation_required, spawn_error)"
+        "message": "spawn failed (claude_not_found, codex_not_found, isolation_unavailable, isolation_required, spawn_error)"
       },
       "ReplayGap": {
         "code": -32006,

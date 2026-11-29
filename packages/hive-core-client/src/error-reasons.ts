@@ -40,6 +40,9 @@ export const CORE_ERROR_REASONS = [
   'shutting_down',
   'herdr_unavailable',
   'runner_not_configured',
+  'codex_not_found',
+  'invalid_provider',
+  'claude_unavailable',
   'unknown',
 ] as const;
 

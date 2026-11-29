@@ -6,6 +6,7 @@ import {
   type AgentRunEvent,
   type AgentRunHandle,
   type Id,
+  type LimitPauseReason,
   type Message,
   type MessageRouting,
   type PayerBlockReason,
@@ -320,6 +321,8 @@ export class AgentRunner {
   }
 
   async handleMessage(message: Message): Promise<void> {
+    // PLQ-432: a decision card waits for a person — it never starts, joins or routes an agent turn
+    if (typeof message.metadata['decisionId'] === 'string') return;
     const { agentIds, actingUserId, depth } = await this.targetsFor(message);
     // in a channel „a jeszcze…” without a new @mention joins the burst the same person just
     // addressed to an agent there (in a private conversation members get every message anyway,
@@ -587,7 +590,10 @@ export class AgentRunner {
     const guest = answersAsGuest(channel.kind, Boolean(await this.#chat.getMember(channel.id, 'agent', agentId)));
     // PLQ-407: a tab of a private conversation is a separate conversation for the agent too
     const conversationId = trigger.conversationId ?? null;
-    const history = await this.#chat.recentContext(channel.id, threadId, 30, conversationId);
+    // PLQ-436: an imported Claude Code conversation is already in the resumed Claude session
+    const history = (await this.#chat.recentContext(channel.id, threadId, 30, conversationId)).filter((m) => !m.metadata?.['imported']);
+    const imported = conversationId ? ((await this.#chat.conversations.get(conversationId))?.import ?? null) : null;
+    const claudeImport = imported?.continuedAt && imported.importedBy === actingUserId ? imported : null;
     const nameOf = await this.#chat.nameResolver(channel.orgId, [...history.map((m) => m.author), trigger.author]);
     const where = channel.kind === 'public' || channel.kind === 'private' ? `kanał #${channel.name}` : 'wiadomość prywatna';
     const transcript = renderTranscript(history, { nameOf });
@@ -657,7 +663,8 @@ export class AgentRunner {
     let off: (() => void) | null = null;
     try {
       // the member's per-conversation runner (PLAN §4a), else the agent's default
-      const runnerTarget = await this.#chat.agentRunnerFor(actingUserId, channel.id).catch(() => null);
+      // PLQ-436: a continued Claude Code conversation runs on the importer's device, where it lives
+      const runnerTarget = claudeImport ? `device:${claudeImport.deviceId}` : await this.#chat.agentRunnerFor(actingUserId, channel.id).catch(() => null);
       const handle = await agents.runAgent(agentId, {
         prompt,
         actingUserId,
@@ -671,6 +678,7 @@ export class AgentRunner {
           // private conversations: every tab resumes its own provider session (agent + channel +
           // tab; the agents module adds the acting user). Long-term memory stays shared.
           ...(isDirectKind(channel.kind) ? { conversationKey: chatConversationKey(channel.id, conversationId), ...(conversationId ? { conversationId } : {}) } : {}),
+          ...(claudeImport ? { claudeImport: { deviceId: claudeImport.deviceId, sessionId: claudeImport.sessionId } } : {}),
           transcript,
           chatMessageId: trigger.id,
           // F12: runs of one agent ↔ agent chain (counted by the chain's autonomy brake)
@@ -783,8 +791,8 @@ export class AgentRunner {
    * F7: the reply of a run paused near the payer's limit says so (`metadata.limitPaused`) instead of
    * „Pisze odpowiedź…”; the text streamed so far is stored with it (the update carries the body).
    */
-  async markPaused(runId: Id, paused: boolean): Promise<void> {
-    await this.#annotateWaiting(runId, { limitPaused: paused });
+  async markPaused(runId: Id, paused: boolean, reason: LimitPauseReason = 'limit'): Promise<void> {
+    await this.#annotateWaiting(runId, { limitPaused: paused, pauseReason: reason });
   }
 
   /** PLQ-433: the reply of a plan-first run waiting on its plan (`metadata.planWaiting`); the plan card is under it */
@@ -792,7 +800,7 @@ export class AgentRunner {
     await this.#annotateWaiting(runId, { planWaiting: waiting });
   }
 
-  async #annotateWaiting(runId: Id, flag: { limitPaused: boolean } | { planWaiting: boolean }): Promise<void> {
+  async #annotateWaiting(runId: Id, flag: { limitPaused: boolean; pauseReason: LimitPauseReason } | { planWaiting: boolean }): Promise<void> {
     const [row] = await this.#chat.db<{ id: Id }[]>`
       SELECT id FROM chat_messages WHERE metadata ->> 'runId' = ${runId} AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
     if (!row) return;

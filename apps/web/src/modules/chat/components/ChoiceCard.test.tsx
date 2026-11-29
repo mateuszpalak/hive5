@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import type { MessageChoices } from '@hive/contracts';
+import type { JsonObject, MessageChoices } from '@hive/contracts';
 import type { ChatMessage } from '../types';
 
 vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')), useSession: () => ({ user: { id: 'ala' }, org: { id: 'org-1' } }), api: {} }));
@@ -10,7 +10,7 @@ const answerChoice = vi.fn();
 vi.mock('../api', () => ({ chatKeys: { messages: () => ['m'], thread: () => ['t'] }, chatApi: { answerChoice: (...a: unknown[]) => answerChoice(...a) } }));
 vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
-import { choiceKeyFromEvent, choiceLock, expiresInLabel, toggleChoice } from '../choices';
+import { cardChoices, choiceKeyFromEvent, choiceLock, expiresInLabel, toggleChoice } from '../choices';
 import { ChoiceCard } from './ChoiceCard';
 
 const lookup = { userName: (id: string) => (id === 'bob' ? 'Bob Nowak' : 'Ala Kowalska'), agentName: () => 'Asystent', actorName: () => 'Asystent' };
@@ -139,5 +139,41 @@ describe('ChoiceCard', () => {
     expect(screen.getByText('Odpowiada Bob Nowak.')).toBeTruthy();
     await act(async () => fireEvent.keyDown(document.body, { key: 'a' }));
     expect(answerChoice).not.toHaveBeenCalled();
+  });
+
+  it('PLQ-432: a decision request shows the waiting chip, its context and the recommended option; the answer posts no reply', async () => {
+    const decision: MessageChoices = {
+      ...base,
+      allowOther: false,
+      agentId: null,
+      options: [
+        { key: 'A', label: 'Tak', recommended: true },
+        { key: 'B', label: 'Nie' },
+      ],
+      decision: { id: 'd1', via: 'token', tokenName: 'CI – wdrożenia', context: 'Migracja **0042** zablokuje tabelę.' },
+    };
+    answerChoice.mockResolvedValueOnce({ message: msg(decision), reply: null });
+    inTimeline(decision);
+    expect(screen.getByText('Czeka na decyzję')).toBeTruthy();
+    expect(screen.getByText(/ze skryptu „CI – wdrożenia”/)).toBeTruthy();
+    expect(screen.getByText('0042').tagName).toBe('STRONG');
+    expect(screen.getByRole('radio', { name: /Tak/ }).textContent).toContain('Polecane');
+    await act(async () => fireEvent.click(screen.getByRole('radio', { name: /Tak/ })));
+    expect(answerChoice).toHaveBeenCalledWith('card', { keys: ['A'] });
+    cleanup();
+    // withdrawn by its asker (the run stopped): read-only, no chip
+    inTimeline({ ...decision, decision: { ...decision.decision!, cancelled: true } });
+    expect(screen.getByText('Pytanie zostało wycofane.')).toBeTruthy();
+    expect(screen.queryByText('Czeka na decyzję')).toBeNull();
+    expect(choiceLock({ ...decision, decision: { ...decision.decision!, cancelled: true } }, 'ala', true)).toBe('cancelled');
+  });
+
+  it('PLQ-432: cardChoices trusts a person-authored card only as a decision the server tagged', () => {
+    const decision: MessageChoices = { ...base, agentId: null, decision: { id: 'd1', via: 'token' } };
+    const asUser = (metadata: JsonObject) => ({ author: { kind: 'user' as const, id: 'ala' }, metadata });
+    expect(cardChoices(asUser({ choices: decision as never, decisionId: 'd1' }))).toBeTruthy();
+    expect(cardChoices(asUser({ choices: decision as never }))).toBeNull();
+    expect(cardChoices(asUser({ choices: base as never }))).toBeNull();
+    expect(cardChoices({ author: { kind: 'agent', id: 'agent' }, metadata: { choices: base as never } })).toBeTruthy();
   });
 });

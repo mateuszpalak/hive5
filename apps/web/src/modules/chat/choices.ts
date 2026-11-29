@@ -1,10 +1,22 @@
-import { CHOICE_KEYS, choicesExpired, type ChoiceKey, type Id, type MessageChoices } from '@hive/contracts';
+import { CHOICE_KEYS, choicesExpired, messageChoices, type ChoiceKey, type Id, type Message, type MessageChoices } from '@hive/contracts';
 
 /** Why a choice card does not take answers from this person (null = it does). */
-export type ChoiceLock = 'answered' | 'expired' | 'not_addressed' | 'no_write' | null;
+export type ChoiceLock = 'answered' | 'cancelled' | 'expired' | 'not_addressed' | 'no_write' | null;
+
+/**
+ * The card of a message: an agent's `ask_choices`, or a decision request (PLQ-432 — also asked by a
+ * person's script, so its author may be a user; the server sets both `decisionId` and the card).
+ */
+export function cardChoices(m: Pick<Message, 'author' | 'metadata'>): MessageChoices | null {
+  const choices = messageChoices(m.metadata);
+  if (!choices) return null;
+  if (m.author.kind === 'agent') return choices;
+  return choices.decision && m.metadata?.['decisionId'] === choices.decision.id ? choices : null;
+}
 
 export function choiceLock(choices: MessageChoices, me: Id, canWrite: boolean, now: Date = new Date()): ChoiceLock {
   if (choices.answer) return 'answered';
+  if (choices.decision?.cancelled) return 'cancelled';
   if (choicesExpired(choices, now)) return 'expired';
   if (choices.addressedTo && choices.addressedTo !== me) return 'not_addressed';
   if (!canWrite) return 'no_write';

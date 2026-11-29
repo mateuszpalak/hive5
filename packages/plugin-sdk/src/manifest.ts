@@ -146,7 +146,7 @@ export const providerManifestSchema = z.object({
   provider: z.object({
     entry: z.string().default('index.ts'),
     models: z.array(z.object({ id: z.string(), label: z.string() })).default([]),
-    login: z.enum(['cli_code', 'api_key', 'oauth', 'none']).default('cli_code'),
+    login: z.enum(['cli_code', 'device_code', 'api_key', 'oauth', 'none']).default('cli_code'),
     status: z.enum(['stable', 'experimental', 'coming_soon']).default('stable'),
     /** PLQ-433: sessions can plan first (`ProviderSessionOptions.planMode`, `submitPlan`) */
     planMode: z.boolean().default(false),

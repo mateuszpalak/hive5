@@ -19,6 +19,8 @@ use std::path::PathBuf;
 use tauri::utils::config::{Csp, CspDirectiveSources};
 use tauri::{AppHandle, Manager, Runtime, Url};
 
+use crate::error::{CommandError, CommandResult};
+
 /// plugin-store file of the web UI (`STORE_FILE` in apps/web/src/platform/index.ts)
 const STORE_FILE: &str = "hive.json";
 const SERVER_URL_KEY: &str = "serverUrl";
@@ -157,13 +159,13 @@ fn open_in_system<R: Runtime>(app: &AppHandle<R>, url: &Url) {
 }
 
 /// Open a URL outside the app (system browser / mail client) if the policy allows it.
-pub fn open_external<R: Runtime>(app: &AppHandle<R>, raw: &str) -> Result<(), String> {
-    let url = Url::parse(raw.trim()).map_err(|_| "To nie jest poprawny adres URL".to_string())?;
+pub fn open_external<R: Runtime>(app: &AppHandle<R>, raw: &str) -> CommandResult<()> {
+    let url = Url::parse(raw.trim()).map_err(|_| CommandError::invalid("To nie jest poprawny adres URL"))?;
     if !external_open_allowed(&url, configured_server(app).as_ref()) {
-        return Err(format!("Adresu {}:… nie można otworzyć z aplikacji (dozwolone: https, mailto)", url.scheme()));
+        return Err(CommandError::not_allowed(format!("Adresu {}:… nie można otworzyć z aplikacji (dozwolone: https, mailto)", url.scheme())));
     }
     use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url(url.as_str(), None::<&str>).map_err(|e| e.to_string())
+    app.opener().open_url(url.as_str(), None::<&str>).map_err(|e| CommandError::io(e.to_string()))
 }
 
 /// Build the window from its `tauri.conf.json` entry (`create: false` there) with the CSP,
@@ -216,36 +218,37 @@ pub fn build_window<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Resul
 /// `GET <server>/auth/config` from Rust: the CSP only lets the webview reach the server it is
 /// already configured for, so a new address is checked here before the UI saves it.
 #[cfg(desktop)]
-pub async fn probe_server(raw: &str) -> Result<(), String> {
+pub async fn probe_server(raw: &str) -> CommandResult<()> {
     use std::time::Duration;
     const MAX_BODY: usize = 64 * 1024;
+    let network =
+        |e: reqwest::Error| if e.is_timeout() { CommandError::timeout("Serwer nie odpowiedział w 8 s") } else { CommandError::network(e.to_string()) };
 
     let base = raw.trim().trim_end_matches('/');
     if ServerOrigin::parse(base).is_none() {
-        return Err("To nie wygląda na poprawny adres serwera".into());
+        return Err(CommandError::invalid("To nie wygląda na poprawny adres serwera"));
     }
-    let url = Url::parse(&format!("{base}/auth/config")).map_err(|e| e.to_string())?;
+    let url = Url::parse(&format!("{base}/auth/config")).map_err(|e| CommandError::invalid(e.to_string()))?;
 
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         // fails only when another thread installed one in the meantime
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
-    let client =
-        reqwest::Client::builder().timeout(Duration::from_secs(8)).redirect(reqwest::redirect::Policy::limited(3)).build().map_err(|e| e.to_string())?;
-    let mut res = client.get(url).header(reqwest::header::ACCEPT, "application/json").send().await.map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(8)).redirect(reqwest::redirect::Policy::limited(3)).build().map_err(network)?;
+    let mut res = client.get(url).header(reqwest::header::ACCEPT, "application/json").send().await.map_err(network)?;
     if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status().as_u16()));
+        return Err(CommandError::network(format!("HTTP {}", res.status().as_u16())));
     }
     let mut body = Vec::new();
-    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(chunk) = res.chunk().await.map_err(network)? {
         body.extend_from_slice(&chunk);
         if body.len() > MAX_BODY {
-            return Err("odpowiedź serwera jest zbyt duża".into());
+            return Err(CommandError::network("odpowiedź serwera jest zbyt duża"));
         }
     }
     match serde_json::from_slice::<serde_json::Value>(&body) {
         Ok(serde_json::Value::Object(_)) => Ok(()),
-        _ => Err("to nie jest serwer Hive5 (brak /auth/config)".into()),
+        _ => Err(CommandError::network("to nie jest serwer Hive5 (brak /auth/config)")),
     }
 }
 

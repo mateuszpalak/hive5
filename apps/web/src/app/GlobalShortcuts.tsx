@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouterState } from '@tanstack/react-router';
 import { clientId, startActivityHeartbeat } from '@/lib/activity';
 import { api } from '@/lib/api';
@@ -9,28 +10,32 @@ import { detectMac, editableHasText, isEditableTarget, isModalOpen, matchesShort
 import { ws } from '@/lib/ws';
 import { Dialog, toast } from '@/ui';
 import { ShortcutKeys, useNavigateTo } from './CommandPalette';
+import { nextWaiting } from './next-waiting';
 import { useChatChannels, useMarkChannelRead } from './palette-data';
 import { useSession } from './session';
 import { toggleSidebarCollapsed } from './shell-layout';
 import { toggleActiveRightPanel } from './right-panel';
+import { fetchStatusDashboard, statusDashboardKey } from './status-bar/data';
 
 const IS_MAC = detectMac();
 
 /**
  * Global keyboard shortcuts of the shell (PLAN §15.1 p.1):
  * ⌘K palette · ⇧⌘K new message · Alt+↑/↓ previous/next unread conversation · Esc mark the open
- * conversation as read · ⌘\ show / hide the section sidebar · ⌥⌘\ show / hide the screen's right panel · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
+ * conversation as read · ⌘J next item waiting for me (cycling) · ⌘\ show / hide the section sidebar · ⌥⌘\ show / hide the screen's right panel · ⌘/ shortcuts help. On Windows/Linux ⌘ is Ctrl.
  */
 export function GlobalShortcuts() {
-  const { project, user } = useSession();
+  const { org, project, user } = useSession();
+  const qc = useQueryClient();
+  const lastWaiting = useRef<string | null>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigateTo = useNavigateTo();
   const channels = useChatChannels();
   const markRead = useMarkChannelRead();
 
   // the handler reads the latest values without re-binding on every render
-  const state = useRef({ pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead, userId: user.id });
-  state.current = { pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead, userId: user.id };
+  const state = useRef({ pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead, userId: user.id, orgId: org.id, qc });
+  state.current = { pathname, channels: channels.data, projectId: project?.id ?? null, navigateTo, markRead, userId: user.id, orgId: org.id, qc };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -59,6 +64,23 @@ export function GlobalShortcuts() {
       if (matchesShortcut(e, 'mod+\\', IS_MAC)) {
         e.preventDefault();
         toggleSidebarCollapsed(s.userId);
+        return;
+      }
+      if (matchesShortcut(e, 'mod+j', IS_MAC)) {
+        e.preventDefault();
+        void s.qc
+          .fetchQuery({ queryKey: statusDashboardKey(s.orgId), queryFn: fetchStatusDashboard, staleTime: 15_000 })
+          .then((data) => {
+            const next = nextWaiting(data.decisions, lastWaiting.current, state.current.pathname);
+            if (!next) {
+              lastWaiting.current = null;
+              toast.info('Nic nie czeka na Ciebie');
+              return;
+            }
+            lastWaiting.current = next.item.key;
+            state.current.navigateTo(next.item.link);
+          })
+          .catch(() => toast.error('Nie udało się pobrać listy rzeczy czekających na Ciebie'));
         return;
       }
       const up = matchesShortcut(e, 'alt+arrowup', IS_MAC);

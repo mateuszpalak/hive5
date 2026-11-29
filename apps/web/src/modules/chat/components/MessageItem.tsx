@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListChecks, ListTodo, MessageSquareReply, MoreHorizontal, PauseCircle, Pencil, SmilePlus, Trash2 } from 'lucide-react';
-import { messageChoices, type Id } from '@hive/contracts';
+import type { Id } from '@hive/contracts';
 import { HandoffButton, ModuleSlot, ProfileTrigger, useServerCapability, useSession } from '@/shell';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
@@ -8,6 +8,7 @@ import { fromMarkup } from '../mentions';
 import { AttachmentList } from '../attachments/AttachmentList';
 import { FeedbackButtons, FeedbackPanel, isRateableAgentReply, MyRatingMark, useMyRating, useRateAgentReply } from './AgentFeedback';
 import { ChoiceCard } from './ChoiceCard';
+import { cardChoices } from '../choices';
 import { useAgentActivity } from '../store';
 import type { ChatMessage, Directory } from '../types';
 import { Composer } from './Composer';
@@ -87,7 +88,19 @@ function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose
 }
 
 /** `withTool: false` — the work block under the reply already shows the current step (idea W1) */
-function StreamingIndicator({ messageId, withTool = true, paused = false, planWaiting = false }: { messageId: Id; withTool?: boolean; paused?: boolean; planWaiting?: boolean }) {
+function StreamingIndicator({
+  messageId,
+  withTool = true,
+  paused = false,
+  restart = false,
+  planWaiting = false,
+}: {
+  messageId: Id;
+  withTool?: boolean;
+  paused?: boolean;
+  restart?: boolean;
+  planWaiting?: boolean;
+}) {
   const tool = useAgentActivity(messageId);
   const activity = withTool ? tool : null;
   // PLQ-433: a plan-first run waits for its plan to be approved (plan card under the reply)
@@ -104,7 +117,7 @@ function StreamingIndicator({ messageId, withTool = true, paused = false, planWa
     return (
       <span className="inline-flex items-center gap-1.5 text-sm text-muted">
         <PauseCircle className="size-4 text-waiting-ink" aria-hidden />
-        Wstrzymano przy limicie — czeka na decyzję
+        {restart ? 'Przerwane przez restart — czeka na decyzję' : 'Wstrzymano przy limicie — czeka na decyzję'}
       </span>
     );
   }
@@ -183,6 +196,8 @@ export const MessageItem = memo(function MessageItem({
   const streaming = m.metadata?.['streaming'] === true;
   // F7: the run behind this reply is paused at 95 % of the payer's limit
   const limitPaused = streaming && m.metadata?.['limitPaused'] === true;
+  // PLQ-436: … or a restart interrupted it
+  const restartPaused = limitPaused && m.metadata?.['pauseReason'] === 'restart';
   // PLQ-433: a plan-first run waits for its plan to be approved (the card is under the reply)
   const planWaiting = streaming && !limitPaused && m.metadata?.['planWaiting'] === true;
   const system = m.author.kind === 'system';
@@ -213,8 +228,8 @@ export const MessageItem = memo(function MessageItem({
   const react = (emoji: string) => (rateable && emoji === '👎' ? rateDown() : actions.onReact(m, emoji));
   const reactions = rateable ? m.reactions.filter((r) => r.emoji !== '👎') : m.reactions;
   const runId = typeof m.metadata?.['runId'] === 'string' ? (m.metadata['runId'] as Id) : null;
-  // an agent's question with lettered options (hive tool `ask_choices`); the body is its text fallback
-  const choices = m.author.kind === 'agent' ? messageChoices(m.metadata) : null;
+  // an agent's question with lettered options (hive tool `ask_choices`) or a decision request; the body is its text fallback
+  const choices = cardChoices(m);
   const avatarSrc = m.author.kind === 'user' ? (directory?.users.find((u) => u.id === m.author.id)?.avatarUrl ?? null) : (authorAgent?.avatar ?? null);
 
   if (m.deletedAt) {
@@ -337,11 +352,11 @@ export const MessageItem = memo(function MessageItem({
                   {streaming && !limitPaused && !planWaiting && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-accent align-baseline" aria-hidden />}
                 </div>
               ) : streaming ? (
-                <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} planWaiting={planWaiting} />
+                <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} restart={restartPaused} planWaiting={planWaiting} />
               ) : null}
               {streaming && m.body && (
                 <div className="mt-0.5">
-                  <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} planWaiting={planWaiting} />
+                  <StreamingIndicator messageId={m.id} withTool={!runId} paused={limitPaused} restart={restartPaused} planWaiting={planWaiting} />
                 </div>
               )}
               {m.attachments.length > 0 && <AttachmentList attachments={m.attachments} />}

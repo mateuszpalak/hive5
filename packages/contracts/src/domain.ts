@@ -322,6 +322,33 @@ export interface ChatConversation {
   lastMessageAt: IsoDate | null;
   /** archived conversations are read-only and listed under „Archiwalne” */
   archivedAt: IsoDate | null;
+  /** PLQ-436: the tab holds a conversation imported from Claude Code CLI on a device (absent = a normal tab) */
+  import?: ChatConversationImport | null;
+}
+
+/**
+ * A Claude Code CLI conversation imported into a DM tab with an agent (PLQ-436). The history is a
+ * read-only copy; „Kontynuuj w Hive5” (`continuedAt`) lets new messages continue the same Claude
+ * session (`claude --resume <sessionId>`) on the importer's device, in the conversation's folder,
+ * on the importer's account (the caller pays).
+ */
+export interface ChatConversationImport {
+  source: 'claude_code';
+  deviceId: Id;
+  /** Claude Code session id on the device */
+  sessionId: string;
+  title: string | null;
+  projectPath: string | null;
+  gitBranch: string | null;
+  importedBy: Id;
+  importedAt: IsoDate;
+  /** messages of the original conversation / copied into the tab */
+  messageCount: number;
+  imported: number;
+  /** older messages (or the end of long ones) were left out */
+  truncated: boolean;
+  /** null = read-only history */
+  continuedAt: IsoDate | null;
 }
 
 /** A conversation tab as one person sees it. */
@@ -548,6 +575,13 @@ export interface ProviderLoginStart {
   /** e.g. "Wklej kod z przeglądarki" */
   instructions?: string;
   expiresAt: IsoDate;
+  /**
+   * PLQ-427: `paste_code` (default) — the page shows a code the user pastes back into Hive5;
+   * `device_code` — the user types `userCode` on the page, then confirms in Hive5 (Codex).
+   */
+  mode?: 'paste_code' | 'device_code';
+  /** device_code: the one-time code the user enters on the provider page */
+  userCode?: string;
 }
 
 // ---------------------------------------------------------------------------------------------

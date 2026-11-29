@@ -44,6 +44,9 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
   const [copied, setCopied] = useState(false);
   const left = useCountdown(login?.expiresAt ?? null);
   const expired = login !== null && left === '0:00';
+  /** Codex: the user types `userCode` on the provider page, Hive5 only waits for the confirmation */
+  const deviceCode = login?.mode === 'device_code';
+  const [codeCopied, setCodeCopied] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -57,9 +60,9 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
   }, [open]);
 
   const submit = () => {
-    if (!login || !code.trim()) return;
+    if (!login || (!deviceCode && !code.trim())) return;
     complete.mutate(
-      { loginId: login.loginId, code: code.trim() },
+      { loginId: login.loginId, code: deviceCode ? 'device_code' : code.trim() },
       {
         onSuccess: (status) => {
           toast.success(`Połączono konto ${provider.name}`, { description: status.account?.email });
@@ -75,14 +78,18 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
       onClose={onClose}
       persistent={complete.isPending}
       title={`Połącz konto ${provider.name}`}
-      description="Zaloguj się w przeglądarce swoim kontem, a potem wklej tutaj kod, który pokaże strona."
+      description={
+        deviceCode
+          ? 'Zaloguj się w przeglądarce swoim kontem i wpisz tam kod pokazany poniżej. Hive5 nie loguje się za Ciebie.'
+          : 'Zaloguj się w przeglądarce swoim kontem, a potem wklej tutaj kod, który pokaże strona.'
+      }
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={complete.isPending}>
             Anuluj
           </Button>
-          <Button variant="primary" onClick={submit} loading={complete.isPending} disabled={!login || !code.trim() || expired}>
-            Połącz
+          <Button variant="primary" onClick={submit} loading={complete.isPending} disabled={!login || (!deviceCode && !code.trim()) || expired}>
+            {deviceCode ? 'Gotowe — sprawdź' : 'Połącz'}
           </Button>
         </>
       }
@@ -131,26 +138,57 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
                 {login.url}
               </p>
             </li>
-            <li>
-              <Field
-                label="2. Wklej kod ze strony"
-                error={complete.isError ? (complete.error as Error).message : expired ? 'Logowanie wygasło — zamknij okno i zacznij od nowa.' : undefined}
-                help={login.instructions ?? `Kod jest ważny jeszcze ${left}.`}
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder="Wklej kod autoryzacyjny"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="font-mono"
-                    data-autofocus
-                  />
-                )}
-              </Field>
-            </li>
+            {deviceCode ? (
+              <li className="space-y-2">
+                <p className="text-sm font-medium">2. Wpisz ten kod na stronie logowania</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="rounded-lg border border-border bg-surface-2 px-3 py-2 font-mono text-lg tracking-widest select-all" data-testid="device-code">
+                    {login.userCode}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    icon={codeCopied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                    onClick={() =>
+                      void navigator.clipboard?.writeText(login.userCode ?? '').then(() => {
+                        setCodeCopied(true);
+                        setTimeout(() => setCodeCopied(false), 2000);
+                      })
+                    }
+                  >
+                    {codeCopied ? 'Skopiowano' : 'Kopiuj kod'}
+                  </Button>
+                </div>
+                <p className={complete.isError || expired ? 'text-xs text-danger' : 'text-xs text-muted'} role={complete.isError ? 'alert' : undefined}>
+                  {complete.isError
+                    ? (complete.error as Error).message
+                    : expired
+                      ? 'Kod wygasł — zamknij okno i zacznij od nowa.'
+                      : `3. Po zalogowaniu kliknij „Gotowe — sprawdź”. Kod jest ważny jeszcze ${left}.`}
+                </p>
+              </li>
+            ) : (
+              <li>
+                <Field
+                  label="2. Wklej kod ze strony"
+                  error={complete.isError ? (complete.error as Error).message : expired ? 'Logowanie wygasło — zamknij okno i zacznij od nowa.' : undefined}
+                  help={login.instructions ?? `Kod jest ważny jeszcze ${left}.`}
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      placeholder="Wklej kod autoryzacyjny"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="font-mono"
+                      data-autofocus
+                    />
+                  )}
+                </Field>
+              </li>
+            )}
           </ol>
         </form>
       ) : null}

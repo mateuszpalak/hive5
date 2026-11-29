@@ -24,6 +24,8 @@ pub struct TestDaemon {
     pub fake_log: PathBuf,
     child: Option<Child>,
     extra_config: Value,
+    /// extra environment of the next spawn (e.g. CLAUDE_CONFIG_DIR for the §18 tests)
+    pub extra_env: Vec<(String, String)>,
 }
 
 impl TestDaemon {
@@ -40,7 +42,8 @@ impl TestDaemon {
         std::fs::create_dir_all(&state).unwrap();
         let fake_state = workspace.join(".fake-claude");
         let fake_log = workspace.join("fake-claude.log");
-        let mut d = Self { socket: state.join("run/hc.sock"), state, workspace, fake_state, fake_log, dir, child: None, extra_config: extra };
+        let mut d =
+            Self { socket: state.join("run/hc.sock"), state, workspace, fake_state, fake_log, dir, child: None, extra_config: extra, extra_env: Vec::new() };
         d.write_config();
         d.spawn().await;
         d
@@ -77,6 +80,7 @@ impl TestDaemon {
             .env_remove("HIVE_CORE_SOCKET")
             .env_remove("HIVE_CORE_STATE_DIR")
             .env_remove("HIVE_CORE_CONFIG")
+            .envs(self.extra_env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             // herdr discovery stays inside the test dir (never the developer's own herdr)
             .env("XDG_CONFIG_HOME", self.dir.path().join("xdg"))
             .env("XDG_STATE_HOME", self.dir.path().join("st"))

@@ -26,6 +26,8 @@ import {
   type Reaction,
   type StoredAttachment,
   type Transcript,
+  choicesExpired,
+  messageChoices,
   chatSearchFilters,
   isEmptyChatSearch,
   type ChatSearchParams,
@@ -34,6 +36,7 @@ import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { ChatAttachments } from './attachments.ts';
 import { ChatConversations, isDirectKind } from './conversations.ts';
+import { ChatDecisions } from './decisions.ts';
 import { findPlainHandles, parseMentions, previewText, resolvePlainMentions } from './mentions.ts';
 import { ActivityTracker, ChatNotificationPrefs, autoMentionUserIds, markAutoMentions, realUserMentions } from './notifications.ts';
 import { ChatReminders } from './reminders.ts';
@@ -188,6 +191,8 @@ export class Chat implements ChatService {
   readonly reminders: ChatReminders;
   /** PLQ-407: tabs of private conversations */
   readonly conversations: ChatConversations;
+  /** PLQ-432: decision requests (also exposed to other modules as `chat.decisions`) */
+  readonly decisions: ChatDecisions;
   /** clock (tests) */
   now: () => Date = () => new Date();
   #agentDirCache = new Map<Id, { at: number; agents: DirectoryAgent[] }>();
@@ -198,6 +203,7 @@ export class Chat implements ChatService {
     this.prefs = new ChatNotificationPrefs(ctx);
     this.reminders = new ChatReminders(ctx, this);
     this.conversations = new ChatConversations(ctx, this);
+    this.decisions = new ChatDecisions(ctx, this);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -821,6 +827,10 @@ export class Chat implements ChatService {
     });
   }
 
+  importClaudeConversation(input: Parameters<ChatService['importClaudeConversation']>[0]): Promise<{ channelId: Id; conversationId: Id; imported: number }> {
+    return this.conversations.importClaude(input);
+  }
+
   async ensureDirectChannel(input: { orgId: Id; members: Mention[]; createdBy?: Id }): Promise<{ channelId: Id }> {
     const members = dedupeMentions(input.members);
     if (members.length < 2) throw badRequest('Rozmowa wymaga co najmniej dwóch uczestników');
@@ -985,6 +995,9 @@ export class Chat implements ChatService {
       const conversation = await this.conversations.get(conversationId);
       if (!conversation || conversation.channelId !== channel.id) throw badRequest('Nieznana rozmowa');
       if (conversation.archivedAt && author.kind === 'user') throw badRequest('Rozmowa jest zarchiwizowana — otwórz ją ponownie, aby pisać');
+      if (conversation.import && !conversation.import.continuedAt && author.kind === 'user') {
+        throw badRequest('Ta rozmowa z Claude Code jest tylko do podglądu — kliknij „Kontynuuj w Hive5”, aby pisać dalej');
+      }
     }
     if (!isDirectKind(channel.kind)) conversationId = null;
 
@@ -1083,6 +1096,9 @@ export class Chat implements ChatService {
     const memberSet = new Set(members);
     const candidates = new Set<Id>(mentioned);
     if (!onlyMentions) for (const uid of members) candidates.add(uid);
+    // PLQ-432: a choice card / decision addressed to a person always reaches them as a decision
+    const waitingFor = onlyMentions ? null : waitingAddressee(message);
+    if (waitingFor) candidates.add(waitingFor);
     candidates.delete(authorId ?? '');
     if (!candidates.size) return;
 
@@ -1096,6 +1112,24 @@ export class Chat implements ChatService {
       const isMention = mentioned.has(uid);
       // private conversations: only members hear about them
       if (channel.kind !== 'public' && !memberSet.has(uid)) continue;
+      if (uid === waitingFor) {
+        // the waiting-on-a-person sound and the Notice Island, whatever the channel's level (never quiet)
+        const settings = await this.#ctx.identity.getSettings(uid);
+        if (settings.notifications?.approvals === false) continue;
+        name ??= (await this.nameResolver(channel.orgId, [message.author]))(message.author);
+        const notification: HiveNotification & ChatNotificationHints = {
+          id: crypto.randomUUID(),
+          kind: 'approval',
+          title: `${name} czeka na Twoją decyzję${direct ? '' : ` w #${channel.name}`}`,
+          body: previewText(messageChoices(message.metadata)?.question ?? message.body),
+          link,
+          createdAt: message.createdAt,
+          ...this.activity.hints(uid),
+        };
+        await this.#ctx.bus.emit('notification', { notification }, { audience: { users: [uid] } });
+        await this.#ctx.bus.emit('inbox.changed', { userId: uid }, { audience: { users: [uid] } });
+        continue;
+      }
       const level = levels.get(uid);
       const threadState = message.threadId ? threadStates.get(uid) : undefined;
       const base = { channelKind: channel.kind, mentioned: isMention, isAuthor: uid === authorId, ...(level ? { level } : {}), ...(threadState ? { threadState } : {}) };
@@ -1443,6 +1477,15 @@ const TAB_READ_SQL = `cv.archived_at IS NULL
       AND m.created_at > coalesce(CASE WHEN m.conversation_id IS NULL THEN cm.last_read_at ELSE ccm.last_read_at END, '-infinity')`;
 
 /** Deep link of a message: channel, tab (`c`), thread and the message itself. */
+/** The person an open choice card / decision request waits for (null: anyone, answered, closed or not a card). */
+export function waitingAddressee(message: Pick<Message, 'author' | 'metadata'>, now: Date = new Date()): Id | null {
+  const choices = messageChoices(message.metadata);
+  if (!choices?.addressedTo || choices.answer || choices.decision?.cancelled || choicesExpired(choices, now)) return null;
+  // only cards the server posted: an agent's `ask_choices` or a decision request
+  if (message.author.kind !== 'agent' && !choices.decision) return null;
+  return choices.addressedTo;
+}
+
 export function messageLink(m: Pick<Message, 'id' | 'channelId' | 'threadId' | 'conversationId'>): string {
   const q = new URLSearchParams();
   if (m.conversationId) q.set('c', m.conversationId);

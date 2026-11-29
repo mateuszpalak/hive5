@@ -10,7 +10,8 @@
     "agent-guards",
     "setting-sources",
     "plugin-dirs",
-    "herdr"
+    "herdr",
+    "claude-sessions"
   ],
   "x-results": {
     "server.hello": {
@@ -93,6 +94,12 @@
     },
     "herdr.read": {
       "$ref": "#/$defs/TextResult"
+    },
+    "claude.sessions": {
+      "$ref": "#/$defs/ClaudeSessionsResult"
+    },
+    "claude.read": {
+      "$ref": "#/$defs/ClaudeReadResult"
     }
   },
   "x-notifications": {
@@ -386,6 +393,20 @@
       "AgentSessionSpec": {
         "type": "object",
         "properties": {
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`claude` (default) or `codex` (PLQ-427: `codex app-server`, docs/HIVE-CORE.md §6.7)"
+          },
+          "codexHome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Codex: CODEX_HOME of the session (server: per Hive5 user); absent = the user's ~/.codex"
+          },
           "prompt": {
             "type": [
               "string",
@@ -1469,6 +1490,13 @@
     "CoreAgentInfo": {
       "type": "object",
       "properties": {
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`codex` for Codex sessions; absent = Claude"
+        },
         "model": {
           "type": [
             "string",
@@ -2308,6 +2336,9 @@
         "shutting_down",
         "herdr_unavailable",
         "runner_not_configured",
+        "codex_not_found",
+        "invalid_provider",
+        "claude_unavailable",
         "unknown"
       ],
       "description": "Stable machine reason of an error, sent as `error.data.reason` (docs/HIVE-CORE.md §3).\n\nThe snake_case strings are the wire contract: never rename one. A reason this build does not\nknow (sent by a newer daemon) deserializes to [`ErrorReason::Unknown`]. Mirrored in\n`packages/hive-core-client/src/error-reasons.ts` and in the OpenRPC schema (`ErrorReason`)."
@@ -3116,6 +3147,139 @@
       "required": [
         "text"
       ]
+    },
+    "ClaudeSessionsResult": {
+      "type": "object",
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ClaudeCliSession"
+          }
+        }
+      },
+      "required": [
+        "sessions"
+      ],
+      "description": "`claude.sessions` (§18)"
+    },
+    "ClaudeCliSession": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "projectPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gitBranch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lastActivityAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "messageCount": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "entrypoint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`cli` (interactive Claude Code), `sdk-cli`, … as Claude Code records it"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "projectPath",
+        "gitBranch",
+        "lastActivityAt",
+        "messageCount",
+        "entrypoint"
+      ]
+    },
+    "ClaudeReadResult": {
+      "type": "object",
+      "properties": {
+        "transcript": {
+          "$ref": "#/$defs/ClaudeCliTranscript"
+        }
+      },
+      "required": [
+        "transcript"
+      ],
+      "description": "`claude.read` (§18)"
+    },
+    "ClaudeCliTranscript": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/ClaudeCliSession"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ClaudeCliMessage"
+          }
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "older messages (or the end of long ones) were left out"
+        }
+      },
+      "required": [
+        "session",
+        "messages",
+        "truncated"
+      ]
+    },
+    "ClaudeCliMessage": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/ClaudeRole"
+        },
+        "text": {
+          "type": "string"
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "text",
+        "at"
+      ]
+    },
+    "ClaudeRole": {
+      "type": "string",
+      "enum": [
+        "user",
+        "assistant"
+      ],
+      "description": "who wrote a message of an imported conversation"
     }
   },
   "$ref": "#/$defs/ServerFrame"

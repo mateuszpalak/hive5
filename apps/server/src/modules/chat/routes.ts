@@ -286,6 +286,17 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     return { conversation: await chat.conversations.update(user.id, id, stripUndefined(patch)) };
   });
 
+  // PLQ-436: „Kontynuuj w Hive5” — an imported Claude Code conversation goes on with the agent
+  app.post('/conversations/:id/continue', member, async (req) => {
+    const org = auth.org(req);
+    const user = auth.user(req);
+    const { id } = idParam.parse(req.params);
+    const existing = await chat.conversations.get(id);
+    if (!existing) throw notFound('Nie znaleziono rozmowy');
+    await loadChannel(user.id, org.id, existing.channelId);
+    return { conversation: await chat.conversations.continueImport(user.id, id) };
+  });
+
   // ---- messages -----------------------------------------------------------------------------
 
   app.get('/channels/:id/messages', member, async (req) => {
