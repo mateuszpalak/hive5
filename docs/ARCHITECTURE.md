@@ -337,10 +337,17 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
 ### HTTP conventions
 
 - Validate every input with **zod** (`schema.parse(req.body)`); a `ZodError` becomes
-  `400 { error: { code: 'validation_error', details } }` automatically.
+  `400 { error: { code: 'validation_failed', details } }` automatically (Fastify's own 400s —
+  unparseable JSON, bad content length — too).
 - Throw `HttpError` helpers from `sdk.ts` (`badRequest`, `unauthorized`, `forbidden`, `notFound`,
-  `conflict`) → `{ error: { code, message } }` with the right status. Messages are Polish
-  (they reach the UI).
+  `conflict`) or `new HttpError(status, code, message, details?)` → `{ error: { code, message, details? } }`
+  with that status. Messages are Polish (they reach the UI).
+- **Error codes are closed** (PLQ-425): `code` is an `ApiErrorCode` from
+  `packages/contracts/src/api-errors.ts` (type-enforced). A new code is added there, never renamed;
+  the web client gets a Polish fallback text per code in `apps/web/src/lib/api-errors.ts` (exhaustive
+  switch) and treats a code it does not know (newer server) as `unknown`. One mapping
+  (`toApiError` in `core/errors.ts`) serialises every thrown value; anything unexpected is `500 internal`
+  (message hidden in production). Routes that answer directly use `apiErrorBody(code, message)`.
 - Access a missing service → `503 service_unavailable` automatically.
 - Return plain JSON objects wrapped in a key (`{ task }`, `{ tasks }`), status `201` for creates.
 - Auth: every route needs a guard. `requireOrgRole()` resolves the org from route param `orgId`,
@@ -468,6 +475,38 @@ announces both in `GET /api/health`, in the WS `hello` and in the runner hello (
 - Gate UI on capabilities, never on versions: `useServerCapability('dm-tabs')` from `@/shell` is
   `true`/`false`, or `null` when unknown (not loaded yet, or a server older than revision 1) — then
   keep the old behaviour. When it is `false`, hide or disable the feature and say why.
+
+### API responses are validated by the client (PLQ-422)
+
+Response schemas (zod) live only in `@hive/contracts` (`api-responses.ts`, helpers in
+`wire-schema.ts`). Each schema is tied to its contract interface with `conforms<T>()`, the server
+handler builds the same interface (`return { agents } satisfies AgentsResponse`), so drift on either
+side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
+
+- Web: `api.get(path, schema, opts?)` (and `post/put/patch(path, body, schema, opts?)`,
+  `delete(path, schema, opts?)`) parses the 2xx body. A mismatch throws `ContractError` (an
+  `ApiError` with `code: 'contract_mismatch'`, `endpoint`, `issues`, the server's and the client's
+  `contractRevision` and the server version), logs the issues and raises a strip „Serwer zwrócił
+  nieoczekiwane dane”; `/api/me` shows a full page with the same message.
+- Forward compatible on purpose: loose objects (unknown fields pass through), `tolerantEnum`
+  (an unknown value falls back to the option that offers the fewest actions — e.g. approval status →
+  `cancelled`, role → `member`, run status → `running`), `droppable` optional sub-objects (a run
+  payer with an unknown rule is dropped, not mislabelled), `knownKindArray` (unknown run event types
+  are skipped). Deep shapes the client only passes along are `unvalidatedObject<T>()`.
+- Escape hatch: `api.get<T>(path, opts?)` without a schema trusts `T` unchecked. New endpoints use
+  a schema; migrate an old one when you touch it.
+- Migrated: `GET /api/health`, `GET /auth/config`, `GET /api/me`, `GET /api/chat/channels`,
+  `GET /api/chat/channels/browse`, `GET /api/chat/channels/:id/messages`, `GET /api/agents`,
+  `POST /api/agents`, `PATCH /api/agents/:id`, `GET /api/agents/:id`, `GET|POST /api/agents/:id/runs`,
+  `GET /api/agents/runs/:id`, `GET /api/agents/approvals`, `GET /api/agents/approvals/channel/:id`,
+  `GET|PUT /api/team/settings`, `GET /api/team/limits`, `GET /api/team/handoffs`,
+  `GET /api/team/handoffs/:id`, `POST /api/team/handoffs`, `POST /api/team/handoffs/:id/{decide,cancel}`.
+- Not migrated yet (unchecked `api.get<T>`): the rest — chat (directory, channel detail, members,
+  threads, transcripts, conversations, search, reminders, attachments, pins, router log, canvas),
+  agents (options, usage, activity, providers, limits, limit pauses / chain brakes, feedback,
+  proposals, memories, approval decisions), org members and projects, tokens, dashboard / inbox,
+  tasks, workflows (incl. workflow approvals), automations, marketplace, knowledge, runners /
+  devices, a2a, features, sidebar layouts, profile mutations.
 
 ### Auth model
 

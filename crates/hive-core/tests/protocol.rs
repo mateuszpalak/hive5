@@ -5,6 +5,7 @@
 mod common;
 
 use common::*;
+use hive_core::error::ErrorReason;
 use serde_json::{json, Value};
 use std::process::Command;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -86,7 +87,7 @@ async fn subscriptions_replay_and_unsubscribe() {
     let sub = r["subscriptionId"].as_str().unwrap().to_string();
     // another connection cannot drop it
     let e = rpc_err(c.call("events.unsubscribe", json!({"subscriptionId": sub})).await);
-    assert_eq!(e.reason, "subscription_not_found");
+    assert_eq!(e.reason, ErrorReason::SubscriptionNotFound);
     c2.call("events.unsubscribe", json!({"subscriptionId": sub})).await.unwrap();
     // future seq → nothing replayed
     let r = c2.call("events.subscribe", json!({"fromSeq": 1_000_000})).await.unwrap();

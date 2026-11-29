@@ -6,6 +6,7 @@
 mod common;
 
 use common::*;
+use hive_core::error::ErrorReason;
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -190,9 +191,9 @@ async fn ask_first_approvals() {
     assert_eq!(fin["data"]["result"], "allowed");
     // twice → already_decided; unknown → approval_not_found
     let e = rpc_err(c.call("session.approve", json!({"sessionId": sid, "requestId": rid, "decision": "allow"})).await);
-    assert_eq!(e.reason, "already_decided");
+    assert_eq!(e.reason, ErrorReason::AlreadyDecided);
     let e = rpc_err(c.call("session.approve", json!({"sessionId": sid, "requestId": "ap_nope", "decision": "allow"})).await);
-    assert_eq!(e.reason, "approval_not_found");
+    assert_eq!(e.reason, ErrorReason::ApprovalNotFound);
 
     // deny with a message
     c.call("session.send", json!({"sessionId": sid, "text": "tool:Write:/etc/x"})).await.unwrap();
@@ -391,7 +392,7 @@ async fn kill_and_remove() {
     let ex = wait_event(&mut c, T, |e| is(e, "session.exited", &sid)).await;
     assert_eq!(ex["data"]["reason"], "killed");
     let e = rpc_err(c.call("session.send", json!({"sessionId": sid, "text": "x"})).await);
-    assert_eq!(e.reason, "session_exited");
+    assert_eq!(e.reason, ErrorReason::SessionExited);
     // exited sessions are listed only on request
     let l = c.call("session.list", json!({})).await.unwrap();
     assert!(!l["sessions"].as_array().unwrap().iter().any(|s| s["id"] == sid.as_str()));
@@ -403,7 +404,7 @@ async fn kill_and_remove() {
     wait_event(&mut c, T, |e| is(e, "session.removed", &sid)).await;
     assert!(!d.state.join("sessions").join(&sid).exists());
     let e = rpc_err(c.call("session.get", json!({"sessionId": sid})).await);
-    assert_eq!(e.reason, "session_not_found");
+    assert_eq!(e.reason, ErrorReason::SessionNotFound);
 }
 
 #[tokio::test]
@@ -412,12 +413,12 @@ async fn start_validation_labels_and_idempotency() {
     let mut c = d.client().await;
     let outside = tempfile::tempdir().unwrap();
     let e = rpc_err(c.call("session.start", json!({"kind": "agent", "cwd": outside.path(), "agent": {"permissionMode": "full"}})).await);
-    assert_eq!((e.code, e.reason.as_str()), (-32009, "cwd_forbidden"));
+    assert_eq!((e.code, e.reason), (-32009, ErrorReason::CwdForbidden));
     let e =
         rpc_err(c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "env": {"DATABASE_URL": "x"}, "agent": {"permissionMode": "full"}})).await);
-    assert_eq!(e.reason, "invalid_env");
+    assert_eq!(e.reason, ErrorReason::InvalidEnv);
     let e = rpc_err(c.call("session.start", json!({"kind": "robot", "cwd": d.workspace})).await);
-    assert_eq!(e.reason, "invalid_kind");
+    assert_eq!(e.reason, ErrorReason::InvalidKind);
     let e = rpc_err(
         c.call(
             "session.start",
@@ -451,7 +452,7 @@ async fn start_validation_labels_and_idempotency() {
 
     c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": {"permissionMode": "full"}})).await.unwrap();
     let e = rpc_err(c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": {"permissionMode": "full"}})).await);
-    assert_eq!(e.reason, "max_sessions");
+    assert_eq!(e.reason, ErrorReason::MaxSessions);
 }
 
 /// Hive5 PLAN §15.1 p.4: guard hooks installed through `--settings` and run by the CLI as
@@ -506,7 +507,7 @@ async fn claude_not_found() {
     let d = TestDaemon::start_with(json!({"claudePath": "/nonexistent/claude"})).await;
     let mut c = d.client().await;
     let e = rpc_err(c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": {"permissionMode": "full", "prompt": "x"}})).await);
-    assert_eq!((e.code, e.reason.as_str()), (-32005, "claude_not_found"));
+    assert_eq!((e.code, e.reason), (-32005, ErrorReason::ClaudeNotFound));
     assert!(e.message.contains("Nie znaleziono Claude Code CLI"));
     let l = c.call("session.list", json!({"includeExited": true})).await.unwrap();
     assert!(l["sessions"].as_array().unwrap().is_empty());
@@ -538,7 +539,7 @@ async fn attachments_are_delivered() {
     let e = rpc_err(
         c.call("session.send", json!({"sessionId": sid, "text": "x", "attachments": [{"name": "x", "mimeType": "text/plain", "path": outside.path()}]})).await,
     );
-    assert_eq!(e.reason, "cwd_forbidden");
+    assert_eq!(e.reason, ErrorReason::CwdForbidden);
 }
 
 #[tokio::test]

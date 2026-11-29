@@ -254,7 +254,7 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   conversation-less runs); in a conversation others read along (any channel, a DM with a colleague)
   questions from DMs / private channels are left out unless asked in that same conversation.
 
-## Reguły zgód — „Zawsze pozwalaj na…” (PLQ-428, D24)
+## Reguły zgód — „Zawsze pozwalaj na…” (PLQ-428, D25)
 
 - **Where it is checked:** `RunManager.#approvalRequester` asks `PermissionRules.autoAllow`
   (`permission-rules.ts`) before every `kind: 'tool'` approval — SDK runs (the Claude plugin's

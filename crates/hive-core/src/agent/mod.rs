@@ -19,7 +19,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 use crate::daemon::Daemon;
-use crate::error::{RpcError, RpcResult};
+use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::permission;
 use crate::rpc::framing::{FrameError, LineReader};
@@ -88,7 +88,7 @@ impl AgentHandle {
 }
 
 fn gone() -> RpcError {
-    RpcError::invalid_state("session_exited", "Sesja zakończyła działanie")
+    RpcError::invalid_state(ErrorReason::SessionExited, "Sesja zakończyła działanie")
 }
 
 enum ProcMsg {
@@ -149,8 +149,8 @@ pub async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResu
     let (tx, rx) = mpsc::unbounded_channel();
     let (proc_tx, proc_rx) = mpsc::unbounded_channel();
     let uid = s.lock().private.plan.uid;
-    let (sock_path, task) =
-        permission::serve_session(d.clone(), &s, uid).map_err(|e| RpcError::spawn_failed("spawn_error", format!("Nie można utworzyć gniazda zgód: {e}")))?;
+    let (sock_path, task) = permission::serve_session(d.clone(), &s, uid)
+        .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można utworzyć gniazda zgód: {e}")))?;
     let claude_session = s.lock().info.agent.as_ref().and_then(|a| a.claude_session_id.clone());
     let mut actor = Actor {
         d,
@@ -367,10 +367,10 @@ impl Actor {
 
     async fn on_send(&mut self, text: String, mode: SendMode, attachments: Vec<AttachmentInput>) -> RpcResult<(Option<u32>, bool)> {
         if self.stopping == Stopping::Kill || self.s.lock().info.lifecycle == Lifecycle::Exited {
-            return Err(RpcError::invalid_state("session_exited", "Sesja zakończyła działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "Sesja zakończyła działanie"));
         }
         if self.stopping == Stopping::Shutdown {
-            return Err(RpcError::invalid_state("shutting_down", "Hive5 Core kończy działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::ShuttingDown, "Hive5 Core kończy działanie"));
         }
         let Some(turn) = self.turn.as_ref().map(|t| t.number) else {
             let n = self.start_turn(text, mode.as_str(), attachments).await?;
@@ -404,7 +404,7 @@ impl Actor {
     fn enqueue(&mut self, q: QueuedSend, front: bool) -> RpcResult<()> {
         let mut st = self.s.lock();
         if st.private.queue.len() >= MAX_QUEUE {
-            return Err(RpcError::limit("queue_full", "Kolejka wiadomości jest pełna (maks. 32)"));
+            return Err(RpcError::limit(ErrorReason::QueueFull, "Kolejka wiadomości jest pełna (maks. 32)"));
         }
         if front {
             st.private.queue.push_front(q);
@@ -711,15 +711,16 @@ impl Actor {
         let program = self.d.cfg.claude_program();
         // the daemon's own PATH chooses the binary (never the client's request env)
         let resolved = isolation::resolve_program(&program, self.d.daemon_env.get("PATH").map(String::as_str))
-            .ok_or_else(|| RpcError::spawn_failed("claude_not_found", "Nie znaleziono Claude Code CLI (claude) — zainstaluj go"))?;
+            .ok_or_else(|| RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Nie znaleziono Claude Code CLI (claude) — zainstaluj go"))?;
         // files the session process reads: its exchange dir (run-as) or the session dir
         let dir = self.d.exchange_dir(&self.s);
         let write_shared = |path: &Path, bytes: &[u8]| -> RpcResult<()> {
             let mode = if plan.uid.is_some() { 0o640 } else { 0o600 };
-            store::write_atomic(path, bytes, mode).map_err(|e| RpcError::spawn_failed("spawn_error", e.to_string()))?;
+            store::write_atomic(path, bytes, mode).map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
             #[cfg(unix)]
             if let Some(gid) = plan.gid {
-                nix::unistd::chown(path, None, Some(nix::unistd::Gid::from_raw(gid))).map_err(|e| RpcError::spawn_failed("spawn_error", e.to_string()))?;
+                nix::unistd::chown(path, None, Some(nix::unistd::Gid::from_raw(gid)))
+                    .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, e.to_string()))?;
             }
             Ok(())
         };
@@ -779,7 +780,8 @@ impl Actor {
             let mut cfg = serde_json::to_vec(g).map_err(|e| RpcError::internal(e.to_string()))?;
             cfg.push(b'\n');
             write_shared(&files.config, &cfg)?;
-            prepare_hooks_dir(&dir.join("hooks"), plan.uid).map_err(|e| RpcError::spawn_failed("spawn_error", format!("Nie można przygotować hooków: {e}")))?;
+            prepare_hooks_dir(&dir.join("hooks"), plan.uid)
+                .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można przygotować hooków: {e}")))?;
             let mut settings =
                 serde_json::to_vec_pretty(&crate::hook::settings_json(&self.d.self_exe, &files)).map_err(|e| RpcError::internal(e.to_string()))?;
             settings.push(b'\n');
@@ -819,9 +821,9 @@ impl Actor {
         }
         let mut child = cmd.spawn().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                RpcError::spawn_failed("claude_not_found", "Nie znaleziono Claude Code CLI (claude) — zainstaluj go")
+                RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Nie znaleziono Claude Code CLI (claude) — zainstaluj go")
             } else {
-                RpcError::spawn_failed("spawn_error", format!("Nie można uruchomić claude: {e}"))
+                RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można uruchomić claude: {e}"))
             }
         })?;
         self.gen += 1;
