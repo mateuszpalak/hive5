@@ -1,0 +1,363 @@
+# Hive5 owner decisions
+
+Numbered, dated decisions of the product owner. They are normative: code, docs and agents follow
+them (see `AGENTS.md`). Entries are **append-only**: a change of mind is a new entry that says
+"Supersedes Dn", and the old entry only gets a "Superseded by Dm" line.
+
+D1–D21 were reconstructed on 2026-11-29 (PLQ-417) from `docs/PLAN.md`, `docs/ARCHITECTURE.md`,
+`docs/DESIGN.md`, `docs/HIVE-CORE.md`, the git history and merged PR descriptions. Their date is
+the day the decision landed on `main`.
+
+Format of an entry: **context** (why it came up), **decision** (the rule), **consequences** (what
+follows in code and product), **links**.
+
+## Index
+
+| # | date | decision |
+|---|---|---|
+| [D1](#d1) | 2026-11-26 | Name Hive5, pentagon brand |
+| [D2](#d2) | 2026-11-26 | Central server + Tauri 2 (Rust) desktop client, one web UI |
+| [D3](#d3) | 2026-11-26 | Own Rust agent runtime Hive5 Core instead of herdr-core |
+| [D4](#d4) | 2026-11-26 | Modular monolith: auto-registered modules, typed services, migration ranges |
+| [D5](#d5) | 2026-11-26 | Agent safeguards: an agent never replaces a required human approval |
+| [D6](#d6) | 2026-11-26 | Borrowed projects: ideas vs code by licence (a noncommercial project, herdr, an Apache-2.0 project) |
+| [D7](#d7) | 2026-11-27 | Workflow gates are decided only on their run page |
+| [D8](#d8) | 2026-11-27 | CORS allows every method the desktop app uses |
+| [D9](#d9) | 2026-11-27 | Shared agent, the caller pays; no silent fallback |
+| [D10](#d10) | 2026-11-27 | Agent memory: new entries shared, old ones private to the owner |
+| [D11](#d11) | 2026-11-27 | DM privacy: admins see usage and cost, never content |
+| [D12](#d12) | 2026-11-27 | herdr integration, opt-in per device, both directions |
+| [D13](#d13) | 2026-11-28 | herdr core (`hc`, the Herdr app) is the primary herdr target |
+| [D14](#d14) | 2026-11-27 | A mentioned agent answers a DM as a guest; DM membership is identity |
+| [D15](#d15) | 2026-11-28 | Design: state in a chip, amber only for "waiting on a person", three control heights |
+| [D16](#d16) | 2026-11-28 | Lessons: owner → shared, anyone else → suggestion |
+| [D17](#d17) | 2026-11-28 | Tool approvals in chat: who decides, what others see, hold-to-confirm |
+| [D18](#d18) | 2026-11-28 | Channel router without @mention is opt-in, off by default |
+| [D19](#d19) | 2026-11-28 | Limit pause at 95 % and the agent chain brake (6 runs / 15 %) |
+| [D20](#d20) | 2026-11-28 | an AGPL chat app (AGPL): ideas only; an MIT project (MIT): code with attribution |
+| [D21](#d21) | 2026-11-27 | Post-merge verification PR after merges without CI |
+| [D22](#d22) | 2026-11-29 | Agent governance: AGENTS.md, CLAUDE.md and this register |
+
+---
+
+<a id="d1"></a>
+## D1 (2026-11-26) Name Hive5, pentagon brand
+
+- **Context:** the app was renamed from "Hive" to Hive5 (repo `mateuszpalak/hive5`); the old
+  hexagon logo no longer matched the name.
+- **Decision:** the product is **Hive5**. The logo is a **pentagon** (five sides): same gold
+  gradient and dark squircle, used for the app icon (desktop, Android, iOS), the favicon /
+  notification icon and the in-app `Logo.tsx`. The visual world is honey gold, plush felt bees and
+  warm paper neutrals.
+- **Consequences:** icons are regenerated with `tauri icon` from one source; new brand surfaces
+  (splash, landing, mascots) use the pentagon and the plush bees.
+- **Links:** commit `e7c68e7` (rename), PR #1, PR #2, PR #3, PR #4.
+
+<a id="d2"></a>
+## D2 (2026-11-26) Central server + Tauri 2 (Rust) desktop client, one web UI
+
+- **Context:** a shared team chat with agents needs one server; people also want a native app and,
+  later, mobile.
+- **Decision:** a **central server** (Fastify + PostgreSQL in Docker on the minipc, exposed through
+  Tailscale) and a **Tauri 2 desktop client** (Rust shell) that loads the same React UI as the
+  browser. Not Electron: Tauri 2 gives one UI codebase for desktop and future iOS/Android, a small
+  Rust shell and native capabilities behind an allowlist. Google OAuth runs in the system browser
+  and returns through a deep link or loopback.
+- **Consequences:** `apps/web` must work in the browser, in Tauri and at phone width. Modules use
+  native features only through `platform`; Tauri commands and capabilities are added by the
+  foundation owner. The desktop app talks to the server cross-origin (see D8).
+- **Links:** `docs/PLAN.md` §1, §12; `docs/ARCHITECTURE.md` "Desktop / mobile"; commits `ff042a1`,
+  `4a2a460`.
+
+<a id="d3"></a>
+## D3 (2026-11-26) Own Rust agent runtime Hive5 Core instead of herdr-core
+
+- **Context:** agent runs must survive client disconnects and server restarts, run on the user's
+  own device with their own Claude login and limits, and be isolated on the server.
+- **Decision:** build **Hive5 Core** (`crates/hive-core`), a Rust daemon with durable agent and
+  terminal sessions, JSON-RPC 2.0 over a per-user unix socket (named pipe on Windows), seq-numbered
+  events with replay, and a runner mode for `/ws/runner`. It borrows ideas, not code, from
+  herdr-core. The same binary is the desktop sidecar, the headless device runner and the server
+  runtime.
+- **Consequences:** `docs/HIVE-CORE.md` is normative; the protocol changes together in the doc,
+  `packages/hive-core-client/src/protocol.ts` and the OpenRPC schema. Server sessions run as a
+  separate uid with a clean environment. The original "no herdr integration" stance is superseded
+  for integration only by D12.
+- **Links:** `docs/PLAN.md` §4b, §11; `docs/HIVE-CORE.md`; commit `5052c79`.
+
+<a id="d4"></a>
+## D4 (2026-11-26) Modular monolith: auto-registered modules, typed services, migration ranges
+
+- **Context:** the first seven modules were built in parallel by separate agents and then
+  integrated into one app.
+- **Decision:** server modules are auto-registered (`modules/<name>/index.ts` → `register(ctx)`),
+  web modules are discovered via `import.meta.glob`. Modules talk only through the typed service
+  registry and bus events; shared types live in `packages/contracts`. Web modules import only
+  `@/shell`, `@/ui`, `@hive/contracts` and themselves. Each module owns a migration number range;
+  numbers are globally unique, applied files immutable.
+- **Consequences:** startup validates migration names, ranges and duplicates
+  (`apps/server/src/core/migrate.ts`). Cross-module UI uses slots instead of imports (PR #17 removed
+  the one cross-module web import). Parallel PRs pick free migration numbers with gaps (117, 209,
+  215).
+- **Links:** `docs/ARCHITECTURE.md` (module table, Golden rules, Migrations, Services); commits
+  `c0725fe`, `4a2a460`; PR #17.
+
+<a id="d5"></a>
+## D5 (2026-11-26) Agent safeguards: an agent never replaces a required human approval
+
+- **Context:** v3 (ideas from an Apache-2.0 project) gave agents more reach: gates with rule cards, agents
+  calling agents, automations.
+- **Decision:**
+  - An agent never fills a required human approval on a gate. An agent's approval counts as its
+    owner's and does not satisfy an independent review of that owner's work.
+  - Every run (agent, workflow, automation) records its cause (person, schedule, webhook, event,
+    another agent). Runs from webhooks or third parties never run with the owner's authority.
+  - Each agent has "who may call me" (owner / list / channel members / nobody) and owner commands
+    `!stop`, `!reset`, `!off`.
+- **Consequences:** the gate rule card includes "no agent approval instead of a human"; tool
+  descriptions (`workflow_gate_decide`) and UI copy say an agent opinion is not an approval.
+- **Links:** `docs/PLAN.md` §15.1 p.3, p.12; commit `c62eb3c`; PR #4.
+
+<a id="d6"></a>
+## D6 (2026-11-26) Borrowed projects: ideas vs code by licence
+
+- **Context:** Hive5 learns from several open projects with different licences.
+- **Decision:** a noncommercial project (PolyForm Noncommercial): **ideas only, no code**. herdr / herdr-core
+  (Apache-2.0): ideas; code only with the licence kept. an Apache-2.0 project (Apache-2.0): ideas; code only
+  with NOTICE and attribution in the file. Not taken from an Apache-2.0 project: Nostr and crypto keys, own git
+  hosting, community moderation, GPU mesh.
+- **Consequences:** PRs that take an idea name the source. Extended by D20.
+- **Links:** `docs/PLAN.md` intro and §15; `docs/HIVE-CORE.md` intro; commit `3489077`.
+
+<a id="d7"></a>
+## D7 (2026-11-27) Workflow gates are decided only on their run page
+
+- **Context:** the design review found that approving from lists bypassed gate rules and that a
+  partial approval looked like an opened gate.
+- **Decision:** a gate is decided **only on its run page**, through one shared `GateDecision`
+  component. The "Do zatwierdzenia" list, the dashboard, Skrzynka and chat show a summary plus
+  „Otwórz i zdecyduj” (`?gate=`). Feedback says what really happened („Bramka przepuszczona” vs
+  „Twój głos zapisany — czeka jeszcze na N osób”).
+- **Consequences:** no approve buttons for gates anywhere else; workflow-gate messages in chat
+  (PR #40) get a summary card only.
+- **Links:** PR #4, PR #40.
+
+<a id="d8"></a>
+## D8 (2026-11-27) CORS allows every method the desktop app uses
+
+- **Context:** the Tauri webview (`tauri://localhost`) is cross-origin; `@fastify/cors` defaults to
+  `GET,HEAD,POST`, so every PUT/PATCH/DELETE from the desktop app failed as "Brak połączenia".
+- **Decision:** server CORS allows `GET, HEAD, POST, PUT, PATCH, DELETE` explicitly. When `fetch`
+  rejects but `/api/health` answers, the client reports a blocked request, not an outage.
+- **Consequences:** a new HTTP method needs a CORS change and a preflight test
+  (`apps/server/test/auth.test.ts`). Server-side fixes require updating the server the desktop
+  app talks to.
+- **Links:** PR #7.
+
+<a id="d9"></a>
+## D9 (2026-11-27) Shared agent, the caller pays; no silent fallback
+
+- **Context:** PLQ-414 "współpraca w teamie": who talks to which agent and whose Claude limit pays.
+  Before, the payer rule was implicit and scheduled workflows could fall back to the org owner.
+- **Decision:**
+  - One agent = one identity, role and settings for the team; nobody gets a copy.
+  - The payer is decided in one place, `resolveRunPayer` (`packages/contracts/src/payer.ts`): the
+    human who wrote the triggering message (DM, @mention, thread reply, agent → agent chain); the
+    person who started a task / manual / A2A run; the executor of an accepted handoff; for
+    workflows the starter, or for event / schedule / webhook starts the **workflow author, never
+    the org owner**; the automation owner for automation actions.
+  - **No silent fallback.** The payer's last limit snapshot is checked before every run (server
+    and device). An exhausted window, a missing account or a CLI limit error blocks the run; chat
+    offers „Zleć wykonanie…”, workflow steps wait (`blocked`) instead of retrying on the same
+    account.
+  - An unattended workflow start whose author did not set up the trigger gets no owner authority.
+  - Whose limit paid is visible („na limicie: <osoba>”, run page, usage reports).
+- **Consequences:** the payer depends only on the triggering message, not on the conversation
+  structure (DM tabs, threads). Later features (router D18, batching PR #45, chains D19, guests
+  D14) all key on the author.
+- **Links:** PR #20 (PLQ-414), PR #26, PR #53; `docs/ARCHITECTURE.md` "Collaboration model";
+  `docs/PLAN.md` §5a.
+
+<a id="d10"></a>
+## D10 (2026-11-27) Agent memory: new entries shared, old ones private to the owner
+
+- **Context:** with a shared agent (D9), its memory must be useful to everyone without leaking
+  what the owner stored before.
+- **Decision:** agent memories written from PLQ-414 on are `team`; existing ones were migrated to
+  `owner` (migration 703). Only the agent's owner can share an `owner` entry („Udostępnij
+  zespołowi”). Non-owner runs read `team` memories plus the caller's personal memory; the owner's
+  runs read all. The agent's `agent` knowledge scope stays owner-only. Webhooks, events and other
+  people's automations get no agent memory. Admins cannot read, edit or delete owner-only entries.
+- **Consequences:** `knowledge_memories.visibility`; `recall({ sharedOnly })`; owner-only WS events
+  go only to the owner.
+- **Links:** PR #20; `docs/ARCHITECTURE.md` "Agent memory".
+
+<a id="d11"></a>
+## D11 (2026-11-27) DM privacy: admins see usage and cost, never content
+
+- **Context:** org admins could read every run, including other people's private DMs with agents.
+- **Decision:** each person has their own 1:1 DM with an agent. The content of DM / group-DM runs
+  (prompt, transcript, tool output, live stream, activity) is readable **only by the
+  conversation's members**. Admins see usage and cost only (`GET /api/agents/runs/:id/usage`,
+  per-run / per-person reports with `private: true` and no prompt). Channel and org-level runs stay
+  readable for admins.
+- **Consequences:** `access.ts` checks membership; `agent.run.finished` for DM runs goes only to the
+  acting user and the executor. Every new view of run content (work block PR #39, approvals PR #40,
+  search PR #41) applies the same filter. The README line "Bezpieczeństwo agentów" that still says
+  admins see private runs is outdated.
+- **Links:** PR #20, PR #53 (cross-PR review).
+
+<a id="d12"></a>
+## D12 (2026-11-27) herdr integration, opt-in per device, both directions
+
+- **Context:** PLQ-415: "can I start an agent in my app and see the open sessions in herdr, and the
+  other way round?"
+- **Decision:** an **opt-in** integration per device, two switches (Hive5 → herdr, herdr → Hive5),
+  both **off by default**. Hive5 stays the source of truth for its runs, approvals and history;
+  herdr is another window onto them. Imported herdr sessions are read-only, kept in server memory
+  only and visible only to the device owner; sharing a device shares runs, not its terminals.
+  Supersedes the "no integration with herdr" line of `docs/PLAN.md` §11 (D3 stays for the runtime).
+- **Consequences:** migration 803; runner feature `local_sessions` gates every new message;
+  `docs/HIVE-CORE.md` §17. With both switches off nothing is discovered and no socket is opened.
+- **Links:** PR #25 (PLQ-415).
+
+<a id="d13"></a>
+## D13 (2026-11-28) herdr core (`hc`, the Herdr app) is the primary herdr target
+
+- **Context:** PR #25 targeted the herdr TUI; the owner runs the Herdr desktop app, whose daemon is
+  herdr core (`hc`) with a different socket, JSON-RPC 2.0 protocol and OSC 7501 state reports.
+- **Decision:** discovery prefers herdr core and keeps the TUI as a fallback. Integration is tested
+  against a real `hc` on an isolated scratch session, never the user's own.
+- **Consequences:** `docs/HIVE-CORE.md` §17.7; diagnostics in Ustawienia → Urządzenia say what was
+  found or searched; test daemons never see a developer's real herdr.
+- **Links:** PR #31.
+
+<a id="d14"></a>
+## D14 (2026-11-27) A mentioned agent answers a DM as a guest; DM membership is identity
+
+- **Context:** mentioning another agent in a private conversation made it join the DM, turning the
+  1:1 into a 3-way conversation and making a real 1:1 impossible to reopen.
+- **Decision:** a DM is identified by its member set (`dm_key`). A mentioned non-member agent (also
+  in group DMs and in DMs between people) answers **that one message as a guest**; members, kind
+  and key stay the same. A lasting 3-way talk is an explicit „Utwórz rozmowę grupową z @Agent”.
+  Channels keep "join on mention".
+- **Consequences:** `ChatService.addMembers` refuses DMs and group DMs; guest replies carry
+  `metadata.guest` and `invitedBy`; the guest's run is paid by the sender (D9) and is a private DM
+  run (D11). Migration 107 repaired existing DMs without deleting anything.
+- **Links:** PR #27.
+
+<a id="d15"></a>
+## D15 (2026-11-28) Design: state in a chip, amber only for "waiting on a person", three control heights
+
+- **Context:** tinted cards and amber used for many meanings made the UI noisy; control sizes
+  drifted.
+- **Decision:** cards, rows, tiles and panels are neutral surfaces; a state is a chip with an icon
+  and a word (`<Badge tone>`). **Amber means only "something waits for a person"**
+  (`tone="waiting"`); other cautions use the neutral `warning` chip. Honey (`accent`) is the brand.
+  Every control is 32 / 40 / 48 px (`h-control-sm|md|lg`); on touch nothing tappable is under
+  40 px. Only the avatar in focus animates; sounds never play for what is on screen; what needs me
+  elsewhere goes to the Notice Island.
+- **Consequences:** `docs/DESIGN.md` is the rulebook; new cards (learning, limit pause, chain brake)
+  follow it.
+- **Links:** PR #42, PR #44, PR #48, PR #51, PR #52; `docs/DESIGN.md`.
+
+<a id="d16"></a>
+## D16 (2026-11-28) Lessons: owner → shared, anyone else → suggestion
+
+- **Context:** rejected approvals (PR #40), 👎 feedback and rejected instruction proposals (PR #44)
+  all teach the agent. One person's preference must not silently change a shared agent.
+- **Decision:** one mechanism, `agents/lessons.ts` `saveLesson`, stored in the agent's memory with
+  tag `lekcja` plus a source tag. From the agent's **owner** → `team` memory, used at once. From
+  **anyone else, admins included** → an owner-only memory tagged `sugestia` that **no run uses**
+  until the owner accepts it (or drops it); the owner is notified. Supersedes the PR #40 rule that
+  stored a non-owner's lesson in their own memory.
+- **Consequences:** the approvals API returns `lesson: 'shared' | 'suggested'`; withdrawing a 👎
+  removes its lesson unless already accepted. An agent's proposal to change its own instructions
+  changes nothing until the owner or an admin accepts it.
+- **Links:** PR #40, PR #44; `apps/server/src/modules/agents/README.md`.
+
+<a id="d17"></a>
+## D17 (2026-11-28) Tool approvals in chat: who decides, what others see, hold-to-confirm
+
+- **Context:** approvals asked by agents started from chat lived far from the conversation.
+- **Decision:** the approval card appears under the agent's reply. Only the acting user and admins
+  can decide; everyone else in the channel sees the card and its status, but not `input` / `detail`
+  (the run may have used the acting user's private memory). High-risk approvals need press-and-hold
+  (two-click confirm under reduced motion). Risk chips (`approval-risk.ts`) are a hint for the
+  person deciding, **not a permission check**. Approvals don't expire on the server; they stay
+  pending until decided or until the run ends.
+- **Consequences:** one shared `ApprovalCard` across chat, run page, agent page, Pulpit and
+  Skrzynka; the chat module reaches it only through the `chat.message.after` slot.
+- **Links:** PR #40.
+
+<a id="d18"></a>
+## D18 (2026-11-28) Channel router without @mention is opt-in, off by default
+
+- **Context:** idea F3: let agents answer channel messages that mention nobody.
+- **Decision:** a per-channel setting „Agenci mogą odpowiadać bez @wzmianki”, **off by default**,
+  changeable only by channel owners and org admins. Candidates are picked by code (max 3, no
+  signals → nobody); one cheap scoring call on the **message author's** account; no account or
+  limit → skipped silently, never another account. Best candidate ≥ 0.6 answers and may pass with
+  `[PASS]`. Cap: `maxPerHour` routed turns per channel (default 6, max 30). Every decision is
+  logged and visible to channel managers.
+- **Consequences:** migration 117; routed replies show why they answered; the chain brake (D19)
+  applies to routed turns.
+- **Links:** PR #46.
+
+<a id="d19"></a>
+## D19 (2026-11-28) Limit pause at 95 % and the agent chain brake
+
+- **Context:** long runs could burn the payer's whole window, and agent ↔ agent chains could run
+  away.
+- **Decision:**
+  - At **95 %** of the payer's 5-hour or weekly window a run is interrupted after the current tool
+    result / turn and **parks** (`blocked`), with „Kontynuuj teraz”, „Zleć wykonanie…”, „Wznów po
+    odnowieniu” and „Anuluj”. Paused runs survive restarts.
+  - An agent ↔ agent chain (the human message it started from + the payer) stops at the **autonomy
+    brake**: default **6 runs or 15 %** of the payer's 5-hour window, org default plus per-channel
+    overrides (admins). The payer or an admin decides „Kontynuuj (+N)” or „Zatrzymaj łańcuch”.
+    Runs are reserved atomically. `MAX_AGENT_DEPTH` = 24 is the hard ceiling behind the brake.
+- **Consequences:** migration 215; both cards use a neutral surface with the amber `waiting` chip
+  (D15); both are decisions on Pulpit / Skrzynka and play the decision sound.
+- **Links:** PR #52.
+
+<a id="d20"></a>
+## D20 (2026-11-28) an AGPL chat app (AGPL): ideas only; an MIT project (MIT): code with attribution
+
+- **Context:** a batch of features (F2–F12, U1–U9, W1–W6) came from an analysis of an AGPL chat app,
+  which is AGPL; the next round of architecture work (PLQ-417–426) comes from an analysis of
+  an MIT project, which is MIT.
+- **Decision:** from **an AGPL chat app**: ideas only — no code, CSS, tokens, icons, assets or copy;
+  each such PR says "Idea inspired by an AGPL chat app, own implementation". From **an MIT project**
+  (MIT, © 2026 its author): patterns freely; code may be reused **with attribution**, by adding
+  the MIT notice and copyright to `THIRD_PARTY_NOTICES.md` and naming the source in the PR. Extends
+  D6.
+- **Consequences:** `THIRD_PARTY_NOTICES.md` is created with the first reused an MIT project code.
+- **Links:** PR #40, PR #44, PR #45, PR #46, PR #52; analysis `analizy/an MIT project/ARCHITEKTURA-HIVE5.md`
+  ("Uwagi o licencji").
+
+<a id="d21"></a>
+## D21 (2026-11-27) Post-merge verification PR after merges without CI
+
+- **Context:** batches of parallel PRs (#5–#15, #16–#25, #36–#52) were merged without waiting for
+  CI; combining them produced cross-PR bugs (a cross-module import, a handoff answer landing in the
+  wrong DM tab, a chat run losing its first events).
+- **Decision:** after such a batch, one **post-merge verification PR** runs the full checks on
+  `main` (typecheck, build, web/packages, server ×2, migrations from scratch, `core:test`, desktop
+  `cargo check`, a UI smoke), reviews cross-PR rules (payer, DM privacy, lessons) and fixes only the
+  bugs caused by combining the merges. Pre-existing and environment-specific failures are named,
+  not fixed there.
+- **Consequences:** the known environment failures are listed in `AGENTS.md` §10.
+- **Links:** PR #17, PR #26, PR #53.
+
+<a id="d22"></a>
+## D22 (2026-11-29) Agent governance: AGENTS.md, CLAUDE.md and this register
+
+- **Context:** most changes are made by AI agents working in parallel; the rules were scattered
+  across `docs/*.md`, module READMEs and PR descriptions, and decisions had no numbers.
+- **Decision:** `AGENTS.md` is the short normative entry point; `CLAUDE.md` points to it;
+  decisions are numbered `Dn (date)` here, append-only, with "supersedes" for changes. One Linear
+  issue → one branch → one PR with `Fixes PLQ-xxx`; signed commits, never bypassed; agents never
+  merge their own PRs.
+- **Consequences:** a PR that implements an owner decision adds its entry here in the same PR.
+- **Links:** PLQ-417 (this change).

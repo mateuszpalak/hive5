@@ -38,7 +38,9 @@ iOS/Android z tego samego UI). UI działa też w przeglądarce.
 
 ## Wymagania
 
-- **Node 26** (np. przez `mise`) — serwer uruchamia pliki `.ts` bezpośrednio, bez kroku budowania.
+- **Node 26** (dokładna wersja w `.node-version`, npm z pola `packageManager`; np. przez `mise`) — serwer
+  uruchamia pliki `.ts` bezpośrednio, bez kroku budowania. Zależności mają dokładne wersje (bez `^`),
+  instalacja zawsze przez `npm ci` z `package-lock.json`.
 - **Docker** + `docker compose` (Postgres 17 z pgvector; na minipc przez `sg docker -c '…'`).
 - **Rust stable** (rustup/mise): Hive5 Core (`crates/hive-core`) i aplikacja desktop (+ biblioteki
   systemowe Tauri, niżej). Obraz Dockera buduje Hive5 Core sam (etap `rust`).

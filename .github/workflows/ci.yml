@@ -10,6 +10,13 @@ on:
     branches: [main]
   pull_request:
 
+# Supply chain (PLQ-419): read-only token, actions pinned to full commit SHAs (Dependabot bumps
+# them, .github/dependabot.yml), exact npm versions installed from the lockfile (`npm ci`; npm 11
+# blocks dependency install scripts unless package.json `allowScripts` approves them), Cargo
+# builds with `--locked`.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -34,20 +41,24 @@ jobs:
       TEST_DATABASE_URL: postgres://hive:ci-only-password-0123456789@127.0.0.1:5442/hive_test
       HIVE_EMBEDDINGS: fake
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          node-version: 26
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates/hive-core -> target
       - name: Python (fake Claude CLI of the hive-core tests)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
       - run: npm ci --no-audit --no-fund
+      - name: Verify npm registry signatures and provenance attestations
+        run: npm audit signatures
       - run: npm run typecheck
       - run: npm run build
       - name: Build hive-core (binary conformance test)
@@ -61,11 +72,13 @@ jobs:
     name: hive-core (Linux, incl. root run-as)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: clippy
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates/hive-core -> target
       - name: cargo test
@@ -125,9 +138,11 @@ jobs:
     name: hive-core (Windows, named pipes)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates/hive-core -> target
       - name: cargo test (unit tests + named-pipe round trip)
