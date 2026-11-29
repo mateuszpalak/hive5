@@ -2,7 +2,7 @@
  * Builds the Hive5 landing page.
  *   node apps/landing/build.ts            -> apps/landing/dist (Cloudflare Pages output, with functions/ next to it)
  *   node apps/landing/build.ts --preview <file>  -> one self-contained fragment (no <html>/<head> wrapper) for previews
- * src/page.html holds the content; placeholders: {{icon:<logo key from apps/web/src/modules/marketplace/logos/data.ts>}}, {{glyph:<name>}}, {{asset:bee}}.
+ * src/page.html holds the content; placeholders: {{hero:media}}/{{hero:css}}/{{hero:js}} (src/hero-video.*), {{icon:<logo key from apps/web/src/modules/marketplace/logos/data.ts>}}, {{glyph:<name>}}, {{asset:bee}}.
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -36,9 +36,9 @@ const inlineImages = (html: string) =>
 function render(): string {
   const bee = `data:image/svg+xml;base64,${readFileSync(join(root, 'src/bee.svg')).toString('base64')}`;
   return readFileSync(join(root, 'src/page.html'), 'utf8')
-    .replace('{{scene:css}}', () => part('hero-scene.css'))
-    .replace('{{scene:js}}', () => part('hero-scene.js'))
-    .replace('{{scene}}', () => part('hero-scene.html'))
+    .replace('{{hero:css}}', () => part('hero-video.css'))
+    .replace('{{hero:js}}', () => part('hero-video.js'))
+    .replace('{{hero:media}}', () => part('hero-video.html'))
     .replace(/\{\{icon:([a-z]+)\}\}/g, (_, k: string) => {
       const i = icons[k];
       if (!i) throw new Error(`unknown icon ${k}`);
@@ -90,5 +90,6 @@ if (args[0] === '--preview') {
   writeFileSync(join(dist, 'index.html'), full);
   for (const f of ['favicon.svg', '_headers']) copyFileSync(join(root, 'public', f), join(dist, f));
   cpSync(join(root, 'public/img'), join(dist, 'img'), { recursive: true });
+  cpSync(join(root, 'public/video'), join(dist, 'video'), { recursive: true }); // hero loop, rendered by video/render.mjs
   console.log(`built -> ${join(dist, 'index.html')}`);
 }

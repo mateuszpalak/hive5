@@ -56,24 +56,24 @@ section { padding-block: clamp(3.5rem, 8vw, 6.5rem); }
 .section-head h2 { font-size: var(--s3); font-weight: 700; }
 @media (min-width: 720px) { .section-head h2 { font-size: 2.6rem; } }
 
-/* hero scene (art + loop in hero-scene.*) */
-{{scene:css}}
+/* hero backdrop video (markup/styles/playback in hero-video.*, source in ../video) */
+{{hero:css}}
 .hero { min-height: clamp(700px, 100svh, 980px); padding-block: clamp(2.5rem, 6vw, 4.5rem) 0; isolation: isolate; }
 .hero::before { display: none; }
 .hero-inner { position: relative; z-index: 2; display: block !important; }
 .hero-copy { max-width: 46rem; margin-inline: auto; text-align: center; justify-items: center; color: #fffaf0; gap: 1.1rem !important; }
-.hero-copy::before { content: ""; position: absolute; inset: -2rem -1rem; z-index: -1; background: radial-gradient(closest-side, rgba(20, 12, 4, .52), rgba(20, 12, 4, 0)); pointer-events: none; }
-.hero h1 { color: #fffaf0; text-shadow: 0 2px 24px rgba(40, 20, 0, .45); }
+.hero-copy::before { content: ""; position: absolute; inset: -2rem -1rem; z-index: -1; background: radial-gradient(closest-side, rgba(4, 6, 14, .5), rgba(4, 6, 14, 0)); pointer-events: none; }
+.hero h1 { color: #fffaf0; text-shadow: 0 2px 24px rgba(2, 4, 12, .6); max-width: 680px; }
 .hero .hero-copy h1 em { color: #ffc93c; text-shadow: 0 2px 0 #b45309, 0 4px 22px rgba(120, 60, 0, .55); }
 .hero h1 em svg { color: #fbbf24; }
-.hero .lead { color: #fff3dc; text-shadow: 0 1px 12px rgba(40, 20, 0, .55); max-width: 38rem; }
+.hero .lead { color: #fff3dc; text-shadow: 0 1px 12px rgba(2, 4, 12, .7); max-width: 680px; text-wrap: pretty; }
 .hero .pun { color: #fff3dc; }
 .hero .pun span:first-child { background: rgba(255, 250, 240, .16); border-color: rgba(255, 250, 240, .28); backdrop-filter: blur(6px); }
 .hero .get { justify-items: center; }
 .hero .dl { justify-content: center; }
-.hero .dl-btn { background: rgba(20, 14, 6, .42); border-color: rgba(255, 236, 180, .3); color: #fff6e0; backdrop-filter: blur(10px); }
+.hero .dl-btn { background: rgba(8, 10, 20, .5); border-color: rgba(255, 236, 180, .3); color: #fff6e0; backdrop-filter: blur(10px); }
 .hero .dl-btn small { color: #ffd98a; }
-.hero .form-note, .hero .trust { color: #fff0d0; text-shadow: 0 1px 8px rgba(40, 20, 0, .6); }
+.hero .form-note, .hero .trust { color: #fff0d0; text-shadow: 0 1px 8px rgba(2, 4, 12, .75); }
 .hero .trust { justify-content: center; }
 @media (max-width: 640px) { .hero { min-height: 900px; } .hero .form-note { display: none; } }
 .showcase { position: relative; z-index: 3; margin-top: clamp(-7rem, -9vw, -3rem); padding-bottom: clamp(2.5rem, 6vw, 4rem); }
@@ -327,7 +327,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 
 <main id="top">
   <section class="hero">
-{{scene}}
+{{hero:media}}
     <div class="wrap hero-inner">
       <div class="hero-copy">
         <p class="pun"><span aria-hidden="true">🖐️</span><span data-i18n="hero.pun" style="all:unset">Hive5, czytaj „high five”</span></p>
@@ -704,5 +704,5 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
 })();
 </script>
 <script>
-{{scene:js}}
+{{hero:js}}
 </script>
