@@ -68,7 +68,12 @@ export function pushNotice(notice: IslandNotice): void {
   const existing = state.list.find((n) => n.key === notice.key);
   let list: IslandNotice[];
   if (existing) {
-    const merged: IslandNotice = { ...existing, ...notice, sticky: existing.sticky || notice.sticky, kind: isDecisionKind(existing.kind) && !isDecisionKind(notice.kind) ? existing.kind : notice.kind };
+    const merged: IslandNotice = {
+      ...existing,
+      ...notice,
+      sticky: existing.sticky || notice.sticky,
+      kind: isDecisionKind(existing.kind) && !isDecisionKind(notice.kind) ? existing.kind : notice.kind,
+    };
     list = state.list.map((n) => (n.key === notice.key ? merged : n));
   } else {
     list = [...state.list, notice];

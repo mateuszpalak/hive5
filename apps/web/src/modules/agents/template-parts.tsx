@@ -43,4 +43,3 @@ export function NeedsList({ skills, apps, permissions, missing, inTeam }: { skil
     </span>
   );
 }
-

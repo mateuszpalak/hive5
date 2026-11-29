@@ -25,7 +25,10 @@ export function questionOf(body: string): string | null {
     .replace(/https?:\/\/\S+/g, '');
   let found: string | null = null;
   for (const raw of text.split('\n')) {
-    const line = raw.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').replace(/[*_~>#]/g, '').trim();
+    const line = raw
+      .replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')
+      .replace(/[*_~>#]/g, '')
+      .trim();
     if (!/\?(?=\s|$|["”)»])/.test(line)) continue;
     // the sentence that holds the last „?” of the line
     const upTo = line.slice(0, line.lastIndexOf('?') + 1);
@@ -49,10 +52,7 @@ interface Row {
   replyAt: IsoDate | null;
 }
 
-export async function agentQuestionsFor(
-  db: Queryable,
-  input: { orgId: Id; personId: Id; viewerId: Id; since: Date; answeredSince: Date; limit: number; now?: Date },
-): Promise<ChatQuestion[]> {
+export async function agentQuestionsFor(db: Queryable, input: { orgId: Id; personId: Id; viewerId: Id; since: Date; answeredSince: Date; limit: number; now?: Date }): Promise<ChatQuestion[]> {
   const rows = await db<Row[]>`
     SELECT m.id, m.channel_id, c.kind AS channel_kind, c.name AS channel_name, m.author_id, m.body, m.metadata, m.created_at,
            r.body AS reply_body, r.created_at AS reply_at

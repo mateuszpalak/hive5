@@ -178,7 +178,14 @@ export function RunPage() {
   }, [query.dataUpdatedAt]);
 
   const data = query.data;
-  const events = useMemo(() => mergeEvents((data?.events ?? []).map((e) => e.data), live), [data?.events, live]);
+  const events = useMemo(
+    () =>
+      mergeEvents(
+        (data?.events ?? []).map((e) => e.data),
+        live,
+      ),
+    [data?.events, live],
+  );
   const transcript = useMemo(() => buildTranscript(events), [events]);
   const pending = useMemo(() => new Map((data?.approvals ?? []).map((a) => [a.id, a])), [data?.approvals]);
   const status = transcript.status && ['succeeded', 'failed', 'cancelled'].includes(transcript.status) ? transcript.status : (data?.run.status ?? 'queued');
@@ -195,7 +202,12 @@ export function RunPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentId, active]);
 
-  if (query.isLoading) return <div className="grid h-full place-items-center"><Spinner className="size-6" /></div>;
+  if (query.isLoading)
+    return (
+      <div className="grid h-full place-items-center">
+        <Spinner className="size-6" />
+      </div>
+    );
   if (query.error || !data) return <EmptyState className="h-full" title="Nie znaleziono przebiegu" description={(query.error as Error | null)?.message} />;
 
   const { run, agent } = data;
@@ -208,7 +220,12 @@ export function RunPage() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-3 py-2.5 sm:px-6">
-        <Button variant="ghost" size="icon" aria-label="Wróć do agenta" onClick={() => (agent ? void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } }) : void navigate({ to: '/agents' }))}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Wróć do agenta"
+          onClick={() => (agent ? void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } }) : void navigate({ to: '/agents' }))}
+        >
           <ArrowLeft className="size-4" />
         </Button>
         {agent && <AgentAvatar agent={agent} size="md" withStatus live runId={active ? run.id : null} />}
@@ -231,7 +248,11 @@ export function RunPage() {
         <RunStatusBadge status={status} />
         {/* PLAN §5a: work that did not run (e.g. exhausted limits) can go to someone with free limits */}
         {!active && run.actingUserId === user.id && !run.executorUserId && (status === 'failed' || status === 'cancelled') && (
-          <HandoffButton target={{ kind: 'run', id: run.id, title: runTitle(run, 80) }} agentId={run.agentId} variant={new URLSearchParams(window.location.search).has('handoff') ? 'primary' : 'ghost'} />
+          <HandoffButton
+            target={{ kind: 'run', id: run.id, title: runTitle(run, 80) }}
+            agentId={run.agentId}
+            variant={new URLSearchParams(window.location.search).has('handoff') ? 'primary' : 'ghost'}
+          />
         )}
         {canCancel && (
           <Button
@@ -312,9 +333,7 @@ export function RunPage() {
                 {status === 'blocked' ? 'Czeka na Twoją decyzję…' : status === 'queued' ? 'W kolejce…' : 'Pracuje…'}
               </p>
             )}
-            {run.error && !active && !transcript.items.some((i) => i.kind === 'error') && (
-              <Item item={{ kind: 'error', key: 'run-error', message: run.error }} pending={pending} />
-            )}
+            {run.error && !active && !transcript.items.some((i) => i.kind === 'error') && <Item item={{ kind: 'error', key: 'run-error', message: run.error }} pending={pending} />}
           </div>
         </div>
       </div>
@@ -340,7 +359,8 @@ function WaitingForRunner({ runId, runner, canAct }: { runId: string; runner: st
     <div role="status" className="flex flex-wrap items-center gap-3 border-b border-border bg-surface-2 px-3 py-2.5 text-sm sm:px-6">
       <Laptop className="size-4 shrink-0 text-muted" />
       <p className="min-w-0 flex-1">
-        {device ? `Urządzenie „${device.name}” jest offline.` : 'Urządzenie, na którym ma działać agent, jest offline.'} Przebieg wystartuje automatycznie, gdy aplikacja Hive5 na nim się połączy (Ustawienia → Urządzenia → „Udostępniaj to urządzenie”) — albo przenieś go na serwer.
+        {device ? `Urządzenie „${device.name}” jest offline.` : 'Urządzenie, na którym ma działać agent, jest offline.'} Przebieg wystartuje automatycznie, gdy aplikacja Hive5 na nim się połączy
+        (Ustawienia → Urządzenia → „Udostępniaj to urządzenie”) — albo przenieś go na serwer.
       </p>
       {canAct && (
         <div className="flex gap-2">

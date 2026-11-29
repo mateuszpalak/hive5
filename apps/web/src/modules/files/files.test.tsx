@@ -64,9 +64,7 @@ describe('FilesPage', () => {
   });
 
   it('opens the image preview', async () => {
-    get.mockImplementation(async (path: string) =>
-      path === '/api/chat/directory' ? { users: [], agents: [] } : { attachments: [item('i1', 'ekran.png', 'image/png')], hasMore: false },
-    );
+    get.mockImplementation(async (path: string) => (path === '/api/chat/directory' ? { users: [], agents: [] } : { attachments: [item('i1', 'ekran.png', 'image/png')], hasMore: false }));
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Podgląd ekran.png' }));
     expect(await screen.findByRole('button', { name: 'Pobierz' })).toBeTruthy();

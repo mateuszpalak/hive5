@@ -4,10 +4,7 @@ import type { AdvertisedSkill } from './card.ts';
 import type { Encrypted } from './secrets.ts';
 
 /** Stored form of `RemoteAgent.auth` (secret encrypted, never leaves the server). */
-export type StoredAuth =
-  | { kind: 'none' }
-  | { kind: 'bearer'; secret?: Encrypted }
-  | { kind: 'api_key'; headerName: string; secret?: Encrypted };
+export type StoredAuth = { kind: 'none' } | { kind: 'bearer'; secret?: Encrypted } | { kind: 'api_key'; headerName: string; secret?: Encrypted };
 
 interface RemoteAgentRow {
   id: Id;

@@ -249,9 +249,7 @@ export function ColumnsDialog({ open, onClose, projectId, columns, counts }: { o
       </Button>
       {removedWithTasks.length > 0 && (
         <div className="mt-4 rounded-xl border border-border bg-accent-soft/40 p-3 text-sm">
-          <p className="mb-2">
-            Usuwane kolumny zawierają zadania ({removedWithTasks.map((c) => c.name).join(', ')}). Przenieś je do:
-          </p>
+          <p className="mb-2">Usuwane kolumny zawierają zadania ({removedWithTasks.map((c) => c.name).join(', ')}). Przenieś je do:</p>
           <Select value={moveTo || targets[0]?.key || ''} onChange={(e) => setMoveTo(e.target.value)} className="max-w-xs" aria-label="Kolumna docelowa">
             {targets.map((t) => (
               <option key={t.uid} value={t.key!}>
@@ -277,7 +275,7 @@ export function AssignAgentDialog({ open, onClose, task }: { open: boolean; onCl
 
   useEffect(() => {
     if (open) {
-      setAgent(task.assignee?.kind === 'agent' ? task.assignee : (data?.agents[0] ? { kind: 'agent', id: data.agents[0].id } : null));
+      setAgent(task.assignee?.kind === 'agent' ? task.assignee : data?.agents[0] ? { kind: 'agent', id: data.agents[0].id } : null);
       setInstruction('');
       setRun(true);
     }
@@ -302,7 +300,11 @@ export function AssignAgentDialog({ open, onClose, task }: { open: boolean; onCl
               disabled={!agent}
               loading={assign.isPending}
               onClick={() =>
-                agent?.kind === 'agent' && assign.mutate({ agentId: agent.id, run, ...(instruction.trim() ? { instruction: instruction.trim() } : {}), ...(run && runner ? { runnerTarget: runner } : {}) }, { onSuccess: onClose })
+                agent?.kind === 'agent' &&
+                assign.mutate(
+                  { agentId: agent.id, run, ...(instruction.trim() ? { instruction: instruction.trim() } : {}), ...(run && runner ? { runnerTarget: runner } : {}) },
+                  { onSuccess: onClose },
+                )
               }
             >
               {run ? 'Przypisz i uruchom' : 'Przypisz'}
@@ -316,7 +318,11 @@ export function AssignAgentDialog({ open, onClose, task }: { open: boolean; onCl
           <Spinner />
         </div>
       ) : agents.length === 0 ? (
-        <EmptyState icon={<Bot />} title="Brak agentów" description={data?.agentsAvailable === false ? 'Moduł agentów nie jest jeszcze dostępny.' : 'Dodaj agenta w Marketplace lub utwórz własnego.'} />
+        <EmptyState
+          icon={<Bot />}
+          title="Brak agentów"
+          description={data?.agentsAvailable === false ? 'Moduł agentów nie jest jeszcze dostępny.' : 'Dodaj agenta w Marketplace lub utwórz własnego.'}
+        />
       ) : (
         <div className="space-y-4">
           <Field label="Agent">{(p) => <AssigneeSelect {...p} value={agent} onChange={(a) => setAgent(a)} agentsOnly />}</Field>

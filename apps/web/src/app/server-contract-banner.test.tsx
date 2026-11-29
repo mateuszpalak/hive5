@@ -21,7 +21,12 @@ vi.mock('@/platform', () => ({
 import { serverContract } from '@/lib/server-contract';
 import { contractBannerText, ServerContractBanner } from './ServerContractBanner';
 
-const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ServerContractBanner /></QueryClientProvider>);
+const wrap = () =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ServerContractBanner />
+    </QueryClientProvider>,
+  );
 
 afterEach(() => {
   cleanup();

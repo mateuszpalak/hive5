@@ -12,7 +12,11 @@ describe('starter catalog', async () => {
   const catalogDir = resolve(REPO_ROOT, 'catalog');
   const { index, errors } = await loadCatalog({ catalogDir, pluginsDir: resolve(REPO_ROOT, 'plugins') });
   const items = index.latestAll();
-  const slugs = (kind: string) => items.filter((i) => i.kind === kind).map((i) => i.slug).sort();
+  const slugs = (kind: string) =>
+    items
+      .filter((i) => i.kind === kind)
+      .map((i) => i.slug)
+      .sort();
 
   it('loads without errors in catalog/', () => {
     expect(errors.filter((e) => e.dir.startsWith(catalogDir))).toEqual([]);
@@ -32,7 +36,9 @@ describe('starter catalog', async () => {
       const deps = dependenciesOf(a);
       for (const d of deps.filter((x) => x.kind === 'skill')) expect(index.has('skill', d.slug), `${a.slug} → ${d.slug}`).toBe(true);
     }
-    const cr = dependenciesOf(index.latest('agent', 'code-reviewer')!).map((d) => `${d.kind}:${d.slug}`).sort();
+    const cr = dependenciesOf(index.latest('agent', 'code-reviewer')!)
+      .map((d) => `${d.kind}:${d.slug}`)
+      .sort();
     expect(cr).toEqual(['app:github', 'skill:review-checklist', 'skill:security-review']);
   });
 
@@ -40,17 +46,37 @@ describe('starter catalog', async () => {
     for (const w of items.filter((i) => i.kind === 'workflow')) {
       const file = workflowFileSchema.parse(JSON.parse(await readFile(join(w.dir, 'workflow.json'), 'utf8')));
       const deps = dependenciesOf(w);
-      for (const a of workflowAgentSlugs(file)) expect(deps.some((d) => d.kind === 'agent' && d.slug === a), `${w.slug} → agent ${a}`).toBe(true);
-      for (const a of workflowAppSlugs(file)) expect(deps.some((d) => d.kind === 'app' && d.slug === a), `${w.slug} → app ${a}`).toBe(true);
+      for (const a of workflowAgentSlugs(file))
+        expect(
+          deps.some((d) => d.kind === 'agent' && d.slug === a),
+          `${w.slug} → agent ${a}`,
+        ).toBe(true);
+      for (const a of workflowAppSlugs(file))
+        expect(
+          deps.some((d) => d.kind === 'app' && d.slug === a),
+          `${w.slug} → app ${a}`,
+        ).toBe(true);
       expect(file.nodes.filter((n) => n.type === 'approval').length, `${w.slug} has a gate`).toBeGreaterThan(0);
     }
     for (const a of items.filter((i) => i.kind === 'automation')) {
       const file = automationFileSchema.parse(JSON.parse(await readFile(join(a.dir, 'automation.json'), 'utf8')));
       const deps = dependenciesOf(a);
       const refs = automationRefs(file);
-      for (const x of refs.agents) expect(deps.some((d) => d.kind === 'agent' && d.slug === x), `${a.slug} → agent ${x}`).toBe(true);
-      for (const x of refs.workflows) expect(deps.some((d) => d.kind === 'workflow' && d.slug === x), `${a.slug} → workflow ${x}`).toBe(true);
-      for (const x of refs.apps) expect(deps.some((d) => d.kind === 'app' && d.slug === x), `${a.slug} → app ${x}`).toBe(true);
+      for (const x of refs.agents)
+        expect(
+          deps.some((d) => d.kind === 'agent' && d.slug === x),
+          `${a.slug} → agent ${x}`,
+        ).toBe(true);
+      for (const x of refs.workflows)
+        expect(
+          deps.some((d) => d.kind === 'workflow' && d.slug === x),
+          `${a.slug} → workflow ${x}`,
+        ).toBe(true);
+      for (const x of refs.apps)
+        expect(
+          deps.some((d) => d.kind === 'app' && d.slug === x),
+          `${a.slug} → app ${x}`,
+        ).toBe(true);
     }
   });
 

@@ -51,7 +51,15 @@ const until = async (cond: () => boolean | Promise<boolean>, ms = 5000) => {
 const log = async (ch: ChannelSummary) => (await api<{ decisions: RouterDecision[] }>('GET', `/channels/${ch.id}/router-log`, ala.token)).body.decisions;
 
 async function routedChannel(name: string): Promise<ChannelSummary> {
-  const ch = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name, members: [{ kind: 'agent', id: AGENT_ID }, { kind: 'user', id: bob.id }] })).body.channel;
+  const ch = (
+    await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, {
+      name,
+      members: [
+        { kind: 'agent', id: AGENT_ID },
+        { kind: 'user', id: bob.id },
+      ],
+    })
+  ).body.channel;
   await api('PATCH', `/channels/${ch.id}`, ala.token, { agentRouter: { enabled: true, maxPerHour: 30 } });
   return ch;
 }
@@ -118,7 +126,9 @@ describe('router with batching (F3 × F4)', () => {
     hold = true;
     await send(bob.token, ch.id, 'odpal testy regresji');
     await until(() => runs.length === 1);
-    await until(async () => (await t.app.inject({ method: 'GET', url: `/api/chat/channels/${ch.id}/messages`, headers: t.bearer(ala.token) })).json().messages.some((m: Message) => m.metadata['runId'] === runs[0]!.runId));
+    await until(async () =>
+      (await t.app.inject({ method: 'GET', url: `/api/chat/channels/${ch.id}/messages`, headers: t.bearer(ala.token) })).json().messages.some((m: Message) => m.metadata['runId'] === runs[0]!.runId),
+    );
     const more = await send(bob.token, ch.id, 'a jeszcze testy smoke');
     await until(() => steers.length === 1);
     expect(steers[0]).toMatchObject({ runId: runs[0]!.runId, author: { id: bob.id } });

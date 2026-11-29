@@ -19,12 +19,7 @@ export function KnowledgeTreeSection() {
     <div>
       <SidebarHeading>Dokumenty</SidebarHeading>
       <div className="on-chrome">
-        <DocTree
-          counts={tree.data ?? []}
-          filters={filters}
-          idle={!onDocs}
-          onSelect={(f) => void navigate({ to: '/knowledge', search: clean({ ...f, q: filters.q, mode: filters.mode }) as never })}
-        />
+        <DocTree counts={tree.data ?? []} filters={filters} idle={!onDocs} onSelect={(f) => void navigate({ to: '/knowledge', search: clean({ ...f, q: filters.q, mode: filters.mode }) as never })} />
       </div>
     </div>
   );

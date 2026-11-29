@@ -151,7 +151,6 @@ export function useUnpin(channelId: Id) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (pinId: Id) => api.delete<{ pins: ChannelPinView[] }>(`${B}/channels/${channelId}/pins/${pinId}`),
-    onSuccess: ({ pins }) =>
-      qc.setQueryData<{ pins: ChannelPinView[]; template: TemplateInstanceView | null }>(templateKeys.pins(org.id, channelId), (prev) => (prev ? { ...prev, pins } : prev)),
+    onSuccess: ({ pins }) => qc.setQueryData<{ pins: ChannelPinView[]; template: TemplateInstanceView | null }>(templateKeys.pins(org.id, channelId), (prev) => (prev ? { ...prev, pins } : prev)),
   });
 }

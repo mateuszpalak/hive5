@@ -39,9 +39,7 @@ describe('chunking', () => {
   });
 
   it('strips markdown but keeps paragraphs', () => {
-    expect(markdownParagraphs('# Tytuł\n\nTekst **pogrubiony** i [link](/x).\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\n\n- punkt')).toBe(
-      'Tytuł\n\nTekst pogrubiony i link.\n\npunkt',
-    );
+    expect(markdownParagraphs('# Tytuł\n\nTekst **pogrubiony** i [link](/x).\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\n\n- punkt')).toBe('Tytuł\n\nTekst pogrubiony i link.\n\npunkt');
   });
 
   it('adds title and tags to every embedded document chunk', () => {

@@ -65,7 +65,9 @@ function blobPath(sha: string) {
 beforeAll(async () => {
   process.env['HIVE_ATTACHMENT_MAX_BYTES'] = String(MAX);
   const sharp = (await import('sharp')).default;
-  PNG = await sharp({ create: { width: 2, height: 1, channels: 3, background: '#ff0000' } }).png().toBuffer();
+  PNG = await sharp({ create: { width: 2, height: 1, channels: 3, background: '#ff0000' } })
+    .png()
+    .toBuffer();
   t = await createTestApp({ modules: ['chat', 'files'] });
   const a = await t.login('ala@example.com', 'Ala Kowalska');
   const b = await t.login('bob@example.com', 'Bob Nowak');
@@ -257,9 +259,13 @@ describe('deleting', () => {
   it('gc drops expired pending uploads and stray blobs', async () => {
     const f = (await upload(ala.token, { name: 'porzucony.txt', data: Buffer.from(`porzucony ${crypto.randomUUID()}`) })).body.attachment;
     await t.db`UPDATE chat_attachments SET created_at = now() - interval '2 days' WHERE id = ${f.id}`;
-    const stray = await t.services.files.write('chat', (async function* () {
-      yield Buffer.from(`stray ${crypto.randomUUID()}`);
-    })(), { name: 's.txt' });
+    const stray = await t.services.files.write(
+      'chat',
+      (async function* () {
+        yield Buffer.from(`stray ${crypto.randomUUID()}`);
+      })(),
+      { name: 's.txt' },
+    );
     const old = new Date(Date.now() - 2 * 3600_000);
     await utimes(blobPath(f.sha256!), old, old);
     await utimes(blobPath(stray.sha256), old, old);

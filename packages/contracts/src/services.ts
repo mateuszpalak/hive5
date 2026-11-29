@@ -47,17 +47,7 @@ import type { ChatRemindersService } from './reminders.ts';
 import type { AgentsUsageService } from './agents-v3.ts';
 import type { RunProvenance } from './domain.ts';
 import type { CiChecksQuery, CiChecksResult, GateRulesCard } from './gates.ts';
-import type {
-  AssignAgentInput,
-  ChannelSummary,
-  CreateFromConversationInput,
-  MoveTaskInput,
-  TaskActivity,
-  TaskColumn,
-  TaskComment,
-  TaskFilter,
-  WorkflowSummary,
-} from './modules.ts';
+import type { AssignAgentInput, ChannelSummary, CreateFromConversationInput, MoveTaskInput, TaskActivity, TaskColumn, TaskComment, TaskFilter, WorkflowSummary } from './modules.ts';
 
 /**
  * Cross-module service interfaces. A module provides its implementation during register():
@@ -132,7 +122,14 @@ export interface ChatService {
    * U5: choice cards and „?” messages agents addressed to `personId` since `since` (answered ones only
    * when answered after `answeredSince`), newest first — only from conversations `viewerId` can read.
    */
-  agentQuestionsFor?(input: { orgId: Id; personId: Id; viewerId: Id; since: Date; answeredSince: Date; limit: number }): Promise<(Omit<OpenQuestion, 'agentName' | 'kind'> & { kind: 'choice' | 'message' })[]>;
+  agentQuestionsFor?(input: {
+    orgId: Id;
+    personId: Id;
+    viewerId: Id;
+    since: Date;
+    answeredSince: Date;
+    limit: number;
+  }): Promise<(Omit<OpenQuestion, 'agentName' | 'kind'> & { kind: 'choice' | 'message' })[]>;
   /**
    * v3: create a public/private channel as `userId` (owner) — e.g. from a channel template
    * (PLAN §15.1 p.10) with an inactivity TTL (p.5). Same validation as POST /api/chat/channels.
@@ -326,13 +323,7 @@ export interface StartWorkflowRunInput {
 
 export interface WorkflowsService {
   startRun(input: StartWorkflowRunInput): Promise<WorkflowRun>;
-  approveGate(input: {
-    runId: Id;
-    nodeId: string;
-    decision: ApprovalDecision;
-    comment?: string;
-    actingUserId: Id;
-  }): Promise<WorkflowRun>;
+  approveGate(input: { runId: Id; nodeId: string; decision: ApprovalDecision; comment?: string; actingUserId: Id }): Promise<WorkflowRun>;
   /** v2: decide a `needs_review` step (accept → continue, retry → run the step again, reject → fail) */
   reviewStep(input: { runId: Id; nodeId: string; decision: 'accept' | 'reject' | 'retry'; comment?: string; actingUserId: Id }): Promise<WorkflowRun>;
   getRun(runId: Id): Promise<WorkflowRun | null>;

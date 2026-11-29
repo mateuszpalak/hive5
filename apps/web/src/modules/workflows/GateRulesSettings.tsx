@@ -35,8 +35,8 @@ export function GateRulesSettings() {
           Reguły bramek akceptacji
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Domyślne wymagania każdej bramki w workflow. Reguły organizacji, projektu i samej bramki się sumują: obowiązuje najwyższa minimalna liczba akceptacji, a role,
-          osoby i checki CI dochodzą do siebie. Agent nigdy nie zastępuje akceptacji człowieka — tej reguły nie da się wyłączyć.
+          Domyślne wymagania każdej bramki w workflow. Reguły organizacji, projektu i samej bramki się sumują: obowiązuje najwyższa minimalna liczba akceptacji, a role, osoby i checki CI dochodzą do
+          siebie. Agent nigdy nie zastępuje akceptacji człowieka — tej reguły nie da się wyłączyć.
         </p>
         {!canEdit && <p className="mt-2 text-sm text-muted">Reguły może zmieniać administrator organizacji.</p>}
       </div>
@@ -71,13 +71,36 @@ export function GateRulesSettings() {
             </Select>
           )}
         </Field>
-        {projectId && <RuleSetEditor key={`${projectId}:${selected?.updatedAt ?? ''}`} title={projects.find((p) => p.id === projectId)?.name ?? 'Projekt'} row={selected} projectId={projectId} canEdit={canEdit} embedded />}
+        {projectId && (
+          <RuleSetEditor
+            key={`${projectId}:${selected?.updatedAt ?? ''}`}
+            title={projects.find((p) => p.id === projectId)?.name ?? 'Projekt'}
+            row={selected}
+            projectId={projectId}
+            canEdit={canEdit}
+            embedded
+          />
+        )}
       </Card>
     </div>
   );
 }
 
-function RuleSetEditor({ title, description, row, projectId, canEdit, embedded = false }: { title: string; description?: string; row: GateRulesRow | null; projectId: Id | null; canEdit: boolean; embedded?: boolean }) {
+function RuleSetEditor({
+  title,
+  description,
+  row,
+  projectId,
+  canEdit,
+  embedded = false,
+}: {
+  title: string;
+  description?: string;
+  row: GateRulesRow | null;
+  projectId: Id | null;
+  canEdit: boolean;
+  embedded?: boolean;
+}) {
   const catalog = useCatalog();
   const save = useSaveGateRules();
   const remove = useDeleteProjectGateRules();
@@ -112,7 +135,9 @@ function RuleSetEditor({ title, description, row, projectId, canEdit, embedded =
       </div>
       <fieldset disabled={!canEdit} className="space-y-4">
         <Field label="Minimalna liczba akceptacji ludzi" help="Pusta wartość — decydują ustawienia bramki." error={error ?? undefined}>
-          {(p) => <Input {...p} inputMode="numeric" className="max-w-32" value={form.minApprovals} placeholder="np. 2" onChange={(e) => patch({ minApprovals: e.target.value.replace(/[^\d]/g, '') })} />}
+          {(p) => (
+            <Input {...p} inputMode="numeric" className="max-w-32" value={form.minApprovals} placeholder="np. 2" onChange={(e) => patch({ minApprovals: e.target.value.replace(/[^\d]/g, '') })} />
+          )}
         </Field>
         <div className="space-y-1">
           <div className="text-sm font-medium">Wymagana akceptacja osoby z rolą</div>
@@ -157,7 +182,12 @@ function RuleSetEditor({ title, description, row, projectId, canEdit, embedded =
               variant="ghost"
               icon={<Trash2 className="size-4" />}
               loading={remove.isPending}
-              onClick={() => void remove.mutateAsync(projectId).then(() => toast.success('Usunięto reguły projektu'), (err: Error) => toast.error('Nie udało się usunąć reguł', { description: err.message }))}
+              onClick={() =>
+                void remove.mutateAsync(projectId).then(
+                  () => toast.success('Usunięto reguły projektu'),
+                  (err: Error) => toast.error('Nie udało się usunąć reguł', { description: err.message }),
+                )
+              }
             >
               Usuń reguły projektu
             </Button>

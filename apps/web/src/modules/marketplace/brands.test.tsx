@@ -13,7 +13,9 @@ const repo = join(__dirname, '../../../../..');
 function manifests(): { kind: CatalogKind; slug: string }[] {
   const out = new Map<string, { kind: CatalogKind; slug: string }>();
   const scan = (dir: string) => {
-    for (const slug of readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
+    for (const slug of readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)) {
       for (const version of readdirSync(join(dir, slug))) {
         const file = join(dir, slug, version, 'manifest.json');
         if (!existsSync(file)) continue;
@@ -68,7 +70,9 @@ describe('brand logos', () => {
 
   it('flips monochrome marks for dark mode and keeps multicolour fills', () => {
     for (const [key, logo] of Object.entries(LOGOS)) {
-      const r = parseInt(logo.hex.slice(1, 3), 16), g = parseInt(logo.hex.slice(3, 5), 16), b = parseInt(logo.hex.slice(5, 7), 16);
+      const r = parseInt(logo.hex.slice(1, 3), 16),
+        g = parseInt(logo.hex.slice(3, 5), 16),
+        b = parseInt(logo.hex.slice(5, 7), 16);
       if ((r * 299 + g * 587 + b * 114) / 1000 < 64) expect(logo, key).toHaveProperty('dark');
     }
     const { container } = render(<BrandTile brand={findBrand('python')!} />);

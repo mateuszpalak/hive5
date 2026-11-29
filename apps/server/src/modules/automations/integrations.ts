@@ -241,7 +241,14 @@ export class Integrations {
         enabled: polling,
         intervalSeconds,
         defaultIntervalSeconds,
-        pollers: Object.entries(pollers).map(([id, def]) => toPollerStatus(rows.find((r) => r.poller === id), id, def, intervalSeconds)),
+        pollers: Object.entries(pollers).map(([id, def]) =>
+          toPollerStatus(
+            rows.find((r) => r.poller === id),
+            id,
+            def,
+            intervalSeconds,
+          ),
+        ),
       },
     };
   }
@@ -264,7 +271,13 @@ export class Integrations {
     for (const row of current) {
       if (!pollers[row.poller] && row.enabled) await this.#pollers.upsertIntegration({ orgId, source: slug, poller: row.poller, enabled: false, intervalSeconds: row.intervalSeconds });
     }
-    await this.#ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'automations.integration.polling', target: slug, data: { enabled: input.enabled, intervalSeconds: input.intervalSeconds ?? null } });
+    await this.#ctx.audit({
+      orgId,
+      actor: { kind: 'user', id: userId },
+      action: 'automations.integration.polling',
+      target: slug,
+      data: { enabled: input.enabled, intervalSeconds: input.intervalSeconds ?? null },
+    });
     return this.summary(orgId, slug);
   }
 
@@ -418,7 +431,13 @@ export class Integrations {
     const merged: Record<string, unknown> = { ...((await this.rawSettings(orgId, slug))?.settings ?? {}) };
     for (const [k, v] of Object.entries(draft ?? {})) if (isSet(v)) merged[k] = typeof v === 'string' ? v.trim() : v;
     const parsed = plugin.settingsSchema.safeParse(await this.#withMapping(orgId, slug, merged as JsonObject));
-    if (!parsed.success) return { ok: false, message: `Uzupełnij ustawienia: ${zodIssues(parsed.error).map((i) => i.path || i.message).join(', ')}` };
+    if (!parsed.success)
+      return {
+        ok: false,
+        message: `Uzupełnij ustawienia: ${zodIssues(parsed.error)
+          .map((i) => i.path || i.message)
+          .join(', ')}`,
+      };
     if (!plugin.testConnection) return { ok: true, message: 'Ustawienia poprawne (integracja nie udostępnia testu połączenia)' };
     try {
       return await plugin.testConnection(this.#appContext(orgId, slug, parsed.data as JsonObject));

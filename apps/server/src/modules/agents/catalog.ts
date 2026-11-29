@@ -63,7 +63,12 @@ export async function pickerOptions(ctx: ModuleContext, orgId: Id, kind: Extract
     options = await scanCatalog(ctx.config.catalogDir, kind);
     if (kind === 'app') {
       // app plugins present on the server count as available
-      const plugins = new Set(ctx.plugins.available().filter((p) => p.manifest.kind === 'app').map((p) => p.slug));
+      const plugins = new Set(
+        ctx.plugins
+          .available()
+          .filter((p) => p.manifest.kind === 'app')
+          .map((p) => p.slug),
+      );
       for (const o of options) o.installed = plugins.has(o.slug);
       for (const slug of plugins) {
         if (options.some((o) => o.slug === slug)) continue;

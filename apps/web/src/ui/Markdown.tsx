@@ -21,8 +21,17 @@ const components: Components = {
   ),
   code: ({ className, children, ...rest }) => {
     const block = /language-/.test(className ?? '') || String(children).includes('\n');
-    if (!block) return <code className="rounded bg-surface-3 px-1 py-0.5 font-mono text-[0.85em]" {...rest}>{children}</code>;
-    return <code className={cn('font-mono text-[0.85em]', className)} {...rest}>{children}</code>;
+    if (!block)
+      return (
+        <code className="rounded bg-surface-3 px-1 py-0.5 font-mono text-[0.85em]" {...rest}>
+          {children}
+        </code>
+      );
+    return (
+      <code className={cn('font-mono text-[0.85em]', className)} {...rest}>
+        {children}
+      </code>
+    );
   },
   pre: ({ children }) => <pre className="my-2 overflow-x-auto rounded-lg border border-border bg-surface-2 p-3 scrollbar-thin">{children}</pre>,
   table: ({ children }) => (
@@ -36,7 +45,9 @@ const components: Components = {
   // GFM task lists („- [ ] zadanie”): checkboxes instead of bullets
   ul: ({ children, className }) => <ul className={cn('my-1', className?.includes('contains-task-list') ? 'list-none pl-1' : 'list-disc pl-5')}>{children}</ul>,
   input: ({ type, checked }) =>
-    type === 'checkbox' ? <input type="checkbox" checked={Boolean(checked)} disabled readOnly className="mr-1.5 size-3.5 align-[-2px] accent-accent" aria-label={checked ? 'Zrobione' : 'Do zrobienia'} /> : null,
+    type === 'checkbox' ? (
+      <input type="checkbox" checked={Boolean(checked)} disabled readOnly className="mr-1.5 size-3.5 align-[-2px] accent-accent" aria-label={checked ? 'Zrobione' : 'Do zrobienia'} />
+    ) : null,
   ol: ({ children }) => <ol className="my-1 list-decimal pl-5">{children}</ol>,
   h1: ({ children }) => <h1 className="mt-3 mb-1 font-sans text-xl font-semibold tracking-normal">{children}</h1>,
   h2: ({ children }) => <h2 className="mt-3 mb-1 font-sans text-lg font-semibold tracking-normal">{children}</h2>,

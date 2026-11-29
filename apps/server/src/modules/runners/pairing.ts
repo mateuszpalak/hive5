@@ -68,7 +68,16 @@ export class PairingsRepo {
     this.#db = db;
   }
 
-  async create(input: { userCode: string; pollTokenHash: string; name: string; os: string; runnerVersion: string | null; expiresAt: Date; requesterIp?: string | null; requesterAgent?: string | null }): Promise<PairingRow> {
+  async create(input: {
+    userCode: string;
+    pollTokenHash: string;
+    name: string;
+    os: string;
+    runnerVersion: string | null;
+    expiresAt: Date;
+    requesterIp?: string | null;
+    requesterAgent?: string | null;
+  }): Promise<PairingRow> {
     const [row] = await this.#db<PairingRow[]>`
       INSERT INTO runner_pairings (user_code, poll_token_hash, name, os, runner_version, expires_at, requester_ip, requester_agent)
       VALUES (${input.userCode}, ${input.pollTokenHash}, ${input.name}, ${input.os}, ${input.runnerVersion}, ${input.expiresAt}, ${input.requesterIp ?? null}, ${(input.requesterAgent ?? '').slice(0, 200) || null})

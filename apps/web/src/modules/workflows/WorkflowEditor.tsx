@@ -1,18 +1,7 @@
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
-import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  MiniMap,
-  ReactFlow,
-  ReactFlowProvider,
-  useEdgesState,
-  useNodesState,
-  useReactFlow,
-  type Connection,
-} from '@xyflow/react';
+import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection } from '@xyflow/react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, History, Play, Save, Store } from 'lucide-react';
 import type { Id, JsonObject, WorkflowGraph, WorkflowNodeKind } from '@hive/contracts';
 import { api, useSession } from '@/shell';
@@ -49,7 +38,17 @@ export function WorkflowEditorPage() {
   const catalog = useCatalog();
   if (q.isLoading) return <FullPageSpinner />;
   if (q.error || !q.data) {
-    return <EmptyState title="Nie znaleziono workflow" description={(q.error as Error | null)?.message} action={<Link to="/workflows" className="text-sm text-accent-hover underline">Wróć do listy</Link>} />;
+    return (
+      <EmptyState
+        title="Nie znaleziono workflow"
+        description={(q.error as Error | null)?.message}
+        action={
+          <Link to="/workflows" className="text-sm text-accent-hover underline">
+            Wróć do listy
+          </Link>
+        }
+      />
+    );
   }
   return (
     <ReactFlowProvider>
@@ -128,10 +127,12 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
   // locked gates (and their saved decision paths) cannot be deleted by members
   useEffect(() => {
     setNodes((ns) => ns.map((n) => (n.deletable === !lockedGates.has(n.id) ? n : { ...n, deletable: !lockedGates.has(n.id) })));
-    setEdges((es) => es.map((e) => {
-      const deletable = !(lockedGates.has(e.source) && savedEdgeIds.has(e.id));
-      return e.deletable === deletable ? e : { ...e, deletable };
-    }));
+    setEdges((es) =>
+      es.map((e) => {
+        const deletable = !(lockedGates.has(e.source) && savedEdgeIds.has(e.id));
+        return e.deletable === deletable ? e : { ...e, deletable };
+      }),
+    );
   }, [lockedGates, savedEdgeIds, setNodes, setEdges]);
 
   // warn before leaving with unsaved changes
@@ -181,7 +182,16 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
         let condition: string | undefined;
         if (sourceKind === 'approval') condition = siblings.length ? 'reject' : 'approve';
         if (sourceKind === 'condition') condition = siblings.some((s) => s.data?.condition === 'true') ? 'false' : 'true';
-        const edge: HiveFlowEdge = { id: newEdgeId(c.source, c.target, eds.map((e) => e.id)), source: c.source, target: c.target, data: condition ? { condition } : {} };
+        const edge: HiveFlowEdge = {
+          id: newEdgeId(
+            c.source,
+            c.target,
+            eds.map((e) => e.id),
+          ),
+          source: c.source,
+          target: c.target,
+          data: condition ? { condition } : {},
+        };
         return [...eds, restyleEdge(edge, sourceKind)];
       });
     },
@@ -190,11 +200,16 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
 
   const addNode = (kind: WorkflowNodeKind) => {
     const anchor = selection?.type === 'node' ? nodes.find((n) => n.id === selection.id) : undefined;
-    const id = newNodeId(kind, nodes.map((n) => n.id));
-    const pos = anchor ? nextPosition(nodes, anchor.position) : (() => {
-      const vp = flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-      return nodes.length ? nextPosition(nodes) : { x: vp.x - 120, y: vp.y - 30 };
-    })();
+    const id = newNodeId(
+      kind,
+      nodes.map((n) => n.id),
+    );
+    const pos = anchor
+      ? nextPosition(nodes, anchor.position)
+      : (() => {
+          const vp = flow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+          return nodes.length ? nextPosition(nodes) : { x: vp.x - 120, y: vp.y - 30 };
+        })();
     const wn = defaultNode(kind, id, pos);
     const node: HiveFlowNode = { id, type: 'hive', position: pos, data: { kind, label: wn.label, config: wn.config, subtitle: nodeSubtitle(wn, { agents: names }) } };
     setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { ...node, selected: true }]);
@@ -284,7 +299,10 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
         <button
           type="button"
           onClick={() => setShowIssues(true)}
-          className={cn('inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium', errors.length ? 'bg-danger-soft text-danger' : issues.length ? 'bg-accent-soft text-warning' : 'bg-success-soft text-success')}
+          className={cn(
+            'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium',
+            errors.length ? 'bg-danger-soft text-danger' : issues.length ? 'bg-accent-soft text-warning' : 'bg-success-soft text-success',
+          )}
         >
           {issues.length ? <AlertTriangle className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
           {errors.length ? `${errors.length} błędów` : issues.length ? `${issues.length} uwag` : 'Poprawny'}
@@ -313,7 +331,15 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
             kind="workflow"
             slug={detail.workflow.slug}
             name={detail.workflow.name}
-            disabledReason={detail.workflow.source === 'marketplace' ? 'Workflow pochodzi z marketplace — zduplikuj go, aby opublikować własną wersję' : dirty ? 'Zapisz zmiany przed publikacją' : errors.length ? 'Popraw błędy przed publikacją' : undefined}
+            disabledReason={
+              detail.workflow.source === 'marketplace'
+                ? 'Workflow pochodzi z marketplace — zduplikuj go, aby opublikować własną wersję'
+                : dirty
+                  ? 'Zapisz zmiany przed publikacją'
+                  : errors.length
+                    ? 'Popraw błędy przed publikacją'
+                    : undefined
+            }
             build={() => ({
               kind: 'workflow',
               slug: detail.workflow.slug,
@@ -361,9 +387,7 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
               </button>
             );
           })}
-          <p className="hidden px-1 pt-2 text-[11px] leading-snug text-subtle md:block">
-            Zaznacz węzeł, a nowy krok zostanie dodany pod nim i połączony. Przeciągnij uchwyt, aby połączyć kroki.
-          </p>
+          <p className="hidden px-1 pt-2 text-[11px] leading-snug text-subtle md:block">Zaznacz węzeł, a nowy krok zostanie dodany pod nim i połączony. Przeciągnij uchwyt, aby połączyć kroki.</p>
         </div>
 
         {/* canvas */}
@@ -454,7 +478,12 @@ function Editor({ detail, catalog }: { detail: WorkflowDetail; catalog: Catalog 
       <Dialog open={showRuns} onClose={() => setShowRuns(false)} title={`Przebiegi: ${detail.workflow.name}`} size="lg">
         <RunsList filter={{ workflowId: detail.workflow.id }} showWorkflow={false} />
       </Dialog>
-      <StartRunDialog open={launch} onClose={() => setLaunch(false)} workflow={{ id: detail.workflow.id as Id, name: savedName, projectId: detail.workflow.projectId, graph: detail.workflow.graph }} initialTaskId={search.taskId} />
+      <StartRunDialog
+        open={launch}
+        onClose={() => setLaunch(false)}
+        workflow={{ id: detail.workflow.id as Id, name: savedName, projectId: detail.workflow.projectId, graph: detail.workflow.graph }}
+        initialTaskId={search.taskId}
+      />
     </div>
   );
 }

@@ -12,7 +12,10 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));
-vi.mock('@/lib/api', () => ({ api: { get: vi.fn(async () => ({ features: [], tokens: [], members: [], projects: [] })), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() }, ApiError: class extends Error {} }));
+vi.mock('@/lib/api', () => ({
+  api: { get: vi.fn(async () => ({ features: [], tokens: [], members: [], projects: [] })), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  ApiError: class extends Error {},
+}));
 vi.mock('./session', () => ({
   useSession: () => ({
     user: { id: 'me', name: 'Ja', email: 'ja@acme.example', avatarUrl: null },
@@ -120,7 +123,13 @@ describe('collectSettingsCards', () => {
     const cards = collectSettingsCards(
       [
         { id: 'b', settingsCards: [{ id: 'b1', slot: 'app', order: 5, component: C }] },
-        { id: 'a', settingsCards: [{ id: 'a1', slot: 'app', order: 5, component: C }, { id: 'a0', slot: 'profile', order: 1, component: C }] },
+        {
+          id: 'a',
+          settingsCards: [
+            { id: 'a1', slot: 'app', order: 5, component: C },
+            { id: 'a0', slot: 'profile', order: 1, component: C },
+          ],
+        },
       ],
       'app',
     );

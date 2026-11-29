@@ -169,12 +169,17 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   app.get('/catalog', member, async (req) => {
     const org = auth.org(req);
     const agentsSvc = ctx.services.optional('agents');
-    const agents = agentsSvc
-      ? (await agentsSvc.listAgents(org.id).catch(() => [])).map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status }))
-      : [];
+    const agents = agentsSvc ? (await agentsSvc.listAgents(org.id).catch(() => [])).map((a) => ({ id: a.id, slug: a.slug, name: a.name, avatar: a.avatar, role: a.role, status: a.status })) : [];
     const members = (await ctx.identity.listMembers(org.id)).map((m) => ({ id: m.userId, name: m.user.name, email: m.user.email, avatarUrl: m.user.avatarUrl, role: m.role }));
     const installedApps = new Set(
-      (await ctx.services.optional('marketplace')?.getInstalled({ orgId: org.id, kind: 'app' }).catch(() => []) ?? []).filter((i) => i.enabled).map((i) => i.slug),
+      (
+        (await ctx.services
+          .optional('marketplace')
+          ?.getInstalled({ orgId: org.id, kind: 'app' })
+          .catch(() => [])) ?? []
+      )
+        .filter((i) => i.enabled)
+        .map((i) => i.slug),
     );
     const actions: ActionInfo[] = Object.entries(BUILTIN_ACTIONS).map(([name, a]) => ({
       name,
@@ -209,7 +214,12 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       }
     }
     // remote A2A agents can do agent steps too (config.remoteAgent = slug)
-    const remoteAgents = (await ctx.services.optional('a2a')?.mentionables(org.id).catch(() => []) ?? []).map((r) => ({ id: r.id, slug: r.slug, name: r.name, description: r.description }));
+    const remoteAgents = (
+      (await ctx.services
+        .optional('a2a')
+        ?.mentionables(org.id)
+        .catch(() => [])) ?? []
+    ).map((r) => ({ id: r.id, slug: r.slug, name: r.name, description: r.description }));
     return { agents, members, actions, remoteAgents };
   });
 
@@ -357,7 +367,10 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const org = auth.org(req);
     await loadRun(req, runId);
     const body = z.object({ agentId: z.string().uuid(), decision: z.enum(['approve', 'reject']), comment: z.string().max(4000).optional() }).parse(req.body);
-    const agent = await ctx.services.optional('agents')?.getAgent(body.agentId).catch(() => null);
+    const agent = await ctx.services
+      .optional('agents')
+      ?.getAgent(body.agentId)
+      .catch(() => null);
     if (!agent || agent.orgId !== org.id) throw notFound('Nie znaleziono agenta');
     const ownerId = agent.ownerId ?? agent.authorId ?? null;
     if (ownerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden('Opinię agenta może zapisać tylko jego właściciel albo administrator');
@@ -378,16 +391,19 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { runId, nodeId } = nodeParams.parse(req.params);
     const user = auth.user(req);
     const { run, role } = await loadRun(req, runId);
-    const body = z
-      .object({ comment: z.string().max(4000).optional(), failed: z.boolean().optional(), output: z.string().max(200_000).optional() })
-      .parse(req.body ?? {});
+    const body = z.object({ comment: z.string().max(4000).optional(), failed: z.boolean().optional(), output: z.string().max(200_000).optional() }).parse(req.body ?? {});
     if (body.output !== undefined) {
       // a hand-written agent/action result feeds conditions and artifacts → run principal or admin only
       if (!isRunPrincipal(run, user.id) && !isAdmin(role)) throw forbidden('Wynik kroku może uzupełnić osoba uruchamiająca przebieg albo administrator');
     } else if (!isRunPrincipal(run, user.id) && !isAdmin(role)) {
       const step = (await store.latestSteps(ctx.db, runId)).find((st) => st.nodeId === nodeId);
       const taskId = typeof step?.meta['taskId'] === 'string' ? step.meta['taskId'] : null;
-      const task = taskId ? await ctx.services.optional('tasks')?.getTask(taskId).catch(() => null) : null;
+      const task = taskId
+        ? await ctx.services
+            .optional('tasks')
+            ?.getTask(taskId)
+            .catch(() => null)
+        : null;
       const assignee = task?.assignee;
       if (!(assignee?.kind === 'user' && assignee.id === user.id)) throw forbidden('Zadanie może oznaczyć osoba przypisana, uruchamiająca przebieg albo administrator');
     }
@@ -436,9 +452,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { runId } = runParams.parse(req.params);
     const user = auth.user(req);
     await loadRun(req, runId);
-    const body = z
-      .object({ name: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(200).optional(), body: z.string().min(1).max(200_000) })
-      .parse(req.body);
+    const body = z.object({ name: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(200).optional(), body: z.string().min(1).max(200_000) }).parse(req.body);
     const artifact = await mod.engine.saveArtifact({
       runId,
       stepId: null,
@@ -471,7 +485,10 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
   app.get('/tasks/:taskId', member, async (req) => {
     const org = auth.org(req);
     const { taskId } = z.object({ taskId: uuid }).parse(req.params);
-    const task = await ctx.services.optional('tasks')?.getTask(taskId).catch(() => null);
+    const task = await ctx.services
+      .optional('tasks')
+      ?.getTask(taskId)
+      .catch(() => null);
     if (!task || task.orgId !== org.id) throw notFound('Nie znaleziono zadania');
     return { task: { id: task.id, number: task.number, title: task.title, status: task.status, priority: task.priority, projectId: task.projectId, description: task.description } };
   });
@@ -512,9 +529,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
       // the gate …) is an admin decision even for the workflow's author
       const changes = approvalChanges(def.graph, normalizeGraph(body.graph));
       if (changes.length) {
-        const what = changes
-          .map((c) => (c.change === 'removed' ? `„${c.label}” (usunięcie)` : `„${c.label}” (${c.fields.map((f) => FIELD_LABELS[f] ?? f).join(', ')})`))
-          .join('; ');
+        const what = changes.map((c) => (c.change === 'removed' ? `„${c.label}” (usunięcie)` : `„${c.label}” (${c.fields.map((f) => FIELD_LABELS[f] ?? f).join(', ')})`)).join('; ');
         throw forbidden(`Zmiana zatwierdzających lub kryteriów bramki akceptacji wymaga uprawnień administratora: ${what}`);
       }
     }

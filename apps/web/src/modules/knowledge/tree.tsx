@@ -32,7 +32,23 @@ function sum(counts: TreeCount[], pred: (c: TreeCount) => boolean): number {
   return counts.reduce((acc, c) => (pred(c) ? acc + c.count : acc), 0);
 }
 
-function TreeNode({ icon, label, count, active, onClick, depth = 0, children }: { icon?: ReactNode; label: ReactNode; count?: number; active?: boolean; onClick: () => void; depth?: number; children?: ReactNode }) {
+function TreeNode({
+  icon,
+  label,
+  count,
+  active,
+  onClick,
+  depth = 0,
+  children,
+}: {
+  icon?: ReactNode;
+  label: ReactNode;
+  count?: number;
+  active?: boolean;
+  onClick: () => void;
+  depth?: number;
+  children?: ReactNode;
+}) {
   return (
     <li>
       <button
@@ -60,14 +76,7 @@ export function DocTree({ counts, filters, onSelect, idle }: { counts: TreeCount
 
   const typeChildren = (base: DocFilters, pred: (c: TreeCount) => boolean, depth: number) =>
     DOC_TYPES.filter((t) => sum(counts, (c) => pred(c) && c.type === t) > 0).map((t) => (
-      <TreeNode
-        key={t}
-        depth={depth}
-        label={TYPE_SHORT[t]}
-        count={sum(counts, (c) => pred(c) && c.type === t)}
-        active={filters.type === t}
-        onClick={() => onSelect({ ...base, type: t })}
-      />
+      <TreeNode key={t} depth={depth} label={TYPE_SHORT[t]} count={sum(counts, (c) => pred(c) && c.type === t)} active={filters.type === t} onClick={() => onSelect({ ...base, type: t })} />
     ));
 
   const isScope = (s: ScopeKind) => filters.scope === s && !filters.projectId;

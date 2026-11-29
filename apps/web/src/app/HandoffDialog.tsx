@@ -203,7 +203,10 @@ export function HandoffDialog({
           </Field>
         )}
         {(needsPrompt || target.kind === 'task' || target.kind === 'run') && (
-          <Field label={needsPrompt ? 'Polecenie dla agenta' : 'Dodatkowa instrukcja (opcjonalnie)'} help={target.kind === 'run' ? 'Domyślnie agent dostanie to samo polecenie co w przebiegu.' : undefined}>
+          <Field
+            label={needsPrompt ? 'Polecenie dla agenta' : 'Dodatkowa instrukcja (opcjonalnie)'}
+            help={target.kind === 'run' ? 'Domyślnie agent dostanie to samo polecenie co w przebiegu.' : undefined}
+          >
             {(p) => <Textarea {...p} rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} />}
           </Field>
         )}
@@ -247,7 +250,15 @@ export function HandoffButton({
       <Button size="sm" variant="ghost" icon={<Forward className="size-4" />} {...rest} onClick={() => setOpen(true)}>
         {label}
       </Button>
-      {open && <HandoffDialog target={target} {...(agentId !== undefined ? { agentId } : {})} {...(prompt !== undefined ? { prompt } : {})} {...(needsPrompt ? { needsPrompt } : {})} onClose={() => setOpen(false)} />}
+      {open && (
+        <HandoffDialog
+          target={target}
+          {...(agentId !== undefined ? { agentId } : {})}
+          {...(prompt !== undefined ? { prompt } : {})}
+          {...(needsPrompt ? { needsPrompt } : {})}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }

@@ -12,8 +12,7 @@ export class HttpError extends Error {
   }
 }
 
-export const badRequest = (message = 'Niepoprawne żądanie', details?: unknown) =>
-  new HttpError(400, 'bad_request', message, details);
+export const badRequest = (message = 'Niepoprawne żądanie', details?: unknown) => new HttpError(400, 'bad_request', message, details);
 export const unauthorized = (message = 'Wymagane logowanie') => new HttpError(401, 'unauthorized', message);
 export const forbidden = (message = 'Brak uprawnień') => new HttpError(403, 'forbidden', message);
 export const notFound = (message = 'Nie znaleziono') => new HttpError(404, 'not_found', message);

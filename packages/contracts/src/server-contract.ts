@@ -101,7 +101,8 @@ export interface ServerContract {
 }
 
 export function readServerContract(announced: AnnouncedContract): ServerContract {
-  const revision = typeof announced.contractRevision === 'number' && Number.isInteger(announced.contractRevision) && announced.contractRevision >= 0 ? announced.contractRevision : LEGACY_CONTRACT_REVISION;
+  const revision =
+    typeof announced.contractRevision === 'number' && Number.isInteger(announced.contractRevision) && announced.contractRevision >= 0 ? announced.contractRevision : LEGACY_CONTRACT_REVISION;
   const caps = Array.isArray(announced.capabilities) ? new Set(announced.capabilities.filter((c): c is ServerCapability => typeof c === 'string' && isServerCapability(c))) : null;
   return { revision, capabilities: caps };
 }

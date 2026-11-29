@@ -1,4 +1,15 @@
-import { channelRouterSettings, isRouterPass, mayBecomeRouterPass, payerBlockReason, type AgentRunEvent, type AgentRunHandle, type Id, type Message, type MessageRouting, type PayerBlockReason } from '@hive/contracts';
+import {
+  channelRouterSettings,
+  isRouterPass,
+  mayBecomeRouterPass,
+  payerBlockReason,
+  type AgentRunEvent,
+  type AgentRunHandle,
+  type Id,
+  type Message,
+  type MessageRouting,
+  type PayerBlockReason,
+} from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import type { Chat, ChatMessage } from './service.ts';
 import { renderTranscript } from './transcript.ts';
@@ -13,7 +24,10 @@ export function chatConversationKey(channelId: Id, conversationId: Id | null): s
 
 /** `!stop` / `!reset` / `!off` / `!on` addressed to an agent (executed by the agents module, PLAN §15.1 p.3d). */
 export function isOwnerCommand(body: string): boolean {
-  const text = body.replace(MENTION_RE, ' ').replace(/(^|\s)@[\p{L}\p{N}][\p{L}\p{N}._-]*/gu, ' ').trim();
+  const text = body
+    .replace(MENTION_RE, ' ')
+    .replace(/(^|\s)@[\p{L}\p{N}][\p{L}\p{N}._-]*/gu, ' ')
+    .trim();
   return /^!(stop|reset|off|on)[.!]?$/i.test(text);
 }
 
@@ -192,13 +206,7 @@ export function placeKey(m: Pick<Message, 'channelId' | 'threadId' | 'conversati
 
 /** What a running agent gets when the person writes again mid-turn. */
 export function steerText(authorName: string, body: string): string {
-  return [
-    `${authorName} dopisał(a) w czacie, gdy pracujesz nad odpowiedzią:`,
-    '',
-    stripMentionMarkup(body),
-    '',
-    'Uwzględnij to w bieżącej odpowiedzi i krótko zaznacz, że to widzisz.',
-  ].join('\n');
+  return [`${authorName} dopisał(a) w czacie, gdy pracujesz nad odpowiedzią:`, '', stripMentionMarkup(body), '', 'Uwzględnij to w bieżącej odpowiedzi i krótko zaznacz, że to widzisz.'].join('\n');
 }
 
 /**
@@ -632,10 +640,8 @@ export class AgentRunner {
       void this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: acc.text, done: false }, { audience });
     };
     const onEvent = (event: AgentRunEvent) => {
-      if (event.type === 'tool_use')
-        void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: event.name }, { audience });
-      if (event.type === 'tool_result')
-        void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
+      if (event.type === 'tool_use') void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: event.name }, { audience });
+      if (event.type === 'tool_result') void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
       if (!acc.push(event)) return;
       // a routed agent may answer just „[PASS]” — nothing is shown until the text can't be one
       if (routed && mayBecomeRouterPass(acc.text)) return;
@@ -740,7 +746,13 @@ export class AgentRunner {
     // PLQ-414: the human behind the trigger paid (their Claude limit) — „na limicie: …”; only for
     // turns that really started a run (not refusals or owner commands)
     const paid = runId !== null && !isOwnerCommand(trigger.body);
-    const final = await this.#chat.finalizeMessage(placeholder.id, body, { streaming: false, runId, status, ...(paid ? { payerId: actingUserId } : {}), ...(blocked ? { payerBlocked: blocked } : {}) });
+    const final = await this.#chat.finalizeMessage(placeholder.id, body, {
+      streaming: false,
+      runId,
+      status,
+      ...(paid ? { payerId: actingUserId } : {}),
+      ...(blocked ? { payerBlocked: blocked } : {}),
+    });
     await this.#ctx.bus.emit('chat.message.streaming', { channelId: channel.id, messageId: placeholder.id, text: final?.body ?? body, done: true }, { audience });
     await this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
     this.#finishing.delete(placeholder.id);

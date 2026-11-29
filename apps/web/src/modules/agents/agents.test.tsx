@@ -37,7 +37,10 @@ describe('transcript', () => {
   });
 
   it('keeps streaming text open while a run is live', () => {
-    const t = buildTranscript([{ type: 'text_delta', text: 'Cz' }, { type: 'text_delta', text: 'eść' }]);
+    const t = buildTranscript([
+      { type: 'text_delta', text: 'Cz' },
+      { type: 'text_delta', text: 'eść' },
+    ]);
     expect(t.items).toEqual([{ kind: 'text', key: 'i0', text: 'Cześć', streaming: true }]);
   });
 
@@ -46,7 +49,11 @@ describe('transcript', () => {
       { type: 'status', status: 'running' },
       { type: 'message', text: 'A' },
     ];
-    const live: AgentRunEvent[] = [{ type: 'message', text: 'A' }, { type: 'text_delta', text: 'B' }, { type: 'message', text: 'B' }];
+    const live: AgentRunEvent[] = [
+      { type: 'message', text: 'A' },
+      { type: 'text_delta', text: 'B' },
+      { type: 'message', text: 'B' },
+    ];
     expect(mergeEvents(persisted, live)).toEqual([...persisted, { type: 'text_delta', text: 'B' }, { type: 'message', text: 'B' }]);
     expect(mergeEvents([...persisted, { type: 'done', result: null, status: 'succeeded' }], live)).toHaveLength(3);
     expect(mergeEvents(persisted, [])).toEqual(persisted);

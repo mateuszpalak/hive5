@@ -99,7 +99,12 @@ export function codeSnippet(content: string, startLine: number, query: string, m
  * mirror of the connected repository, language-aware chunks in `knowledge_code_chunks` with
  * full-text (always) and vectors (filled by the semantic indexer after documents and memories).
  */
-export function createCodeIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log' | 'config' | 'services' | 'identity'>, semantic: SemanticIndex | null, resolveViewer: ResolveViewer, opts: CodeIndexOptions = {}) {
+export function createCodeIndex(
+  ctx: Pick<ModuleContext, 'db' | 'bus' | 'log' | 'config' | 'services' | 'identity'>,
+  semantic: SemanticIndex | null,
+  resolveViewer: ResolveViewer,
+  opts: CodeIndexOptions = {},
+) {
   const { db, log } = ctx;
   const config = opts.config ?? codeIndexConfig();
   const mirror = new CodeMirror(ctx.config.dataDir);
@@ -351,7 +356,11 @@ export function createCodeIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log' | 
     }
   }
 
-  async function storeFile(project: Pick<Project, 'id' | 'orgId'>, f: { path: string; sha: string; size: number; language: string; family: ReturnType<typeof languageOf> }, text: string): Promise<void> {
+  async function storeFile(
+    project: Pick<Project, 'id' | 'orgId'>,
+    f: { path: string; sha: string; size: number; language: string; family: ReturnType<typeof languageOf> },
+    text: string,
+  ): Promise<void> {
     const chunks = chunkCode(text, { path: f.path, family: f.family!.family });
     const lines = text.length === 0 ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
     await db.begin(async (tx) => {
@@ -449,7 +458,8 @@ export function createCodeIndex(ctx: Pick<ModuleContext, 'db' | 'bus' | 'log' | 
       ${input.projectId ? sql`AND c.project_id = ${input.projectId}` : sql``}
       ${input.language ? sql`AND c.language = ${input.language}` : sql``}
       ${prefix ? sql`AND c.path LIKE ${prefix + '%'}` : sql``}`;
-    const cols = (sql: Queryable) => sql`c.id::text AS id, c.project_id, p.name AS project_name, c.path, c.language, c.start_line, c.end_line, c.symbol, c.content, r.indexed_commit AS commit, r.source`;
+    const cols = (sql: Queryable) =>
+      sql`c.id::text AS id, c.project_id, p.name AS project_name, c.path, c.language, c.start_line, c.end_line, c.symbol, c.content, r.indexed_commit AS commit, r.source`;
 
     // a query that is one identifier ranks its declaration first (not just its uses)
     const declBoost = /^[A-Za-z_$][\w$]{1,100}$/.test(query)

@@ -147,7 +147,13 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
               </option>
             ))}
           </Select>
-          <RunnerSelect value={runner} onChange={setRunner} defaultLabel={`Domyślnie: ${runnerLabel(agent.runnerTarget)}`} className="w-auto max-w-full min-w-40 flex-1 sm:flex-none" aria-label="Gdzie uruchomić" />
+          <RunnerSelect
+            value={runner}
+            onChange={setRunner}
+            defaultLabel={`Domyślnie: ${runnerLabel(agent.runnerTarget)}`}
+            className="w-auto max-w-full min-w-40 flex-1 sm:flex-none"
+            aria-label="Gdzie uruchomić"
+          />
           <span className="hidden text-xs text-subtle sm:inline">
             <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd>
           </span>
@@ -190,7 +196,9 @@ function Details({ agent }: { agent: AgentDetails }) {
           <dt className="sr-only">Gdzie działa</dt>
           <dd>
             <span className="font-medium">{runnerLabel(agent.runnerTarget, devices.data ?? [])}</span>
-            <span className="block text-xs text-muted">{agent.runnerTarget === 'server' ? 'Działa na serwerze, także po zamknięciu laptopa.' : 'Działa lokalnie na urządzeniu; gdy jest offline, przebieg czeka.'}</span>
+            <span className="block text-xs text-muted">
+              {agent.runnerTarget === 'server' ? 'Działa na serwerze, także po zamknięciu laptopa.' : 'Działa lokalnie na urządzeniu; gdy jest offline, przebieg czeka.'}
+            </span>
           </dd>
         </div>
         <div className="flex items-start gap-2">
@@ -212,9 +220,7 @@ function Details({ agent }: { agent: AgentDetails }) {
           <div className="flex flex-wrap items-center gap-1">
             <Sparkles className="mr-1 size-4 text-muted" />
             {agent.skills.map((s) => (
-              <Badge key={s}>
-                {s}
-              </Badge>
+              <Badge key={s}>{s}</Badge>
             ))}
           </div>
         )}
@@ -222,16 +228,12 @@ function Details({ agent }: { agent: AgentDetails }) {
           <div className="flex flex-wrap items-center gap-1">
             <Plug className="mr-1 size-4 text-muted" />
             {agent.apps.map((s) => (
-              <Badge key={s}>
-                {s}
-              </Badge>
+              <Badge key={s}>{s}</Badge>
             ))}
           </div>
         )}
         <AgentSetupResume agent={agent} />
-        <p className="text-xs text-subtle">
-          {agent.source === 'marketplace' ? `Z Marketplace (${agent.sourceSlug}) · wersja ${agent.version}` : `Własny agent · wersja ${agent.version}`}
-        </p>
+        <p className="text-xs text-subtle">{agent.source === 'marketplace' ? `Z Marketplace (${agent.sourceSlug}) · wersja ${agent.version}` : `Własny agent · wersja ${agent.version}`}</p>
         {agent.instructions && (
           <div>
             <button type="button" className="text-sm font-medium text-accent-hover hover:underline dark:text-accent" onClick={() => setShowInstructions((s) => !s)}>
@@ -278,7 +280,12 @@ export function AgentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentId, status, turn]);
 
-  if (isLoading) return <div className="grid h-full place-items-center"><Spinner className="size-6" /></div>;
+  if (isLoading)
+    return (
+      <div className="grid h-full place-items-center">
+        <Spinner className="size-6" />
+      </div>
+    );
   if (error || !agent) return <EmptyState className="h-full" icon={<Bot />} title="Nie znaleziono agenta" description={(error as Error | null)?.message ?? 'Agent mógł zostać usunięty.'} />;
 
   const pending = (approvals ?? []).filter((a) => a.agentId === agent.id);
@@ -309,7 +316,13 @@ export function AgentPage() {
           </Button>
         )}
         {canManage && !agent.disabledAt && (
-          <Button variant="ghost" icon={<PowerOff className="size-4" />} loading={toggle.isPending} onClick={() => setDisabled(true)} title="Agent przestanie odpowiadać na wzmianki i działać w workflow (jak !off)">
+          <Button
+            variant="ghost"
+            icon={<PowerOff className="size-4" />}
+            loading={toggle.isPending}
+            onClick={() => setDisabled(true)}
+            title="Agent przestanie odpowiadać na wzmianki i działać w workflow (jak !off)"
+          >
             <span className="hidden sm:inline">Wyłącz</span>
           </Button>
         )}

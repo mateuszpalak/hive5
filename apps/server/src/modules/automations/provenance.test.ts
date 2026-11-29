@@ -31,7 +31,11 @@ describe('automation run provenance', () => {
       sourceId: automation.id,
       onBehalfOfOwner: false,
     });
-    expect(actionProvenance(automation.id, { provenance: { kind: 'webhook', sourceId: 'x', onBehalfOfOwner: false } })).toEqual({ kind: 'webhook', sourceId: `automation:${automation.id}`, onBehalfOfOwner: false });
+    expect(actionProvenance(automation.id, { provenance: { kind: 'webhook', sourceId: 'x', onBehalfOfOwner: false } })).toEqual({
+      kind: 'webhook',
+      sourceId: `automation:${automation.id}`,
+      onBehalfOfOwner: false,
+    });
     expect(actionProvenance(automation.id, { provenance: null }).onBehalfOfOwner).toBe(true);
   });
 });
@@ -50,7 +54,10 @@ describe('CI checks from GitHub', () => {
           { name: 'build', status: 'completed', conclusion: 'failure' },
           { name: 'Build', status: 'completed', conclusion: 'success' },
         ],
-        [{ context: 'ci/lint', state: 'success', target_url: 'https://ci/x' }, { context: 'build', state: 'success' }],
+        [
+          { context: 'ci/lint', state: 'success', target_url: 'https://ci/x' },
+          { context: 'build', state: 'success' },
+        ],
       ),
     ).toEqual([
       { name: 'build', state: 'failure', url: null },
@@ -101,14 +108,39 @@ describe('provenance of automation runs (integration)', () => {
   beforeAll(async () => {
     t = await createTestApp({ modules: ['automations'], env: { HIVE_AUTOMATIONS_BACKGROUND: '0' } });
     const agent = (): Agent => ({
-      id: agentId, orgId, slug: 'digest', name: 'Digest', avatar: null, role: '', description: '', persona: '', instructions: '', model: 'sonnet', provider: 'claude',
-      skills: [], apps: [], permissions: 'read_only', knowledgeScope: { kind: 'org' }, authorId: null, version: '1.0.0', source: 'custom', status: 'idle',
-      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      id: agentId,
+      orgId,
+      slug: 'digest',
+      name: 'Digest',
+      avatar: null,
+      role: '',
+      description: '',
+      persona: '',
+      instructions: '',
+      model: 'sonnet',
+      provider: 'claude',
+      skills: [],
+      apps: [],
+      permissions: 'read_only',
+      knowledgeScope: { kind: 'org' },
+      authorId: null,
+      version: '1.0.0',
+      source: 'custom',
+      status: 'idle',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     });
     t.services.provide('agents', {
       async runAgent(id: string, opts: RunAgentOptions) {
         agentCalls.push(opts);
-        return { runId: randomUUID(), agentId: id, events: (async function* () {})(), onEvent: () => () => {}, done: Promise.resolve({ runId: randomUUID(), status: 'succeeded', result: 'ok', error: null }), cancel: async () => {} };
+        return {
+          runId: randomUUID(),
+          agentId: id,
+          events: (async function* () {})(),
+          onEvent: () => () => {},
+          done: Promise.resolve({ runId: randomUUID(), status: 'succeeded', result: 'ok', error: null }),
+          cancel: async () => {},
+        };
       },
       getAgent: async (id: string) => (id === agentId ? agent() : null),
       getAgentBySlug: async () => agent(),
@@ -118,7 +150,20 @@ describe('provenance of automation runs (integration)', () => {
     t.services.provide('workflows', {
       async startRun(input: StartWorkflowRunInput) {
         workflowStarts.push(input);
-        return { id: randomUUID(), workflowId: input.workflowId, workflowVersion: 1, orgId: input.orgId, projectId: null, taskId: null, status: 'running', context: {}, startedBy: input.startedBy, startedAt: new Date().toISOString(), finishedAt: null, steps: [] } satisfies WorkflowRun;
+        return {
+          id: randomUUID(),
+          workflowId: input.workflowId,
+          workflowVersion: 1,
+          orgId: input.orgId,
+          projectId: null,
+          taskId: null,
+          status: 'running',
+          context: {},
+          startedBy: input.startedBy,
+          startedAt: new Date().toISOString(),
+          finishedAt: null,
+          steps: [],
+        } satisfies WorkflowRun;
       },
     } as unknown as WorkflowsService);
     const a = await t.login('ola@example.com', 'Ola');

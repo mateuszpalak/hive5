@@ -27,7 +27,10 @@ vi.mock('@/shell', () => ({
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, hasRole: () => true }),
   platform: { openExternal: async () => {} },
   // the marketplace fills `catalog.icon`; the panel must render through it
-  slotEntries: (name: string) => (name === 'catalog.icon' ? [{ id: 'icon', order: 0, moduleId: 'marketplace', component: ({ slug, icon }: { slug: string; icon: string | null }) => <span data-testid="catalog-icon">{`${slug}:${icon}`}</span> }] : []),
+  slotEntries: (name: string) =>
+    name === 'catalog.icon'
+      ? [{ id: 'icon', order: 0, moduleId: 'marketplace', component: ({ slug, icon }: { slug: string; icon: string | null }) => <span data-testid="catalog-icon">{`${slug}:${icon}`}</span> }]
+      : [],
   api: {
     get: async (url: string) => {
       if (url === '/api/agents/providers') return { providers };
@@ -67,7 +70,11 @@ afterEach(() => {
 
 describe('Settings → Konta AI', () => {
   it('lists only installed providers, with the marketplace logo and a link to more', async () => {
-    providers = [base, { ...base, id: 'codex', name: 'Codex', available: false, status: 'coming_soon', installed: false, icon: '🧩' }, { ...base, id: 'gemini', name: 'Gemini', installed: false, icon: null }];
+    providers = [
+      base,
+      { ...base, id: 'codex', name: 'Codex', available: false, status: 'coming_soon', installed: false, icon: '🧩' },
+      { ...base, id: 'gemini', name: 'Gemini', installed: false, icon: null },
+    ];
     renderPanel();
     expect(await screen.findByRole('heading', { name: 'Claude' })).toBeTruthy();
     expect(screen.queryByText('Codex')).toBeNull();

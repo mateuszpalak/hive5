@@ -156,7 +156,7 @@ const MAX_ORPHANS = 10_000;
  */
 export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
   readonly #opts: HiveCoreClientOptions;
-  readonly #reconnect: Required<Omit<ReconnectOptions, 'maxAttempts'>> & { maxAttempts: number } | null;
+  readonly #reconnect: (Required<Omit<ReconnectOptions, 'maxAttempts'>> & { maxAttempts: number }) | null;
   #stream: Duplex | null = null;
   #decoder = new NdjsonDecoder();
   #nextId = 1;
@@ -446,7 +446,10 @@ export class HiveCoreClient extends EventEmitter<HiveCoreClientEvents> {
   }
 
   /** Typed JSON-RPC call. Waits for an in-progress reconnect first. */
-  async call<M extends CoreMethod>(method: M, ...args: undefined extends CoreParams<M> ? [params?: CoreParams<M>, options?: CallOptions] : [params: CoreParams<M>, options?: CallOptions]): Promise<CoreResult<M>> {
+  async call<M extends CoreMethod>(
+    method: M,
+    ...args: undefined extends CoreParams<M> ? [params?: CoreParams<M>, options?: CallOptions] : [params: CoreParams<M>, options?: CallOptions]
+  ): Promise<CoreResult<M>> {
     if (this.#reconnecting) await this.#reconnecting;
     const [params, options] = args;
     return (await this.#rawCall(method, params, options)) as CoreResult<M>;

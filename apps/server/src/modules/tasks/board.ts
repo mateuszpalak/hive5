@@ -86,5 +86,5 @@ export function renumbered(n: number): number[] {
 /** "web-app" → "WEB" style prefix used for task keys (WEB-12). */
 export function taskKeyPrefix(projectSlug: string): string {
   const letters = projectSlug.replace(/[^a-z0-9]/gi, '').toUpperCase();
-  return (letters.slice(0, 4) || 'TASK');
+  return letters.slice(0, 4) || 'TASK';
 }

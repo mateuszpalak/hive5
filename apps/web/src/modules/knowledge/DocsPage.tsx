@@ -38,7 +38,16 @@ export function DocsPage() {
 
   const newDocSearch = clean({ scope: filters.scope === 'agent' ? undefined : filters.scope, projectId: filters.projectId, type: filters.type });
 
-  const tree$ = <DocTree counts={tree.data ?? []} filters={filters} onSelect={(f) => { setFilters({ ...f, q: filters.q, mode: filters.mode }); setTreeOpen(false); }} />;
+  const tree$ = (
+    <DocTree
+      counts={tree.data ?? []}
+      filters={filters}
+      onSelect={(f) => {
+        setFilters({ ...f, q: filters.q, mode: filters.mode });
+        setTreeOpen(false);
+      }}
+    />
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -57,7 +66,14 @@ export function DocsPage() {
             <div className="flex gap-2">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-subtle" />
-                <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Szukaj w wiedzy… (słowa albo pytanie, np. „jak wdrażamy na produkcję?”)" className="pl-8" aria-label="Szukaj w wiedzy" />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Szukaj w wiedzy… (słowa albo pytanie, np. „jak wdrażamy na produkcję?”)"
+                  className="pl-8"
+                  aria-label="Szukaj w wiedzy"
+                />
               </div>
               <SearchModeSelect value={filters.mode} onChange={(mode) => setFilters({ ...filters, mode }, true)} className="hidden sm:block" />
               {/* desktop: the tree lives in the Wiedza section sidebar — this button stands in while it's hidden */}
@@ -249,4 +265,3 @@ function DocRow({ doc, snippet, onTag, badges }: { doc: DocSummary; snippet: Rea
     </div>
   );
 }
-

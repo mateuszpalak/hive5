@@ -1,16 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, catalogKeys as mkKeys, useSession } from '@/shell';
-import type {
-  InstallationSettings,
-  InstallationView,
-  InstallResult,
-  OrgItemEditable,
-  OrgItemInput,
-  OrgItemKind,
-  OrgItemSummary,
-  PlanStepView,
-  CatalogKind,
-} from './types';
+import type { InstallationSettings, InstallationView, InstallResult, OrgItemEditable, OrgItemInput, OrgItemKind, OrgItemSummary, PlanStepView, CatalogKind } from './types';
 
 const BASE = '/api/marketplace';
 

@@ -45,7 +45,9 @@ export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): v
     const body = canvasSetBodySchema.parse(req.body);
     const { user, org } = await context(req);
     await canvas.assertWrite(user.id, channelId, org.id);
-    return written(await canvas.set(channelId, { body: body.body, expectedRevision: body.expectedRevision, ...(body.title !== undefined ? { title: body.title } : {}) }, { kind: 'user', id: user.id }));
+    return written(
+      await canvas.set(channelId, { body: body.body, expectedRevision: body.expectedRevision, ...(body.title !== undefined ? { title: body.title } : {}) }, { kind: 'user', id: user.id }),
+    );
   });
 
   app.post('/channels/:channelId/append', member, async (req) => {

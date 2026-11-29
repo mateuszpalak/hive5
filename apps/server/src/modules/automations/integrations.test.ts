@@ -95,7 +95,9 @@ describe('integrations through the marketplace', () => {
   it('serves app tools with the project mapping applied', async () => {
     const fetchMock = vi.fn(async (url: string | URL | Request) => {
       expect(String(url)).toBe('https://api.github.com/repos/acme/web/pulls/3');
-      return new Response(JSON.stringify({ number: 3, title: 'T', body: '', html_url: 'u', state: 'open', user: { login: 'x' }, head: { ref: 'h', sha: 's' }, base: { ref: 'main' } }), { headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({ number: 3, title: 'T', body: '', html_url: 'u', state: 'open', user: { login: 'x' }, head: { ref: 'h', sha: 's' }, base: { ref: 'main' } }), {
+        headers: { 'content-type': 'application/json' },
+      });
     });
     vi.stubGlobal('fetch', fetchMock);
     try {
@@ -119,7 +121,11 @@ describe('integrations through the marketplace', () => {
         method: 'POST',
         url: '/api/automations',
         headers: headers(),
-        payload: { name: 'PR → wiadomość', trigger: { kind: 'webhook', source: 'github', event: 'pull_request.*' }, actions: [{ kind: 'create_task', projectId: '{{projectId}}', title: 'Review: {{pr.title}}' }] },
+        payload: {
+          name: 'PR → wiadomość',
+          trigger: { kind: 'webhook', source: 'github', event: 'pull_request.*' },
+          actions: [{ kind: 'create_task', projectId: '{{projectId}}', title: 'Review: {{pr.title}}' }],
+        },
       })
     ).json<{ automation: AutomationDef }>().automation;
     const created: string[] = [];
@@ -129,7 +135,11 @@ describe('integrations through the marketplace', () => {
         return { id: '00000000-0000-4000-8000-000000000001', number: 1, title: input.title, projectId: input.projectId };
       },
     } as never);
-    const payload = JSON.stringify({ action: 'opened', repository: { full_name: 'acme/web' }, pull_request: { number: 9, title: 'Dark mode', body: null, html_url: 'h', state: 'open', user: null, head: { ref: 'a', sha: 'b' }, base: { ref: 'main' } } });
+    const payload = JSON.stringify({
+      action: 'opened',
+      repository: { full_name: 'acme/web' },
+      pull_request: { number: 9, title: 'Dark mode', body: null, html_url: 'h', state: 'open', user: null, head: { ref: 'a', sha: 'b' }, base: { ref: 'main' } },
+    });
     const raw = `payload=${encodeURIComponent(payload)}`;
     const res = await t.app.inject({
       method: 'POST',
@@ -148,9 +158,21 @@ describe('integrations through the marketplace', () => {
   it('turns an installed catalog automation into an automation (disabled until settings are complete)', async () => {
     const dir = new URL('../../../../../catalog/automations/sentry-bugfix/1.0.0/', import.meta.url).pathname;
     const original = mp.service.getInstalledItem;
-    const installation = { id: 'i1', orgId, kind: 'automation' as const, slug: 'sentry-bugfix', version: '1.0.0', enabled: true, settings: {} as JsonObject, installedBy: (await t.identity.listMembers(orgId))[0]!.userId, installedAt: '', updatedAt: '' };
+    const installation = {
+      id: 'i1',
+      orgId,
+      kind: 'automation' as const,
+      slug: 'sentry-bugfix',
+      version: '1.0.0',
+      enabled: true,
+      settings: {} as JsonObject,
+      installedBy: (await t.identity.listMembers(orgId))[0]!.userId,
+      installedAt: '',
+      updatedAt: '',
+    };
     mp.service.getInstalledItem = (async (input: { orgId: string; slug: string; kind?: string }) => {
-      if (input.kind === 'automation') return { installation, manifest: { name: 'Nowy błąd w Sentry → zadanie + workflow bugfix', description: 'Katalog', automation: { entry: 'automation.json' } }, dir };
+      if (input.kind === 'automation')
+        return { installation, manifest: { name: 'Nowy błąd w Sentry → zadanie + workflow bugfix', description: 'Katalog', automation: { entry: 'automation.json' } }, dir };
       return original(input);
     }) as typeof original;
     try {

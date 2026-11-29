@@ -18,8 +18,21 @@ afterEach(() => {
 });
 
 const base: Omit<AutomationDef, 'trigger'> = {
-  id: 'a1', orgId: 'o', projectId: null, name: 'x', description: '', enabled: true, actions: [{ kind: 'post_message', channelId: '00000000-0000-0000-0000-000000000001', body: 'hej' }],
-  ownerId: 'u1', dedupeKey: '', createdBy: 'u1', catalogSlug: null, lastStatus: null, lastRunAt: null, createdAt: '', updatedAt: '',
+  id: 'a1',
+  orgId: 'o',
+  projectId: null,
+  name: 'x',
+  description: '',
+  enabled: true,
+  actions: [{ kind: 'post_message', channelId: '00000000-0000-0000-0000-000000000001', body: 'hej' }],
+  ownerId: 'u1',
+  dedupeKey: '',
+  createdBy: 'u1',
+  catalogSlug: null,
+  lastStatus: null,
+  lastRunAt: null,
+  createdAt: '',
+  updatedAt: '',
 } as unknown as Omit<AutomationDef, 'trigger'>;
 
 describe('schedule catch-up policy in the editor', () => {
@@ -48,24 +61,63 @@ describe('poll trigger in the editor', () => {
     expect(validateDraft(d)).toEqual({});
     d.poll.intervalMinutes = 0;
     expect(validateDraft(d)['poll']).toBeTruthy();
-    expect(describeTrigger(a.trigger, { apps: [{ slug: 'github', name: 'GitHub', icon: null, events: [{ event: 'pull_request.opened', label: 'Nowy pull request', variables: [] }] }], events: [] })).toBe('GitHub: Nowy pull request (odpytywanie co 10 minut)');
+    expect(
+      describeTrigger(a.trigger, { apps: [{ slug: 'github', name: 'GitHub', icon: null, events: [{ event: 'pull_request.opened', label: 'Nowy pull request', variables: [] }] }], events: [] }),
+    ).toBe('GitHub: Nowy pull request (odpytywanie co 10 minut)');
   });
 
   it('describes poller state', () => {
     const now = Date.parse('2026-11-26T10:00:00Z');
     expect(describePoller({ enabled: false, lastPolledAt: null, lastError: null, failures: 0, lastEventCount: 0, nextPollAt: null }, now)).toBe('Wyłączone');
     expect(describePoller({ enabled: true, lastPolledAt: null, lastError: null, failures: 0, lastEventCount: 0, nextPollAt: null }, now)).toMatch(/pierwsze odpytanie/);
-    expect(describePoller({ enabled: true, lastPolledAt: '2026-11-26T09:58:00Z', lastError: 'Bad credentials', failures: 3, lastEventCount: 0, nextPollAt: null }, now)).toBe('Błąd (3×): Bad credentials');
+    expect(describePoller({ enabled: true, lastPolledAt: '2026-11-26T09:58:00Z', lastError: 'Bad credentials', failures: 3, lastEventCount: 0, nextPollAt: null }, now)).toBe(
+      'Błąd (3×): Bad credentials',
+    );
     expect(describePoller({ enabled: true, lastPolledAt: '2026-11-26T09:58:00Z', lastError: null, failures: 0, lastEventCount: 1, nextPollAt: null }, now)).toContain('1 nowe zdarzenie');
   });
 });
 
 const integration = (over: Partial<IntegrationSummary['delivery'] & object> = {}): IntegrationSummary => ({
-  slug: 'github', name: 'GitHub', description: '', version: '1.1.0', icon: null, available: true, configured: true, enabled: true, settings: {}, secrets: {}, fields: [], webhookUrl: '', webhookEvents: [], tools: [], actions: [], updatedAt: null,
+  slug: 'github',
+  name: 'GitHub',
+  description: '',
+  version: '1.1.0',
+  icon: null,
+  available: true,
+  configured: true,
+  enabled: true,
+  settings: {},
+  secrets: {},
+  fields: [],
+  webhookUrl: '',
+  webhookEvents: [],
+  tools: [],
+  actions: [],
+  updatedAt: null,
   delivery: {
     mode: 'webhook',
     webhook: { configured: true, lastAt: null, lastEvent: null, count: 0 },
-    polling: { supported: true, enabled: false, intervalSeconds: 300, defaultIntervalSeconds: 300, pollers: [{ id: 'pull_requests', description: 'Nowe pull requesty', events: [], enabled: false, intervalSeconds: 300, lastPolledAt: null, nextPollAt: null, lastError: null, failures: 0, lastEventCount: 0, lastEventAt: null }] },
+    polling: {
+      supported: true,
+      enabled: false,
+      intervalSeconds: 300,
+      defaultIntervalSeconds: 300,
+      pollers: [
+        {
+          id: 'pull_requests',
+          description: 'Nowe pull requesty',
+          events: [],
+          enabled: false,
+          intervalSeconds: 300,
+          lastPolledAt: null,
+          nextPollAt: null,
+          lastError: null,
+          failures: 0,
+          lastEventCount: 0,
+          lastEventAt: null,
+        },
+      ],
+    },
     ...over,
   },
 });
@@ -84,7 +136,11 @@ describe('integration delivery status', () => {
 
   it('when polling is on: badge, poller errors and „Sprawdź teraz”', () => {
     const i = integration({ mode: 'polling', webhook: { configured: false, lastAt: null, lastEvent: null, count: 0 } });
-    i.delivery!.polling = { ...i.delivery!.polling, enabled: true, pollers: [{ ...i.delivery!.polling.pollers[0]!, enabled: true, lastPolledAt: new Date().toISOString(), lastError: 'Bad credentials', failures: 2 }] };
+    i.delivery!.polling = {
+      ...i.delivery!.polling,
+      enabled: true,
+      pollers: [{ ...i.delivery!.polling.pollers[0]!, enabled: true, lastPolledAt: new Date().toISOString(), lastError: 'Bad credentials', failures: 2 }],
+    };
     render(<DeliveryPanel integration={i} canEdit />);
     expect(screen.getByText(/Bad credentials/)).toBeTruthy();
     expect(screen.getByText(/wymaga publicznego adresu/)).toBeTruthy();

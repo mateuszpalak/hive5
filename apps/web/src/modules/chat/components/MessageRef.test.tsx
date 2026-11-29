@@ -7,14 +7,32 @@ const CH = '11111111-1111-4111-8111-111111111111';
 const OK = '22222222-2222-4222-8222-222222222222';
 const SECRET = '44444444-4444-4444-8444-444444444444';
 
-vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/plain-text')>('@/lib/plain-text')), useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }), platform: { isNative: false } }));
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/plain-text')>('@/lib/plain-text')),
+  useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }),
+  platform: { isNative: false },
+}));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('../api', () => ({
   chatKeys: { channel: (id: string) => ['chat', 'channel', id] },
   chatApi: {
     message: async (id: string) => {
       if (id !== OK) throw Object.assign(new Error('Brak dostępu'), { status: 403 });
-      return { id: OK, channelId: CH, threadId: null, author: { kind: 'agent', id: 'agent-1' }, body: 'Raport **gotowy**, szczegóły w wątku', mentions: [], reactions: [], attachments: [], replyCount: 0, metadata: {}, editedAt: null, deletedAt: null, createdAt: '2026-11-28T10:00:00.000Z' };
+      return {
+        id: OK,
+        channelId: CH,
+        threadId: null,
+        author: { kind: 'agent', id: 'agent-1' },
+        body: 'Raport **gotowy**, szczegóły w wątku',
+        mentions: [],
+        reactions: [],
+        attachments: [],
+        replyCount: 0,
+        metadata: {},
+        editedAt: null,
+        deletedAt: null,
+        createdAt: '2026-11-28T10:00:00.000Z',
+      };
     },
     channel: vi.fn(),
   },

@@ -89,7 +89,9 @@ export function EntityPicker({
   invalid?: boolean;
 }) {
   if (items === null) {
-    return <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={`${placeholder} (ID lub {{zmienna}})`} aria-invalid={invalid || undefined} className="font-mono text-xs" />;
+    return (
+      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={`${placeholder} (ID lub {{zmienna}})`} aria-invalid={invalid || undefined} className="font-mono text-xs" />
+    );
   }
   const known = items.some((i) => i.id === value) || allowTemplate?.some((t) => t.value === value) || value === '';
   return (

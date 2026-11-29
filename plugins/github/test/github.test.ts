@@ -57,7 +57,13 @@ describe('github plugin', () => {
     expect(resolveRepo(settings, { repo: 'x/y' })).toBe('x/y');
     expect(resolveRepo(settings, { projectId: 'proj-1' })).toBe('acme/web');
     expect(resolveRepo(settings, { projectId: 'other' })).toBe('acme/web'); // single mapping
-    const many = settingsSchema.parse({ token: 't', repos: [{ projectId: 'a', repo: 'a/a' }, { projectId: 'b', repo: 'b/b' }] });
+    const many = settingsSchema.parse({
+      token: 't',
+      repos: [
+        { projectId: 'a', repo: 'a/a' },
+        { projectId: 'b', repo: 'b/b' },
+      ],
+    });
     expect(() => resolveRepo(many, {})).toThrow(/repozytorium/);
     expect(() => resolveRepo(settings, { repo: 'bad' })).toThrow(/Niepoprawne/);
   });

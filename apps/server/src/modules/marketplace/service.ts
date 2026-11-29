@@ -13,16 +13,7 @@ import { parseCatalogManifest, type CatalogManifest } from './channel-template.t
 import { entryFile, isCodeKind, itemKey, KIND_DIRS, KIND_LABEL, type CatalogKind } from './kinds.ts';
 import { changelogSince, dependentsOf, isInstallable, orphans, planInstall, resolveRefKind, ResolveError, type InstalledRef, type PlanStep } from './resolver.ts';
 import { createSecretBox, publicSettings, revealSettings } from './secrets.ts';
-import type {
-  AppHandle,
-  CatalogItemDetail,
-  CatalogItemView,
-  DependencyView,
-  InstallationView,
-  InstallResult,
-  PlanStepView,
-  UninstallResult,
-} from './types.ts';
+import type { AppHandle, CatalogItemDetail, CatalogItemView, DependencyView, InstallationView, InstallResult, PlanStepView, UninstallResult } from './types.ts';
 
 /** Row of the `installations` table (camelCase). */
 export interface InstallationRow {
@@ -77,13 +68,7 @@ export type MarketplaceServiceImpl = Omit<MarketplaceService, 'list' | 'install'
   materializeOrgVersion(orgId: Id, row: OrgVersionRow): Promise<string>;
 };
 
-const norm = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/ł/g, 'l')
-    .replace(/Ł/g, 'L')
-    .toLowerCase();
+const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').toLowerCase();
 
 export function matchesQuery(v: CatalogVersion, query: string): boolean {
   const terms = norm(query).split(/\s+/).filter(Boolean);
@@ -531,10 +516,9 @@ export function createMarketplaceService(ctx: ModuleContext): MarketplaceService
         if (!target) throw notFound(`Element ${KIND_LABEL[kind]} „${slug}” nie jest zainstalowany`);
         const dependents = dependentsOf(index, rows, target);
         if (dependents.length && !force) {
-          throw conflict(
-            `Nie można odinstalować — używa go: ${dependents.map((d) => `${KIND_LABEL[d.kind]} „${index.latest(d.kind, d.slug)?.manifest.name ?? d.slug}”`).join(', ')}`,
-            { dependents: dependents.map((d) => ({ kind: d.kind, slug: d.slug, version: d.version })) },
-          );
+          throw conflict(`Nie można odinstalować — używa go: ${dependents.map((d) => `${KIND_LABEL[d.kind]} „${index.latest(d.kind, d.slug)?.manifest.name ?? d.slug}”`).join(', ')}`, {
+            dependents: dependents.map((d) => ({ kind: d.kind, slug: d.slug, version: d.version })),
+          });
         }
         const remaining = rows.filter((r) => r !== target);
         const orphaned = orphans(index, remaining) as InstallationRow[];

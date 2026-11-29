@@ -113,7 +113,11 @@ describe('gate decision logic', () => {
     const more = voteFeedback('approve', gate({ decisions: [vote('ala'), vote('bartek')], card: card(['ala', 'bartek']) }), memberName);
     expect(more.title).toBe('Twój głos zapisany');
     expect(more.description).toContain('czeka jeszcze na 1 osobę (Cezary)');
-    const reqs = voteFeedback('approve', gate({ card: card(['ala', 'bartek', 'cezary'], [{ id: 'criteria:c1', kind: 'criteria', label: 'Testy', source: 'workflow', state: 'pending' }]) }), memberName);
+    const reqs = voteFeedback(
+      'approve',
+      gate({ card: card(['ala', 'bartek', 'cezary'], [{ id: 'criteria:c1', kind: 'criteria', label: 'Testy', source: 'workflow', state: 'pending' }]) }),
+      memberName,
+    );
     expect(reqs.description).toContain('brakuje jeszcze: 1 wymaganie na karcie');
     expect(voteFeedback('reject', gate({ status: 'rejected' })).title).toBe('Bramka odrzucona');
     expect(plural(1, 'osobę', 'osoby', 'osób')).toBe('osobę');
@@ -156,7 +160,14 @@ describe('GateDecisionCard', () => {
 
   it('approves with ⌘↵ / Ctrl+↵ and reports what the vote did', async () => {
     const a = gate();
-    render(<GateDecisionCard detail={detail(a)} approval={a} catalog={{ members: Object.entries(names).map(([id, name]) => ({ id, name, email: '', avatarUrl: null, role: 'member' })), agents: [], actions: [] }} current />);
+    render(
+      <GateDecisionCard
+        detail={detail(a)}
+        approval={a}
+        catalog={{ members: Object.entries(names).map(([id, name]) => ({ id, name, email: '', avatarUrl: null, role: 'member' })), agents: [], actions: [] }}
+        current
+      />,
+    );
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true, ctrlKey: true });
     expect(decideMock).not.toHaveBeenCalled(); // both modifiers: not our shortcut
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
@@ -206,7 +217,13 @@ describe('GateDecisionCard', () => {
 
 describe('ApprovalCard (Do zatwierdzenia)', () => {
   it('summarises and sends the decision to the gate card — no one-click approve', () => {
-    const a = { ...gate({ decisions: [vote('ala')], card: card(['ala'], [{ id: 'artifact:changelog', kind: 'required_artifact', label: 'Artefakt: changelog', source: 'workflow', state: 'pending' }]) }), workflowName: 'Wydanie', workflowId: 'w1', taskId: null, projectId: null } as PendingApproval;
+    const a = {
+      ...gate({ decisions: [vote('ala')], card: card(['ala'], [{ id: 'artifact:changelog', kind: 'required_artifact', label: 'Artefakt: changelog', source: 'workflow', state: 'pending' }]) }),
+      workflowName: 'Wydanie',
+      workflowId: 'w1',
+      taskId: null,
+      projectId: null,
+    } as PendingApproval;
     render(<ApprovalCard approval={a} memberName={memberName} />);
     expect(screen.getByText('1 z 3 wymagań spełnione')).toBeTruthy();
     expect(screen.getByText('czeka na: Bartek, Cezary')).toBeTruthy();

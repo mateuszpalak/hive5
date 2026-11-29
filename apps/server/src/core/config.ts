@@ -8,9 +8,7 @@ import { z } from 'zod';
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 export const SERVER_SRC = resolve(REPO_ROOT, 'apps/server/src');
 
-const bool = z
-  .union([z.boolean(), z.string()])
-  .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())));
+const bool = z.union([z.boolean(), z.string()]).transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())));
 
 const csv = z
   .string()
@@ -70,7 +68,16 @@ const envSchema = z.object({
 });
 
 /** Variables that may come from HIVE_SECRETS_FILE (and are removed from process.env after loading). */
-export const SECRET_ENV_KEYS = ['SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'DATABASE_URL', 'POSTGRES_PASSWORD', 'GOOGLE_CLIENT_ID', 'HIVE_ALLOWED_EMAILS', 'HIVE_ALLOWED_DOMAINS', 'HIVE_ORG_NAME'] as const;
+export const SECRET_ENV_KEYS = [
+  'SESSION_SECRET',
+  'GOOGLE_CLIENT_SECRET',
+  'DATABASE_URL',
+  'POSTGRES_PASSWORD',
+  'GOOGLE_CLIENT_ID',
+  'HIVE_ALLOWED_EMAILS',
+  'HIVE_ALLOWED_DOMAINS',
+  'HIVE_ORG_NAME',
+] as const;
 
 /** development fallback only — production refuses it (docker/rotate-postgres-password.sh) */
 const DEV_DATABASE_URL = 'postgres://hive:hive@127.0.0.1:5442/hive';

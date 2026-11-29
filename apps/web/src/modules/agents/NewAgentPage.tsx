@@ -94,7 +94,13 @@ function StartChooser({ onPick }: { onPick: (step: 'gallery' | 'blank') => void 
         art={
           <span className="flex -space-x-3" aria-hidden>
             {PREVIEW_MASCOTS.map((slug, i) => (
-              <img key={slug} src={`/mascots/${slug}.webp`} alt="" draggable={false} className={cn('size-14 object-contain drop-shadow-[0_2px_3px_rgb(120_53_15/0.25)] select-none', i === 1 && '-translate-y-1.5')} />
+              <img
+                key={slug}
+                src={`/mascots/${slug}.webp`}
+                alt=""
+                draggable={false}
+                className={cn('size-14 object-contain drop-shadow-[0_2px_3px_rgb(120_53_15/0.25)] select-none', i === 1 && '-translate-y-1.5')}
+              />
             ))}
           </span>
         }
@@ -194,7 +200,11 @@ function TemplateCard({ item, detail, onPick, autoFocus }: { item: CatalogItemVi
       </span>
       <span className="line-clamp-3 text-sm text-pretty text-muted">{item.description}</span>
       <span className="mt-auto">
-        {t && detail ? <NeedsList skills={t.skills} apps={t.apps} permissions={t.permissions} missing={missingDependencies(detail.dependencies).length} inTeam={!!item.installed} /> : <span className="block h-5 w-2/3 animate-pulse rounded bg-surface-2" />}
+        {t && detail ? (
+          <NeedsList skills={t.skills} apps={t.apps} permissions={t.permissions} missing={missingDependencies(detail.dependencies).length} inTeam={!!item.installed} />
+        ) : (
+          <span className="block h-5 w-2/3 animate-pulse rounded bg-surface-2" />
+        )}
       </span>
     </button>
   );

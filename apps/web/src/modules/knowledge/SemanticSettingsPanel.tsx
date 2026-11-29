@@ -56,9 +56,7 @@ export function SemanticSettingsPanel() {
           {!s.available && (
             <p className="flex items-start gap-2 rounded-lg bg-surface-2 p-3 text-muted">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
-              <span>
-                Niedostępne na tym serwerze: {s.unavailableReason || 'model nie jest skonfigurowany'}. Wyszukiwanie działa w trybie pełnotekstowym.
-              </span>
+              <span>Niedostępne na tym serwerze: {s.unavailableReason || 'model nie jest skonfigurowany'}. Wyszukiwanie działa w trybie pełnotekstowym.</span>
             </p>
           )}
           {s.available && !s.enabled && <p className="text-muted">Wyłączone dla organizacji — wszystkie wyszukiwania są pełnotekstowe. Indeks nie jest aktualizowany.</p>}
@@ -103,9 +101,7 @@ export function SemanticSettingsPanel() {
           {s.lastError && (
             <p className="flex items-start gap-2 rounded-lg bg-danger-soft p-3 text-danger">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              <span>
-                Ostatni błąd modelu: {s.lastError}. Do czasu ponownej próby wyszukiwanie działa pełnotekstowo.
-              </span>
+              <span>Ostatni błąd modelu: {s.lastError}. Do czasu ponownej próby wyszukiwanie działa pełnotekstowo.</span>
             </p>
           )}
 

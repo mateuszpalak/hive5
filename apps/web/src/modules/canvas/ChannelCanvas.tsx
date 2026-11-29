@@ -69,7 +69,12 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
     if (mode === 'edit') textarea.current?.focus();
   }, [mode]);
 
-  if (q.isLoading) return <Shell layout={layout} onClose={onClose} title="Dokument kanału"><Spinner className="mx-auto my-10 size-5" /></Shell>;
+  if (q.isLoading)
+    return (
+      <Shell layout={layout} onClose={onClose} title="Dokument kanału">
+        <Spinner className="mx-auto my-10 size-5" />
+      </Shell>
+    );
   if (q.isError || !canvas) {
     const err = q.error;
     const disabled = err instanceof ApiError && err.code === 'feature_disabled';
@@ -127,7 +132,8 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
     setConflict(null);
     setShowRemote(false);
     setEditorView('write');
-    if (conflicts) toast.warning(`Do rozstrzygnięcia: ${pluralConflicts(conflicts)}`, { description: 'Sporne fragmenty są oznaczone liniami <<<<<<<, ======= i >>>>>>>. Zostaw właściwą treść i usuń znaczniki.' });
+    if (conflicts)
+      toast.warning(`Do rozstrzygnięcia: ${pluralConflicts(conflicts)}`, { description: 'Sporne fragmenty są oznaczone liniami <<<<<<<, ======= i >>>>>>>. Zostaw właściwą treść i usuń znaczniki.' });
     else toast.success('Połączono zmiany bez konfliktów', { description: 'Sprawdź treść i zapisz.' });
   };
 
@@ -210,8 +216,7 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
       {canvas.publishedDocId && mode === 'view' && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
           <Badge>
-            <BookOpenCheck className="size-3" />
-            W wiedzy
+            <BookOpenCheck className="size-3" />W wiedzy
           </Badge>
           <Link to="/knowledge/doc/$docId" params={{ docId: canvas.publishedDocId }} className="text-link">
             Otwórz opublikowany dokument
@@ -233,7 +238,13 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
             icon={<FileText />}
             title="Dokument jest pusty"
             description="Wspólna notatka kanału: plan, ustalenia, oś czasu. Agenci w kanale też mogą ją czytać i uzupełniać."
-            action={canWrite ? <Button variant="primary" icon={<Pencil className="size-4" />} onClick={startEdit}>Zacznij pisać</Button> : undefined}
+            action={
+              canWrite ? (
+                <Button variant="primary" icon={<Pencil className="size-4" />} onClick={startEdit}>
+                  Zacznij pisać
+                </Button>
+              ) : undefined
+            }
           />
         ))}
 
@@ -261,8 +272,19 @@ export function ChannelCanvas({ channelId, channelName, layout, onClose }: { cha
               Dokument zawiera znaczniki konfliktu (&lt;&lt;&lt;&lt;&lt;&lt;&lt; / ======= / &gt;&gt;&gt;&gt;&gt;&gt;&gt;). Zostaw właściwą treść i usuń znaczniki, aby zapisać.
             </p>
           )}
-          {tooLarge && <p role="alert" className="text-sm text-danger">Dokument jest za duży (limit 256 KB).</p>}
-          <Input aria-label="Tytuł dokumentu" placeholder="Tytuł (opcjonalnie)" value={draft.title} maxLength={200} onChange={(e) => setDraft({ ...draft, title: e.target.value })} onKeyDown={onKeyDown} />
+          {tooLarge && (
+            <p role="alert" className="text-sm text-danger">
+              Dokument jest za duży (limit 256 KB).
+            </p>
+          )}
+          <Input
+            aria-label="Tytuł dokumentu"
+            placeholder="Tytuł (opcjonalnie)"
+            value={draft.title}
+            maxLength={200}
+            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+            onKeyDown={onKeyDown}
+          />
           <div className="flex items-center gap-2">
             <Tabs
               variant="pill"

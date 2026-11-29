@@ -60,22 +60,11 @@ export function MarketplacePage() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <PageHeader
-        icon={<Store />}
-        title="Marketplace"
-        description="Agenci, skille, aplikacje, workflow, automatyzacje i zasady dla Twojej organizacji"
-        actions={<CreateMenu />}
-      />
+      <PageHeader icon={<Store />} title="Marketplace" description="Agenci, skille, aplikacje, workflow, automatyzacje i zasady dla Twojej organizacji" actions={<CreateMenu />} />
       <div className="sticky top-0 z-10 border-b border-border bg-bg/95 px-4 pt-3 backdrop-blur sm:px-6">
         <div className="relative max-w-xl">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-subtle" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Szukaj po nazwie, opisie lub tagu…"
-            aria-label="Szukaj w marketplace"
-            className="pr-9 pl-9"
-          />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Szukaj po nazwie, opisie lub tagu…" aria-label="Szukaj w marketplace" className="pr-9 pl-9" />
           {query && (
             <button type="button" aria-label="Wyczyść" onClick={() => setQuery('')} className="absolute top-2 right-2 rounded p-0.5 text-muted hover:text-fg">
               <X className="size-4" />
@@ -127,16 +116,15 @@ function BrowseTab({ kind, query, liveQuery }: { kind: CatalogKind | undefined; 
   // instant client-side narrowing while the server search is debounced
   const shown = useMemo(() => filterItems(items.data ?? [], liveQuery.trim()), [items.data, liveQuery]);
 
-  if (items.isLoading) return <div className="flex justify-center py-12"><Spinner /></div>;
+  if (items.isLoading)
+    return (
+      <div className="flex justify-center py-12">
+        <Spinner />
+      </div>
+    );
   if (items.error) return <EmptyState title="Nie udało się wczytać marketplace" description={(items.error as Error).message} />;
   if (shown.length === 0) {
-    return (
-      <EmptyState
-        icon={<Search />}
-        title={query ? 'Brak wyników' : 'Pusto'}
-        description={query ? `Nic nie pasuje do „${query}”.` : kind ? KIND_META[kind].description : undefined}
-      />
-    );
+    return <EmptyState icon={<Search />} title={query ? 'Brak wyników' : 'Pusto'} description={query ? `Nic nie pasuje do „${query}”.` : kind ? KIND_META[kind].description : undefined} />;
   }
 
   if (!kind && !query) {
@@ -197,7 +185,12 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
   const [update, setUpdate] = useState<InstallationView | null>(null);
   const [kindFilter, setKindFilter] = useState<CatalogKind | 'all'>('all');
 
-  if (loading) return <div className="flex justify-center py-12"><Spinner /></div>;
+  if (loading)
+    return (
+      <div className="flex justify-center py-12">
+        <Spinner />
+      </div>
+    );
   const q = query.toLowerCase();
   const list = (installations ?? []).filter((i) => (kindFilter === 'all' || i.kind === kindFilter) && (!q || i.name.toLowerCase().includes(q) || i.slug.includes(q)));
   const updates = (installations ?? []).filter((i) => i.updateAvailable);
@@ -249,15 +242,14 @@ function InstalledTab({ query, installations, loading }: { query: string; instal
                 {i.source === 'org' && ' · organizacja'}
               </p>
             </Link>
-            {i.updateAvailable && (
-              isAdmin ? (
+            {i.updateAvailable &&
+              (isAdmin ? (
                 <Button size="sm" variant="outline" icon={<ArrowUpCircle className="size-4" />} onClick={() => setUpdate(i)}>
                   {i.latestVersion}
                 </Button>
               ) : (
                 <Badge tone="warning">Aktualizacja {i.latestVersion}</Badge>
-              )
-            )}
+              ))}
             <Switch
               checked={i.enabled}
               label={i.enabled ? 'Wyłącz' : 'Włącz'}
@@ -279,7 +271,12 @@ function MineTab({ query }: { query: string }) {
   const del = useDeleteOrgItem();
   const [toDelete, setToDelete] = useState<OrgItemSummary | null>(null);
 
-  if (items.isLoading) return <div className="flex justify-center py-12"><Spinner /></div>;
+  if (items.isLoading)
+    return (
+      <div className="flex justify-center py-12">
+        <Spinner />
+      </div>
+    );
   const q = query.toLowerCase();
   const list = (items.data ?? []).filter((i) => !q || i.name.toLowerCase().includes(q) || i.slug.includes(q));
 

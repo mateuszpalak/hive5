@@ -93,7 +93,15 @@ describe('org item editor', () => {
 
   it('maps the form to the API input', () => {
     const s = { ...initialEditorState('guideline'), name: ' Kotlin ', description: 'Zasady', tags: 'kotlin, android ,', appliesTo: 'kotlin', content: '# K' };
-    expect(toInput('guideline', s)).toEqual({ name: 'Kotlin', description: 'Zasady', category: 'guidelines', tags: ['kotlin', 'android'], icon: null, content: '# K', guideline: { appliesTo: ['kotlin'] } });
+    expect(toInput('guideline', s)).toEqual({
+      name: 'Kotlin',
+      description: 'Zasady',
+      category: 'guidelines',
+      tags: ['kotlin', 'android'],
+      icon: null,
+      content: '# K',
+      guideline: { appliesTo: ['kotlin'] },
+    });
   });
 });
 
@@ -128,7 +136,11 @@ describe('content view', () => {
   it('summarizes automations', () => {
     render(
       <AutomationSummary
-        json={JSON.stringify({ trigger: { kind: 'schedule', cron: '0 9 * * *' }, actions: [{ kind: 'run_agent', agentSlug: 'team-digest', instruction: 'Digest' }], settings: [{ key: 'channelId', label: 'Kanał', required: true }] })}
+        json={JSON.stringify({
+          trigger: { kind: 'schedule', cron: '0 9 * * *' },
+          actions: [{ kind: 'run_agent', agentSlug: 'team-digest', instruction: 'Digest' }],
+          settings: [{ key: 'channelId', label: 'Kanał', required: true }],
+        })}
       />,
     );
     expect(screen.getByText('Harmonogram: 0 9 * * * (Europe/Warsaw)')).toBeTruthy();

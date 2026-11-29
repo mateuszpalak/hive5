@@ -65,7 +65,10 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
       <legend className="mb-1.5 text-sm font-medium">Kto może mnie wołać</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {AGENT_INVOCATION_MODES.map((mode) => (
-          <label key={mode} className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors', value.mode === mode ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2')}>
+          <label
+            key={mode}
+            className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors', value.mode === mode ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2')}
+          >
             <span className="flex items-center gap-2 text-sm font-medium">
               <input type="radio" name="invocation" value={mode} checked={value.mode === mode} onChange={() => onChange({ ...value, mode })} className="accent-[var(--color-accent)]" />
               {AGENT_INVOCATION_MODE_LABELS[mode]}
@@ -96,7 +99,10 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
           {value.allowlist.length === 0 && !members.isLoading && <p className="px-2 pt-1 text-xs text-muted">Nikogo nie wybrano — agenta możesz wołać tylko Ty.</p>}
         </div>
       )}
-      <p className="text-xs text-muted">W czacie właściciel (i administrator) może napisać do agenta: <code>!stop</code> przerywa bieżący przebieg, <code>!reset</code> zaczyna nową sesję, <code>!off</code> wyłącza agenta, <code>!on</code> włącza go ponownie.</p>
+      <p className="text-xs text-muted">
+        W czacie właściciel (i administrator) może napisać do agenta: <code>!stop</code> przerywa bieżący przebieg, <code>!reset</code> zaczyna nową sesję, <code>!off</code> wyłącza agenta,{' '}
+        <code>!on</code> włącza go ponownie.
+      </p>
     </fieldset>
   );
 }
@@ -132,10 +138,18 @@ export function GuardsField({ value, onChange }: { value: AgentGuardSettings; on
               ))}
             </Select>
           )}
-          <Switch label="Dokańczaj listę TODO" checked={value.todoContinuation.enabled} onChange={(on) => onChange({ ...value, todoContinuation: { enabled: on, maxPerPrompt: value.todoContinuation.maxPerPrompt || 3 } })} />
+          <Switch
+            label="Dokańczaj listę TODO"
+            checked={value.todoContinuation.enabled}
+            onChange={(on) => onChange({ ...value, todoContinuation: { enabled: on, maxPerPrompt: value.todoContinuation.maxPerPrompt || 3 } })}
+          />
         </div>,
       )}
-      {row('Zawsze odpowiadaj w czacie', 'Tura wywołana z czatu nie kończy się bez odpowiedzi dla osoby, która wołała agenta.', <Switch label="Zawsze odpowiadaj w czacie" checked={value.replyGuard} onChange={(on) => onChange({ ...value, replyGuard: on })} />)}
+      {row(
+        'Zawsze odpowiadaj w czacie',
+        'Tura wywołana z czatu nie kończy się bez odpowiedzi dla osoby, która wołała agenta.',
+        <Switch label="Zawsze odpowiadaj w czacie" checked={value.replyGuard} onChange={(on) => onChange({ ...value, replyGuard: on })} />,
+      )}
       {row(
         'Przypominaj zadanie po kompaktowaniu',
         'Gdy kontekst rozmowy zostanie skompaktowany, agent dostaje ponownie zadanie, kryteria akceptacji i listę TODO.',
@@ -155,7 +169,21 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 /** Searchable multi-select of skills / apps. Items that are not installed can't be picked. */
-export function Picker({ options, value, onChange, icon, emptyText, kindLabel }: { options: PickerOption[]; value: string[]; onChange: (v: string[]) => void; icon: ReactNode; emptyText: string; kindLabel: string }) {
+export function Picker({
+  options,
+  value,
+  onChange,
+  icon,
+  emptyText,
+  kindLabel,
+}: {
+  options: PickerOption[];
+  value: string[];
+  onChange: (v: string[]) => void;
+  icon: ReactNode;
+  emptyText: string;
+  kindLabel: string;
+}) {
   const [query, setQuery] = useState('');
   const selected = new Set(value);
   const q = query.trim().toLowerCase();
@@ -188,7 +216,9 @@ export function Picker({ options, value, onChange, icon, emptyText, kindLabel }:
                   disabled && 'cursor-not-allowed opacity-60 hover:bg-transparent',
                 )}
               >
-                <span className={cn('mt-0.5 grid size-5 shrink-0 place-items-center rounded border', on ? 'border-accent bg-accent text-accent-fg' : 'border-border')}>{on && <Check className="size-3.5" />}</span>
+                <span className={cn('mt-0.5 grid size-5 shrink-0 place-items-center rounded border', on ? 'border-accent bg-accent text-accent-fg' : 'border-border')}>
+                  {on && <Check className="size-3.5" />}
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 text-sm font-medium">
                     <span className="text-muted [&>svg]:size-4">{icon}</span>
@@ -225,7 +255,10 @@ export function PermissionsField({ value, onChange }: { value: AgentFormValues['
       <legend className="mb-1.5 text-sm font-medium">Uprawnienia</legend>
       <div className="grid gap-2 sm:grid-cols-3">
         {(Object.keys(PERMISSIONS) as AgentFormValues['permissions'][]).map((mode) => (
-          <label key={mode} className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors', value === mode ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2')}>
+          <label
+            key={mode}
+            className={cn('flex cursor-pointer flex-col gap-1 rounded-lg border p-3 transition-colors', value === mode ? 'border-accent bg-accent-soft/40' : 'border-border hover:bg-surface-2')}
+          >
             <span className="flex items-center gap-2 text-sm font-medium">
               <input type="radio" name="permissions" value={mode} checked={value === mode} onChange={() => onChange(mode)} className="accent-[var(--color-accent)]" />
               {PERMISSIONS[mode].label}
@@ -239,7 +272,15 @@ export function PermissionsField({ value, onChange }: { value: AgentFormValues['
 }
 
 /** „Zakres wiedzy” + „Gdzie działa” (shared by the form and the setup checklist). */
-export function WhereFields({ knowledgeScope, runnerTarget, onChange }: { knowledgeScope: AgentFormValues['knowledgeScope']; runnerTarget: string; onChange: (patch: Partial<Pick<AgentFormValues, 'knowledgeScope' | 'runnerTarget'>>) => void }) {
+export function WhereFields({
+  knowledgeScope,
+  runnerTarget,
+  onChange,
+}: {
+  knowledgeScope: AgentFormValues['knowledgeScope'];
+  runnerTarget: string;
+  onChange: (patch: Partial<Pick<AgentFormValues, 'knowledgeScope' | 'runnerTarget'>>) => void;
+}) {
   const { projects } = useSession();
   const devices = useRunnerDevices();
   return (
@@ -262,7 +303,11 @@ export function WhereFields({ knowledgeScope, runnerTarget, onChange }: { knowle
       </Field>
       <Field
         label="Gdzie działa"
-        help={runnerTarget === 'server' ? 'Na serwerze Hive5 — działa także po zamknięciu laptopa.' : 'Na urządzeniu z Ustawienia → Urządzenia; gdy jest offline, przebieg czeka (albo przenieś go na serwer).'}
+        help={
+          runnerTarget === 'server'
+            ? 'Na serwerze Hive5 — działa także po zamknięciu laptopa.'
+            : 'Na urządzeniu z Ustawienia → Urządzenia; gdy jest offline, przebieg czeka (albo przenieś go na serwer).'
+        }
       >
         {(p) => (
           <Select {...p} value={runnerTarget} onChange={(e) => onChange({ runnerTarget: e.target.value })}>
@@ -282,7 +327,15 @@ export function WhereFields({ knowledgeScope, runnerTarget, onChange }: { knowle
   );
 }
 
-export function AgentForm({ agent, initial, onSaved }: { agent?: AgentDetails | null; /** pre-filled values for a new agent (e.g. from a template) */ initial?: AgentFormValues; onSaved: (a: AgentDetails) => void }) {
+export function AgentForm({
+  agent,
+  initial,
+  onSaved,
+}: {
+  agent?: AgentDetails | null;
+  /** pre-filled values for a new agent (e.g. from a template) */ initial?: AgentFormValues;
+  onSaved: (a: AgentDetails) => void;
+}) {
   const { user } = useSession();
   const options = useAgentOptions();
   const save = useSaveAgent(agent?.id);
@@ -331,7 +384,13 @@ export function AgentForm({ agent, initial, onSaved }: { agent?: AgentDetails | 
           <div className="min-w-0 flex-1 space-y-3">
             <div className="flex flex-wrap gap-1">
               {AVATAR_SUGGESTIONS.map((e) => (
-                <button key={e} type="button" aria-label={`Awatar ${e}`} onClick={() => set('avatar', e)} className={cn('grid size-9 place-items-center rounded-lg text-lg hover:bg-surface-2', v.avatar === e && 'bg-accent-soft ring-1 ring-accent')}>
+                <button
+                  key={e}
+                  type="button"
+                  aria-label={`Awatar ${e}`}
+                  onClick={() => set('avatar', e)}
+                  className={cn('grid size-9 place-items-center rounded-lg text-lg hover:bg-surface-2', v.avatar === e && 'bg-accent-soft ring-1 ring-accent')}
+                >
                   {e === '🐝' ? <img src={DEFAULT_MASCOT} alt="" className="size-7 object-contain" /> : e}
                 </button>
               ))}
@@ -367,18 +426,37 @@ export function AgentForm({ agent, initial, onSaved }: { agent?: AgentDetails | 
         </Field>
         <div className="flex flex-wrap gap-1">
           {TRAIT_SUGGESTIONS.filter((t) => !v.traits.includes(t)).map((t) => (
-            <button key={t} type="button" onClick={() => set('traits', [...v.traits, t])} className="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted hover:border-accent hover:text-fg">
+            <button
+              key={t}
+              type="button"
+              onClick={() => set('traits', [...v.traits, t])}
+              className="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted hover:border-accent hover:text-fg"
+            >
               + {t}
             </button>
           ))}
         </div>
         <Field label="Persona">
-          {(p) => <Textarea {...p} value={v.persona} onChange={(e) => set('persona', e.target.value)} placeholder="np. Doświadczony inżynier, który tłumaczy swoje uwagi i proponuje konkretne poprawki." maxLength={4000} />}
+          {(p) => (
+            <Textarea
+              {...p}
+              value={v.persona}
+              onChange={(e) => set('persona', e.target.value)}
+              placeholder="np. Doświadczony inżynier, który tłumaczy swoje uwagi i proponuje konkretne poprawki."
+              maxLength={4000}
+            />
+          )}
         </Field>
       </Section>
 
       <Section title="Instrukcje" description="Instrukcje systemowe. Zasady organizacji i projektu oraz pamięć użytkownika są dołączane automatycznie.">
-        <Textarea value={v.instructions} onChange={(e) => set('instructions', e.target.value)} className="min-h-56 font-mono text-[13px]" placeholder={'## Jak pracujesz\n- …'} aria-label="Instrukcje" />
+        <Textarea
+          value={v.instructions}
+          onChange={(e) => set('instructions', e.target.value)}
+          className="min-h-56 font-mono text-[13px]"
+          placeholder={'## Jak pracujesz\n- …'}
+          aria-label="Instrukcje"
+        />
       </Section>
 
       <Section title="Model i uprawnienia">
@@ -418,11 +496,19 @@ export function AgentForm({ agent, initial, onSaved }: { agent?: AgentDetails | 
       </Section>
 
       <Section title="Skille" description="Instrukcje specjalistyczne (SKILL.md) dostępne dla agenta.">
-        {options.isLoading ? <Spinner /> : <Picker options={options.data?.skills ?? []} value={v.skills} onChange={(s) => set('skills', s)} icon={<Sparkles />} emptyText="Brak skilli — dodaj je w Marketplace." kindLabel="skill" />}
+        {options.isLoading ? (
+          <Spinner />
+        ) : (
+          <Picker options={options.data?.skills ?? []} value={v.skills} onChange={(s) => set('skills', s)} icon={<Sparkles />} emptyText="Brak skilli — dodaj je w Marketplace." kindLabel="skill" />
+        )}
       </Section>
 
       <Section title="Aplikacje" description="Integracje, z których narzędzi agent może korzystać (np. GitHub, Linear, Sentry).">
-        {options.isLoading ? <Spinner /> : <Picker options={options.data?.apps ?? []} value={v.apps} onChange={(a) => set('apps', a)} icon={<Plug />} emptyText="Brak aplikacji — zainstaluj je w Marketplace." kindLabel="aplikacja" />}
+        {options.isLoading ? (
+          <Spinner />
+        ) : (
+          <Picker options={options.data?.apps ?? []} value={v.apps} onChange={(a) => set('apps', a)} icon={<Plug />} emptyText="Brak aplikacji — zainstaluj je w Marketplace." kindLabel="aplikacja" />
+        )}
       </Section>
 
       <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-border bg-bg/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
@@ -443,7 +529,12 @@ export function AgentEditorPage() {
   const [confirm, setConfirm] = useState(false);
   const agent = params.agentId ? data?.agent : null;
 
-  if (params.agentId && isLoading) return <div className="grid h-full place-items-center"><Spinner className="size-6" /></div>;
+  if (params.agentId && isLoading)
+    return (
+      <div className="grid h-full place-items-center">
+        <Spinner className="size-6" />
+      </div>
+    );
   if (params.agentId && (error || !agent)) return <EmptyState className="h-full" icon={<Bot />} title="Nie znaleziono agenta" description={(error as Error | null)?.message} />;
 
   return (

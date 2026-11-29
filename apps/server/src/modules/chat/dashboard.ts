@@ -9,7 +9,9 @@ export function chatDashboard(db: Queryable): DashboardContributor {
   return {
     id: 'chat',
     async collect(q) {
-      const rows = await db.unsafe<{ id: Id; channelId: Id; threadId: Id | null; body: string; createdAt: string; kind: string; channelName: string; authorName: string | null; projectId: Id | null; mention: boolean }[]>(
+      const rows = await db.unsafe<
+        { id: Id; channelId: Id; threadId: Id | null; body: string; createdAt: string; kind: string; channelName: string; authorName: string | null; projectId: Id | null; mention: boolean }[]
+      >(
         `SELECT m.id, m.channel_id, m.thread_id, left(m.body, 300) AS body, m.created_at, c.kind, c.name AS channel_name, u.name AS author_name, c.project_id,
                 (m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $2::text))
                  AND NOT m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $2::text, 'auto', true))) AS mention

@@ -200,7 +200,11 @@ describe('tasks', () => {
     const x = await createTask({ title: 'X', status: 'done' });
     const y = await createTask({ title: 'Y', status: 'done' });
     const z = await createTask({ title: 'Z', status: 'todo' });
-    const order = async () => (await board()).tasks.filter((t) => t.status === 'done').sort((a, b) => a.position - b.position).map((t) => t.title);
+    const order = async () =>
+      (await board()).tasks
+        .filter((t) => t.status === 'done')
+        .sort((a, b) => a.position - b.position)
+        .map((t) => t.title);
     expect(await order()).toEqual(['X', 'Y']);
     expect((await api('POST', `/${z.id}/move`, { status: 'done', index: 0 })).statusCode).toBe(200);
     expect(await order()).toEqual(['Z', 'X', 'Y']);
@@ -246,7 +250,16 @@ describe('tasks', () => {
     const moved = (await api('GET', `/${qa.id}`)).json() as { task: Task };
     expect(moved.task.status).toBe('in_progress');
     expect((await api('PUT', `/projects/${projectId}/columns`, { columns: [] })).statusCode).toBe(400);
-    expect((await api('PUT', `/projects/${projectId}/columns`, { columns: [{ key: 'a', name: 'A' }, { key: 'a', name: 'B' }] })).statusCode).toBe(400);
+    expect(
+      (
+        await api('PUT', `/projects/${projectId}/columns`, {
+          columns: [
+            { key: 'a', name: 'A' },
+            { key: 'a', name: 'B' },
+          ],
+        })
+      ).statusCode,
+    ).toBe(400);
     // restore the default flow used by later tests
     await api('PUT', `/projects/${projectId}/columns`, {
       columns: [

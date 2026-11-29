@@ -44,7 +44,11 @@ describe('github 1.1.0 — idempotent actions', () => {
         posted.push((JSON.parse(String(init.body)) as { body: string }).body);
         return json({ id: 99, html_url: 'https://github.com/acme/web/pull/7#issuecomment-99' });
       }
-      if (u.includes('/issues/7/comments')) return json([{ id: 1, html_url: 'u1', body: 'inny' }, { id: 99, html_url: 'u99', body: posted[0] ?? '' }]);
+      if (u.includes('/issues/7/comments'))
+        return json([
+          { id: 1, html_url: 'u1', body: 'inny' },
+          { id: 99, html_url: 'u99', body: posted[0] ?? '' },
+        ]);
       return json([]);
     }) as unknown as typeof fetch;
     const plugin = createGitHubPlugin();

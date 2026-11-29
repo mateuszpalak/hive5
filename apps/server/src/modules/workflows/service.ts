@@ -13,15 +13,7 @@ import type { WorkflowRunView } from './types.ts';
 export interface WorkflowsModule {
   service: WorkflowsService;
   engine: WorkflowEngine;
-  createDefinition(input: {
-    orgId: Id;
-    projectId?: Id | null;
-    name: string;
-    description?: string;
-    graph?: unknown;
-    templateId?: string;
-    createdBy: Id | null;
-  }): Promise<DefinitionView>;
+  createDefinition(input: { orgId: Id; projectId?: Id | null; name: string; description?: string; graph?: unknown; templateId?: string; createdBy: Id | null }): Promise<DefinitionView>;
   updateDefinition(id: Id, patch: { name?: string; description?: string; projectId?: Id | null; graph?: unknown; note?: string }, userId: Id): Promise<DefinitionView>;
   archiveDefinition(id: Id, userId: Id): Promise<DefinitionView>;
   syncMarketplaceWorkflow(orgId: Id, slug: string): Promise<DefinitionView | null>;
@@ -71,7 +63,13 @@ export function createWorkflowsModule(ctx: ModuleContext): WorkflowsModule {
       const executors = { ...((run.context['stepExecutors'] as JsonObject | undefined) ?? {}) };
       executors[input.nodeId] = { executorUserId: input.executorUserId, ...(input.runnerTarget ? { runnerTarget: input.runnerTarget } : {}), ...(input.maxTurns ? { maxTurns: input.maxTurns } : {}) };
       await store.updateRun(ctx.db, run.id, { context: { ...run.context, stepExecutors: executors } });
-      await ctx.audit({ orgId: run.orgId, actor: { kind: 'user', id: input.actingUserId }, action: 'workflow.step.handed_off', target: run.id, data: { nodeId: input.nodeId, executorUserId: input.executorUserId } });
+      await ctx.audit({
+        orgId: run.orgId,
+        actor: { kind: 'user', id: input.actingUserId },
+        action: 'workflow.step.handed_off',
+        target: run.id,
+        data: { nodeId: input.nodeId, executorUserId: input.executorUserId },
+      });
       if (run.status === 'failed' || run.status === 'cancelled') return engine.retryRun({ runId: run.id, actingUserId: input.actingUserId });
       // PLQ-414: the step waits because its payer had no account / limit → start it on the executor
       await engine.resumePayerBlockedStep({ runId: run.id, nodeId: input.nodeId, actingUserId: input.actingUserId });

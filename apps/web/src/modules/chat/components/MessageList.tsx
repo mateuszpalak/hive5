@@ -194,7 +194,15 @@ export function MessageList(props: MessageListProps) {
       <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain scrollbar-thin" role="log" aria-live="polite" aria-label="Wiadomości">
         <div className="flex min-h-full flex-col justify-end pb-2">
           {hasMore ? (
-            <div className="flex justify-center py-3">{loadingMore ? <Spinner /> : <Button variant="ghost" size="sm" onClick={onLoadMore}>Wczytaj starsze</Button>}</div>
+            <div className="flex justify-center py-3">
+              {loadingMore ? (
+                <Spinner />
+              ) : (
+                <Button variant="ghost" size="sm" onClick={onLoadMore}>
+                  Wczytaj starsze
+                </Button>
+              )}
+            </div>
           ) : (
             header
           )}

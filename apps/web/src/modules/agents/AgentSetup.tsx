@@ -56,7 +56,10 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
           onClick={toggle}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', progress.complete ? 'bg-success-soft text-success' : 'bg-accent-soft text-accent-hover dark:text-accent')} aria-hidden>
+          <span
+            className={cn('grid size-8 shrink-0 place-items-center rounded-lg', progress.complete ? 'bg-success-soft text-success' : 'bg-accent-soft text-accent-hover dark:text-accent')}
+            aria-hidden
+          >
             {progress.complete ? <CircleCheck className="size-4" /> : <ListChecks className="size-4" />}
           </span>
           <span className="min-w-0 flex-1">
@@ -66,7 +69,10 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
                 {progress.done} z {progress.total}
               </span>
               <span className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-surface-3" aria-hidden>
-                <span className="block h-full rounded-full bg-accent transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+                <span
+                  className="block h-full rounded-full bg-accent transition-[width] duration-500 ease-out motion-reduce:transition-none"
+                  style={{ width: `${(progress.done / progress.total) * 100}%` }}
+                />
               </span>
               {collapsed && next && <span className="truncate">Dalej: {next.label.toLowerCase()}</span>}
             </span>
@@ -151,7 +157,16 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
   let body: ReactNode;
   switch (step) {
     case 'instructions':
-      body = <Textarea value={v.instructions} onChange={(e) => setV({ ...v, instructions: e.target.value })} className="min-h-64 font-mono text-[13px]" placeholder={'## Jak pracujesz\n- …'} aria-label="Instrukcje" data-autofocus />;
+      body = (
+        <Textarea
+          value={v.instructions}
+          onChange={(e) => setV({ ...v, instructions: e.target.value })}
+          className="min-h-64 font-mono text-[13px]"
+          placeholder={'## Jak pracujesz\n- …'}
+          aria-label="Instrukcje"
+          data-autofocus
+        />
+      );
       break;
     case 'skills':
     case 'apps':

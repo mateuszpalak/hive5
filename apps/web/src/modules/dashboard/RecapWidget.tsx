@@ -34,7 +34,10 @@ export function RecapWidget({ data, settings, onSave }: { data: DashboardData; s
   const router = useRouter();
   // marking is instant on screen; the setting follows (server time of this feed, so clocks never disagree)
   const [markedAt, setMarkedAt] = useState<string | null>(null);
-  const seenAt = [markedAt, settings.recapSeenAt?.[org.id]].filter((x): x is string => !!x).sort().pop();
+  const seenAt = [markedAt, settings.recapSeenAt?.[org.id]]
+    .filter((x): x is string => !!x)
+    .sort()
+    .pop();
   const { since, marked } = recapSince(seenAt, new Date(data.generatedAt));
   const groups = useMemo(() => buildRecap(data, since), [data, since]);
   const total = recapCount(groups);

@@ -63,7 +63,12 @@ function EmojiPicker({ onPick, onClose }: { onPick: (e: string) => void; onClose
     };
   }, [onClose]);
   return (
-    <div ref={ref} role="dialog" aria-label="Wybierz reakcję" className="absolute top-full right-0 z-30 mt-1 grid w-64 animate-pop-in grid-cols-8 gap-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-pop">
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label="Wybierz reakcję"
+      className="absolute top-full right-0 z-30 mt-1 grid w-64 animate-pop-in grid-cols-8 gap-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-pop"
+    >
       {EMOJIS.map((e) => (
         <button
           key={e}
@@ -149,7 +154,19 @@ function PayerBlocked({ m, payerId, lookup, me }: { m: ChatMessage; payerId: Id 
   );
 }
 
-export const MessageItem = memo(function MessageItem({ message: m, compact, lookup, directory, actions, canWrite, canModerate, highlighted, inThread, threadRootPreview = null, preview = false }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({
+  message: m,
+  compact,
+  lookup,
+  directory,
+  actions,
+  canWrite,
+  canModerate,
+  highlighted,
+  inThread,
+  threadRootPreview = null,
+  preview = false,
+}: MessageItemProps) {
   const { user } = useSession();
   const [editing, setEditing] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -248,7 +265,12 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
               {timeLabel(m.createdAt)}
             </span>
           ) : (
-            <ProfileTrigger target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }} name={name} pointerOnly className="block rounded-[inherit] transition-[filter] hover:brightness-95">
+            <ProfileTrigger
+              target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }}
+              name={name}
+              pointerOnly
+              className="block rounded-[inherit] transition-[filter] hover:brightness-95"
+            >
               <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" />
             </ProfileTrigger>
           )}
@@ -257,18 +279,17 @@ export const MessageItem = memo(function MessageItem({ message: m, compact, look
           {m.alsoSentToChannel && m.threadId && !inThread && (
             <button type="button" onClick={() => actions.onReply?.(m)} title="Pokaż wątek" className="mb-0.5 inline-flex max-w-full items-center gap-1 text-xs text-subtle hover:text-fg">
               <CornerDownRight className="size-3 shrink-0" />
-              {threadRootPreview ? (
-                <span className="truncate">
-                  odpowiedź w wątku „{threadRootPreview}”
-                </span>
-              ) : (
-                'odpowiedź w wątku'
-              )}
+              {threadRootPreview ? <span className="truncate">odpowiedź w wątku „{threadRootPreview}”</span> : 'odpowiedź w wątku'}
             </button>
           )}
           {!compact && (
             <div className="flex items-baseline gap-2" data-chat-part="header">
-              <ProfileTrigger target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }} name={name} labelled className="min-w-0 truncate font-semibold text-fg underline-offset-2 hover:underline">
+              <ProfileTrigger
+                target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }}
+                name={name}
+                labelled
+                className="min-w-0 truncate font-semibold text-fg underline-offset-2 hover:underline"
+              >
                 {name}
               </ProfileTrigger>
               {m.author.kind === 'agent' && <span className="rounded bg-info-soft px-1 text-[10px] font-semibold tracking-wide text-info uppercase">agent</span>}
@@ -413,7 +434,14 @@ function MessageCards({ m }: { m: ChatMessage }) {
   return (
     <ModuleSlot
       name="chat.message.after"
-      props={{ messageId: m.id, channelId: m.channelId, threadId: m.threadId, author: { kind: m.author.kind, id: m.author.id ?? null }, metadata: m.metadata ?? {}, streaming: m.metadata?.['streaming'] === true }}
+      props={{
+        messageId: m.id,
+        channelId: m.channelId,
+        threadId: m.threadId,
+        author: { kind: m.author.kind, id: m.author.id ?? null },
+        metadata: m.metadata ?? {},
+        streaming: m.metadata?.['streaming'] === true,
+      }}
     />
   );
 }

@@ -77,7 +77,16 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
         </p>
       )}
       {fields.map((f) => (
-        <Field key={f.key} label={<>{f.label}{f.required && <span className="text-danger"> *</span>}</>} help={f.help}>
+        <Field
+          key={f.key}
+          label={
+            <>
+              {f.label}
+              {f.required && <span className="text-danger"> *</span>}
+            </>
+          }
+          help={f.help}
+        >
           {(p) => {
             if (f.type === 'boolean') return <Switch checked={Boolean(value(f))} onChange={(v) => set(f.key, v)} label={f.label} />;
             if (f.type === 'project')

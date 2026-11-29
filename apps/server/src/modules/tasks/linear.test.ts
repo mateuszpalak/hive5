@@ -106,7 +106,9 @@ async function tasksOf(projectId: string): Promise<Task[]> {
 
 function webhook(body: unknown, opts: { secret?: string; org?: string | null } = {}) {
   const raw = JSON.stringify(body);
-  const sig = createHmac('sha256', opts.secret ?? SECRET).update(raw).digest('hex');
+  const sig = createHmac('sha256', opts.secret ?? SECRET)
+    .update(raw)
+    .digest('hex');
   const org = opts.org === undefined ? orgId : opts.org;
   return t.app.inject({
     method: 'POST',
@@ -156,10 +158,13 @@ afterAll(async () => {
 });
 
 describe('resolveStatus', () => {
-  const cols = (keys: [string, string, boolean?][]): TaskColumn[] =>
-    keys.map(([key, name, isDone], i) => ({ id: key, projectId: 'p', key, name, color: null, position: i, isDone: isDone ?? false }));
+  const cols = (keys: [string, string, boolean?][]): TaskColumn[] => keys.map(([key, name, isDone], i) => ({ id: key, projectId: 'p', key, name, color: null, position: i, isDone: isDone ?? false }));
   it('prefers the suggested key, then the column name, then done/first column', () => {
-    const c = cols([['inbox', 'Inbox'], ['qa', 'QA'], ['shipped', 'Shipped', true]]);
+    const c = cols([
+      ['inbox', 'Inbox'],
+      ['qa', 'QA'],
+      ['shipped', 'Shipped', true],
+    ]);
     expect(resolveStatus(c, { status: 'qa', stateName: 'x' })).toBe('qa');
     expect(resolveStatus(c, { status: 'in_review', stateName: 'QA' })).toBe('qa');
     expect(resolveStatus(c, { status: 'done', stateName: 'Done' })).toBe('shipped');
@@ -179,7 +184,13 @@ describe('linear sync', () => {
   });
 
   it('pulls issues into mapped projects', async () => {
-    const a = makeIssue(1, { project: { id: 'lp-1', name: 'Website' }, state: STATES[2]!, priority: 1, labels: { nodes: [{ id: 'l', name: 'bug' }] }, assignee: { id: 'u', name: 'Ala', email: ownerEmail } });
+    const a = makeIssue(1, {
+      project: { id: 'lp-1', name: 'Website' },
+      state: STATES[2]!,
+      priority: 1,
+      labels: { nodes: [{ id: 'l', name: 'bug' }] },
+      assignee: { id: 'u', name: 'Ala', email: ownerEmail },
+    });
     const b = makeIssue(2);
     const c = makeIssue(3, { archivedAt: '2026-11-23T00:00:00.000Z' });
     for (const i of [a, b, c]) issues.set(i.id, i);

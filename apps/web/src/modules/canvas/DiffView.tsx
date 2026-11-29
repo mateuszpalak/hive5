@@ -20,7 +20,10 @@ export function DiffView({ before, after, className, emptyLabel = 'Brak zmian w 
               ⋯ {r.count} bez zmian
             </div>
           ) : (
-            <div key={i} className={cn('px-3 whitespace-pre-wrap', r.kind === 'add' && 'bg-success-soft text-success', r.kind === 'del' && 'bg-danger-soft text-danger line-through decoration-danger/40')}>
+            <div
+              key={i}
+              className={cn('px-3 whitespace-pre-wrap', r.kind === 'add' && 'bg-success-soft text-success', r.kind === 'del' && 'bg-danger-soft text-danger line-through decoration-danger/40')}
+            >
               <span className="mr-2 inline-block w-3 select-none" aria-hidden>
                 {r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ' '}
               </span>

@@ -73,8 +73,7 @@ describe('preview features API', () => {
     const origin = 'tauri://localhost';
     const preflight = (url: string) =>
       t.app.inject({ method: 'OPTIONS', url, headers: { origin, 'access-control-request-method': 'PUT', 'access-control-request-headers': 'authorization,content-type,x-hive-org' } });
-    const put = (token: string, url: string, enabled: boolean | null) =>
-      t.app.inject({ method: 'PUT', url, headers: { ...headers(token), origin, 'x-hive-org': owner.orgId }, payload: { enabled } });
+    const put = (token: string, url: string, enabled: boolean | null) => t.app.inject({ method: 'PUT', url, headers: { ...headers(token), origin, 'x-hive-org': owner.orgId }, payload: { enabled } });
     const own = '/api/me/features/inbox';
     const orgWide = `/api/orgs/${owner.orgId}/features/inbox`;
 

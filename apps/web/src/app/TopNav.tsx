@@ -94,7 +94,11 @@ function MoreLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
   const active = useActive(item.to);
   const Icon = item.icon;
   return (
-    <Link to={item.to} onClick={onNavigate} className={cn('relative flex flex-col items-center gap-1 rounded-xl px-2 py-3 text-xs', active ? 'bg-surface-2 font-medium text-accent-hover' : 'text-fg hover:bg-surface-2')}>
+    <Link
+      to={item.to}
+      onClick={onNavigate}
+      className={cn('relative flex flex-col items-center gap-1 rounded-xl px-2 py-3 text-xs', active ? 'bg-surface-2 font-medium text-accent-hover' : 'text-fg hover:bg-surface-2')}
+    >
       <Icon className="size-5" />
       <span className="max-w-full truncate">{item.label}</span>
       {item.useBadge && (

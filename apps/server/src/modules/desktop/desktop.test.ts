@@ -16,7 +16,13 @@ const manifest: StaticManifest = {
 
 describe('pickUpdate', () => {
   it('returns the platform entry only for newer versions', () => {
-    expect(pickUpdate(manifest, 'darwin', 'aarch64', '0.1.0')).toEqual({ version: '0.2.0', notes: 'Nowości', pub_date: '2026-11-20T10:00:00Z', url: 'https://example.com/Hive_aarch64.app.tar.gz', signature: 'sig-mac' });
+    expect(pickUpdate(manifest, 'darwin', 'aarch64', '0.1.0')).toEqual({
+      version: '0.2.0',
+      notes: 'Nowości',
+      pub_date: '2026-11-20T10:00:00Z',
+      url: 'https://example.com/Hive_aarch64.app.tar.gz',
+      signature: 'sig-mac',
+    });
     expect(pickUpdate(manifest, 'linux', 'x86_64', '0.1.0')?.signature).toBe('sig-linux');
     expect(pickUpdate(manifest, 'darwin', 'aarch64', '0.2.0')).toBeNull();
     expect(pickUpdate(manifest, 'windows', 'x86_64', '0.1.0')).toBeNull();

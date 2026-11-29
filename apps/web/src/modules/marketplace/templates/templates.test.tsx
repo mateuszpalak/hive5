@@ -33,7 +33,8 @@ let admin = false;
 const post = vi.fn();
 const navigate = vi.fn();
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate, useSearch: () => ({}), Link: ({ children }: { children: unknown }) => children }));
-vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/catalog-keys')>('@/lib/catalog-keys')),
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/catalog-keys')>('@/lib/catalog-keys')),
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [{ id: 'p1', name: 'Sklep' }], project: null, hasRole: () => admin }),
   useWsEvent: () => {},
   useFeature: () => true,
@@ -88,7 +89,8 @@ describe('NewChannelFromTemplate', () => {
     post.mockReset();
     navigate.mockReset();
     post.mockImplementation(async (url: string, body: { variables: Record<string, string> }) => {
-      if (url.endsWith('/preview')) return { preview: { channelName: `inc-2026-11-26-${(body.variables['name'] ?? '').toLowerCase()}`, topic: 'SEV-2', canvas: { title: 'T', body: '# Podgląd' }, missing: [] } };
+      if (url.endsWith('/preview'))
+        return { preview: { channelName: `inc-2026-11-26-${(body.variables['name'] ?? '').toLowerCase()}`, topic: 'SEV-2', canvas: { title: 'T', body: '# Podgląd' }, missing: [] } };
       return { channel: { id: 'ch9', name: 'inc-2026-11-26-awaria' }, canvas: null, pins: [], agents: [], ttlDays: 7, warnings: [] };
     });
   });
@@ -125,7 +127,10 @@ describe('NewChannelFromTemplate', () => {
     fireEvent.change(screen.getByLabelText('Projekt'), { target: { value: 'p1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz kanał' }));
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith('/api/marketplace/channels/from-template', expect.objectContaining({ slug: 'incident', projectId: 'p1', variables: { name: 'Awaria' }, timeZone: expect.any(String) })),
+      expect(post).toHaveBeenCalledWith(
+        '/api/marketplace/channels/from-template',
+        expect.objectContaining({ slug: 'incident', projectId: 'p1', variables: { name: 'Awaria' }, timeZone: expect.any(String) }),
+      ),
     );
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/chat/$channelId', params: { channelId: 'ch9' } }));
   });
@@ -159,7 +164,10 @@ describe('org channel-template editor', async () => {
     const filled = { ...s, name: 'Retro', tpl: { ...s.tpl, namePattern: 'retro-{{name}}', ttlDays: '3', agents: 'tech-planner, qa-tester', variables: 'team: Zespół *' } };
     expect(validateEditor('channel-template', filled)).toEqual({});
     expect(validateEditor('channel-template', { ...filled, content: '' })).toEqual({});
-    expect(validateEditor('channel-template', { ...filled, tpl: { ...filled.tpl, ttlDays: '0', namePattern: ' ' } })).toMatchObject({ 'tpl.ttlDays': expect.any(String), 'tpl.namePattern': expect.any(String) });
+    expect(validateEditor('channel-template', { ...filled, tpl: { ...filled.tpl, ttlDays: '0', namePattern: ' ' } })).toMatchObject({
+      'tpl.ttlDays': expect.any(String),
+      'tpl.namePattern': expect.any(String),
+    });
     expect(toInput('channel-template', filled).channelTemplate).toEqual({
       type: 'custom',
       visibility: 'public',

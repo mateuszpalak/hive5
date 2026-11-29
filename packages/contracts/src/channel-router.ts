@@ -87,15 +87,7 @@ export interface RouterCandidate {
   reason?: string;
 }
 
-export type RouterOutcome =
-  | 'invoked'
-  | 'passed'
-  | 'below_threshold'
-  | 'no_candidates'
-  | 'rate_limited'
-  | 'payer_skipped'
-  | 'judge_failed'
-  | 'agent_failed';
+export type RouterOutcome = 'invoked' | 'passed' | 'below_threshold' | 'no_candidates' | 'rate_limited' | 'payer_skipped' | 'judge_failed' | 'agent_failed';
 
 export const ROUTER_OUTCOME_LABELS: Record<RouterOutcome, string> = {
   invoked: 'odpowiedział',
@@ -160,6 +152,4 @@ export interface QuickJudgeInput {
   signal?: AbortSignal;
 }
 
-export type QuickJudgeResult =
-  | { ok: true; text: string; model: string | null }
-  | { ok: false; reason: 'no_account' | 'limit' | 'unavailable' | 'error'; error?: string };
+export type QuickJudgeResult = { ok: true; text: string; model: string | null } | { ok: false; reason: 'no_account' | 'limit' | 'unavailable' | 'error'; error?: string };

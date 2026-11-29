@@ -156,5 +156,4 @@ declare module '@hive/contracts' {
     /** workflow.json of an installed (or catalog) workflow converted to the contracts graph */
     getWorkflowGraph(input: { orgId: Id; slug: string; version?: string }): Promise<WorkflowGraph | null>;
   }
-
 }

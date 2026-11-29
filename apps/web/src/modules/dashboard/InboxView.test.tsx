@@ -37,7 +37,13 @@ const row = async (text: string) => within(await screen.findByRole('listbox')).f
 
 const ITEMS = [
   item('thread:c1:m1', { reply: { kind: 'message', channelId: 'c1', threadId: 'm1' }, messageId: 'm2' }),
-  item('workflow:r1:g', { kind: 'decision', title: 'Zatwierdź wdrożenie', needsAction: true, tags: ['needs_action'], reply: { kind: 'decision', ref: { runId: 'r1', nodeId: 'g', decisionKind: 'workflow_gate' } } }),
+  item('workflow:r1:g', {
+    kind: 'decision',
+    title: 'Zatwierdź wdrożenie',
+    needsAction: true,
+    tags: ['needs_action'],
+    reply: { kind: 'decision', ref: { runId: 'r1', nodeId: 'g', decisionKind: 'workflow_gate' } },
+  }),
   item('reminder:rem1', { kind: 'reminder', title: 'Wyślij raport', tags: ['reminders'], ref: { reminderId: 'rem1' }, unread: false }),
 ];
 

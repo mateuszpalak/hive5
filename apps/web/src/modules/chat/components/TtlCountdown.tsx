@@ -38,7 +38,14 @@ export function TtlCountdown({ channel, canExtend, className }: { channel: Chann
   if (!countdown) return null;
   const title = `Kanał tymczasowy: zostanie zarchiwizowany po ${daysLabel(channel.ttlDays ?? 0)} bez aktywności${channel.expiresAt ? ` (${new Date(channel.expiresAt).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' })})` : ''}`;
   return (
-    <div className={cn('flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-xs', countdown.urgent ? 'border-danger/40 bg-danger-soft text-danger' : 'border-border bg-surface-2 text-muted', className)} title={title}>
+    <div
+      className={cn(
+        'flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-xs',
+        countdown.urgent ? 'border-danger/40 bg-danger-soft text-danger' : 'border-border bg-surface-2 text-muted',
+        className,
+      )}
+      title={title}
+    >
       <Hourglass className="size-3.5 shrink-0" aria-hidden />
       <span className="whitespace-nowrap">{countdown.label}</span>
       {canExtend && (

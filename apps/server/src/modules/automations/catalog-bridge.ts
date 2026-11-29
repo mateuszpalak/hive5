@@ -103,11 +103,7 @@ function convertAction(a: CatalogAction): AutomationActionDef | null {
 }
 
 /** Convert a catalog file + installation settings into an automation input. */
-export function fromCatalogFile(
-  file: CatalogAutomationFile,
-  settings: JsonObject,
-  meta: { name: string; description: string; slug: string },
-): { input: AutomationInput; missing: string[] } {
+export function fromCatalogFile(file: CatalogAutomationFile, settings: JsonObject, meta: { name: string; description: string; slug: string }): { input: AutomationInput; missing: string[] } {
   const values: Record<string, Json> = {};
   for (const s of file.settings ?? []) {
     const v = settings[s.key];

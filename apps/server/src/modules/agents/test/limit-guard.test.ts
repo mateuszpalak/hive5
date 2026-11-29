@@ -75,7 +75,18 @@ const fakeChat = {
 } as unknown as ChatService;
 
 function channel(members: string[], name = 'ogolny'): Channel & { members: string[] } {
-  const c = { id: crypto.randomUUID(), orgId, kind: 'public', name, topic: '', projectId: null, createdBy: members[0], createdAt: new Date().toISOString(), archivedAt: null, members } as unknown as Channel & { members: string[] };
+  const c = {
+    id: crypto.randomUUID(),
+    orgId,
+    kind: 'public',
+    name,
+    topic: '',
+    projectId: null,
+    createdBy: members[0],
+    createdAt: new Date().toISOString(),
+    archivedAt: null,
+    members,
+  } as unknown as Channel & { members: string[] };
   channels.set(c.id, c);
   return c;
 }
@@ -88,7 +99,20 @@ const agentsSvc = () =>
   };
 
 async function chatTurn(ch: Channel, authorId: string, body: string, extra: Record<string, unknown> = {}): Promise<Handle> {
-  const m = { id: crypto.randomUUID(), channelId: ch.id, threadId: null, author: { kind: 'user', id: authorId }, body, mentions: [], attachments: [], reactions: [], metadata: {}, editedAt: null, deletedAt: null, createdAt: new Date().toISOString() } as unknown as Message;
+  const m = {
+    id: crypto.randomUUID(),
+    channelId: ch.id,
+    threadId: null,
+    author: { kind: 'user', id: authorId },
+    body,
+    mentions: [],
+    attachments: [],
+    reactions: [],
+    metadata: {},
+    editedAt: null,
+    deletedAt: null,
+    createdAt: new Date().toISOString(),
+  } as unknown as Message;
   messages.set(m.id, m);
   return agentsSvc().runAgent((extra['agentId'] as Id) ?? agentId, { prompt: body, actingUserId: authorId, context: { channelId: ch.id, chatMessageId: m.id, transcript: body, ...extra } });
 }
@@ -160,7 +184,9 @@ describe('F7: a long run pauses at 95 % of the payer limit', () => {
     const firstSession = fakeState().sessions.length;
     expect(firstSession).toBe(1);
     // nothing is steered into a paused run (the chat queues it for the next turn)
-    await expect((t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'i jeszcze to', { id: ala.user.id, name: 'Ala' })).rejects.toMatchObject({ code: 'run_paused' });
+    await expect(
+      (t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'i jeszcze to', { id: ala.user.id, name: 'Ala' }),
+    ).rejects.toMatchObject({ code: 'run_paused' });
     // the decision notification points at the card (Notice Island: `limitPause=<id>`)
     expect(notices.some((n) => n.kind === 'approval' && n.link === `/chat/${ch.id}?limitPause=${pause!.id}`)).toBe(true);
 

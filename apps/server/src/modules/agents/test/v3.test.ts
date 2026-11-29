@@ -46,7 +46,10 @@ describe('owner commands and invocation policy (pure)', () => {
     expect(other(agent('owner'), OTHER)).toBe(false);
     expect(other(agent('channel_members'), OTHER)).toBe(true);
     // !off blocks everything, the owner included
-    expect(decideInvocation({ agent: agent('channel_members', { disabledAt: '2026-01-01T00:00:00Z' }), callerId: OWNER, callerIsAdmin: false, via: 'other', callerIsChannelMember: true })).toEqual({ allowed: false, reason: 'disabled' });
+    expect(decideInvocation({ agent: agent('channel_members', { disabledAt: '2026-01-01T00:00:00Z' }), callerId: OWNER, callerIsAdmin: false, via: 'other', callerIsChannelMember: true })).toEqual({
+      allowed: false,
+      reason: 'disabled',
+    });
     // an agent without an owner: admins stand in for the owner
     expect(decideInvocation({ agent: agent('owner', { ownerId: null, authorId: null }), callerId: OTHER, callerIsAdmin: true, via: 'chat', callerIsChannelMember: true }).allowed).toBe(true);
   });
@@ -61,18 +64,42 @@ describe('owner commands and invocation policy (pure)', () => {
     // automations without an explicit provenance are treated as untrusted events
     expect(deriveProvenance({ ...base, actingUserId: OWNER, context: { automationId: 'a1' } })).toEqual({ kind: 'event', sourceId: 'a1', onBehalfOfOwner: false });
     // explicit provenance: kind honoured, authority recomputed (a webhook never gets it)
-    expect(deriveProvenance({ ...base, actingUserId: OWNER, context: { provenance: { kind: 'webhook', sourceId: 'delivery-1', onBehalfOfOwner: true } } })).toEqual({ kind: 'webhook', sourceId: 'delivery-1', onBehalfOfOwner: false });
+    expect(deriveProvenance({ ...base, actingUserId: OWNER, context: { provenance: { kind: 'webhook', sourceId: 'delivery-1', onBehalfOfOwner: true } } })).toEqual({
+      kind: 'webhook',
+      sourceId: 'delivery-1',
+      onBehalfOfOwner: false,
+    });
     expect(deriveProvenance({ ...base, actingUserId: OWNER, context: { provenance: { kind: 'schedule', sourceId: 'a1', onBehalfOfOwner: true } } }).onBehalfOfOwner).toBe(true);
     // the actor of a "user" provenance is kept (never rewritten to the acting user); authority is recomputed
-    expect(deriveProvenance({ ...base, actingUserId: OTHER, context: { provenance: { kind: 'user', actorId: OWNER, onBehalfOfOwner: true } } })).toMatchObject({ actorId: OWNER, onBehalfOfOwner: false });
+    expect(deriveProvenance({ ...base, actingUserId: OTHER, context: { provenance: { kind: 'user', actorId: OWNER, onBehalfOfOwner: true } } })).toMatchObject({
+      actorId: OWNER,
+      onBehalfOfOwner: false,
+    });
     // an admin's manual run of the owner's automation executes on the owner's account: a third person's run
     const ADMIN = 'admin-1';
-    const adminRun = deriveProvenance({ ...base, actingUserId: OWNER, context: { automationId: 'a1', provenance: { kind: 'user', actorId: ADMIN, sourceId: 'automation:a1', onBehalfOfOwner: false } } });
+    const adminRun = deriveProvenance({
+      ...base,
+      actingUserId: OWNER,
+      context: { automationId: 'a1', provenance: { kind: 'user', actorId: ADMIN, sourceId: 'automation:a1', onBehalfOfOwner: false } },
+    });
     expect(adminRun).toEqual({ kind: 'user', actorId: ADMIN, sourceId: 'automation:a1', onBehalfOfOwner: false });
-    expect(capabilitiesFor(adminRun, OWNER)).toEqual({ ownerAuthority: false, agentMemory: false, agentPrivateMemory: false, personalMemory: false, postAnywhere: false, resume: false, autoApproveTools: false });
+    expect(capabilitiesFor(adminRun, OWNER)).toEqual({
+      ownerAuthority: false,
+      agentMemory: false,
+      agentPrivateMemory: false,
+      personalMemory: false,
+      postAnywhere: false,
+      resume: false,
+      autoApproveTools: false,
+    });
     // chat: agent → agent chains inherit an untrusted parent
     const chatTrigger = { messageId: 'm1', authorKind: 'agent' as const, authorId: 'agent-a', parentRunId: 'r0' };
-    expect(deriveProvenance({ ...base, actingUserId: OWNER, context: {}, chatTrigger, parentProvenance: { kind: 'webhook', onBehalfOfOwner: false } })).toEqual({ kind: 'agent', actorId: 'agent-a', sourceId: 'r0', onBehalfOfOwner: false });
+    expect(deriveProvenance({ ...base, actingUserId: OWNER, context: {}, chatTrigger, parentProvenance: { kind: 'webhook', onBehalfOfOwner: false } })).toEqual({
+      kind: 'agent',
+      actorId: 'agent-a',
+      sourceId: 'r0',
+      onBehalfOfOwner: false,
+    });
     expect(deriveProvenance({ ...base, actingUserId: OWNER, context: {}, chatTrigger, parentProvenance: { kind: 'user', actorId: OWNER, onBehalfOfOwner: true } }).onBehalfOfOwner).toBe(true);
   });
 
@@ -82,9 +109,25 @@ describe('owner commands and invocation policy (pure)', () => {
     expect(capabilitiesFor({ kind: 'user', actorId: OWNER, onBehalfOfOwner: true }, OWNER)).toMatchObject({ agentMemory: true, personalMemory: true, postAnywhere: true });
     // another person who calls the agent themselves: their own memory and the agent's shared one, not
     // the owner-only memories (PLQ-414)
-    expect(capabilitiesFor({ kind: 'user', actorId: OTHER, onBehalfOfOwner: false }, OTHER)).toEqual({ ownerAuthority: false, agentMemory: true, agentPrivateMemory: false, personalMemory: true, postAnywhere: true, resume: true, autoApproveTools: true });
+    expect(capabilitiesFor({ kind: 'user', actorId: OTHER, onBehalfOfOwner: false }, OTHER)).toEqual({
+      ownerAuthority: false,
+      agentMemory: true,
+      agentPrivateMemory: false,
+      personalMemory: true,
+      postAnywhere: true,
+      resume: true,
+      autoApproveTools: true,
+    });
     // a webhook on the owner's account: nothing owner-only
-    expect(capabilitiesFor({ kind: 'webhook', sourceId: 'x', onBehalfOfOwner: false }, OWNER)).toEqual({ ownerAuthority: false, agentMemory: false, agentPrivateMemory: false, personalMemory: false, postAnywhere: false, resume: false, autoApproveTools: false });
+    expect(capabilitiesFor({ kind: 'webhook', sourceId: 'x', onBehalfOfOwner: false }, OWNER)).toEqual({
+      ownerAuthority: false,
+      agentMemory: false,
+      agentPrivateMemory: false,
+      personalMemory: false,
+      postAnywhere: false,
+      resume: false,
+      autoApproveTools: false,
+    });
   });
 });
 
@@ -123,7 +166,13 @@ describe('readable activity (pure)', () => {
     expect(t.push(5, { type: 'tool_result', id: 'g1', output: 'Found 5 files\na\nb', isError: false })[0]).toMatchObject({ verb: 'searched', outcome: '5 wyników', collapsedKind: 'search' });
     t.push(6, { type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/elsewhere/x.ts' } });
     // a failed read is never folded away
-    expect(t.push(7, { type: 'tool_result', id: 'r1', output: 'ENOENT', isError: true })[0]).toMatchObject({ verb: 'read', object: '/elsewhere/x.ts', status: 'error', collapsedKind: null, outcome: 'ENOENT' });
+    expect(t.push(7, { type: 'tool_result', id: 'r1', output: 'ENOENT', isError: true })[0]).toMatchObject({
+      verb: 'read',
+      object: '/elsewhere/x.ts',
+      status: 'error',
+      collapsedKind: null,
+      outcome: 'ENOENT',
+    });
     t.push(8, { type: 'approval_request', requestId: 'a1', title: 'Uruchomienie polecenia: rm -rf build' });
     expect(t.push(9, { type: 'status', status: 'running' })[0]).toMatchObject({ verb: 'asked', status: 'ok' });
     t.push(10, { type: 'message', text: 'Gotowe — poprawiłem zwroty.' });
@@ -203,14 +252,39 @@ const messages = new Map<string, Message>();
 const posted: { channelId: string; body: string }[] = [];
 
 function channel(kind: Channel['kind'], members: string[] = []): Channel & { members: string[] } {
-  const c = { id: crypto.randomUUID(), orgId, kind, name: kind, topic: '', projectId: null, createdBy: jan.user.id, createdAt: new Date().toISOString(), archivedAt: null, members } as unknown as Channel & { members: string[] };
+  const c = {
+    id: crypto.randomUUID(),
+    orgId,
+    kind,
+    name: kind,
+    topic: '',
+    projectId: null,
+    createdBy: jan.user.id,
+    createdAt: new Date().toISOString(),
+    archivedAt: null,
+    members,
+  } as unknown as Channel & { members: string[] };
   channels.set(c.id, c);
   return c;
 }
 let orgId = '';
 
 function message(ch: Channel, authorId: string, body: string, extra: Partial<Message> = {}): Message {
-  const m = { id: crypto.randomUUID(), channelId: ch.id, threadId: null, author: { kind: 'user', id: authorId }, body, mentions: [], attachments: [], reactions: [], metadata: {}, editedAt: null, deletedAt: null, createdAt: new Date().toISOString(), ...extra } as Message;
+  const m = {
+    id: crypto.randomUUID(),
+    channelId: ch.id,
+    threadId: null,
+    author: { kind: 'user', id: authorId },
+    body,
+    mentions: [],
+    attachments: [],
+    reactions: [],
+    metadata: {},
+    editedAt: null,
+    deletedAt: null,
+    createdAt: new Date().toISOString(),
+    ...extra,
+  } as Message;
   messages.set(m.id, m);
   return m;
 }
@@ -301,7 +375,11 @@ describe('„kto może mnie wołać” (server-side)', () => {
     expect(agent).toMatchObject({ ownerId: jan.user.id, invocationPolicy: { mode: 'owner', allowlist: [] }, disabledAt: null });
     const ch = channel('public', [jan.user.id, ewa.user.id]);
 
-    await expect(chatRun(agent.id, ch, ewa.user.id, '@Strażnik pomóż')).rejects.toMatchObject({ status: 403, code: 'agent_invocation_denied', message: expect.stringContaining('Nie możesz wołać tego agenta') });
+    await expect(chatRun(agent.id, ch, ewa.user.id, '@Strażnik pomóż')).rejects.toMatchObject({
+      status: 403,
+      code: 'agent_invocation_denied',
+      message: expect.stringContaining('Nie możesz wołać tego agenta'),
+    });
     const mine = await chatRun(agent.id, ch, jan.user.id, 'hej');
     expect((await mine.done).status).toBe('succeeded');
 
@@ -358,10 +436,14 @@ describe('owner commands in the chat', () => {
     await work.done;
     const reset = await chatRun(agent.id, ch, jan.user.id, '!reset');
     expect((await reset.done).result).toBe('Zaczynam od nowa: kolejne rozmowy z agentem Strażnik nie będą kontynuować poprzednich sesji.');
-    await (await chatRun(agent.id, ch, jan.user.id, '!off')).done;
+    await (
+      await chatRun(agent.id, ch, jan.user.id, '!off')
+    ).done;
     const again = await chatRun(agent.id, ch, jan.user.id, '!off');
     expect((await again.done).result).toMatch(/^Agent Strażnik jest już wyłączony/);
-    await (await chatRun(agent.id, ch, jan.user.id, '!on')).done;
+    await (
+      await chatRun(agent.id, ch, jan.user.id, '!on')
+    ).done;
     const page = await api<{ runs: AgentRunDetails[] }>('GET', `/api/agents/${agent.id}`, jan.token);
     expect(page.body.runs.map((r) => r.prompt)).toEqual(['prawdziwa praca']);
     // the command run itself still opens (the chat links to it)
@@ -374,7 +456,12 @@ describe('owner commands in the chat', () => {
     expect((await api('PATCH', `/api/agents/${agent.id}`, ola.token, { ownerId: ewa.user.id })).status).toBe(200);
     // the author can still edit the prompt (the form re-sends unchanged safeguards)…
     const cur = (await api<{ agent: AgentDetails }>('GET', `/api/agents/${agent.id}`, jan.token)).body.agent;
-    const edit = await api('PATCH', `/api/agents/${agent.id}`, jan.token, { description: 'nowy opis', invocationPolicy: cur.invocationPolicy ?? undefined, guards: cur.guards ?? undefined, ownerId: ewa.user.id });
+    const edit = await api('PATCH', `/api/agents/${agent.id}`, jan.token, {
+      description: 'nowy opis',
+      invocationPolicy: cur.invocationPolicy ?? undefined,
+      guards: cur.guards ?? undefined,
+      ownerId: ewa.user.id,
+    });
     expect(edit.status).toBe(200);
     // …but cannot take ownership back, loosen who may call it or switch it off
     const grab = await api<{ error: { message: string } }>('PATCH', `/api/agents/${agent.id}`, jan.token, { ownerId: jan.user.id });
@@ -394,7 +481,9 @@ describe('owner commands in the chat', () => {
     const second = await agents().runAgent(agent.id, { prompt: 'druga', actingUserId: jan.user.id, context: { conversationKey: 'k1' } });
     await second.done;
     expect(fakeState().sessions.at(-1)?.resumeSessionId).toBeTruthy();
-    await (await chatRun(agent.id, ch, jan.user.id, '!reset')).done;
+    await (
+      await chatRun(agent.id, ch, jan.user.id, '!reset')
+    ).done;
     const third = await agents().runAgent(agent.id, { prompt: 'trzecia', actingUserId: jan.user.id, context: { conversationKey: 'k1' } });
     await third.done;
     expect(fakeState().sessions.at(-1)?.resumeSessionId).toBeUndefined();
@@ -411,7 +500,11 @@ describe('provenance and owner-only capabilities', () => {
     expect(fakeState().sessions.at(-1)?.permissionMode).toBe('full');
 
     // an automation on the owner's account triggered by a webhook
-    const hook = await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: jan.user.id, context: { automationId: crypto.randomUUID(), provenance: { kind: 'webhook', sourceId: 'github:delivery-1', onBehalfOfOwner: true } } });
+    const hook = await agents().runAgent(agent.id, {
+      prompt: 'hej',
+      actingUserId: jan.user.id,
+      context: { automationId: crypto.randomUUID(), provenance: { kind: 'webhook', sourceId: 'github:delivery-1', onBehalfOfOwner: true } },
+    });
     await hook.done;
     const detail = await runDetail(hook.runId);
     expect(detail.run.provenance).toEqual({ kind: 'webhook', sourceId: 'github:delivery-1', onBehalfOfOwner: false });
@@ -426,7 +519,9 @@ describe('provenance and owner-only capabilities', () => {
     // PLQ-414 „shared agent”: another person who calls the agent gets their own memory AND the
     // agent's shared memory (one agent, one memory for the team) — never the owner's personal one
     const ch = channel('public', [jan.user.id, ewa.user.id]);
-    await (await chatRun(agent.id, ch, ewa.user.id, 'hej')).done;
+    await (
+      await chatRun(agent.id, ch, ewa.user.id, 'hej')
+    ).done;
     const third = fakeState().sessions.at(-1)!.systemPrompt;
     expect(third).toContain('Prywatne: hasło do Wi-Fi');
     expect(third).toContain('Wspólna notatka agenta');
@@ -459,11 +554,21 @@ describe('guard hooks reach the provider session', () => {
   it('sends the guard spec: reply guard for chat runs, settings from the agent', async () => {
     const agent = await createAgent(jan.token, { guards: { todoContinuation: { enabled: true, maxPerPrompt: 2 }, replyGuard: true, reinjectAfterCompact: true } });
     const ch = channel('public', [jan.user.id]);
-    await (await chatRun(agent.id, ch, jan.user.id, 'hej')).done;
-    expect(fakeState().sessions.at(-1)?.guards).toMatchObject({ todoContinuation: { enabled: true, maxPerPrompt: 2 }, replyGuard: true, reinject: { enabled: true, context: expect.stringContaining('## Polecenie') } });
-    await (await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: jan.user.id })).done;
+    await (
+      await chatRun(agent.id, ch, jan.user.id, 'hej')
+    ).done;
+    expect(fakeState().sessions.at(-1)?.guards).toMatchObject({
+      todoContinuation: { enabled: true, maxPerPrompt: 2 },
+      replyGuard: true,
+      reinject: { enabled: true, context: expect.stringContaining('## Polecenie') },
+    });
+    await (
+      await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: jan.user.id })
+    ).done;
     expect(fakeState().sessions.at(-1)?.guards?.replyGuard).toBe(false);
-    const off = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, jan.token, { guards: { todoContinuation: { enabled: false, maxPerPrompt: 3 }, replyGuard: false, reinjectAfterCompact: false } });
+    const off = await api<{ agent: AgentDetails }>('PATCH', `/api/agents/${agent.id}`, jan.token, {
+      guards: { todoContinuation: { enabled: false, maxPerPrompt: 3 }, replyGuard: false, reinjectAfterCompact: false },
+    });
     expect(off.body.agent.guards).toEqual({ todoContinuation: { enabled: false, maxPerPrompt: 3 }, replyGuard: false, reinjectAfterCompact: false });
   });
 });
@@ -568,25 +673,44 @@ describe('integration tools: workflow gate opinion and channel canvas (p.3a, p.1
     expect(decisions.at(-1)).toEqual({ runId, nodeId: 'gate', agentId: agent.id, decision: 'approve', comment: 'LGTM', onBehalfOfOwner: true });
     // a run without the owner's authority (webhook) may not touch other gates…
     const hookCtx = { automationId: crypto.randomUUID(), provenance: { kind: 'webhook' as const, onBehalfOfOwner: false } };
-    const foreign = await agents().runAgent(agent.id, { prompt: `tool:workflow_gate_decide ${JSON.stringify({ runId, nodeId: 'gate', decision: 'approve' })}`, actingUserId: jan.user.id, context: hookCtx });
+    const foreign = await agents().runAgent(agent.id, {
+      prompt: `tool:workflow_gate_decide ${JSON.stringify({ runId, nodeId: 'gate', decision: 'approve' })}`,
+      actingUserId: jan.user.id,
+      context: hookCtx,
+    });
     expect((await foreign.done).result).toContain('tylko na bramce przebiegu workflow, w którym działasz');
     // …and its opinion on its own gate is not attributed to the owner
-    const ownGate = await agents().runAgent(agent.id, { prompt: `tool:workflow_gate_decide ${JSON.stringify({ nodeId: 'gate', decision: 'approve' })}`, actingUserId: jan.user.id, context: { ...hookCtx, workflowRunId: runId } });
+    const ownGate = await agents().runAgent(agent.id, {
+      prompt: `tool:workflow_gate_decide ${JSON.stringify({ nodeId: 'gate', decision: 'approve' })}`,
+      actingUserId: jan.user.id,
+      context: { ...hookCtx, workflowRunId: runId },
+    });
     await ownGate.done;
     expect(decisions.at(-1)).toMatchObject({ runId, onBehalfOfOwner: false });
     // a run of another org is refused
-    const other = await agents().runAgent(agent.id, { prompt: `tool:workflow_gate_decide ${JSON.stringify({ runId: crypto.randomUUID(), nodeId: 'gate', decision: 'reject' })}`, actingUserId: jan.user.id });
+    const other = await agents().runAgent(agent.id, {
+      prompt: `tool:workflow_gate_decide ${JSON.stringify({ runId: crypto.randomUUID(), nodeId: 'gate', decision: 'reject' })}`,
+      actingUserId: jan.user.id,
+    });
     expect((await other.done).result).toContain('Nie znaleziono przebiegu');
   });
 
   it('adds the canvas tools to runs, restricted for runs without the owner authority', async () => {
     const agent = await createAgent(jan.token);
     const ch = channel('public', [jan.user.id]);
-    await (await chatRun(agent.id, ch, jan.user.id, 'hej')).done;
-    expect(fakeState().sessions.at(-1)!.tools.map((x: { name: string }) => x.name)).toContain('canvas_get');
+    await (
+      await chatRun(agent.id, ch, jan.user.id, 'hej')
+    ).done;
+    expect(
+      fakeState()
+        .sessions.at(-1)!
+        .tools.map((x: { name: string }) => x.name),
+    ).toContain('canvas_get');
     expect(canvasInputs.at(-1)).toMatchObject({ orgId, agentId: agent.id, actingUserId: jan.user.id, channelId: ch.id, onlyRunChannelOrPublic: false });
     const ctx = { automationId: crypto.randomUUID(), provenance: { kind: 'webhook' as const, onBehalfOfOwner: false } };
-    await (await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: jan.user.id, context: ctx })).done;
+    await (
+      await agents().runAgent(agent.id, { prompt: 'hej', actingUserId: jan.user.id, context: ctx })
+    ).done;
     expect(canvasInputs.at(-1)).toMatchObject({ onlyRunChannelOrPublic: true, channelId: null });
   });
 });

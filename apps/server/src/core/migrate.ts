@@ -113,9 +113,7 @@ export async function runMigrations(db: Db, migrations: MigrationFile[], log?: L
       const prev = done.get(m.id);
       if (prev !== undefined) {
         if (prev !== m.checksum) {
-          throw new MigrationError(
-            `Migracja ${m.id} została zmieniona po zastosowaniu (checksum). Dodaj nową migrację zamiast edytować starą.`,
-          );
+          throw new MigrationError(`Migracja ${m.id} została zmieniona po zastosowaniu (checksum). Dodaj nową migrację zamiast edytować starą.`);
         }
         skipped++;
         continue;

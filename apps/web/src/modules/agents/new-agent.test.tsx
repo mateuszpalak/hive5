@@ -66,11 +66,22 @@ const post = vi.fn();
 const get = vi.fn(async (url: string): Promise<unknown> => {
   if (url === '/api/marketplace/items') return { items: [view(), view({ slug: 'qa-tester', name: 'QA Tester', icon: '🧪', description: 'Testuje.' })] };
   if (url === '/api/marketplace/items/agent/code-reviewer') return { item: detail() };
-  if (url === '/api/marketplace/items/agent/qa-tester') return { item: detail({ ...view({ slug: 'qa-tester', name: 'QA Tester' }), manifest: { agent: { role: 'Tester', skills: [], apps: [], permissions: 'ask_first' } }, dependencies: [] }) };
+  if (url === '/api/marketplace/items/agent/qa-tester')
+    return { item: detail({ ...view({ slug: 'qa-tester', name: 'QA Tester' }), manifest: { agent: { role: 'Tester', skills: [], apps: [], permissions: 'ask_first' } }, dependencies: [] }) };
   if (url === '/api/agents') return { agents: [] };
   if (url === '/api/agents/options') {
     return {
-      providers: [{ id: 'claude', name: 'Claude', available: true, models: [{ id: 'sonnet', label: 'Sonnet' }, { id: 'opus', label: 'Opus' }] }],
+      providers: [
+        {
+          id: 'claude',
+          name: 'Claude',
+          available: true,
+          models: [
+            { id: 'sonnet', label: 'Sonnet' },
+            { id: 'opus', label: 'Opus' },
+          ],
+        },
+      ],
       skills: [{ slug: 'review-checklist', name: 'Review checklist', description: '', icon: null, installed: true, version: '1.0.0' }],
       apps: [],
     };
@@ -85,9 +96,12 @@ vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({}),
   Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a>,
 }));
-vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/catalog-keys')>('@/lib/catalog-keys')),
-  useCatalogItems: (kind?: string) => useQuery({ queryKey: ['marketplace', 'o1', 'items', kind ?? 'all', ''], queryFn: () => get('/api/marketplace/items').then((r) => (r as { items: unknown }).items) }),
-  useCatalogItem: (kind: string, slug: string) => useQuery({ queryKey: ['marketplace', 'o1', 'item', kind, slug, 'latest'], queryFn: () => get(`/api/marketplace/items/${kind}/${slug}`).then((r) => (r as { item: unknown }).item) }),
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/catalog-keys')>('@/lib/catalog-keys')),
+  useCatalogItems: (kind?: string) =>
+    useQuery({ queryKey: ['marketplace', 'o1', 'items', kind ?? 'all', ''], queryFn: () => get('/api/marketplace/items').then((r) => (r as { items: unknown }).items) }),
+  useCatalogItem: (kind: string, slug: string) =>
+    useQuery({ queryKey: ['marketplace', 'o1', 'item', kind, slug, 'latest'], queryFn: () => get(`/api/marketplace/items/${kind}/${slug}`).then((r) => (r as { item: unknown }).item) }),
 
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [], project: null, hasRole: () => admin }),
   coreKeys: { members: (id: string) => ['core', 'members', id] },
@@ -190,7 +204,12 @@ describe('NewAgentPage (full form, „Wszystkie ustawienia”)', () => {
     expect(await within(list).findByText('2 skille')).toBeTruthy();
     expect(within(list).getByText('github')).toBeTruthy();
     expect(within(list).getByText('2 elementy do instalacji')).toBeTruthy();
-    expect(screen.getByText(/Więcej w Marketplace/).closest('a')?.getAttribute('href')).toBe('/marketplace');
+    expect(
+      screen
+        .getByText(/Więcej w Marketplace/)
+        .closest('a')
+        ?.getAttribute('href'),
+    ).toBe('/marketplace');
     fireEvent.click(within(list).getByText('QA Tester'));
     expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { start: 'template', template: 'qa-tester', full: true } });
     fireEvent.click(screen.getByRole('button', { name: /Wstecz/ }));

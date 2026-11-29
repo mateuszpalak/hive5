@@ -1,16 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type {
-  Agent,
-  AgentRunEvent,
-  AgentRunHandle,
-  AgentRunResult,
-  AgentsService,
-  KnowledgeService,
-  Message,
-  RunAgentOptions,
-  Task,
-  TasksService,
-} from '@hive/contracts';
+import type { Agent, AgentRunEvent, AgentRunHandle, AgentRunResult, AgentsService, KnowledgeService, Message, RunAgentOptions, Task, TasksService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { mentionMarkup } from './mentions.ts';
 import type { ChannelSummary } from './types.ts';
@@ -205,11 +194,7 @@ describe('messages', () => {
     const page = await api<{ messages: Message[]; hasMore: boolean }>('GET', `/channels/${channelId}/messages?limit=3`, ala.token);
     expect(page.body.messages.map((m) => m.body)).toEqual(['wiadomość 2', 'wiadomość 3', 'wiadomość 4']);
     expect(page.body.hasMore).toBe(true);
-    const older = await api<{ messages: Message[]; hasMore: boolean }>(
-      'GET',
-      `/channels/${channelId}/messages?limit=3&before=${encodeURIComponent(page.body.messages[0]!.createdAt)}`,
-      ala.token,
-    );
+    const older = await api<{ messages: Message[]; hasMore: boolean }>('GET', `/channels/${channelId}/messages?limit=3&before=${encodeURIComponent(page.body.messages[0]!.createdAt)}`, ala.token);
     expect(older.body.messages.map((m) => m.body)).toEqual(['wiadomość 0', 'wiadomość 1']);
     expect(older.body.hasMore).toBe(false);
 
@@ -432,7 +417,10 @@ describe('agents in chat', () => {
     // a real run streams from the moment runAgent returns and onEvent does not replay: the chat
     // must subscribe before its own awaits (run id metadata, membership), or the start is lost
     agentScript = () => ({
-      events: [{ type: 'text_delta', text: 'Pierwsze słowa' }, { type: 'text_delta', text: ' i reszta' }],
+      events: [
+        { type: 'text_delta', text: 'Pierwsze słowa' },
+        { type: 'text_delta', text: ' i reszta' },
+      ],
       result: { runId: crypto.randomUUID(), status: 'failed', result: null, error: 'Przerwane' },
       delayMs: 0,
     });
@@ -571,7 +559,13 @@ describe('service & realtime plumbing', () => {
     off();
     expect(msg.author).toEqual({ kind: 'agent', id: AGENT_ID });
     expect(spy).toHaveBeenCalled();
-    const { channelId } = await t.services.chat.ensureDirectChannel({ orgId, members: [{ kind: 'user', id: bob.id }, { kind: 'agent', id: AGENT_ID }] });
+    const { channelId } = await t.services.chat.ensureDirectChannel({
+      orgId,
+      members: [
+        { kind: 'user', id: bob.id },
+        { kind: 'agent', id: AGENT_ID },
+      ],
+    });
     const tr = await t.services.chat.getThreadTranscript({ messageId: msg.id });
     expect(tr.markdown).toContain('**Code Reviewer** [agent]');
     expect(channelId).toBeTruthy();

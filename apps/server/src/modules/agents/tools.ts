@@ -79,8 +79,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
   const scopeRefusal = (kind: 'org' | 'project' | 'user' | 'agent'): string | null =>
     kind === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : kind === 'agent' && !caps.agentPrivateMemory ? NO_AGENT_MEMORY : null;
   /** remember / recall about=agent: the shared agent memory (PLQ-414) */
-  const memoryRefusal = (about: 'user' | 'agent'): string | null =>
-    about === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : about === 'agent' && !caps.agentMemory ? NO_AGENT_MEMORY : null;
+  const memoryRefusal = (about: 'user' | 'agent'): string | null => (about === 'user' && !caps.personalMemory ? NO_PERSONAL_MEMORY : about === 'agent' && !caps.agentMemory ? NO_AGENT_MEMORY : null);
   const docAllowed = (doc: KnowledgeDoc): boolean => scopeRefusal(doc.scope.kind as 'org') === null;
   const defaultProjectId = c.context.projectId ?? (c.agent.knowledgeScope.kind === 'project' ? c.agent.knowledgeScope.projectId : undefined);
 
@@ -108,7 +107,10 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
       inputSchema: z.object({
         query: z.string().min(1).describe('zapytanie — słowa kluczowe albo opis tego, czego szukasz, własnymi słowami'),
         mode: z.enum(['hybrid', 'fulltext', 'semantic']).optional().describe('tryb: hybrid (domyślny), fulltext = tylko słowa kluczowe, semantic = tylko znaczenie'),
-        scopes: z.array(z.enum(['org', 'project', 'user', 'agent'])).optional().describe('zakresy wiedzy (domyślnie wszystkie dostępne)'),
+        scopes: z
+          .array(z.enum(['org', 'project', 'user', 'agent']))
+          .optional()
+          .describe('zakresy wiedzy (domyślnie wszystkie dostępne)'),
         projectId: z.string().uuid().optional(),
         types: z.array(z.enum(KNOWLEDGE_TYPES)).optional(),
         limit: z.number().int().min(1).max(20).default(8),
@@ -263,7 +265,8 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'remember',
-      description: 'Zapamiętaj trwały fakt: o użytkowniku, w imieniu którego działasz (about=user, np. preferencje), albo własny wniosek na przyszłość (about=agent — wspólna pamięć agenta, widoczna dla całego zespołu, który z Tobą rozmawia; nie zapisuj tam prywatnych spraw z rozmowy prywatnej).',
+      description:
+        'Zapamiętaj trwały fakt: o użytkowniku, w imieniu którego działasz (about=user, np. preferencje), albo własny wniosek na przyszłość (about=agent — wspólna pamięć agenta, widoczna dla całego zespołu, który z Tobą rozmawia; nie zapisuj tam prywatnych spraw z rozmowy prywatnej).',
       // internal memory only — no external side effects, so it never needs an approval
       readOnly: true,
       inputSchema: z.object({
@@ -426,8 +429,7 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
     }),
     defineTool({
       name: 'request_approval',
-      description:
-        'Poproś człowieka (osobę, w imieniu której działasz) o akceptację, decyzję lub informację i poczekaj na odpowiedź. Używaj przed ryzykownymi krokami albo gdy potrzebujesz decyzji.',
+      description: 'Poproś człowieka (osobę, w imieniu której działasz) o akceptację, decyzję lub informację i poczekaj na odpowiedź. Używaj przed ryzykownymi krokami albo gdy potrzebujesz decyzji.',
       // asking is not a side effect; it must never itself require an approval
       readOnly: true,
       inputSchema: z.object({
@@ -455,7 +457,11 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         if (!agents?.proposeInstructionsChange) return unavailable('agents');
         try {
           const r = await agents.proposeInstructionsChange({ agentId: c.agent.id, runId: c.runId, actingUserId: c.actingUserId, instructions: input.instructions, rationale: input.rationale });
-          return ok({ proposalId: r.proposalId, status: 'pending', note: `Propozycja czeka na decyzję ${r.ownerName ? `właściciela (${r.ownerName})` : 'właściciela agenta'}. Do tego czasu obowiązują dotychczasowe instrukcje.` });
+          return ok({
+            proposalId: r.proposalId,
+            status: 'pending',
+            note: `Propozycja czeka na decyzję ${r.ownerName ? `właściciela (${r.ownerName})` : 'właściciela agenta'}. Do tego czasu obowiązują dotychczasowe instrukcje.`,
+          });
         } catch (err) {
           return fail(err instanceof Error ? err.message : String(err));
         }
@@ -532,7 +538,14 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
         const run = await workflows.getRun(runId).catch(() => null);
         if (!run || run.orgId !== c.orgId) return fail('Nie znaleziono przebiegu workflow.');
         try {
-          await workflows.decideGateAsAgent({ runId, nodeId: input.nodeId, agentId: c.agent.id, decision: input.decision, onBehalfOfOwner: caps.ownerAuthority, ...(input.comment ? { comment: input.comment } : {}) });
+          await workflows.decideGateAsAgent({
+            runId,
+            nodeId: input.nodeId,
+            agentId: c.agent.id,
+            decision: input.decision,
+            onBehalfOfOwner: caps.ownerAuthority,
+            ...(input.comment ? { comment: input.comment } : {}),
+          });
         } catch (err) {
           return fail(err instanceof Error ? err.message : String(err));
         }
@@ -561,7 +574,10 @@ export function buildHiveTools(c: HiveToolsContext): ToolDefinition[] {
           const expiresAt = input.expiresInMinutes && (text || emoji) ? new Date(Date.now() + input.expiresInMinutes * 60_000).toISOString() : null;
           const line = await setStatusLine({ emoji, text, expiresAt });
           if (!line) return ok({ cleared: true });
-          return ok({ status: { emoji: line.emoji, text: line.text, expiresAt: line.expiresAt }, note: line.expiresAt ? 'Status zostanie do podanego czasu.' : 'Status zniknie, gdy skończysz ten przebieg.' });
+          return ok({
+            status: { emoji: line.emoji, text: line.text, expiresAt: line.expiresAt },
+            note: line.expiresAt ? 'Status zostanie do podanego czasu.' : 'Status zniknie, gdy skończysz ten przebieg.',
+          });
         },
       }),
     );

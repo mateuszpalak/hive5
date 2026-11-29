@@ -31,14 +31,7 @@ export function AssigneeSelect({
 }) {
   const { data } = useAssignees();
   return (
-    <Select
-      id={id}
-      className={className}
-      disabled={disabled}
-      value={actorKey(value)}
-      onChange={(e) => onChange(parseActorKey(e.target.value))}
-      aria-label="Przypisanie"
-    >
+    <Select id={id} className={className} disabled={disabled} value={actorKey(value)} onChange={(e) => onChange(parseActorKey(e.target.value))} aria-label="Przypisanie">
       <option value="none">{agentsOnly ? 'Wybierz agenta…' : 'Nieprzypisane'}</option>
       {!agentsOnly && (data?.users.length ?? 0) > 0 && (
         <optgroup label="Osoby">

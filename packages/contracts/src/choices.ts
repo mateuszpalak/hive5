@@ -86,5 +86,10 @@ export function choiceAnswerText(choices: Pick<MessageChoices, 'options'>, keys:
 
 /** Plain-text fallback body of a card message (transcripts, search, notifications, old clients). */
 export function choicesFallbackText(question: string, options: readonly ChoiceOption[], allowOther: boolean): string {
-  return [question, '', ...options.map((o) => `- **${o.key}.** ${o.label}${o.description ? ` — ${o.description}` : ''}`), ...(allowOther ? ['', '_Możesz też odpowiedzieć własnymi słowami._'] : [])].join('\n');
+  return [
+    question,
+    '',
+    ...options.map((o) => `- **${o.key}.** ${o.label}${o.description ? ` — ${o.description}` : ''}`),
+    ...(allowOther ? ['', '_Możesz też odpowiedzieć własnymi słowami._'] : []),
+  ].join('\n');
 }

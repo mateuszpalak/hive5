@@ -1,16 +1,4 @@
-import type {
-  Actor,
-  Agent,
-  AgentRun,
-  AgentRunEvent,
-  Channel,
-  Id,
-  IsoDate,
-  JsonObject,
-  ProviderLimits,
-  RunStatus,
-  Task,
-} from './domain.ts';
+import type { Actor, Agent, AgentRun, AgentRunEvent, Channel, Id, IsoDate, JsonObject, ProviderLimits, RunStatus, Task } from './domain.ts';
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';
 

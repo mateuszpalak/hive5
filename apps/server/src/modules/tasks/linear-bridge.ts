@@ -119,9 +119,7 @@ export interface SyncResult {
   error: string | null;
 }
 
-type Resolved =
-  | { ok: true; plugin: SyncPlugin; appCtx: Ctx; settings: LinearSettingsShape }
-  | { ok: false; reason: 'misconfigured'; error: string };
+type Resolved = { ok: true; plugin: SyncPlugin; appCtx: Ctx; settings: LinearSettingsShape } | { ok: false; reason: 'misconfigured'; error: string };
 
 const SYSTEM: Actor = { kind: 'system' };
 const KV_STATUS = 'tasks.syncStatus';
@@ -401,7 +399,9 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
       if (automations) {
         const events = await r.plugin.webhook.handle(r.appCtx, req).catch(() => []);
         for (const ev of events) {
-          await automations.emitTrigger({ orgId, kind: 'webhook', source: 'linear', event: ev.event, payload: ev.payload }).catch((err: unknown) => log.warn({ err }, 'tasks/linear: emitTrigger failed'));
+          await automations
+            .emitTrigger({ orgId, kind: 'webhook', source: 'linear', event: ev.event, payload: ev.payload })
+            .catch((err: unknown) => log.warn({ err }, 'tasks/linear: emitTrigger failed'));
         }
       }
     }

@@ -53,4 +53,3 @@ export interface LinearStatus {
   webhookConfigured: boolean;
   webhookUrl: string;
 }
-

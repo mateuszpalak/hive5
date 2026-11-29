@@ -45,8 +45,10 @@ export interface ApprovalRiskInput {
 
 /** shell commands (Bash): matched against the command text */
 const SHELL: Record<ApprovalRiskTrait, RegExp> = {
-  production: /\b(prod|production|produkcj\w*)\b|--prod\b|\bdeploy\b|\bkubectl\s+(apply|delete|rollout|scale|set)\b|\bhelm\s+(install|upgrade|uninstall)\b|\bterraform\s+(apply|destroy)\b|\b(fly|vercel|netlify|railway)\s+deploy\b|\bgit\s+push\b[^\n;&|]*\b(main|master|release)\b/i,
-  irreversible: /\brm\s+-[a-z]*[rf]|\bgit\s+push\b[^\n;&|]*(--force|\s-f\b)|\bgit\s+reset\s+--hard\b|\bgit\s+clean\s+-[a-z]*f|\bgit\s+branch\s+-D\b|\b(drop|truncate)\s+(table|database|schema)\b|\bdelete\s+from\b|\bmkfs\b|\bdd\s+if=|\bshred\b|\bterraform\s+destroy\b|\bkubectl\s+delete\b/i,
+  production:
+    /\b(prod|production|produkcj\w*)\b|--prod\b|\bdeploy\b|\bkubectl\s+(apply|delete|rollout|scale|set)\b|\bhelm\s+(install|upgrade|uninstall)\b|\bterraform\s+(apply|destroy)\b|\b(fly|vercel|netlify|railway)\s+deploy\b|\bgit\s+push\b[^\n;&|]*\b(main|master|release)\b/i,
+  irreversible:
+    /\brm\s+-[a-z]*[rf]|\bgit\s+push\b[^\n;&|]*(--force|\s-f\b)|\bgit\s+reset\s+--hard\b|\bgit\s+clean\s+-[a-z]*f|\bgit\s+branch\s+-D\b|\b(drop|truncate)\s+(table|database|schema)\b|\bdelete\s+from\b|\bmkfs\b|\bdd\s+if=|\bshred\b|\bterraform\s+destroy\b|\bkubectl\s+delete\b/i,
   external: /\b(curl|wget|ssh|scp|sftp|ftp|nc|telnet)\b|\brsync\b[^\n;&|]*:|\bgit\s+push\b|\b(npm|pnpm|yarn)\s+publish\b|\bgh\s+(pr|issue|release|api|gist)\b|\b(sendmail|mailx?)\b/i,
   cost: /\bterraform\s+apply\b|\b(aws|gcloud|az|doctl)\s+\S+\s+(create|run-instances|deploy)\b|\bkubectl\s+scale\b|\bstripe\b|\b(npm|pnpm|yarn)\s+publish\b/i,
   personal_data: /$^/,
@@ -94,7 +96,10 @@ function flatten(v: unknown, depth = 0): string {
   if (typeof v === 'string') return v;
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
   if (Array.isArray(v)) return v.map((x) => flatten(x, depth + 1)).join('\n');
-  if (typeof v === 'object') return Object.values(v as Record<string, unknown>).map((x) => flatten(x, depth + 1)).join('\n');
+  if (typeof v === 'object')
+    return Object.values(v as Record<string, unknown>)
+      .map((x) => flatten(x, depth + 1))
+      .join('\n');
   return '';
 }
 

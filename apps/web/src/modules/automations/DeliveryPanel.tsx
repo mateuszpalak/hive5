@@ -24,7 +24,9 @@ export function DeliveryPanel({ integration: i, canEdit }: { integration: Integr
   const d = i.delivery;
   if (!d) return null;
   const p = d.polling;
-  const intervals = POLL_INTERVALS.some((o) => o.seconds === p.intervalSeconds) ? POLL_INTERVALS : [...POLL_INTERVALS, { seconds: p.intervalSeconds, label: describeIntervalSeconds(p.intervalSeconds) }];
+  const intervals = POLL_INTERVALS.some((o) => o.seconds === p.intervalSeconds)
+    ? POLL_INTERVALS
+    : [...POLL_INTERVALS, { seconds: p.intervalSeconds, label: describeIntervalSeconds(p.intervalSeconds) }];
   const change = (enabled: boolean, intervalSeconds = p.intervalSeconds) =>
     setPolling.mutate(
       { slug: i.slug, enabled, intervalSeconds },
@@ -63,7 +65,13 @@ export function DeliveryPanel({ integration: i, canEdit }: { integration: Integr
           </div>
           {canEdit && (
             <div className="flex flex-wrap items-center gap-2">
-              <Select aria-label="Interwał odpytywania" className="w-auto" value={String(p.intervalSeconds)} disabled={setPolling.isPending} onChange={(e) => change(p.enabled, Number(e.target.value))}>
+              <Select
+                aria-label="Interwał odpytywania"
+                className="w-auto"
+                value={String(p.intervalSeconds)}
+                disabled={setPolling.isPending}
+                onChange={(e) => change(p.enabled, Number(e.target.value))}
+              >
                 {intervals.map((o) => (
                   <option key={o.seconds} value={o.seconds}>
                     {o.label}

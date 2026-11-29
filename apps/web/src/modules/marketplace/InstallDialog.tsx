@@ -106,11 +106,15 @@ export function InstallDialog({
       open={open}
       onClose={onClose}
       title={mode === 'install' ? `Zainstaluj „${name}”` : `Aktualizuj „${name}”`}
-      description={deps > 0 ? (
-        <span className="inline-flex items-center gap-1">
-          <Link2 className="size-3.5" /> Element wymaga {pluralElements(deps)} — zostaną zainstalowane automatycznie.
-        </span>
-      ) : 'Instalacja dotyczy całej organizacji.'}
+      description={
+        deps > 0 ? (
+          <span className="inline-flex items-center gap-1">
+            <Link2 className="size-3.5" /> Element wymaga {pluralElements(deps)} — zostaną zainstalowane automatycznie.
+          </span>
+        ) : (
+          'Instalacja dotyczy całej organizacji.'
+        )
+      }
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

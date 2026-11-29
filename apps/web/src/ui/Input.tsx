@@ -20,7 +20,10 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   return <textarea ref={ref} className={cn(control, 'min-h-20 py-2 leading-relaxed', className)} {...rest} />;
 });
 
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { controlSize?: ControlSize }>(function Select({ className, controlSize = 'md', children, ...rest }, ref) {
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { controlSize?: ControlSize }>(function Select(
+  { className, controlSize = 'md', children, ...rest },
+  ref,
+) {
   return (
     <select ref={ref} className={cn(control, HEIGHT[controlSize], 'pr-8', className)} {...rest}>
       {children}

@@ -68,10 +68,7 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
     return () => ro.disconnect();
   }, [measure, columns.length]);
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
-  );
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }));
 
   const containerOf = (id: UniqueIdentifier, from: Items = items): string | null => {
     const s = String(id);
@@ -146,46 +143,42 @@ export function Board({ columns, tasks, allTasks, keyPrefix, onOpen, onMove, onA
       onDragCancel={reset}
     >
       <div className="relative h-full">
-      <div
-        ref={scroller}
-        onScroll={measure}
-        className="flex h-full snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pt-3 pb-4 scrollbar-thin sm:snap-none sm:px-6"
-      >
-        {columns.map((col) => (
-          <BoardColumn
-            key={col.key}
-            column={col}
-            ids={items[col.key] ?? []}
-            visible={grouped[col.key]?.length ?? 0}
-            total={allGrouped[col.key]?.length ?? 0}
-            byId={byId}
-            columns={columns}
-            keyPrefix={keyPrefix}
-            activeId={activeId}
-            quiet={allTasks.length === 0}
-            mascot={col.key === mascotColumn}
-            onOpen={onOpen}
-            onAdd={() => onAdd(col.key)}
-            onMove={(taskId, status) => onMove({ taskId, status, index: allGrouped[status]?.length ?? 0 })}
-          />
-        ))}
-      </div>
-      {/* more columns off-screen: fade the edge and offer a nudge */}
-      {edges.start && <div className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-bg to-transparent" aria-hidden />}
-      {edges.end && (
-        <>
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l from-bg to-transparent" aria-hidden />
-          <Button
-            variant="secondary"
-            size="icon-sm"
-            className="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-full shadow-pop sm:inline-flex"
-            aria-label="Pokaż kolejne kolumny"
-            onClick={() => scroller.current?.scrollBy({ left: 300, behavior: 'smooth' })}
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </>
-      )}
+        <div ref={scroller} onScroll={measure} className="flex h-full snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 pt-3 pb-4 scrollbar-thin sm:snap-none sm:px-6">
+          {columns.map((col) => (
+            <BoardColumn
+              key={col.key}
+              column={col}
+              ids={items[col.key] ?? []}
+              visible={grouped[col.key]?.length ?? 0}
+              total={allGrouped[col.key]?.length ?? 0}
+              byId={byId}
+              columns={columns}
+              keyPrefix={keyPrefix}
+              activeId={activeId}
+              quiet={allTasks.length === 0}
+              mascot={col.key === mascotColumn}
+              onOpen={onOpen}
+              onAdd={() => onAdd(col.key)}
+              onMove={(taskId, status) => onMove({ taskId, status, index: allGrouped[status]?.length ?? 0 })}
+            />
+          ))}
+        </div>
+        {/* more columns off-screen: fade the edge and offer a nudge */}
+        {edges.start && <div className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-bg to-transparent" aria-hidden />}
+        {edges.end && (
+          <>
+            <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l from-bg to-transparent" aria-hidden />
+            <Button
+              variant="secondary"
+              size="icon-sm"
+              className="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-full shadow-pop sm:inline-flex"
+              aria-label="Pokaż kolejne kolumny"
+              onClick={() => scroller.current?.scrollBy({ left: 300, behavior: 'smooth' })}
+            >
+              <ChevronRight className="size-4" />
+            </Button>
+          </>
+        )}
       </div>
       <DragOverlay dropAnimation={{ duration: 160, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }}>
         {active ? <TaskCard task={active} taskKey={`${keyPrefix}-${active.number}`} columns={columns} onOpen={() => {}} overlay /> : null}

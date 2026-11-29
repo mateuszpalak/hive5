@@ -1,5 +1,17 @@
 import type { Json, JsonObject } from '@hive/contracts';
-import type { ActionKind, AutomationActionDef, AutomationDef, AutomationInput, AutomationOptions, AutomationTriggerDef, CatchUpPolicy, DeliveryMode, RunStatus, SchedulePreset, TriggerKind } from './types';
+import type {
+  ActionKind,
+  AutomationActionDef,
+  AutomationDef,
+  AutomationInput,
+  AutomationOptions,
+  AutomationTriggerDef,
+  CatchUpPolicy,
+  DeliveryMode,
+  RunStatus,
+  SchedulePreset,
+  TriggerKind,
+} from './types';
 
 // ---------------------------------------------------------------------------------------------
 // Labels
@@ -108,7 +120,15 @@ export function capitalize(s: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : s;
 }
 
-export function describeAction(action: AutomationActionDef, lookup: { agent?: (id: string) => string | undefined; workflow?: (id: string) => string | undefined; channel?: (id: string) => string | undefined; project?: (id: string) => string | undefined } = {}): string {
+export function describeAction(
+  action: AutomationActionDef,
+  lookup: {
+    agent?: (id: string) => string | undefined;
+    workflow?: (id: string) => string | undefined;
+    channel?: (id: string) => string | undefined;
+    project?: (id: string) => string | undefined;
+  } = {},
+): string {
   switch (action.kind) {
     case 'run_agent':
       return `Agent ${lookup.agent?.(action.agentId) ?? action.agentSlug ?? 'nieznany'}${action.postToChannelId ? ` → #${lookup.channel?.(action.postToChannelId) ?? 'kanał'}` : ''}`;
@@ -195,7 +215,10 @@ export function rowsToFilter(rows: FilterRow[]): JsonObject | undefined {
         cond = { $ne: scalar(r.value) };
         break;
       case 'in':
-        cond = r.value.split(',').map((v) => scalar(v)).filter((v) => v !== '');
+        cond = r.value
+          .split(',')
+          .map((v) => scalar(v))
+          .filter((v) => v !== '');
         break;
       case 'contains':
         cond = { $contains: r.value };
@@ -323,8 +346,7 @@ export function draftFromAutomation(a: AutomationDef): Draft {
     else if (t.kind === 'poll') {
       d.webhook = { source: t.source, event: t.event };
       d.poll = { intervalMinutes: Math.max(1, Math.round(t.intervalSeconds / 60)) };
-    }
-    else d.event = { event: t.event };
+    } else d.event = { event: t.event };
     const rows = filterToRows(t.filter);
     if (rows) d.filters = rows;
     else d.filterJson = JSON.stringify(t.filter, null, 2);
@@ -336,7 +358,13 @@ export function draftTrigger(d: Draft): AutomationTriggerDef {
   if (d.triggerKind === 'schedule') {
     const s = d.schedule;
     const preset: SchedulePreset =
-      s.preset === 'daily' ? { type: 'daily', time: s.time } : s.preset === 'weekdays' ? { type: 'weekdays', time: s.time } : s.preset === 'interval' ? { type: 'interval', minutes: s.minutes } : { type: 'cron' };
+      s.preset === 'daily'
+        ? { type: 'daily', time: s.time }
+        : s.preset === 'weekdays'
+          ? { type: 'weekdays', time: s.time }
+          : s.preset === 'interval'
+            ? { type: 'interval', minutes: s.minutes }
+            : { type: 'cron' };
     // the default policy is not stored, so existing automations keep an unchanged trigger
     return { kind: 'schedule', cron: s.preset === 'cron' ? s.cron.trim() : '', timezone: s.timezone || DEFAULT_TIMEZONE, preset, ...(s.catchUp !== 'once' ? { catchUp: s.catchUp } : {}) };
   }
@@ -346,7 +374,8 @@ export function draftTrigger(d: Draft): AutomationTriggerDef {
     filter = raw ? (JSON.parse(raw) as JsonObject) : undefined;
   } else filter = rowsToFilter(d.filters);
   if (d.triggerKind === 'webhook') return { kind: 'webhook', source: d.webhook.source, event: d.webhook.event.trim(), ...(filter ? { filter } : {}) };
-  if (d.triggerKind === 'poll') return { kind: 'poll', source: d.webhook.source, event: d.webhook.event.trim(), intervalSeconds: Math.round(d.poll.intervalMinutes * 60), ...(filter ? { filter } : {}) };
+  if (d.triggerKind === 'poll')
+    return { kind: 'poll', source: d.webhook.source, event: d.webhook.event.trim(), intervalSeconds: Math.round(d.poll.intervalMinutes * 60), ...(filter ? { filter } : {}) };
   return { kind: 'event', event: d.event.event.trim(), ...(filter ? { filter } : {}) };
 }
 
@@ -354,9 +383,25 @@ export function draftTrigger(d: Draft): AutomationTriggerDef {
 export function cleanAction(a: AutomationActionDef): AutomationActionDef {
   switch (a.kind) {
     case 'run_agent':
-      return { ...(a.id ? { id: a.id } : {}), kind: a.kind, agentId: a.agentId, ...(a.agentSlug ? { agentSlug: a.agentSlug } : {}), instruction: a.instruction.trim(), ...(a.postToChannelId ? { postToChannelId: a.postToChannelId } : {}), ...(a.wait === false ? { wait: false } : {}), ...(a.noChangesMarker ? { noChangesMarker: a.noChangesMarker } : {}) };
+      return {
+        ...(a.id ? { id: a.id } : {}),
+        kind: a.kind,
+        agentId: a.agentId,
+        ...(a.agentSlug ? { agentSlug: a.agentSlug } : {}),
+        instruction: a.instruction.trim(),
+        ...(a.postToChannelId ? { postToChannelId: a.postToChannelId } : {}),
+        ...(a.wait === false ? { wait: false } : {}),
+        ...(a.noChangesMarker ? { noChangesMarker: a.noChangesMarker } : {}),
+      };
     case 'run_workflow':
-      return { ...(a.id ? { id: a.id } : {}), kind: a.kind, workflowId: a.workflowId, ...(a.workflowSlug ? { workflowSlug: a.workflowSlug } : {}), ...(a.taskId ? { taskId: a.taskId } : {}), ...(a.context && Object.keys(a.context).length ? { context: a.context } : {}) };
+      return {
+        ...(a.id ? { id: a.id } : {}),
+        kind: a.kind,
+        workflowId: a.workflowId,
+        ...(a.workflowSlug ? { workflowSlug: a.workflowSlug } : {}),
+        ...(a.taskId ? { taskId: a.taskId } : {}),
+        ...(a.context && Object.keys(a.context).length ? { context: a.context } : {}),
+      };
     case 'create_task':
       return {
         ...(a.id ? { id: a.id } : {}),
@@ -441,7 +486,15 @@ export const TEMPLATES = {
     title: 'Codzienny digest',
     description: 'Agent podsumowuje dzień o 9:00 i publikuje na kanale — bez wpisu, gdy nic się nie działo.',
     apply(d: Draft): Draft {
-      return { ...d, name: 'Codzienny digest o 9:00', triggerKind: 'schedule', schedule: { ...d.schedule, preset: 'weekdays', time: '09:00' }, actions: [{ kind: 'run_agent', agentId: '', instruction: 'Przygotuj krótki digest zespołu z ostatniej doby: nowe i zamknięte zadania, otwarte PR, nowe błędy. Podaj linki.', postToChannelId: '' }] };
+      return {
+        ...d,
+        name: 'Codzienny digest o 9:00',
+        triggerKind: 'schedule',
+        schedule: { ...d.schedule, preset: 'weekdays', time: '09:00' },
+        actions: [
+          { kind: 'run_agent', agentId: '', instruction: 'Przygotuj krótki digest zespołu z ostatniej doby: nowe i zamknięte zadania, otwarte PR, nowe błędy. Podaj linki.', postToChannelId: '' },
+        ],
+      };
     },
   },
   sentry: {
@@ -457,7 +510,14 @@ export const TEMPLATES = {
         filterJson: null,
         dedupeKey: '{{issue.id}}',
         actions: [
-          { kind: 'create_task', projectId: '', title: 'Weryfikacja przyczyny i poprawka: {{issue.title}}', description: 'Błąd w Sentry: [{{issue.shortId}}]({{issue.url}})\n\n- Poziom: {{issue.level}}\n- Wystąpienia: {{issue.count}}\n- Miejsce: {{issue.culprit}}', priority: 'high', labels: ['bug', 'sentry'] },
+          {
+            kind: 'create_task',
+            projectId: '',
+            title: 'Weryfikacja przyczyny i poprawka: {{issue.title}}',
+            description: 'Błąd w Sentry: [{{issue.shortId}}]({{issue.url}})\n\n- Poziom: {{issue.level}}\n- Wystąpienia: {{issue.count}}\n- Miejsce: {{issue.culprit}}',
+            priority: 'high',
+            labels: ['bug', 'sentry'],
+          },
           { kind: 'run_workflow', workflowId: '' },
         ],
       };
@@ -475,7 +535,14 @@ export const TEMPLATES = {
         filters: [{ path: 'pr.draft', op: 'ne', value: 'true' }],
         filterJson: null,
         dedupeKey: '',
-        actions: [{ kind: 'run_agent', agentId: '', instruction: 'Zrób code review PR #{{pr.number}} „{{pr.title}}” w {{repo}} ({{pr.url}}). Pobierz diff narzędziem github_get_pr_diff i opublikuj review narzędziem github_create_review.', postToChannelId: '' }],
+        actions: [
+          {
+            kind: 'run_agent',
+            agentId: '',
+            instruction: 'Zrób code review PR #{{pr.number}} „{{pr.title}}” w {{repo}} ({{pr.url}}). Pobierz diff narzędziem github_get_pr_diff i opublikuj review narzędziem github_create_review.',
+            postToChannelId: '',
+          },
+        ],
       };
     },
   },
@@ -492,13 +559,15 @@ export function variablesFor(d: Pick<Draft, 'triggerKind' | 'webhook' | 'event'>
   return [...new Set([...specific, ...common])];
 }
 
-
 /**
  * Automation → catalog `automation.json` for the org marketplace. Org-specific ids become
  * settings filled in after installing (`{{settings.projectId}}`, `{{settings.channelId}}`),
  * agents and workflows are referenced by slug.
  */
-export function automationToCatalogFile(a: Pick<AutomationDef, 'trigger' | 'actions' | 'projectId'>, opts: Pick<AutomationOptions, 'agents' | 'workflows'>): { schemaVersion: 1; trigger: unknown; actions: unknown[]; settings: unknown[] } {
+export function automationToCatalogFile(
+  a: Pick<AutomationDef, 'trigger' | 'actions' | 'projectId'>,
+  opts: Pick<AutomationOptions, 'agents' | 'workflows'>,
+): { schemaVersion: 1; trigger: unknown; actions: unknown[]; settings: unknown[] } {
   const settings = new Map<string, { key: string; label: string; type: 'project' | 'channel'; required: boolean }>();
   const project = (v: string | undefined | null) => {
     if (!v || !UUID_RE.test(v)) return v ?? '';
@@ -579,7 +648,10 @@ export function deliveryTone(mode: DeliveryMode): 'success' | 'info' | 'warning'
 }
 
 /** One-line state of a poller for the UI. */
-export function describePoller(p: { enabled: boolean; lastPolledAt: string | null; lastError: string | null; failures: number; lastEventCount: number; nextPollAt: string | null }, now: number = Date.now()): string {
+export function describePoller(
+  p: { enabled: boolean; lastPolledAt: string | null; lastError: string | null; failures: number; lastEventCount: number; nextPollAt: string | null },
+  now: number = Date.now(),
+): string {
   if (!p.enabled) return 'Wyłączone';
   if (p.lastError) return `Błąd${p.failures > 1 ? ` (${p.failures}×)` : ''}: ${p.lastError}`;
   if (!p.lastPolledAt) return 'Czeka na pierwsze odpytanie (zapamięta stan początkowy)';

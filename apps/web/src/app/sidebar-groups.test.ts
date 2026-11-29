@@ -10,7 +10,14 @@ const groups: SidebarGroup[] = [
 
 describe('sidebar groups (U8)', () => {
   it('arranges items into groups in the group order, the rest in the given order', () => {
-    const r = arrangeGroups(['4', '3', '2', '1', '5'], [{ id: 'a', name: 'A', items: ['2', 'x', '1'] }, { id: 'b', name: 'B', items: ['1', '3'] }], (x) => x);
+    const r = arrangeGroups(
+      ['4', '3', '2', '1', '5'],
+      [
+        { id: 'a', name: 'A', items: ['2', 'x', '1'] },
+        { id: 'b', name: 'B', items: ['1', '3'] },
+      ],
+      (x) => x,
+    );
     expect(r.groups.map((g) => g.members)).toEqual([['2', '1'], ['3']]);
     expect(r.rest).toEqual(['4', '5']);
   });
@@ -36,9 +43,6 @@ describe('sidebar groups (U8)', () => {
   });
 
   it('normalizes: one group per item, unique group ids', () => {
-    expect(normalizeSidebarGroups([...groups, { id: 'c', name: ' X ', items: ['1', '4', '4'] }, { id: 'a', name: 'dup', items: [] }])).toEqual([
-      ...groups,
-      { id: 'c', name: 'X', items: ['4'] },
-    ]);
+    expect(normalizeSidebarGroups([...groups, { id: 'c', name: ' X ', items: ['1', '4', '4'] }, { id: 'a', name: 'dup', items: [] }])).toEqual([...groups, { id: 'c', name: 'X', items: ['4'] }]);
   });
 });

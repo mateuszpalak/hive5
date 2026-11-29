@@ -19,16 +19,19 @@ const glyphs: Record<string, string> = {
   market: cell('<path d="M2 6l1.5-4h11L16 6"/><path d="M2 6h14v2.5a2.3 2.3 0 0 1-4.6 0 2.3 2.3 0 0 1-4.6 0A2.3 2.3 0 0 1 2 8.5z"/><path d="M3.5 11v5h11v-5"/>'),
   flow: cell('<circle cx="4" cy="4" r="2.2"/><circle cx="14" cy="14" r="2.2"/><path d="M4 6.2V9a3 3 0 0 0 3 3h4.8"/><path d="M11 2.5l2.5 1.5L11 5.5"/>'),
   board: cell('<rect x="1.5" y="2" width="4" height="13" rx="1"/><rect x="7" y="2" width="4" height="8" rx="1"/><rect x="12.5" y="2" width="4" height="10.5" rx="1"/>'),
-  brain: cell('<path d="M9 2.5a3 3 0 0 0-5.6 1.3A3 3 0 0 0 2 9.2a3 3 0 0 0 2.4 4.6A3 3 0 0 0 9 15z"/><path d="M9 2.5a3 3 0 0 1 5.6 1.3A3 3 0 0 1 16 9.2a3 3 0 0 1-2.4 4.6A3 3 0 0 1 9 15z"/><path d="M9 2.5V15"/>'),
-  dash: cell('<rect x="1.5" y="1.5" width="6" height="7" rx="1"/><rect x="10.5" y="1.5" width="6" height="4" rx="1"/><rect x="10.5" y="8.5" width="6" height="8" rx="1"/><rect x="1.5" y="11.5" width="6" height="5" rx="1"/>'),
+  brain: cell(
+    '<path d="M9 2.5a3 3 0 0 0-5.6 1.3A3 3 0 0 0 2 9.2a3 3 0 0 0 2.4 4.6A3 3 0 0 0 9 15z"/><path d="M9 2.5a3 3 0 0 1 5.6 1.3A3 3 0 0 1 16 9.2a3 3 0 0 1-2.4 4.6A3 3 0 0 1 9 15z"/><path d="M9 2.5V15"/>',
+  ),
+  dash: cell(
+    '<rect x="1.5" y="1.5" width="6" height="7" rx="1"/><rect x="10.5" y="1.5" width="6" height="4" rx="1"/><rect x="10.5" y="8.5" width="6" height="8" rx="1"/><rect x="1.5" y="11.5" width="6" height="5" rx="1"/>',
+  ),
 };
 
 const part = (f: string) => (existsSync(join(root, 'src', f)) ? readFileSync(join(root, 'src', f), 'utf8') : '');
 const MIME: Record<string, string> = { webp: 'image/webp', svg: 'image/svg+xml', png: 'image/png' };
 /** Preview fragments have no file server next to them, so img/* references become data URIs. */
 const inlineImages = (html: string) =>
-  html.replace(/(["'(])img\/([\w./-]+\.(webp|svg|png))/g, (_, q: string, f: string, ext: string) =>
-    `${q}data:${MIME[ext]};base64,${readFileSync(join(root, 'public/img', f)).toString('base64')}`);
+  html.replace(/(["'(])img\/([\w./-]+\.(webp|svg|png))/g, (_, q: string, f: string, ext: string) => `${q}data:${MIME[ext]};base64,${readFileSync(join(root, 'public/img', f)).toString('base64')}`);
 
 function render(): string {
   const bee = `data:image/svg+xml;base64,${readFileSync(join(root, 'src/bee.svg')).toString('base64')}`;
@@ -49,8 +52,7 @@ function render(): string {
     .replace(/\{\{asset:bee\}\}/g, bee);
 }
 
-const DESCRIPTION =
-  'Hive5: czat zespołu, agenci AI z rolami i skillami, workflow z bramkami akceptacji, kanban z Linearem i wspólna wiedza firmy. Aplikacja na macOS.';
+const DESCRIPTION = 'Hive5: czat zespołu, agenci AI z rolami i skillami, workflow z bramkami akceptacji, kanban z Linearem i wspólna wiedza firmy. Aplikacja na macOS.';
 
 function page(body: string): string {
   return [

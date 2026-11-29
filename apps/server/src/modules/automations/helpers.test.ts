@@ -91,7 +91,10 @@ describe('schedule', () => {
     expect(slotOf(new Date('2026-11-26T07:00:42.5Z')).toISOString()).toBe('2026-11-26T07:00:00.000Z');
   });
   it('scheduler keeps one job per automation', () => {
-    const s = new Scheduler(async () => {}, () => {});
+    const s = new Scheduler(
+      async () => {},
+      () => {},
+    );
     const trigger = scheduleFromPreset({ type: 'daily', time: '09:00' });
     s.sync('a', trigger, true);
     s.sync('a', trigger, true);

@@ -39,7 +39,10 @@ afterEach(() => {
   approvals = [];
 });
 
-const labels = (el: HTMLElement) => within(el).getAllByRole('treeitem').map((r) => r.getAttribute('aria-label'));
+const labels = (el: HTMLElement) =>
+  within(el)
+    .getAllByRole('treeitem')
+    .map((r) => r.getAttribute('aria-label'));
 
 describe('agent groups (U8)', () => {
   it('puts working agents in „Pracują teraz” on top, the rest in their groups', () => {

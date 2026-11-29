@@ -74,7 +74,7 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
     onSuccess: (task) => {
       toast.success(`Utworzono zadanie #${task.number}`, {
         description: task.title,
-        action: { label: 'Pokaż', onClick: () => void navigate({ to: "/tasks/$taskId", params: { taskId: task.id } }) },
+        action: { label: 'Pokaż', onClick: () => void navigate({ to: '/tasks/$taskId', params: { taskId: task.id } }) },
       });
       onClose();
     },
@@ -132,7 +132,10 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
               )}
             </Field>
           </div>
-          <Field label="Przekaż od razu (opcjonalnie)" help={agents.length + workflows.length === 0 ? 'Brak zainstalowanych agentów i workflow.' : 'Agent zajmie się zadaniem albo zostanie uruchomiony workflow.'}>
+          <Field
+            label="Przekaż od razu (opcjonalnie)"
+            help={agents.length + workflows.length === 0 ? 'Brak zainstalowanych agentów i workflow.' : 'Agent zajmie się zadaniem albo zostanie uruchomiony workflow.'}
+          >
             {(p) => (
               <Select {...p} value={handoff} onChange={(e) => setHandoff(e.target.value)} disabled={agents.length + workflows.length === 0}>
                 <option value="">— nie przypisuj —</option>
@@ -157,7 +160,9 @@ export function CreateTaskDialog({ message, channel, onClose }: { message: ChatM
               </Select>
             )}
           </Field>
-          <Field label="Opis (opcjonalnie)">{(p) => <Textarea {...p} value={description} rows={3} onChange={(e) => setDescription(e.target.value)} placeholder="Co trzeba zrobić? Kryteria akceptacji…" />}</Field>
+          <Field label="Opis (opcjonalnie)">
+            {(p) => <Textarea {...p} value={description} rows={3} onChange={(e) => setDescription(e.target.value)} placeholder="Co trzeba zrobić? Kryteria akceptacji…" />}
+          </Field>
           {hasThread && (
             <label className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5 text-sm">
               <span>

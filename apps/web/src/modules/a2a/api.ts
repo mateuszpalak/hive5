@@ -38,8 +38,7 @@ export function useSetExposure() {
   const { org } = useSession();
   const qc = useQueryClient();
   const key = a2aKeys.exposures(org.id);
-  const patchRow = (agentId: string, patch: Partial<ExposedAgentView>) =>
-    qc.setQueryData<ExposedAgentView[]>(key, (prev) => prev?.map((a) => (a.agentId === agentId ? { ...a, ...patch } : a)));
+  const patchRow = (agentId: string, patch: Partial<ExposedAgentView>) => qc.setQueryData<ExposedAgentView[]>(key, (prev) => prev?.map((a) => (a.agentId === agentId ? { ...a, ...patch } : a)));
   return useMutation({
     mutationKey: setExposureKey,
     mutationFn: (input: SetExposureInput) => {

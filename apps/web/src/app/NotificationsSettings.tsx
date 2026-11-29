@@ -196,11 +196,7 @@ export function DeviceNotificationsCard() {
 
   return (
     <Card>
-      <CardHeader
-        title="Na tym urządzeniu"
-        description="Powiadomienia systemowe pojawiają się, gdy okno Hive5 nie jest aktywne."
-        actions={<Badge tone={badge.tone}>{badge.label}</Badge>}
-      />
+      <CardHeader title="Na tym urządzeniu" description="Powiadomienia systemowe pojawiają się, gdy okno Hive5 nie jest aktywne." actions={<Badge tone={badge.tone}>{badge.label}</Badge>} />
       <div className="space-y-4 p-4">
         {permission === 'denied' && (
           <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">

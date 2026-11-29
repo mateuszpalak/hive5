@@ -40,7 +40,10 @@ function fakeApi(polls: PairingPollResponse[]): PairingApi & { approved: unknown
 
 describe('pairing this desktop', () => {
   it('asks the user to confirm, approves, collects the token once and activates the runner', async () => {
-    const api = fakeApi([{ status: 'pending', expiresAt: start.expiresAt }, { status: 'approved', device, token: 'hive_dev_abc' }]);
+    const api = fakeApi([
+      { status: 'pending', expiresAt: start.expiresAt },
+      { status: 'approved', device, token: 'hive_dev_abc' },
+    ]);
     const activate = vi.fn(async () => {});
     const confirm = vi.fn(async (p: PairingStartResponse) => (p.userCode === 'KQ7M-4XPD' ? 'Mój Mac' : null));
     const result = await pairThisDevice(api, { name: 'mac.local', os: 'macOS', runnerVersion: '0.2.0', confirm, activate, sleep: async () => {} });

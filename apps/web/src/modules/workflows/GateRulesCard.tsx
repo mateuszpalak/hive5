@@ -38,17 +38,20 @@ export function GateRulesCard({
         {green ? <ShieldCheck className="size-4 shrink-0 text-success" /> : <ShieldAlert className="size-4 shrink-0 text-waiting-ink" />}
         <span className="min-w-0 flex-1 text-sm font-medium">{cardHeadline(card, status)}</span>
         {onRefresh && status === 'pending' && (
-          <Button size="icon-sm" variant="ghost" aria-label="Sprawdź ponownie" title="Sprawdź ponownie (np. stan CI)" loading={refreshing} onClick={onRefresh} icon={<RefreshCw className="size-3.5" />} />
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Sprawdź ponownie"
+            title="Sprawdź ponownie (np. stan CI)"
+            loading={refreshing}
+            onClick={onRefresh}
+            icon={<RefreshCw className="size-3.5" />}
+          />
         )}
       </header>
       <ul className="divide-y divide-border/60">
         {requirements.map((r) => (
-          <RequirementRow
-            key={r.id}
-            req={r}
-            compact={compact}
-            {...(r.kind === 'criteria' ? criteriaProps(r, checklist, canTick && status === 'pending', ticking, onTick) : {})}
-          />
+          <RequirementRow key={r.id} req={r} compact={compact} {...(r.kind === 'criteria' ? criteriaProps(r, checklist, canTick && status === 'pending', ticking, onTick) : {})} />
         ))}
       </ul>
     </section>
@@ -65,15 +68,7 @@ function criteriaProps(r: GateCardRequirement, checklist: ChecklistItem[], canTi
 const ICON: Record<GateRequirementState, typeof CheckCircle2> = { met: CheckCircle2, pending: CircleDashed, failed: XCircle };
 const ICON_CLASS: Record<GateRequirementState, string> = { met: 'text-success', pending: 'text-warning', failed: 'text-danger' };
 
-function RequirementRow({
-  req,
-  compact,
-  checkbox,
-}: {
-  req: GateCardRequirement;
-  compact: boolean;
-  checkbox?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void };
-}) {
+function RequirementRow({ req, compact, checkbox }: { req: GateCardRequirement; compact: boolean; checkbox?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void } }) {
   const Icon = req.kind === 'no_agent_substitute' ? Bot : ICON[req.state];
   return (
     <li className="flex items-start gap-2 px-3 py-2" data-state={req.state} data-requirement={req.id}>
@@ -126,7 +121,7 @@ export function AgentOpinions({ opinions, memberName }: { opinions: AgentOpinion
         ))}
       </ul>
       <p className="mt-1.5 text-xs text-muted">
-To tylko opinia, zapisana w imieniu właściciela agenta — nie jest jego głosem, nigdy nie spełnia wymaganej akceptacji człowieka i nie jest niezależnym review jego pracy.
+        To tylko opinia, zapisana w imieniu właściciela agenta — nie jest jego głosem, nigdy nie spełnia wymaganej akceptacji człowieka i nie jest niezależnym review jego pracy.
       </p>
     </div>
   );

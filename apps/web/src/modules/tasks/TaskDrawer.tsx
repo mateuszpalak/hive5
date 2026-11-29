@@ -151,7 +151,11 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
               <div className="max-h-72 overflow-y-auto rounded-xl border border-border bg-surface-2/60 px-3 py-2 text-sm scrollbar-thin">
                 <Markdown>{conversation.transcript || '_Pusta rozmowa_'}</Markdown>
               </div>
-              <Link to={`/chat/${conversation.channelId}`} search={{ message: conversation.messageId } as never} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent-hover hover:underline dark:text-accent">
+              <Link
+                to={`/chat/${conversation.channelId}`}
+                search={{ message: conversation.messageId } as never}
+                className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent-hover hover:underline dark:text-accent"
+              >
                 <MessageSquare className="size-3.5" /> Otwórz w czacie
               </Link>
             </Section>
@@ -187,7 +191,11 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
                           {v.label}
                         </Link>
                       ) : (
-                        <button type="button" onClick={() => void platform.openExternal(v.href!)} className="inline-flex max-w-full items-center gap-1.5 text-left text-accent-hover hover:underline dark:text-accent">
+                        <button
+                          type="button"
+                          onClick={() => void platform.openExternal(v.href!)}
+                          className="inline-flex max-w-full items-center gap-1.5 text-left text-accent-hover hover:underline dark:text-accent"
+                        >
                           <ExternalLink className="size-3.5 shrink-0" />
                           <span className="truncate">{v.label}</span>
                         </button>
@@ -429,4 +437,3 @@ function ActivityList({ detail }: { detail: TaskDetailResponse }) {
     </ol>
   );
 }
-

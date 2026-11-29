@@ -66,7 +66,10 @@ export const channelTemplateSpecSchema = z.object({
   canvas: z
     .object({
       title: z.string().max(200).default(''),
-      body: z.string().max(256 * 1024).optional(),
+      body: z
+        .string()
+        .max(256 * 1024)
+        .optional(),
       entry: z.string().optional(),
     })
     .nullable()

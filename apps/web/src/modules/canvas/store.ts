@@ -41,5 +41,9 @@ export const canvasPanel = {
 };
 
 export function useCanvasPanelOpen(channelId: Id): boolean {
-  return useSyncExternalStore(canvasPanel.subscribe, () => openChannel === channelId, () => false);
+  return useSyncExternalStore(
+    canvasPanel.subscribe,
+    () => openChannel === channelId,
+    () => false,
+  );
 }

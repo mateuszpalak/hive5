@@ -3,9 +3,7 @@ import { createPortal } from 'react-dom';
 import { cn } from './cn';
 
 export type MenuItem =
-  | { type?: 'item'; label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: ReactNode }
-  | { type: 'separator' }
-  | { type: 'label'; label: ReactNode };
+  { type?: 'item'; label: ReactNode; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean; hint?: ReactNode } | { type: 'separator' } | { type: 'label'; label: ReactNode };
 
 export interface MenuProps {
   /** render-prop trigger; spread the props on a button */
@@ -86,7 +84,12 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
           >
             {items.map((it, i) => {
               if (it.type === 'separator') return <div key={i} className="my-1 h-px bg-border" />;
-              if (it.type === 'label') return <div key={i} className="px-2.5 pt-2 pb-1 text-xs font-medium text-subtle">{it.label}</div>;
+              if (it.type === 'label')
+                return (
+                  <div key={i} className="px-2.5 pt-2 pb-1 text-xs font-medium text-subtle">
+                    {it.label}
+                  </div>
+                );
               return (
                 <button
                   key={i}
@@ -98,11 +101,7 @@ export function Menu({ trigger, items, align = 'start', className }: MenuProps) 
                     setOpen(false);
                     it.onSelect();
                   }}
-                  className={cn(
-                    'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left disabled:opacity-50',
-                    active === i && 'bg-surface-2',
-                    it.danger ? 'text-danger' : 'text-fg',
-                  )}
+                  className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left disabled:opacity-50', active === i && 'bg-surface-2', it.danger ? 'text-danger' : 'text-fg')}
                 >
                   {it.icon && <span className="text-muted [&>svg]:size-4">{it.icon}</span>}
                   <span className="flex-1">{it.label}</span>

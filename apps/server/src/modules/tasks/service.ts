@@ -35,17 +35,7 @@ import {
   type CommentRow,
   type TaskRow,
 } from './repo.ts';
-import type {
-  AssignAgentInput,
-  CreateFromConversationInput,
-  MoveTaskInput,
-  TaskActivity,
-  TaskActivityKind,
-  TaskAgentRun,
-  TaskColumn,
-  TaskComment,
-  TaskFilter,
-} from './types.ts';
+import type { AssignAgentInput, CreateFromConversationInput, MoveTaskInput, TaskActivity, TaskActivityKind, TaskAgentRun, TaskColumn, TaskComment, TaskFilter } from './types.ts';
 
 export type UpdateOrigin = 'hive' | 'linear' | 'internal';
 
@@ -67,12 +57,7 @@ export type AfterUpdateHook = (event: { task: Task; previous: Task; changes: (ke
 export interface TasksServiceImpl extends TasksService {
   updateTask(taskId: Id, patch: UpdateTaskInput, actor: Actor, options?: UpdateOptions): Promise<Task>;
   createTask(input: CreateTaskInput, actor: Actor, options?: CreateOptions): Promise<Task>;
-  setColumns(
-    projectId: Id,
-    columns: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[],
-    actor: Actor,
-    options?: { moveTo?: string },
-  ): Promise<TaskColumn[]>;
+  setColumns(projectId: Id, columns: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[], actor: Actor, options?: { moveTo?: string }): Promise<TaskColumn[]>;
   updateComment(commentId: Id, body: string, actor: Actor): Promise<TaskComment>;
   deleteComment(commentId: Id, actor: Actor): Promise<void>;
   getComment(commentId: Id): Promise<TaskComment | null>;
@@ -114,11 +99,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
   async function notify(userIds: Id[], n: Omit<HiveNotification, 'id' | 'createdAt' | 'kind'>): Promise<void> {
     const users = [...new Set(userIds)];
     if (users.length === 0) return;
-    await bus.emit(
-      'notification',
-      { notification: { id: randomUUID(), kind: 'task', createdAt: new Date().toISOString(), ...n } },
-      { audience: { users } },
-    );
+    await bus.emit('notification', { notification: { id: randomUUID(), kind: 'task', createdAt: new Date().toISOString(), ...n } }, { audience: { users } });
   }
 
   async function loadRow(q: Queryable, taskId: Id, lock = false): Promise<TaskRow | null> {
@@ -640,7 +621,11 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       if (!allowed) throw forbidden('Nie masz dostępu do tej rozmowy');
     }
     const root = transcript.messages.find((m) => m.id === (transcript.threadId ?? input.messageId)) ?? transcript.messages[0];
-    const firstLine = (root?.body ?? '').split('\n').map((l) => l.trim()).find(Boolean) ?? 'Zadanie z rozmowy';
+    const firstLine =
+      (root?.body ?? '')
+        .split('\n')
+        .map((l) => l.trim())
+        .find(Boolean) ?? 'Zadanie z rozmowy';
     const title = input.title?.trim() || (firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine);
     const context: TaskContext = {
       conversation: { channelId: transcript.channelId, messageId: input.messageId, threadId: transcript.threadId, transcript: transcript.markdown },

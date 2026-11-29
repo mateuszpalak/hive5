@@ -11,7 +11,22 @@ import { afterDaysLabel, bumpActivity, clampTtl, daysLabel, ttlCountdown } from 
 import type { ChatMessage, ThreadData } from './types';
 
 function msg(id: string, at: string, extra: Partial<ChatMessage> = {}): ChatMessage {
-  return { id, channelId: 'c', threadId: null, author: { kind: 'user', id: 'u' }, body: id, mentions: [], reactions: [], attachments: [], replyCount: 0, metadata: {}, editedAt: null, deletedAt: null, createdAt: at, ...extra };
+  return {
+    id,
+    channelId: 'c',
+    threadId: null,
+    author: { kind: 'user', id: 'u' },
+    body: id,
+    mentions: [],
+    reactions: [],
+    attachments: [],
+    replyCount: 0,
+    metadata: {},
+    editedAt: null,
+    deletedAt: null,
+    createdAt: at,
+    ...extra,
+  };
 }
 
 describe('reminder time helpers', () => {

@@ -6,7 +6,11 @@ import type { AgentInstructionProposal } from '@hive/contracts';
 
 const post = vi.fn(async (_path: string, body: { decision: string }) => ({ proposal: { ...proposal(), status: body.decision === 'accept' ? 'accepted' : 'rejected' } }));
 vi.mock('@/shell', () => ({ api: { post: (p: string, b: { decision: string }) => post(p, b) }, useSession: () => ({}), useWsEvent: () => {} }));
-vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>, useRouter: () => ({ history: { push: vi.fn() } }), useRouterState: () => undefined }));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  useRouter: () => ({ history: { push: vi.fn() } }),
+  useRouterState: () => undefined,
+}));
 vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 import { ProposalCard } from './learning';

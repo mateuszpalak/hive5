@@ -65,9 +65,7 @@ export function useSaveAutomation() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async ({ id, input }: { id?: string | undefined; input: AutomationInput | Partial<AutomationInput> }) =>
-      id
-        ? (await api.patch<{ automation: AutomationDef }>(`/api/automations/${id}`, input)).automation
-        : (await api.post<{ automation: AutomationDef }>('/api/automations', input)).automation,
+      id ? (await api.patch<{ automation: AutomationDef }>(`/api/automations/${id}`, input)).automation : (await api.post<{ automation: AutomationDef }>('/api/automations', input)).automation,
     onSuccess: () => void invalidate(),
   });
 }
@@ -108,7 +106,8 @@ export function useSaveIntegration() {
 
 export function useTestIntegration() {
   return useMutation({
-    mutationFn: ({ slug, settings }: { slug: string; settings?: Record<string, unknown> }) => api.post<{ ok: boolean; message: string }>(`/api/automations/integrations/${slug}/test`, settings ? { settings } : {}),
+    mutationFn: ({ slug, settings }: { slug: string; settings?: Record<string, unknown> }) =>
+      api.post<{ ok: boolean; message: string }>(`/api/automations/integrations/${slug}/test`, settings ? { settings } : {}),
   });
 }
 

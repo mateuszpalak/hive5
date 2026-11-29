@@ -279,7 +279,18 @@ export function createOrgItems(ctx: ModuleContext, marketplace: MarketplaceServi
         const key = `${r.kind}:${r.slug}`;
         let g = groups.get(key);
         if (!g) {
-          g = { kind: r.kind, slug: r.slug, name: r.name, description: r.description, icon: r.icon, latestPublished: null, draft: null, versions: [], createdBy: r.createdBy, installedVersion: r.installedVersion };
+          g = {
+            kind: r.kind,
+            slug: r.slug,
+            name: r.name,
+            description: r.description,
+            icon: r.icon,
+            latestPublished: null,
+            draft: null,
+            versions: [],
+            createdBy: r.createdBy,
+            installedVersion: r.installedVersion,
+          };
           groups.set(key, g);
         }
         g.versions.push({ id: r.id, version: r.version, status: r.status, publishedAt: r.publishedAt });

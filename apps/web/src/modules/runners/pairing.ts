@@ -81,6 +81,9 @@ export function pairCodeFromUrl(search: string): string | null {
 
 /** "kq7m4xpd" / "KQ7M 4XPD" → "KQ7M-4XPD" while typing */
 export function formatUserCode(raw: string): string {
-  const s = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  const s = raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 8);
   return s.length > 4 ? `${s.slice(0, 4)}-${s.slice(4)}` : s;
 }
