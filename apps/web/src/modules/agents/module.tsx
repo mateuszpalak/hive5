@@ -8,6 +8,7 @@ import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from '
 import { ChatApprovals } from './ChatApprovals';
 import { AgentAutonomyPanel, ChatLimitCards, LimitGuardRealtime, LimitNoticeActions } from './limit-guard';
 import { AgentWorkBlock } from './WorkBlock';
+import { ChatReviewCard, ReviewRealtime } from './review/ReviewCards';
 import { ApprovalNoticeActions, ApprovalNoticeAvatar } from './notice';
 import { validateNewAgentSearch } from './new-agent';
 import { NewAgentDialogHost } from './NewAgentDialogHost';
@@ -40,7 +41,11 @@ export default defineWebModule({
   ],
   // idea W1: „N kroków · narzędzia · czas” under an agent's reply in chat
   slots: {
-    'chat.agent-reply': [{ id: 'agents.work-block', order: 10, component: AgentWorkBlock }],
+    'chat.agent-reply': [
+      { id: 'agents.work-block', order: 10, component: AgentWorkBlock },
+      // PLQ-429: the result version of this turn — „Otwórz przegląd” on the run page
+      { id: 'agents.result-review', order: 20, component: ChatReviewCard },
+    ],
     // idea F2: approval cards right in the chat conversation where the agent works
     'chat.message.after': [
       { id: 'agents.approvals', order: 10, component: ChatApprovals },
@@ -65,6 +70,7 @@ export default defineWebModule({
         <AgentsRealtime />
         <LearningRealtime />
         <LimitGuardRealtime />
+        <ReviewRealtime />
         <NewAgentDialogHost />
       </>
     );
