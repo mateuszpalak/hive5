@@ -135,12 +135,17 @@ describe('settings page', () => {
   });
 
   it('keeps the theme picker only in Wygląd; the overview shows the choice and links there', () => {
-    renderPage();
+    const { rerender } = renderPage();
     expect(screen.queryByRole('radiogroup', { name: 'Motyw' })).toBeNull();
     const link = screen.getAllByRole('button').find((el) => !el.closest('nav') && el.textContent?.includes('Wygląd'))!;
     expect(link.textContent).toContain('Motyw: systemowy');
     fireEvent.click(link);
-    expect(window.location.search).toContain('tab=appearance');
+    expect(nav.search).toEqual({ tab: 'appearance' });
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsPage />
+      </QueryClientProvider>,
+    );
     fireEvent.click(screen.getByRole('radio', { name: 'Ciemny' }));
     expect(session.updateSettings).toHaveBeenCalledWith({ theme: 'dark' });
     expect(screen.getAllByRole('radiogroup', { name: 'Motyw' })).toHaveLength(1);
