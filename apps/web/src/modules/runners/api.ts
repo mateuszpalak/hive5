@@ -222,11 +222,11 @@ export function useImportClaudeSession() {
   });
 }
 
-/** agents a conversation can continue with (`GET /api/agents`) */
+/** agents a conversation can continue with (`GET /api/agents`): only Claude agents can resume a Claude Code session */
 export function useImportAgents() {
   const { org } = useSession();
   return useQuery({
-    queryKey: ['runners', 'import-agents', org.id] as const, // a Claude Code session can only be continued by a Claude agent (not Codex)
+    queryKey: ['runners', 'import-agents', org.id] as const,
     queryFn: async () => (await api.get('/api/agents', agentsResponseSchema)).agents.filter((a) => a.provider === 'claude'),
     staleTime: 60_000,
   });
