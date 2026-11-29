@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
+import { Activity, AlertTriangle, Bot, CheckCircle2, Inbox, LayoutDashboard, Rocket, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { api, useFeature, useRightPanel, useRightSidebarOpen, useSectionSidebarOpen, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
+import { api, useFeature, useRightPanel, useSectionSidebarOpen, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
 import { Button, Card, CardHeader, EmptyState, PageHeader, Spinner, Tabs, cn, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
@@ -57,9 +57,9 @@ export function DashboardPage() {
   const saved = resolveWidgets(dash);
   const q = useDashboard(projectId);
   const widgets = saved;
-  // „Dostosuj” lives in the right sidebar (PLQ-443); this opens it there (desktop) or as the sheet (phones)
+  // customisation lives only in the right sidebar („Dostosuj pulpit”, PLQ-443; no header opener since PLQ-461);
+  // the all-hidden empty state still opens it there (desktop) or as the sheet (phones)
   const panel = useRightPanel();
-  const customizeInPanel = useRightSidebarOpen();
   const openCustomize = () => panel.setOpen(true);
   const inboxOn = useFeature(PREVIEW_FEATURE_IDS.inbox);
   // the view is shared with the Pulpit section sidebar, where its switch lives on desktop (PLQ-445)
@@ -138,21 +138,6 @@ export function DashboardPage() {
           <InboxView />
         ) : (
           <>
-            {/* an opener, not a second form: the sidebar is hidden by default, so „Dostosuj” stays findable here */}
-            {!customizeInPanel && (
-              <div className="mx-auto mb-4 flex max-w-6xl items-center justify-end gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon={<SlidersHorizontal className="size-4" />}
-                  aria-haspopup={panel.desktop ? undefined : 'dialog'}
-                  aria-controls={panel.desktop ? 'right-sidebar' : undefined}
-                  onClick={openCustomize}
-                >
-                  Dostosuj
-                </Button>
-              </div>
-            )}
             {q.isLoading ? (
               <div className="flex justify-center p-10">
                 <Spinner />

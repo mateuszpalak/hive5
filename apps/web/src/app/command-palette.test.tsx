@@ -20,7 +20,7 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('./modules', () => ({ webModules: [], navItems: [], sectionRoutes: [], sidebarSections: [], settingsPanels: [], moduleProviders: [], moduleBackgrounds: [] }));
 vi.mock('./session', () => ({
   useSession: () => ({
-    user: { id: 'me', name: 'Ja' },
+    user: { id: 'me', name: 'Ja', email: 'ja@acme.example' },
     org: { id: 'org-1', name: 'Acme', role: 'member' },
     orgs: [{ id: 'org-1', name: 'Acme', role: 'member' }],
     projects: [{ id: 'p1', name: 'Sklep', slug: 'sklep' }],
@@ -140,6 +140,14 @@ describe('⌘K palette', () => {
     fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'support' } });
     fireEvent.click(await screen.findByRole('option', { name: /^Support/ }));
     expect(nav.push).toHaveBeenLastCalledWith('/support');
+  });
+
+  it('„Mój profil” opens my own profile page (PLQ-467)', async () => {
+    renderShell();
+    press('k', { ctrlKey: true });
+    fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'mój profil' } });
+    fireEvent.click(await screen.findByText('Mój profil'));
+    expect(nav.push).toHaveBeenCalledWith('/people/me');
   });
 
   it('searches tasks and knowledge on the server', async () => {

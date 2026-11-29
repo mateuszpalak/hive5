@@ -102,7 +102,19 @@ function UserMenu() {
   return (
     <Menu
       items={[
-        { type: 'label', label: `${user.name} · ${user.email}` },
+        {
+          // PLQ-467: the header is the way to my own profile (the page others see, with „Edytuj profil”)
+          label: (
+            <span className="block min-w-0">
+              <span className="block max-w-56 truncate font-medium">{user.name}</span>
+              <span className="block max-w-56 truncate text-xs text-muted">{user.email}</span>
+            </span>
+          ),
+          icon: <Avatar name={user.name} src={user.avatarUrl} size="sm" />,
+          hint: 'Mój profil',
+          onSelect: () => void navigate({ to: '/people/$userId', params: { userId: user.id } } as never),
+        },
+        { type: 'separator' },
         { label: 'Ustawienia', icon: <Settings />, onSelect: () => void navigate({ to: '/settings' }) },
         {
           label: 'Limity Claude',
