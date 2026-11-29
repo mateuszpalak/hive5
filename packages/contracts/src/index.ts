@@ -22,6 +22,7 @@ export * from './payer.ts';
 export * from './agent-learning.ts';
 export * from './approval-risk.ts';
 export * from './choices.ts';
+export * from './decisions.ts';
 export * from './chat-search.ts';
 export * from './limit-guard.ts';
 export * from './statuses.ts';
