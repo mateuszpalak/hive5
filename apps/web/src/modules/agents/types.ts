@@ -1,15 +1,12 @@
 import type {
+  AgentRunDetailResponse,
   Agent,
   AgentActivityRow,
-  AgentApproval,
   AgentRunWorkSummary,
   AgentGuardSettings,
   AgentInvocationPolicy,
   AgentTurnUsage,
   RunPayer,
-  AgentDetails,
-  AgentRunDetails,
-  PersistedRunEvent,
   ProviderAccountStatus,
   ProviderInfo,
   ProviderLimits,
@@ -35,15 +32,8 @@ export interface AgentOptionsResponse {
   providers: ProviderInfo[];
 }
 
-export interface RunDetailResponse {
-  run: AgentRunDetails;
-  agent: AgentDetails | null;
-  events: PersistedRunEvent[];
-  approvals: AgentApproval[];
-  live: boolean;
-  /** v3 (PLAN §15.1 p.3b): owner-only capabilities this run did not get (absent from older servers) */
-  restrictions?: string[];
-}
+/** GET /api/agents/runs/:id — the schema lives in @hive/contracts (PLQ-422) */
+export type RunDetailResponse = AgentRunDetailResponse;
 
 /** GET /api/agents/:id/usage — per day and per run (owner and admins) */
 export interface AgentUsageResponse extends UsageReport {

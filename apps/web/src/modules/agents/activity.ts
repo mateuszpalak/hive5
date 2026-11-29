@@ -50,11 +50,11 @@ export function mergeActivity(fetched: readonly AgentActivityRow[], live: Readon
   return approvalsFirst(out);
 }
 
-/** A permission row (`asked`) goes right before the tool row it is about (live rows arrive after it). */
+/** A permission row (`asked`, or `allowed` by a rule) goes right before the tool row it is about (live rows arrive after it). */
 export function approvalsFirst(rows: AgentActivityRow[]): AgentActivityRow[] {
   const out = rows.slice();
   for (const r of rows) {
-    const target = r.verb === 'asked' ? r.detail?.forRowId : undefined;
+    const target = r.verb === 'asked' || r.verb === 'allowed' ? r.detail?.forRowId : undefined;
     if (!target) continue;
     const from = out.indexOf(r);
     const to = out.findIndex((x) => x.id === target);

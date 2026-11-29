@@ -8,6 +8,7 @@ use clap::{Args, Parser, Subcommand};
 use serde_json::{json, Value};
 
 use hive_core::client::{Client, ClientError};
+use hive_core::error::ErrorReason;
 use hive_core::paths::Paths;
 use hive_core::process::{exit, run_daemon, DaemonArgs};
 use hive_core::types::{PROTOCOL_VERSION, VERSION};
@@ -209,8 +210,11 @@ enum Cmd {
         #[arg(long)]
         socket: PathBuf,
     },
-    /// print the OpenRPC document
-    Schema,
+    /// print the OpenRPC document (`--json-schema`: the JSON Schema of the frames)
+    Schema {
+        #[arg(long)]
+        json_schema: bool,
+    },
     /// herdr integration (Hive5 sessions in herdr, herdr sessions in Hive5)
     #[command(subcommand)]
     Herdr(HerdrCmd),
@@ -272,8 +276,8 @@ fn main() -> ExitCode {
                 }
             })
         }
-        Cmd::Schema => {
-            print!("{}", hive_core::openrpc::pretty());
+        Cmd::Schema { json_schema } => {
+            print!("{}", if json_schema { hive_core::protocol::json_schema_pretty() } else { hive_core::openrpc::pretty() });
             exit::OK
         }
         Cmd::Pair { server, name } => {
@@ -747,7 +751,7 @@ async fn attach(c: &mut Client, id: &str, control: bool, force: bool) -> i32 {
     let (r, control) = match c.call("session.attach", mode(control)).await {
         Ok(v) => (v, control),
         // someone else controls the terminal (e.g. the web UI): watch instead of failing the pane
-        Err(ClientError::Rpc(e)) if control && !force && e.reason == "not_controller" => match c.call("session.attach", mode(false)).await {
+        Err(ClientError::Rpc(e)) if control && !force && e.reason == ErrorReason::NotController => match c.call("session.attach", mode(false)).await {
             Ok(v) => {
                 eprintln!("[podgląd — terminal kontroluje inny klient; hive-core attach {id} --control --force przejmie go]");
                 (v, false)
