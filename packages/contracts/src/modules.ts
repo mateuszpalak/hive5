@@ -83,6 +83,8 @@ export interface AgentApproval {
   risk?: ApprovalRisk;
   /** where the run was started from chat (GET /api/agents/approvals/channel/:id) */
   chat?: AgentApprovalChatRef;
+  /** PLQ-428: approved automatically by this permission rule (no person decided) */
+  ruleId?: Id | null;
 }
 
 /** The chat turn an approval belongs to: the agent's reply to `triggerMessageId`. */
