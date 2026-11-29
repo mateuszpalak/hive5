@@ -22,10 +22,17 @@ function newClientId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-/** Optimistic send into a channel or a thread. Returns false when sending failed (keeps the text). */
+/** Optimistic send into a channel or a thread. Returns false when sending failed (keeps the text), else the message id. */
 export function useSendMessage(channelId: Id, threadId: Id | null = null, opts: { alsoSendToChannel?: boolean; conversationId?: Id | null } = {}) {
   const post = usePostMessage(channelId, threadId, opts);
-  return useCallback(async (body: string, attachments: Attachment[] = []): Promise<boolean> => (await post(body, attachments)) !== null, [post]);
+  // PLQ-431: the posted message's id goes back to the composer (its tokens are told they were sent)
+  return useCallback(
+    async (body: string, attachments: Attachment[] = []): Promise<false | { messageId: Id }> => {
+      const message = await post(body, attachments);
+      return message ? { messageId: message.id } : false;
+    },
+    [post],
+  );
 }
 
 /** Like `useSendMessage`, but resolves with the posted message (null when sending failed). */

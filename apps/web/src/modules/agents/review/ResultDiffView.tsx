@@ -1,20 +1,30 @@
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { DiffHunk, DiffLine, DiffLineRange, ResultFileDiff } from '@hive/contracts';
 import { Badge, cn } from '@/ui';
-import { FILE_CHANGE_LABELS, fileAnchor, inRange, lineAddress, nextSelection, splitRows } from './diff-rows';
+import { FILE_CHANGE_LABELS, fileAnchor, inRange, lineAddress, nextSelection, rangeBetween, splitRows } from './diff-rows';
 
 export type DiffMode = 'unified' | 'split';
+
+/** one line of one side of a file (where line comments are shown) */
+export interface DiffLineAt {
+  path: string;
+  side: 'old' | 'new';
+  no: number;
+}
 
 export interface ResultDiffViewProps {
   files: readonly ResultFileDiff[];
   mode: DiffMode;
   /**
    * Selected lines (PLQ-431: line comments for the agent). With `onSelectLines` the line numbers
-   * become buttons: a click selects a line, Shift+click extends the range on the same side.
+   * become buttons: a click selects a line, Shift+click (or Shift+Enter) extends the range on the
+   * same side, dragging over line numbers selects a range, ↑/↓ move between them (with Shift: extend).
    */
   selection?: DiffLineRange | null;
   onSelectLines?: (range: DiffLineRange | null) => void;
+  /** content under a line (comment box, comments ending on it) */
+  renderAfter?: (at: DiffLineAt) => ReactNode;
   className?: string;
 }
 
@@ -27,16 +37,52 @@ const LINE_TONE = {
 const SIGN = { add: '+', del: '−', context: ' ' } as const satisfies Record<DiffLine['kind'], string>;
 const SR_SIGN = { add: 'dodano: ', del: 'usunięto: ', context: '' } as const satisfies Record<DiffLine['kind'], string>;
 
+interface Picker {
+  /** a click (pointer: `drag` starts a drag) or a keyboard choice */
+  pick(side: 'old' | 'new', no: number, extend: boolean): void;
+  /** the pointer moved over another line number while dragging */
+  hover(side: 'old' | 'new', no: number): void;
+  start(side: 'old' | 'new', no: number): void;
+}
+
 /** Unified or side-by-side diff of a result version, one collapsible section per file. */
-export function ResultDiffView({ files, mode, selection, onSelectLines, className }: ResultDiffViewProps) {
-  if (!files.length) return <p className={cn('text-sm text-muted', className)}>Ta wersja nie zmienia żadnych plików.</p>;
+export function ResultDiffView({ files, mode, selection, onSelectLines, renderAfter, className }: ResultDiffViewProps) {
+  if (!files.length) return <p className={cn('text-sm text-muted', className)}>Te zmiany nie dotyczą żadnych plików.</p>;
   return (
     <div className={cn('space-y-3', className)} data-testid="result-diff">
       {files.map((file) => (
-        <FileSection key={file.path} file={file} mode={mode} selection={selection ?? null} onSelectLines={onSelectLines} />
+        <FileSection key={file.path} file={file} mode={mode} selection={selection ?? null} onSelectLines={onSelectLines} renderAfter={renderAfter} />
       ))}
     </div>
   );
+}
+
+function useLinePicker(path: string, selection: DiffLineRange | null, onSelectLines: ((r: DiffLineRange | null) => void) | undefined): Picker | undefined {
+  const drag = useRef<{ side: 'old' | 'new'; from: number } | null>(null);
+  const latest = useRef(selection);
+  latest.current = selection;
+  useEffect(() => {
+    const stop = () => {
+      drag.current = null;
+    };
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+    return () => {
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+  }, []);
+  if (!onSelectLines) return undefined;
+  return {
+    pick: (side, no, extend) => onSelectLines(nextSelection(latest.current, { path, side, no }, extend)),
+    start: (side, no) => {
+      drag.current = { side, from: no };
+    },
+    hover: (side, no) => {
+      const d = drag.current;
+      if (d && d.side === side && d.from !== no) onSelectLines(rangeBetween(path, side, d.from, no));
+    },
+  };
 }
 
 function FileSection({
@@ -44,15 +90,17 @@ function FileSection({
   mode,
   selection,
   onSelectLines,
+  renderAfter,
 }: {
   file: ResultFileDiff;
   mode: DiffMode;
   selection: DiffLineRange | null;
   onSelectLines?: ((r: DiffLineRange | null) => void) | undefined;
+  renderAfter?: ((at: DiffLineAt) => ReactNode) | undefined;
 }) {
   const [open, setOpen] = useState(true);
   const bodyId = `${fileAnchor(file.path)}-body`;
-  const select = onSelectLines ? (side: 'old' | 'new', no: number, e: MouseEvent) => onSelectLines(nextSelection(selection, { path: file.path, side, no }, e.shiftKey)) : undefined;
+  const picker = useLinePicker(file.path, selection, onSelectLines);
   return (
     <section id={fileAnchor(file.path)} className="scroll-mt-4 overflow-hidden rounded-lg border border-border bg-surface" aria-label={file.path}>
       <h4 className="m-0">
@@ -82,9 +130,9 @@ function FileSection({
           ) : file.hunks.length === 0 ? (
             <p className="px-3 py-2 text-xs text-muted">Bez zmian w treści (np. tylko uprawnienia albo nazwa).</p>
           ) : (
-            <div className="overflow-x-auto font-mono text-xs leading-5 scrollbar-thin">
+            <div className="overflow-x-auto font-mono text-xs leading-5 scrollbar-thin" data-diff-file={file.path}>
               {file.hunks.map((hunk) => (
-                <Hunk key={hunk.header} path={file.path} hunk={hunk} mode={mode} selection={selection} select={select} />
+                <Hunk key={hunk.header} path={file.path} hunk={hunk} mode={mode} selection={selection} picker={picker} renderAfter={renderAfter} />
               ))}
             </div>
           )}
@@ -94,45 +142,132 @@ function FileSection({
   );
 }
 
-type Select = ((side: 'old' | 'new', no: number, e: MouseEvent) => void) | undefined;
+function After({ path, at, renderAfter }: { path: string; at: { side: 'old' | 'new'; no: number | null }[]; renderAfter?: ((at: DiffLineAt) => ReactNode) | undefined }) {
+  if (!renderAfter) return null;
+  const parts = at.flatMap((a) => (a.no === null ? [] : [renderAfter({ path, side: a.side, no: a.no })])).filter(Boolean);
+  if (!parts.length) return null;
+  return (
+    <div role="row" className="border-y border-border bg-surface-2/50 font-sans">
+      <div role="cell" className="sticky left-0 w-[min(44rem,calc(100vw-3rem))] space-y-2 px-3 py-2 text-sm">
+        {parts}
+      </div>
+    </div>
+  );
+}
 
-function Hunk({ path, hunk, mode, selection, select }: { path: string; hunk: DiffHunk; mode: DiffMode; selection: DiffLineRange | null; select: Select }) {
+function Hunk({
+  path,
+  hunk,
+  mode,
+  selection,
+  picker,
+  renderAfter,
+}: {
+  path: string;
+  hunk: DiffHunk;
+  mode: DiffMode;
+  selection: DiffLineRange | null;
+  picker: Picker | undefined;
+  renderAfter?: ((at: DiffLineAt) => ReactNode) | undefined;
+}) {
   return (
     <div role="table" aria-label={`Fragment ${hunk.header}`} className="min-w-max">
       <div role="row" className="bg-surface-2/60 px-3 py-0.5 text-subtle select-none">
         <span role="cell">{hunk.header}</span>
       </div>
       {mode === 'unified'
-        ? hunk.lines.map((line, i) => <UnifiedRow key={i} path={path} line={line} selection={selection} select={select} />)
+        ? hunk.lines.map((line, i) => (
+            <div key={i}>
+              <UnifiedRow path={path} line={line} selection={selection} picker={picker} />
+              <After
+                path={path}
+                renderAfter={renderAfter}
+                at={
+                  line.kind === 'context'
+                    ? [
+                        { side: 'old', no: line.oldNo },
+                        { side: 'new', no: line.newNo },
+                      ]
+                    : line.kind === 'del'
+                      ? [{ side: 'old', no: line.oldNo }]
+                      : [{ side: 'new', no: line.newNo }]
+                }
+              />
+            </div>
+          ))
         : splitRows(hunk.lines).map((row, i) => (
-            <div key={i} role="row" className="grid grid-cols-2">
-              <SplitCell path={path} line={row.left} side="old" selection={selection} select={select} />
-              <SplitCell path={path} line={row.right} side="new" selection={selection} select={select} />
+            <div key={i}>
+              <div role="row" className="grid grid-cols-2">
+                <SplitCell path={path} line={row.left} side="old" selection={selection} picker={picker} />
+                <SplitCell path={path} line={row.right} side="new" selection={selection} picker={picker} />
+              </div>
+              <After
+                path={path}
+                renderAfter={renderAfter}
+                at={[
+                  { side: 'old', no: row.left?.oldNo ?? null },
+                  { side: 'new', no: row.right?.newNo ?? null },
+                ]}
+              />
             </div>
           ))}
     </div>
   );
 }
 
-function LineNo({ no, side, label, select }: { no: number | null; side: 'old' | 'new'; label: string; select: Select }) {
+/** ↑/↓ between the line numbers of one side of a file; with Shift the selection follows */
+function moveFocus(e: KeyboardEvent<HTMLButtonElement>, side: 'old' | 'new', picker: Picker): void {
+  const scope = e.currentTarget.closest('[data-diff-file]');
+  if (!scope) return;
+  const buttons = [...scope.querySelectorAll<HTMLButtonElement>(`button[data-line-side="${side}"]`)];
+  const next = buttons[buttons.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)];
+  if (!next) return;
+  e.preventDefault();
+  next.focus();
+  if (e.shiftKey) picker.pick(side, Number(next.dataset['lineNo']), true);
+}
+
+function LineNo({ no, side, label, picker }: { no: number | null; side: 'old' | 'new'; label: string; picker: Picker | undefined }) {
   const base = 'inline-block w-10 shrink-0 pr-2 text-right text-subtle tabular-nums select-none';
   if (no === null) return <span className={base} aria-hidden />;
-  if (!select) return <span className={base}>{no}</span>;
+  if (!picker) return <span className={base}>{no}</span>;
   return (
-    <button type="button" className={cn(base, 'rounded-sm hover:text-fg focus-visible:outline-2 focus-visible:outline-accent')} aria-label={`${label} ${no}`} onClick={(e) => select(side, no, e)}>
+    <button
+      type="button"
+      data-line-side={side}
+      data-line-no={no}
+      className={cn(base, 'cursor-pointer touch-none rounded-sm hover:text-fg focus-visible:outline-2 focus-visible:outline-accent')}
+      aria-label={`${label} ${no}`}
+      onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.focus();
+        e.currentTarget.releasePointerCapture?.(e.pointerId);
+        picker.pick(side, no, e.shiftKey);
+        if (!e.shiftKey) picker.start(side, no);
+      }}
+      onPointerEnter={() => picker.hover(side, no)}
+      onClick={(e: MouseEvent<HTMLButtonElement>) => {
+        // pointer clicks were handled on pointerdown; this is Enter / Space (detail 0)
+        if (e.detail === 0) picker.pick(side, no, e.shiftKey);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') moveFocus(e, side, picker);
+      }}
+    >
       {no}
     </button>
   );
 }
 
-function UnifiedRow({ path, line, selection, select }: { path: string; line: DiffLine; selection: DiffLineRange | null; select: Select }) {
+function UnifiedRow({ path, line, selection, picker }: { path: string; line: DiffLine; selection: DiffLineRange | null; picker: Picker | undefined }) {
   const at = lineAddress(line);
   const selected = at ? inRange(selection, path, at.side, at.no) : false;
   return (
-    <div role="row" aria-selected={selection ? selected : undefined} className={cn('flex pr-3', LINE_TONE[line.kind], selected && 'bg-accent-soft ring-1 ring-inset ring-accent/40')}>
+    <div role="row" aria-selected={selection ? selected : undefined} className={cn('flex pr-3', LINE_TONE[line.kind], selected && 'bg-accent-soft ring-1 ring-accent/40 ring-inset')}>
       <span role="cell" className="flex">
-        <LineNo no={line.oldNo} side="old" label="Zaznacz starą linię" select={select} />
-        <LineNo no={line.newNo} side="new" label="Zaznacz linię" select={select} />
+        <LineNo no={line.oldNo} side="old" label="Zaznacz starą linię" picker={line.kind === 'context' ? undefined : picker} />
+        <LineNo no={line.newNo} side="new" label="Zaznacz linię" picker={picker} />
       </span>
       <span role="cell" className="whitespace-pre">
         <span className={cn('mr-2 inline-block w-3 select-none', line.kind === 'add' && 'text-success', line.kind === 'del' && 'text-danger')} aria-hidden>
@@ -145,13 +280,15 @@ function UnifiedRow({ path, line, selection, select }: { path: string; line: Dif
   );
 }
 
-function SplitCell({ path, line, side, selection, select }: { path: string; line: DiffLine | null; side: 'old' | 'new'; selection: DiffLineRange | null; select: Select }) {
+function SplitCell({ path, line, side, selection, picker }: { path: string; line: DiffLine | null; side: 'old' | 'new'; selection: DiffLineRange | null; picker: Picker | undefined }) {
   if (!line) return <span role="cell" className="border-l border-border/60 bg-surface-2/40 first:border-l-0" />;
   const no = side === 'old' ? line.oldNo : line.newNo;
   const selected = no !== null && inRange(selection, path, side, no);
+  // a context line is commented on its new side (as in the unified view)
+  const pickable = side === 'new' || line.kind !== 'context' ? picker : undefined;
   return (
-    <span role="cell" className={cn('flex border-l border-border/60 pr-3 first:border-l-0', LINE_TONE[line.kind], selected && 'bg-accent-soft ring-1 ring-inset ring-accent/40')}>
-      <LineNo no={no} side={side} label={side === 'old' ? 'Zaznacz starą linię' : 'Zaznacz linię'} select={select} />
+    <span role="cell" className={cn('flex border-l border-border/60 pr-3 first:border-l-0', LINE_TONE[line.kind], selected && 'bg-accent-soft ring-1 ring-accent/40 ring-inset')}>
+      <LineNo no={no} side={side} label={side === 'old' ? 'Zaznacz starą linię' : 'Zaznacz linię'} picker={pickable} />
       <span className="whitespace-pre">
         <span className="sr-only">{SR_SIGN[line.kind]}</span>
         {line.text || ' '}

@@ -1,18 +1,22 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Check, ExternalLink, GitBranch, GitCompare, GitPullRequest, PencilLine } from 'lucide-react';
-import { canMergeResult, RESULT_REVIEW_STATUS_LABELS, type ResultDiff, type ResultReview, type ResultReviewStatus, type ResultVersion } from '@hive/contracts';
-import { Badge, Button, cn, Spinner, Tabs, Textarea, toast, type BadgeTone } from '@/ui';
+import { canMergeResult, RESULT_REVIEW_STATUS_LABELS, type DiffComment, type ResultReview, type ResultReviewStatus, type ResultVersion } from '@hive/contracts';
+import { useSession } from '@/shell';
+import { Badge, Button, cn, Spinner, Tabs, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from '../format';
-import { useAcceptResult, useMergeResult, useReviewDiff, useReviseResult } from './api';
-import { fileAnchor, filesLabel } from './diff-rows';
-import { ResultDiffView, type DiffMode } from './ResultDiffView';
+import { useAcceptResult, useMergeResult, useReviewDiff } from './api';
+import { useDiffComments, useSendReviewComments, type CommentScope } from './comments-api';
+import { filesLabel } from './diff-rows';
+import { AgentComposer, CommentableDiff, DiffFileList, EarlierComments } from './DiffComments';
+import type { DiffMode } from './ResultDiffView';
 
 /**
  * PLQ-429 — the review of an agent's result on the run page: versions (v1, v2 …), the diff of the
  * chosen version against the base or against the previous version, and the person's decision on
  * the latest version: „Przyjmij tę wersję”, „Popraw” (feedback → the agent's next turn on the
- * caller's limit) and, only after acceptance, „Utwórz commit i PR”.
+ * caller's limit) and, only after acceptance, „Utwórz commit i PR”. PLQ-431: line comments in the
+ * diff become tokens of the „Popraw” composer and go to the agent with its text.
  */
 
 export const REVIEW_STATUS_TONE = {
@@ -51,8 +55,13 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
   const [selected, setSelected] = useState(review.latestVersion);
   const [compare, setCompare] = useState(false);
   const [mode, setMode] = useState<DiffMode>(initialMode);
+  const [composing, setComposing] = useState(false);
   const wide = useWide();
   const headingId = useId();
+  const { user } = useSession();
+  const scope: CommentScope = { kind: 'review', reviewId: review.id };
+  const comments = useDiffComments(scope).data ?? [];
+  const drafts = comments.filter((c) => c.state === 'draft' && c.author.id === user.id);
 
   // a new version arrives (the agent finished a „Popraw” turn): show it
   useEffect(() => setSelected(review.latestVersion), [review.latestVersion]);
@@ -116,7 +125,7 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
         )}
       </div>
 
-      <DecisionBar review={review} version={version} onShowLatest={() => setSelected(review.latestVersion)} />
+      <DecisionBar review={review} version={version} drafts={drafts} composing={composing || drafts.length > 0} onCompose={setComposing} onShowLatest={() => setSelected(review.latestVersion)} />
 
       {version.feedback && (
         <figure className="rounded-lg border border-border bg-surface px-3 py-2 text-sm">
@@ -127,13 +136,43 @@ export function ResultReviewPanel({ review, className }: { review: ResultReview;
         </figure>
       )}
 
-      <VersionDiff reviewId={review.id} version={version} against={against} mode={wide ? mode : 'unified'} />
+      <EarlierComments comments={comments.filter((c) => c.version !== null && c.version < version.version)} scope={scope} />
+
+      <VersionDiff
+        review={review}
+        version={version}
+        against={against}
+        mode={wide ? mode : 'unified'}
+        comments={comments.filter((c) => c.version === version.version)}
+        onDrafted={() => setComposing(true)}
+      />
     </section>
   );
 }
 
-function VersionDiff({ reviewId, version, against, mode }: { reviewId: string; version: ResultVersion; against: number | null; mode: DiffMode }) {
-  const diff = useReviewDiff(reviewId, version.version, against);
+function commentsReadOnly(review: ResultReview, against: number | null): string | null {
+  if (review.merge) return 'Ten wynik jest już zapisany na gałęzi — komentarze nie trafią do agenta.';
+  if (!review.canDecide) return 'Komentarze dla agenta pisze człowiek w aplikacji Hive5.';
+  if (against !== null) return 'Komentarze do linii dodasz w widoku względem stanu przed pracą agenta (wyłącz porównanie).';
+  return null;
+}
+
+function VersionDiff({
+  review,
+  version,
+  against,
+  mode,
+  comments,
+  onDrafted,
+}: {
+  review: ResultReview;
+  version: ResultVersion;
+  against: number | null;
+  mode: DiffMode;
+  comments: DiffComment[];
+  onDrafted: () => void;
+}) {
+  const diff = useReviewDiff(review.id, version.version, against);
   if (diff.isLoading)
     return (
       <p className="flex items-center gap-2 text-sm text-muted">
@@ -146,46 +185,40 @@ function VersionDiff({ reviewId, version, against, mode }: { reviewId: string; v
         {(diff.error as Error | null)?.message ?? 'Nie udało się wczytać zmian.'}
       </p>
     );
-  return <DiffBody diff={diff.data} mode={mode} />;
-}
-
-function DiffBody({ diff, mode }: { diff: ResultDiff; mode: DiffMode }) {
-  const additions = diff.files.reduce((n, f) => n + f.additions, 0);
-  const deletions = diff.files.reduce((n, f) => n + f.deletions, 0);
   return (
     <div className="grid gap-3 lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
-      <nav aria-label="Zmienione pliki" className="lg:sticky lg:top-0 lg:self-start">
-        <p className="mb-1 text-xs text-muted">
-          {filesLabel(diff.files.length)} · <span className="text-success">+{additions}</span> <span className="text-danger">−{deletions}</span>
-          {diff.from !== null ? ` · względem v${diff.from}` : ' · względem stanu przed pracą agenta'}
-        </p>
-        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface text-xs">
-          {diff.files.map((f) => (
-            <li key={f.path}>
-              <a href={`#${fileAnchor(f.path)}`} className="flex min-h-control-sm items-center gap-2 px-2.5 py-1 hover:bg-surface-2 pointer-coarse:min-h-control-md">
-                <span className="min-w-0 flex-1 truncate font-mono" title={f.path}>
-                  {f.path}
-                </span>
-                <span className="shrink-0 tabular-nums">
-                  <span className="text-success">+{f.additions}</span> <span className="text-danger">−{f.deletions}</span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-        {diff.truncated && <p className="mt-1 text-xs text-muted">Nie wszystkie pliki się zmieściły — pełny diff jest na gałęzi zadania.</p>}
-      </nav>
-      <ResultDiffView className="min-w-0" files={diff.files} mode={mode} />
+      <DiffFileList files={diff.data.files} truncated={diff.data.truncated} note={diff.data.from !== null ? ` · względem v${diff.data.from}` : ' · względem stanu przed pracą agenta'} />
+      <CommentableDiff
+        files={diff.data.files}
+        mode={mode}
+        scope={{ kind: 'review', reviewId: review.id }}
+        version={version.version}
+        comments={against === null ? comments : []}
+        readOnly={commentsReadOnly(review, against)}
+        onDrafted={onDrafted}
+      />
     </div>
   );
 }
 
-function DecisionBar({ review, version, onShowLatest }: { review: ResultReview; version: ResultVersion; onShowLatest: () => void }) {
+function DecisionBar({
+  review,
+  version,
+  drafts,
+  composing,
+  onCompose,
+  onShowLatest,
+}: {
+  review: ResultReview;
+  version: ResultVersion;
+  drafts: DiffComment[];
+  composing: boolean;
+  onCompose: (open: boolean) => void;
+  onShowLatest: () => void;
+}) {
   const accept = useAcceptResult();
-  const revise = useReviseResult();
+  const revise = useSendReviewComments(review.id);
   const merge = useMergeResult();
-  const [revising, setRevising] = useState(false);
-  const [feedback, setFeedback] = useState('');
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const feedbackId = useId();
   const latest = version.version === review.latestVersion;
@@ -261,7 +294,7 @@ function DecisionBar({ review, version, onShowLatest }: { review: ResultReview; 
               Przyjmij tę wersję
             </Button>
           )}
-          <Button variant="outline" size="sm" icon={<PencilLine className="size-4" />} aria-expanded={revising} aria-controls={feedbackId} onClick={() => setRevising((r) => !r)}>
+          <Button variant="outline" size="sm" icon={<PencilLine className="size-4" />} aria-expanded={composing} aria-controls={feedbackId} onClick={() => onCompose(!composing)}>
             Popraw
           </Button>
           <Button
@@ -288,48 +321,33 @@ function DecisionBar({ review, version, onShowLatest }: { review: ResultReview; 
         </div>
       )}
 
-      {latest && review.canDecide && revising && review.status !== 'revising' && (
-        <form
-          id={feedbackId}
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!feedback.trim()) return;
-            revise.mutate(
-              { reviewId: review.id, version: version.version, feedback: feedback.trim(), requestId },
-              {
-                onSuccess: () => {
-                  setRevising(false);
-                  setFeedback('');
-                  setRequestId(crypto.randomUUID());
-                  toast.success('Wysłano poprawkę agentowi');
-                },
-                onError: fail('Nie udało się wysłać poprawki'),
-              },
-            );
-          }}
-        >
-          <label htmlFor={`${feedbackId}-text`} className="block text-sm font-medium">
-            Co agent ma poprawić w v{version.version}?
-          </label>
-          <Textarea
-            id={`${feedbackId}-text`}
-            value={feedback}
-            onChange={(e) => setFeedback(e.target.value)}
-            rows={3}
-            maxLength={20_000}
+      {review.canDecide && composing && review.status !== 'revising' && (
+        <div id={feedbackId}>
+          <AgentComposer
+            drafts={drafts}
+            scope={{ kind: 'review', reviewId: review.id }}
+            label={`Co agent ma poprawić w v${review.latestVersion}?`}
             placeholder="Np. przywróć walidację kwoty i dopisz test dla wartości ujemnych."
+            hint="Agent dostanie to jako kolejną turę w tej samej sesji. Poprawka działa na Twoim limicie."
+            sendLabel="Wyślij poprawkę"
+            sending={revise.isPending}
+            autoFocus={drafts.length === 0}
+            onCancel={drafts.length ? undefined : () => onCompose(false)}
+            onSend={(feedback, commentIds) =>
+              revise
+                .mutateAsync({ version: review.latestVersion, feedback, commentIds, requestId })
+                .then(() => {
+                  onCompose(false);
+                  setRequestId(crypto.randomUUID());
+                  toast.success(commentIds.length ? 'Wysłano poprawkę z komentarzami agentowi' : 'Wysłano poprawkę agentowi');
+                })
+                .catch((err: unknown) => {
+                  fail('Nie udało się wysłać poprawki')(err);
+                  throw err;
+                })
+            }
           />
-          <p className="text-xs text-muted">Agent dostanie to jako kolejną turę w tej samej sesji. Poprawka działa na Twoim limicie.</p>
-          <div className="flex gap-2">
-            <Button type="submit" variant="primary" size="sm" loading={revise.isPending} disabled={!feedback.trim()}>
-              Wyślij agentowi
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setRevising(false)}>
-              Anuluj
-            </Button>
-          </div>
-        </form>
+        </div>
       )}
 
       {!review.canDecide && latest && <p className="text-xs text-muted">Decyzję podejmuje człowiek w aplikacji Hive5.</p>}

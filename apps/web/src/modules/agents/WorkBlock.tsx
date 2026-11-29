@@ -169,16 +169,34 @@ function WorkBlock({ runId, streaming }: { runId: string; streaming: boolean }) 
           )}
           <div className="flex items-center justify-between gap-3 border-t border-border px-2 pt-1.5 pb-1 text-xs">
             <span className="text-subtle tabular-nums">Start {clockTime(summary.startedAt)}</span>
-            <Link to="/agents/runs/$runId" params={{ runId }} className="inline-flex items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
-              Pełny przebieg
-              <ArrowUpRight className="size-3.5" aria-hidden />
-            </Link>
+            <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              {/* PLQ-431: the live changes of the worktree, with line comments for the agent */}
+              {changedFiles(rows) && (
+                <Link
+                  to="/agents/runs/$runId"
+                  params={{ runId }}
+                  hash="zmiany"
+                  className="inline-flex items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline"
+                >
+                  Zmiany w plikach
+                  <ArrowUpRight className="size-3.5" aria-hidden />
+                </Link>
+              )}
+              <Link to="/agents/runs/$runId" params={{ runId }} className="inline-flex items-center gap-1 font-medium text-link underline-offset-2 hover:text-link-hover hover:underline">
+                Pełny przebieg
+                <ArrowUpRight className="size-3.5" aria-hidden />
+              </Link>
+            </span>
           </div>
         </div>
       )}
     </div>
   );
 }
+
+const FILE_VERBS: readonly AgentActivityVerb[] = ['edited', 'created', 'deleted'];
+/** the agent wrote files in this run (its worktree changes are worth a look) */
+export const changedFiles = (rows: readonly AgentActivityRow[]) => rows.some((r) => FILE_VERBS.includes(r.verb));
 
 /** the collapsed line: state · steps · tools · time */
 function SummaryLine({ summary: s, active, open, now, panelId, onToggle }: { summary: AgentRunWorkSummary; active: boolean; open: boolean; now: number; panelId: string; onToggle: () => void }) {
