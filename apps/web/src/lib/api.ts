@@ -84,6 +84,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** skip the x-hive-org header */
   noOrg?: boolean;
+  /** let the request finish while the page unloads (`fetch` keepalive, small bodies only) */
+  keepalive?: boolean;
 }
 
 export function apiUrl(path: string, query?: RequestOptions['query']): string {
@@ -112,6 +114,7 @@ async function request(method: string, path: string, body: unknown, opts: Reques
       body: payload ?? null,
       credentials: platform.isNative ? 'omit' : 'include',
       ...(opts.signal ? { signal: opts.signal } : {}),
+      ...(opts.keepalive ? { keepalive: true } : {}),
     });
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err;

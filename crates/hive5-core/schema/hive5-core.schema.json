@@ -11,6 +11,7 @@
     "setting-sources",
     "plugin-dirs",
     "herdr",
+    "herdr-live",
     "claude-sessions"
   ],
   "x-results": {
@@ -71,6 +72,15 @@
     "events.unsubscribe": {
       "$ref": "#/$defs/OkResult"
     },
+    "herdr.input": {
+      "$ref": "#/$defs/OkResult"
+    },
+    "herdr.resize": {
+      "$ref": "#/$defs/OkResult"
+    },
+    "herdr.detach": {
+      "$ref": "#/$defs/OkResult"
+    },
     "events.subscribe": {
       "$ref": "#/$defs/EventsSubscribeResult"
     },
@@ -94,6 +104,9 @@
     },
     "herdr.read": {
       "$ref": "#/$defs/TextResult"
+    },
+    "herdr.attach": {
+      "$ref": "#/$defs/LiveAttach"
     },
     "claude.sessions": {
       "$ref": "#/$defs/ClaudeSessionsResult"
@@ -2216,7 +2229,8 @@
         "taken_over",
         "removed",
         "shutdown",
-        "slow"
+        "slow",
+        "lost"
       ],
       "description": "Why an attachment ended (`session.detached {reason}`)."
     },
@@ -2339,6 +2353,7 @@
         "codex_not_found",
         "invalid_provider",
         "claude_unavailable",
+        "rate_limited",
         "unknown"
       ],
       "description": "Stable machine reason of an error, sent as `error.data.reason` (docs/HIVE5-CORE.md §3).\n\nThe snake_case strings are the wire contract: never rename one. A reason this build does not\nknow (sent by a newer daemon) deserializes to [`ErrorReason::Unknown`]. Mirrored in\n`packages/hive5-core-client/src/error-reasons.ts` and in the OpenRPC schema (`ErrorReason`)."
@@ -3146,6 +3161,70 @@
       },
       "required": [
         "text"
+      ]
+    },
+    "LiveAttach": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/LiveMode"
+        },
+        "flavor": {
+          "$ref": "#/$defs/Flavor"
+        },
+        "cols": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "the pane's size when herdr says it (hc: the terminal's size; with `control` the viewer's)"
+        },
+        "rows": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "resizable": {
+          "type": "boolean",
+          "description": "`herdr.resize` changes the pane's size (hc `control` only; the TUI keeps its layout)"
+        }
+      },
+      "required": [
+        "attachmentId",
+        "sessionId",
+        "mode",
+        "flavor",
+        "cols",
+        "rows",
+        "resizable"
+      ],
+      "description": "Result of `herdr.attach` (and of the runner's `local.attach`)."
+    },
+    "LiveMode": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "observe",
+          "description": "watch only"
+        },
+        {
+          "type": "string",
+          "const": "control",
+          "description": "a person types into the pane"
+        }
       ]
     },
     "ClaudeSessionsResult": {

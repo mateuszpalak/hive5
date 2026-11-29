@@ -319,6 +319,18 @@ fn schemas() -> Value {
             ],
             &["id", "source", "herdrSession", "paneId", "workspaceId", "tabId", "agent", "title", "status", "cwd", "focused"],
         ),
+        "HerdrLiveAttach": obj(
+            &[
+                ("attachmentId", s("string")),
+                ("sessionId", s("string")),
+                ("mode", enum_of(&["observe", "control"])),
+                ("flavor", enum_of(&["core", "legacy"])),
+                ("cols", nullable(s("integer"))),
+                ("rows", nullable(s("integer"))),
+                ("resizable", s("boolean")),
+            ],
+            &["attachmentId", "sessionId", "mode", "flavor", "cols", "rows", "resizable"],
+        ),
         "ClaudeCliSession": obj(
             &[
                 ("id", s("string")),
@@ -364,7 +376,7 @@ fn errors() -> Value {
         "NotFound": e(-32001, "not found (session_not_found, approval_not_found, subscription_not_found, attachment_not_found)"),
         "InvalidState": e(-32002, "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable, claude_unavailable)"),
         "Unauthorized": e(-32003, "unauthorized (hello_required, protocol_mismatch)"),
-        "Limit": e(-32004, "limit (max_sessions, queue_full, uid_range_exhausted)"),
+        "Limit": e(-32004, "limit (max_sessions, queue_full, uid_range_exhausted, rate_limited)"),
         "SpawnFailed": e(-32005, "spawn failed (claude_not_found, codex_not_found, isolation_unavailable, isolation_required, spawn_error)"),
         "ReplayGap": e(-32006, "replay gap (data.oldestSeq)"),
         "Unsupported": e(-32007, "unsupported platform"),
@@ -549,7 +561,7 @@ pub fn document() -> Value {
             obj(&[("subscriptionId", s("string")), ("headSeq", s("integer")), ("replayed", s("integer"))], &["subscriptionId", "headSeq", "replayed"]),
             &["ReplayGap"],
         ),
-        method("events.unsubscribe", "End a subscription.", vec![param("subscriptionId", s("string"), true)], ok, &["NotFound"]),
+        method("events.unsubscribe", "End a subscription.", vec![param("subscriptionId", s("string"), true)], ok.clone(), &["NotFound"]),
         method("runner.status", "Runner mode state.", vec![], obj(&[("runner", r("RunnerInfo"))], &["runner"]), &[]),
         method(
             "runner.configure",
@@ -586,6 +598,39 @@ pub fn document() -> Value {
             obj(&[("text", s("string"))], &["text"]),
             &["InvalidState"],
         ),
+        method(
+            "herdr.attach",
+            "Live view of an imported herdr session (§17.8, PLQ-470): hc terminal.attach (framed stream) or, for the herdr TUI, its visible screen polled every 250 ms. Output arrives as terminal.output notifications, the end as session.detached. `control` lets this connection type (herdr.input) and, on herdr core, sizes the terminal to the viewer (its previous size is restored when the view ends) unless `keepSize`; the import must be on and the id must be one herdr.sessions listed.",
+            vec![
+                param("sessionId", s("string"), true),
+                param("mode", enum_of(&["observe", "control"]), false),
+                param("cols", s("integer"), false),
+                param("rows", s("integer"), false),
+                param("keepSize", s("boolean"), false),
+            ],
+            r("HerdrLiveAttach"),
+            &["NotFound", "InvalidState", "InvalidParams", "Limit"],
+        ),
+        method(
+            "herdr.input",
+            "Keys a person typed into a live herdr attachment (control mode only; at most 16 KiB per call and 64 KiB / 200 calls per second). hc: DATA on the stream; herdr TUI: pane.send_text.",
+            vec![
+                param("attachmentId", s("string"), true),
+                param("data", s("string"), false),
+                param("dataBase64", s("string"), false),
+                param("keys", json!({"type": "array", "items": {"type": "string"}}), false),
+            ],
+            ok.clone(),
+            &["NotFound", "InvalidState", "InvalidParams", "Limit"],
+        ),
+        method(
+            "herdr.resize",
+            "The viewer's size for a control attachment (hc only; the herdr TUI keeps its layout and ignores it).",
+            vec![param("attachmentId", s("string"), true), param("cols", s("integer"), true), param("rows", s("integer"), true)],
+            ok.clone(),
+            &["NotFound"],
+        ),
+        method("herdr.detach", "End a live herdr attachment.", vec![param("attachmentId", s("string"), true)], ok.clone(), &["NotFound"]),
         method(
             "herdr.configure",
             "Turn the export (Hive5 → herdr) / import (herdr → Hive5) on or off on this device (runner.json; the server's device setting replaces it on connect).",
@@ -624,7 +669,7 @@ pub fn document() -> Value {
             "event": obj(&[("subscriptionId", s("string")), ("event", r("Event"))], &["subscriptionId", "event"]),
             "events.overflow": obj(&[("subscriptionId", s("string")), ("lastSeq", s("integer"))], &["subscriptionId", "lastSeq"]),
             "terminal.output": obj(&[("attachmentId", s("string")), ("sessionId", s("string")), ("outputSeq", s("integer")), ("dataBase64", s("string"))], &["attachmentId", "sessionId", "outputSeq", "dataBase64"]),
-            "session.detached": obj(&[("attachmentId", s("string")), ("sessionId", s("string")), ("reason", enum_of(&["exited", "taken_over", "removed", "shutdown", "slow"]))], &["attachmentId", "sessionId", "reason"]),
+            "session.detached": obj(&[("attachmentId", s("string")), ("sessionId", s("string")), ("reason", enum_of(&["exited", "taken_over", "removed", "shutdown", "slow", "lost"]))], &["attachmentId", "sessionId", "reason"]),
         },
     })
 }

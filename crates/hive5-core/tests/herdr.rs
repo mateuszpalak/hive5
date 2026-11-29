@@ -367,3 +367,221 @@ async fn attach_reports_state_with_osc_7501_inside_herdr_core() {
     let status = tokio::time::timeout(T, attach.wait()).await.expect("attach exits").unwrap();
     assert!(status.success());
 }
+
+// ---- live view and typing (§17.8, PLQ-470) -------------------------------------------------------
+
+/// hc frames: `[channel u32 LE][kind u8][len u32 LE][payload]` (herdr-core `wire.rs`)
+fn hc_frame(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
+    let mut out = channel.to_le_bytes().to_vec();
+    out.push(kind);
+    out.extend((payload.len() as u32).to_le_bytes());
+    out.extend_from_slice(payload);
+    out
+}
+
+async fn read_hc_frame(r: &mut (impl tokio::io::AsyncRead + Unpin)) -> Option<(u32, u8, Vec<u8>)> {
+    use tokio::io::AsyncReadExt;
+    let mut h = [0u8; 9];
+    r.read_exact(&mut h).await.ok()?;
+    let len = u32::from_le_bytes([h[5], h[6], h[7], h[8]]) as usize;
+    let mut p = vec![0; len];
+    r.read_exact(&mut p).await.ok()?;
+    Some((u32::from_le_bytes([h[0], h[1], h[2], h[3]]), h[4], p))
+}
+
+/// Fake herdr core with the framed `terminal.attach` of hc 0.1.22: one blocked agent (`t5t`); a
+/// stream starts with a first paint and echoes what a non-observer types (`seen` records frames).
+fn fake_hc_live(d: &TestDaemon) -> Calls {
+    let dir = d.dir.path().join("st/herdr-core/default");
+    std::fs::create_dir_all(&dir).unwrap();
+    let listener = tokio::net::UnixListener::bind(dir.join("default.sock")).unwrap();
+    let calls: Calls = Arc::default();
+    let c2 = calls.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((s, _)) = listener.accept().await else { break };
+            let calls = c2.clone();
+            tokio::spawn(async move {
+                let (r, mut w) = s.into_split();
+                let mut r = BufReader::new(r);
+                let mut line = String::new();
+                while r.read_line(&mut line).await.unwrap_or(0) > 0 {
+                    let req: Value = serde_json::from_str(&line).unwrap();
+                    line.clear();
+                    let method = req["method"].as_str().unwrap_or("").to_string();
+                    calls.lock().unwrap().push((method.clone(), req["params"].clone()));
+                    let framed = method == "hello" && req["params"]["framed"] == true;
+                    let result = match method.as_str() {
+                        "hello" => {
+                            json!({"generation": 1, "version": "0.1.22", "core": {"id": "c0", "name": "mac"}, "framed": framed, "methods": [], "features": []})
+                        }
+                        // the pane's size before anyone controls it (100×30)
+                        "terminal.get" => json!({"address": "t5t", "state": "live", "cols": 100, "rows": 30}),
+                        "terminal.list" => json!({"machines": [], "terminals": [
+                            {"address": "t5t", "state": "live", "cwd": "/repo", "status": {"app": "claude-code", "state": "blocked", "title": "Czy mogę usunąć plik?", "kind": "permission"}, "labels": {}}
+                        ]}),
+                        _ => json!({}),
+                    };
+                    let _ = w.write_all(format!("{}\n", json!({"jsonrpc": "2.0", "id": req["id"], "result": result})).as_bytes()).await;
+                    if !framed {
+                        continue;
+                    }
+                    // framed from here on: terminal.attach on channel 0, then the stream on 5
+                    let Some((0, 0, payload)) = read_hc_frame(&mut r).await else { return };
+                    let att: Value = serde_json::from_slice(&payload).unwrap();
+                    calls.lock().unwrap().push(("terminal.attach".into(), att["params"].clone()));
+                    let observe = att["params"]["observe"] == true;
+                    // a controlling viewer's size becomes the terminal's (hc's active-viewer rule)
+                    let (cols, rows) = if observe { (json!(100), json!(30)) } else { (att["params"]["cols"].clone(), att["params"]["rows"].clone()) };
+                    let reply = json!({"jsonrpc": "2.0", "id": att["id"], "result": {"channel": 5, "terminal": {"address": "t5t", "cols": cols, "rows": rows}, "resize_notifications": true, "automatic_input": true}});
+                    w.write_all(&hc_frame(0, 0, reply.to_string().as_bytes())).await.unwrap();
+                    w.write_all(&hc_frame(5, 0, b"Czy moge usunac plik? (t/n) ")).await.unwrap();
+                    while let Some((ch, kind, p)) = read_hc_frame(&mut r).await {
+                        assert_eq!(ch, 5);
+                        let shown = if kind == 3 && p.len() == 4 {
+                            json!([u16::from_le_bytes([p[0], p[1]]), u16::from_le_bytes([p[2], p[3]])])
+                        } else {
+                            json!(String::from_utf8_lossy(&p))
+                        };
+                        calls.lock().unwrap().push((format!("frame {kind}"), shown));
+                        match kind {
+                            0 if !observe => w.write_all(&hc_frame(5, 0, &p)).await.unwrap(),
+                            0 => panic!("an observer typed"),
+                            2 => return,
+                            _ => {}
+                        }
+                    }
+                    return;
+                }
+            });
+        }
+    });
+    calls
+}
+
+async fn next_of(c: &mut hive5_core::client::Client, method: &str) -> Value {
+    tokio::time::timeout(T, async {
+        loop {
+            let n = c.next_notification().await.unwrap();
+            if n["method"] == method {
+                return n["params"].clone();
+            }
+        }
+    })
+    .await
+    .expect(method)
+}
+
+fn decoded(n: &Value) -> String {
+    use base64::Engine;
+    String::from_utf8(base64::engine::general_purpose::STANDARD.decode(n["dataBase64"].as_str().unwrap()).unwrap()).unwrap()
+}
+
+/// The owner watches a blocked herdr core agent live, takes control and answers it; an observer
+/// can never type; ids herdr did not report are refused; switching the import off ends the view.
+#[tokio::test]
+async fn live_view_and_typing_with_herdr_core() {
+    let d = TestDaemon::start().await;
+    let calls = fake_hc_live(&d);
+    let mut c = d.client().await;
+    let caps = c.call("server.hello", json!({"client": {"name": "t", "version": "1"}, "protocol": 1})).await.unwrap();
+    assert!(caps["capabilities"].as_array().unwrap().contains(&json!("herdr-live")));
+
+    // nothing is reachable before the import is on
+    let off = c.call("herdr.attach", json!({"sessionId": "herdr:hc:t5t"})).await.err().unwrap();
+    assert!(format!("{off}").contains("herdr_unavailable"), "{off}");
+    c.call("herdr.configure", json!({"import": true})).await.unwrap();
+    wait_for_status(&mut c, |h| h["imported"] == 1).await;
+
+    // an id herdr did not report (an arbitrary pane) is refused
+    let err = c.call("herdr.attach", json!({"sessionId": "herdr:hc:t1"})).await.err().unwrap();
+    assert!(format!("{err}").contains("session_not_found"), "{err}");
+
+    // observe: the first paint arrives, typing is refused
+    let a = c.call("herdr.attach", json!({"sessionId": "herdr:hc:t5t", "mode": "observe", "cols": 80, "rows": 24})).await.unwrap();
+    assert_eq!(a["flavor"], "core");
+    assert_eq!(a["mode"], "observe");
+    assert_eq!((a["cols"].clone(), a["rows"].clone()), (json!(100), json!(30)), "the terminal's own size");
+    assert_eq!(a["resizable"], false);
+    let aid = a["attachmentId"].as_str().unwrap().to_string();
+    let out = next_of(&mut c, "terminal.output").await;
+    assert_eq!(out["attachmentId"], json!(aid));
+    assert_eq!(out["sessionId"], "herdr:hc:t5t");
+    assert!(decoded(&out).contains("(t/n)"));
+    let err = c.call("herdr.input", json!({"attachmentId": aid, "data": "t"})).await.err().unwrap();
+    assert!(format!("{err}").contains("not_controller"), "{err}");
+    let attach = calls.lock().unwrap().iter().find(|(m, _)| m == "terminal.attach").map(|(_, p)| p.clone()).unwrap();
+    assert_eq!(attach["observe"], true);
+    assert_eq!(attach["terminal"], "t5t");
+    c.call("herdr.detach", json!({"attachmentId": aid})).await.unwrap();
+    wait_for(|| calls.lock().unwrap().iter().any(|(m, _)| m == "frame 2").then_some(())).await;
+
+    // control: the person types the answer (Enter included); the agent echoes it
+    let a = c.call("herdr.attach", json!({"sessionId": "herdr:hc:t5t", "mode": "control", "cols": 120, "rows": 40})).await.unwrap();
+    assert_eq!(a["resizable"], true);
+    let aid = a["attachmentId"].as_str().unwrap().to_string();
+    next_of(&mut c, "terminal.output").await;
+    c.call("herdr.input", json!({"attachmentId": aid, "data": "t", "keys": ["Enter"]})).await.unwrap();
+    let echo = next_of(&mut c, "terminal.output").await;
+    assert_eq!(decoded(&echo), "t\r");
+    c.call("herdr.resize", json!({"attachmentId": aid, "cols": 132, "rows": 43})).await.unwrap();
+    let last = calls.lock().unwrap().iter().rfind(|(m, _)| m == "terminal.attach").map(|(_, p)| p.clone()).unwrap();
+    assert_eq!((last["observe"].clone(), last["cols"].clone(), last["rows"].clone()), (json!(false), json!(120), json!(40)));
+    // too much at once is refused before it reaches herdr
+    let big = "x".repeat(hive5_core::herdr_live::MAX_INPUT_BYTES + 1);
+    let err = c.call("herdr.input", json!({"attachmentId": aid, "data": big})).await.err().unwrap();
+    assert!(format!("{err}").contains("invalid_params"), "{err}");
+
+    // the owner switches the import off: the view ends
+    c.call("herdr.configure", json!({"import": false})).await.unwrap();
+    let det = next_of(&mut c, "session.detached").await;
+    assert_eq!(det, json!({"attachmentId": aid, "sessionId": "herdr:hc:t5t", "reason": "removed"}));
+    let typed: Vec<String> = calls.lock().unwrap().iter().filter(|(m, _)| m == "frame 0").map(|(_, p)| p.as_str().unwrap().to_string()).collect();
+    assert_eq!(typed, ["t\r"], "only what the person typed reached herdr");
+    assert!(calls.lock().unwrap().iter().any(|(m, p)| m == "frame 3" && *p == json!([132, 43])), "the resize reached herdr");
+    // ending the view gave the pane its own size back (100×30) before closing (D38)
+    wait_for(|| calls.lock().unwrap().iter().filter(|(m, _)| m == "frame 2").nth(1).map(|_| ())).await;
+    let frames: Vec<(String, Value)> = calls.lock().unwrap().iter().filter(|(m, _)| m.starts_with("frame ")).cloned().collect();
+    let close = frames.iter().rposition(|(m, _)| m == "frame 2").expect("closed");
+    assert_eq!(frames[close - 1], ("frame 3".to_string(), json!([100, 30])), "{frames:?}");
+}
+
+fn frames_of(calls: &Calls, from: usize) -> Vec<(String, Value)> {
+    calls.lock().unwrap()[from..].iter().filter(|(m, _)| m.starts_with("frame ")).cloned().collect()
+}
+
+/// D38: a phone keeps the pane's size (`keepSize`, never resized); a viewer whose connection goes
+/// away without detaching still gives the size back.
+#[tokio::test]
+async fn control_keeps_or_restores_the_pane_size() {
+    let d = TestDaemon::start().await;
+    let calls = fake_hc_live(&d);
+    let mut c = d.client().await;
+    c.call("herdr.configure", json!({"import": true})).await.unwrap();
+    wait_for_status(&mut c, |h| h["imported"] == 1).await;
+
+    // keepSize: attach with the pane's own size, resizes are ignored, nothing to restore
+    let a = c.call("herdr.attach", json!({"sessionId": "herdr:hc:t5t", "mode": "control", "cols": 40, "rows": 20, "keepSize": true})).await.unwrap();
+    assert_eq!((a["cols"].clone(), a["rows"].clone(), a["resizable"].clone()), (json!(100), json!(30), json!(false)));
+    let att = calls.lock().unwrap().iter().rfind(|(m, _)| m == "terminal.attach").map(|(_, p)| p.clone()).unwrap();
+    assert_eq!((att["observe"].clone(), att["cols"].clone(), att["rows"].clone()), (json!(false), json!(100), json!(30)));
+    let aid = a["attachmentId"].as_str().unwrap().to_string();
+    next_of(&mut c, "terminal.output").await;
+    let mark = calls.lock().unwrap().len();
+    c.call("herdr.resize", json!({"attachmentId": aid, "cols": 40, "rows": 20})).await.unwrap();
+    c.call("herdr.input", json!({"attachmentId": aid, "data": "t"})).await.unwrap();
+    next_of(&mut c, "terminal.output").await;
+    c.call("herdr.detach", json!({"attachmentId": aid})).await.unwrap();
+    wait_for(|| frames_of(&calls, mark).iter().any(|(m, _)| m == "frame 2").then_some(())).await;
+    assert!(!frames_of(&calls, mark).iter().any(|(m, _)| m == "frame 3"), "a kept size is never resized: {:?}", frames_of(&calls, mark));
+
+    // a controlling viewer that vanishes (connection closed) still restores the size
+    let mut c2 = d.client().await;
+    let mark = calls.lock().unwrap().len();
+    c2.call("herdr.attach", json!({"sessionId": "herdr:hc:t5t", "mode": "control", "cols": 120, "rows": 40})).await.unwrap();
+    next_of(&mut c2, "terminal.output").await;
+    drop(c2);
+    wait_for(|| frames_of(&calls, mark).iter().any(|(m, _)| m == "frame 2").then_some(())).await;
+    let frames = frames_of(&calls, mark);
+    assert_eq!(frames[frames.len() - 2], ("frame 3".to_string(), json!([100, 30])), "{frames:?}");
+}

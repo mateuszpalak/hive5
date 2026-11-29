@@ -34,6 +34,8 @@ export const CORE_CAPABILITIES = [
   'plugin-dirs',
   /** `herdr.*` methods */
   'herdr',
+  /** `herdr.attach` / `herdr.input` / `herdr.resize` / `herdr.detach`: live view and typing (PLQ-470) */
+  'herdr-live',
   /** `claude.sessions` / `claude.read` (PLQ-436) */
   'claude-sessions',
 ] as const;

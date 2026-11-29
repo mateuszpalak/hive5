@@ -10,6 +10,7 @@ pub mod config;
 pub mod daemon;
 pub mod error;
 pub mod herdr;
+pub mod herdr_live;
 pub mod hook;
 #[allow(unsafe_code)] // FFI: fork/exec hooks (setuid, setgroups, rlimits) and fd adoption; every block has a SAFETY comment
 pub mod isolation;

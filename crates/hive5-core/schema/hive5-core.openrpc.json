@@ -1379,6 +1379,218 @@
       ]
     },
     {
+      "name": "herdr.attach",
+      "summary": "Live view of an imported herdr session (§17.8, PLQ-470): hc terminal.attach (framed stream) or, for the herdr TUI, its visible screen polled every 250 ms. Output arrives as terminal.output notifications, the end as session.detached. `control` lets this connection type (herdr.input) and, on herdr core, sizes the terminal to the viewer (its previous size is restored when the view ends) unless `keepSize`; the import must be on and the id must be one herdr.sessions listed.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "sessionId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "mode",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "observe",
+              "control"
+            ]
+          },
+          "required": false
+        },
+        {
+          "name": "cols",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "rows",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
+        },
+        {
+          "name": "keepSize",
+          "schema": {
+            "type": "boolean"
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/HerdrLiveAttach"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        },
+        {
+          "$ref": "#/components/errors/InvalidState"
+        },
+        {
+          "$ref": "#/components/errors/InvalidParams"
+        },
+        {
+          "$ref": "#/components/errors/Limit"
+        }
+      ]
+    },
+    {
+      "name": "herdr.input",
+      "summary": "Keys a person typed into a live herdr attachment (control mode only; at most 16 KiB per call and 64 KiB / 200 calls per second). hc: DATA on the stream; herdr TUI: pane.send_text.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attachmentId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "data",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "dataBase64",
+          "schema": {
+            "type": "string"
+          },
+          "required": false
+        },
+        {
+          "name": "keys",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": false
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": [
+            "ok"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        },
+        {
+          "$ref": "#/components/errors/InvalidState"
+        },
+        {
+          "$ref": "#/components/errors/InvalidParams"
+        },
+        {
+          "$ref": "#/components/errors/Limit"
+        }
+      ]
+    },
+    {
+      "name": "herdr.resize",
+      "summary": "The viewer's size for a control attachment (hc only; the herdr TUI keeps its layout and ignores it).",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attachmentId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "cols",
+          "schema": {
+            "type": "integer"
+          },
+          "required": true
+        },
+        {
+          "name": "rows",
+          "schema": {
+            "type": "integer"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": [
+            "ok"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        }
+      ]
+    },
+    {
+      "name": "herdr.detach",
+      "summary": "End a live herdr attachment.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "attachmentId",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": [
+            "ok"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/NotFound"
+        }
+      ]
+    },
+    {
       "name": "herdr.configure",
       "summary": "Turn the export (Hive5 → herdr) / import (herdr → Hive5) on or off on this device (runner.json; the server's device setting replaces it on connect).",
       "paramStructure": "by-name",
@@ -2566,6 +2778,63 @@
           "focused"
         ]
       },
+      "HerdrLiveAttach": {
+        "type": "object",
+        "properties": {
+          "attachmentId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "observe",
+              "control"
+            ]
+          },
+          "flavor": {
+            "type": "string",
+            "enum": [
+              "core",
+              "legacy"
+            ]
+          },
+          "cols": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resizable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "attachmentId",
+          "sessionId",
+          "mode",
+          "flavor",
+          "cols",
+          "rows",
+          "resizable"
+        ]
+      },
       "ClaudeCliSession": {
         "type": "object",
         "properties": {
@@ -2809,6 +3078,7 @@
           "codex_not_found",
           "invalid_provider",
           "claude_unavailable",
+          "rate_limited",
           "unknown"
         ]
       }
@@ -2848,7 +3118,7 @@
       },
       "Limit": {
         "code": -32004,
-        "message": "limit (max_sessions, queue_full, uid_range_exhausted)"
+        "message": "limit (max_sessions, queue_full, uid_range_exhausted, rate_limited)"
       },
       "SpawnFailed": {
         "code": -32005,
@@ -2942,7 +3212,8 @@
             "taken_over",
             "removed",
             "shutdown",
-            "slow"
+            "slow",
+            "lost"
           ]
         }
       },

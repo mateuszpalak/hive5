@@ -29,6 +29,7 @@
             "setting-sources",
             "plugin-dirs",
             "herdr",
+            "herdr-live",
             "claude-sessions"
           ]
         }
@@ -688,6 +689,34 @@
         "id": 16,
         "result": {
           "text": "hello\nworld"
+        }
+      }
+    },
+    {
+      "name": "result herdr.attach",
+      "method": "herdr.attach",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 17,
+        "result": {
+          "attachmentId": "ha_1",
+          "sessionId": "herdr:hc:t7",
+          "mode": "control",
+          "flavor": "core",
+          "cols": 120,
+          "rows": 32,
+          "resizable": true
+        }
+      }
+    },
+    {
+      "name": "result herdr.input",
+      "method": "herdr.input",
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 18,
+        "result": {
+          "ok": true
         }
       }
     },
@@ -1359,6 +1388,18 @@
           "attachmentId": "a_1",
           "sessionId": "s_term",
           "reason": "taken_over"
+        }
+      }
+    },
+    {
+      "name": "notification session.detached (herdr)",
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session.detached",
+        "params": {
+          "attachmentId": "ha_1",
+          "sessionId": "herdr:hc:t7",
+          "reason": "lost"
         }
       }
     }

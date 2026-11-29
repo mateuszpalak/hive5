@@ -3,6 +3,9 @@ import {
   CLAUDE_SESSION_ID_RE,
   DEVICE_TOKEN_PREFIX,
   importClaudeSessionBodySchema,
+  localLiveAttachRequestSchema,
+  localLiveInputRequestSchema,
+  localLiveResizeRequestSchema,
   pairingApproveBodySchema,
   pairingPollBodySchema,
   pairingStartBodySchema,
@@ -18,6 +21,7 @@ import {
   type DeviceLocalSessions,
   type Id,
   type ImportClaudeSessionResponse,
+  type LocalLiveAttachResponse,
   type LocalSessionScreenResponse,
   type LocalSessionsResponse,
   type PairingPollResponse,
@@ -29,6 +33,7 @@ import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, hmac, notFound, randomToken } from '../../sdk.ts';
 import { RUNNER_CLOSE, RunnerHub } from './hub.ts';
+import { LiveViews } from './live.ts';
 import { generateUserCode, PAIRING_POLL_INTERVAL_S, PAIRING_TTL_MS, PairingsRepo, TokenBox, type PairingRow } from './pairing.ts';
 import { DevicesRepo, type DeviceRecord } from './repo.ts';
 
@@ -48,6 +53,8 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   DELETE /api/runners/devices/:id                revoke (owner or admin) — closes the connection
  *   GET    /api/runners/local-sessions             herdr sessions on the caller's own devices (import on)
  *   GET    /api/runners/local-sessions/:id/screen  ?sessionId= — recent text of one (read on the device)
+ *   POST   /api/runners/local-sessions/:id/live    open a live view {sessionId, mode, cols, rows} (PLQ-470)
+ *   POST   /api/runners/local-sessions/:id/live/:attachId/input|resize|keepalive, DELETE …/live/:attachId
  *   GET    /api/runners/devices/:id/claude-sessions                 Claude Code CLI conversations on the caller's own device (PLQ-436)
  *   POST   /api/runners/devices/:id/claude-sessions/:sessionId/import { agentId } → a read-only DM tab with the agent
  *   POST   /api/runners/pairings                   device-code pairing: runner asks (no auth, rate limited)
@@ -89,6 +96,15 @@ export async function register(ctx: ModuleContext): Promise<void> {
     },
   });
 
+  // PLQ-470: live views of herdr sessions (bytes go only to the device owner)
+  const leaseOverride = Number(process.env['HIVE_RUNNER_LIVE_LEASE_MS'] ?? '');
+  const live = new LiveViews({
+    hub,
+    ...(Number.isFinite(leaseOverride) && leaseOverride > 0 ? { leaseMs: leaseOverride } : {}),
+    emit: (type, payload, userId) => ctx.bus.emit(type, payload, { audience: { users: [userId] } }),
+    audit: ({ orgId, userId, action, target, data }) => ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action, target, data }),
+  });
+
   function localView(d: DeviceRecord): DeviceLocalSessions {
     const state = hub.localSessions(d.id);
     return {
@@ -99,6 +115,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
       error: state?.error ?? null,
       sessions: state?.sessions ?? [],
       updatedAt: state?.updatedAt ?? null,
+      live: hub.supportsLiveSessions(d.id),
     };
   }
 
@@ -190,6 +207,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     if (body.herdr) {
       await repo.setHerdr(id, body.herdr);
       hub.sendSettings(id, body.herdr);
+      if (!body.herdr.import) await live.closeDevice(id);
       await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.herdr', target: id, data: body.herdr });
     }
     if (body.myDevice !== undefined) {
@@ -222,6 +240,62 @@ export async function register(ctx: ModuleContext): Promise<void> {
     } catch (err) {
       throw badRequest((err as Error).message);
     }
+  });
+
+  // PLQ-470 (D38): live view of a herdr session and the person's typing, relayed to the device.
+  // Only the device owner, only with „Pokaż sesje z herdr” on, only sessions the device reported.
+  const liveParams = z.object({ id: z.string().uuid(), attachId: z.string().min(1).max(100) });
+
+  async function ownLiveDevice(req: FastifyRequest, id: Id): Promise<{ device: DeviceRecord; userId: Id; orgId: Id }> {
+    const org = ctx.auth.org(req);
+    const user = ctx.auth.user(req);
+    const device = await loadDevice(org.id, id);
+    if (device.ownerId !== user.id) throw forbidden('Sesje lokalne widzi tylko właściciel urządzenia');
+    if (!device.herdr?.import) throw badRequest('Pokazywanie sesji z herdr jest wyłączone dla tego urządzenia');
+    return { device, userId: user.id, orgId: org.id };
+  }
+
+  ctx.app.post('/local-sessions/:id/live', { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req): Promise<LocalLiveAttachResponse> => {
+    const { id } = idParams.parse(req.params);
+    const body = localLiveAttachRequestSchema.parse(req.body ?? {});
+    const { userId, orgId } = await ownLiveDevice(req, id);
+    if (!hub.isOnline(id)) throw badRequest('Urządzenie jest offline — włącz na nim aplikację Hive5');
+    if (!hub.supportsLiveSessions(id)) throw badRequest('Urządzenie ma starszą wersję hive5-core — zaktualizuj aplikację Hive5, żeby pracować z sesją na żywo');
+    const session = hub.localSessions(id)?.sessions.find((s) => s.id === body.sessionId);
+    if (!session) throw notFound('Nie ma takiej sesji (mogła się zakończyć)');
+    return live.open({ userId, orgId, deviceId: id, sessionId: session.id, agent: session.agent, mode: body.mode, cols: body.cols, rows: body.rows, keepSize: body.keepSize });
+  });
+
+  // typing: one request per keystroke burst — the route allows fast typing, the view limits bytes
+  ctx.app.post('/local-sessions/:id/live/:attachId/input', { ...member, config: { rateLimit: { max: 1500, timeWindow: '1 minute' } } }, async (req) => {
+    const { id, attachId } = liveParams.parse(req.params);
+    const { data } = localLiveInputRequestSchema.parse(req.body);
+    const { userId } = await ownLiveDevice(req, id);
+    live.input(userId, id, attachId, data);
+    return { ok: true };
+  });
+
+  ctx.app.post('/local-sessions/:id/live/:attachId/resize', { ...member, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
+    const { id, attachId } = liveParams.parse(req.params);
+    const { cols, rows } = localLiveResizeRequestSchema.parse(req.body);
+    const { userId } = await ownLiveDevice(req, id);
+    live.resize(userId, id, attachId, cols, rows);
+    return { ok: true };
+  });
+
+  ctx.app.post('/local-sessions/:id/live/:attachId/keepalive', { ...member, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+    const { id, attachId } = liveParams.parse(req.params);
+    const { userId } = await ownLiveDevice(req, id);
+    live.keepalive(userId, id, attachId);
+    return { ok: true };
+  });
+
+  ctx.app.delete('/local-sessions/:id/live/:attachId', member, async (req) => {
+    const { id, attachId } = liveParams.parse(req.params);
+    const user = ctx.auth.user(req);
+    await loadDevice(ctx.auth.org(req).id, id);
+    await live.close(user.id, id, attachId);
+    return { ok: true };
   });
 
   // PLQ-436: Claude Code CLI conversations of the caller's own device — read on the device only
@@ -465,5 +539,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
     for (const raw of early) socket.emit('message', Buffer.from(raw));
   });
 
-  ctx.onClose(async () => hub.close());
+  ctx.onClose(async () => {
+    live.dispose();
+    hub.close();
+  });
 }

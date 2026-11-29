@@ -188,7 +188,7 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
 | -32001 | not found | `session_not_found`, `approval_not_found`, `subscription_not_found`, `attachment_not_found` |
 | -32002 | invalid state | `session_exited`, `already_decided`, `not_controller`, `not_terminal`, `shutting_down`, `runner_not_configured`, `herdr_unavailable`, `claude_unavailable` |
 | -32003 | unauthorized | `hello_required`, `protocol_mismatch` |
-| -32004 | limit | `max_sessions`, `queue_full`, `uid_range_exhausted` |
+| -32004 | limit | `max_sessions`, `queue_full`, `uid_range_exhausted`, `rate_limited` |
 | -32005 | spawn failed | `claude_not_found`, `codex_not_found`, `isolation_unavailable`, `isolation_required`, `spawn_error` |
 | -32006 | replay gap | `replay_gap` (+ `data.oldestSeq`) |
 | -32007 | unsupported | `unsupported_platform` |
@@ -315,6 +315,7 @@ Params/results exactly as `CoreMethods` in `protocol.ts`. Summary and semantics:
 | `events.subscribe` / `events.unsubscribe` | §4.4 |
 | `runner.status` / `runner.configure` / `runner.disable` | runner mode config (§10.1) |
 | `herdr.status` / `herdr.sessions` / `herdr.read {sessionId, lines?}` / `herdr.configure {export?, import?}` | herdr integration (§17) |
+| `herdr.attach {sessionId, mode?, cols?, rows?, keepSize?}` / `herdr.input {attachmentId, data? \| dataBase64? \| keys?}` / `herdr.resize {attachmentId, cols, rows}` / `herdr.detach {attachmentId}` | live view of / typing into an imported herdr session (§17.8, capability `herdr-live`); output as `terminal.output`, the end as `session.detached` (`lost` = herdr went away) |
 | `claude.sessions {limit?}` / `claude.read {sessionId}` | Claude Code CLI conversations on this device, read-only (§18) |
 
 Method calls are cheap and idempotent where possible (`ack`, `detach`, `kill` of an exited
@@ -739,6 +740,8 @@ keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
 | `run.resume {runId, action, lastSeq}` | `resume`: resend outbox entries with seq > lastSeq; `abandon`: kill the session, drop the outbox |
 | `device.settings {herdr: {export, import}}` (feature `local_sessions`) | store in `runner.json` → `herdr`, apply (§17) |
 | `local.read {requestId, sessionId, lines?}` (feature `local_sessions`) | `local.read.result {requestId, text \| error}` — recent text of a herdr pane (§17) |
+| `local.attach {attachId, sessionId, mode, cols, rows, keepSize?}` (feature `local_sessions_live`) | `herdr.attach` → `local.attach.result {attachId, flavor, cols, rows, resizable \| error, reason}`, then `local.output {attachId, seq, dataBase64}` (≤ 64 KiB each), `local.resized {attachId, cols, rows}`, `local.detached {attachId, reason}` (§17.8) |
+| `local.input {attachId, data}` / `local.resize {attachId, cols, rows}` / `local.detach {attachId}` (feature `local_sessions_live`) | `herdr.input` (refused: `local.input.rejected {attachId, error, reason}`; an unknown view: `local.detached {reason: removed}`) / `herdr.resize` / `herdr.detach` |
 | `claude.list {requestId, limit?}` (feature `claude_sessions`) | `claude.list.result {requestId, sessions \| error}` — the device's Claude Code CLI conversations (§18) |
 | `claude.read {requestId, sessionId}` (feature `claude_sessions`) | `claude.read.result {requestId, transcript \| error}` — one conversation's bounded transcript (§18) |
 
@@ -1056,8 +1059,10 @@ runners never see them.
 - Web: Pulpit → „Agenci pracujący teraz" shows a **„W herdr · tylko podgląd"** section (hidden
   until a device has the import on): title, agent, folder, state; opening one shows the pane's
   recent text (refreshing every 5 s while it works) and the command to answer in herdr
-  (`herdr [--session <name>] agent attach <pane>`). Read-only by design: Hive5 neither runs nor
-  approves for herdr's agents.
+  (`herdr [--session <name>] agent attach <pane>`). Since PLQ-470 (D38, §17.8) opening one shows
+  the pane **live** and the owner may take control and type into it; devices or servers without
+  the live relay keep this preview. Hive5 still neither runs nor approves anything for herdr's
+  agents on its own.
 - Locally: `hive5-core herdr ls` / `herdr read <id>` / `herdr.sessions` (RPC) without the server.
 
 ### 17.5 Security
@@ -1068,6 +1073,13 @@ runners never see them.
   §2.4). Approving from herdr is the same as approving from the CLI.
 - Imported sessions (titles, folders, screen text) reach the server only with the owner's explicit
   „Pokaż sesje z herdr" and are visible only to the owner.
+- Live views and typing (§17.8): only ids the last import pass reported, only while the import is
+  on (switching it off ends every view), only the device owner's authenticated session opens a
+  view, types, resizes or receives its bytes; `observe` (the default) never types. Input is
+  limited (16 KiB per message, 64 KiB / 200 messages per second per view on the device, 64 KiB/s
+  and 1500 requests/min on the server). Take-over sessions are audited
+  (`runner.herdr.control_started` / `control_ended` with counts, never the typed text). Hive5 never
+  types on its own: every byte comes from a person's keyboard (D5).
 
 ### 17.6 Gaps — what herdr would need
 
@@ -1084,6 +1096,11 @@ runners never see them.
   daemon restarts).
 - **`done` / „seen"** is per herdr client; Hive5's `session.ack` is not linked to herdr's seen state
   (no API to mark a pane seen from outside besides `pane focus`, which also moves focus).
+- **herdr TUI has no pane byte stream**: its live view polls the visible screen (250 ms, repainted
+  only when it changed) and keeps herdr's layout size (`pane.resize` moves splits, it does not set a
+  size); typing uses `pane.send_text`. herdr core has a real stream (§17.8).
+- **One size per hc terminal**: with control, the view's size becomes the terminal's size (hc's
+  active-viewer rule, the same as two Herdr windows); the Herdr app takes it back when it is used.
 - **Import is polling** (2 s); `events.subscribe` would give instant updates but needs a resync on
   `events_lost`.
 - **Windows**: herdr's named pipe is not supported by `herdr.rs` (unix sockets only).
@@ -1109,8 +1126,57 @@ Checked against herdr-core 0.1.22 / Herdr.app 0.1.18 (`hc schema` = OpenRPC of t
 | OSC 7501 on the program's own output: `ESC ] 7501 ; state=<idle\|working\|done\|blocked\|error>:app=hive5[:title=<base64>][:msg=<base64>][:kind=permission] BEL` | `attach` inside an hc terminal (`HC_TERMINAL_ID` set) reports the session's state; title/msg **must** be base64 (hc drops a report with a plain-text title); never written inside a half-written escape sequence or UTF-8 character of the PTY stream (`OutputGate`). Plus OSC 2 with the session name |
 | `hc attach <address>` | the hint Hive5 shows for answering an imported agent in a terminal |
 
-Never used towards the user's hc: `terminal.send/keys/kill`, `doc.*`, `server.*`, `machine.*` —
-Hive5 only lists, reads and starts its own terminals.
+| `hello {framed: true}` + `terminal.attach {terminal, observe, history, cols, rows, resize_notifications}` (framed: `[channel u32 LE][kind u8][len u32 LE][payload]`; DATA 0, CREDIT 1, CLOSE 2, RESIZE 3) | live view of an imported agent and the person's typing (§17.8) |
+
+Never used towards the user's hc: `terminal.send/keys/kill/interrupt`, `doc.*`, `server.*`,
+`machine.*` — Hive5 lists and reads terminals, starts its own, and attaches to an imported one only
+for a person's live view (keys only from that person, §17.8).
+
+### 17.8 Live view and typing (PLQ-470, D38)
+
+What herdr offers for input and live output (checked against herdr-core 0.1.22 source and `hc
+schema`, a real throwaway hc on macOS, and herdr 0.9.5 docs / API schema protocol 22):
+
+| | herdr core (`hc`, the Herdr app) | herdr TUI (≤ 0.9) |
+|---|---|---|
+| live output | `terminal.attach` on a framed connection: first paint (+ `history` lines), then the PTY bytes; flow control with CREDIT (256 KiB window); CLOSE `{reason}` when the program ends | none — `pane.read {source: visible, format: ansi}` (+ `revision`), polled |
+| input | DATA frames on the stream = keys exactly as a terminal sends them (what the Herdr app does); `terminal.send` / `terminal.keys` exist but wait for ~3 s of quiet (made for agents, not typing) | `pane.send_text` (raw bytes into the PTY), `pane.send_keys` / `pane.send_input` (named keys) |
+| resize | RESIZE frame from a non-observer (it becomes the terminal's size); observers get RESIZE when it changes | none for the PTY (`pane.resize` moves a split) |
+| state | `status.state` (OSC 7501: working / blocked / idle / done) in `terminal.list` | `agent_status` in `agent.list` |
+| events | `events.subscribe` (facts, not bytes) | `events.subscribe` (`pane.output_changed` without bytes) |
+
+How Hive5 uses it (`crates/hive5-core/src/herdr_live.rs`):
+
+- `herdr.attach {sessionId, mode: observe|control, cols, rows}` resolves the id against the last
+  import snapshot (import on, id reported, endpoint discovered) and opens a backend task:
+  hc → framed `terminal.attach` (`observe: true` for `observe`; every DATA is credited at once);
+  TUI → `pane.read` every 250 ms with a full repaint when the screen changed. Result:
+  `{attachmentId, sessionId, mode, flavor, cols, rows, resizable}` (hc: the terminal's size;
+  `resizable` only for hc `control`). At most 8 live attachments per daemon.
+- Output goes to the attaching RPC connection as `terminal.output` (coalesced ≤ 64 KiB) and the end
+  as `session.detached {reason: exited | lost | removed | slow}`; the runner relays the same as
+  `local.output` / `local.resized` / `local.detached` (§10.3). A closed connection / runner
+  disconnect ends its attachments; switching the import off ends all (`removed`).
+- `herdr.input` (control only, ≤ 16 KiB, rate-limited → `rate_limited`): hc DATA frame / TUI
+  `pane.send_text`. `herdr.resize`: hc RESIZE (control only), ignored for the TUI.
+- Size (D38): an hc `control` attachment reads the terminal's size first (`terminal.get`), attaches
+  with the viewer's size, and when it ends — `herdr.detach`, the connection or runner gone, the
+  server's lease expired (`local.detach`), the import switched off — sends RESIZE back to that size
+  before CLOSE. `keepSize: true` (phones) attaches with the terminal's own size instead
+  (`resizable: false`, nothing to restore, `herdr.resize` ignored).
+- Server (`apps/server/src/modules/runners/live.ts`): `POST /api/runners/local-sessions/:id/live`
+  (owner, import on, device with `local_sessions_live`, a reported session) → `local.attach`;
+  `…/live/:attachId/input|resize|keepalive`, `DELETE …/live/:attachId`. Bytes go to the owner only
+  (`runner.local_live.output|resized|detached`); a view without a keep-alive for 60 s ends
+  (`expired`); a device that disconnects ends its views (`offline`).
+- Web: Pulpit → „W herdr" opens `/herdr/<device>/<session>` — the xterm.js view used for Hive5
+  terminals, „Tylko podgląd" by default, „Przejmij sterowanie" to type (quick keys Enter, Esc,
+  Ctrl-C, ↑, ↓, Tab for phones); on a phone the view scales to the pane's full width and takes
+  control with `keepSize`, unless „Dopasuj terminal do ekranu" is on; state chips (`blocked` = amber „czeka na Ciebie") and a Notice
+  Island entry „herdr: <agent> czeka" that opens the view. Devices or servers without the relay keep
+  the 5 s text preview with the `attach` command.
+- The desktop webview does not reach these methods directly (D27: the Tauri allow-list stays
+  without `herdr.*` live methods); it uses the same server relay as the browser.
 
 ---
 

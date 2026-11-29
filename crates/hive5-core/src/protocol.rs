@@ -43,6 +43,8 @@ pub const CAPABILITIES: &[&str] = &[
     "plugin-dirs",
     // herdr.* methods (§17), herdr core and the legacy herdr TUI
     "herdr",
+    // herdr.attach / input / resize / detach: live view and typing (§17.8, PLQ-470)
+    "herdr-live",
     // claude.sessions / claude.read (§18, PLQ-436)
     "claude-sessions",
 ];
@@ -565,7 +567,7 @@ fn results(g: &mut SchemaGenerator) -> Map<String, Value> {
     put("session.read", g.subschema_for::<SessionReadResult>().to_value());
     put("session.attach", g.subschema_for::<SessionAttachResult>().to_value());
     let ok = g.subschema_for::<OkResult>().to_value();
-    for method in ["session.detach", "terminal.input", "terminal.resize", "events.unsubscribe"] {
+    for method in ["session.detach", "terminal.input", "terminal.resize", "events.unsubscribe", "herdr.input", "herdr.resize", "herdr.detach"] {
         put(method, ok.clone());
     }
     put("events.subscribe", g.subschema_for::<EventsSubscribeResult>().to_value());
@@ -578,6 +580,7 @@ fn results(g: &mut SchemaGenerator) -> Map<String, Value> {
     put("herdr.configure", herdr);
     put("herdr.sessions", g.subschema_for::<ImportSnapshot>().to_value());
     put("herdr.read", g.subschema_for::<TextResult>().to_value());
+    put("herdr.attach", g.subschema_for::<crate::herdr_live::LiveAttach>().to_value());
     put("claude.sessions", g.subschema_for::<ClaudeSessionsResult>().to_value());
     put("claude.read", g.subschema_for::<ClaudeReadResult>().to_value());
     m
@@ -709,12 +712,15 @@ pub fn conform_result(method: &str, result: &Value) -> Result<(), String> {
         "session.kill" => round_trip::<SessionKillResult>(method, result),
         "session.read" => round_trip::<SessionReadResult>(method, result),
         "session.attach" => round_trip::<SessionAttachResult>(method, result),
-        "session.detach" | "terminal.input" | "terminal.resize" | "events.unsubscribe" => round_trip::<OkResult>(method, result),
+        "session.detach" | "terminal.input" | "terminal.resize" | "events.unsubscribe" | "herdr.input" | "herdr.resize" | "herdr.detach" => {
+            round_trip::<OkResult>(method, result)
+        }
         "events.subscribe" => round_trip::<EventsSubscribeResult>(method, result),
         "runner.status" | "runner.configure" | "runner.disable" => round_trip::<RunnerResult>(method, result),
         "herdr.status" | "herdr.configure" => round_trip::<HerdrResult>(method, result),
         "herdr.sessions" => round_trip::<ImportSnapshot>(method, result),
         "herdr.read" => round_trip::<TextResult>(method, result),
+        "herdr.attach" => round_trip::<crate::herdr_live::LiveAttach>(method, result),
         other => Err(format!("no result schema for {other}")),
     }
 }
@@ -959,6 +965,19 @@ pub fn sample_frames() -> Vec<Value> {
         ("events.subscribe", to(&EventsSubscribeResult { subscription_id: "sub_1".into(), head_seq: 20, replayed: 0 })),
         ("runner.status", to(&RunnerResult { runner })),
         ("herdr.read", to(&TextResult { text: "hello\nworld".into() })),
+        (
+            "herdr.attach",
+            to(&crate::herdr_live::LiveAttach {
+                attachment_id: "ha_1".into(),
+                session_id: "herdr:hc:t7".into(),
+                mode: crate::herdr_live::LiveMode::Control,
+                flavor: crate::herdr::Flavor::Core,
+                cols: Some(120),
+                rows: Some(32),
+                resizable: true,
+            }),
+        ),
+        ("herdr.input", to(&OkResult { ok: true })),
     ];
     for (i, (method, result)) in results.into_iter().enumerate() {
         out.push(json!({"name": format!("result {method}"), "method": method, "frame": result_frame(i as i64 + 2, result)}));
@@ -980,6 +999,7 @@ pub fn sample_frames() -> Vec<Value> {
     out.push(json!({"name": "notification events.overflow", "frame": notification("events.overflow", to(&EventsOverflowNotification { subscription_id: "sub_1".into(), last_seq: 20 }))}));
     out.push(json!({"name": "notification terminal.output", "frame": notification("terminal.output", to(&TerminalOutputNotification { attachment_id: "a_1".into(), session_id: "s_term".into(), output_seq: 4, data_base64: "aGl2ZS00Mg0K".into() }))}));
     out.push(json!({"name": "notification session.detached", "frame": notification("session.detached", to(&SessionDetachedNotification { attachment_id: "a_1".into(), session_id: "s_term".into(), reason: DetachReason::TakenOver }))}));
+    out.push(json!({"name": "notification session.detached (herdr)", "frame": notification("session.detached", to(&SessionDetachedNotification { attachment_id: "ha_1".into(), session_id: "herdr:hc:t7".into(), reason: DetachReason::Lost }))}));
     out
 }
 
