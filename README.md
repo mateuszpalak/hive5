@@ -618,7 +618,7 @@ bez odpowiedzi — z „Zatwierdź/Odrzuć/Przyjmij/Otwórz" wprost z pulpitu), 
 z trendem 7 dni, zadania moje/zespołu per status, PR-y i zadania czekające na review, workflow w
 toku/zablokowane/nieudane, agenci pracujący teraz, automatyzacje z błędami, urządzenia online),
 **moje limity Claude** ze skrótem do „Limitów zespołu" i **ostatnia aktywność**. Aktualizuje się na
-żywo (WebSocket); widżety można włączać/wyłączać i zmieniać ich kolejność („Dostosuj"), filtr
+żywo (WebSocket); widżety można włączać/wyłączać i zmieniać ich kolejność („Dostosuj pulpit" w prawym panelu, ⌥⌘\\), filtr
 projektu jest zapamiętywany.
 
 ## Nowości v3

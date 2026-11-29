@@ -114,7 +114,7 @@ function AppearancePanel() {
 }
 
 function ProfilePanel() {
-  const { org, projects, hasRole } = useSession();
+  const { projects, hasRole } = useSession();
   const [theme] = useTheme();
   const openSection = useContext(OpenSection);
   const panels = settingsPanelDefs(hasRole);
@@ -127,13 +127,6 @@ function ProfilePanel() {
   return (
     <div className="space-y-4">
       <OwnProfileCard />
-      <Card>
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-          <Badge tone={org.role === 'owner' ? 'accent' : 'neutral'}>
-            {ROLE_LABEL[org.role]} · {org.name}
-          </Badge>
-        </div>
-      </Card>
       {sections.length > 0 && (
         <Card>
           <CardHeader title="Najważniejsze ustawienia" />
