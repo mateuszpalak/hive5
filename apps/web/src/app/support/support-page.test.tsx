@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { API_CONTRACT_REVISION, SERVER_CAPABILITIES } from '@hive/contracts';
+
+const h = vi.hoisted(() => ({ health: {} as Record<string, unknown>, shortcuts: vi.fn(), palette: vi.fn() }));
+
+// like the real client: the response goes through the contract schema
+vi.mock('@/lib/api', () => ({
+  api: { get: vi.fn(async (_path: string, schema?: { parse: (v: unknown) => unknown }) => (schema ? schema.parse(h.health) : h.health)) },
+  ContractError: class extends Error {},
+}));
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) => select({ location: { pathname: '/support', hash: '' } }),
+}));
+vi.mock('@/lib/commands', () => ({ openShortcutsHelp: h.shortcuts, openCommandPalette: h.palette }));
+vi.mock('@/lib/hooks', () => ({ useWsStatus: () => 'open' }));
+
+import { SupportPage, SupportSectionNav } from './SupportPage';
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <SupportPage />
+      <SupportSectionNav />
+    </QueryClientProvider>,
+  );
+}
+
+const writeText = vi.fn(async () => {});
+
+describe('<SupportPage> (PLQ-466)', () => {
+  beforeEach(() => {
+    h.health = { ok: true, version: '1.4.0', contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] };
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    writeText.mockClear();
+    h.shortcuts.mockClear();
+  });
+  afterEach(cleanup);
+
+  it('hides the contact card when the server has no support contact', async () => {
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Zgłoś problem' })).toBeTruthy();
+    await waitFor(() => expect((screen.getByLabelText('Treść zgłoszenia') as HTMLTextAreaElement).value).toContain('Serwer: wersja 1.4.0'));
+    expect(screen.queryByText('Kontakt z pomocą')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Wyślij e-mailem' })).toBeNull();
+  });
+
+  it('shows the configured link and e-mail, and offers sending the report by e-mail', async () => {
+    h.health = { ...h.health, support: { url: 'https://support.example.test/hive/', email: 'pomoc@example.test' } };
+    renderPage();
+    expect(await screen.findByText('Kontakt z pomocą')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /support\.example\.test\/hive/ }).getAttribute('href')).toBe('https://support.example.test/hive/');
+    expect(screen.getByRole('link', { name: 'pomoc@example.test' }).getAttribute('href')).toBe('mailto:pomoc@example.test');
+    expect(screen.getByRole('button', { name: 'Wyślij e-mailem' })).toBeTruthy();
+  });
+
+  it('drops a malformed contact instead of failing the page', async () => {
+    h.health = { ...h.health, support: { url: 'javascript:alert(1)' } };
+    renderPage();
+    await waitFor(() => expect((screen.getByLabelText('Treść zgłoszenia') as HTMLTextAreaElement).value).toContain('Serwer: wersja 1.4.0'));
+    expect(screen.queryByText('Kontakt z pomocą')).toBeNull();
+  });
+
+  it('copies the report with what the person typed into it', async () => {
+    renderPage();
+    const field = screen.getByLabelText('Treść zgłoszenia') as HTMLTextAreaElement;
+    await waitFor(() => expect(field.value).toContain('Serwer: wersja 1.4.0'));
+    fireEvent.change(field, { target: { value: `${field.value}Nie wysyła się wiadomość.` } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kopiuj zgłoszenie' }));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copied = (writeText.mock.calls[0] as unknown as [string])[0];
+    expect(copied).toContain('Hive5 — zgłoszenie problemu');
+    expect(copied).toContain('Nie wysyła się wiadomość.');
+    // „Zacznij od nowa” brings back the generated text
+    fireEvent.click(screen.getByRole('button', { name: 'Zacznij od nowa' }));
+    expect(field.value).not.toContain('Nie wysyła się wiadomość.');
+  });
+
+  it('opens the full shortcuts list from the card and from the sidebar', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Wszystkie skróty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skróty klawiaturowe' }));
+    expect(h.shortcuts).toHaveBeenCalledTimes(2);
+  });
+});

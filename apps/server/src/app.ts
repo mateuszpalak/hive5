@@ -146,7 +146,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
 
   // ---- core routes -----------------------------------------------------------------------------
   await registerAuthRoutes(app, { config, db, sessions, identity, google, log, version: VERSION });
-  await registerCoreRoutes(app, { db, auth, identity, sessions, bus, hub, version: VERSION });
+  await registerCoreRoutes(app, { db, auth, identity, sessions, bus, hub, version: VERSION, support: config.support });
   await registerFeatureRoutes(app, { db, auth, identity, bus, service: features });
   await registerSidebarLayoutRoutes(app, { db, auth, bus });
   hub.register(app, (token) => auth.verifyToken(token), { isSessionActive: (id) => sessions.isActive(id) });

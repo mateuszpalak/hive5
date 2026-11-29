@@ -29,3 +29,19 @@ describe('database URL', () => {
     expect(() => loadConfig({ NODE_ENV: 'production', SESSION_SECRET: prodSecret, HIVE_DATABASE_HOST: 'hive-postgres:5432' })).toThrow(/POSTGRES_PASSWORD/);
   });
 });
+
+describe('support contact (PLQ-466)', () => {
+  const env = { NODE_ENV: 'development', DATABASE_URL: '' };
+
+  it('is empty when unset and keeps only the configured fields', () => {
+    expect(loadConfig(env).support).toEqual({});
+    expect(loadConfig({ ...env, HIVE_SUPPORT_EMAIL: ' pomoc@example.com ' }).support).toEqual({ email: 'pomoc@example.com' });
+    expect(loadConfig({ ...env, HIVE_SUPPORT_URL: 'https://example.com/help', HIVE_SUPPORT_EMAIL: '' }).support).toEqual({ url: 'https://example.com/help' });
+  });
+
+  it('refuses a non-http(s) URL or a malformed e-mail at startup', () => {
+    expect(() => loadConfig({ ...env, HIVE_SUPPORT_URL: 'javascript:alert(1)' })).toThrow(/HIVE_SUPPORT_URL/);
+    expect(() => loadConfig({ ...env, HIVE_SUPPORT_URL: 'example.com' })).toThrow(/HIVE_SUPPORT_URL/);
+    expect(() => loadConfig({ ...env, HIVE_SUPPORT_EMAIL: 'nie-mail' })).toThrow(/HIVE_SUPPORT_EMAIL/);
+  });
+});
