@@ -8,7 +8,8 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// newest session files the list looks at
@@ -26,7 +27,7 @@ const MAX_TRANSCRIPT_BYTES: usize = 450_000;
 /// sessions Hive5 itself started through hive-core are already in Hive5
 const OWN_ENTRYPOINT: &str = "hive-core";
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeCliSession {
     pub id: String,
@@ -39,15 +40,23 @@ pub struct ClaudeCliSession {
     pub entrypoint: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+/// who wrote a message of an imported conversation
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ClaudeRole {
+    User,
+    Assistant,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeCliMessage {
-    pub role: &'static str,
+    pub role: ClaudeRole,
     pub text: String,
     pub at: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeCliTranscript {
     pub session: ClaudeCliSession,
@@ -142,13 +151,13 @@ struct Scan {
     last_at: Option<String>,
     messages: Vec<ClaudeCliMessage>,
     count: u32,
-    last_role: Option<&'static str>,
+    last_role: Option<ClaudeRole>,
     truncated: bool,
 }
 
 impl Scan {
-    fn push(&mut self, role: &'static str, text: String, at: Option<String>, keep: bool) {
-        let continues = role == "assistant" && self.last_role == Some("assistant");
+    fn push(&mut self, role: ClaudeRole, text: String, at: Option<String>, keep: bool) {
+        let continues = role == ClaudeRole::Assistant && self.last_role == Some(ClaudeRole::Assistant);
         self.last_role = Some(role);
         if !continues {
             self.count = self.count.saturating_add(1);
@@ -198,8 +207,8 @@ impl Scan {
                 if text.is_empty() || is_noise(&text) {
                     return;
                 }
-                let role = if kind == "user" { "user" } else { "assistant" };
-                if role == "user" && self.first_prompt.is_none() {
+                let role = if kind == "user" { ClaudeRole::User } else { ClaudeRole::Assistant };
+                if role == ClaudeRole::User && self.first_prompt.is_none() {
                     self.first_prompt = short_title(&text);
                 }
                 self.push(role, text, at, keep);
@@ -369,7 +378,7 @@ mod tests {
         let t = read(tmp.path(), ID).unwrap();
         assert_eq!(t.session.title.as_deref(), Some("Napraw testy w module płatności"));
         let roles: Vec<_> = t.messages.iter().map(|m| m.role).collect();
-        assert_eq!(roles, ["user", "assistant"]);
+        assert_eq!(roles, [ClaudeRole::User, ClaudeRole::Assistant]);
         assert_eq!(t.messages[1].text, "Sprawdzam.\n\nGotowe.");
         assert!(!t.truncated);
         assert_eq!(session_cwd(tmp.path(), ID).unwrap(), cwd);

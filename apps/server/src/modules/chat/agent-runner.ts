@@ -6,6 +6,7 @@ import {
   type AgentRunEvent,
   type AgentRunHandle,
   type Id,
+  type LimitPauseReason,
   type Message,
   type MessageRouting,
   type PayerBlockReason,
@@ -788,13 +789,13 @@ export class AgentRunner {
    * F7: the reply of a run paused near the payer's limit says so (`metadata.limitPaused`) instead of
    * „Pisze odpowiedź…”; the text streamed so far is stored with it (the update carries the body).
    */
-  async markPaused(runId: Id, paused: boolean): Promise<void> {
+  async markPaused(runId: Id, paused: boolean, reason: LimitPauseReason = 'limit'): Promise<void> {
     const [row] = await this.#chat.db<{ id: Id }[]>`
       SELECT id FROM chat_messages WHERE metadata ->> 'runId' = ${runId} AND metadata @> '{"streaming": true}'::jsonb AND deleted_at IS NULL LIMIT 1`;
     if (!row) return;
     const text = this.#active.get(row.id)?.acc?.text;
     if (text) await this.#chat.db`UPDATE chat_messages SET body = ${text} WHERE id = ${row.id} AND metadata @> '{"streaming": true}'::jsonb`;
-    await this.#chat.annotateMessage(row.id, { limitPaused: paused });
+    await this.#chat.annotateMessage(row.id, { limitPaused: paused, pauseReason: reason });
   }
 
   /**
