@@ -723,6 +723,7 @@ fn sample_session(kind: SessionKind) -> CoreSession {
     let mut labels = Labels::new();
     labels.insert("hive.source".into(), "server".into());
     let agent = (kind == SessionKind::Agent).then(|| CoreAgentInfo {
+        provider: None,
         model: Some("claude-sonnet-4-5".into()),
         permission_mode: PermissionMode::AskFirst,
         claude_session_id: Some("c0ffee".into()),

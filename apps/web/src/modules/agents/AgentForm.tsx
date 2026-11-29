@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Bot, Check, Plug, Search, Sparkles, Trash2 } from 'lucide-react';
@@ -16,6 +16,7 @@ import { api, coreKeys, useSession } from '@/shell';
 import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, Input, PageHeader, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
+import { ProviderModelFields } from './ProviderFields';
 import { AVATAR_SUGGESTIONS, PERMISSIONS } from './format';
 import type { AgentDetails, AgentFormValues, PickerOption } from './types';
 
@@ -347,11 +348,6 @@ export function AgentForm({
   const set = <K extends keyof AgentFormValues>(key: K, value: AgentFormValues[K]) => setV((prev) => ({ ...prev, [key]: value }));
 
   const providers = options.data?.providers ?? [];
-  const provider = providers.find((p) => p.id === v.provider);
-  const models = useMemo(() => {
-    const list = provider?.models ?? [{ id: v.model, label: v.model }];
-    return list.some((m) => m.id === v.model) ? list : [...list, { id: v.model, label: v.model }];
-  }, [provider, v.model]);
 
   const submit = () => {
     if (!v.name.trim()) {
@@ -461,30 +457,7 @@ export function AgentForm({
 
       <Section title="Model i uprawnienia">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Provider">
-            {(p) => (
-              <Select {...p} value={v.provider} onChange={(e) => set('provider', e.target.value)}>
-                {providers.length === 0 && <option value={v.provider}>{v.provider}</option>}
-                {providers.map((pr) => (
-                  <option key={pr.id} value={pr.id} disabled={!pr.available}>
-                    {pr.name}
-                    {pr.available ? '' : ' — wkrótce'}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label="Model">
-            {(p) => (
-              <Select {...p} value={v.model} onChange={(e) => set('model', e.target.value)}>
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
+          <ProviderModelFields providers={providers} provider={v.provider} model={v.model} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
         </div>
         <PermissionsField value={v.permissions} onChange={(p) => set('permissions', p)} />
         <WhereFields knowledgeScope={v.knowledgeScope} runnerTarget={v.runnerTarget} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />

@@ -1,12 +1,13 @@
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowRight, Check, Info, MessageSquare, PencilLine, Shuffle, SlidersHorizontal, Users } from 'lucide-react';
-import { Badge, Button, CATALOG_MASCOTS, cn, DEFAULT_MASCOT, Dialog, EmptyState, Field, Input, Select, Spinner, toast } from '@/ui';
+import { Badge, Button, CATALOG_MASCOTS, cn, DEFAULT_MASCOT, Dialog, EmptyState, Field, Input, Spinner, toast } from '@/ui';
 import { useCatalogItem, useCatalogItems } from '@/shell';
 import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 import { defaultValues } from './AgentForm';
 import { useAgentOptions } from './api';
 import { AgentAvatar } from './components';
+import { ProviderModelFields } from './ProviderFields';
 import { useCreateAgents } from './create-agents';
 import { missingDependencies, stashFullFormDraft, templateFields, valuesFromTemplate } from './new-agent';
 import { useTemplateDetails } from './template-parts';
@@ -211,11 +212,9 @@ function CustomizeStep({
   const [v, setV] = useState<AgentFormValues>(initial);
   const [nameError, setNameError] = useState<string | null>(null);
   const set = <K extends keyof AgentFormValues>(key: K, value: AgentFormValues[K]) => setV((prev) => ({ ...prev, [key]: value }));
-  const provider = options.data?.providers.find((p) => p.id === v.provider);
-  const models = useMemo(() => {
-    const list = provider?.models ?? [{ id: v.model, label: v.model }];
-    return list.some((m) => m.id === v.model) ? list : [...list, { id: v.model, label: v.model }];
-  }, [provider, v.model]);
+  const providers = options.data?.providers ?? [];
+  // the provider picker appears once a second provider (Codex) is installed
+  const choosable = providers.filter((p) => p.available && p.installed !== false);
   const missing = template ? missingDependencies(template.dependencies.filter((d) => d.kind !== 'agent')) : [];
   const shuffle = () => {
     const others = MASCOT_CHOICES.filter((m) => m.avatar !== v.avatar);
@@ -312,17 +311,13 @@ function CustomizeStep({
         <Field label="Jednym zdaniem" help="Za co agent odpowiada. Tak przedstawi się zespołowi.">
           {(p) => <Input {...p} value={v.role} onChange={(e) => set('role', e.target.value)} placeholder="np. Recenzuje pull requesty pod kątem bezpieczeństwa" maxLength={200} />}
         </Field>
-        <Field label="Model">
-          {(p) => (
-            <Select {...p} value={v.model} onChange={(e) => set('model', e.target.value)}>
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+        <ProviderModelFields
+          providers={choosable.length ? choosable : providers}
+          provider={v.provider}
+          model={v.model}
+          showProvider={choosable.length > 1}
+          onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))}
+        />
         {missing.length > 0 && (
           <p className="flex items-start gap-2 text-xs text-muted">
             <Info className="mt-px size-3.5 shrink-0" aria-hidden />

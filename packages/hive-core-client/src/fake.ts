@@ -75,6 +75,8 @@ export interface FakeCoreOptions {
   maxSessions?: number;
   /** pretend the server's methods need this long (ms) */
   latencyMs?: number;
+  /** extra `server.hello` features (e.g. `codex`, PLQ-427) */
+  extraFeatures?: string[];
   /** contract revision announced in server.hello (default CORE_CONTRACT_REVISION; null = omit it, like a daemon built before PLQ-424) */
   contractRevision?: number | null;
 }
@@ -138,7 +140,7 @@ const now = () => new Date().toISOString();
 const clone = <T>(v: T): T => structuredClone(v);
 
 export class FakeCore {
-  readonly #opts: Required<Omit<FakeCoreOptions, 'workspaceRoots' | 'latencyMs'>> & { workspaceRoots: string[]; latencyMs: number };
+  readonly #opts: Required<Omit<FakeCoreOptions, 'workspaceRoots' | 'latencyMs' | 'extraFeatures'>> & { workspaceRoots: string[]; latencyMs: number; extraFeatures: string[] };
   readonly #connections = new Set<Connection>();
   readonly #sessions = new Map<string, SessionState>();
   readonly #journal: CoreEvent[] = [];
@@ -158,6 +160,7 @@ export class FakeCore {
       workspaceRoots: options.workspaceRoots ?? [],
       maxSessions: options.maxSessions ?? 64,
       latencyMs: options.latencyMs ?? 0,
+      extraFeatures: options.extraFeatures ?? [],
       contractRevision: options.contractRevision === undefined ? CORE_CONTRACT_REVISION : options.contractRevision,
     };
   }
@@ -333,7 +336,7 @@ export class FakeCore {
           version: this.#opts.version,
           daemonId: this.#daemonId,
           startedAt: this.#startedAt,
-          features: ['agent', 'terminal', 'approvals', 'replay', 'runner'],
+          features: ['agent', 'terminal', 'approvals', 'replay', 'runner', ...this.#opts.extraFeatures],
           connectionId: conn.id,
           ...(this.#opts.contractRevision === null ? {} : { contractRevision: this.#opts.contractRevision, capabilities: [...CORE_CAPABILITIES] }),
         });
