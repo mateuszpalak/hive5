@@ -11,8 +11,11 @@ import { DueDateField } from './DueDateField';
 import { AssigneeSelect, LabelsInput, PrioritySelect, StatusSelect } from './pickers';
 import type { TaskAgentRun, TaskComment, TaskDetailResponse } from './types';
 
-/** Right-side task panel (full screen on phones). */
-export function TaskDrawer({ taskId, onClose, labelSuggestions }: { taskId: string; onClose: () => void; labelSuggestions: string[] }) {
+/**
+ * The task's details and editing. `embedded`: inside the app's right sidebar (PLQ-444, while it's
+ * open); otherwise the board's own right-side panel (full screen on phones).
+ */
+export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false }: { taskId: string; onClose: () => void; labelSuggestions: string[]; embedded?: boolean }) {
   const { data, isLoading, error } = useTaskDetail(taskId);
 
   useEffect(() => {
@@ -23,6 +26,24 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions }: { taskId: stri
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const body = isLoading ? (
+    <div className="flex flex-1 items-center justify-center">
+      <Spinner />
+    </div>
+  ) : error || !data ? (
+    <div className="flex flex-1 flex-col">
+      <div className="flex justify-end p-2">
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Zamknij">
+          <X className="size-4" />
+        </Button>
+      </div>
+      <EmptyState title="Nie znaleziono zadania" description={error instanceof Error ? error.message : 'Zadanie mogło zostać usunięte.'} />
+    </div>
+  ) : (
+    <DrawerContent detail={data} onClose={onClose} labelSuggestions={labelSuggestions} />
+  );
+
+  if (embedded) return <div className="-m-4 flex min-h-full flex-col bg-surface">{body}</div>;
   return (
     <div className="fixed inset-0 z-40 flex justify-end md:static md:inset-auto md:z-auto md:h-full">
       <div className="absolute inset-0 animate-fade-in bg-black/40 md:hidden" onClick={onClose} aria-hidden />
@@ -30,22 +51,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions }: { taskId: stri
         aria-label="Szczegóły zadania"
         className="relative flex h-full w-full animate-pop-in flex-col border-l border-border bg-surface shadow-pop safe-area-pad sm:max-w-xl md:w-[34rem] md:max-w-none md:animate-none md:shadow-none"
       >
-        {isLoading ? (
-          <div className="flex flex-1 items-center justify-center">
-            <Spinner />
-          </div>
-        ) : error || !data ? (
-          <div className="flex flex-1 flex-col">
-            <div className="flex justify-end p-2">
-              <Button variant="ghost" size="icon" onClick={onClose} aria-label="Zamknij">
-                <X className="size-4" />
-              </Button>
-            </div>
-            <EmptyState title="Nie znaleziono zadania" description={error instanceof Error ? error.message : 'Zadanie mogło zostać usunięte.'} />
-          </div>
-        ) : (
-          <DrawerContent detail={data} onClose={onClose} labelSuggestions={labelSuggestions} />
-        )}
+        {body}
       </aside>
     </div>
   );

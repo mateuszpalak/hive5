@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Bot, Copy, FileText, History, Link2, MoreHorizontal, Pencil, Store, Trash2 } from 'lucide-react';
-import { ApiError, platform } from '@/shell';
+import { ApiError, platform, useRightSidebarOpen } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, FullPageSpinner, Markdown, Menu, Tabs, toast } from '@/ui';
 import { useDeleteDoc, useDoc } from './api';
-import { DocMiniList, ScopeBadge, SectionTitle, TagList, TypeBadge, useInternalLinkHandler } from './components';
+import { ScopeBadge, TagList, TypeBadge, useInternalLinkHandler } from './components';
+import { DocDetails } from './DocDetails';
 import { HistoryPanel } from './HistoryPanel';
-import { TYPE_LABEL, formatDateTime, timeAgo } from './labels';
+import { formatDateTime, timeAgo } from './labels';
 
 type Tab = 'content' | 'history';
 
@@ -19,6 +20,7 @@ export function DocPage() {
   const [tab, setTab] = useState<Tab>('content');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const onLinkClick = useInternalLinkHandler();
+  const inSidebar = useRightSidebarOpen();
 
   if (detail.isLoading) return <FullPageSpinner />;
   if (detail.error || !detail.data) {
@@ -35,7 +37,6 @@ export function DocPage() {
   }
 
   const { doc } = detail.data;
-  const open = (id: string) => void navigate({ to: '/knowledge/doc/$docId', params: { docId: id } as never });
   const copyLink = async () => {
     const url = platform.absoluteUrl(`/knowledge/doc/${doc.id}`);
     await navigator.clipboard.writeText(url);
@@ -126,22 +127,12 @@ export function DocPage() {
                 <p className="text-sm text-subtle italic">Dokument jest pusty.</p>
               )}
             </article>
-            <aside className="w-full shrink-0 space-y-5 lg:w-72">
-              <div>
-                <SectionTitle>Linki ({detail.data.links.length})</SectionTitle>
-                <DocMiniList docs={detail.data.links} empty="Ten dokument nie linkuje do innych." onOpen={open} />
-              </div>
-              <div>
-                <SectionTitle>Powiązania zwrotne ({detail.data.backlinks.length})</SectionTitle>
-                <DocMiniList docs={detail.data.backlinks} empty="Żaden dokument nie wskazuje na ten." onOpen={open} />
-              </div>
-              <div className="rounded-xl border border-border bg-surface p-3 text-xs text-muted">
-                <p>
-                  <span className="font-medium text-fg">{TYPE_LABEL[doc.type]}</span> · utworzono {formatDateTime(doc.createdAt)}
-                </p>
-                {detail.data.source === 'marketplace' && <p className="mt-1">Zasady zainstalowane z marketplace są tylko do odczytu — aktualizuj je w marketplace.</p>}
-              </div>
-            </aside>
+            {/* links, backlinks and metadata: in the right sidebar while it's open (PLQ-444, DocDetailsSection) */}
+            {!inSidebar && (
+              <aside className="w-full shrink-0 space-y-5 lg:w-72">
+                <DocDetails detail={detail.data} />
+              </aside>
+            )}
           </div>
         ) : (
           <HistoryPanel docId={doc.id} currentVersion={doc.version} canRestore={detail.data.canEdit} />

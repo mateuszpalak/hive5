@@ -16,7 +16,7 @@ import { FALLBACK_NAV_ITEM } from './core-sections';
 import { allNavItems, BottomNav, TopNav } from './TopNav';
 import { Rail } from './Rail';
 import { TopBar } from './TopBar';
-import { registerRightPanelHost } from './right-panel';
+import { RightSidebar } from './RightSidebar';
 import { activeNavItem, SectionSidebarContext, useSidebarCollapsed } from './shell-layout';
 import { CommandPaletteHost } from './CommandPalette';
 import { ProfileCardHost } from './profile/ProfileCardHost';
@@ -79,14 +79,16 @@ const CHAT_ITEM = allNavItems.find((i) => i.to === '/chat') ?? null;
  * Desktop / tablet (md+), drawn on window chrome (translucent on macOS):
  *
  *   ┌──────────────────────────── TopBar (title bar row, slots) ────────────────────────────┐
- *   │ Rail │ SectionSidebar (active section, collapsible) │ content: <main> │ RightPanel    │
+ *   │ Rail │ SectionSidebar (active section, collapsible) │ content: <main> │ RightSidebar  │
  *   │      │                                               │          StatusBar             │
  *   └───────────────────────────────────────────────────────────────────────────────────────┘
  *
  * The left column (SectionSidebar) is on every screen (PLQ-445): sections register their blocks
  * (`sidebarSections`), ⌘\ collapses it (remembered per user, `useSidebarCollapsed`), pages read
  * `useSectionSidebarOpen()` to show their in-page navigation only while it is hidden. The right
- * column mirrors that contract (screen-provided content, toggle, remembered state).
+ * column (RightSidebar, PLQ-444) mirrors it: on every screen, ⌥⌘\ hides it (remembered per user),
+ * sections register blocks (`rightSidebarSections`), screens add their own `<RightPanel>` content
+ * and read `useRightSidebarOpen()` for in-page stand-ins; phones get it as a sheet.
  *
  * Phones: TopNav header + content + BottomNav; the drawer shows the active section's lists.
  */
@@ -115,7 +117,7 @@ export function Shell() {
         >
           Przejdź do treści
         </a>
-        <TopBar collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
+        <TopBar section={section} collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
         <div className="flex min-h-0 flex-1">
           <div className="hidden h-full text-sidebar-fg md:flex">
             <Rail active={active} />
@@ -136,7 +138,7 @@ export function Shell() {
               <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
                 <Outlet />
               </main>
-              <div ref={registerRightPanelHost} data-right-panel-host className="contents" />
+              <RightSidebar section={section} />
             </div>
             <StatusBar />
             <BottomNav />

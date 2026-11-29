@@ -22,7 +22,7 @@ export const SHELL_SHORTCUTS = [
   // ⌘B stays free for bold in text fields (and is Firefox's bookmarks sidebar)
   { id: 'toggle-sidebar', keys: 'mod+\\', label: 'Pokaż / ukryj panel boczny', group: 'Nawigacja' },
   // ⇧⌘\ is Safari's tab overview; ⌥⌘\ mirrors ⌘\ for the panel on the other side
-  { id: 'toggle-right-panel', keys: 'mod+alt+\\', label: 'Pokaż / ukryj panel po prawej (np. profil agenta)', group: 'Nawigacja' },
+  { id: 'toggle-right-panel', keys: 'mod+alt+\\', label: 'Pokaż / ukryj panel opcji po prawej (szczegóły, edycja, profil agenta)', group: 'Nawigacja' },
   { id: 'help', keys: 'mod+/', label: 'Lista skrótów klawiaturowych', group: 'Ogólne' },
 ] as const satisfies readonly ShortcutDef[];
 
