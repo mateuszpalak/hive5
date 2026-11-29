@@ -40,6 +40,8 @@ follows in code and product), **links**.
 | [D23](#d23) | 2026-11-29 | Desktop updates are served through the Hive5 server proxy |
 | [D24](#d24) | 2026-11-29 | Closed error codes on the wire (HTTP API and Hive5 Core) |
 | [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
+| [D26](#d26) | 2026-11-29 | Hive5 Core frames are validated against a Rust-generated schema |
+| [D28](#d28) | 2026-11-29 | Agent results are reviewed by version; commit only after acceptance |
 
 ---
 
@@ -429,3 +431,44 @@ follows in code and product), **links**.
   — PLQ-430 adds a level, PLQ-434 adds `stops`, and a stop always wins. D17 still holds: the risk
   chips stay a hint for the person; the stops are the permission check.
 - **Links:** PLQ-428; `packages/contracts/src/permission-rules.ts`, `apps/server/src/modules/agents/permission-rules.ts`.
+
+<a id="d26"></a>
+## D26 (2026-11-29) Hive5 Core frames are validated against a Rust-generated schema
+
+- **Context:** the TS client trusted every NDJSON frame of the daemon (`JSON.parse(...) as …`), and
+  neither side said which contract it spoke beyond the protocol number (PLQ-424).
+- **Decision:** the Rust frame types are the source of truth: they derive `schemars::JsonSchema` and
+  generate the committed `crates/hive-core/schema/hive-core.schema.json` (a test fails when it is
+  stale). The TS client keeps hand-written zod schemas, tested against that file and against sample
+  frames built from the Rust types, and validates every incoming frame: malformed → logged and
+  dropped, never thrown into callers; unknown notifications / event types → ignored. `server.hello`
+  carries `contractRevision` + `capabilities` with the same rules as the server contract (PLQ-421):
+  bump the revision only for incompatible changes, add capabilities for additive ones. The client
+  accepts every revision from `CORE_MIN_CONTRACT_REVISION` (0, i.e. daemons built before this change)
+  up to its own; outside that range it refuses with „Hive5 Core wymaga aktualizacji” / „Aplikacja
+  Hive5 wymaga aktualizacji”. hive-core reads the server's revision from the runner hello and only
+  logs a mismatch.
+- **Consequences:** a frame change regenerates the schema and the samples and updates `schema.ts`;
+  raising `CORE_MIN_CONTRACT_REVISION` is how the client starts requiring a newer daemon.
+- **Links:** PLQ-424, D24, PLQ-421.
+
+<a id="d28"></a>
+## D28 (2026-11-29) Agent results are reviewed by version; commit only after acceptance
+
+- **Context:** agents change code in task worktrees (`hive/task-<n>`), but nobody had to look at
+  the change before it went further; workflow gates approve a stage, not a set of changes.
+- **Decision:** every finished turn that changed a task worktree adds an immutable version
+  (v1, v2, …) to the worktree's open review: a snapshot commit on a hidden ref
+  (`refs/hive/results/<review>/v<n>`), diffed against the worktree as it was before the first
+  versioned turn. Decisions name the version and apply only to the latest one. „Przyjmij tę
+  wersję” is a human decision: agents have no tool for it and personal API tokens (scripts, MCP,
+  agents) are refused. „Popraw” sends the person's feedback to the same agent session as the
+  next turn (same task, conversation and runner) and runs on the limit of the person who asks
+  (D9). „Utwórz commit i PR” — commit of the accepted tree to the task branch, pushed when the
+  repository has a remote — is available only when the latest version is accepted and the files
+  have not changed since. Anyone who may read every run of the review may decide (DM reviews:
+  only the conversation's members, D11).
+- **Consequences:** device runs (repository on the person's machine) have no versions yet; an
+  agent can still `git push` from its worktree with the usual tool approval (a later issue may
+  gate that on acceptance too); line comments on the diff come with PLQ-431.
+- **Links:** PLQ-429.

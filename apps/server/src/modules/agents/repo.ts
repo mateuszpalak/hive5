@@ -411,6 +411,15 @@ export async function findConversationSession(db: Queryable, agentId: Id, userId
   return row?.providerSessionId ?? null;
 }
 
+/** Provider session of a run when it belongs to this agent and ran on this account (not across a `!reset`). */
+export async function findRunSession(db: Queryable, runId: Id, input: { agentId: Id; executorId: Id }): Promise<string | null> {
+  const [row] = await db<{ providerSessionId: string | null }[]>`
+    SELECT r.provider_session_id FROM agent_runs r JOIN agents a ON a.id = r.agent_id
+    WHERE r.id = ${runId} AND r.agent_id = ${input.agentId} AND coalesce(r.executor_user_id, r.acting_user_id) = ${input.executorId}
+      AND r.provider_session_id IS NOT NULL AND (a.session_reset_at IS NULL OR r.started_at > a.session_reset_at)`;
+  return row?.providerSessionId ?? null;
+}
+
 /** Active runs of an agent (`!stop`), those of one conversation first. */
 export async function activeRunsOf(db: Queryable, agentId: Id, channelId?: Id | null): Promise<{ id: Id; channelId: Id | null }[]> {
   return db<{ id: Id; channelId: Id | null }[]>`
