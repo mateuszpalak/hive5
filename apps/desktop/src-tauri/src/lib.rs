@@ -232,7 +232,7 @@ fn core_set_keep_running(app: AppHandle, keep: bool) -> Result<(), String> {
     {
         let mut s = core::load_settings(&app);
         s.keep_running = keep;
-        return core::save_settings(&app, &s);
+        core::save_settings(&app, &s)
     }
     #[cfg(mobile)]
     {
@@ -264,7 +264,7 @@ async fn pick_folder(app: AppHandle, title: Option<String>) -> Result<Option<Str
         dialog.pick_folder(move |folder| {
             let _ = tx.send(folder.and_then(|f| f.into_path().ok()).map(|p| p.to_string_lossy().into_owned()));
         });
-        return rx.await.map_err(|e| e.to_string());
+        rx.await.map_err(|e| e.to_string())
     }
     #[cfg(mobile)]
     {
@@ -318,6 +318,7 @@ fn hostname() -> Option<String> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[allow(clippy::expect_used)] // without a built app there is no window and no runtime: aborting is the only option
 pub fn run() {
     let mut builder = tauri::Builder::default();
 
