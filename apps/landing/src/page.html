@@ -119,6 +119,10 @@ img.ag { object-fit: cover; background: #fde68a; }
 .btn-ghost { border-color: var(--line); color: var(--fg); background: transparent; }
 .btn-ghost:hover { background: var(--surface-2); }
 .top .btn { padding: .6rem .9rem; font-size: .875rem; }
+.gh-link { display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); text-decoration: none; font: 500 .8rem/1 var(--mono); }
+.gh-link:hover { background: var(--surface-2); }
+.gh-link svg { width: 16px; height: 16px; fill: currentColor; }
+@media (max-width: 640px) { .gh-link span { display: none; } .gh-link { padding: .45rem; } }
 @media (max-width: 479px) { .top .btn-honey { display: none; } }
 
 /* hero */
@@ -311,6 +315,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <a href="#faq" data-i18n="nav.faq">FAQ</a>
     </nav>
     <div class="top-actions">
+      <a class="gh-link" href="https://github.com/mateuszpalak/hive5" rel="noopener" aria-label="Hive5 na GitHubie" data-i18n-aria="aria.gh">{{icon:github}}<span>Open source</span></a>
       <div class="lang" role="group" aria-label="Język" data-i18n-aria="aria.lang">
         <button type="button" data-lang="pl" aria-pressed="true">PL</button>
         <button type="button" data-lang="en" aria-pressed="false">EN</button>
@@ -328,14 +333,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
         <p class="pun"><span aria-hidden="true">🖐️</span><span data-i18n="hero.pun" style="all:unset">Hive5, czytaj „high five”</span></p>
         <h1 data-i18n="hero.title">Ludzie i agenci AI w&nbsp;jednym <em>ulu<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.</h1>
         <p class="lead" data-i18n="hero.lead">Czat zespołu, agenci z rolami i skillami, workflow z bramkami akceptacji, kanban zsynchronizowany z Linearem i wspólna wiedza firmy. Od pomysłu do wdrożenia i naprawy błędów, w jednej aplikacji na macOS, Windows i Linux.</p>
-        <div class="get" id="get">
+        <div class="get">
           <div class="dl" role="group" aria-label="Pobierz aplikację" data-i18n-aria="aria.dl">
             <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span><b>macOS</b><small data-i18n="get.soon">Wkrótce</small></span></button>
             <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4.3 10.2 3.2v7.9H2zm9.2-1.2L22 1.6v9.5H11.2zM2 12.1h8.2V20L2 18.9zm9.2 0H22v9.5l-10.8-1.5z"/></svg><span><b>Windows</b><small data-i18n="get.soon">Wkrótce</small></span></button>
             <button class="dl-btn" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5c-2.6 0-4.3 2.1-4.3 5 0 1.3.2 2.2-.6 3.6-1 1.7-2.9 4.2-2.9 7 0 1 .3 1.8.8 2.4-.6.4-1.6.7-1.6 1.5 0 1 1.6 1.2 3.4 1.5 1.3.2 2.2.5 2.9.5.8 0 1.4-.4 1.8-.9h1c.4.5 1 .9 1.8.9.7 0 1.6-.3 2.9-.5 1.8-.3 3.4-.5 3.4-1.5 0-.8-1-1.1-1.6-1.5.5-.6.8-1.4.8-2.4 0-2.8-1.9-5.3-2.9-7-.8-1.4-.6-2.3-.6-3.6 0-2.9-1.7-5-4.3-5zm-1.6 4.2c.5 0 .8.6.8 1.3 0 .3-.1.6-.2.8l-.6-.2c.1-.2.1-.4.1-.6 0-.4-.1-.6-.2-.6s-.3.3-.3.7v.2l-.5-.2v-.2c0-.7.4-1.2.9-1.2zm3.2 0c.6 0 1 .6 1 1.3l-.1.5-.6-.3V7c0-.4-.2-.7-.4-.7s-.4.3-.4.7v.1l-.5-.2c0-.7.4-1.2 1-1.2zM12 8.4c.8 0 2.2.6 2.2 1 0 .3-1.2 1.2-2.2 1.2s-2.2-.9-2.2-1.2c0-.4 1.4-1 2.2-1zm-2.9 3.1c.8.6 1.8 1 2.9 1s2.1-.4 2.9-1c.9 1.5 1.6 3.3 1.6 5 0 2.2-1.9 3.1-4.5 3.1s-4.5-.9-4.5-3.1c0-1.7.7-3.5 1.6-5z"/></svg><span><b>Linux</b><small data-i18n="get.soon">Wkrótce</small></span></button>
           </div>
-          <a class="btn btn-gh" href="https://github.com/mateuszpalak/hive5" rel="noopener">{{icon:github}}<span data-i18n="get.gh">Open source · self-host z GitHuba</span></a>
-          <p class="form-note" data-i18n="get.note">Aplikacje desktopowe są w drodze. Serwer możesz już dziś postawić u siebie z repozytorium.</p>
+          <p class="form-note" data-i18n="get.note">Aplikacje desktopowe są w drodze.</p>
         </div>
         <div class="trust">
           <span data-i18n="trust.1">Twój serwer albo Twój laptop</span>
@@ -575,7 +579,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     </div>
   </section>
 
-  <section class="closing" style="padding-top:0">
+  <section class="closing" id="get" style="padding-top:0">
     <div class="wrap">
       <div class="box">
         <span class="bee" aria-hidden="true"><img src="img/bee.webp" alt="" decoding="async"><img class="w" src="img/wings.svg" alt=""></span>
@@ -617,9 +621,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     'hero.title': 'People and AI agents in one <em>hive<svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9 C 25 2, 60 2, 98 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></em>.',
     'hero.lead': 'Team chat, agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. From idea to deploy and bug fix, in one app for macOS, Windows and Linux.',
     'get.soon': 'Coming soon', 'get.gh': 'Open source · self-host from GitHub',
-    'get.note': 'Desktop apps are on the way. You can already self-host the server from the repository.',
+    'get.note': 'Desktop apps are on the way.',
     'trust.1': 'Your server or your laptop', 'trust.2': 'Your own AI subscription', 'trust.3': 'Sign in with Google',
-    'aria.nav': 'Sections', 'aria.dl': 'Download the app', 'aria.foot': 'Links', 'foot.by': 'A project by', 'aria.lang': 'Language', 'aria.window': 'Hive5 app preview', 'aria.limits': 'Example team limits',
+    'aria.nav': 'Sections', 'aria.dl': 'Download the app', 'aria.gh': 'Hive5 on GitHub', 'aria.foot': 'Links', 'foot.by': 'A project by', 'aria.lang': 'Language', 'aria.window': 'Hive5 app preview', 'aria.limits': 'Example team limits',
     'm.wintitle': 'Hive5 · #web-shop', 'm.ch1': '# web-shop', 'm.ch3': '# incidents', 'p.ola': 'Olivia',
     'm.channels': 'Channels', 'm.agents': 'Agents', 'm.dash': 'Dashboard', 'm.chat': 'Chat', 'm.tasks': 'Tasks', 'm.topic': 'checkout and payments',
     'm.ask': 'take a look at PR #128 (new checkout) before it goes to production',
