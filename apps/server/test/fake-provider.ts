@@ -20,6 +20,10 @@ export interface FakeClaudeState {
   sessions: (ProviderSessionOptions & { configDir: string })[];
   prompts: string[];
   loggedOut: string[];
+  /** PLQ-433: what each plan-first turn tried (`bash:<approved>,post:<ok|refused>`) */
+  tried?: string[];
+  /** PLQ-433: force how the plan is handed over (default: by the prompt) */
+  planVia?: 'callback' | 'tool' | 'exit';
 }
 
 export function fakeState(): FakeClaudeState {
@@ -102,6 +106,40 @@ export default defineProviderPlugin((host) => ({
           yield { type: 'done', result: JSON.stringify(results), status: 'succeeded' };
           return;
         }
+        if (prompt.startsWith('plan') || prompt.includes('poprawienie planu') || prompt.includes('został zatwierdzony')) {
+          // PLQ-433: a plan-first turn tries side effects (Bash through the approval path, a
+          // non-read-only Hive5 tool), then hands the plan over: "plan" through the provider's
+          // submitPlan (Claude ExitPlanMode), "plan-tool" through the Hive5 tool submit_plan,
+          // "plan-exit" as an ExitPlanMode tool approval (hive-core / device path)
+          const tried = [];
+          const bash = await options.requestApproval({ tool: 'Bash', input: { command: 'rm -rf build' }, title: 'Uruchomienie polecenia: rm -rf build' });
+          tried.push('bash:' + bash);
+          const post = options.tools.find((t) => t.name === 'post_message');
+          if (post) {
+            const out = await post.handler(post.inputSchema.parse({ body: 'zrobione' }), { ...options.toolContext, signal: runOpts.signal });
+            tried.push('post:' + (out.isError ? 'refused' : 'ok'));
+          }
+          state().tried = [...(state().tried ?? []), tried.join(',')];
+          if (prompt.includes('został zatwierdzony')) {
+            yield { type: 'message', text: 'Wykonano plan: ' + tried.join(',') };
+            yield { type: 'done', result: 'Wykonano plan: ' + tried.join(','), status: 'succeeded' };
+            return;
+          }
+          const version = prompt.includes('poprawienie planu') ? 2 : 1;
+          const plan = '# Plan v' + version + '\\n\\n1. Przeczytać kod\\n2. Poprawić walidację';
+          const via = (state().planVia ?? (prompt.startsWith('plan-tool') ? 'tool' : prompt.startsWith('plan-exit') ? 'exit' : 'callback'));
+          if (via === 'tool') {
+            const t = options.tools.find((x) => x.name === 'submit_plan');
+            await t.handler({ plan }, options.toolContext);
+          } else if (via === 'exit') {
+            await options.requestApproval({ tool: 'ExitPlanMode', input: { plan }, title: 'ExitPlanMode' });
+          } else {
+            await options.submitPlan(plan);
+          }
+          yield { type: 'message', text: 'Czekam na akceptację planu.' };
+          yield { type: 'done', result: 'Czekam na akceptację planu.', status: 'succeeded' };
+          return;
+        }
         if (prompt === 'approve') {
           const ok = await options.requestApproval({ tool: 'Bash', input: { command: 'ls' }, title: 'Uruchomienie polecenia: ls' });
           yield { type: 'message', text: ok ? 'approved' : 'rejected' };
@@ -166,9 +204,18 @@ export default defineProviderPlugin((host) => ({
 }));
 `;
 
-/** Create a plugins dir with the fake provider; returns the directory for HIVE_PLUGINS_DIR. */
-export async function writeFakePlugins(): Promise<string> {
+/**
+ * Create a plugins dir with the fake provider (it can plan first, PLQ-433); returns the directory
+ * for HIVE_PLUGINS_DIR. `withoutPlanMode` adds providers with the same code that cannot (Codex-like).
+ */
+export async function writeFakePlugins(opts: { withoutPlanMode?: string[] } = {}): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'hive-agents-plugins-'));
+  for (const slug of opts.withoutPlanMode ?? []) {
+    const other = join(root, slug, '1.0.0');
+    await mkdir(other, { recursive: true });
+    await writeFile(join(other, 'manifest.json'), JSON.stringify({ kind: 'provider', slug, name: slug, version: '1.0.0', provider: { models: [{ id: 'sonnet', label: 'Sonnet' }] } }));
+    await writeFile(join(other, 'index.ts'), SOURCE);
+  }
   const dir = join(root, 'claude', '1.0.0');
   await mkdir(dir, { recursive: true });
   await writeFile(
@@ -185,6 +232,7 @@ export async function writeFakePlugins(): Promise<string> {
           { id: 'sonnet', label: 'Sonnet' },
           { id: 'opus', label: 'Opus' },
         ],
+        planMode: true,
       },
     }),
   );

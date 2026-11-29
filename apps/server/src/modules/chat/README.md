@@ -274,6 +274,8 @@ Kod: `conversations.ts`, migracja `106_chat_conversations.sql`.
 - Batched bursts (F4) and routed turns (F3) are human turns: they start a chain (root = the last message of the
   burst) and are never braked; only replies that call other agents are. A paused run takes no steering
   (`409 run_paused`): the person's follow-up is queued for the next turn.
+- PLQ-433: while a plan-first run waits for its plan to be approved its reply carries `metadata.planWaiting`
+  (from `agent.plan.changed`), shown as „Plan czeka na akceptację”.
 - While a run is paused near the limit its reply carries `metadata.limitPaused` (the text streamed so far is
   stored), so the chat shows „Wstrzymano przy limicie — czeka na decyzję” instead of „Pisze odpowiedź…”.
 - A run that outlives its chat turn (paused near the limit, then the server restarted) still finishes its reply:

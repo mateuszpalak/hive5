@@ -21,6 +21,8 @@ export async function activeCoreRuns(db: Queryable): Promise<CoreRunRow[]> {
     WHERE runtime = 'core' AND status IN ('queued', 'running', 'blocked')
       -- F7: a run paused near its payer's limit has no session to re-attach (its pause keeps it)
       AND NOT EXISTS (SELECT 1 FROM agent_run_pauses p WHERE p.run_id = agent_runs.id AND p.status IN ('pending', 'scheduled'))
+      -- PLQ-433: neither has a run whose plan waits for a person
+      AND NOT EXISTS (SELECT 1 FROM agent_run_plans pl WHERE pl.run_id = agent_runs.id AND pl.status = 'pending')
     ORDER BY started_at`;
   return rows.map((r) => ({ ...r, coreLastSeq: Number(r.coreLastSeq) }));
 }

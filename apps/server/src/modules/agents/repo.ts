@@ -13,6 +13,7 @@ import {
   type KnowledgeScopeRef,
   type RunnerJob,
   type RunPayer,
+  type RunPlanPhase,
   type RunProvenance,
   type RunStatus,
   type TokenUsage,
@@ -63,6 +64,8 @@ interface AgentRow {
   disabledBy: Id | null;
   guards: AgentGuardSettings | null;
   sessionResetAt?: IsoDate | null;
+  // PLQ-433 (235_agents_plan_first.sql)
+  planFirst: boolean;
   // F11 (214_agents_status_line.sql)
   lineEmoji?: string | null;
   lineText?: string | null;
@@ -140,12 +143,12 @@ export async function insertAgent(db: Db, orgId: Id, input: AgentInputParsed, ex
   const [row] = await db<AgentRow[]>`
     INSERT INTO agents (org_id, slug, name, avatar, role, description, persona, traits, instructions, model, provider, skills, apps,
                         permissions, knowledge_scope, runner_target, author_id, version, source, source_slug, owner_id,
-                        invocation_policy, guards)
+                        invocation_policy, guards, plan_first)
     VALUES (${orgId}, ${slug}, ${input.name}, ${input.avatar ?? null}, ${input.role}, ${input.description}, ${input.persona},
             ${input.traits}, ${input.instructions}, ${input.model}, ${input.provider}, ${input.skills}, ${input.apps},
             ${input.permissions}, ${db.json(input.knowledgeScope)}, ${input.runnerTarget}, ${extra.authorId},
             ${extra.version ?? '1.0.0'}, ${extra.source}, ${extra.sourceSlug ?? null}, ${extra.authorId},
-            ${input.invocationPolicy ? db.json(input.invocationPolicy as never) : null}, ${input.guards ? db.json(input.guards as never) : null})
+            ${input.invocationPolicy ? db.json(input.invocationPolicy as never) : null}, ${input.guards ? db.json(input.guards as never) : null}, ${input.planFirst})
     RETURNING *`;
   return toAgent(row!, false);
 }
@@ -175,6 +178,7 @@ const PATCHABLE = [
   'disabledAt',
   'disabledBy',
   'sessionResetAt',
+  'planFirst',
 ] as const;
 const JSON_COLUMNS = new Set<string>(['knowledgeScope', 'invocationPolicy', 'guards']);
 export type AgentRowPatch = Partial<Pick<AgentRow, (typeof PATCHABLE)[number]>>;
@@ -259,6 +263,7 @@ interface RunRow {
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
   provenance: RunProvenance | null;
+  planPhase: RunPlanPhase | null;
 }
 
 function toRun(row: RunRow): AgentRunDetails {
@@ -281,13 +286,14 @@ export async function insertRun(
     runtime?: 'sdk' | 'core' | 'device';
     idempotencyKey?: string | null;
     provenance?: RunProvenance | null;
+    planPhase?: RunPlanPhase | null;
   },
 ): Promise<AgentRunDetails & { created: boolean }> {
   const key = input.idempotencyKey ?? null;
   const [row] = await db<RunRow[]>`
-    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, executor_user_id, prompt, context, provider, model, runner, runtime, idempotency_key, provenance)
+    INSERT INTO agent_runs (agent_id, org_id, acting_user_id, executor_user_id, prompt, context, provider, model, runner, runtime, idempotency_key, provenance, plan_phase)
     VALUES (${input.agentId}, ${input.orgId}, ${input.actingUserId}, ${input.executorUserId ?? null}, ${input.prompt}, ${db.json(input.context as never)}, ${input.provider}, ${input.model}, ${input.runner}, ${input.runtime ?? 'sdk'}, ${key},
-            ${input.provenance ? db.json(input.provenance as never) : null})
+            ${input.provenance ? db.json(input.provenance as never) : null}, ${input.planPhase ?? null})
     ON CONFLICT (agent_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
     RETURNING ${db.unsafe(RUN_COLS)}`;
   if (row) return { ...toRun(row), created: true };
@@ -318,10 +324,12 @@ export async function updateRun(
     runnerJob: RunnerJob | null;
     runtime: 'sdk' | 'core' | 'device';
     coreSessionId: string | null;
+    planPhase: RunPlanPhase | null;
   }>,
 ): Promise<void> {
   const values: Record<string, unknown> = {};
   if (patch.runtime !== undefined) values['runtime'] = patch.runtime;
+  if (patch.planPhase !== undefined) values['planPhase'] = patch.planPhase;
   if (patch.coreSessionId !== undefined) values['coreSessionId'] = patch.coreSessionId;
   if (patch.runner !== undefined) values['runner'] = patch.runner;
   if (patch.runnerJob !== undefined) values['runnerJob'] = patch.runnerJob === null ? null : db.json(patch.runnerJob as never);
@@ -339,7 +347,7 @@ export async function updateRun(
 }
 
 const RUN_COLS = `id, agent_id, org_id, acting_user_id, executor_user_id, status, prompt, context, provider, model, runner, runtime, cwd, provider_session_id,
-  result, error, usage, event_count, started_at, finished_at, provenance`;
+  result, error, usage, event_count, started_at, finished_at, provenance, plan_phase`;
 
 export async function getRun(db: Queryable, runId: Id): Promise<AgentRunDetails | null> {
   const [row] = await db<RunRow[]>`SELECT ${db.unsafe(RUN_COLS)} FROM agent_runs WHERE id = ${runId}`;

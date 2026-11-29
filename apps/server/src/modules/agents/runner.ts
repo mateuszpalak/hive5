@@ -9,7 +9,11 @@ import {
   exhaustedLimitWindow,
   LIMIT_PAUSE_PERCENT,
   limitPauseWindow,
+  normalizePlan,
   parseRunnerTarget,
+  PLAN_FIRST_INSTRUCTIONS,
+  planFirstSupport,
+  resolvePlanFirst,
   resolveRunPayer,
   roleAtLeast,
   type OrgRole,
@@ -22,6 +26,10 @@ import {
   type LimitPause,
   type LimitPauseWindow,
   type ProviderLimits,
+  type AgentPermissionMode,
+  type RunPlan,
+  type RunPlanPhase,
+  type RunPlanSource,
   type RunInput,
   type MemoryItem,
   type RunAgentOptions,
@@ -74,6 +82,8 @@ import { listOpenQuestions, MAX_OPEN_QUESTIONS, openQuestionsText } from './open
 import { isPendingSuggestion, replyStylePerson } from './learning.ts';
 import { createPause, duePauses, openPauseOf, pauseLink, pauseNoticeLink, settlePause } from './limit-pause.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
+import { channelPlanFirst, createPlan, pendingPlanOf, planNoticeLink, settlePlan } from './plans.ts';
+import { exitPlanModeText, guardToolsWhilePlanning, PLAN_READ_ONLY_REFUSAL, PLAN_SUBMITTED_MESSAGE, submitPlanTool } from './plan-tools.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 import type { ResultReviews } from './reviews.ts';
 
@@ -139,6 +149,10 @@ export class LiveRun implements AgentRunHandle {
   /** F7: provider session a continued run resumes, and the key of its new execution */
   resumeSessionId: string | null = null;
   executionKey: string | null = null;
+  /** PLQ-433: plan-first phase (null = not a plan-first run) — `planning` is read-only */
+  planPhase: RunPlanPhase | null = null;
+  /** PLQ-433: the plan handed over in this turn — the run parks for it when the turn ends */
+  planSubmitted: RunPlan | null = null;
 
   constructor(input: { runId: Id; agentId: Id; orgId: Id; actingUserId: Id; executorUserId?: Id | null }) {
     this.runId = input.runId;
@@ -450,6 +464,11 @@ export class RunManager {
       if (existing) return existing;
     }
 
+    // PLQ-433 „Najpierw plan”: the run's option, the conversation's default or the agent's default
+    const planFirst = await this.#planFirstFor(agent, context);
+    if (planFirst) context.planFirst = true;
+    else delete context.planFirst;
+
     // the runtime is known before the row exists: clients never see a provisional value
     const runtime: 'sdk' | 'core' | 'device' = runner.startsWith('device:') ? 'device' : options.cwd ? 'sdk' : (await this.serverRuntime()) === 'sdk' ? 'sdk' : 'core';
     const run = await repo.insertRun(ctx.db, {
@@ -465,6 +484,7 @@ export class RunManager {
       runtime,
       idempotencyKey,
       provenance: context.provenance,
+      planPhase: planFirst ? 'planning' : null,
     });
     if (!run.created) {
       // a concurrent start with the same key won the insert
@@ -472,6 +492,7 @@ export class RunManager {
       if (existing) return existing;
     }
     const live = new LiveRun({ runId: run.id, agentId, orgId: agent.orgId, actingUserId: options.actingUserId, executorUserId: executorId });
+    live.planPhase = planFirst ? 'planning' : null;
     this.#live.set(run.id, live);
     if (options.signal) {
       if (options.signal.aborted) void live.cancel('Anulowano');
@@ -502,6 +523,85 @@ export class RunManager {
       h.live.finish({ runId: run.id, status: h.run.status, result: h.run.result ?? null, error: h.run.error ?? null });
     }
     return h.live;
+  }
+
+  // ---- PLQ-433 „Najpierw plan” (D35) -------------------------------------------------------------
+
+  /**
+   * Does this run plan first? Only `true` counts (a run can't switch a default off). A provider
+   * without a plan mode refuses the run instead of working unplanned where a plan was asked for.
+   */
+  async #planFirstFor(agent: AgentDetails, context: AgentRunContext): Promise<boolean> {
+    const channelId = uuidOrNull(context.channelId);
+    const channelDefault = channelId ? (await channelPlanFirst(this.#d.ctx.db, agent.orgId, channelId).catch(() => null))?.planFirst : null;
+    const resolved = resolvePlanFirst({ requested: context.planFirst, channelDefault: channelDefault ?? null, agentDefault: agent.planFirst ?? false });
+    if (!resolved.planFirst) return false;
+    const support = planFirstSupport((await this.#d.providers.info()).find((p) => p.id === agent.provider));
+    if (support.status === 'unsupported') {
+      const where = resolved.from === 'channel' ? ' Ta rozmowa wymaga planu przed pracą agentów — wyłącz „Najpierw plan” w rozmowie albo wybierz innego agenta.' : '';
+      throw new HttpError(400, 'plan_first_unsupported', `${support.reason}${where}`);
+    }
+    return true;
+  }
+
+  /** the permission mode the runtime gets: read-only while the plan is not approved */
+  #permissionMode(live: LiveRun, agent: AgentDetails, options: { actingUserId: Id; context: AgentRunContext }): AgentPermissionMode {
+    return live.planPhase === 'planning' ? 'read_only' : effectivePermissionMode(agent.permissions, this.#caps(options));
+  }
+
+  /** the run's tools: `submit_plan` while planning, and nothing with side effects runs before approval */
+  #planTools(live: LiveRun, agent: AgentDetails, io: RunIO, tools: ToolDefinition[]): ToolDefinition[] {
+    if (live.planPhase === null) return tools;
+    const guarded = guardToolsWhilePlanning(tools, () => live.planPhase === 'planning');
+    return [...guarded, submitPlanTool((markdown, source) => this.#submitPlan(live, agent, io, markdown, source))];
+  }
+
+  /** The agent handed its plan over: store the next version; the run parks when the turn ends. */
+  async #submitPlan(live: LiveRun, agent: AgentDetails, io: RunIO, raw: unknown, source: RunPlanSource): Promise<{ ok: boolean; message: string }> {
+    if (live.planPhase !== 'planning') return { ok: false, message: 'Plan tego przebiegu jest już zatwierdzony — wykonaj go.' };
+    const markdown = normalizePlan(raw);
+    if (!markdown) return { ok: false, message: 'Plan jest pusty — przekaż pełny plan w markdown.' };
+    const plan = await createPlan(this.#d.ctx.db, { runId: live.runId, orgId: agent.orgId, agentId: agent.id, actingUserId: live.actingUserId, markdown, source });
+    live.planSubmitted = plan;
+    io.emit({ type: 'thinking', text: `Plan (wersja ${plan.version}) czeka na akceptację człowieka.` });
+    return { ok: true, message: PLAN_SUBMITTED_MESSAGE };
+  }
+
+  /** `agent.plan.changed` to the conversation (chat runs) and the person behind the run. */
+  async emitPlan(plan: RunPlan): Promise<void> {
+    const users = { users: [plan.actingUserId] };
+    await this.#d.ctx.bus.emit('agent.plan.changed', { plan }, { audience: plan.chat ? [{ channel: plan.chat.channelId }, users] : users });
+  }
+
+  /** The turn that handed a plan over ended: the run waits for a person (no session, `blocked`). */
+  async #parkForPlan(live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }): Promise<void> {
+    const plan = live.planSubmitted!;
+    live.planSubmitted = null;
+    live.limitPausing = null;
+    await this.#detachParked(live, out);
+    await io.setStatus('blocked');
+    await io.flush();
+    await this.emitPlan(plan);
+    await this.#notify(live.actingUserId, {
+      kind: 'approval',
+      title: `${agent.name}: plan czeka na akceptację`,
+      body: `Wersja ${plan.version} · ${plan.title}`,
+      link: planNoticeLink(plan),
+    });
+  }
+
+  /**
+   * „Zatwierdź plan” (`approved`: normal permissions from now on) or „Popraw plan” (`planning`:
+   * the agent revises, still read-only). The same run and provider session go on.
+   */
+  async continuePlan(runId: Id, input: { phase: RunPlanPhase; prompt: string }): Promise<void> {
+    const h = await this.#rehydrate(runId);
+    if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'plan_not_waiting', 'Ten przebieg nie czeka na decyzję o planie');
+    const exhausted = await this.#payerExhausted(h.live, h.agent);
+    if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
+    h.live.planPhase = input.phase;
+    await repo.updateRun(this.#d.ctx.db, runId, { planPhase: input.phase });
+    await this.#resumeParked(h, input.prompt, input.phase === 'approved' ? 'Plan zatwierdzony — agent pracuje dalej ze zwykłymi uprawnieniami.' : 'Agent poprawia plan (nadal tylko do odczytu).');
   }
 
   // ---- safeguards (PLAN §15.1 p.3) ---------------------------------------------------------------
@@ -885,8 +985,10 @@ export class RunManager {
       await this.#finalize(live, agent, io, { status: 'failed', result: null, error: exhausted, usage: null }, options);
       return;
     }
-    if (run && run.runner.startsWith('device:')) return this.#executeOnDevice(live, agent, options, io);
-    return this.#executeOnServer(live, agent, options, io);
+    // PLQ-433: the first turn of a plan-first run plans (read-only) and hands the plan over
+    const first = live.planPhase === 'planning' ? { ...options, prompt: `${options.prompt}\n\n${PLAN_FIRST_INSTRUCTIONS}` } : options;
+    if (run && run.runner.startsWith('device:')) return this.#executeOnDevice(live, agent, first, io);
+    return this.#executeOnServer(live, agent, first, io);
   }
 
   /** Finish a run: final event, persisted row, agent status, bus + notifications. */
@@ -900,6 +1002,8 @@ export class RunManager {
     const { ctx } = this.#d;
     const { runId } = live;
     if (live.finished) return;
+    // PLQ-433: the turn handed a plan over — the run waits for a person instead of ending
+    if (live.planSubmitted && !live.abort.signal.aborted) return this.#parkForPlan(live, agent, io, out);
     // F7: the run was stopped at a step boundary near the payer's limit — it waits instead of ending
     if (live.limitPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out);
     live.limitPausing = null;
@@ -912,6 +1016,8 @@ export class RunManager {
     if (out.providerSessionId !== undefined) await repo.updateRun(ctx.db, runId, { providerSessionId: out.providerSessionId });
     await repo.updateRun(ctx.db, runId, { status, result, error, usage, finished: true, eventCount: io.seq() });
     live.status = status;
+    // PLQ-433: a plan still waiting when the run ends (cancelled, failed) is no longer decidable
+    if (live.planPhase !== null) await this.#cancelPendingPlan(runId);
     this.#runTools.delete(runId);
     this.#deviceRuns.delete(runId);
     await this.#d.tokens?.finish(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'expiring run tokens failed'));
@@ -1036,20 +1142,7 @@ export class RunManager {
     const { runId } = live;
     const hit = live.limitPausing!;
     live.limitPausing = null;
-    live.parked = true;
-    live.session = null;
-    live.execution = null;
-    if (out.providerSessionId) await repo.updateRun(ctx.db, runId, { providerSessionId: out.providerSessionId });
-    this.#runTools.delete(runId);
-    this.#deviceRuns.delete(runId);
-    const core = this.#coreRuns.get(runId);
-    if (core) {
-      this.#coreRuns.delete(runId);
-      this.#d.core?.unbind(runId);
-      // the Claude session stays on disk (provider_session_id): the continuation resumes it
-      if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
-    }
-    await this.#d.approvals.cancelRun(runId).catch(() => {});
+    await this.#detachParked(live, out);
     const pause = await createPause(ctx.db, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit });
     await io.setStatus('blocked');
     io.emit({ type: 'thinking', text: `Wstrzymano przy ${pause.usedPercent}% limitu (${hit.label}). Praca czeka na decyzję: kontynuować teraz, zlecić wykonanie albo wznowić po odnowieniu limitu.` });
@@ -1066,6 +1159,52 @@ export class RunManager {
     }
   }
 
+  /** A parked run keeps its provider session id and nothing else: no session, tools, device or daemon session. */
+  async #detachParked(live: LiveRun, out: { providerSessionId?: string | null }): Promise<void> {
+    const { runId } = live;
+    live.parked = true;
+    live.session = null;
+    live.execution = null;
+    if (out.providerSessionId) await repo.updateRun(this.#d.ctx.db, runId, { providerSessionId: out.providerSessionId });
+    this.#runTools.delete(runId);
+    this.#deviceRuns.delete(runId);
+    const core = this.#coreRuns.get(runId);
+    if (core) {
+      this.#coreRuns.delete(runId);
+      this.#d.core?.unbind(runId);
+      // the Claude session stays on disk (provider_session_id): the continuation resumes it
+      if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
+    }
+    await this.#d.approvals.cancelRun(runId).catch(() => {});
+  }
+
+  /** Continue a parked run in the same provider session with `prompt` as the next turn. */
+  async #resumeParked(h: { live: LiveRun; agent: AgentDetails; run: NonNullable<Awaited<ReturnType<typeof repo.getRun>>>; io: RunIO }, prompt: string, note: string): Promise<void> {
+    const { ctx } = this.#d;
+    const { live, agent, run, io } = h;
+    const [row] = await ctx.db<{ providerSessionId: string | null }[]>`SELECT provider_session_id FROM agent_runs WHERE id = ${live.runId}`;
+    live.parked = false;
+    live.resumeSessionId = row?.providerSessionId ?? null;
+    live.executionKey = `${live.runId}:${Date.now().toString(36)}`;
+    io.emit({ type: 'thinking', text: note });
+    const options = {
+      prompt,
+      actingUserId: run.actingUserId,
+      executorUserId: live.executorUserId,
+      context: run.context,
+      ...(run.model ? { model: run.model } : {}),
+    };
+    const exec = run.runner.startsWith('device:') ? this.#executeOnDevice(live, agent, options, io) : this.#executeOnServer(live, agent, options, io);
+    void exec.catch((err: unknown) => ctx.log.error({ err, runId: live.runId }, 'continuing a parked run crashed'));
+  }
+
+  /** PLQ-433: the run ended with its plan undecided — the card says so. */
+  async #cancelPendingPlan(runId: Id): Promise<void> {
+    const plan = await pendingPlanOf(this.#d.ctx.db, runId).catch(() => null);
+    const settled = plan ? await settlePlan(this.#d.ctx.db, plan.id, 'cancelled', { by: null }).catch(() => null) : null;
+    if (settled) await this.emitPlan(settled);
+  }
+
   /** `agent.limit_pause.changed` to the conversation (chat runs) and the people of the run. */
   async emitPause(pause: LimitPause): Promise<void> {
     const users = { users: [...new Set([pause.actingUserId, pause.payerId])] };
@@ -1076,7 +1215,7 @@ export class RunManager {
   async isParked(runId: Id): Promise<boolean> {
     const live = this.#live.get(runId);
     if (live) return live.parked && !live.finished;
-    return (await openPauseOf(this.#d.ctx.db, runId)) !== null;
+    return (await openPauseOf(this.#d.ctx.db, runId)) !== null || (await pendingPlanOf(this.#d.ctx.db, runId)) !== null;
   }
 
   /**
@@ -1087,26 +1226,15 @@ export class RunManager {
     const { ctx } = this.#d;
     const h = await this.#rehydrate(runId);
     if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'not_paused', 'Ten przebieg nie jest wstrzymany');
-    const { live, agent, run, io } = h;
+    const { live, agent, run } = h;
     const exhausted = await this.#payerExhausted(live, agent);
     if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
     const [row] = await ctx.db<{ providerSessionId: string | null }[]>`SELECT provider_session_id FROM agent_runs WHERE id = ${runId}`;
-    live.parked = false;
     live.limitOverride = mode === 'now';
     live.limitHit = null;
     live.limitCheckedAt = Date.now();
-    live.resumeSessionId = row?.providerSessionId ?? null;
-    live.executionKey = `${runId}:${Date.now().toString(36)}`;
-    io.emit({ type: 'thinking', text: mode === 'now' ? 'Kontynuuję pracę na pozostałym limicie.' : 'Limit się odnowił — wznawiam pracę.' });
-    const options = {
-      prompt: live.resumeSessionId ? LIMIT_RESUME_PROMPT : limitRestartPrompt(run.prompt),
-      actingUserId: run.actingUserId,
-      executorUserId: live.executorUserId,
-      context: run.context,
-      ...(run.model ? { model: run.model } : {}),
-    };
-    const exec = run.runner.startsWith('device:') ? this.#executeOnDevice(live, agent, options, io) : this.#executeOnServer(live, agent, options, io);
-    void exec.catch((err: unknown) => ctx.log.error({ err, runId }, 'continuing a paused run crashed'));
+    const prompt = row?.providerSessionId ? LIMIT_RESUME_PROMPT : limitRestartPrompt(run.prompt);
+    await this.#resumeParked(h, prompt, mode === 'now' ? 'Kontynuuję pracę na pozostałym limicie.' : 'Limit się odnowił — wznawiam pracę.');
   }
 
   /** End a paused run without continuing it (cancelled, or handed off to someone else). */
@@ -1149,6 +1277,8 @@ export class RunManager {
     const { approvals } = this.#d;
     const { runId } = live;
     return async (input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null }): Promise<ApprovalOutcome> => {
+      // PLQ-433: before the plan is approved nothing with side effects runs — not by a rule, not by a click
+      if (live.planPhase === 'planning' && input.kind === 'tool') return this.#refuseWhilePlanning(live, agent, io, input);
       const auto = await this.#autoAllow(live, agent, io, actingUserId, input);
       if (auto) return auto;
       live.blocked += 1;
@@ -1180,6 +1310,20 @@ export class RunManager {
         if (live.blocked === 0 && !live.abort.signal.aborted && !live.finished) await io.setStatus('running');
       }
     };
+  }
+
+  /**
+   * PLQ-433: a tool call that reaches the approval path while the run plans (any runtime) is
+   * refused; Claude's `ExitPlanMode` arriving here hands the plan over instead.
+   */
+  async #refuseWhilePlanning(live: LiveRun, agent: AgentDetails, io: RunIO, input: { title: string; tool?: string | null; toolInput?: unknown }): Promise<ApprovalOutcome> {
+    if (input.tool === 'ExitPlanMode') {
+      const text = exitPlanModeText(input.toolInput);
+      const r = text ? await this.#submitPlan(live, agent, io, text, 'exit_plan_mode') : { ok: false, message: 'Podaj pełny plan (markdown) w argumencie `plan` albo użyj narzędzia submit_plan.' };
+      return { approved: false, status: 'rejected', comment: r.message, decidedBy: null };
+    }
+    io.emit({ type: 'thinking', text: `Najpierw plan: zablokowano „${input.title.slice(0, 200)}” — do akceptacji planu agent pracuje tylko do odczytu.` });
+    return { approved: false, status: 'rejected', comment: PLAN_READ_ONLY_REFUSAL, decidedBy: null };
   }
 
   /**
@@ -1267,7 +1411,7 @@ export class RunManager {
       });
       const apps = await loadAppTools(ctx, { orgId: agent.orgId, apps: agent.apps });
       for (const u of apps.unavailable) emit({ type: 'thinking', text: `Aplikacja ${u.slug} niedostępna: ${u.reason}` });
-      const tools: ToolDefinition[] = [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, caps), ...apps.tools];
+      const tools = this.#planTools(live, agent, io, [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, caps), ...apps.tools]);
       // the Agent SDK session takes text only: images are saved into the workspace (Claude reads them with Read)
       const input = await this.#attachmentInput(runId, options, workspace.cwd, false, emit);
 
@@ -1283,7 +1427,9 @@ export class RunManager {
         systemPrompt,
         tools,
         toolContext: toolContextBase,
-        permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
+        permissionMode: this.#permissionMode(live, agent, options),
+        // PLQ-433: the provider's own plan mode on top of Hive5's read-only enforcement
+        ...(live.planPhase === 'planning' ? { planMode: true, submitPlan: async (plan: string) => (await this.#submitPlan(live, agent, io, plan, 'exit_plan_mode')).message } : {}),
         ...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),
         sandbox: agentSandbox(ctx.config, workspace),
         ...(workspace.env ? { env: workspace.env } : {}),
@@ -1358,7 +1504,8 @@ export class RunManager {
       runId: live.runId,
       ...(options.context.projectId ? { projectId: options.context.projectId } : {}),
     };
-    return { tools: [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, this.#caps(options)), ...apps.tools], context, unavailable: apps.unavailable };
+    const tools = this.#planTools(live, agent, io, [...hiveTools, ...this.#remoteAgentTools(agent.orgId), ...this.#canvasTools(agent, options, this.#caps(options)), ...apps.tools]);
+    return { tools, context, unavailable: apps.unavailable };
   }
 
   /** F11 `set_status` and U5 `list_open_questions` wired to this run. */
@@ -1549,7 +1696,7 @@ export class RunManager {
           systemPrompt,
           systemPromptMode: 'append',
           ...((options.model ?? agent.model) ? { model: (options.model ?? agent.model)! } : {}),
-          permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
+          permissionMode: this.#permissionMode(live, agent, options),
           allowedTools: readOnlyToolNames(set.tools),
           mcpServers: { [HIVE_MCP_SERVER]: { type: 'http', url: runMcpUrls(ctx).local, headers: { Authorization: `Bearer ${token.token}` } } },
           ...(resumeSessionId ? { resume: resumeSessionId } : {}),
@@ -1766,7 +1913,8 @@ export class RunManager {
         requestApproval: async () => ({ status: 'cancelled', approved: false, comment: null, decidedBy: null }),
       });
       const workspace: WorkspaceInfo = { cwd: 'lokalne repozytorium projektu na urządzeniu', kind: 'custom', branch: null };
-      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], tools));
+      // the device reaches these through /mcp/run (#buildRunTools); here they only describe the run
+      const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], this.#planTools(live, agent, io, tools)));
       const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options));
       const projectId = options.context.projectId ?? null;
       const project = projectId ? await ctx.identity.getProject(projectId).catch(() => null) : null;
@@ -1781,7 +1929,7 @@ export class RunManager {
         systemPrompt,
         provider: agent.provider,
         model: options.model ?? agent.model,
-        permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
+        permissionMode: this.#permissionMode(live, agent, options),
         projectId,
         taskId: options.context.taskId ?? null,
         resumeSessionId,
@@ -1924,7 +2072,8 @@ export class RunManager {
     // F7: paused runs wait without a device session (their pause keeps them)
     const rows = await ctx.db<{ id: Id }[]>`
       SELECT id FROM agent_runs r WHERE runtime = 'device' AND status IN ('running', 'blocked')
-        AND NOT EXISTS (SELECT 1 FROM agent_run_pauses p WHERE p.run_id = r.id AND p.status IN ('pending', 'scheduled'))`;
+        AND NOT EXISTS (SELECT 1 FROM agent_run_pauses p WHERE p.run_id = r.id AND p.status IN ('pending', 'scheduled'))
+        AND NOT EXISTS (SELECT 1 FROM agent_run_plans pl WHERE pl.run_id = r.id AND pl.status = 'pending')`;
     if (!rows.length) return [];
     for (const r of rows) this.#orphanDeviceRuns.add(r.id);
     setTimeout(() => {
@@ -1988,6 +2137,7 @@ export class RunManager {
       live = new LiveRun({ runId, agentId: run.agentId, orgId: run.orgId, actingUserId: run.actingUserId, executorUserId: run.executorUserId ?? null });
       live.status = run.status;
       live.startedAt = new Date(run.startedAt).getTime() || Date.now();
+      live.planPhase = run.planPhase ?? null;
       this.#live.set(runId, live);
     }
     if (!io) {
@@ -2059,7 +2209,9 @@ export class RunManager {
   async steer(runId: Id, text: string, author?: { id: Id; name: string }): Promise<void> {
     const live = this.#live.get(runId);
     // F7: a run paused (or pausing) near the payer's limit takes no corrections — the chat queues them for the next turn
-    if ((live && (live.parked || live.limitPausing)) || (!live && (await openPauseOf(this.#d.ctx.db, runId)))) {
+    if ((live && (live.parked || live.limitPausing)) || (!live && (await this.isParked(runId)))) {
+      // PLQ-433: a run waiting on its plan takes the person's word through „Popraw plan”
+      if (await pendingPlanOf(this.#d.ctx.db, runId)) throw new HttpError(409, 'run_paused', 'Ten przebieg czeka na decyzję o planie — wiadomość trafi do następnej tury');
       throw new HttpError(409, 'run_paused', 'Ten przebieg jest wstrzymany przy limicie — wiadomość trafi do następnej tury');
     }
     if (!live?.execution) throw new HttpError(409, 'not_steerable', 'Tego przebiegu nie można korygować w trakcie (zakończył się albo działa w trybie bez korekt)');

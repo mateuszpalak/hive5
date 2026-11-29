@@ -8,6 +8,8 @@ import { agentsDashboard } from './dashboard.ts';
 import { createLearning, registerLearningRoutes } from './learning.ts';
 import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
 import { registerLimitRoutes } from './limit-routes.ts';
+import { registerPlanRoutes } from './plan-routes.ts';
+import { planWaitingRunIds } from './plans.ts';
 import { createPermissionRules } from './permission-rules.ts';
 import { registerPermissionRuleRoutes } from './permission-rules-routes.ts';
 import { createProvidersService } from './providers.ts';
@@ -95,6 +97,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   registerPermissionRuleRoutes(ctx, rules);
   registerLearningRoutes(ctx, learning);
   registerLimitRoutes(ctx, { runs, chains });
+  registerPlanRoutes(ctx, { runs });
   registerReviewRoutes(ctx, reviews);
 
   ctx.onReady(async () => {
@@ -120,7 +123,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
     // F7: runs paused near their payer's limit have no session — they keep waiting for their decision
     const paused = await pausedRunIds(ctx.db).catch(() => [] as string[]);
-    const recovered = await repo.recoverInterruptedRuns(ctx.db, [...kept, ...keptDevice, ...paused]);
+    // PLQ-433: so do runs whose plan waits for a person
+    const planning = await planWaitingRunIds(ctx.db).catch(() => [] as string[]);
+    const recovered = await repo.recoverInterruptedRuns(ctx.db, [...kept, ...keptDevice, ...paused, ...planning]);
     if (recovered) ctx.log.warn({ recovered }, 'marked runs interrupted by a restart as failed');
     await tokens.cleanup().catch(() => 0);
     // F7: „Wznów po odnowieniu” — continue the paused runs whose window has reset
