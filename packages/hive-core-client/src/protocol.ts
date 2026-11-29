@@ -15,7 +15,9 @@ import type {
 
 /**
  * Hive5 Core JSON-RPC protocol (docs/HIVE-CORE.md §3–§6) — the TypeScript mirror of
- * `crates/hive-core/schema/hive-core.openrpc.json`. Both must change together.
+ * `crates/hive-core/schema/hive-core.openrpc.json`. Both must change together. The frames the
+ * daemon sends are also described by `crates/hive-core/schema/hive-core.schema.json` (generated
+ * from the Rust types) and checked at runtime by the zod schemas in `schema.ts` (PLQ-424).
  *
  * Transport: newline-delimited JSON (one JSON-RPC 2.0 message per line, UTF-8) over a unix socket
  * (Windows: named pipe) or the stdio of `hive-core connect`. No batches. The first request on a
@@ -430,6 +432,8 @@ export type CoreNotificationMethod = keyof CoreNotificationMap & string;
 export interface ServerHelloParams {
   client: { name: string; version: string };
   protocol: number;
+  /** the client's contract revision (informational, PLQ-424) */
+  contractRevision?: number;
 }
 
 export interface ServerHelloResult {
@@ -440,6 +444,10 @@ export interface ServerHelloResult {
   features: CoreFeature[];
   /** connection id assigned to this client (terminal controller id) */
   connectionId: string;
+  /** PLQ-424: method / frame contract revision (absent = a daemon built before it, revision 0) */
+  contractRevision?: number;
+  /** PLQ-424: protocol capabilities of the daemon build (`CORE_CAPABILITIES`; unknown ids are kept) */
+  capabilities?: string[];
 }
 
 export type CoreFeature = 'agent' | 'terminal' | 'approvals' | 'runner' | 'run_as' | 'bwrap' | 'replay' | 'herdr' | (string & {});

@@ -14,7 +14,7 @@ use crate::store;
 use crate::types::{AgentSessionSpec, AttachmentInput, CoreApproval, CoreSession, IsolationOptions, SendMode, TerminalSessionSpec};
 
 /// Why an attachment ended (`session.detached {reason}`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DetachReason {
     Exited,

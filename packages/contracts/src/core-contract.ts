@@ -1,0 +1,109 @@
+/**
+ * PLQ-424 — the contract between Hive5 (server, desktop) and the local Hive5 Core daemon.
+ *
+ * `server.hello` reports three things:
+ * - `protocol` — the framing / handshake generation. A different value means the two cannot talk
+ *   at all (the daemon refuses an unknown one with `protocol_mismatch`).
+ * - `contractRevision` — the method / frame contract (`crates/hive-core/src/protocol.rs`
+ *   `CONTRACT_REVISION`, `crates/hive-core/schema/hive-core.schema.json`). Bumped only for an
+ *   incompatible change; additive changes keep it and add a capability.
+ * - `capabilities` — stable ids of what the daemon build understands.
+ *
+ * Daemons built before PLQ-424 report neither field: they count as revision 0 with unknown
+ * capabilities. `CORE_MIN_CONTRACT_REVISION` is the oldest revision this client works with; raise
+ * it when the client starts relying on something a newer revision introduced.
+ */
+
+export const CORE_PROTOCOL = 1;
+export const CORE_CONTRACT_REVISION = 1;
+export const CORE_MIN_CONTRACT_REVISION = 0;
+/** revision a daemon reports when it says nothing (built before PLQ-424) */
+export const CORE_LEGACY_CONTRACT_REVISION = 0;
+
+/** Capability ids a daemon may announce (same list as `CAPABILITIES` in `crates/hive-core/src/protocol.rs`). */
+export const CORE_CAPABILITIES = [
+  /** frames are described by `hive-core.schema.json` */
+  'json-schema',
+  /** `session.update` (rename, labels) */
+  'session-update',
+  /** `AgentSessionSpec.guards` */
+  'agent-guards',
+  /** `AgentSessionSpec.settingSources` */
+  'setting-sources',
+  /** `AgentSessionSpec.pluginDirs` */
+  'plugin-dirs',
+  /** `herdr.*` methods */
+  'herdr',
+] as const;
+export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
+
+const CAPABILITY_SET: ReadonlySet<string> = new Set(CORE_CAPABILITIES);
+export function isCoreCapability(id: string): id is CoreCapability {
+  return CAPABILITY_SET.has(id);
+}
+
+/** the contract fields of a `server.hello` result (optional: older daemons omit them) */
+export interface AnnouncedCoreContract {
+  protocol: number;
+  version?: string | undefined;
+  contractRevision?: number | undefined;
+  capabilities?: readonly string[] | undefined;
+}
+
+export interface CoreContract {
+  protocol: number;
+  revision: number;
+  /** null = the daemon does not report capabilities (older than PLQ-424): unknown, not "none" */
+  capabilities: ReadonlySet<CoreCapability> | null;
+}
+
+export function readCoreContract(hello: AnnouncedCoreContract): CoreContract {
+  const rev = hello.contractRevision;
+  const revision = typeof rev === 'number' && Number.isInteger(rev) && rev >= 0 ? rev : CORE_LEGACY_CONTRACT_REVISION;
+  const capabilities = Array.isArray(hello.capabilities) ? new Set(hello.capabilities.filter((c): c is CoreCapability => typeof c === 'string' && isCoreCapability(c))) : null;
+  return { protocol: hello.protocol, revision, capabilities };
+}
+
+/** true / false, or null when the daemon does not say (older daemon) */
+export function coreHas(contract: CoreContract | null, capability: CoreCapability): boolean | null {
+  if (!contract?.capabilities) return null;
+  return contract.capabilities.has(capability);
+}
+
+/**
+ * Can this client talk to the daemon? `core-outdated` → „Hive5 Core wymaga aktualizacji”;
+ * `client-outdated` → the app (or server) must be updated.
+ */
+export type CoreCompatibility =
+  | { status: 'ok' }
+  | { status: 'core-outdated'; reason: 'protocol' | 'revision'; core: number; required: number }
+  | { status: 'client-outdated'; reason: 'protocol' | 'revision'; core: number; client: number };
+
+export interface CoreClientRequirements {
+  protocol: number;
+  revision: number;
+  minRevision: number;
+}
+
+export const CORE_CLIENT_REQUIREMENTS: CoreClientRequirements = { protocol: CORE_PROTOCOL, revision: CORE_CONTRACT_REVISION, minRevision: CORE_MIN_CONTRACT_REVISION };
+
+export function coreCompatibility(contract: Pick<CoreContract, 'protocol' | 'revision'>, client: CoreClientRequirements = CORE_CLIENT_REQUIREMENTS): CoreCompatibility {
+  if (contract.protocol < client.protocol) return { status: 'core-outdated', reason: 'protocol', core: contract.protocol, required: client.protocol };
+  if (contract.protocol > client.protocol) return { status: 'client-outdated', reason: 'protocol', core: contract.protocol, client: client.protocol };
+  if (contract.revision < client.minRevision) return { status: 'core-outdated', reason: 'revision', core: contract.revision, required: client.minRevision };
+  if (contract.revision > client.revision) return { status: 'client-outdated', reason: 'revision', core: contract.revision, client: client.revision };
+  return { status: 'ok' };
+}
+
+/** One Polish sentence for the UI (desktop: Ustawienia → Urządzenie, the core status chip). */
+export function coreCompatibilityMessage(c: CoreCompatibility, coreVersion?: string): string | null {
+  const version = coreVersion ? ` ${coreVersion}` : '';
+  switch (c.status) {
+    case 'ok':
+      return null;
+    case 'core-outdated':
+      return `Hive5 Core wymaga aktualizacji — zainstalowana wersja${version} jest starsza, niż potrzebuje ta aplikacja.`;
+    case 'client-outdated':
+      return `Aplikacja Hive5 wymaga aktualizacji — Hive5 Core${version} jest nowszy, niż ta wersja obsługuje.`;
+  }
+}

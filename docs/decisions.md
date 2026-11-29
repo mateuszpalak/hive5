@@ -40,6 +40,7 @@ follows in code and product), **links**.
 | [D23](#d23) | 2026-11-29 | Desktop updates are served through the Hive5 server proxy |
 | [D24](#d24) | 2026-11-29 | Closed error codes on the wire (HTTP API and Hive5 Core) |
 | [D25](#d25) | 2026-11-29 | „Zawsze pozwalaj na…”: permission rules from a tool approval |
+| [D26](#d26) | 2026-11-29 | Hive5 Core frames are validated against a Rust-generated schema |
 | [D27](#d27) | 2026-11-29 | Typed Tauri commands; no generic daemon passthrough from the webview |
 | [D28](#d28) | 2026-11-29 | Agent results are reviewed by version; commit only after acceptance |
 
@@ -431,6 +432,26 @@ follows in code and product), **links**.
   — PLQ-430 adds a level, PLQ-434 adds `stops`, and a stop always wins. D17 still holds: the risk
   chips stay a hint for the person; the stops are the permission check.
 - **Links:** PLQ-428; `packages/contracts/src/permission-rules.ts`, `apps/server/src/modules/agents/permission-rules.ts`.
+
+<a id="d26"></a>
+## D26 (2026-11-29) Hive5 Core frames are validated against a Rust-generated schema
+
+- **Context:** the TS client trusted every NDJSON frame of the daemon (`JSON.parse(...) as …`), and
+  neither side said which contract it spoke beyond the protocol number (PLQ-424).
+- **Decision:** the Rust frame types are the source of truth: they derive `schemars::JsonSchema` and
+  generate the committed `crates/hive-core/schema/hive-core.schema.json` (a test fails when it is
+  stale). The TS client keeps hand-written zod schemas, tested against that file and against sample
+  frames built from the Rust types, and validates every incoming frame: malformed → logged and
+  dropped, never thrown into callers; unknown notifications / event types → ignored. `server.hello`
+  carries `contractRevision` + `capabilities` with the same rules as the server contract (PLQ-421):
+  bump the revision only for incompatible changes, add capabilities for additive ones. The client
+  accepts every revision from `CORE_MIN_CONTRACT_REVISION` (0, i.e. daemons built before this change)
+  up to its own; outside that range it refuses with „Hive5 Core wymaga aktualizacji” / „Aplikacja
+  Hive5 wymaga aktualizacji”. hive-core reads the server's revision from the runner hello and only
+  logs a mismatch.
+- **Consequences:** a frame change regenerates the schema and the samples and updates `schema.ts`;
+  raising `CORE_MIN_CONTRACT_REVISION` is how the client starts requiring a newer daemon.
+- **Links:** PLQ-424, D24, PLQ-421.
 
 <a id="d27"></a>
 ## D27 (2026-11-29) Typed Tauri commands; no generic daemon passthrough from the webview
