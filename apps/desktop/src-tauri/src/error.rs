@@ -1,0 +1,145 @@
+//! The one error type every Tauri command returns (PLQ-423).
+//!
+//! It crosses the IPC boundary as a tagged object, `{ "kind": "Timeout", "message": "…" }`, and
+//! is generated into `apps/web/src/platform/bindings.ts` as a discriminated union, so the web UI
+//! branches on `kind` instead of parsing strings. `message` is always Polish UI copy (or the
+//! daemon's own message) and never carries a secret.
+
+use serde::Serialize;
+use specta::Type;
+
+/// JSON-RPC code the daemon uses for an internal error (fallback for out-of-range codes).
+const RPC_INTERNAL: i32 = -32603;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, thiserror::Error)]
+#[serde(tag = "kind")]
+pub enum CommandError {
+    /// Hive5 Core is not installed, not running, the connection dropped, or this platform has
+    /// no local daemon (mobile).
+    #[error("{message}")]
+    CoreUnavailable { message: String },
+    /// The daemon answered with a JSON-RPC error. `reason` is its stable `data.reason`
+    /// (docs/HIVE-CORE.md §3), e.g. `session_not_found`, `not_controller`.
+    #[error("{message}")]
+    Core { code: i32, reason: Option<String>, message: String },
+    /// The daemon answered, but not in the shape this app version expects.
+    #[error("{message}")]
+    Protocol { message: String },
+    /// An argument failed validation in Rust (bad URL, path outside a repository, too long…).
+    #[error("{message}")]
+    InvalidArgument { message: String },
+    /// The webview asked for something it may not have (keychain key, URL scheme…).
+    #[error("{message}")]
+    NotAllowed { message: String },
+    /// No answer in time (daemon call, server probe).
+    #[error("{message}")]
+    Timeout { message: String },
+    /// Local I/O: files, keychain, sockets, dialogs, spawning processes.
+    #[error("{message}")]
+    Io { message: String },
+    /// Reaching a Hive5 server over the network failed (first-run probe).
+    #[error("{message}")]
+    Network { message: String },
+    /// Checking for, downloading or installing an app update failed.
+    #[error("{message}")]
+    Update { message: String },
+    /// The feature does not exist on this platform (mobile).
+    #[cfg_attr(desktop, allow(dead_code))]
+    #[error("{message}")]
+    Unsupported { message: String },
+}
+
+impl CommandError {
+    pub fn core_unavailable(message: impl Into<String>) -> Self {
+        Self::CoreUnavailable { message: message.into() }
+    }
+
+    pub fn protocol(message: impl Into<String>) -> Self {
+        Self::Protocol { message: message.into() }
+    }
+
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::InvalidArgument { message: message.into() }
+    }
+
+    pub fn not_allowed(message: impl Into<String>) -> Self {
+        Self::NotAllowed { message: message.into() }
+    }
+
+    pub fn timeout(message: impl Into<String>) -> Self {
+        Self::Timeout { message: message.into() }
+    }
+
+    pub fn io(message: impl Into<String>) -> Self {
+        Self::Io { message: message.into() }
+    }
+
+    pub fn network(message: impl Into<String>) -> Self {
+        Self::Network { message: message.into() }
+    }
+
+    pub fn update(message: impl Into<String>) -> Self {
+        Self::Update { message: message.into() }
+    }
+
+    #[cfg_attr(desktop, allow(dead_code))] // mobile builds only
+    pub fn unsupported(message: impl Into<String>) -> Self {
+        Self::Unsupported { message: message.into() }
+    }
+
+    /// A JSON-RPC error object from the daemon (`{code, message, data: {reason}}`).
+    pub fn from_rpc(error: &serde_json::Value) -> Self {
+        let code = error.get("code").and_then(serde_json::Value::as_i64).and_then(|c| i32::try_from(c).ok()).unwrap_or(RPC_INTERNAL);
+        let message = error.get("message").and_then(serde_json::Value::as_str).unwrap_or("błąd Hive5 Core").to_string();
+        let reason = error.get("data").and_then(|d| d.get("reason")).and_then(serde_json::Value::as_str).map(String::from);
+        Self::Core { code, reason, message }
+    }
+
+    pub fn message(&self) -> &str {
+        match self {
+            Self::CoreUnavailable { message }
+            | Self::Core { message, .. }
+            | Self::Protocol { message }
+            | Self::InvalidArgument { message }
+            | Self::NotAllowed { message }
+            | Self::Timeout { message }
+            | Self::Io { message }
+            | Self::Network { message }
+            | Self::Update { message }
+            | Self::Unsupported { message } => message,
+        }
+    }
+}
+
+impl From<std::io::Error> for CommandError {
+    fn from(e: std::io::Error) -> Self {
+        Self::io(e.to_string())
+    }
+}
+
+pub type CommandResult<T> = Result<T, CommandError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn serializes_as_a_tagged_object() {
+        assert_eq!(serde_json::to_value(CommandError::timeout("za długo")).unwrap(), json!({"kind": "Timeout", "message": "za długo"}));
+        let core = CommandError::Core { code: -32001, reason: Some("session_not_found".into()), message: "Nie ma takiej sesji".into() };
+        assert_eq!(
+            serde_json::to_value(core).unwrap(),
+            json!({"kind": "Core", "code": -32001, "reason": "session_not_found", "message": "Nie ma takiej sesji"})
+        );
+    }
+
+    #[test]
+    fn maps_daemon_rpc_errors() {
+        let e = CommandError::from_rpc(&json!({"code": -32002, "message": "Nie jesteś kontrolerem", "data": {"reason": "not_controller"}}));
+        assert_eq!(e, CommandError::Core { code: -32002, reason: Some("not_controller".into()), message: "Nie jesteś kontrolerem".into() });
+        let odd = CommandError::from_rpc(&json!({"code": 99_999_999_999_i64}));
+        assert_eq!(odd, CommandError::Core { code: RPC_INTERNAL, reason: None, message: "błąd Hive5 Core".into() });
+        assert_eq!(odd.message(), "błąd Hive5 Core");
+    }
+}
