@@ -800,10 +800,13 @@ URL (`http://hive-server:3560/mcp/run`).
   next to the main executable; if the socket answers `server.hello` with a version ≥ the bundled
   one, reuse it, else spawn `hive-core daemon --runner` detached (it keeps running after the app
   quits — Ustawienia → „Działaj w tle po zamknięciu aplikacji", default on; off → `server.stop
-  {drain:true}` on quit). Tauri commands `core_call(method, params)` (allow-listed methods:
-  `server.status`, `session.list|get|read|attach|detach|approve|ack|send|interrupt|kill`,
-  `terminal.input|resize`, `runner.status|configure|disable`) and an event channel `core://event`
-  / `core://terminal-output` forwarded from one subscription. The web app reaches it only via
+  {drain:true}` on quit). One typed Tauri command per daemon method the UI uses (PLQ-423,
+  `src-tauri/src/commands.rs`): `core_session_list|transcript|approve|attach|detach`,
+  `core_terminal_start|input|resize`, `core_runner_status|configure|disable`,
+  `core_herdr_status|configure` — there is no generic passthrough, and the connection only sends
+  the methods of `core::Method` (the allow-list). Errors reach the UI as the tagged
+  `CommandError` (`kind`, daemon errors keep `code` and `reason`). An event channel `core://event`
+  / `core://terminal-output` is forwarded from one subscription. The web app reaches it only via
   `platform.core` (browser: unavailable).
 - Device settings UI (runners web module): pair this device, project → local path mapping (folder
   picker through the platform adapter), runner state, local sessions with status and
