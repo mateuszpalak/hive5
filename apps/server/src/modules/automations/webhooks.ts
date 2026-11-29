@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import type { WebhookRequest } from '@hive/plugin-sdk';
-import type { Id, JsonObject } from '@hive/contracts';
+import { apiErrorBody, type Id, type JsonObject } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
 import type { Integrations } from './integrations.ts';
@@ -53,7 +53,7 @@ export function registerWebhookRoutes(
     },
     async (req: FastifyRequest, reply) => {
       const { slug } = req.params as { slug: string };
-      if (!SLUG_RE.test(slug)) return reply.status(404).send({ error: { code: 'not_found', message: 'Nieznana integracja' } });
+      if (!SLUG_RE.test(slug)) return reply.status(404).send(apiErrorBody('not_found', 'Nieznana integracja'));
       const contentType = originalContentType.get(req);
       if (contentType !== undefined) req.headers['content-type'] = contentType;
       const rawBody = typeof req.body === 'string' ? req.body : '';
@@ -65,10 +65,10 @@ export function registerWebhookRoutes(
         query,
       };
       const result = await deps.integrations.receiveWebhook(slug, request, query['org']);
-      if (result === 'unknown_app') return reply.status(404).send({ error: { code: 'not_found', message: 'Integracja nie obsługuje webhooków' } });
+      if (result === 'unknown_app') return reply.status(404).send(apiErrorBody('not_found', 'Integracja nie obsługuje webhooków'));
       if (result === 'unauthorized') {
         ctx.log.warn({ slug, ip: req.ip }, 'webhook signature rejected');
-        return reply.status(401).send({ error: { code: 'invalid_signature', message: 'Niepoprawny podpis webhooka' } });
+        return reply.status(401).send(apiErrorBody('invalid_signature', 'Niepoprawny podpis webhooka'));
       }
       const runIds: Id[] = [];
       for (const event of result.events) {

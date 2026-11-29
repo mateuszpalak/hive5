@@ -1,23 +1,33 @@
 import { ZodType, type output } from 'zod';
-import { API_CONTRACT_REVISION, contractIssues, ORG_HEADER, type ApiErrorBody, type ContractIssue } from '@hive/contracts';
+import { API_CONTRACT_REVISION, contractIssues, ORG_HEADER, type ContractIssue } from '@hive/contracts';
 import { platform } from '@/platform';
+import { CONTRACT_ERROR_MESSAGE, errorCodeMessage, parseApiError, type ErrorCode } from './api-errors';
 import { reportContractMismatch, serverContract, serverSupports } from './server-contract';
 
 /** Error thrown by `api.*` for non-2xx responses. */
 export class ApiError extends Error {
   override name = 'ApiError';
   readonly status: number;
-  readonly code: string;
+  /** closed code: `unknown` when a newer server sent a code this client does not know (see `rawCode`) */
+  readonly code: ErrorCode;
+  readonly rawCode: string | null;
   readonly details: unknown;
-  constructor(status: number, code: string, message: string, details?: unknown) {
+  constructor(status: number, code: ErrorCode, message: string, details?: unknown, rawCode: string | null = null) {
     super(message);
     this.status = status;
     this.code = code;
+    this.rawCode = rawCode;
     this.details = details;
+  }
+
+  /** Build from a failed response: status plus its (untrusted) JSON body. */
+  static fromResponse(status: number, data: unknown): ApiError {
+    const parsed = parseApiError(status, data);
+    return new ApiError(status, parsed.code, parsed.message, parsed.details, parsed.rawCode);
   }
 }
 
-export const CONTRACT_ERROR_MESSAGE = 'Serwer zwrócił nieoczekiwane dane — zaktualizuj serwer lub aplikację.';
+export { CONTRACT_ERROR_MESSAGE };
 
 /**
  * PLQ-422: a 2xx response that does not match its `@hive/contracts` schema. Thrown at the client
@@ -112,8 +122,7 @@ async function request(method: string, path: string, body: unknown, opts: Reques
   const data: unknown = text ? safeJson(text) : undefined;
   if (!res.ok) {
     if (res.status === 401) unauthorizedListeners.forEach((fn) => fn());
-    const err = (data as ApiErrorBody | undefined)?.error;
-    throw new ApiError(res.status, err?.code ?? 'http_error', err?.message ?? `Błąd ${res.status}`, err?.details);
+    throw ApiError.fromResponse(res.status, data);
   }
   if (!schema) return data;
   const parsed = schema.safeParse(data);
@@ -129,7 +138,7 @@ const HEALTH_PATH = '/api/health';
  * A quick health check tells the two apart, so a reachable server isn't reported as "no connection".
  */
 async function networkError(method: string, path: string): Promise<ApiError> {
-  const offline = new ApiError(0, 'network', 'Brak połączenia z serwerem Hive5');
+  const offline = new ApiError(0, 'network', errorCodeMessage('network'));
   if (path === HEALTH_PATH) return offline;
   try {
     const res = await fetch(apiUrl(HEALTH_PATH), { method: 'GET', credentials: 'omit', signal: AbortSignal.timeout(3000) });
