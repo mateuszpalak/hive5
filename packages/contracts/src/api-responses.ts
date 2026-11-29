@@ -341,6 +341,7 @@ export const AGENT_RUN_EVENT_TYPES = exhaustive<AgentRunEvent['type']>()([
   'tool_use',
   'tool_result',
   'approval_request',
+  'approval_auto',
   'usage',
   'rate_limit',
   'user_message',
@@ -381,6 +382,8 @@ export const agentApprovalSchema = conforms<AgentApproval>()(
     decidedAt: nullableDate,
     risk: droppable(unvalidatedObject<ApprovalRisk>()),
     chat: droppable(approvalChatRefSchema),
+    /** PLQ-428: decided by a permission rule */
+    ruleId: nullableId.optional(),
   }),
 );
 
