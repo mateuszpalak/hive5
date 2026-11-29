@@ -394,18 +394,14 @@ class Platform {
   }
 
   /**
-   * The desktop window is created hidden (no blank frame at launch); the startup splash shows it.
-   * Called again once the app has painted, in case the splash did not run.
+   * The desktop window stays hidden (macOS: on screen at alpha 0, so the page still renders) until
+   * its first frame is painted (src-tauri/src/startup.rs, PLQ-469). The startup splash reveals it
+   * itself (public/splash/splash.js); this is the reveal for a load without a splash, once the app
+   * has painted. Idempotent on the Rust side.
    */
   async revealWindow(): Promise<void> {
     if (this.kind !== 'desktop') return;
-    try {
-      const { getCurrentWindow } = await import('@tauri-apps/api/window');
-      const w = getCurrentWindow();
-      if (!(await w.isVisible())) await w.show();
-    } catch {
-      /* ignore */
-    }
+    await run((await native()).appWindowReveal('app')).catch(() => {});
   }
 
   async #showWindow(): Promise<void> {

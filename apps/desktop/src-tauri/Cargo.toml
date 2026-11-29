@@ -47,6 +47,12 @@ sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
+# startup window staging (startup.rs, PLQ-469): the NSWindow's alpha, through the safe AppKit
+# bindings tao / wry already use (no new crates in Cargo.lock)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSApplication", "NSResponder", "NSWindow"] }
+
 # Lints (PLQ-426). `cargo clippy --all-targets -- -D warnings` in CI turns every warning into an
 # error. The desktop shell has no FFI of its own: unsafe is forbidden. unwrap/expect are allowed
 # in tests (clippy.toml).
