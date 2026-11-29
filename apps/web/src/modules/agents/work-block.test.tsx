@@ -106,7 +106,12 @@ describe('work summary (contracts)', () => {
     expect(activityTool({ verb: 'searched', object: 'wiedza: zwroty' })).toEqual({ key: 'knowledge', label: 'Wiedza' });
     expect(activityTool({ verb: 'thought', object: null })).toBeNull();
     // a pending approval is the current step even when a tool is still running
-    const live = summarizeActivity([row({ verb: 'ran', status: 'running' }), row({ verb: 'asked', object: 'uruchomienie', status: 'blocked' })], { id: 'r', status: 'blocked', startedAt: RUN.startedAt, finishedAt: null });
+    const live = summarizeActivity([row({ verb: 'ran', status: 'running' }), row({ verb: 'asked', object: 'uruchomienie', status: 'blocked' })], {
+      id: 'r',
+      status: 'blocked',
+      startedAt: RUN.startedAt,
+      finishedAt: null,
+    });
     expect(live.current?.verb).toBe('asked');
   });
 });

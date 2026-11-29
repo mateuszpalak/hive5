@@ -137,10 +137,7 @@ export const MCP_TOOLS = [
       projectId: uuid.optional().describe('only this project for project-scoped docs (see list_projects)'),
       types: z.array(z.enum(ALL_DOC_TYPES)).optional(),
       limit: z.number().int().min(1).max(50).optional(),
-      mode: z
-        .enum(SEARCH_MODES)
-        .optional()
-        .describe('hybrid (default when available) | fulltext (exact keywords) | semantic (meaning only); falls back to fulltext when the model is unavailable'),
+      mode: z.enum(SEARCH_MODES).optional().describe('hybrid (default when available) | fulltext (exact keywords) | semantic (meaning only); falls back to fulltext when the model is unavailable'),
     }),
     async run(args, t) {
       const { hits } = await t.k.searchDetailed({
@@ -191,8 +188,7 @@ export const MCP_TOOLS = [
         d.source === 'marketplace' ? `source: marketplace ${d.sourceSlug}@${d.sourceVersion} (read-only)` : null,
         `url: ${docUrl(t, d.doc.id)}`,
       ].filter(Boolean);
-      const rel = (title: string, list: { id: Id; title: string }[]) =>
-        list.length ? `\n\n## ${title}\n${list.map((l) => `- ${l.title} (${l.id})`).join('\n')}` : '';
+      const rel = (title: string, list: { id: Id; title: string }[]) => (list.length ? `\n\n## ${title}\n${list.map((l) => `- ${l.title} (${l.id})`).join('\n')}` : '');
       return `# ${d.doc.title}\n\n${meta.join('\n')}\n\n---\n\n${d.doc.body}${rel('Links', d.links)}${rel('Backlinks', d.backlinks)}`;
     },
   }),
@@ -417,21 +413,17 @@ export function buildMcpServer(t: McpToolContext, version: string): McpServer {
     },
   );
   for (const tool of MCP_TOOLS as ToolDef[]) {
-    server.registerTool(
-      tool.name,
-      { description: tool.description, inputSchema: tool.input, annotations: { readOnlyHint: tool.readOnly, openWorldHint: false } },
-      (async (args: unknown) => {
-        try {
-          const text = await tool.run(args as never, t);
-          return { content: [{ type: 'text', text }] };
-        } catch (err) {
-          if (!(err instanceof HttpError) && !(err instanceof ServiceUnavailableError) && !(err instanceof z.ZodError)) {
-            t.ctx.log.error({ err, tool: tool.name }, 'MCP tool failed');
-          }
-          return { content: [{ type: 'text', text: errorText(err) }], isError: true };
+    server.registerTool(tool.name, { description: tool.description, inputSchema: tool.input, annotations: { readOnlyHint: tool.readOnly, openWorldHint: false } }, (async (args: unknown) => {
+      try {
+        const text = await tool.run(args as never, t);
+        return { content: [{ type: 'text', text }] };
+      } catch (err) {
+        if (!(err instanceof HttpError) && !(err instanceof ServiceUnavailableError) && !(err instanceof z.ZodError)) {
+          t.ctx.log.error({ err, tool: tool.name }, 'MCP tool failed');
         }
-      }) as never,
-    );
+        return { content: [{ type: 'text', text: errorText(err) }], isError: true };
+      }
+    }) as never);
   }
   return server;
 }

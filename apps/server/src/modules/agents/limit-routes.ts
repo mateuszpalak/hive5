@@ -66,7 +66,8 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     const pause = await getPause(db, id);
     if (!pause || pause.orgId !== org.id) throw notFound('Nie znaleziono wstrzymanej pracy');
     // the person behind the run, the payer (their limit), or an admin
-    if (pause.actingUserId !== user.id && pause.payerId !== user.id && !roleAtLeast(org.role, 'admin')) throw forbidden('Decyduje osoba, która uruchomiła agenta, osoba płacąca limitem albo administrator');
+    if (pause.actingUserId !== user.id && pause.payerId !== user.id && !roleAtLeast(org.role, 'admin'))
+      throw forbidden('Decyduje osoba, która uruchomiła agenta, osoba płacąca limitem albo administrator');
     if (pause.status !== 'pending' && !(pause.status === 'scheduled' && body.action !== 'after_reset')) throw conflict('Ta decyzja została już podjęta');
     let settled: LimitPause | null = null;
     switch (body.action) {

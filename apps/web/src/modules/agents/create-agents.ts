@@ -32,7 +32,12 @@ export function useCreateAgents() {
     }
     if (created.length > 0) {
       void qc.invalidateQueries({ queryKey: agentKeys.list(org.id) });
-      await updateSettings(startSetups(settings, created.map((a) => a.id))).catch(() => undefined);
+      await updateSettings(
+        startSetups(
+          settings,
+          created.map((a) => a.id),
+        ),
+      ).catch(() => undefined);
       try {
         const { channel } = await api.post<{ channel: { id: Id } }>('/api/chat/dms', { members: [{ kind: 'agent', id: created[0]!.id }] });
         void navigate({ to: '/chat/$channelId', params: { channelId: channel.id } });

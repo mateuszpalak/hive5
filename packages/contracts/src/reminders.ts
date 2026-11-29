@@ -7,9 +7,7 @@ import type { Id, IsoDate } from './domain.ts';
  * the dashboard (and as a notification of kind `reminder`); it can be snoozed or marked done.
  */
 
-export type ReminderTarget =
-  | { kind: 'message'; channelId: Id; messageId: Id; threadId: Id | null }
-  | { kind: 'note' };
+export type ReminderTarget = { kind: 'message'; channelId: Id; messageId: Id; threadId: Id | null } | { kind: 'note' };
 
 /**
  * - pending   — waiting for `remindAt`

@@ -138,7 +138,19 @@ export function TagsInput({ value, onChange, id }: { value: string[]; onChange: 
 }
 
 /** Dialog to find a document (used for linking). */
-export function DocPickerDialog({ open, onClose, onPick, excludeId, title = 'Wstaw link do dokumentu' }: { open: boolean; onClose: () => void; onPick: (doc: Pick<DocSummary, 'id' | 'title'>) => void; excludeId?: string; title?: string }) {
+export function DocPickerDialog({
+  open,
+  onClose,
+  onPick,
+  excludeId,
+  title = 'Wstaw link do dokumentu',
+}: {
+  open: boolean;
+  onClose: () => void;
+  onPick: (doc: Pick<DocSummary, 'id' | 'title'>) => void;
+  excludeId?: string;
+  title?: string;
+}) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => {

@@ -43,10 +43,7 @@ export function TopBarSlot({ name, children }: { name: TopBarSlotName; children:
 }
 
 /** Icon button styled for the top bar (dark window chrome). Give it an `aria-label`. */
-export const TopBarButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean }>(function TopBarButton(
-  { className, active, type = 'button', ...rest },
-  ref,
-) {
+export const TopBarButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean }>(function TopBarButton({ className, active, type = 'button', ...rest }, ref) {
   return (
     <button
       ref={ref}

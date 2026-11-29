@@ -1,23 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import {
-  Activity,
-  AlertTriangle,
-  Bot,
-  Check,
-  CheckCircle2,
-  Inbox,
-  LayoutDashboard,
-  RotateCcw,
-  Rocket,
-  SlidersHorizontal,
-  Users,
-  Workflow,
-  XCircle,
-} from 'lucide-react';
+import { Activity, AlertTriangle, Bot, Check, CheckCircle2, Inbox, LayoutDashboard, RotateCcw, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
-import { api, useFeature, useSession, ws } from '@/shell';
+import { api, useFeature, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
 import { Button, Card, CardHeader, EmptyState, PageHeader, Select, Spinner, Tabs, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
@@ -31,7 +17,6 @@ import { LimitsWidget } from './LimitsWidget';
 import { AskAgentWidget } from './AskAgentWidget';
 import { RecapWidget } from './RecapWidget';
 import { OnboardingBar } from './OnboardingBar';
-import { detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
 
 const IS_MAC = detectMac();
 
@@ -106,7 +91,8 @@ export function DashboardPage() {
     [heroOn, data],
   );
 
-  const saveDash = (patch: Partial<DashboardSettings>) => void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error('Nie udało się zapisać', { description: (err as Error).message }));
+  const saveDash = (patch: Partial<DashboardSettings>) =>
+    void updateSettings({ dashboard: { ...dash, ...patch } }).catch((err: unknown) => toast.error('Nie udało się zapisać', { description: (err as Error).message }));
   const finishEditing = () => {
     if (draft && draft.some((w, i) => w.id !== saved[i]?.id || w.visible !== saved[i]?.visible)) saveDash({ widgets: draft.map((w) => ({ id: w.id, visible: w.visible })) });
     setDraft(null);
@@ -153,11 +139,7 @@ export function DashboardPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader
-        icon={<LayoutDashboard />}
-        title={`Co teraz ważne, ${user.name.split(' ')[0] || user.email}`}
-        description="Decyzje, które na Ciebie czekają, stan pracy zespołu i agentów."
-      />
+      <PageHeader icon={<LayoutDashboard />} title={`Co teraz ważne, ${user.name.split(' ')[0] || user.email}`} description="Decyzje, które na Ciebie czekają, stan pracy zespołu i agentów." />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
         {!editing && <OnboardingBar />}
         {inboxOn && (
@@ -175,64 +157,69 @@ export function DashboardPage() {
           <InboxView defaultProjectId={projectId} />
         ) : (
           <>
-          {editing ? (
-            <div className="sticky -top-4 z-10 mx-auto mb-4 sm:-top-6 flex max-w-6xl flex-wrap items-center gap-2 rounded-xl border border-border bg-surface/90 px-3 py-2 shadow-raised backdrop-blur-md">
-              <p className="min-w-0 flex-1 basis-56 text-sm">
-                <span className="font-semibold">Układasz pulpit.</span> <span className="text-muted">Przeciągnij widżet za uchwyt albo użyj strzałek.</span>
-              </p>
-              <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => setDraft(resolveWidgets(undefined))}>
-                Domyślny układ
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-                Anuluj
-              </Button>
-              <Button size="sm" variant="primary" icon={<Check className="size-4" />} onClick={finishEditing}>
-                Gotowe
-              </Button>
-            </div>
-          ) : (
-            <div className="mx-auto mb-4 flex max-w-6xl items-center justify-end gap-2">
-              <Select aria-label="Projekt" className="min-w-0 flex-1 sm:w-56 sm:flex-none" value={projectId ?? ''} onChange={(e) => saveDash({ projectId: e.target.value || null })}>
-                <option value="">Wszystkie projekty</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </Select>
-              <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-4" />} onClick={() => setDraft(saved)}>
-                Dostosuj
-              </Button>
-            </div>
-          )}
-          {q.isLoading ? (
-            <div className="flex justify-center p-10">
-              <Spinner />
-            </div>
-          ) : q.error ? (
-            <EmptyState icon={<AlertTriangle />} title="Nie udało się wczytać pulpitu" description={(q.error as Error).message} action={<Button onClick={() => void q.refetch()}>Spróbuj ponownie</Button>} />
-          ) : (
-            <DashboardGrid
-              widgets={widgets}
-              editing={editing}
-              onChange={(next) => setDraft((cur) => (typeof next === 'function' ? next(cur ?? saved) : next))}
-              render={render}
-              after={
-                <>
-                  {!widgets.some((w) => w.visible) && (
-                    <p className="text-sm text-muted lg:col-span-2">
-                      Wszystkie widżety są ukryte.{' '}
-                      <button type="button" className="text-link underline underline-offset-2 hover:text-link-hover" onClick={() => setDraft(saved)}>
-                        Dostosuj pulpit
-                      </button>
-                      , aby je pokazać.
-                    </p>
-                  )}
-                  {data && data.unavailable.length > 0 && <p className="text-xs text-muted lg:col-span-2">Część danych jest chwilowo niedostępna ({data.unavailable.join(', ')}).</p>}
-                </>
-              }
-            />
-          )}
+            {editing ? (
+              <div className="sticky -top-4 z-10 mx-auto mb-4 sm:-top-6 flex max-w-6xl flex-wrap items-center gap-2 rounded-xl border border-border bg-surface/90 px-3 py-2 shadow-raised backdrop-blur-md">
+                <p className="min-w-0 flex-1 basis-56 text-sm">
+                  <span className="font-semibold">Układasz pulpit.</span> <span className="text-muted">Przeciągnij widżet za uchwyt albo użyj strzałek.</span>
+                </p>
+                <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => setDraft(resolveWidgets(undefined))}>
+                  Domyślny układ
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+                  Anuluj
+                </Button>
+                <Button size="sm" variant="primary" icon={<Check className="size-4" />} onClick={finishEditing}>
+                  Gotowe
+                </Button>
+              </div>
+            ) : (
+              <div className="mx-auto mb-4 flex max-w-6xl items-center justify-end gap-2">
+                <Select aria-label="Projekt" className="min-w-0 flex-1 sm:w-56 sm:flex-none" value={projectId ?? ''} onChange={(e) => saveDash({ projectId: e.target.value || null })}>
+                  <option value="">Wszystkie projekty</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+                <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-4" />} onClick={() => setDraft(saved)}>
+                  Dostosuj
+                </Button>
+              </div>
+            )}
+            {q.isLoading ? (
+              <div className="flex justify-center p-10">
+                <Spinner />
+              </div>
+            ) : q.error ? (
+              <EmptyState
+                icon={<AlertTriangle />}
+                title="Nie udało się wczytać pulpitu"
+                description={(q.error as Error).message}
+                action={<Button onClick={() => void q.refetch()}>Spróbuj ponownie</Button>}
+              />
+            ) : (
+              <DashboardGrid
+                widgets={widgets}
+                editing={editing}
+                onChange={(next) => setDraft((cur) => (typeof next === 'function' ? next(cur ?? saved) : next))}
+                render={render}
+                after={
+                  <>
+                    {!widgets.some((w) => w.visible) && (
+                      <p className="text-sm text-muted lg:col-span-2">
+                        Wszystkie widżety są ukryte.{' '}
+                        <button type="button" className="text-link underline underline-offset-2 hover:text-link-hover" onClick={() => setDraft(saved)}>
+                          Dostosuj pulpit
+                        </button>
+                        , aby je pokazać.
+                      </p>
+                    )}
+                    {data && data.unavailable.length > 0 && <p className="text-xs text-muted lg:col-span-2">Część danych jest chwilowo niedostępna ({data.unavailable.join(', ')}).</p>}
+                  </>
+                }
+              />
+            )}
           </>
         )}
       </div>
@@ -266,7 +253,9 @@ function ActivityWidget({ items }: { items: DashboardActivityItem[] }) {
           {items.map((a) => (
             <li key={a.key}>
               <button type="button" onClick={() => router.history.push(a.link)} className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-2">
-                <span className={`mt-0.5 [&>svg]:size-4 ${a.status === 'failed' ? 'text-danger' : a.status === 'succeeded' ? 'text-success' : 'text-muted'}`}>{a.status === 'failed' ? <XCircle /> : ACTIVITY_ICON[a.kind]}</span>
+                <span className={`mt-0.5 [&>svg]:size-4 ${a.status === 'failed' ? 'text-danger' : a.status === 'succeeded' ? 'text-success' : 'text-muted'}`}>
+                  {a.status === 'failed' ? <XCircle /> : ACTIVITY_ICON[a.kind]}
+                </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{a.title}</span>
                   {a.detail && <span className="block truncate text-xs text-muted">{a.detail}</span>}

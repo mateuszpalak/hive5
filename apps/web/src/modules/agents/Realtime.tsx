@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useSession, useWsEvent } from '@/shell';
-import { noteAgentStatus, noteRunEvent } from '@/lib/agent-mood';
+import { useSession, useWsEvent, noteAgentStatus, noteRunEvent } from '@/shell';
 import { agentKeys } from './api';
 
 /** Keeps agent queries fresh from WS events (mounted once in the authenticated shell). */

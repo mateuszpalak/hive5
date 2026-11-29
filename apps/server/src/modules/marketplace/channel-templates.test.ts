@@ -78,7 +78,14 @@ describe('template rendering details', () => {
     expect(localDate(now, 'Europe/Warsaw')).toBe('2026-11-27');
     expect(localDate(now, 'America/New_York')).toBe('2026-11-26');
     expect(localDate(now, 'Nie/Istnieje')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    const s = spec({ namePattern: 'sprint-{{n}}', variables: [{ key: 'n', label: 'N', required: true }, { key: 'start', label: 'Początek', type: 'date', default: '{{date}}' }], canvas: { title: 'x', body: '- {{start}} — start' } });
+    const s = spec({
+      namePattern: 'sprint-{{n}}',
+      variables: [
+        { key: 'n', label: 'N', required: true },
+        { key: 'start', label: 'Początek', type: 'date', default: '{{date}}' },
+      ],
+      canvas: { title: 'x', body: '- {{start}} — start' },
+    });
     expect(renderTemplate(s, s.canvas!.body!, { variables: { n: '4' }, creator: 'Ala', project: null, now, timeZone: 'Europe/Warsaw' }).canvas!.body).toBe('- 2026-11-27 — start');
     expect(renderTemplate(s, s.canvas!.body!, { variables: { n: '4', start: '2026-11-30' }, creator: 'Ala', project: null, now }).canvas!.body).toBe('- 2026-11-30 — start');
   });
@@ -87,7 +94,12 @@ describe('template rendering details', () => {
     const s = spec({
       namePattern: 'sprint-{{n}}',
       topic: 'Sprint {{n}} ({{start}} – {{end}}): {{goal}}',
-      variables: [{ key: 'n', label: 'N', required: true }, { key: 'start', label: 'P' }, { key: 'end', label: 'K' }, { key: 'goal', label: 'Cel', required: true }],
+      variables: [
+        { key: 'n', label: 'N', required: true },
+        { key: 'start', label: 'P' },
+        { key: 'end', label: 'K' },
+        { key: 'goal', label: 'Cel', required: true },
+      ],
       canvas: { title: 'Plan {{n}}', body: '**Termin:** {{start}} – {{end}}' },
     });
     const r = (variables: Record<string, string>) => renderTemplate(s, s.canvas!.body!, { variables, creator: 'Ala', project: null });
@@ -106,7 +118,12 @@ describe('built-in channel templates (catalog/channel-templates)', async () => {
 
   it('loads Incydent, Nowa funkcja, Sprint and Projekt without errors', () => {
     expect(errors.filter((e) => e.dir.includes('channel-templates'))).toEqual([]);
-    expect(index.latestAll('channel-template').map((v) => v.slug).sort()).toEqual([...BUILTIN_CHANNEL_TEMPLATES].sort());
+    expect(
+      index
+        .latestAll('channel-template')
+        .map((v) => v.slug)
+        .sort(),
+    ).toEqual([...BUILTIN_CHANNEL_TEMPLATES].sort());
     const names = Object.fromEntries(index.latestAll('channel-template').map((v) => [v.slug, v.manifest.name]));
     expect(names).toEqual({ incident: 'Incydent', feature: 'Nowa funkcja', sprint: 'Sprint', 'project-home': 'Projekt' });
   });
@@ -277,7 +294,12 @@ describe('„Nowy kanał z szablonu” API', () => {
     if (channel?.ttlDays === 7) expect(r.ttlDays).toBe(7);
     else expect(r.warnings.join(' ')).toContain('czasu życia');
     const members = await t.db<{ memberKind: string; memberId: string }[]>`SELECT member_kind, member_id FROM chat_channel_members WHERE channel_id = ${r.channel.id}`;
-    expect(members).toEqual(expect.arrayContaining([{ memberKind: 'agent', memberId: AGENT_ID }, { memberKind: 'user', memberId: ala.id }]));
+    expect(members).toEqual(
+      expect.arrayContaining([
+        { memberKind: 'agent', memberId: AGENT_ID },
+        { memberKind: 'user', memberId: ala.id },
+      ]),
+    );
 
     const canvas = await api<{ canvas: CanvasDocument }>('GET', `/api/canvas/channels/${r.channel.id}`, bob.token);
     expect(canvas.body.canvas.revision).toBe(1);
@@ -318,18 +340,25 @@ describe('„Nowy kanał z szablonu” API', () => {
   });
 
   it('org members author their own channel templates', async () => {
-    const created = await api<{ item: { id: string; manifest: { channelTemplate: { canvas: unknown; ttlDays: number } }; files: Record<string, string> } }>('POST', '/api/marketplace/org-items', bob.token, {
-      kind: 'channel-template',
-      name: 'Retro',
-      content: '# Retro {{name}}\n\n{{owner}}',
-      channelTemplate: { namePattern: 'retro-{{name}}', ttlDays: 3, canvasTitle: 'Retro {{name}}' },
-    });
+    const created = await api<{ item: { id: string; manifest: { channelTemplate: { canvas: unknown; ttlDays: number } }; files: Record<string, string> } }>(
+      'POST',
+      '/api/marketplace/org-items',
+      bob.token,
+      {
+        kind: 'channel-template',
+        name: 'Retro',
+        content: '# Retro {{name}}\n\n{{owner}}',
+        channelTemplate: { namePattern: 'retro-{{name}}', ttlDays: 3, canvasTitle: 'Retro {{name}}' },
+      },
+    );
     expect(created.status).toBe(201);
     expect(created.body.item.manifest.channelTemplate).toMatchObject({ ttlDays: 3, canvas: { title: 'Retro {{name}}', entry: 'CANVAS.md' } });
     expect(created.body.item.files['CANVAS.md']).toBe('# Retro {{name}}\n\n{{owner}}');
     const bad = await api('POST', '/api/marketplace/org-items', bob.token, { kind: 'channel-template', name: 'Zły', content: '{{nieznana}}', channelTemplate: { namePattern: 'x' } });
     expect(bad.status).toBe(400);
-    const patched = await api<{ item: { manifest: { channelTemplate: { ttlDays: number; namePattern: string } } } }>('PATCH', `/api/marketplace/org-items/${created.body.item.id}`, bob.token, { channelTemplate: { ttlDays: 5 } });
+    const patched = await api<{ item: { manifest: { channelTemplate: { ttlDays: number; namePattern: string } } } }>('PATCH', `/api/marketplace/org-items/${created.body.item.id}`, bob.token, {
+      channelTemplate: { ttlDays: 5 },
+    });
     expect(patched.body.item.manifest.channelTemplate).toMatchObject({ ttlDays: 5, namePattern: 'retro-{{name}}' });
     expect((await api('POST', `/api/marketplace/org-items/${created.body.item.id}/publish`, bob.token, {})).status).toBe(200);
     const list = await api<{ templates: ChannelTemplateView[] }>('GET', '/api/marketplace/channel-templates', bob.token);

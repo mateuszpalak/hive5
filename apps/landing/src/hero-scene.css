@@ -12,17 +12,11 @@
 }
 
 .scene::after {
-  content: "";
+  content: '';
   position: absolute;
   z-index: 5;
   inset: 0;
-  background: linear-gradient(
-    to bottom,
-    var(--bg, #0c0e13),
-    transparent 10%,
-    transparent 78%,
-    var(--bg, #0c0e13)
-  );
+  background: linear-gradient(to bottom, var(--bg, #0c0e13), transparent 10%, transparent 78%, var(--bg, #0c0e13));
 }
 
 .scene .scene-camera,
@@ -46,7 +40,7 @@
 }
 
 .scene .scene-camera::after {
-  content: "";
+  content: '';
   position: absolute;
   inset: 0;
   background: radial-gradient(ellipse 75% 70% at 50% 62%, transparent 55%, #5a320a40);
@@ -64,7 +58,7 @@
   aspect-ratio: 1;
   transform: translate3d(-50%, -50%, 0);
   background: radial-gradient(circle closest-side, #ffdfa975, #ffca7430 42%, transparent);
-  opacity: .5;
+  opacity: 0.5;
   animation: hive5-glow 12s ease-in-out infinite alternate;
 }
 
@@ -85,7 +79,7 @@
 .scene .scene-ray-secondary {
   --ray-start: -36deg;
   --ray-end: -30deg;
-  opacity: .6;
+  opacity: 0.6;
   animation-duration: 23s;
   animation-delay: -9s;
 }
@@ -113,9 +107,9 @@
 }
 
 .scene .scene-shadow {
-  bottom: calc(var(--hive-bottom) - var(--hive-size) * .08);
+  bottom: calc(var(--hive-bottom) - var(--hive-size) * 0.08);
   width: calc(var(--hive-size) * 1.2);
-  height: calc(var(--hive-size) * .22);
+  height: calc(var(--hive-size) * 0.22);
   background: radial-gradient(ellipse closest-side, #3c280073, transparent);
 }
 
@@ -153,7 +147,7 @@
   z-index: 3;
   left: var(--x);
   top: var(--y);
-  width: calc(var(--hive-size) * .34);
+  width: calc(var(--hive-size) * 0.34);
   aspect-ratio: 480 / 540;
   transform: translate3d(-50%, -50%, 0) scaleX(var(--face));
 }
@@ -216,26 +210,49 @@
 }
 
 @keyframes hive5-camera {
-  from { transform: translate3d(0, 0, 0) scale(1.03); }
-  to { transform: translate3d(-.6%, .4%, 0) scale(1.08); }
+  from {
+    transform: translate3d(0, 0, 0) scale(1.03);
+  }
+  to {
+    transform: translate3d(-0.6%, 0.4%, 0) scale(1.08);
+  }
 }
 
 @keyframes hive5-glow {
-  to { opacity: .77; transform: translate3d(-50%, -50%, 0) scale(1.09); }
+  to {
+    opacity: 0.77;
+    transform: translate3d(-50%, -50%, 0) scale(1.09);
+  }
 }
 
 @keyframes hive5-ray {
-  to { transform: rotate(var(--ray-end)); }
+  to {
+    transform: rotate(var(--ray-end));
+  }
 }
 
 @keyframes hive5-pollen {
-  0% { opacity: 0; transform: translate3d(0, 0, 0); }
-  30% { opacity: .58; }
-  70% { opacity: .38; }
-  100% { opacity: 0; transform: translate3d(19px, -28px, 0); }
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  30% {
+    opacity: 0.58;
+  }
+  70% {
+    opacity: 0.38;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(19px, -28px, 0);
+  }
 }
 
 @keyframes hive5-flap {
-  from { transform: scaleY(1); }
-  to { transform: scaleY(.34); }
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0.34);
+  }
 }

@@ -1,17 +1,34 @@
 /* Plush world motion (illustrated empty states). Kept out of styles.css so tokens stay in one place. */
 @keyframes plush-bob {
   0%,
-  100% { transform: translateY(0) rotate(-1.5deg); }
-  50% { transform: translateY(-6%) rotate(1.5deg); }
+  100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-6%) rotate(1.5deg);
+  }
 }
 @keyframes plush-shadow {
   0%,
-  100% { transform: scaleX(1); opacity: 0.55; }
-  50% { transform: scaleX(0.82); opacity: 0.35; }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleX(0.82);
+    opacity: 0.35;
+  }
 }
-.plush-bob { animation: plush-bob 4.8s ease-in-out infinite; transform-origin: 50% 80%; }
-.plush-shadow { animation: plush-shadow 4.8s ease-in-out infinite; }
+.plush-bob {
+  animation: plush-bob 4.8s ease-in-out infinite;
+  transform-origin: 50% 80%;
+}
+.plush-shadow {
+  animation: plush-shadow 4.8s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .plush-bob,
-  .plush-shadow { animation: none; }
+  .plush-shadow {
+    animation: none;
+  }
 }

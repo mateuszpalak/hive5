@@ -13,7 +13,6 @@ import { aggregateStatus, viewerStatus } from '../status.ts';
 import { buildHiveTools, canAgentRead } from '../tools.ts';
 import { githubAuthEnv, repoSource, taskBranchName, WorkspaceManager } from '../workspace.ts';
 
-
 describe('status', () => {
   it('maps raw status + seen turn to what a viewer sees', () => {
     expect(viewerStatus('working', 3, 3)).toBe('working');
@@ -143,7 +142,8 @@ describe('skills', () => {
 describe('git worktree workspaces', () => {
   let root: string;
   let repo: string;
-  const git = (args: string[], cwd: string) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
+  const git = (args: string[], cwd: string) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'hive-ws-'));
@@ -204,7 +204,11 @@ describe('git worktree workspaces', () => {
       return '';
     };
     const ws = new WorkspaceManager({ dataDir: join(root, 'data3'), git: fakeGit });
-    const info = await ws.forTask({ task: { id: '66666666-6666-6666-6666-666666666666', number: 9 }, project: { id: '77777777-7777-7777-7777-777777777777', settings: {} }, github: { repo: 'acme/private', token: 'ghp_secret' } });
+    const info = await ws.forTask({
+      task: { id: '66666666-6666-6666-6666-666666666666', number: 9 },
+      project: { id: '77777777-7777-7777-7777-777777777777', settings: {} },
+      github: { repo: 'acme/private', token: 'ghp_secret' },
+    });
     expect(info.env).toEqual({ HIVE_GIT_TOKEN: 'ghp_secret' });
     const clone = calls.find((c) => c.args[0] === 'clone')!;
     expect(clone.args.join(' ')).not.toContain('ghp_secret'); // never in the URL
@@ -222,10 +226,16 @@ describe('git worktree workspaces', () => {
 
 describe('hive tools', () => {
   const calls: Record<string, unknown[]> = {};
-  const record = (name: string) => async (...args: unknown[]) => {
-    (calls[name] ??= []).push(args);
-    return name === 'getTask' ? { id: 't1', orgId: 'org', number: 1, title: 'T', status: 'todo' } : name === 'recall' ? [] : { id: 'x', number: 2, title: 'T', status: 'todo', channelId: 'c1', threadId: null, scope: { kind: 'org' }, type: 'note', tags: [], version: 1 };
-  };
+  const record =
+    (name: string) =>
+    async (...args: unknown[]) => {
+      (calls[name] ??= []).push(args);
+      return name === 'getTask'
+        ? { id: 't1', orgId: 'org', number: 1, title: 'T', status: 'todo' }
+        : name === 'recall'
+          ? []
+          : { id: 'x', number: 2, title: 'T', status: 'todo', channelId: 'c1', threadId: null, scope: { kind: 'org' }, type: 'note', tags: [], version: 1 };
+    };
   const services = {
     optional: (name: string) =>
       name === 'chat'
@@ -249,17 +259,33 @@ describe('hive tools', () => {
   const run = (name: string, input: unknown) => tool(name).handler(tool(name).inputSchema.parse(input), { orgId: 'org', actingUserId: 'u1' });
 
   it('marks read-only tools', () => {
-    expect(tools.filter((t) => t.readOnly).map((t) => t.name)).toEqual(['search_knowledge', 'read_knowledge', 'search_code', 'read_code', 'remember', 'recall', 'get_task', 'request_approval', 'propose_instructions_change', 'ask_choices']);
+    expect(tools.filter((t) => t.readOnly).map((t) => t.name)).toEqual([
+      'search_knowledge',
+      'read_knowledge',
+      'search_code',
+      'read_code',
+      'remember',
+      'recall',
+      'get_task',
+      'request_approval',
+      'propose_instructions_change',
+      'ask_choices',
+    ]);
   });
 
   it('posts to the originating conversation by default', async () => {
     await run('post_message', { body: 'Gotowe' });
-    expect(calls['postMessage']![0]).toEqual([{ channelId: 'c1', author: { kind: 'agent', id: 'agent1' }, body: 'Gotowe', orgId: 'org', onBehalfOf: 'u1', threadId: 'm1', metadata: { agentRunId: 'r1' } }]);
+    expect(calls['postMessage']![0]).toEqual([
+      { channelId: 'c1', author: { kind: 'agent', id: 'agent1' }, body: 'Gotowe', orgId: 'org', onBehalfOf: 'u1', threadId: 'm1', metadata: { agentRunId: 'r1' } },
+    ]);
   });
 
   it('creates tasks in the agent project and updates the current task', async () => {
     await run('create_task', { title: 'Nowe' });
-    expect(calls['createTask']![0]).toMatchObject([{ orgId: 'org', projectId: 'p1', title: 'Nowe', context: { createdByAgentRun: 'r1', parentTaskId: 't1' } }, { kind: 'agent', id: 'agent1' }]);
+    expect(calls['createTask']![0]).toMatchObject([
+      { orgId: 'org', projectId: 'p1', title: 'Nowe', context: { createdByAgentRun: 'r1', parentTaskId: 't1' } },
+      { kind: 'agent', id: 'agent1' },
+    ]);
     await run('update_task', { status: 'in_review', assignee: 'acting_user' });
     expect(calls['updateTask']![0]).toEqual(['t1', { status: 'in_review', assignee: { kind: 'user', id: 'u1' } }, { kind: 'agent', id: 'agent1' }]);
     expect(await run('update_task', {})).toMatchObject({ isError: true });

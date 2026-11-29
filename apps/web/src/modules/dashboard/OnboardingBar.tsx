@@ -5,9 +5,12 @@ import { Check, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from '
 import type { Id, OrgMembersResponse } from '@hive/contracts';
 import { api, coreKeys, useSession } from '@/shell';
 import { Button, cn, DEFAULT_MASCOT, toast } from '@/ui';
+/* eslint-disable hive/module-boundaries -- onboarding walks across modules (Claude account, agents, a first DM): until the web has a typed
+   cross-module surface these reads and the „Nowy agent” dialog are imported from the agents and chat modules (follow-up). */
 import { useAgents, useProviderStatus } from '../agents/api';
 import { openNewAgent, teamTemplate } from '../agents/team-templates';
 import { useChannels } from '../chat/hooks';
+/* eslint-enable hive/module-boundaries */
 import { currentStep, onboardingPatch, onboardingStateOf, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent, type OnboardingStep, type OnboardingStepId } from './onboarding';
 import './onboarding.css';
 
@@ -74,15 +77,16 @@ export function OnboardingBar() {
         />
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">
-            {current ? 'Pierwsze kroki' : 'Gotowe!'} <span className="font-normal text-muted tabular-nums">· {doneCount} z {steps.length}</span>
+            {current ? 'Pierwsze kroki' : 'Gotowe!'}{' '}
+            <span className="font-normal text-muted tabular-nums">
+              · {doneCount} z {steps.length}
+            </span>
           </h2>
           <p className="text-sm text-pretty text-muted" aria-live="polite">
             {SAYS[current?.id ?? 'done']}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-14">
-          {current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>Zamknij</Button>}
-        </div>
+        <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-14">{current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>Zamknij</Button>}</div>
         <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" aria-label="Ukryj pierwsze kroki" title="Ukryj (wrócisz z menu konta)" onClick={hide}>
           <X className="size-4" />
         </Button>

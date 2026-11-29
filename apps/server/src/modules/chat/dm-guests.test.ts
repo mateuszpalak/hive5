@@ -67,8 +67,27 @@ async function postAndSettle(token: string, channelId: string, body: string, rep
 function agent(id: string, slug: string, name: string): Agent {
   const now = new Date().toISOString();
   return {
-    id, orgId, slug, name, avatar: null, role: '', description: '', persona: '', instructions: '', model: 'sonnet', provider: 'claude', skills: [], apps: [],
-    permissions: 'read_only', knowledgeScope: { kind: 'org' }, authorId: null, version: '1.0.0', source: 'custom', status: 'idle', createdAt: now, updatedAt: now,
+    id,
+    orgId,
+    slug,
+    name,
+    avatar: null,
+    role: '',
+    description: '',
+    persona: '',
+    instructions: '',
+    model: 'sonnet',
+    provider: 'claude',
+    skills: [],
+    apps: [],
+    permissions: 'read_only',
+    knowledgeScope: { kind: 'org' },
+    authorId: null,
+    version: '1.0.0',
+    source: 'custom',
+    status: 'idle',
+    createdAt: now,
+    updatedAt: now,
   } as unknown as Agent;
 }
 
@@ -175,7 +194,10 @@ describe('guest agents in private conversations', () => {
 
   it('„Utwórz rozmowę grupową”: a separate group DM, the 1:1 untouched', async () => {
     const dm = await openDm(ala.token, [{ kind: 'agent', id: A_ID }]);
-    const group = await openDm(ala.token, [{ kind: 'agent', id: A_ID }, { kind: 'agent', id: B_ID }]);
+    const group = await openDm(ala.token, [
+      { kind: 'agent', id: A_ID },
+      { kind: 'agent', id: B_ID },
+    ]);
     expect(group.kind).toBe('group_dm');
     expect(group.id).not.toBe(dm.id);
     // in the group B is a member (group DMs: agents answer when mentioned) — not a guest
@@ -209,7 +231,10 @@ describe('repair of DMs converted by an old mention (107_chat_dm_mention_guests.
     await t.db`INSERT INTO chat_channel_members (channel_id, member_kind, member_id) VALUES (${people.id}, 'agent', ${B_ID})`;
     // a group DM someone left (members ⊂ key) is not touched
     const cid = await t.login('cid@example.com', 'Cid');
-    const left = await openDm(bob.token, [{ kind: 'user', id: ala.id }, { kind: 'user', id: cid.user.id }]);
+    const left = await openDm(bob.token, [
+      { kind: 'user', id: ala.id },
+      { kind: 'user', id: cid.user.id },
+    ]);
     await api('POST', `/channels/${left.id}/leave`, cid.token);
     const [leftBefore] = await t.db<{ dmKey: string }[]>`SELECT dm_key FROM chat_channels WHERE id = ${left.id}`;
     const historyBefore = (await messages(bob.token, polluted.id)).length;
@@ -225,7 +250,14 @@ describe('repair of DMs converted by an old mention (107_chat_dm_mention_guests.
     const fresh = await openDm(bob.token, [{ kind: 'agent', id: A_ID }]);
     expect(fresh.id).not.toBe(polluted.id);
     expect(fresh.kind).toBe('dm');
-    expect((await openDm(bob.token, [{ kind: 'agent', id: A_ID }, { kind: 'agent', id: B_ID }])).id).toBe(polluted.id);
+    expect(
+      (
+        await openDm(bob.token, [
+          { kind: 'agent', id: A_ID },
+          { kind: 'agent', id: B_ID },
+        ])
+      ).id,
+    ).toBe(polluted.id);
 
     const freshPeople = await openDm(ala.token, [{ kind: 'user', id: bob.id }]);
     expect(freshPeople.id).not.toBe(people.id);
@@ -238,14 +270,24 @@ describe('repair of DMs converted by an old mention (107_chat_dm_mention_guests.
   it('a conflicting member set keeps both conversations reachable', async () => {
     const repair = await readFile(new URL('./migrations/107_chat_dm_mention_guests.sql', import.meta.url), 'utf8');
     const dave = await t.login('dave@example.com', 'Dave');
-    const group = await openDm(dave.token, [{ kind: 'agent', id: A_ID }, { kind: 'agent', id: B_ID }]);
+    const group = await openDm(dave.token, [
+      { kind: 'agent', id: A_ID },
+      { kind: 'agent', id: B_ID },
+    ]);
     const polluted = await openDm(dave.token, [{ kind: 'agent', id: A_ID }]);
     await t.db`INSERT INTO chat_channel_members (channel_id, member_kind, member_id) VALUES (${polluted.id}, 'agent', ${B_ID})`;
     await t.db.unsafe(repair);
     const [row] = await t.db<{ dmKey: string; kind: string }[]>`SELECT dm_key, kind FROM chat_channels WHERE id = ${polluted.id}`;
     expect(row!.kind).toBe('group_dm');
     expect(row!.dmKey.endsWith(`#${polluted.id}`)).toBe(true);
-    expect((await openDm(dave.token, [{ kind: 'agent', id: A_ID }, { kind: 'agent', id: B_ID }])).id).toBe(group.id);
+    expect(
+      (
+        await openDm(dave.token, [
+          { kind: 'agent', id: A_ID },
+          { kind: 'agent', id: B_ID },
+        ])
+      ).id,
+    ).toBe(group.id);
     expect((await openDm(dave.token, [{ kind: 'agent', id: A_ID }])).id).not.toBe(polluted.id);
     // still in Dave's list
     const mine = (await api<{ channels: ChannelSummary[] }>('GET', '/channels', dave.token)).body.channels.map((c) => c.id);

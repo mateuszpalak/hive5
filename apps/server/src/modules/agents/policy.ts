@@ -44,7 +44,10 @@ const MENTION_MARKUP = /@\[[^\]\n]{1,120}\]\((?:user|agent):[0-9a-f-]{36}\)/gi;
  * triggers one.
  */
 export function parseOwnerCommand(body: string): OwnerCommand | null {
-  const text = body.replace(MENTION_MARKUP, ' ').replace(/(^|\s)@[\p{L}\p{N}][\p{L}\p{N}._-]*/giu, ' ').trim();
+  const text = body
+    .replace(MENTION_MARKUP, ' ')
+    .replace(/(^|\s)@[\p{L}\p{N}][\p{L}\p{N}._-]*/giu, ' ')
+    .trim();
   const m = /^!(stop|reset|off|on)[.!]?$/i.exec(text);
   return m ? (m[1]!.toLowerCase() as OwnerCommand) : null;
 }

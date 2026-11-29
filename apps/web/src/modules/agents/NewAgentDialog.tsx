@@ -2,8 +2,8 @@ import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 're
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowRight, Check, Info, MessageSquare, PencilLine, Shuffle, SlidersHorizontal, Users } from 'lucide-react';
 import { Badge, Button, CATALOG_MASCOTS, cn, DEFAULT_MASCOT, Dialog, EmptyState, Field, Input, Select, Spinner, toast } from '@/ui';
-import { useItem, useItems } from '../marketplace/api';
-import type { CatalogItemDetail, CatalogItemView } from '../marketplace/types';
+import { useCatalogItem, useCatalogItems } from '@/shell';
+import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 import { defaultValues } from './AgentForm';
 import { useAgentOptions } from './api';
 import { AgentAvatar } from './components';
@@ -71,7 +71,7 @@ const CARD =
   'group flex h-full w-full items-start gap-3 rounded-xl border bg-surface p-3 text-left transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:border-accent/70 hover:bg-accent-soft/25 hover:shadow-[0_6px_18px_-8px_rgb(120_53_15/0.35)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none';
 
 function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: () => void }) {
-  const items = useItems('agent');
+  const items = useCatalogItems('agent');
   const list = items.data ?? [];
   const details = useTemplateDetails(list);
   const teams = availableTeams(list.map((i) => i.slug));
@@ -92,10 +92,7 @@ function ChooseStep({ onPick, onClose }: { onPick: (p: Pick) => void; onClose: (
               </span>
             </button>
           </li>
-          {items.isLoading &&
-            [0, 1, 2, 3, 4].map((n) => (
-              <li key={n} aria-hidden className="h-[4.75rem] animate-pulse rounded-xl bg-surface-2" />
-            ))}
+          {items.isLoading && [0, 1, 2, 3, 4].map((n) => <li key={n} aria-hidden className="h-[4.75rem] animate-pulse rounded-xl bg-surface-2" />)}
           {list.map((item, n) => (
             <li key={item.slug}>
               <TemplatePickCard item={item} detail={details[n]?.data ?? null} onPick={() => onPick({ kind: 'template', slug: item.slug })} />
@@ -170,18 +167,20 @@ function TemplatePickCard({ item, detail, onPick }: { item: CatalogItemView; det
 // ---- step 2: only what matters now ---------------------------------------------------------------
 
 /** The plush mascots (stored as the emoji they ship with, so the avatar resolves to the art). */
-const MASCOT_CHOICES: { avatar: string; label: string }[] = [
-  { avatar: '🐝', label: 'Pszczoła' },
-  ...Object.entries(CATALOG_MASCOTS).map(([slug, avatar]) => ({ avatar, label: slug })),
-];
+const MASCOT_CHOICES: { avatar: string; label: string }[] = [{ avatar: '🐝', label: 'Pszczoła' }, ...Object.entries(CATALOG_MASCOTS).map(([slug, avatar]) => ({ avatar, label: slug }))];
 
 function TemplateCustomize({ slug, onBack, onClose, onCreate, busy }: { slug: string; onBack: () => void; onClose: () => void; onCreate: (v: AgentFormValues) => void; busy: boolean }) {
-  const item = useItem('agent', slug);
+  const item = useCatalogItem('agent', slug);
   if (item.isLoading || !item.data) {
     return (
       <Dialog open onClose={onClose} size="md" title="Dopasuj agenta">
         {item.isError || (!item.isLoading && !item.data) ? (
-          <EmptyState size="sm" title="Nie znaleziono szablonu" description={item.error ? (item.error as Error).message : `W katalogu nie ma agenta „${slug}”.`} action={<Button onClick={onBack}>Inne szablony</Button>} />
+          <EmptyState
+            size="sm"
+            title="Nie znaleziono szablonu"
+            description={item.error ? (item.error as Error).message : `W katalogu nie ma agenta „${slug}”.`}
+            action={<Button onClick={onBack}>Inne szablony</Button>}
+          />
         ) : (
           <Spinner className="mx-auto my-10 size-6" />
         )}
@@ -284,7 +283,10 @@ function CustomizeStep({
                   aria-label={`Maskotka: ${m.label}`}
                   aria-pressed={v.avatar === m.avatar}
                   onClick={() => set('avatar', m.avatar)}
-                  className={cn('grid size-10 place-items-center rounded-lg transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', v.avatar === m.avatar && 'bg-accent-soft ring-1 ring-accent')}
+                  className={cn(
+                    'grid size-10 place-items-center rounded-lg transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    v.avatar === m.avatar && 'bg-accent-soft ring-1 ring-accent',
+                  )}
                 >
                   <AgentAvatar agent={{ name: m.label, avatar: m.avatar, status: 'idle' }} size="sm" />
                 </button>
@@ -334,8 +336,20 @@ function CustomizeStep({
 
 // ---- a whole team -----------------------------------------------------------------------------------
 
-function TeamStep({ team, onBack, onClose, onCreate, progress }: { team: TeamTemplate; onBack: () => void; onClose: () => void; onCreate: (v: AgentFormValues[]) => Promise<void>; progress: { done: number; total: number } | null }) {
-  const items = useItems('agent');
+function TeamStep({
+  team,
+  onBack,
+  onClose,
+  onCreate,
+  progress,
+}: {
+  team: TeamTemplate;
+  onBack: () => void;
+  onClose: () => void;
+  onCreate: (v: AgentFormValues[]) => Promise<void>;
+  progress: { done: number; total: number } | null;
+}) {
+  const items = useCatalogItems('agent');
   const members = team.agents.map((slug) => (items.data ?? []).find((i) => i.slug === slug)).filter((i): i is CatalogItemView => !!i);
   const details = useTemplateDetails(members);
   // a template that already is in the team starts unticked (it would be a second copy)

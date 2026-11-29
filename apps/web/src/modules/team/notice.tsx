@@ -69,10 +69,24 @@ function HandoffDecision({ id, onResolved }: { id: string; onResolved: () => voi
         )}
       </dl>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="primary" icon={<Check className="size-4" />} loading={decide.isPending && decide.variables?.decision === 'accept'} disabled={decide.isPending} onClick={() => act('accept')}>
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<Check className="size-4" />}
+          loading={decide.isPending && decide.variables?.decision === 'accept'}
+          disabled={decide.isPending}
+          onClick={() => act('accept')}
+        >
           Przyjmij
         </Button>
-        <Button size="sm" variant="outline" icon={<X className="size-4" />} loading={decide.isPending && decide.variables?.decision === 'reject'} disabled={decide.isPending} onClick={() => act('reject')}>
+        <Button
+          size="sm"
+          variant="outline"
+          icon={<X className="size-4" />}
+          loading={decide.isPending && decide.variables?.decision === 'reject'}
+          disabled={decide.isPending}
+          onClick={() => act('reject')}
+        >
           Odrzuć
         </Button>
       </div>

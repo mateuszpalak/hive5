@@ -112,9 +112,7 @@ export function useComposerCommands(o: Options): SlashCommand[] {
         icon: <Sparkles />,
         // a 1:1 agent answers every message; elsewhere the request is addressed with a mention
         insert:
-          id === dmAgentId
-            ? { text: skillRequest(slug).replace(/^u/, 'U') }
-            : { text: `@${agent.name} ${skillRequest(slug)}`, mention: { kind: 'agent' as const, id: agent.id, name: agent.name } },
+          id === dmAgentId ? { text: skillRequest(slug).replace(/^u/, 'U') } : { text: `@${agent.name} ${skillRequest(slug)}`, mention: { kind: 'agent' as const, id: agent.id, name: agent.name } },
       }));
     });
     return [...actions, ...skills];

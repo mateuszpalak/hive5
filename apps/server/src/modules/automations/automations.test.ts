@@ -1,6 +1,21 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Agent, AgentRunResult, AgentsService, ChatService, CreateTaskInput, HiveNotification, Message, PostMessageInput, RunAgentOptions, StartWorkflowRunInput, Task, TasksService, WorkflowRun, WorkflowsService } from '@hive/contracts';
+import type {
+  Agent,
+  AgentRunResult,
+  AgentsService,
+  ChatService,
+  CreateTaskInput,
+  HiveNotification,
+  Message,
+  PostMessageInput,
+  RunAgentOptions,
+  StartWorkflowRunInput,
+  Task,
+  TasksService,
+  WorkflowRun,
+  WorkflowsService,
+} from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { automationsInternals } from './index.ts';
 import type { AutomationDef, AutomationRunRecord, IntegrationSummary } from './types.ts';
@@ -63,7 +78,20 @@ function installFakes(app: TestApp): void {
   const workflows = {
     async startRun(input: StartWorkflowRunInput) {
       startedWorkflows.push(input);
-      return { id: randomUUID(), workflowId: input.workflowId, workflowVersion: 1, orgId: input.orgId, projectId: input.projectId ?? null, taskId: input.taskId ?? null, status: 'running', context: input.context ?? {}, startedBy: input.startedBy, startedAt: new Date().toISOString(), finishedAt: null, steps: [] } satisfies WorkflowRun;
+      return {
+        id: randomUUID(),
+        workflowId: input.workflowId,
+        workflowVersion: 1,
+        orgId: input.orgId,
+        projectId: input.projectId ?? null,
+        taskId: input.taskId ?? null,
+        status: 'running',
+        context: input.context ?? {},
+        startedBy: input.startedBy,
+        startedAt: new Date().toISOString(),
+        finishedAt: null,
+        steps: [],
+      } satisfies WorkflowRun;
     },
     async approveGate() {
       throw new Error('nie w teście');
@@ -75,7 +103,21 @@ function installFakes(app: TestApp): void {
   const chat = {
     async postMessage(input: PostMessageInput) {
       posted.push({ channelId: input.channelId, body: input.body, author: input.author });
-      return { id: randomUUID(), channelId: input.channelId, threadId: null, author: input.author, body: input.body, mentions: [], reactions: [], attachments: [], replyCount: 0, metadata: input.metadata ?? {}, editedAt: null, deletedAt: null, createdAt: new Date().toISOString() } satisfies Message;
+      return {
+        id: randomUUID(),
+        channelId: input.channelId,
+        threadId: null,
+        author: input.author,
+        body: input.body,
+        mentions: [],
+        reactions: [],
+        attachments: [],
+        replyCount: 0,
+        metadata: input.metadata ?? {},
+        editedAt: null,
+        deletedAt: null,
+        createdAt: new Date().toISOString(),
+      } satisfies Message;
     },
     async getThreadTranscript() {
       throw new Error('nie w teście');
@@ -97,9 +139,27 @@ function installFakes(app: TestApp): void {
     },
   };
   const agent = (): Agent => ({
-    id: agentId, orgId, slug: 'digest', name: 'Digest', avatar: null, role: 'Raporty', description: '', persona: '', instructions: '', model: 'sonnet', provider: 'claude',
-    skills: [], apps: [], permissions: 'read_only', knowledgeScope: { kind: 'org' }, authorId: null, version: '1.0.0', source: 'custom', status: 'idle',
-    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    id: agentId,
+    orgId,
+    slug: 'digest',
+    name: 'Digest',
+    avatar: null,
+    role: 'Raporty',
+    description: '',
+    persona: '',
+    instructions: '',
+    model: 'sonnet',
+    provider: 'claude',
+    skills: [],
+    apps: [],
+    permissions: 'read_only',
+    knowledgeScope: { kind: 'org' },
+    authorId: null,
+    version: '1.0.0',
+    source: 'custom',
+    status: 'idle',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   });
   const agents = {
     async runAgent(id: string, opts: RunAgentOptions) {
@@ -154,7 +214,12 @@ beforeAll(async () => {
   member = { token: b.token, id: b.user.id };
   orgId = (await t.identity.listOrgs(owner.id))[0]!.id;
   installFakes(t);
-  const res = await t.app.inject({ method: 'POST', url: '/api/projects', headers: { ...t.bearer(owner.token), 'x-hive-org': orgId }, payload: { name: 'Backend', settings: { githubRepo: 'acme/backend' } } });
+  const res = await t.app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    headers: { ...t.bearer(owner.token), 'x-hive-org': orgId },
+    payload: { name: 'Backend', settings: { githubRepo: 'acme/backend' } },
+  });
   projectId = res.json<{ project: { id: string } }>().project.id;
 });
 
@@ -189,7 +254,14 @@ describe('automations CRUD', () => {
     expect((await api('PATCH', `/api/automations/${a.id}`, member.token, { enabled: false })).status).toBe(403);
     // and cannot create one owned by another user
     expect(
-      (await api('POST', '/api/automations', member.token, { name: 'x', ownerId: owner.id, trigger: { kind: 'event', event: 'task.created' }, actions: [{ kind: 'post_message', channelId, body: 'x' }] })).status,
+      (
+        await api('POST', '/api/automations', member.token, {
+          name: 'x',
+          ownerId: owner.id,
+          trigger: { kind: 'event', event: 'task.created' },
+          actions: [{ kind: 'post_message', channelId, body: 'x' }],
+        })
+      ).status,
     ).toBe(403);
 
     const patched = await api<{ automation: AutomationDef }>('PATCH', `/api/automations/${a.id}`, owner.token, { enabled: false, name: 'Digest' });
@@ -209,7 +281,11 @@ describe('automations CRUD', () => {
     const invalid = await api<{ error: string | null }>('POST', '/api/automations/schedule-preview', owner.token, { preset: { type: 'cron' }, cron: 'bad cron' });
     expect(invalid.body.error).toMatch(/cron/);
 
-    const options = await api<{ agents: { id: string }[]; apps: { slug: string; events: { event: string }[] }[]; members: unknown[]; workflows: unknown }>('GET', '/api/automations/options', member.token);
+    const options = await api<{ agents: { id: string }[]; apps: { slug: string; events: { event: string }[] }[]; members: unknown[]; workflows: unknown }>(
+      'GET',
+      '/api/automations/options',
+      member.token,
+    );
     expect(options.body.agents?.[0]?.id).toBe(agentId);
     expect(options.body.workflows).toBeNull(); // fake workflows service has no listWorkflows
     expect(options.body.members).toHaveLength(2);
@@ -364,7 +440,14 @@ describe('integrations + webhooks', () => {
       trigger: { kind: 'webhook', source: 'sentry', event: 'issue.created', filter: { 'issue.level': ['error', 'fatal'] } },
       dedupeKey: '{{issue.id}}',
       actions: [
-        { kind: 'create_task', projectId: '', title: 'Weryfikacja przyczyny i poprawka: {{issue.title}}', description: 'Sentry: {{issue.url}}\nWystąpienia: {{issue.count}}', priority: 'high', labels: ['bug', 'sentry'] },
+        {
+          kind: 'create_task',
+          projectId: '',
+          title: 'Weryfikacja przyczyny i poprawka: {{issue.title}}',
+          description: 'Sentry: {{issue.url}}\nWystąpienia: {{issue.count}}',
+          priority: 'high',
+          labels: ['bug', 'sentry'],
+        },
         { kind: 'run_workflow', workflowId, context: { issueId: '{{issue.id}}' } },
       ],
     });
@@ -413,7 +496,21 @@ describe('integrations + webhooks', () => {
       trigger: { kind: 'webhook', source: 'github', event: 'pull_request.opened', filter: { 'pr.draft': { $ne: true } } },
       actions: [{ kind: 'run_agent', agentId, instruction: 'Zrób review PR #{{pr.number}} w {{repo}}', wait: false }],
     });
-    const body = JSON.stringify({ action: 'opened', repository: { full_name: 'acme/backend' }, pull_request: { number: 12, title: 'feat', body: '', html_url: 'https://github.com/acme/backend/pull/12', state: 'open', draft: false, user: { login: 'ala' }, head: { ref: 'f', sha: 's1' }, base: { ref: 'main' } } });
+    const body = JSON.stringify({
+      action: 'opened',
+      repository: { full_name: 'acme/backend' },
+      pull_request: {
+        number: 12,
+        title: 'feat',
+        body: '',
+        html_url: 'https://github.com/acme/backend/pull/12',
+        state: 'open',
+        draft: false,
+        user: { login: 'ala' },
+        head: { ref: 'f', sha: 's1' },
+        base: { ref: 'main' },
+      },
+    });
     const res = await t.app.inject({
       method: 'POST',
       url: '/api/plugins/github/webhook', // no ?org= → org found by signature
@@ -462,7 +559,10 @@ describe('security', () => {
   });
 
   it('never delivers private knowledge docs of other users', async () => {
-    const a = await createAutomation({ name: 'Wiedza', trigger: { kind: 'event', event: 'knowledge.doc.changed' }, actions: [{ kind: 'post_message', channelId, body: '{{doc.title}}' }] }, member.token);
+    const a = await createAutomation(
+      { name: 'Wiedza', trigger: { kind: 'event', event: 'knowledge.doc.changed' }, actions: [{ kind: 'post_message', channelId, body: '{{doc.title}}' }] },
+      member.token,
+    );
     await t.bus.emit('knowledge.doc.changed', { change: 'created', doc: { id: randomUUID(), title: 'Prywatne', scope: { kind: 'user', orgId, userId: owner.id } } } as never);
     await t.bus.idle();
     expect(await runsOf(a.id)).toHaveLength(0);
@@ -485,7 +585,11 @@ describe('security', () => {
     try {
       const res = await api('POST', '/api/automations', member.token, { name: 'x', trigger: { kind: 'event', event: 'task.created' }, actions: [{ kind: 'post_message', channelId, body: 'x' }] });
       expect(res.status).toBe(400);
-      const other = await api('POST', '/api/automations', member.token, { name: 'x', trigger: { kind: 'event', event: 'task.created' }, actions: [{ kind: 'post_message', channelId: randomUUID(), body: 'x' }] });
+      const other = await api('POST', '/api/automations', member.token, {
+        name: 'x',
+        trigger: { kind: 'event', event: 'task.created' },
+        actions: [{ kind: 'post_message', channelId: randomUUID(), body: 'x' }],
+      });
       expect(other.status).toBe(400);
     } finally {
       outsiderOfChannel = '';

@@ -1,6 +1,6 @@
 import type { AutomationPollState, Id, IsoDate, JsonObject } from '@hive/contracts';
 import { AUTOMATION_POLL_MAX_INTERVAL_SECONDS, AUTOMATION_POLL_MIN_INTERVAL_SECONDS } from '@hive/contracts';
-import type { AppContext, AppPlugin, AppPoller, WebhookEvent } from '@hive/plugin-sdk';
+import type { AppPlugin, AppPoller, WebhookEvent } from '@hive/plugin-sdk';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import type { AutomationEngine } from './engine.ts';
 import { matchesEventName } from './filter.ts';
@@ -143,7 +143,10 @@ export class PollersRepo {
     return row ?? null;
   }
 
-  async finish(id: Id, input: { ok: true; cursor: string | null; fired: number; intervalSeconds: number } | { ok: false; error: string; failures: number; intervalSeconds: number }): Promise<PollerRow | null> {
+  async finish(
+    id: Id,
+    input: { ok: true; cursor: string | null; fired: number; intervalSeconds: number } | { ok: false; error: string; failures: number; intervalSeconds: number },
+  ): Promise<PollerRow | null> {
     const [row] = input.ok
       ? await this.#db<PollerRow[]>`
           UPDATE automation_pollers SET cursor = ${input.cursor}, last_polled_at = now(), last_error = NULL, failures = 0,
@@ -202,7 +205,9 @@ export class SeenEvents {
   }
 }
 
-export function toPollState(row: PollerRow): AutomationPollState & { id: Id; source: string; poller: string; scope: PollerRow['scope']; enabled: boolean; intervalSeconds: number; lastEventCount: number; lastEventAt: IsoDate | null } {
+export function toPollState(
+  row: PollerRow,
+): AutomationPollState & { id: Id; source: string; poller: string; scope: PollerRow['scope']; enabled: boolean; intervalSeconds: number; lastEventCount: number; lastEventAt: IsoDate | null } {
   return {
     id: row.id,
     automationId: row.automationId ?? '',

@@ -3,10 +3,20 @@ import { useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Hash, Lock, MessageCircle, Search, SlidersHorizontal, X } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { useSession } from '@/shell';
-import { markdownToPlain } from '@/lib/plain-text';
-import { chipAriaLabel, chipKey, hasSearchInput, OPERATOR_HELP, type ChipContext, type SearchChip } from '@/lib/search-chips';
-import { filterMenuItems, SearchChipPill, SuggestionContent, useSearchChips } from '@/lib/search-chips-ui';
+import {
+  useSession,
+  markdownToPlain,
+  chipAriaLabel,
+  chipKey,
+  hasSearchInput,
+  OPERATOR_HELP,
+  type ChipContext,
+  type SearchChip,
+  filterMenuItems,
+  SearchChipPill,
+  SuggestionContent,
+  useSearchChips,
+} from '@/shell';
 import { Avatar, Button, cn, Dialog, EmptyState, Menu, Spinner, Switch } from '@/ui';
 import { FileIcon } from '../attachments/FileIcon';
 import { formatBytes } from '../attachments/files';
@@ -213,7 +223,13 @@ export function SearchDialog({ open, onClose, channelId, channelLabel }: { open:
 
         {s.unresolved.length > 0 && (
           <p className="text-xs text-muted" role="status">
-            Nie rozpoznano: {s.unresolved.map((t) => <code key={t.start} className="mx-0.5 rounded bg-surface-2 px-1 py-px font-mono text-[11px] text-fg">{t.raw}</code>)} — wybierz z podpowiedzi albo popraw. Ten fragment nie zawęża wyników.
+            Nie rozpoznano:{' '}
+            {s.unresolved.map((t) => (
+              <code key={t.start} className="mx-0.5 rounded bg-surface-2 px-1 py-px font-mono text-[11px] text-fg">
+                {t.raw}
+              </code>
+            ))}{' '}
+            — wybierz z podpowiedzi albo popraw. Ten fragment nie zawęża wyników.
           </p>
         )}
 
@@ -335,7 +351,11 @@ function OperatorHelp({ onPick }: { onPick: (stub: string) => void }) {
       <ul className="grid gap-0.5 sm:grid-cols-2">
         {OPERATOR_HELP.map((o) => (
           <li key={o.op}>
-            <button type="button" onClick={() => onPick(o.insert)} className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
+            <button
+              type="button"
+              onClick={() => onPick(o.insert)}
+              className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+            >
               <code className="shrink-0 font-mono text-[13px] font-medium text-fg">{o.label}</code>
               <span className="truncate text-xs text-muted">{o.hint}</span>
             </button>

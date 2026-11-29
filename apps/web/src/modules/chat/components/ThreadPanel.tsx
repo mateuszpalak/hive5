@@ -32,7 +32,20 @@ export interface ThreadPanelProps {
 }
 
 /** Thread side panel (full-screen sheet on phones). */
-export function ThreadPanel({ channelId, rootId, title, lookup, directory, actions, canWrite, canModerate, highlightId, onClose, alsoSendLabel = 'Wyślij też na kanał', conversationId = null }: ThreadPanelProps) {
+export function ThreadPanel({
+  channelId,
+  rootId,
+  title,
+  lookup,
+  directory,
+  actions,
+  canWrite,
+  canModerate,
+  highlightId,
+  onClose,
+  alsoSendLabel = 'Wyślij też na kanał',
+  conversationId = null,
+}: ThreadPanelProps) {
   const thread = useThread(rootId);
   const [alsoSend, setAlsoSend] = useState(false);
   const alsoSendId = useId();
@@ -86,23 +99,22 @@ export function ThreadPanel({ channelId, rootId, title, lookup, directory, actio
             inThread
             header={
               <div className="border-b border-border pb-2">
-                <MessageItem
-                  message={thread.data.root}
-                  compact={false}
-                  lookup={lookup}
-                  directory={directory}
-                  actions={threadActions}
-                  canWrite={canWrite}
-                  canModerate={canModerate}
-                  inThread
-                />
+                <MessageItem message={thread.data.root} compact={false} lookup={lookup} directory={directory} actions={threadActions} canWrite={canWrite} canModerate={canModerate} inThread />
                 <div className="px-5 pt-2 text-xs font-medium text-subtle">{replies.length ? replyLabel(replies.length) : 'Brak odpowiedzi — zacznij wątek'}</div>
               </div>
             }
           />
           <div className="shrink-0 px-3 pb-3 md:px-4">
             <TypingLine entries={typing} lookup={lookup} waiting={batching} />
-            <Composer channelId={channelId} threadId={rootId} placeholder="Odpowiedz w wątku…" disabled={!canWrite} onSubmit={send} autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches} compact />
+            <Composer
+              channelId={channelId}
+              threadId={rootId}
+              placeholder="Odpowiedz w wątku…"
+              disabled={!canWrite}
+              onSubmit={send}
+              autoFocus={typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches}
+              compact
+            />
             {canWrite && alsoSendLabel && (
               <label htmlFor={alsoSendId} className="mt-1.5 flex cursor-pointer items-center gap-2 px-1 text-xs text-muted select-none">
                 <input id={alsoSendId} type="checkbox" className="size-3.5 accent-accent" checked={alsoSend} onChange={(e) => setAlsoSend(e.target.checked)} />

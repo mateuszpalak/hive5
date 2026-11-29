@@ -38,14 +38,7 @@ describe('renderTranscript', () => {
       { nameOf, channelName: '#ogólny' },
     );
     expect(md).toBe(
-      [
-        'Rozmowa w #ogólny',
-        '',
-        '**Ala** (2026-11-26 12:01): Hej @Reviewer zobacz',
-        '    druga linia',
-        '**Reviewer** [agent] (12:02): OK',
-        '**Ala** (2026-11-27 09:00): jutro',
-      ].join('\n'),
+      ['Rozmowa w #ogólny', '', '**Ala** (2026-11-26 12:01): Hej @Reviewer zobacz', '    druga linia', '**Reviewer** [agent] (12:02): OK', '**Ala** (2026-11-27 09:00): jutro'].join('\n'),
     );
   });
 });

@@ -95,7 +95,10 @@ describe('cards', () => {
   });
 
   it('classifies card fetch failures', async () => {
-    const f = (status: number): typeof fetch => async () => new Response('{}', { status });
+    const f =
+      (status: number): typeof fetch =>
+      async () =>
+        new Response('{}', { status });
     await expect(fetchRemoteCard('https://x/.well-known/agent-card.json', f(401))).rejects.toMatchObject({ kind: 'auth_failed' });
     await expect(fetchRemoteCard('https://x/.well-known/agent-card.json', f(500))).rejects.toMatchObject({ kind: 'unreachable' });
     await expect(fetchRemoteCard('https://x/.well-known/agent-card.json', f(404))).rejects.toMatchObject({ kind: 'invalid_card' });
@@ -126,10 +129,13 @@ describe('client helpers', () => {
 
   it('adds headers without overriding the caller', async () => {
     let seen: Headers | null = null;
-    const f = withHeaders(async (_i, init) => {
-      seen = new Headers(init?.headers);
-      return new Response('');
-    }, { authorization: 'Bearer a', 'x-extra': '1' });
+    const f = withHeaders(
+      async (_i, init) => {
+        seen = new Headers(init?.headers);
+        return new Response('');
+      },
+      { authorization: 'Bearer a', 'x-extra': '1' },
+    );
     await f('https://x', { headers: { authorization: 'Bearer b' } });
     expect(seen!.get('authorization')).toBe('Bearer b');
     expect(seen!.get('x-extra')).toBe('1');

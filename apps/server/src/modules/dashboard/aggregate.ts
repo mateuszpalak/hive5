@@ -70,7 +70,9 @@ export async function aggregate(
   const activity = parts.flatMap((p) => p.activity ?? []);
   const inProject = <T extends { projectId?: string | null | undefined }>(x: T) => !query.projectId || !x.projectId || x.projectId === query.projectId;
   return {
-    decisions: dedupe(decisions.filter(inProject)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100),
+    decisions: dedupe(decisions.filter(inProject))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 100),
     activity: dedupe(activity.filter(inProject))
       .sort((a, b) => b.at.localeCompare(a.at))
       .slice(0, 60),

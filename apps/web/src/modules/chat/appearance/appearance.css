@@ -46,8 +46,12 @@
 .chat-frame[data-chat-wallpaper='honeycomb'] {
   background-color: var(--color-bg);
   background-image: linear-gradient(var(--chat-wall-veil), var(--chat-wall-veil)), var(--honeycomb);
-  background-size: auto, 45.033px 78px;
-  background-position: 0 0, center top;
+  background-size:
+    auto,
+    45.033px 78px;
+  background-position:
+    0 0,
+    center top;
 }
 .chat-frame[data-chat-wallpaper='meadow'] {
   background-color: var(--chat-wall-haze);

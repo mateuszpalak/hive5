@@ -99,7 +99,10 @@ export function NoticeIsland() {
   // (seen only as the count) leave on the same clock; decisions never do.
   const noticeKey = notice?.key;
   const sticky = notice?.sticky ?? true;
-  const queuedMessages = state.list.filter((n) => !n.sticky).map((n) => n.key).join(' ');
+  const queuedMessages = state.list
+    .filter((n) => !n.sticky)
+    .map((n) => n.key)
+    .join(' ');
   useEffect(() => {
     if (!noticeKey || engaged || !visible) return;
     const doomed = sticky ? queuedMessages.split(' ').filter(Boolean) : [noticeKey];
@@ -290,12 +293,8 @@ export function NoticeIsland() {
                   )}
                   {!open && notice.body && <span className="text-sidebar-muted"> · {notice.body}</span>}
                 </span>
-                {notice.sticky && (
-                  <Hand className="size-4 shrink-0 text-accent" aria-label="Czeka na Ciebie" role="img" />
-                )}
-                {!open && count > 1 && (
-                  <CountBadge count={count} className="shadow-none" />
-                )}
+                {notice.sticky && <Hand className="size-4 shrink-0 text-accent" aria-label="Czeka na Ciebie" role="img" />}
+                {!open && count > 1 && <CountBadge count={count} className="shadow-none" />}
                 {!open && count > 1 && <span className="sr-only">powiadomień w kolejce: {count}</span>}
               </button>
               {open && count > 1 && (
@@ -337,7 +336,11 @@ export function NoticeIsland() {
                     {timeLabel(notice.createdAt)}
                   </time>
                 </div>
-                {notice.sticky && <Badge tone="waiting" className="mb-2 group-has-[[data-notice-replaces-body]]/notice:hidden">Czeka na Ciebie</Badge>}
+                {notice.sticky && (
+                  <Badge tone="waiting" className="mb-2 group-has-[[data-notice-replaces-body]]/notice:hidden">
+                    Czeka na Ciebie
+                  </Badge>
+                )}
                 {notice.body && <p className="mb-3 line-clamp-4 text-sm break-words whitespace-pre-line text-fg group-has-[[data-notice-replaces-body]]/notice:hidden">{notice.body}</p>}
                 <div className="space-y-2 empty:hidden">
                   <ModuleSlot name="notice.actions" props={slotProps} />

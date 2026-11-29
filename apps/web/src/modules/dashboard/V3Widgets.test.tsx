@@ -25,7 +25,16 @@ afterEach(() => {
   push.mockReset();
 });
 
-const totals = (costUsd: number, extra: Partial<UsageTotals> = {}): UsageTotals => ({ turns: 3, inputTokens: 12_000, outputTokens: 800, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd, costPartial: false, ...extra });
+const totals = (costUsd: number, extra: Partial<UsageTotals> = {}): UsageTotals => ({
+  turns: 3,
+  inputTokens: 12_000,
+  outputTokens: 800,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  costUsd,
+  costPartial: false,
+  ...extra,
+});
 
 describe('UsageWidget', () => {
   it('shows today / 7 days and the per-agent table', async () => {
@@ -74,7 +83,12 @@ describe('RemindersWidget', () => {
     });
     const res: RemindersWidgetResponse = {
       source: 'service',
-      due: [r('d1', { target: { kind: 'message', channelId: 'c1', messageId: 'm1', threadId: null }, preview: { channelName: '#zespół', authorName: 'Ala', excerpt: 'Sprawdź PR', link: '/chat/c1?message=m1' } })],
+      due: [
+        r('d1', {
+          target: { kind: 'message', channelId: 'c1', messageId: 'm1', threadId: null },
+          preview: { channelName: '#zespół', authorName: 'Ala', excerpt: 'Sprawdź PR', link: '/chat/c1?message=m1' },
+        }),
+      ],
       upcoming: [r('u1', { status: 'pending', note: 'Spotkanie z klientem', remindAt: '2099-01-01T09:00:00.000Z' })],
     };
     get.mockResolvedValue(res);

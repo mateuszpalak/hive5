@@ -39,7 +39,19 @@ import { loadRecents } from '@/lib/recents';
 const channels = [
   { id: CH_GENERAL, kind: 'public', name: 'ogólny', isDefault: true, unread: 0, mentions: 0, lastMessageAt: null, createdAt: '2026-01-01T00:00:00Z' },
   { id: CH_LODZ, kind: 'public', name: 'łódź-biuro', unread: 4, mentions: 0, lastMessageAt: null, createdAt: '2026-01-01T00:00:00Z' },
-  { id: CH_DM, kind: 'dm', name: '', unread: 1, mentions: 0, lastMessageAt: '2026-02-01T00:00:00Z', createdAt: '2026-01-01T00:00:00Z', members: [{ kind: 'user', id: 'me' }, { kind: 'user', id: 'u2' }] },
+  {
+    id: CH_DM,
+    kind: 'dm',
+    name: '',
+    unread: 1,
+    mentions: 0,
+    lastMessageAt: '2026-02-01T00:00:00Z',
+    createdAt: '2026-01-01T00:00:00Z',
+    members: [
+      { kind: 'user', id: 'me' },
+      { kind: 'user', id: 'u2' },
+    ],
+  },
 ];
 const directory = {
   users: [
@@ -138,9 +150,7 @@ describe('⌘K palette', () => {
     expect(await screen.findByLabelText('Usuń filtr Autor: Ala Kowalska')).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText('Szukaj w wiadomościach…'), { target: { value: 'has:link ' } });
     expect(await screen.findByLabelText('Usuń filtr Zawiera: link')).toBeTruthy();
-    await waitFor(() =>
-      expect(http.get).toHaveBeenCalledWith('/api/chat/search', { query: { q: '', from: 'user:u2', has: 'link', limit: 12 } }),
-    );
+    await waitFor(() => expect(http.get).toHaveBeenCalledWith('/api/chat/search', { query: { q: '', from: 'user:u2', has: 'link', limit: 12 } }));
     expect(await screen.findByText(/Brak wiadomości z tymi filtrami/)).toBeTruthy();
     const field = screen.getByPlaceholderText('Szukaj w wiadomościach…');
     fireEvent.keyDown(field, { key: 'Backspace' });

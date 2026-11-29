@@ -57,9 +57,7 @@ export function buildSettingsPatch(i: Pick<IntegrationSummary, 'slug' | 'fields'
   }
   const m = MAPPINGS[i.slug];
   if (m) {
-    patch[m.key] = rows
-      .filter((r) => r.projectId && r.value.trim())
-      .map((r) => ({ projectId: r.projectId, [m.valueKey]: r.value.trim() }));
+    patch[m.key] = rows.filter((r) => r.projectId && r.value.trim()).map((r) => ({ projectId: r.projectId, [m.valueKey]: r.value.trim() }));
   }
   return patch;
 }

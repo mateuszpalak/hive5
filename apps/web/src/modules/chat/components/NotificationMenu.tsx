@@ -48,28 +48,32 @@ export function NotificationMenu({ channel }: { channel: ChannelSummary }) {
   const def = defaultNotificationLevel(channel.kind);
   const items: MenuItem[] = [
     { type: 'label', label: isDirect(channel) ? 'Powiadomienia z tej rozmowy' : 'Powiadomienia z tego kanału' },
-    ...CHANNEL_NOTIFICATION_LEVELS.map(
-      (level): MenuItem => ({
-        label: (
-          <span className="flex flex-col">
-            <span>
-              {CHANNEL_NOTIFICATION_LEVEL_LABELS[level]}
-              {level === def && <span className="text-subtle"> (domyślnie)</span>}
-            </span>
-            <span className="text-xs text-subtle">{LEVEL_HINTS[level]}</span>
+    ...CHANNEL_NOTIFICATION_LEVELS.map((level): MenuItem => ({
+      label: (
+        <span className="flex flex-col">
+          <span>
+            {CHANNEL_NOTIFICATION_LEVEL_LABELS[level]}
+            {level === def && <span className="text-subtle"> (domyślnie)</span>}
           </span>
-        ),
-        icon: level === current ? <Check /> : level === 'mentions' ? <AtSign /> : levelIcon(level),
-        onSelect: () => set(level === def ? null : level),
-      }),
-    ),
+          <span className="text-xs text-subtle">{LEVEL_HINTS[level]}</span>
+        </span>
+      ),
+      icon: level === current ? <Check /> : level === 'mentions' ? <AtSign /> : levelIcon(level),
+      onSelect: () => set(level === def ? null : level),
+    })),
   ];
   return (
     <Menu
       align="end"
       items={items}
       trigger={(p) => (
-        <Button {...p} variant="ghost" size="icon-sm" aria-label={`Powiadomienia: ${CHANNEL_NOTIFICATION_LEVEL_LABELS[current]}`} title={`Powiadomienia: ${CHANNEL_NOTIFICATION_LEVEL_LABELS[current]}`}>
+        <Button
+          {...p}
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Powiadomienia: ${CHANNEL_NOTIFICATION_LEVEL_LABELS[current]}`}
+          title={`Powiadomienia: ${CHANNEL_NOTIFICATION_LEVEL_LABELS[current]}`}
+        >
           {levelIcon(current)}
         </Button>
       )}

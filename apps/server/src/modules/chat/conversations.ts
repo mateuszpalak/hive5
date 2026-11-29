@@ -60,7 +60,13 @@ export function autoTitle(body: string): string {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .split('\n')
-    .map((l) => l.replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, '').replace(/[*_`~]+/g, '').replace(/\s+/g, ' ').trim())
+    .map((l) =>
+      l
+        .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, '')
+        .replace(/[*_`~]+/g, '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
     .find((l) => /[\p{L}\p{N}]/u.test(l));
   if (!text) return '';
   if (text.length <= AUTO_TITLE_MAX) return text.replace(/[\s.,;:!?-]+$/u, '') || text;
@@ -197,7 +203,13 @@ export class ChatConversations {
     }
     if (Object.keys(sets).length) {
       await this.#db`UPDATE chat_conversations SET ${this.#db(sets as Record<string, string>)} WHERE id = ${conversationId}`;
-      await this.#ctx.audit({ orgId: a.channel.orgId, actor: { kind: 'user', id: userId }, action: 'chat.conversation.update', target: `conversation:${conversationId}`, data: { fields: Object.keys(sets) } });
+      await this.#ctx.audit({
+        orgId: a.channel.orgId,
+        actor: { kind: 'user', id: userId },
+        action: 'chat.conversation.update',
+        target: `conversation:${conversationId}`,
+        data: { fields: Object.keys(sets) },
+      });
     }
     // archiving closes the tab for me too; reopening brings it back
     const hidden = patch.hidden ?? (patch.archived === true ? true : patch.archived === false ? false : undefined);

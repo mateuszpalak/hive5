@@ -17,7 +17,8 @@ import { getTheme, THEME_EVENT } from '@/lib/theme';
 /** a header counts as the window's title bar when it starts this close to the top edge */
 const TOP_EDGE_PX = 2;
 const DRAG_ATTR = 'data-tauri-drag-region';
-const INTERACTIVE = 'a,button,input,select,textarea,label,summary,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="link"],[role="menuitem"],[role="tab"],[tabindex]:not([tabindex="-1"])';
+const INTERACTIVE =
+  'a,button,input,select,textarea,label,summary,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="link"],[role="menuitem"],[role="tab"],[tabindex]:not([tabindex="-1"])';
 
 export function isMacUserAgent(nav: Pick<Navigator, 'platform' | 'userAgent'> = navigator): boolean {
   return /mac/i.test(nav.platform || nav.userAgent || '') && !/iphone|ipad|ipod/i.test(nav.userAgent || '');

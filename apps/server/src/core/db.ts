@@ -9,8 +9,8 @@ import postgres from 'postgres';
  *   @hive/contracts) instead of Date objects.
  * - jsonb is parsed to JS values; pass objects with `sql.json(value)` or `${value}::jsonb`.
  */
-export type Db = postgres.Sql<{}>;
-export type Tx = postgres.TransactionSql<{}>;
+export type Db = postgres.Sql;
+export type Tx = postgres.TransactionSql;
 /** Something you can run queries with: the pool or a transaction. */
 export type Queryable = Db | Tx;
 

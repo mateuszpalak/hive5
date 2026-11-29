@@ -36,7 +36,11 @@ export function setAgentActivity(messageId: Id, activity: string | null): void {
 }
 
 export function useAgentActivity(messageId: Id): string | null {
-  return useSyncExternalStore(agentActivity.subscribe, () => agentActivity.get().get(messageId) ?? null, () => null);
+  return useSyncExternalStore(
+    agentActivity.subscribe,
+    () => agentActivity.get().get(messageId) ?? null,
+    () => null,
+  );
 }
 
 /**
@@ -83,7 +87,11 @@ const NO_BATCHING: readonly AgentBatching[] = [];
 
 export function useAgentBatching(channelId: Id, threadId: Id | null, conversationId: Id | null): readonly AgentBatching[] {
   const key = batchingKey(channelId, threadId, conversationId);
-  return useSyncExternalStore(agentBatching.subscribe, () => agentBatching.get().get(key) ?? NO_BATCHING, () => NO_BATCHING);
+  return useSyncExternalStore(
+    agentBatching.subscribe,
+    () => agentBatching.get().get(key) ?? NO_BATCHING,
+    () => NO_BATCHING,
+  );
 }
 
 const LAST_KEY = 'hive.chat.lastChannel';

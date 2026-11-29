@@ -26,7 +26,21 @@ const exposed: ExposedAgentView[] = [
     endpointUrl: 'https://hive.test/a2a/org/code-reviewer',
     updatedAt: null,
   },
-  { ...({} as ExposedAgentView), agentId: 'a2', slug: 'qa', name: 'QA', avatar: null, role: '', published: false, cardPublic: true, customSkills: null, skills: [], cardUrl: 'u2', endpointUrl: 'e2', updatedAt: null },
+  {
+    ...({} as ExposedAgentView),
+    agentId: 'a2',
+    slug: 'qa',
+    name: 'QA',
+    avatar: null,
+    role: '',
+    published: false,
+    cardPublic: true,
+    customSkills: null,
+    skills: [],
+    cardUrl: 'u2',
+    endpointUrl: 'e2',
+    updatedAt: null,
+  },
 ];
 
 const remote: RemoteAgent = {
@@ -114,7 +128,11 @@ describe('logic', () => {
   });
 
   it('builds request bodies', () => {
-    expect(toCreateBody({ ...emptyForm, cardUrl: ' https://x ', name: ' ', slug: 'abc', authKind: 'bearer', token: ' t ' })).toEqual({ cardUrl: 'https://x', slug: 'abc', auth: { kind: 'bearer', token: 't' } });
+    expect(toCreateBody({ ...emptyForm, cardUrl: ' https://x ', name: ' ', slug: 'abc', authKind: 'bearer', token: ' t ' })).toEqual({
+      cardUrl: 'https://x',
+      slug: 'abc',
+      auth: { kind: 'bearer', token: 't' },
+    });
     expect(authBody({ ...emptyForm, authKind: 'api_key', headerName: 'X-Key', key: '' })).toEqual({ kind: 'api_key', headerName: 'X-Key' });
     expect(formFromAgent({ ...remote, auth: { kind: 'api_key', headerName: 'X-K', configured: true } })).toMatchObject({ slug: 'pogoda', authKind: 'api_key', headerName: 'X-K', token: '' });
   });

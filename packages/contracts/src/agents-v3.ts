@@ -45,10 +45,7 @@ export const RUN_TRIGGER_LABELS: Record<RunTriggerKind, string> = {
  * - webhook / event: external or third-party input → false
  * - agent: inherits from the parent run (`parentOnBehalfOfOwner`, default false)
  */
-export function makeProvenance(
-  kind: RunTriggerKind,
-  opts: { actorId?: Id; sourceId?: string; ownerId?: Id | null; parentOnBehalfOfOwner?: boolean } = {},
-): RunProvenance {
+export function makeProvenance(kind: RunTriggerKind, opts: { actorId?: Id; sourceId?: string; ownerId?: Id | null; parentOnBehalfOfOwner?: boolean } = {}): RunProvenance {
   let onBehalfOfOwner: boolean;
   switch (kind) {
     case 'user':
@@ -253,22 +250,7 @@ export interface UsageReport {
 // Readable agent activity (p.13)
 // ---------------------------------------------------------------------------------------------
 
-export type AgentActivityVerb =
-  | 'read'
-  | 'searched'
-  | 'edited'
-  | 'created'
-  | 'deleted'
-  | 'ran'
-  | 'tested'
-  | 'fetched'
-  | 'called'
-  | 'delegated'
-  | 'asked'
-  | 'replied'
-  | 'thought'
-  | 'guarded'
-  | 'failed';
+export type AgentActivityVerb = 'read' | 'searched' | 'edited' | 'created' | 'deleted' | 'ran' | 'tested' | 'fetched' | 'called' | 'delegated' | 'asked' | 'replied' | 'thought' | 'guarded' | 'failed';
 
 export const AGENT_ACTIVITY_VERB_LABELS: Record<AgentActivityVerb, string> = {
   read: 'Przeczytał',
@@ -311,7 +293,15 @@ export interface AgentActivityRow {
   /** pointer to the raw events (the „surowy log” toggle) */
   rawRef: { fromSeq: number; toSeq: number | null; toolUseId?: string };
   /** structured extras (diff stats, exit code, test counts) */
-  detail?: { added?: number; removed?: number; exitCode?: number; passed?: number; failed?: number; count?: number; /** `asked`: the tool row the permission request is about (shown right before it) */ forRowId?: string };
+  detail?: {
+    added?: number;
+    removed?: number;
+    exitCode?: number;
+    passed?: number;
+    failed?: number;
+    count?: number;
+    /** `asked`: the tool row the permission request is about (shown right before it) */ forRowId?: string;
+  };
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
 }
@@ -395,10 +385,7 @@ export function activityTool(row: Pick<AgentActivityRow, 'verb' | 'object'>): { 
   return { key: `tool:${name}`, label: name };
 }
 
-export function summarizeActivity(
-  rows: readonly AgentActivityRow[],
-  run: { id: Id; status: RunStatus; startedAt: IsoDate; finishedAt: IsoDate | null },
-): AgentRunWorkSummary {
+export function summarizeActivity(rows: readonly AgentActivityRow[], run: { id: Id; status: RunStatus; startedAt: IsoDate; finishedAt: IsoDate | null }): AgentRunWorkSummary {
   const steps = rows.filter((r) => r.verb !== 'replied');
   const tools = new Map<string, AgentWorkTool>();
   for (const r of steps) {

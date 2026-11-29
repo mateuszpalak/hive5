@@ -77,15 +77,19 @@ function otherOpenRequirements(approval: Approval): number {
 
 /** One-line summary for lists: „2 z 6 wymagań spełnionych · czeka na: Bartka, Cezarego”. */
 export function gateSummary(approval: Approval, memberName: (id: string) => string, viewerId?: string): { progress: string | null; waiting: string | null } {
-  const progress = approval.card ? (() => {
-    const { met, total } = cardProgress(approval.card);
-    return `${met} z ${total} ${plural(total, 'wymagania', 'wymagań', 'wymagań')} ${plural(met, 'spełnione', 'spełnione', 'spełnionych')}`;
-  })() : null;
+  const progress = approval.card
+    ? (() => {
+        const { met, total } = cardProgress(approval.card);
+        return `${met} z ${total} ${plural(total, 'wymagania', 'wymagań', 'wymagań')} ${plural(met, 'spełnione', 'spełnione', 'spełnionych')}`;
+      })()
+    : null;
   const all = waitingOn(approval);
   const mine = viewerId !== undefined && all.includes(viewerId);
   const ids = all.filter((id) => id !== viewerId);
   const shown = ids.slice(0, 3).map((id) => firstName(memberName(id)));
-  const others = ids.length ? `${shown.join(', ')}${ids.length > shown.length ? ` i ${ids.length - shown.length} ${plural(ids.length - shown.length, 'inna osoba', 'inne osoby', 'innych osób')}` : ''}` : '';
+  const others = ids.length
+    ? `${shown.join(', ')}${ids.length > shown.length ? ` i ${ids.length - shown.length} ${plural(ids.length - shown.length, 'inna osoba', 'inne osoby', 'innych osób')}` : ''}`
+    : '';
   const waiting = mine ? `potrzebny Twój głos${others ? ` · czekają też: ${others}` : ''}` : others ? `czeka na: ${others}` : null;
   return { progress, waiting };
 }

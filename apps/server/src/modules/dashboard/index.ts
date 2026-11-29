@@ -31,10 +31,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const known = (await providers.latestLimits([userId], 'claude').catch(() => new Map<Id, ProviderLimits>())).get(userId);
     if (known && !known.stale) return known;
     // a fresh read is cached by the provider (~4 min); never let it hold the dashboard up
-    const fresh = await Promise.race([
-      providers.limits(userId, 'claude').catch(() => null),
-      new Promise<null>((r) => setTimeout(() => r(null), 2500).unref()),
-    ]);
+    const fresh = await Promise.race([providers.limits(userId, 'claude').catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 2500).unref())]);
     return fresh && fresh.windows.length ? fresh : (known ?? null);
   }
 

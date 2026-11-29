@@ -54,12 +54,7 @@ export interface LoadedModules {
 }
 
 /** Discover `<modulesDir>/<name>/index.ts` exporting `register(ctx)` and register each under /api/<name>. */
-export async function loadModules(opts: {
-  modulesDir: string;
-  base: ModuleContextBase;
-  log: Logger;
-  only?: string[];
-}): Promise<LoadedModules> {
+export async function loadModules(opts: { modulesDir: string; base: ModuleContextBase; log: Logger; only?: string[] }): Promise<LoadedModules> {
   const readyHooks: { name: string; fn: () => void | Promise<void> }[] = [];
   const closeHooks: { name: string; fn: () => void | Promise<void> }[] = [];
   const names: string[] = [];

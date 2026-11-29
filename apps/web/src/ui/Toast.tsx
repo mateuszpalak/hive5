@@ -72,33 +72,33 @@ export function Toaster() {
         {latestError && <Announcement key={latestError.id} item={latestError} />}
       </div>
       <section aria-label="Powiadomienia" className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 p-4 sm:inset-x-auto sm:right-0 sm:items-end">
-      {list.map((t) => {
-        const Icon = icons[t.tone];
-        return (
-          <div key={t.id} className="pointer-events-auto flex w-full max-w-sm animate-pop-in items-start gap-3 rounded-xl border border-border bg-surface p-3 shadow-pop">
-            <Icon aria-hidden className={cn('mt-0.5 size-5 shrink-0', iconColor[t.tone])} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t.title}</p>
-              {t.description && <p className="mt-0.5 text-sm break-words text-muted">{t.description}</p>}
-              {t.action && (
-                <button
-                  type="button"
-                  className="mt-1.5 text-sm font-medium text-link"
-                  onClick={() => {
-                    t.action!.onClick();
-                    dismiss(t.id);
-                  }}
-                >
-                  {t.action.label}
-                </button>
-              )}
+        {list.map((t) => {
+          const Icon = icons[t.tone];
+          return (
+            <div key={t.id} className="pointer-events-auto flex w-full max-w-sm animate-pop-in items-start gap-3 rounded-xl border border-border bg-surface p-3 shadow-pop">
+              <Icon aria-hidden className={cn('mt-0.5 size-5 shrink-0', iconColor[t.tone])} />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{t.title}</p>
+                {t.description && <p className="mt-0.5 text-sm break-words text-muted">{t.description}</p>}
+                {t.action && (
+                  <button
+                    type="button"
+                    className="mt-1.5 text-sm font-medium text-link"
+                    onClick={() => {
+                      t.action!.onClick();
+                      dismiss(t.id);
+                    }}
+                  >
+                    {t.action.label}
+                  </button>
+                )}
+              </div>
+              <button type="button" aria-label="Zamknij" onClick={() => dismiss(t.id)} className="text-subtle hover:text-fg">
+                <X className="size-4" />
+              </button>
             </div>
-            <button type="button" aria-label="Zamknij" onClick={() => dismiss(t.id)} className="text-subtle hover:text-fg">
-              <X className="size-4" />
-            </button>
-          </div>
-        );
-      })}
+          );
+        })}
       </section>
     </>,
     document.body,

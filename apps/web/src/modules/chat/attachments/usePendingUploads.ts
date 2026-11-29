@@ -102,7 +102,11 @@ export function usePendingUploads(channelId: Id, draftKey: string | null) {
       const done = itemsRef.current.filter((i) => i.status === 'done');
       for (const i of itemsRef.current) if (i.previewUrl) URL.revokeObjectURL(i.previewUrl);
       if (draftKey) {
-        if (done.length) KEPT.set(draftKey, done.map((i) => ({ ...i, previewUrl: null })));
+        if (done.length)
+          KEPT.set(
+            draftKey,
+            done.map((i) => ({ ...i, previewUrl: null })),
+          );
         else KEPT.delete(draftKey);
       }
     },

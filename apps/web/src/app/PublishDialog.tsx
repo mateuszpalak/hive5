@@ -8,7 +8,19 @@ import { Button, Dialog, Field, Select, Spinner, Textarea, toast } from '@/ui';
  * "Opublikuj w marketplace organizacji" — for agents, workflows and automations created in their
  * own modules. `build` serializes the definition when the user confirms (it may need lookups).
  */
-export function PublishButton({ kind, slug, name, build, disabledReason }: { kind: PublishPayload['kind']; slug: string; name: string; build: () => Promise<PublishPayload> | PublishPayload; disabledReason?: string }) {
+export function PublishButton({
+  kind,
+  slug,
+  name,
+  build,
+  disabledReason,
+}: {
+  kind: PublishPayload['kind'];
+  slug: string;
+  name: string;
+  build: () => Promise<PublishPayload> | PublishPayload;
+  disabledReason?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>

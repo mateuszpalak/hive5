@@ -98,7 +98,10 @@ export function FeedbackButtons({ rating, onUp, onDown }: { rating: AgentFeedbac
 export function MyRatingMark({ rating }: { rating: AgentFeedbackRating }) {
   const Icon = rating === 'up' ? ThumbsUp : ThumbsDown;
   return (
-    <span className="inline-flex shrink-0 items-center text-subtle" title={rating === 'up' ? 'Oceniłeś tę odpowiedź dobrze — widzisz to tylko Ty' : 'Oceniłeś tę odpowiedź słabo — widzisz to tylko Ty'}>
+    <span
+      className="inline-flex shrink-0 items-center text-subtle"
+      title={rating === 'up' ? 'Oceniłeś tę odpowiedź dobrze — widzisz to tylko Ty' : 'Oceniłeś tę odpowiedź słabo — widzisz to tylko Ty'}
+    >
       <Icon className="size-3" aria-hidden />
       <span className="sr-only">{rating === 'up' ? 'Twoja ocena: dobra odpowiedź' : 'Twoja ocena: słaba odpowiedź'}</span>
     </span>

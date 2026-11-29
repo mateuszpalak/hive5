@@ -3,14 +3,24 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthTokenResponse, Id } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { cheapestModel } from '../quick-judge.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** Idea F3: the chat router's one small scoring call, paid by the message author. */
 
 describe('cheapestModel', () => {
   it('prefers Haiku, then a small/fast model, else the provider default', () => {
-    expect(cheapestModel([{ id: 'sonnet', label: 'Sonnet' }, { id: 'haiku', label: 'Claude Haiku (szybki)' }])).toBe('haiku');
-    expect(cheapestModel([{ id: 'big', label: 'Big' }, { id: 'gpt-mini', label: 'Mini' }])).toBe('gpt-mini');
+    expect(
+      cheapestModel([
+        { id: 'sonnet', label: 'Sonnet' },
+        { id: 'haiku', label: 'Claude Haiku (szybki)' },
+      ]),
+    ).toBe('haiku');
+    expect(
+      cheapestModel([
+        { id: 'big', label: 'Big' },
+        { id: 'gpt-mini', label: 'Mini' },
+      ]),
+    ).toBe('gpt-mini');
     expect(cheapestModel([{ id: 'sonnet', label: 'Sonnet' }])).toBeUndefined();
   });
 });

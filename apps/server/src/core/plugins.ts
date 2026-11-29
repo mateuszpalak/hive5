@@ -15,9 +15,7 @@ export interface PluginVersionInfo {
   sha256: string;
 }
 
-export type LoadedPlugin =
-  | { kind: 'provider'; info: PluginVersionInfo; instance: ProviderPlugin }
-  | { kind: 'app'; info: PluginVersionInfo; instance: AppPlugin };
+export type LoadedPlugin = { kind: 'provider'; info: PluginVersionInfo; instance: ProviderPlugin } | { kind: 'app'; info: PluginVersionInfo; instance: AppPlugin };
 
 /**
  * Code plugins live in `plugins/<slug>/<version>/` (manifest.json + entry, default index.ts).
@@ -67,7 +65,11 @@ export class PluginRegistry {
             this.#log.warn({ err, dir }, 'skipping invalid plugin version');
           }
         }
-        if (versions.length) found.set(slugDir.name, versions.sort((a, b) => semver.rcompare(a.version, b.version)));
+        if (versions.length)
+          found.set(
+            slugDir.name,
+            versions.sort((a, b) => semver.rcompare(a.version, b.version)),
+          );
       }
     }
     this.#available = found;
@@ -120,10 +122,7 @@ export class PluginRegistry {
       log: this.#log.child({ plugin: `${info.slug}@${info.version}` }),
       baseUrl: this.#baseUrl,
     };
-    const loaded: LoadedPlugin =
-      def.kind === 'provider'
-        ? { kind: 'provider', info, instance: await def.create(host) }
-        : { kind: 'app', info, instance: await def.create(host) };
+    const loaded: LoadedPlugin = def.kind === 'provider' ? { kind: 'provider', info, instance: await def.create(host) } : { kind: 'app', info, instance: await def.create(host) };
     this.#loaded.set(`${info.slug}@${info.version}`, loaded);
     this.#log.info({ plugin: info.slug, version: info.version }, 'plugin loaded');
     return loaded;

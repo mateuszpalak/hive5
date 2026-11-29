@@ -54,8 +54,7 @@ export class ChatActions {
     if (!project || project.orgId !== input.orgId) throw badRequest('Nieznany projekt');
     if (project.archivedAt) throw badRequest('Projekt jest zarchiwizowany');
     if (input.assignee?.kind === 'agent' && !(await this.#chat.agentInOrg(input.assignee.id, input.orgId))) throw badRequest('Nieznany agent');
-    if (input.assignee?.kind === 'user' && !(await this.#ctx.auth.getOrgRole(input.assignee.id, input.orgId)))
-      throw badRequest('Użytkownik nie należy do organizacji');
+    if (input.assignee?.kind === 'user' && !(await this.#ctx.auth.getOrgRole(input.assignee.id, input.orgId))) throw badRequest('Użytkownik nie należy do organizacji');
 
     const transcript = await this.#chat.getThreadTranscript({ messageId: message.id, includeThread: input.includeThread ?? true });
     const root = transcript.messages[0] ?? message;
@@ -89,7 +88,13 @@ export class ChatActions {
         metadata: { kind: 'task_created', taskId: task.id, projectId: project.id, actorId: input.userId },
       })
       .catch((err) => this.#ctx.log.warn({ err }, 'could not post task confirmation'));
-    await this.#ctx.audit({ orgId: input.orgId, actor: { kind: 'user', id: input.userId }, action: 'chat.task.create', target: `task:${task.id}`, data: { messageId: message.id, channelId: access.channel.id } });
+    await this.#ctx.audit({
+      orgId: input.orgId,
+      actor: { kind: 'user', id: input.userId },
+      action: 'chat.task.create',
+      target: `task:${task.id}`,
+      data: { messageId: message.id, channelId: access.channel.id },
+    });
     return task;
   }
 
@@ -109,16 +114,7 @@ export class ChatActions {
     const title = (input.title?.trim() || suggestTitle(root.body)).slice(0, 200);
     const where = access.channel.kind === 'public' || access.channel.kind === 'private' ? `#${access.channel.name}` : 'wiadomość prywatna';
     const link = `/chat/${message.channelId}?${transcript.threadId ? `thread=${transcript.threadId}&` : ''}message=${message.id}`;
-    const body = [
-      input.note?.trim() ? `${input.note.trim()}\n` : '',
-      '## Rozmowa',
-      '',
-      transcript.markdown,
-      '',
-      `_Źródło: [${where}](${link})_`,
-    ]
-      .filter((x, i) => i > 0 || x)
-      .join('\n');
+    const body = [input.note?.trim() ? `${input.note.trim()}\n` : '', '## Rozmowa', '', transcript.markdown, '', `_Źródło: [${where}](${link})_`].filter((x, i) => i > 0 || x).join('\n');
     const tags = [...new Set(['czat', ...(input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean)])].slice(0, 20);
 
     const doc = await this.#ctx.services.knowledge.write({
@@ -165,5 +161,5 @@ export class ChatActions {
 }
 
 function escapeMd(s: string): string {
-  return s.replace(/([\[\]])/g, '\\$1');
+  return s.replace(/([[\]])/g, '\\$1');
 }

@@ -84,11 +84,7 @@ export function createAuthApi(sessions: SessionStore, identity: Identity): AuthA
     const params = (req.params ?? {}) as Record<string, unknown>;
     const query = (req.query ?? {}) as Record<string, unknown>;
     const header = req.headers[ORG_HEADER];
-    const candidate =
-      (typeof params['orgId'] === 'string' && params['orgId']) ||
-      (typeof header === 'string' && header) ||
-      (typeof query['orgId'] === 'string' && query['orgId']) ||
-      null;
+    const candidate = (typeof params['orgId'] === 'string' && params['orgId']) || (typeof header === 'string' && header) || (typeof query['orgId'] === 'string' && query['orgId']) || null;
     if (candidate) return candidate;
     const orgs = await identity.listOrgs(userId);
     return orgs[0]?.id ?? null;

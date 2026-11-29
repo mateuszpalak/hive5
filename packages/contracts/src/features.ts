@@ -65,10 +65,7 @@ export type UpdateOrgFeatureBody = z.infer<typeof updateOrgFeatureBodySchema>;
 export const updateUserFeatureBodySchema = z.object({ enabled: z.boolean().nullable() });
 export type UpdateUserFeatureBody = z.infer<typeof updateUserFeatureBodySchema>;
 
-export function resolveFeature(
-  descriptor: PreviewFeatureDescriptor,
-  opts: { orgEnabled?: boolean | null; userEnabled?: boolean | null; platform?: FeaturePlatform },
-): PreviewFeatureState {
+export function resolveFeature(descriptor: PreviewFeatureDescriptor, opts: { orgEnabled?: boolean | null; userEnabled?: boolean | null; platform?: FeaturePlatform }): PreviewFeatureState {
   const orgEnabled = opts.orgEnabled ?? true;
   const userEnabled = opts.userEnabled ?? null;
   const platformOk = !opts.platform || descriptor.platforms.includes(opts.platform);

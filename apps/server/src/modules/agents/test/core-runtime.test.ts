@@ -11,7 +11,7 @@ import { loadConfig, type HiveConfig } from '../../../core/config.ts';
 import { createLogger } from '../../../core/logger.ts';
 import { createTestDatabase, dropDatabase } from '../../../../test/test-db.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
  * PLAN §4b / docs/HIVE-CORE.md §11: server runs executed by the hive-core daemon (FakeCore on a
@@ -52,7 +52,8 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
   }
 }
 
-const runOf = async (runId: string, a = app) => (await api<{ run: AgentRunDetails & { runtime?: string }; events: PersistedRunEvent[]; approvals: AgentApproval[] }>('GET', `/api/agents/runs/${runId}`, undefined, a)).body;
+const runOf = async (runId: string, a = app) =>
+  (await api<{ run: AgentRunDetails & { runtime?: string }; events: PersistedRunEvent[]; approvals: AgentApproval[] }>('GET', `/api/agents/runs/${runId}`, undefined, a)).body;
 const startParams = () => core.calls.filter((c) => c.method === 'session.start').map((c) => c.params as SessionStartParams & { kind: 'agent' });
 
 async function createAgent(input: Record<string, unknown> = {}): Promise<AgentDetails> {
@@ -117,7 +118,10 @@ describe('hive-core server runtime', () => {
       t.emit({ type: 'thinking', text: 'Analiza' });
       t.text('Gotowe!');
       t.emit({ type: 'usage', usage: { inputTokens: 5, outputTokens: 2 } });
-      t.emit({ type: 'rate_limit', limits: { provider: 'claude', windows: [{ id: 'five_hour', label: '5 godzin', usedPercent: 42, resetsAt: null }], fetchedAt: new Date().toISOString(), stale: false } });
+      t.emit({
+        type: 'rate_limit',
+        limits: { provider: 'claude', windows: [{ id: 'five_hour', label: '5 godzin', usedPercent: 42, resetsAt: null }], fetchedAt: new Date().toISOString(), stale: false },
+      });
       return { result: 'Gotowe!', usage: { inputTokens: 5, outputTokens: 2 } };
     };
     const agent = await createAgent();
@@ -196,7 +200,12 @@ describe('hive-core server runtime', () => {
     await waitFor(() => startParams().find((p) => p.idempotencyKey === runId));
     const auth = (startParams().find((p) => p.idempotencyKey === runId)!.agent.mcpServers!['hive'] as { headers: Record<string, string> }).headers['Authorization']!;
     const rpc = async (body: unknown, authorization = auth) => {
-      const res = await app.app.inject({ method: 'POST', url: '/mcp/run', headers: { authorization, accept: 'application/json, text/event-stream', 'content-type': 'application/json' }, payload: body as object });
+      const res = await app.app.inject({
+        method: 'POST',
+        url: '/mcp/run',
+        headers: { authorization, accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
+        payload: body as object,
+      });
       return { status: res.statusCode, body: res.body ? (JSON.parse(res.body) as Record<string, unknown>) : null };
     };
     expect((await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, 'Bearer hive_run_nope')).status).toBe(401);

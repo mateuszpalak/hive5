@@ -45,10 +45,7 @@ export async function syncMarketplaceGuidelines(ctx: ModuleContext, orgId: Id): 
   if (!marketplace) return [];
   const installed = (await marketplace.getInstalled({ orgId, kind: 'guideline' })).filter((i) => i.enabled);
   const { db } = ctx;
-  const existing = await db.unsafe<(DocRow & { links: Id[] })[]>(
-    `SELECT ${DOC_COLS} FROM knowledge_docs d WHERE d.org_id = $1 AND d.source = 'marketplace'`,
-    [orgId],
-  );
+  const existing = await db.unsafe<(DocRow & { links: Id[] })[]>(`SELECT ${DOC_COLS} FROM knowledge_docs d WHERE d.org_id = $1 AND d.source = 'marketplace'`, [orgId]);
   const bySlug = new Map(existing.map((r) => [r.sourceSlug ?? '', r]));
   const changes: GuidelineChange[] = [];
 

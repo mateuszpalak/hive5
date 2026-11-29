@@ -93,9 +93,7 @@ describe('catalog', () => {
     const res = await t.app.inject({ method: 'GET', url: '/api/marketplace/items', headers: h(member.token) });
     expect(res.statusCode).toBe(200);
     const items = (res.json() as { items: CatalogItemView[] }).items;
-    expect(items.map((i) => `${i.kind}:${i.slug}`)).toEqual(
-      expect.arrayContaining(['skill:review-checklist', 'agent:code-reviewer', 'app:gh', 'provider:codex', 'app:gh-listing']),
-    );
+    expect(items.map((i) => `${i.kind}:${i.slug}`)).toEqual(expect.arrayContaining(['skill:review-checklist', 'agent:code-reviewer', 'app:gh', 'provider:codex', 'app:gh-listing']));
     expect(items.find((i) => i.slug === 'gh')?.codeAvailable).toBe(true);
     expect(items.find((i) => i.slug === 'gh-listing')?.codeAvailable).toBe(false);
     expect(items.find((i) => i.slug === 'codex')?.installable).toBe(false);
@@ -147,12 +145,7 @@ describe('installations', () => {
 
     const list = await t.app.inject({ method: 'GET', url: '/api/marketplace/installations', headers: h(member.token) });
     const all = (list.json() as { installations: InstallationView[] }).installations;
-    expect(all.map((i) => `${i.kind}:${i.slug}:${i.explicit}`).sort()).toEqual([
-      'agent:code-reviewer:true',
-      'app:gh:false',
-      'skill:review-checklist:false',
-      'skill:security-review:false',
-    ]);
+    expect(all.map((i) => `${i.kind}:${i.slug}:${i.explicit}`).sort()).toEqual(['agent:code-reviewer:true', 'app:gh:false', 'skill:review-checklist:false', 'skill:security-review:false']);
 
     const item = await t.services.marketplace.getInstalledItem({ orgId, kind: 'skill', slug: 'review-checklist' });
     expect(item && existsSync(join(item.dir, 'SKILL.md'))).toBe(true);

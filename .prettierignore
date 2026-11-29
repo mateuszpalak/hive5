@@ -1,0 +1,22 @@
+# generated / vendored
+package-lock.json
+**/dist/
+**/coverage/
+**/target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/
+apps/desktop/src-tauri/icons/
+data/
+
+# published plugin versions and catalog items are integrity-hashed (manifest sha256):
+# a reformat would change their hash; a change needs a new version instead
+plugins/*/[0-9]*/
+catalog/
+
+# Markdown is hand-formatted prose (compact tables, Polish docs): Prettier would pad every table.
+# HTML (landing pages, index.html) is hand-formatted markup: Prettier would reflow the text.
+*.md
+*.html
+
+# Rust has rustfmt
+crates/

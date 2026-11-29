@@ -155,7 +155,13 @@ export const createHandoffBodySchema = z.object({
   }),
   estimate: z.string().trim().max(500).default(''),
   maxTurns: z.number().int().min(1).max(200).nullable().optional(),
-  maxMinutes: z.number().int().min(1).max(24 * 60).nullable().optional(),
+  maxMinutes: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 60)
+    .nullable()
+    .optional(),
 });
 export type CreateHandoffBody = z.input<typeof createHandoffBodySchema>;
 

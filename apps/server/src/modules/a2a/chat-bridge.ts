@@ -25,7 +25,10 @@ export function findHandles(body: string): string[] {
 /** Text sent to the remote agent: markup → `@Name`, the agent's own handle removed. */
 export function promptFromMessage(body: string, slug: string): string {
   const handle = new RegExp(`(^|[^\\w@[\\]])@${slug.replace(/[-]/g, '\\-')}(?![\\w-])[,:]?\\s*`, 'gi');
-  return body.replace(MARKUP_RE, (_all, name: string) => `@${name}`).replace(handle, '$1').trim();
+  return body
+    .replace(MARKUP_RE, (_all, name: string) => `@${name}`)
+    .replace(handle, '$1')
+    .trim();
 }
 
 export function replyBody(name: string, task: RemoteAgentTask): string {

@@ -128,11 +128,7 @@ export function CoverageList({ overview, className }: { overview: CodeIndexOverv
     <ul className={cn('divide-y divide-border', className)} aria-label="Co obejmuje wyszukiwanie w Wiedzy">
       <CoverageRow state="yes" title="Dokumenty i pamięć" detail="Notatki, PRD, ADR, zasady i wpisy pamięci — słowa kluczowe oraz znaczenie, gdy wyszukiwanie znaczeniowe jest włączone." />
       <CoverageRow state={codeState} title="Kod repozytoriów projektów" detail={codeDetail} />
-      <CoverageRow
-        state="no"
-        title="Wiadomości i załączniki z czatu"
-        detail="Mają osobne wyszukiwanie w czacie. Rozmowę można zapisać do wiedzy jako dokument (menu wiadomości → Zapisz do wiedzy)."
-      />
+      <CoverageRow state="no" title="Wiadomości i załączniki z czatu" detail="Mają osobne wyszukiwanie w czacie. Rozmowę można zapisać do wiedzy jako dokument (menu wiadomości → Zapisz do wiedzy)." />
       <CoverageRow
         state="no"
         title="Lokalne kopie repozytoriów na urządzeniach"
@@ -170,7 +166,15 @@ function mark(line: string, terms: string[]): ReactNode {
   if (!terms.length || !line) return line || ' ';
   const re = new RegExp(`(${terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
   const parts = line.split(re);
-  return parts.map((p, i) => (i % 2 === 1 ? <mark key={i} className="rounded-sm bg-accent-soft text-fg">{p}</mark> : p));
+  return parts.map((p, i) =>
+    i % 2 === 1 ? (
+      <mark key={i} className="rounded-sm bg-accent-soft text-fg">
+        {p}
+      </mark>
+    ) : (
+      p
+    ),
+  );
 }
 
 /** One code search hit: path:lines, symbol, project, snippet. */
@@ -182,12 +186,16 @@ export function CodeHitRow({ hit, query, onOpen, compact = false }: { hit: CodeS
         {onOpen ? (
           <button type="button" onClick={() => onOpen(hit)} className="min-w-0 text-left font-mono text-[13px] font-medium break-all hover:underline">
             {hit.path}
-            <span className="text-subtle">:{hit.startLine}–{hit.endLine}</span>
+            <span className="text-subtle">
+              :{hit.startLine}–{hit.endLine}
+            </span>
           </button>
         ) : (
           <Link to="/knowledge/code" search={{ q: query, projectId: hit.projectId } as never} className="min-w-0 font-mono text-[13px] font-medium break-all hover:underline">
             {hit.path}
-            <span className="text-subtle">:{hit.startLine}–{hit.endLine}</span>
+            <span className="text-subtle">
+              :{hit.startLine}–{hit.endLine}
+            </span>
           </Link>
         )}
         {hit.symbol && <Badge tone="accent">{hit.symbol}</Badge>}

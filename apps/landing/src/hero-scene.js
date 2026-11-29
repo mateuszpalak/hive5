@@ -16,13 +16,18 @@
   var TAU = 2 * Math.PI;
   // Direction, width, lift, drift across the far side, and hover strength.
   var routes = [
-    [-1, 0.94, 0.77, 0.20, 0.62],
+    [-1, 0.94, 0.77, 0.2, 0.62],
     [1, 0.88, 0.96, 0.16, 0.48],
     [1, 0.71, 0.53, -0.29, 0.68],
-    [-1, 0.77, 0.92, -0.28, 0.40],
-    [1, 0.99, 0.67, 0.24, 0.54]
+    [-1, 0.77, 0.92, -0.28, 0.4],
+    [1, 0.99, 0.67, 0.24, 0.54],
   ];
-  var scatter = [[-15, -7], [-5, -16], [9, -13], [16, -3]];
+  var scatter = [
+    [-15, -7],
+    [-5, -16],
+    [9, -13],
+    [16, -3],
+  ];
 
   var onScreen = !window.IntersectionObserver;
   var frameId = null;
@@ -58,8 +63,8 @@
     var cover = Math.max(width / 1536, height / 1024);
     var plateWidth = 1536 * cover;
     var plateHeight = 1024 * cover;
-    scene.style.setProperty('--sun-x', ((width - plateWidth) * 0.5 + plateWidth * 0.475) + 'px');
-    scene.style.setProperty('--sun-y', ((height - plateHeight) * 0.63 + plateHeight * 0.44) + 'px');
+    scene.style.setProperty('--sun-x', (width - plateWidth) * 0.5 + plateWidth * 0.475 + 'px');
+    scene.style.setProperty('--sun-y', (height - plateHeight) * 0.63 + plateHeight * 0.44 + 'px');
 
     if (!motion.matches && width && height) draw();
     updatePlayback();
@@ -82,24 +87,25 @@
       var rise = lift * route[2];
       var x = holeX + reach * (span * sine + route[3] * farSide);
       var y = holeY - rise * farSide;
-      var turn = span * cosine + route[3] * sine / 2;
+      var turn = span * cosine + (route[3] * sine) / 2;
       // Flip facing at once (with hysteresis) instead of squeezing scaleX through 0: a 2D sprite seen
       // edge-on looks like paper. A short squash-and-stretch hides the flip.
       var st = faces[i] || (faces[i] = { dir: turn < 0 ? -1 : 1, at: -1e9 });
-      if (turn * st.dir < -0.06) { st.dir = -st.dir; st.at = clock; }
+      if (turn * st.dir < -0.06) {
+        st.dir = -st.dir;
+        st.at = clock;
+      }
       var since = (clock - st.at) / 180;
       var pop = since < 1 ? Math.sin(since * Math.PI) * 0.14 : 0;
       var yaw = st.dir * (1 - pop);
-      var bank = clamp(Math.atan2(-rise * sine / 2, Math.abs(reach * turn)) * 27, -12, 12) * yaw;
-      var depth = 1.10 - 0.40 * farSide;
+      var bank = clamp(Math.atan2((-rise * sine) / 2, Math.abs(reach * turn)) * 27, -12, 12) * yaw;
+      var depth = 1.1 - 0.4 * farSide;
       var scale = (0.08 + 0.92 * envelope) * depth;
       var bob = Math.sin(clock / 245 + i * 2.1) * beeHeight * 0.035 * envelope;
 
       bee.style.opacity = clamp(envelope * 2, 0, 1);
       bee.style.zIndex = cosine < 0 ? 1 : 3;
-      bee.style.transform = 'translate3d(' + (x - beeWidth / 2) + 'px,' +
-        (y + bob - beeHeight / 2) + 'px,0) rotate(' + bank + 'deg) scale(' +
-        (scale * yaw) + ',' + (scale * (1 + pop * 0.5)) + ')';
+      bee.style.transform = 'translate3d(' + (x - beeWidth / 2) + 'px,' + (y + bob - beeHeight / 2) + 'px,0) rotate(' + bank + 'deg) scale(' + scale * yaw + ',' + scale * (1 + pop * 0.5) + ')';
     }
     drawArrival();
   }
@@ -121,8 +127,7 @@
     sparks.style.opacity = smooth(progress / 0.13) * (1 - smooth(progress));
     var spread = smooth(progress);
     for (var i = 0; i < dots.length; i++) {
-      dots[i].style.transform = 'translate3d(' + (scatter[i][0] * spread) + 'px,' +
-        (scatter[i][1] * spread) + 'px,0) scale(' + (1 - spread * 0.65) + ')';
+      dots[i].style.transform = 'translate3d(' + scatter[i][0] * spread + 'px,' + scatter[i][1] * spread + 'px,0) scale(' + (1 - spread * 0.65) + ')';
     }
   }
 

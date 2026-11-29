@@ -20,9 +20,7 @@ function CanvasPanel({ channelId, channelName }: ChannelSlotProps) {
  */
 export default defineWebModule({
   id: 'canvas',
-  routes: (parent) => [
-    createRoute({ getParentRoute: () => parent, path: '/canvas/$channelId', component: lazyRouteComponent(() => import('./ChannelCanvasDock'), 'CanvasPage') }),
-  ],
+  routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/canvas/$channelId', component: lazyRouteComponent(() => import('./ChannelCanvasDock'), 'CanvasPage') })],
   slots: {
     'channel.header': [{ id: 'canvas.button', order: 20, component: CanvasHeaderButton }],
     'channel.panel': [{ id: 'canvas.dock', order: 10, component: CanvasPanel }],

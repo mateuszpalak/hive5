@@ -1,12 +1,4 @@
-import {
-  ATTACHMENT_ORPHAN_TTL_MS,
-  ATTACHMENTS_PER_MESSAGE_MAX,
-  sanitizeAttachmentName,
-  type Attachment,
-  type ChannelKind,
-  type Id,
-  type StoredAttachment,
-} from '@hive/contracts';
+import { ATTACHMENT_ORPHAN_TTL_MS, ATTACHMENTS_PER_MESSAGE_MAX, sanitizeAttachmentName, type Attachment, type ChannelKind, type Id, type StoredAttachment } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, forbidden, HttpError, notFound } from '../../sdk.ts';
 import type { Chat } from './service.ts';
@@ -167,13 +159,7 @@ export class ChatAttachments {
     const byId = new Map(rows.map((r) => [r.id, r]));
     for (const id of ids) {
       const r = byId.get(id);
-      const ok =
-        r &&
-        r.orgId === input.orgId &&
-        r.uploadedBy === input.uploaderId &&
-        r.messageId === null &&
-        r.deletedAt === null &&
-        (r.channelId === null || r.channelId === input.channelId);
+      const ok = r && r.orgId === input.orgId && r.uploadedBy === input.uploaderId && r.messageId === null && r.deletedAt === null && (r.channelId === null || r.channelId === input.channelId);
       if (!ok) throw badRequest('Nieprawidłowy lub już wysłany załącznik');
     }
     await tx`

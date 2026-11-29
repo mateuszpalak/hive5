@@ -58,10 +58,7 @@ const TILE_ACTIVE = 'bg-sidebar-active text-white';
 function RailBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span
-      aria-hidden
-      className="absolute -top-0.5 -right-0.5 h-4 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-accent-fg tabular-nums ring-2 ring-sidebar"
-    >
+    <span aria-hidden className="absolute -top-0.5 -right-0.5 h-4 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-accent-fg tabular-nums ring-2 ring-sidebar">
       {count > 99 ? '99+' : count}
     </span>
   );

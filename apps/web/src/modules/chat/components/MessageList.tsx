@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, AtSign } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { useSession, markdownToPlain } from '@/shell';
 import { Button, cn, Spinner } from '@/ui';
-import { markdownToPlain } from '@/lib/plain-text';
 import { buildRows, firstUnreadId, type NameLookup } from '../format';
 import type { ChatMessage, Directory } from '../types';
 import { MessageItem, type MessageActions } from './MessageItem';
@@ -195,7 +194,15 @@ export function MessageList(props: MessageListProps) {
       <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain scrollbar-thin" role="log" aria-live="polite" aria-label="Wiadomości">
         <div className="flex min-h-full flex-col justify-end pb-2">
           {hasMore ? (
-            <div className="flex justify-center py-3">{loadingMore ? <Spinner /> : <Button variant="ghost" size="sm" onClick={onLoadMore}>Wczytaj starsze</Button>}</div>
+            <div className="flex justify-center py-3">
+              {loadingMore ? (
+                <Spinner />
+              ) : (
+                <Button variant="ghost" size="sm" onClick={onLoadMore}>
+                  Wczytaj starsze
+                </Button>
+              )}
+            </div>
           ) : (
             header
           )}

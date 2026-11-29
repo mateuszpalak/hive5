@@ -17,7 +17,21 @@ import {
   useTestRemoteAgent,
   useUpdateRemoteAgent,
 } from './api';
-import { STATUS_TEXT, TASK_STATE_TEXT, authBody, authLabel, curlExample, emptyForm, formFromAgent, statusTone, taskTone, toCreateBody, validateForm, type AuthKind, type RemoteAgentForm } from './logic';
+import {
+  STATUS_TEXT,
+  TASK_STATE_TEXT,
+  authBody,
+  authLabel,
+  curlExample,
+  emptyForm,
+  formFromAgent,
+  statusTone,
+  taskTone,
+  toCreateBody,
+  validateForm,
+  type AuthKind,
+  type RemoteAgentForm,
+} from './logic';
 import type { ExposedAgentView } from './types';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -69,7 +83,8 @@ function PublishedAgents() {
         title="Agenci Hive5 w A2A"
         description={
           <>
-            Opublikowani agenci są dostępni dla innych systemów zgodnych z protokołem Agent2Agent. Klient uwierzytelnia się osobistym tokenem API (Ustawienia → Tokeny API), a agent działa w imieniu właściciela tokenu — na jego koncie Claude i z jego uprawnieniami.
+            Opublikowani agenci są dostępni dla innych systemów zgodnych z protokołem Agent2Agent. Klient uwierzytelnia się osobistym tokenem API (Ustawienia → Tokeny API), a agent działa w imieniu
+            właściciela tokenu — na jego koncie Claude i z jego uprawnieniami.
             {isAdmin && ' „Karta publiczna” pozwala pobrać kartę agenta (nazwę, opis, umiejętności) bez tokenu; wysłanie wiadomości zawsze wymaga tokenu.'}
           </>
         }
@@ -115,9 +130,7 @@ function PublishedAgents() {
                 <Button size="sm" variant="ghost" icon={<FileJson className="size-4" />} onClick={() => setCardOf(a)}>
                   Karta
                 </Button>
-                {a.published && isAdmin && (
-                  <LabeledSwitch label="Karta publiczna" checked={a.cardPublic} disabled={saving.has(a.agentId)} onChange={(v) => toggle(a, { cardPublic: v })} />
-                )}
+                {a.published && isAdmin && <LabeledSwitch label="Karta publiczna" checked={a.cardPublic} disabled={saving.has(a.agentId)} onChange={(v) => toggle(a, { cardPublic: v })} />}
                 <LabeledSwitch label="Publikuj" checked={a.published} disabled={!isAdmin || saving.has(a.agentId)} onChange={(v) => toggle(a, { enabled: v })} />
               </div>
             </li>
@@ -167,11 +180,7 @@ function CardDialog({ agent, onClose }: { agent: ExposedAgentView; onClose: () =
           <UrlRow label="Karta agenta" value={agent.cardUrl} />
           <UrlRow label="Endpoint JSON-RPC" value={agent.endpointUrl} />
         </div>
-        {card.isLoading ? (
-          <Spinner />
-        ) : (
-          <pre className="max-h-72 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs leading-relaxed">{json}</pre>
-        )}
+        {card.isLoading ? <Spinner /> : <pre className="max-h-72 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs leading-relaxed">{json}</pre>}
         <div>
           <p className="mb-1 flex items-center justify-between text-xs font-medium text-muted">
             Przykład wywołania
@@ -225,7 +234,8 @@ function RemoteAgents() {
         title="Zdalni agenci"
         description={
           <>
-            Zewnętrzni agenci A2A, z którymi rozmawia Hive5. Wspomnij <code className="font-mono text-xs">@slug</code> w czacie, aby wysłać im wiadomość — odpowiedź pojawi się w wątku, a kolejne wiadomości w tym wątku kontynuują rozmowę.
+            Zewnętrzni agenci A2A, z którymi rozmawia Hive5. Wspomnij <code className="font-mono text-xs">@slug</code> w czacie, aby wysłać im wiadomość — odpowiedź pojawi się w wątku, a kolejne
+            wiadomości w tym wątku kontynuują rozmowę.
           </>
         }
         actions={
@@ -294,7 +304,10 @@ function RemoteAgents() {
                   loading={refresh.isPending && refresh.variables === a.id}
                   onClick={() =>
                     refresh.mutate(a.id, {
-                      onSuccess: ({ remoteAgent }) => (remoteAgent.status === 'ok' ? toast.success('Karta agenta jest aktualna') : toast.warning(STATUS_TEXT[remoteAgent.status], { description: remoteAgent.statusMessage ?? undefined })),
+                      onSuccess: ({ remoteAgent }) =>
+                        remoteAgent.status === 'ok'
+                          ? toast.success('Karta agenta jest aktualna')
+                          : toast.warning(STATUS_TEXT[remoteAgent.status], { description: remoteAgent.statusMessage ?? undefined }),
                       onError: (err) => toast.error('Nie udało się odświeżyć', { description: (err as Error).message }),
                     })
                   }
@@ -365,7 +378,8 @@ function RemoteAgentDialog({ agent, onClose }: { agent?: RemoteAgent; onClose: (
     setTouched(true);
     if (!valid) return;
     if (agent) {
-      const authChanged = form.authKind !== agent.auth.kind || form.token.trim() || form.key.trim() || (form.authKind === 'api_key' && agent.auth.kind === 'api_key' && form.headerName.trim() !== agent.auth.headerName);
+      const authChanged =
+        form.authKind !== agent.auth.kind || form.token.trim() || form.key.trim() || (form.authKind === 'api_key' && agent.auth.kind === 'api_key' && form.headerName.trim() !== agent.auth.headerName);
       update.mutate(
         { id: agent.id, ...(form.name.trim() && form.name.trim() !== agent.name ? { name: form.name.trim() } : {}), ...(authChanged ? { auth: authBody(form) } : {}) },
         {
@@ -535,11 +549,13 @@ function TaskResult({ task }: { task: RemoteAgentTask }) {
         </div>
       )}
       {task.error && <p className="text-sm text-danger">{task.error}</p>}
-      {task.artifacts.filter((a) => a.url).map((a) => (
-        <a key={a.url} href={a.url} target="_blank" rel="noreferrer" className="block text-xs text-accent underline">
-          {a.name}
-        </a>
-      ))}
+      {task.artifacts
+        .filter((a) => a.url)
+        .map((a) => (
+          <a key={a.url} href={a.url} target="_blank" rel="noreferrer" className="block text-xs text-accent underline">
+            {a.name}
+          </a>
+        ))}
     </div>
   );
 }

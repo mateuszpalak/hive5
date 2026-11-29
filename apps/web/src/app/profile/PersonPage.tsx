@@ -22,15 +22,7 @@ export function PersonPage() {
       </div>
     );
   const m = q.data;
-  if (!m)
-    return (
-      <EmptyState
-        className="h-full"
-        icon={<UserRoundX />}
-        title="Nie znaleziono osoby"
-        description={(q.error as Error | null)?.message ?? 'Ta osoba nie należy już do organizacji.'}
-      />
-    );
+  if (!m) return <EmptyState className="h-full" icon={<UserRoundX />} title="Nie znaleziono osoby" description={(q.error as Error | null)?.message ?? 'Ta osoba nie należy już do organizacji.'} />;
 
   const u = m.user;
   const status = statusLine(u);
@@ -97,7 +89,11 @@ export function PersonPage() {
             <ul className="divide-y divide-border">
               {owned.map((a) => (
                 <li key={a.id}>
-                  <button type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2" onClick={() => void navigate({ to: '/agents/$agentId', params: { agentId: a.id } } as never)}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2"
+                    onClick={() => void navigate({ to: '/agents/$agentId', params: { agentId: a.id } } as never)}
+                  >
                     <Avatar name={a.name} src={a.avatar} slug={a.slug} kind="agent" size="sm" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{a.name}</span>

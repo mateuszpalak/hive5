@@ -1,5 +1,18 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { A2A_PROTOCOL_VERSION, A2A_VERSION_HEADER, AgentCard, Extensions, HTTP_EXTENSION_HEADER, SSE_HEADERS, Task, TaskState, formatSSEErrorEvent, formatSSEEvent, type ListTasksRequest, type ListTasksResponse } from '@a2a-js/sdk';
+import {
+  A2A_PROTOCOL_VERSION,
+  A2A_VERSION_HEADER,
+  AgentCard,
+  Extensions,
+  HTTP_EXTENSION_HEADER,
+  SSE_HEADERS,
+  Task,
+  TaskState,
+  formatSSEErrorEvent,
+  formatSSEEvent,
+  type ListTasksRequest,
+  type ListTasksResponse,
+} from '@a2a-js/sdk';
 import {
   AgentEvent,
   DefaultExecutionEventBusManager,
@@ -289,7 +302,11 @@ export async function advertisedSkills(ctx: ModuleContext, agent: Agent, overrid
     skills.push({
       id: skillId(agent.slug),
       name: agent.name,
-      description: [agent.role, agent.description].map((s) => s.trim()).filter(Boolean).join(' — ') || `Rozmowa z agentem ${agent.name}`,
+      description:
+        [agent.role, agent.description]
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .join(' — ') || `Rozmowa z agentem ${agent.name}`,
       tags: agent.role ? [agent.role] : [],
     });
   }
@@ -330,7 +347,10 @@ const PARSE_ERROR = Symbol('a2a-parse-error');
 type ParsedBody = Record<string, unknown> | typeof PARSE_ERROR;
 
 function rpcError(reply: FastifyReply, status: number, code: number, message: string, id: unknown = null) {
-  return reply.code(status).type('application/json').send({ jsonrpc: '2.0', id: typeof id === 'string' || typeof id === 'number' ? id : null, error: { code, message } });
+  return reply
+    .code(status)
+    .type('application/json')
+    .send({ jsonrpc: '2.0', id: typeof id === 'string' || typeof id === 'number' ? id : null, error: { code, message } });
 }
 
 function isLegacyRequest(req: FastifyRequest): boolean {
@@ -378,7 +398,12 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
   }
   const rpcErrorHandler = (err: Error & { statusCode?: number; code?: string }, req: FastifyRequest, reply: FastifyReply) => {
     if (err.code?.startsWith('FST_ERR_CTP') || (err.statusCode === 400 && /JSON/i.test(err.message))) {
-      return rpcError(reply, 200, err.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' ? -32005 : -32700, err.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' ? 'Unsupported Content-Type; expected application/json.' : 'Invalid JSON payload.');
+      return rpcError(
+        reply,
+        200,
+        err.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' ? -32005 : -32700,
+        err.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' ? 'Unsupported Content-Type; expected application/json.' : 'Invalid JSON payload.',
+      );
     }
     if (err.statusCode === 413) return rpcError(reply, 413, -32600, 'Request too large.');
     ctx.log.error({ err, url: req.url }, 'a2a endpoint failed');
@@ -391,7 +416,11 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
     if (!published) return reply.code(404).send({ error: { code: 'not_found', message: 'Nie znaleziono opublikowanego agenta' } });
     if (!published.exposure.cardPublic) {
       const auth = await authenticate(ctx, req, published.org.id);
-      if ('error' in auth) return reply.code(auth.status).header('www-authenticate', 'Bearer').send({ error: { code: 'unauthorized', message: auth.error } });
+      if ('error' in auth)
+        return reply
+          .code(auth.status)
+          .header('www-authenticate', 'Bearer')
+          .send({ error: { code: 'unauthorized', message: auth.error } });
     }
     const card = await buildCardFor(ctx, published);
     const body = isLegacyRequest(req) ? cardToLegacyJson(card) : cardToJson(card);
@@ -445,7 +474,10 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
       try {
         first = await iterator.next();
       } catch (err) {
-        return reply.code(200).type('application/json').send({ jsonrpc: '2.0', id: rpcId ?? null, error: mapError(err) });
+        return reply
+          .code(200)
+          .type('application/json')
+          .send({ jsonrpc: '2.0', id: rpcId ?? null, error: mapError(err) });
       }
       reply.hijack();
       const res = reply.raw;
@@ -472,7 +504,10 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
     } catch (err) {
       const mapped = mapError(err);
       ctx.log.debug({ err, orgSlug, agentSlug }, 'a2a request failed');
-      return reply.code(mapped.code === -32603 ? 500 : 200).type('application/json').send({ jsonrpc: '2.0', id: rpcId ?? null, error: mapped });
+      return reply
+        .code(mapped.code === -32603 ? 500 : 200)
+        .type('application/json')
+        .send({ jsonrpc: '2.0', id: rpcId ?? null, error: mapped });
     }
   });
 
@@ -482,4 +517,3 @@ export async function mountA2AServer(ctx: ModuleContext): Promise<A2AServer> {
 function isAsyncIterable(v: unknown): v is AsyncGenerator<unknown, void, undefined> {
   return typeof v === 'object' && v !== null && typeof (v as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function';
 }
-

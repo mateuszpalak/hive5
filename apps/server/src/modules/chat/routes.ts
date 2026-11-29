@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { MAX_CHANNEL_TTL_DAYS, MIN_CHANNEL_TTL_DAYS, ROUTER_MAX_PER_HOUR_LIMIT, answerChoiceBodySchema, chatSearchParamsSchema, messageAttachmentsBodySchema, threadReplyOptionsSchema } from '@hive/contracts';
+import {
+  MAX_CHANNEL_TTL_DAYS,
+  MIN_CHANNEL_TTL_DAYS,
+  ROUTER_MAX_PER_HOUR_LIMIT,
+  answerChoiceBodySchema,
+  chatSearchParamsSchema,
+  messageAttachmentsBodySchema,
+  threadReplyOptionsSchema,
+} from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import type { ChatActions } from './actions.ts';
@@ -63,7 +71,10 @@ const taskBody = z.object({
   description: z.string().max(20_000).optional(),
   includeThread: z.boolean().default(true),
   priority: z.enum(['none', 'low', 'medium', 'high', 'urgent']).optional(),
-  assignee: z.object({ kind: z.enum(['user', 'agent']), id: uuid }).nullable().optional(),
+  assignee: z
+    .object({ kind: z.enum(['user', 'agent']), id: uuid })
+    .nullable()
+    .optional(),
   startWorkflowId: uuid.optional(),
 });
 
@@ -161,7 +172,15 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const user = auth.user(req);
     const { id } = idParam.parse(req.params);
     await loadChannel(user.id, org.id, id);
-    const { runner } = z.object({ runner: z.string().trim().regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>').nullable() }).parse(req.body);
+    const { runner } = z
+      .object({
+        runner: z
+          .string()
+          .trim()
+          .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>')
+          .nullable(),
+      })
+      .parse(req.body);
     return { channel: await chat.setAgentRunner(user.id, id, runner) };
   });
 
@@ -288,18 +307,16 @@ export function registerRoutes(ctx: ModuleContext, chat: Chat, runner: AgentRunn
     const access = await loadChannel(user.id, org.id, id);
     if (!access.canWrite) throw forbidden(access.channel.archivedAt ? 'Kanał jest zarchiwizowany' : 'Nie możesz pisać w tym kanale');
     const body = postMessageBody.parse(req.body);
-    const message = await chat.createMessage(
-      {
-        channelId: id,
-        author: { kind: 'user', id: user.id },
-        body: body.body,
-        threadId: body.threadId ?? null,
-        attachmentIds: body.attachmentIds,
-        ...(body.threadId && body.alsoSendToChannel ? { alsoSendToChannel: true } : {}),
-        ...(body.clientId ? { metadata: { clientId: body.clientId } } : {}),
-        ...(body.conversationId ? { conversationId: body.conversationId } : {}),
-      },
-    );
+    const message = await chat.createMessage({
+      channelId: id,
+      author: { kind: 'user', id: user.id },
+      body: body.body,
+      threadId: body.threadId ?? null,
+      attachmentIds: body.attachmentIds,
+      ...(body.threadId && body.alsoSendToChannel ? { alsoSendToChannel: true } : {}),
+      ...(body.clientId ? { metadata: { clientId: body.clientId } } : {}),
+      ...(body.conversationId ? { conversationId: body.conversationId } : {}),
+    });
     reply.code(201);
     return { message };
   });

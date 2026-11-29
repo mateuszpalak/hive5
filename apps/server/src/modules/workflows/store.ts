@@ -206,9 +206,7 @@ export async function getRunByIdempotencyKey(db: Queryable, orgId: Id, key: stri
 }
 
 export async function getRunRow(db: Queryable, id: Id, opts: { forUpdate?: boolean } = {}): Promise<RunRow | null> {
-  const [row] = opts.forUpdate
-    ? await db<RunRow[]>`SELECT * FROM workflow_runs WHERE id = ${id} FOR UPDATE`
-    : await db<RunRow[]>`SELECT * FROM workflow_runs WHERE id = ${id}`;
+  const [row] = opts.forUpdate ? await db<RunRow[]>`SELECT * FROM workflow_runs WHERE id = ${id} FOR UPDATE` : await db<RunRow[]>`SELECT * FROM workflow_runs WHERE id = ${id}`;
   return row ?? null;
 }
 
@@ -407,7 +405,15 @@ export async function insertApproval(
 
 /** Defaults for gates opened before v3 (columns added later). */
 function normalizeApproval<T extends WorkflowApproval>(row: T): T {
-  return { ...row, ruleLevels: row.ruleLevels ?? null, checklist: row.checklist ?? [], agentOpinions: row.agentOpinions ?? [], card: row.card ?? null, ciTarget: row.ciTarget ?? null, deciderIds: row.deciderIds ?? [] };
+  return {
+    ...row,
+    ruleLevels: row.ruleLevels ?? null,
+    checklist: row.checklist ?? [],
+    agentOpinions: row.agentOpinions ?? [],
+    card: row.card ?? null,
+    ciTarget: row.ciTarget ?? null,
+    deciderIds: row.deciderIds ?? [],
+  };
 }
 
 export async function getApprovalForStep(db: Queryable, stepId: Id, opts: { forUpdate?: boolean } = {}): Promise<WorkflowApproval | null> {

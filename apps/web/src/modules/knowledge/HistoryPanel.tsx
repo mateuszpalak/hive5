@@ -17,7 +17,7 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
   const [view, setView] = useState<View>('diff');
   const [confirm, setConfirm] = useState(false);
 
-  const list = versions.data ?? [];
+  const list = useMemo(() => versions.data ?? [], [versions.data]);
   const current = list.find((v) => v.version === (selected ?? currentVersion)) ?? list[0];
   const base = useMemo(() => {
     if (!current) return undefined;
@@ -61,12 +61,7 @@ export function HistoryPanel({ docId, currentVersion, canRestore }: { docId: str
           <>
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
               <span>Porównaj z</span>
-              <Select
-                value={String(compareTo)}
-                onChange={(e) => setCompareTo(e.target.value === 'prev' ? 'prev' : Number(e.target.value))}
-                className="w-auto min-w-48"
-                aria-label="Porównaj z wersją"
-              >
+              <Select value={String(compareTo)} onChange={(e) => setCompareTo(e.target.value === 'prev' ? 'prev' : Number(e.target.value))} className="w-auto min-w-48" aria-label="Porównaj z wersją">
                 <option value="prev">poprzednią wersją</option>
                 {list
                   .filter((v) => v.version !== current.version)
@@ -164,12 +159,7 @@ function VersionDiff({ before, after }: { before: DocVersion | undefined; after:
             b.kind === 'lines' || expanded.has(i) ? (
               b.lines.map((l, j) => <DiffRow key={`${i}-${j}`} line={l} />)
             ) : (
-              <button
-                key={i}
-                type="button"
-                className="block w-full bg-surface-2 px-3 py-1 text-left text-muted hover:text-fg"
-                onClick={() => setExpanded((s) => new Set(s).add(i))}
-              >
+              <button key={i} type="button" className="block w-full bg-surface-2 px-3 py-1 text-left text-muted hover:text-fg" onClick={() => setExpanded((s) => new Set(s).add(i))}>
                 ⋯ pokaż {b.count} niezmienionych linii
               </button>
             ),

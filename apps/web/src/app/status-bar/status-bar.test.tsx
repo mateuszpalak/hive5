@@ -39,7 +39,9 @@ describe('status bar formatting', () => {
       ['5 h', 72, 'plenty'],
       ['Tydzień', 15, 'critical'],
     ]);
-    expect(bar[0]!.description).toBe('Sesja 5 h: zostało 72%, wystarczy, odnowi się za 2 h 30 min (dziś ' + new Date('2026-11-27T12:30:00Z').toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) + ')');
+    expect(bar[0]!.description).toBe(
+      'Sesja 5 h: zostało 72%, wystarczy, odnowi się za 2 h 30 min (dziś ' + new Date('2026-11-27T12:30:00Z').toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) + ')',
+    );
     expect(worstLevel(bar.map((l) => l.level))).toBe('critical');
     expect(barLimits(limits(null, 60), NOW)[0]!.level).toBe('unknown');
     expect(barLimits(null)).toEqual([]);
@@ -128,7 +130,10 @@ function renderWith(ui: React.ReactNode) {
 
 const dashboard = (): DashboardData =>
   ({
-    decisions: [{ kind: 'tool_approval', key: 'a' }, { kind: 'mention', key: 'b' }],
+    decisions: [
+      { kind: 'tool_approval', key: 'a' },
+      { kind: 'mention', key: 'b' },
+    ],
     counters: { agents: { working: 3, blocked: 1, items: [] }, devices: { online: 1, total: 2 } },
     activity: [],
     limits: limits(28, 85),

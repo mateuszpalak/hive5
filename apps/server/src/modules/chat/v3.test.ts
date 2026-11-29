@@ -32,7 +32,14 @@ function audienceUsers(meta: EventMeta): string[] {
 }
 
 async function newChannel(name: string, extra: Record<string, unknown> = {}): Promise<ChannelSummary> {
-  const res = await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name, members: [{ kind: 'user', id: bob.id }, { kind: 'user', id: cid.id }], ...extra });
+  const res = await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, {
+    name,
+    members: [
+      { kind: 'user', id: bob.id },
+      { kind: 'user', id: cid.id },
+    ],
+    ...extra,
+  });
   expect(res.status).toBe(201);
   return res.body.channel;
 }
@@ -185,7 +192,13 @@ describe('reminders', () => {
   });
 
   it('contributes due reminders to the inbox and the dashboard', async () => {
-    const r = (await api<{ reminder: Reminder }>('POST', '/reminders', ala.token, { target: { kind: 'message', channelId, messageId: message.id }, note: 'odpisać', remindAt: new Date(Date.now() + 1000).toISOString() })).body.reminder;
+    const r = (
+      await api<{ reminder: Reminder }>('POST', '/reminders', ala.token, {
+        target: { kind: 'message', channelId, messageId: message.id },
+        note: 'odpisać',
+        remindAt: new Date(Date.now() + 1000).toISOString(),
+      })
+    ).body.reminder;
     chat.reminders.now = () => new Date(Date.now() + 5000);
     try {
       await chat.reminders.fireDue();
@@ -195,7 +208,14 @@ describe('reminders', () => {
     const q: InboxQuery = { orgId, userId: ala.id, role: 'owner', filter: 'all', projectId: null, limit: 50 };
     const items = await chat.reminders.inbox().collect(q);
     const item = items.find((i) => i.id === `reminder:${r.id}`)!;
-    expect(item).toMatchObject({ kind: 'reminder', conversationId: `reminder:${r.id}`, unread: true, tags: ['reminders'], preview: 'odpisać', reply: { kind: 'message', channelId, threadId: message.id } });
+    expect(item).toMatchObject({
+      kind: 'reminder',
+      conversationId: `reminder:${r.id}`,
+      unread: true,
+      tags: ['reminders'],
+      preview: 'odpisać',
+      reply: { kind: 'message', channelId, threadId: message.id },
+    });
     expect(await chat.reminders.inbox().collect({ ...q, filter: 'mentions' })).toEqual([]);
     expect(await chat.reminders.inbox().collect({ ...q, userId: bob.id })).toEqual([]);
     const dash = await chat.reminders.dashboard().collect({ orgId, userId: ala.id, role: 'owner', projectId: null } as never);
@@ -323,7 +343,10 @@ describe('quiet notifications', () => {
     await settle();
     expect(notifsFor(bob.id)).toEqual([]);
     // back to the default
-    expect((await api<{ channel: ChannelSummary }>('PUT', `/channels/${c.id}/notifications`, bob.token, { level: null })).body.channel).toMatchObject({ notificationLevel: 'mentions', notificationLevelExplicit: false });
+    expect((await api<{ channel: ChannelSummary }>('PUT', `/channels/${c.id}/notifications`, bob.token, { level: null })).body.channel).toMatchObject({
+      notificationLevel: 'mentions',
+      notificationLevelExplicit: false,
+    });
     // non-members cannot set a level
     const other = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'bez-boba' })).body.channel;
     expect((await api('PUT', `/channels/${other.id}/notifications`, bob.token, { level: 'all' })).status).toBe(400);

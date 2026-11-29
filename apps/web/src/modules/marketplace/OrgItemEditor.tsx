@@ -39,7 +39,18 @@ export interface TemplateFields {
   canvasTitle: string;
 }
 
-const EMPTY_TPL: TemplateFields = { type: 'custom', visibility: 'public', namePattern: '{{name}}', topic: '', variables: '', agents: '', workflows: '', automations: '', ttlDays: '', canvasTitle: '{{name}}' };
+const EMPTY_TPL: TemplateFields = {
+  type: 'custom',
+  visibility: 'public',
+  namePattern: '{{name}}',
+  topic: '',
+  variables: '',
+  agents: '',
+  workflows: '',
+  automations: '',
+  ttlDays: '',
+  canvasTitle: '{{name}}',
+};
 
 type TemplateVariableInput = NonNullable<OrgItemInput['channelTemplate']>['variables'][number];
 
@@ -288,54 +299,57 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
           <h1 className="truncate text-xl font-semibold">{item ? state.name || item.name : kind === 'skill' ? 'Nowy skill' : kind === 'channel-template' ? 'Nowy szablon kanału' : 'Nowe zasady'}</h1>
           <p className="text-xs text-muted">
             {meta.label} · <span className="font-mono">{slug || '…'}</span>
-            {item && <> · wersja <span className="font-mono">{item.version}</span></>}
+            {item && (
+              <>
+                {' '}
+                · wersja <span className="font-mono">{item.version}</span>
+              </>
+            )}
           </p>
         </div>
         {item && <Badge tone={item.status === 'draft' ? 'info' : 'success'}>{item.status === 'draft' ? 'Szkic' : 'Opublikowany'}</Badge>}
-        {readOnly ? (
-          canEdit && (
-            <Button
-              variant="primary"
-              icon={<Plus className="size-4" />}
-              loading={newVersion.isPending}
-              onClick={() =>
-                newVersion.mutate(
-                  { kind, slug: item!.slug, bump: 'minor' },
-                  {
-                    onSuccess: (draft) => void navigate({ to: '/marketplace/edit/$id', params: { id: draft.id } }),
-                    onError: (err) => toast.error('Nie udało się utworzyć wersji', { description: (err as Error).message }),
-                  },
-                )
-              }
-            >
-              Nowa wersja
-            </Button>
-          )
-        ) : (
-          canEdit && (
-            <div className="flex flex-wrap gap-2">
-              {item && (
-                <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setDeleteOpen(true)} aria-label="Usuń szkic">
-                  <span className="hidden sm:inline">Usuń szkic</span>
-                </Button>
-              )}
-              <Button variant="outline" icon={<Save className="size-4" />} onClick={() => void onSave()} loading={save.isPending && !publishOpen} disabled={!!item && !dirty}>
-                Zapisz szkic
-              </Button>
+        {readOnly
+          ? canEdit && (
               <Button
                 variant="primary"
-                icon={<Upload className="size-4" />}
-                onClick={() => {
-                  setShowErrors(true);
-                  if (valid) setPublishOpen(true);
-                  else toast.error('Popraw błędy w formularzu');
-                }}
+                icon={<Plus className="size-4" />}
+                loading={newVersion.isPending}
+                onClick={() =>
+                  newVersion.mutate(
+                    { kind, slug: item!.slug, bump: 'minor' },
+                    {
+                      onSuccess: (draft) => void navigate({ to: '/marketplace/edit/$id', params: { id: draft.id } }),
+                      onError: (err) => toast.error('Nie udało się utworzyć wersji', { description: (err as Error).message }),
+                    },
+                  )
+                }
               >
-                Publikuj do marketplace organizacji
+                Nowa wersja
               </Button>
-            </div>
-          )
-        )}
+            )
+          : canEdit && (
+              <div className="flex flex-wrap gap-2">
+                {item && (
+                  <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setDeleteOpen(true)} aria-label="Usuń szkic">
+                    <span className="hidden sm:inline">Usuń szkic</span>
+                  </Button>
+                )}
+                <Button variant="outline" icon={<Save className="size-4" />} onClick={() => void onSave()} loading={save.isPending && !publishOpen} disabled={!!item && !dirty}>
+                  Zapisz szkic
+                </Button>
+                <Button
+                  variant="primary"
+                  icon={<Upload className="size-4" />}
+                  onClick={() => {
+                    setShowErrors(true);
+                    if (valid) setPublishOpen(true);
+                    else toast.error('Popraw błędy w formularzu');
+                  }}
+                >
+                  Publikuj do marketplace organizacji
+                </Button>
+              </div>
+            )}
       </div>
 
       {readOnly && <p className="mb-4 rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-muted">Opublikowana wersja jest niezmienna. Aby wprowadzić zmiany, utwórz nową wersję.</p>}
@@ -343,18 +357,17 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
         <fieldset disabled={readOnly || !canEdit} className="space-y-4">
           <Field label="Nazwa" error={showErrors ? errors.name : undefined}>
-            {(p) => <Input {...p} value={state.name} onChange={(e) => set('name', e.target.value)} placeholder={kind === 'skill' ? 'np. Recenzja migracji SQL' : kind === 'channel-template' ? 'np. Retrospektywa' : 'np. Zasady: Kotlin'} />}
-          </Field>
-          <Field label="Slug" help={item ? 'Slug nie zmienia się po utworzeniu.' : 'Identyfikator używany przez agentów i zależności.'} error={showErrors ? errors.slug : undefined}>
             {(p) => (
               <Input
                 {...p}
-                className="font-mono"
-                value={slug}
-                disabled={!!item}
-                onChange={(e) => setState((s) => ({ ...s, slug: e.target.value.toLowerCase(), slugTouched: true }))}
+                value={state.name}
+                onChange={(e) => set('name', e.target.value)}
+                placeholder={kind === 'skill' ? 'np. Recenzja migracji SQL' : kind === 'channel-template' ? 'np. Retrospektywa' : 'np. Zasady: Kotlin'}
               />
             )}
+          </Field>
+          <Field label="Slug" help={item ? 'Slug nie zmienia się po utworzeniu.' : 'Identyfikator używany przez agentów i zależności.'} error={showErrors ? errors.slug : undefined}>
+            {(p) => <Input {...p} className="font-mono" value={slug} disabled={!!item} onChange={(e) => setState((s) => ({ ...s, slug: e.target.value.toLowerCase(), slugTouched: true }))} />}
           </Field>
           <Field
             label={kind === 'skill' ? 'Opis — kiedy używać' : 'Opis'}
@@ -429,7 +442,9 @@ function Editor({ kind, item }: { kind: EditableKind; item?: OrgItemEditable }) 
         }
       >
         <Field label="Co się zmieniło (changelog)" help="Widoczne w zakładce „Zmiany” i przy aktualizacji.">
-          {(p) => <Textarea {...p} rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={item && item.version !== '0.1.0' ? 'np. Dodano sekcję o migracjach' : 'Pierwsza wersja'} />}
+          {(p) => (
+            <Textarea {...p} rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={item && item.version !== '0.1.0' ? 'np. Dodano sekcję o migracjach' : 'Pierwsza wersja'} />
+          )}
         </Field>
       </Dialog>
 
@@ -491,7 +506,9 @@ function TemplateFieldsForm({ tpl, errors, onChange }: { tpl: TemplateFields; er
       </Field>
       <Field label="Temat kanału">{(p) => <Input {...p} value={tpl.topic} onChange={(e) => set('topic', e.target.value)} placeholder="Retrospektywa: {{name}}" />}</Field>
       <Field label="Pola formularza" help="Jedno w linii: klucz: Etykieta, gwiazdka = wymagane, „= wartość” = domyślnie." error={errors['tpl.variables']}>
-        {(p) => <Textarea {...p} rows={3} className="font-mono text-xs" value={tpl.variables} onChange={(e) => set('variables', e.target.value)} placeholder={'team: Zespół *\nsprint: Sprint = bieżący'} />}
+        {(p) => (
+          <Textarea {...p} rows={3} className="font-mono text-xs" value={tpl.variables} onChange={(e) => set('variables', e.target.value)} placeholder={'team: Zespół *\nsprint: Sprint = bieżący'} />
+        )}
       </Field>
       <Field label="Tytuł dokumentu startowego">{(p) => <Input {...p} value={tpl.canvasTitle} onChange={(e) => set('canvasTitle', e.target.value)} />}</Field>
       <Field label="Agenci w kanale" help="Slugi agentów, oddzielone przecinkami">

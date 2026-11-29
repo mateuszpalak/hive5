@@ -12,7 +12,10 @@ import type { RunManager } from './runner.ts';
 import { createUsageService } from './usage.ts';
 import { agentInputSchema, agentPatchSchema, type AgentDetails, type AgentInput, type AgentInputParsed, type AgentPatch, type AgentsServiceImpl } from './types.ts';
 
-export function createAgentsService(ctx: ModuleContext, deps: { runs: RunManager; providers: ProvidersServiceImpl }): AgentsServiceImpl & {
+export function createAgentsService(
+  ctx: ModuleContext,
+  deps: { runs: RunManager; providers: ProvidersServiceImpl },
+): AgentsServiceImpl & {
   archiveAgent(agentId: Id): Promise<void>;
   archiveMarketplaceAgents(orgId: Id, slug: string): Promise<number>;
 } {

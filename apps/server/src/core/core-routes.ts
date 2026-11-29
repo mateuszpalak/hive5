@@ -146,10 +146,7 @@ export async function registerCoreRoutes(app: FastifyInstance, deps: CoreRoutesD
   app.get('/api/projects', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<ProjectsResponse> => {
     const { archived } = z.object({ archived: z.enum(['0', '1']).default('0') }).parse(req.query);
     const org = auth.org(req);
-    const projects = await db.unsafe<Project[]>(
-      `SELECT ${PROJECT_COLS} FROM projects WHERE org_id = $1 ${archived === '1' ? '' : 'AND archived_at IS NULL'} ORDER BY name`,
-      [org.id],
-    );
+    const projects = await db.unsafe<Project[]>(`SELECT ${PROJECT_COLS} FROM projects WHERE org_id = $1 ${archived === '1' ? '' : 'AND archived_at IS NULL'} ORDER BY name`, [org.id]);
     return { projects };
   });
 

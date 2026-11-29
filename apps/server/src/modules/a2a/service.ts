@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { A2AService, Agent, ExposedAgentView, Id, RemoteAgent, RemoteAgentTask, SendToRemoteAgentInput } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
 import { notFound, type ModuleContext } from '../../sdk.ts';
-import { cardToJson, type AdvertisedSkill } from './card.ts';
+import { cardToJson } from './card.ts';
 import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
 import { advertisedSkills, buildCardFor, cardUrl, endpointUrl } from './server.ts';
@@ -89,9 +89,7 @@ export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AS
     cancel: (taskId, actingUserId) => remote.cancel(taskId, actingUserId),
     agentTools: (orgId) => remoteAgentTools(ctx, remote, orgId),
     async mentionables(orgId) {
-      return (await repo.listRemoteAgents(ctx.db, orgId))
-        .filter((a) => a.enabled)
-        .map((a) => ({ id: a.id, slug: a.slug, name: a.name, description: a.card?.description ?? '' }));
+      return (await repo.listRemoteAgents(ctx.db, orgId)).filter((a) => a.enabled).map((a) => ({ id: a.id, slug: a.slug, name: a.name, description: a.card?.description ?? '' }));
     },
 
     async listExposures(orgId) {

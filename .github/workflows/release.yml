@@ -252,7 +252,6 @@ jobs:
           # the draft release was created by tauri-action (same tag)
           gh release upload "$tag" dist-core/* --clobber
 
-
   # SHA256SUMS.txt over every asset of the draft release (bundles, updater archives and signatures,
   # latest.json, hive-core binaries), computed after all platform jobs have uploaded theirs
   checksums:

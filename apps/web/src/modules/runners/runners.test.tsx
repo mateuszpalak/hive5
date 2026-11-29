@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Device, PairingPollResponse, PairingStartResponse } from '@hive/contracts';
-import { describeRunLocation } from '../agents/RunWhere';
 import { formatUserCode, osLabel, pairCodeFromUrl, pairThisDevice, PairingCancelled, type PairingApi } from './pairing';
 
 const device: Device = {
@@ -41,7 +40,10 @@ function fakeApi(polls: PairingPollResponse[]): PairingApi & { approved: unknown
 
 describe('pairing this desktop', () => {
   it('asks the user to confirm, approves, collects the token once and activates the runner', async () => {
-    const api = fakeApi([{ status: 'pending', expiresAt: start.expiresAt }, { status: 'approved', device, token: 'hive_dev_abc' }]);
+    const api = fakeApi([
+      { status: 'pending', expiresAt: start.expiresAt },
+      { status: 'approved', device, token: 'hive_dev_abc' },
+    ]);
     const activate = vi.fn(async () => {});
     const confirm = vi.fn(async (p: PairingStartResponse) => (p.userCode === 'KQ7M-4XPD' ? 'Mój Mac' : null));
     const result = await pairThisDevice(api, { name: 'mac.local', os: 'macOS', runnerVersion: '0.2.0', confirm, activate, sleep: async () => {} });
@@ -70,15 +72,5 @@ describe('pairing this desktop', () => {
     expect(osLabel('macos')).toBe('macOS');
     expect(osLabel('windows')).toBe('Windows');
     expect(osLabel('freebsd')).toBe('freebsd');
-  });
-});
-
-describe('run location', () => {
-  it('describes server runs by runtime and device runs by device', () => {
-    expect(describeRunLocation({ runner: 'server', context: {}, runtime: 'core' }, [])).toMatchObject({ kind: 'server', online: null });
-    expect(describeRunLocation({ runner: 'server', context: {}, runtime: 'core' }, []).detail).toMatch(/Hive5 Core/);
-    expect(describeRunLocation({ runner: 'server', context: {}, runtime: 'sdk' }, []).detail).toMatch(/Agent SDK/);
-    expect(describeRunLocation({ runner: 'device:d1', context: { requestedRunner: 'my-device' } }, [device])).toMatchObject({ kind: 'device', label: 'Moje urządzenie: MacBook Oli', online: true });
-    expect(describeRunLocation({ runner: 'device:zz', context: {} }, [device])).toMatchObject({ label: 'Urządzenie: nieznane', online: false });
   });
 });

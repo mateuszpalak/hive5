@@ -127,9 +127,7 @@ export function ChatRealtime() {
   });
   useWsEvent('chat.thread.subscription.changed', ({ subscription }) => {
     if (subscription.userId !== user.id) return;
-    qc.setQueryData<ThreadData>(chatKeys.thread(subscription.threadId), (d) =>
-      d ? { ...d, subscription: { state: subscription.state, explicit: d.subscription?.explicit ?? false } } : d,
-    );
+    qc.setQueryData<ThreadData>(chatKeys.thread(subscription.threadId), (d) => (d ? { ...d, subscription: { state: subscription.state, explicit: d.subscription?.explicit ?? false } } : d));
   });
   // reminders are private: these events only reach the owner
   const refreshReminders = () => void qc.invalidateQueries({ queryKey: chatKeys.remindersAll(org.id) });

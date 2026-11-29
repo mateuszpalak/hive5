@@ -212,9 +212,26 @@ export function StartRunDialog({
                 {rows.map((r, i) =>
                   r.label ? null : (
                     <div key={i} className="flex gap-2">
-                      <Input aria-label="Klucz" placeholder="klucz" value={r.key} className="w-2/5 font-mono text-[13px]" onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, key: e.target.value } : x)))} />
-                      <Input aria-label="Wartość" placeholder="wartość" value={r.value} className="flex-1" onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)))} />
-                      <Button variant="ghost" size="icon" aria-label="Usuń pole" onClick={() => setRows(rows.filter((_, k) => k !== i).length ? rows.filter((_, k) => k !== i) : [{ key: '', value: '' }])}>
+                      <Input
+                        aria-label="Klucz"
+                        placeholder="klucz"
+                        value={r.key}
+                        className="w-2/5 font-mono text-[13px]"
+                        onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, key: e.target.value } : x)))}
+                      />
+                      <Input
+                        aria-label="Wartość"
+                        placeholder="wartość"
+                        value={r.value}
+                        className="flex-1"
+                        onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)))}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Usuń pole"
+                        onClick={() => setRows(rows.filter((_, k) => k !== i).length ? rows.filter((_, k) => k !== i) : [{ key: '', value: '' }])}
+                      >
                         <Trash2 className="size-4" />
                       </Button>
                     </div>

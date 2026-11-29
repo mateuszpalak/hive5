@@ -76,10 +76,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
   const textarea = useRef<HTMLTextAreaElement>(null);
 
   const dirty = useMemo(
-    () =>
-      !doc
-        ? !!(title.trim() || body.trim())
-        : title !== doc.title || body !== doc.body || type !== doc.type || scope !== scopeKey(doc.scope) || tags.join(',') !== doc.tags.join(','),
+    () => (!doc ? !!(title.trim() || body.trim()) : title !== doc.title || body !== doc.body || type !== doc.type || scope !== scopeKey(doc.scope) || tags.join(',') !== doc.tags.join(',')),
     [doc, title, body, type, scope, tags],
   );
 
@@ -242,7 +239,16 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
                 </Select>
               )}
             </Field>
-            <Field label="Zakres" help={scopeInput.kind === 'user' ? 'Widoczne tylko dla Ciebie (i agentów działających w Twoim imieniu).' : scopeInput.kind === 'agent' ? 'Pamięć agenta.' : 'Widoczne dla całego zespołu i agentów.'}>
+            <Field
+              label="Zakres"
+              help={
+                scopeInput.kind === 'user'
+                  ? 'Widoczne tylko dla Ciebie (i agentów działających w Twoim imieniu).'
+                  : scopeInput.kind === 'agent'
+                    ? 'Pamięć agenta.'
+                    : 'Widoczne dla całego zespołu i agentów.'
+              }
+            >
               {(p) => (
                 <Select {...p} value={scope} onChange={(e) => setScope(e.target.value)}>
                   <option value="org">Organizacja</option>
@@ -259,9 +265,7 @@ function Editor({ existing }: { existing: DocDetail | undefined }) {
             <Field label="Tagi">{(p) => <TagsInput id={p.id} value={tags} onChange={setTags} />}</Field>
           </div>
           {type === 'guideline' && scopeInput.kind !== 'user' && (
-            <p className="rounded-lg bg-info-soft px-3 py-2 text-sm text-info">
-              Zasady {scopeInput.kind === 'project' ? 'projektu' : 'organizacji'} są automatycznie dołączane do instrukcji agentów.
-            </p>
+            <p className="rounded-lg bg-info-soft px-3 py-2 text-sm text-info">Zasady {scopeInput.kind === 'project' ? 'projektu' : 'organizacji'} są automatycznie dołączane do instrukcji agentów.</p>
           )}
 
           <div className="flex flex-wrap items-center gap-2">

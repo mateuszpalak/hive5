@@ -81,10 +81,30 @@ export function TeamSettingsPanel() {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Field label="…gdy mam wolne co najmniej (% okna 5 h)">
-              {(p) => <Input {...p} type="number" min={0} max={100} value={draft.autoAcceptMinFree5h ?? ''} onChange={(e) => set('autoAcceptMinFree5h', e.target.value === '' ? null : Number(e.target.value))} placeholder="zawsze" />}
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={draft.autoAcceptMinFree5h ?? ''}
+                  onChange={(e) => set('autoAcceptMinFree5h', e.target.value === '' ? null : Number(e.target.value))}
+                  placeholder="zawsze"
+                />
+              )}
             </Field>
             <Field label="Maks. tur automatycznie przyjętej pracy">
-              {(p) => <Input {...p} type="number" min={1} max={200} value={draft.autoAcceptMaxTurns ?? ''} onChange={(e) => set('autoAcceptMaxTurns', e.target.value === '' ? null : Number(e.target.value))} placeholder="domyślnie" />}
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={draft.autoAcceptMaxTurns ?? ''}
+                  onChange={(e) => set('autoAcceptMaxTurns', e.target.value === '' ? null : Number(e.target.value))}
+                  placeholder="domyślnie"
+                />
+              )}
             </Field>
           </div>
         </div>

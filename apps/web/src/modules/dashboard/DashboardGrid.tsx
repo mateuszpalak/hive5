@@ -24,7 +24,19 @@ type Render = (id: WidgetId) => ReactNode;
 const spanClass = (span: WidgetSpan) => (span === 'full' ? 'lg:col-span-2' : '');
 
 /** The dashboard's widget grid: read-only, or — while customizing — sortable by drag & drop and keyboard. */
-export function DashboardGrid({ widgets, editing, onChange, render, after }: { widgets: ResolvedWidget[]; editing: boolean; onChange: Dispatch<SetStateAction<ResolvedWidget[]>>; render: Render; after?: ReactNode }) {
+export function DashboardGrid({
+  widgets,
+  editing,
+  onChange,
+  render,
+  after,
+}: {
+  widgets: ResolvedWidget[];
+  editing: boolean;
+  onChange: Dispatch<SetStateAction<ResolvedWidget[]>>;
+  render: Render;
+  after?: ReactNode;
+}) {
   const visible = widgets.filter((w) => w.visible);
   const spans = widgetSpans(visible.map((w) => w.id));
   if (editing) return <EditableGrid widgets={widgets} onChange={onChange} render={render} />;
@@ -189,7 +201,9 @@ function EditableGrid({ widgets, onChange, render }: { widgets: ResolvedWidget[]
                 {render(w.id)}
               </SortableTile>
             ))}
-            {visible.length === 0 && <li className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted lg:col-span-2">Wszystkie widżety są ukryte. Pokaż któryś poniżej.</li>}
+            {visible.length === 0 && (
+              <li className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted lg:col-span-2">Wszystkie widżety są ukryte. Pokaż któryś poniżej.</li>
+            )}
           </ul>
         </SortableContext>
         <DragOverlay dropAnimation={reducedMotion ? null : { duration: 180, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' }}>
@@ -271,10 +285,26 @@ function SortableTile({
         }
         controls={
           <>
-            <Button size="icon-sm" variant="ghost" data-widget-ctl={`${widget.id}:up`} aria-label={`Przesuń wyżej: ${widget.label}`} title="Przesuń wyżej" disabled={first} onClick={() => onStep(-1, 'up')}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              data-widget-ctl={`${widget.id}:up`}
+              aria-label={`Przesuń wyżej: ${widget.label}`}
+              title="Przesuń wyżej"
+              disabled={first}
+              onClick={() => onStep(-1, 'up')}
+            >
               <ArrowUp className="size-4" />
             </Button>
-            <Button size="icon-sm" variant="ghost" data-widget-ctl={`${widget.id}:down`} aria-label={`Przesuń niżej: ${widget.label}`} title="Przesuń niżej" disabled={last} onClick={() => onStep(1, 'down')}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              data-widget-ctl={`${widget.id}:down`}
+              aria-label={`Przesuń niżej: ${widget.label}`}
+              title="Przesuń niżej"
+              disabled={last}
+              onClick={() => onStep(1, 'down')}
+            >
               <ArrowDown className="size-4" />
             </Button>
             <Button size="sm" variant="ghost" icon={<EyeOff className="size-4" />} aria-label={`Ukryj widżet ${widget.label}`} onClick={onHide}>
@@ -294,7 +324,23 @@ function SortableTile({
  * Phones get a compact list (name, no preview) so a whole dashboard fits on a screen or two while sorting;
  * on the two-column grid the toolbar says how wide the widget is instead of repeating the widget's own title.
  */
-function TileFrame({ widget, span, handle, controls, placeholder = false, overlay = false, children }: { widget: ResolvedWidget; span: WidgetSpan; handle?: ReactNode; controls?: ReactNode; placeholder?: boolean; overlay?: boolean; children: ReactNode }) {
+function TileFrame({
+  widget,
+  span,
+  handle,
+  controls,
+  placeholder = false,
+  overlay = false,
+  children,
+}: {
+  widget: ResolvedWidget;
+  span: WidgetSpan;
+  handle?: ReactNode;
+  controls?: ReactNode;
+  placeholder?: boolean;
+  overlay?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div
       className={cn(

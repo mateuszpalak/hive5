@@ -201,11 +201,24 @@ export function ApprovalCard({
           ) : (
             <div className="flex flex-wrap items-center gap-2 pb-4 sm:pb-0">
               {high ? (
-                <HoldButton onConfirm={() => submit('approve')} loading={decide.isPending && decide.variables?.decision === 'approve'} disabled={decide.isPending} hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić" confirmLabel="Na pewno zatwierdź">
+                <HoldButton
+                  onConfirm={() => submit('approve')}
+                  loading={decide.isPending && decide.variables?.decision === 'approve'}
+                  disabled={decide.isPending}
+                  hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić"
+                  confirmLabel="Na pewno zatwierdź"
+                >
                   Przytrzymaj, aby zatwierdzić
                 </HoldButton>
               ) : (
-                <Button size="sm" variant="primary" icon={<Check className="size-4" />} loading={decide.isPending && decide.variables?.decision === 'approve'} disabled={decide.isPending} onClick={() => submit('approve')}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<Check className="size-4" />}
+                  loading={decide.isPending && decide.variables?.decision === 'approve'}
+                  disabled={decide.isPending}
+                  onClick={() => submit('approve')}
+                >
                   Zatwierdź
                 </Button>
               )}
@@ -213,7 +226,13 @@ export function ApprovalCard({
                 Odrzuć…
               </Button>
               {showAgent && (
-                <Button size="sm" variant="ghost" className="ml-auto" icon={<ExternalLink className="size-4" />} onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: approval.runId } })}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="ml-auto"
+                  icon={<ExternalLink className="size-4" />}
+                  onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: approval.runId } })}
+                >
                   Przebieg
                 </Button>
               )}

@@ -28,7 +28,18 @@ const ala = {
   role: 'admin',
   joinedAt: '2025-03-03T10:00:00Z',
   online: true,
-  user: { id: 'u-ala', name: 'Ala Kowalska', email: 'ala@acme.example', avatarUrl: null, createdAt: '2025-03-03T10:00:00Z', title: 'Frontend developer', timezone: 'Asia/Tokyo', statusEmoji: '🌴', statusText: 'Na urlopie', avatarCustom: false },
+  user: {
+    id: 'u-ala',
+    name: 'Ala Kowalska',
+    email: 'ala@acme.example',
+    avatarUrl: null,
+    createdAt: '2025-03-03T10:00:00Z',
+    title: 'Frontend developer',
+    timezone: 'Asia/Tokyo',
+    statusEmoji: '🌴',
+    statusText: 'Na urlopie',
+    avatarCustom: false,
+  },
 };
 const bee = {
   id: 'a-bee',

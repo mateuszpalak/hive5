@@ -65,7 +65,10 @@ export function RunnerSelect({
       // a <Field> label names it; the fallback is for bare selects
       aria-label={id ? ariaLabel : (ariaLabel ?? 'Gdzie działa agent')}
       aria-describedby={describedBy}
-      autoFocus={autoFocus} value={v} onChange={(e) => onChange(e.target.value || null)}>
+      autoFocus={autoFocus}
+      value={v}
+      onChange={(e) => onChange(e.target.value || null)}
+    >
       {defaultLabel !== undefined && <option value="">{defaultLabel}</option>}
       <option value="server">Serwer Hive5</option>
       <option value="my-device">Moje urządzenie (dowolne online)</option>

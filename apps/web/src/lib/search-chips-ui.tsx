@@ -40,7 +40,11 @@ export function SearchChipPill({ chip, onRemove, removeFocusable, className }: {
   const t = chipText(chip);
   return (
     <span
-      className={cn('inline-flex h-6 max-w-[16rem] shrink-0 items-center gap-1 rounded-md bg-surface-2 pr-0.5 pl-1.5 text-xs ring-1 ring-border/70 ring-inset pointer-coarse:h-7', !onRemove && 'pr-1.5', className)}
+      className={cn(
+        'inline-flex h-6 max-w-[16rem] shrink-0 items-center gap-1 rounded-md bg-surface-2 pr-0.5 pl-1.5 text-xs ring-1 ring-border/70 ring-inset pointer-coarse:h-7',
+        !onRemove && 'pr-1.5',
+        className,
+      )}
       title={chipSyntax(chip)}
     >
       <ChipLead chip={chip} />

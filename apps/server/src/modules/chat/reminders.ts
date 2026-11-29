@@ -1,14 +1,4 @@
-import {
-  inboxConversationId,
-  type DashboardContributor,
-  type Id,
-  type InboxContributor,
-  type InboxItem,
-  type IsoDate,
-  type Reminder,
-  type ReminderStatus,
-  type ReminderTarget,
-} from '@hive/contracts';
+import { inboxConversationId, type DashboardContributor, type Id, type InboxContributor, type InboxItem, type IsoDate, type Reminder, type ReminderStatus, type ReminderTarget } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, notFound } from '../../sdk.ts';
 import { previewText } from './mentions.ts';
@@ -179,10 +169,7 @@ export class ChatReminders implements ChatRemindersService {
   }
 
   async due(input: { userId: Id; orgId: Id; limit?: number }): Promise<{ due: number; next: IsoDate | null; items: ChatReminder[] }> {
-    const [summary, items] = await Promise.all([
-      this.summary(input.userId, input.orgId),
-      this.list({ userId: input.userId, orgId: input.orgId, status: ['fired'], limit: input.limit ?? 50 }),
-    ]);
+    const [summary, items] = await Promise.all([this.summary(input.userId, input.orgId), this.list({ userId: input.userId, orgId: input.orgId, status: ['fired'], limit: input.limit ?? 50 })]);
     return { ...summary, items };
   }
 
@@ -321,11 +308,7 @@ export class ChatReminders implements ChatRemindersService {
     await this.#ctx.bus.emit('reminder.fired', { reminder }, { audience });
     await this.#emit(reminder, 'updated');
     const p = reminder.preview;
-    const body = reminder.note
-      ? previewText(reminder.note)
-      : p
-        ? `${p.authorName} (${p.channelName}): ${p.excerpt}`
-        : 'Wiadomość nie jest już dostępna';
+    const body = reminder.note ? previewText(reminder.note) : p ? `${p.authorName} (${p.channelName}): ${p.excerpt}` : 'Wiadomość nie jest już dostępna';
     await this.#ctx.bus.emit(
       'notification',
       {

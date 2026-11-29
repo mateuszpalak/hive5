@@ -101,7 +101,7 @@ export class ActivityTracker {
 }
 
 /** Opaque id of this window/tab for the activity endpoint (`[A-Za-z0-9_-]{8,64}`). */
-export function newClientId(random: () => string = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`)): string {
+export function newClientId(random: () => string = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`): string {
   const id = random().replace(/[^A-Za-z0-9_-]/g, '');
   return id.length >= 8 ? id.slice(0, 64) : `c${Date.now().toString(36)}${id}`.padEnd(8, '0');
 }

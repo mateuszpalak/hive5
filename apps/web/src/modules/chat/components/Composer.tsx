@@ -43,7 +43,22 @@ const DRAFTS = new Map<string, { text: string; mentions: PickedMention[] }>();
 const TYPING_EVERY_MS = 2500;
 
 /** Message composer: autosizing textarea, Enter to send, @mention autocomplete, typing signal, drafts per conversation, file attachments (button, paste, drag & drop). */
-export function Composer({ channelId, threadId = null, conversationId = null, placeholder, disabled, initial, onCancel, onSubmit, autoFocus, submitLabel, compact, ref: handleRef, commands, stop }: ComposerProps) {
+export function Composer({
+  channelId,
+  threadId = null,
+  conversationId = null,
+  placeholder,
+  disabled,
+  initial,
+  onCancel,
+  onSubmit,
+  autoFocus,
+  submitLabel,
+  compact,
+  ref: handleRef,
+  commands,
+  stop,
+}: ComposerProps) {
   const draftKey = initial ? null : `${channelId}:${threadId ?? ''}${conversationId && !threadId ? `:${conversationId}` : ''}`;
   const draft = draftKey ? DRAFTS.get(draftKey) : undefined;
   const [text, setText] = useState(initial?.text ?? draft?.text ?? '');
@@ -60,6 +75,7 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- uploads.add is the stable part of the uploads object
   useImperativeHandle(handleRef, () => ({ addFiles: (files) => withFiles && !disabled && uploads.add(files), focus: () => ref.current?.focus() }), [withFiles, disabled, uploads.add]);
 
   const slashQuery = commands?.length && !initial ? activeSlashQuery(text, caret) : null;
@@ -286,7 +302,11 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
     <div className="relative" onDragOver={onDragOver} onDragEnter={onDragOver} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)} onDrop={onDrop}>
       {slashOpen && slashOptions.length > 0 && <SlashMenu options={slashOptions} activeIdx={activeIdx} onHover={setActiveIdx} onChoose={chooseCommand} />}
       {open && options.length > 0 && (
-        <div role="listbox" aria-label="Wspomnij osobę lub agenta" className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm animate-pop-in rounded-xl border border-border bg-surface p-1 shadow-pop">
+        <div
+          role="listbox"
+          aria-label="Wspomnij osobę lub agenta"
+          className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm animate-pop-in rounded-xl border border-border bg-surface p-1 shadow-pop"
+        >
           {options.map((c, i) => (
             <Fragment key={`${c.kind}:${c.id}`}>
               {c.kind !== options[i - 1]?.kind && (
@@ -323,95 +343,93 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
       >
         {withFiles && <PendingAttachments items={uploads.items} onRemove={uploads.remove} />}
         <div className="flex items-end gap-1">
-        {withFiles && (
-          <>
+          {withFiles && (
+            <>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Dodaj pliki"
+                title="Dodaj pliki (możesz też wkleić lub upuścić)"
+                onClick={() => fileInput.current?.click()}
+                disabled={disabled}
+                className="shrink-0"
+              >
+                <Paperclip className="size-4" />
+              </Button>
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                hidden
+                tabIndex={-1}
+                aria-hidden
+                data-testid="composer-file-input"
+                onChange={(e) => {
+                  uploads.add(Array.from(e.target.files ?? []));
+                  e.target.value = '';
+                }}
+              />
+            </>
+          )}
+          <Button variant="ghost" size="icon-sm" aria-label="Wspomnij" title="Wspomnij (@)" onClick={startMention} disabled={disabled} className="shrink-0">
+            <AtSign className="size-4" />
+          </Button>
+          <textarea
+            ref={ref}
+            value={text}
+            rows={1}
+            disabled={disabled}
+            placeholder={placeholder ?? 'Napisz wiadomość…'}
+            aria-label={placeholder ?? 'Wiadomość'}
+            {...(slashOpen && slashOptions.length ? { 'aria-controls': 'composer-slash-menu', 'aria-activedescendant': `composer-slash-${activeIdx}` } : {})}
+            onChange={(e) => {
+              setText(e.target.value);
+              setCaret(e.target.selectionStart ?? e.target.value.length);
+              setDismissedAt((d) => (d === -1 ? (e.target.value.startsWith('/') ? d : null) : d !== null && activeMentionQuery(e.target.value, e.target.selectionStart ?? 0)?.start === d ? d : null));
+              signalTyping();
+            }}
+            onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+            className="max-h-60 min-h-control-sm flex-1 resize-none bg-transparent px-1 py-1 text-[15px] leading-6 text-fg outline-none placeholder:text-subtle pointer-coarse:min-h-control-md pointer-coarse:py-2"
+          />
+          {initial ? (
+            <div className="flex shrink-0 gap-1">
+              <Button variant="ghost" size="sm" onClick={onCancel}>
+                Anuluj
+              </Button>
+              <Button variant="primary" size="sm" loading={sending} disabled={!text.trim()} onClick={() => void submit()}>
+                {submitLabel ?? 'Zapisz'}
+              </Button>
+            </div>
+          ) : stopping ? (
             <Button
-              variant="ghost"
+              variant="outline"
+              size="sm"
+              aria-label="Zatrzymaj (Esc)"
+              title={stop!.title}
+              onClick={stop!.onStop}
+              data-testid="composer-stop"
+              className="mb-0.5 h-7 shrink-0 gap-1.5 rounded-md px-2 text-[13px]"
+            >
+              <Square className="size-3 fill-current" aria-hidden />
+              Zatrzymaj
+              <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted sm:inline">Esc</kbd>
+            </Button>
+          ) : (
+            <Button
+              variant={canSend ? 'primary' : 'ghost'}
               size="icon-sm"
-              aria-label="Dodaj pliki"
-              title="Dodaj pliki (możesz też wkleić lub upuścić)"
-              onClick={() => fileInput.current?.click()}
-              disabled={disabled}
+              aria-label="Wyślij"
+              title={withFiles && uploads.uploading ? 'Poczekaj na wysłanie plików' : 'Wyślij (Enter)'}
+              loading={sending}
+              disabled={!canSend}
+              onClick={() => void submit()}
               className="shrink-0"
             >
-              <Paperclip className="size-4" />
+              <SendHorizontal className="size-4" />
             </Button>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              tabIndex={-1}
-              aria-hidden
-              data-testid="composer-file-input"
-              onChange={(e) => {
-                uploads.add(Array.from(e.target.files ?? []));
-                e.target.value = '';
-              }}
-            />
-          </>
-        )}
-        <Button variant="ghost" size="icon-sm" aria-label="Wspomnij" title="Wspomnij (@)" onClick={startMention} disabled={disabled} className="shrink-0">
-          <AtSign className="size-4" />
-        </Button>
-        <textarea
-          ref={ref}
-          value={text}
-          rows={1}
-          disabled={disabled}
-          placeholder={placeholder ?? 'Napisz wiadomość…'}
-          aria-label={placeholder ?? 'Wiadomość'}
-          {...(slashOpen && slashOptions.length ? { 'aria-controls': 'composer-slash-menu', 'aria-activedescendant': `composer-slash-${activeIdx}` } : {})}
-          onChange={(e) => {
-            setText(e.target.value);
-            setCaret(e.target.selectionStart ?? e.target.value.length);
-            setDismissedAt((d) =>
-              d === -1 ? (e.target.value.startsWith('/') ? d : null) : d !== null && activeMentionQuery(e.target.value, e.target.selectionStart ?? 0)?.start === d ? d : null,
-            );
-            signalTyping();
-          }}
-          onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          className="max-h-60 min-h-control-sm flex-1 resize-none bg-transparent px-1 py-1 text-[15px] leading-6 text-fg outline-none placeholder:text-subtle pointer-coarse:min-h-control-md pointer-coarse:py-2"
-        />
-        {initial ? (
-          <div className="flex shrink-0 gap-1">
-            <Button variant="ghost" size="sm" onClick={onCancel}>
-              Anuluj
-            </Button>
-            <Button variant="primary" size="sm" loading={sending} disabled={!text.trim()} onClick={() => void submit()}>
-              {submitLabel ?? 'Zapisz'}
-            </Button>
-          </div>
-        ) : stopping ? (
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label="Zatrzymaj (Esc)"
-            title={stop!.title}
-            onClick={stop!.onStop}
-            data-testid="composer-stop"
-            className="mb-0.5 h-7 shrink-0 gap-1.5 rounded-md px-2 text-[13px]"
-          >
-            <Square className="size-3 fill-current" aria-hidden />
-            Zatrzymaj
-            <kbd className="hidden rounded border border-border bg-surface-2 px-1 font-mono text-[10px] leading-4 text-muted sm:inline">Esc</kbd>
-          </Button>
-        ) : (
-          <Button
-            variant={canSend ? 'primary' : 'ghost'}
-            size="icon-sm"
-            aria-label="Wyślij"
-            title={withFiles && uploads.uploading ? 'Poczekaj na wysłanie plików' : 'Wyślij (Enter)'}
-            loading={sending}
-            disabled={!canSend}
-            onClick={() => void submit()}
-            className="shrink-0"
-          >
-            <SendHorizontal className="size-4" />
-          </Button>
-        )}
+          )}
         </div>
       </div>
       {dragging && (
@@ -421,7 +439,14 @@ export function Composer({ channelId, threadId = null, conversationId = null, pl
       )}
       {!compact && (
         <p className="mt-1 hidden px-1 text-[11px] text-subtle md:block">
-          <Kbd>Enter</Kbd> wyślij · <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> nowa linia · <Kbd>@</Kbd> wzmianka{commands?.length ? <> · <Kbd>/</Kbd> polecenia</> : null} · markdown{withFiles ? ' · pliki: wklej lub upuść' : ''}
+          <Kbd>Enter</Kbd> wyślij · <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> nowa linia · <Kbd>@</Kbd> wzmianka
+          {commands?.length ? (
+            <>
+              {' '}
+              · <Kbd>/</Kbd> polecenia
+            </>
+          ) : null}{' '}
+          · markdown{withFiles ? ' · pliki: wklej lub upuść' : ''}
         </p>
       )}
     </div>

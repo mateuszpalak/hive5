@@ -3,8 +3,7 @@ import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-rou
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Palette, Route, Search, Server, Users } from 'lucide-react';
 import { AGENT_REPLY_STYLE_LABELS, AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationSummary, type Id } from '@hive/contracts';
-import { detectMac, isModalOpen, matchesShortcut } from '@/lib/shortcuts';
-import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic } from '@/shell';
+import { HandoffDialog, ModuleSlot, platform, ProfileTrigger, TopBarSlot, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
@@ -165,8 +164,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   }, [markRead]);
 
   const openThread = useCallback(
-    (m: ChatMessage) =>
-      void navigate({ to: '/chat/$channelId', params: { channelId }, search: { thread: m.threadId ?? m.id, ...(m.conversationId ? { c: m.conversationId } : {}) } } as never),
+    (m: ChatMessage) => void navigate({ to: '/chat/$channelId', params: { channelId }, search: { thread: m.threadId ?? m.id, ...(m.conversationId ? { c: m.conversationId } : {}) } } as never),
     [navigate, channelId],
   );
   const closeThread = () => void navigate({ to: '/chat/$channelId', params: { channelId }, search: conversationId ? { c: conversationId } : {} } as never);
@@ -198,9 +196,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
         ...(patch.hidden !== undefined ? { hidden: patch.hidden } : {}),
         ...(patch.archived !== undefined ? { archivedAt: patch.archived ? new Date().toISOString() : null, hidden: patch.archived } : {}),
       };
-      qc.setQueryData<ConversationList>(chatKeys.conversations(channelId), (d) =>
-        d ? { ...d, conversations: d.conversations.map((x) => (x.id === conversation.id ? { ...x, ...local } : x)) } : d,
-      );
+      qc.setQueryData<ConversationList>(chatKeys.conversations(channelId), (d) => (d ? { ...d, conversations: d.conversations.map((x) => (x.id === conversation.id ? { ...x, ...local } : x)) } : d));
     },
     onSettled: (_c, err) => err && refreshTabs(),
     onSuccess: (c) => {
@@ -220,7 +216,10 @@ function ChannelView({ channelId }: { channelId: Id }) {
     if (c.id === conversationId) selectTab(tabAfterClose(openIds, c.id));
     updateTab.mutate(
       { conversation: c, patch: { archived: true } },
-      { onSuccess: () => toast.success(`Zarchiwizowano „${conversationLabel(c)}”`, { description: 'Znajdziesz ją w menu kart, w sekcji Archiwalne.', action: { label: 'Cofnij', onClick: () => reopenTab(c) } }) },
+      {
+        onSuccess: () =>
+          toast.success(`Zarchiwizowano „${conversationLabel(c)}”`, { description: 'Znajdziesz ją w menu kart, w sekcji Archiwalne.', action: { label: 'Cofnij', onClick: () => reopenTab(c) } }),
+      },
     );
   };
   const reopenTab = (c: ChatConversationSummary) => {
@@ -327,7 +326,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const commands = useComposerCommands({
     channel,
     directory,
-    memberAgentIds: channel && isDirect(channel) ? (channel.members ?? []).filter((m) => m.kind === 'agent').map((m) => m.id) : (channelMembers.data ?? []).filter((m) => m.kind === 'agent').map((m) => m.id),
+    memberAgentIds:
+      channel && isDirect(channel) ? (channel.members ?? []).filter((m) => m.kind === 'agent').map((m) => m.id) : (channelMembers.data ?? []).filter((m) => m.kind === 'agent').map((m) => m.id),
     dmAgentId: peerAgent?.kind === 'agent' ? peerAgent.id : null,
     messages: flat,
     post,
@@ -427,10 +427,10 @@ function ChannelView({ channelId }: { channelId: Id }) {
               ? `Osobny wątek: ${agentPeer.name} zaczyna tu od zera i nie widzi innych kart. Pamięć agenta zostaje wspólna.`
               : 'Osobny wątek tej rozmowy — wiadomości z innych kart tu nie trafiają.'
             : agentPeer
-            ? `${agentPeer.role ? `${agentPeer.role.replace(/[.!?]?$/, '.')} ` : ''}Napisz, czego potrzebujesz — odpowiem na każdą wiadomość.`
-            : direct
-              ? 'Przywitaj się — dobra współpraca zaczyna się od „cześć”.'
-              : `${channel.topic ? `${channel.topic.replace(/[.!?]?$/, '.')} ` : ''}Napisz pierwszą wiadomość albo zawołaj @agenta — chętnie pomoże.`}
+              ? `${agentPeer.role ? `${agentPeer.role.replace(/[.!?]?$/, '.')} ` : ''}Napisz, czego potrzebujesz — odpowiem na każdą wiadomość.`
+              : direct
+                ? 'Przywitaj się — dobra współpraca zaczyna się od „cześć”.'
+                : `${channel.topic ? `${channel.topic.replace(/[.!?]?$/, '.')} ` : ''}Napisz pierwszą wiadomość albo zawołaj @agenta — chętnie pomoże.`}
         </p>
       </div>
     </div>
@@ -445,10 +445,10 @@ function ChannelView({ channelId }: { channelId: Id }) {
         {currentTab
           ? `Osobna rozmowa z ${title}${agentPeer ? ' — z własnym kontekstem agenta' : ''}. Pozostałe karty znajdziesz na pasku kart u góry.`
           : agentPeer
-          ? `To początek rozmowy z agentem ${agentPeer.name}${agentPeer.role ? ` (${agentPeer.role})` : ''}. Agent odpowie na każdą Twoją wiadomość.`
-          : direct
-            ? `To początek Waszej rozmowy.`
-            : `To początek kanału #${channel.name}.${channel.topic ? ` ${channel.topic.replace(/[.!?]?$/, '.')}` : ''} Wspomnij @agenta, aby poprosić go o pomoc.`}
+            ? `To początek rozmowy z agentem ${agentPeer.name}${agentPeer.role ? ` (${agentPeer.role})` : ''}. Agent odpowie na każdą Twoją wiadomość.`
+            : direct
+              ? `To początek Waszej rozmowy.`
+              : `To początek kanału #${channel.name}.${channel.topic ? ` ${channel.topic.replace(/[.!?]?$/, '.')}` : ''} Wspomnij @agenta, aby poprosić go o pomoc.`}
       </p>
     </div>
   );
@@ -496,7 +496,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
                 { label: direct ? 'Szczegóły rozmowy' : 'Szczegóły kanału', icon: <Info />, onSelect: () => setSettings('about') },
                 ...(!direct ? [{ label: 'Członkowie', icon: <Users />, hint: channel.memberCount, onSelect: () => setSettings('members') } satisfies MenuItem] : []),
                 // idea F3: opt-in answers without an @mention
-                ...(!direct ? [{ label: 'Odpowiedzi bez @wzmianki…', icon: <Route />, ...(channel.agentRouter?.enabled ? { hint: 'wł.' } : {}), onSelect: () => setSettings('agents') } satisfies MenuItem] : []),
+                ...(!direct
+                  ? [{ label: 'Odpowiedzi bez @wzmianki…', icon: <Route />, ...(channel.agentRouter?.enabled ? { hint: 'wł.' } : {}), onSelect: () => setSettings('agents') } satisfies MenuItem]
+                  : []),
                 ...(showRunner ? [{ label: 'Gdzie pracują agenci…', icon: <Server />, onSelect: () => setSettings('runner') } satisfies MenuItem] : []),
                 ...(agentPeer && isMember ? [{ label: 'Zleć wykonanie…', icon: <Forward />, onSelect: () => setHandoff({ prompt: '', agentId: agentPeer.id }) } satisfies MenuItem] : []),
                 { label: 'Wygląd rozmowy…', icon: <Palette />, onSelect: () => setAppearanceOpen(true) },

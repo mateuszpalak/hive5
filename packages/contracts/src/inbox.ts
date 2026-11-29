@@ -48,10 +48,7 @@ export const inboxConversationId = {
 };
 
 /** How the details panel replies in place. */
-export type InboxReplyTarget =
-  | { kind: 'message'; channelId: Id; threadId: Id | null }
-  | { kind: 'decision'; ref: Record<string, string> }
-  | { kind: 'none' };
+export type InboxReplyTarget = { kind: 'message'; channelId: Id; threadId: Id | null } | { kind: 'decision'; ref: Record<string, string> } | { kind: 'none' };
 
 export interface InboxItem {
   /** stable per item (kind + id); equals conversationId unless one conversation has several kinds */

@@ -33,10 +33,7 @@ export function OrgProjectSwitcher({ variant }: { variant: 'bar' | 'panel' }) {
   return (
     <div className={bar ? 'flex min-w-0 items-center gap-0.5' : 'space-y-1 px-2 pt-3'}>
       <Menu
-        items={[
-          { type: 'label', label: 'Organizacje' },
-          ...orgs.map((o) => ({ label: o.name, icon: o.id === org.id ? <Check /> : <Building2 />, onSelect: () => setOrg(o.id) })),
-        ]}
+        items={[{ type: 'label', label: 'Organizacje' }, ...orgs.map((o) => ({ label: o.name, icon: o.id === org.id ? <Check /> : <Building2 />, onSelect: () => setOrg(o.id) }))]}
         trigger={(p) => (
           <button
             {...p}
@@ -183,10 +180,7 @@ export function SectionSidebar({ item, open }: { item: NavItem | null; open: boo
       inert={!show}
       aria-hidden={!show || undefined}
       data-open={show || undefined}
-      className={cn(
-        'h-full shrink-0 overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-        show ? 'w-64' : 'w-0',
-      )}
+      className={cn('h-full shrink-0 overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none', show ? 'w-64' : 'w-0')}
     >
       {content && (
         <aside aria-label={`${content.item.label} — panel boczny`} className="flex h-full w-64 flex-col text-sidebar-fg">

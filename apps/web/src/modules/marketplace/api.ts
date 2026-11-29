@@ -1,49 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, useSession } from '@/shell';
-import type {
-  CatalogItemDetail,
-  CatalogItemView,
-  InstallationSettings,
-  InstallationView,
-  InstallResult,
-  OrgItemEditable,
-  OrgItemInput,
-  OrgItemKind,
-  OrgItemSummary,
-  PlanStepView,
-  CatalogKind,
-} from './types';
+import { api, catalogKeys as mkKeys, useSession } from '@/shell';
+import type { InstallationSettings, InstallationView, InstallResult, OrgItemEditable, OrgItemInput, OrgItemKind, OrgItemSummary, PlanStepView, CatalogKind } from './types';
 
 const BASE = '/api/marketplace';
 
-export const mkKeys = {
-  all: (orgId: string) => ['marketplace', orgId] as const,
-  items: (orgId: string, kind?: CatalogKind, q?: string) => ['marketplace', orgId, 'items', kind ?? 'all', q ?? ''] as const,
-  item: (orgId: string, kind: string, slug: string, version?: string) => ['marketplace', orgId, 'item', kind, slug, version ?? 'latest'] as const,
-  plan: (orgId: string, kind: string, slug: string, version?: string) => ['marketplace', orgId, 'plan', kind, slug, version ?? 'latest'] as const,
-  installations: (orgId: string) => ['marketplace', orgId, 'installations'] as const,
-  updates: (orgId: string) => ['marketplace', orgId, 'updates'] as const,
-  settings: (orgId: string, kind: string, slug: string) => ['marketplace', orgId, 'settings', kind, slug] as const,
-  orgItems: (orgId: string) => ['marketplace', orgId, 'org-items'] as const,
-  orgItem: (orgId: string, id: string) => ['marketplace', orgId, 'org-item', id] as const,
-};
-
-export function useItems(kind?: CatalogKind, q?: string) {
-  const { org } = useSession();
-  return useQuery({
-    queryKey: mkKeys.items(org.id, kind, q),
-    queryFn: () => api.get<{ items: CatalogItemView[] }>(`${BASE}/items`, { query: { kind, q: q || undefined } }).then((r) => r.items),
-    placeholderData: (prev) => prev,
-  });
-}
-
-export function useItem(kind: string, slug: string, version?: string) {
-  const { org } = useSession();
-  return useQuery({
-    queryKey: mkKeys.item(org.id, kind, slug, version),
-    queryFn: () => api.get<{ item: CatalogItemDetail }>(`${BASE}/items/${kind}/${slug}`, { query: { version } }).then((r) => r.item),
-  });
-}
+// catalog reads live in the shell (shared with the agents module); the old names stay for this module
+export { catalogKeys as mkKeys, useCatalogItem as useItem, useCatalogItems as useItems } from '@/shell';
 
 export function usePlan(kind: string, slug: string, version: string | undefined, enabled: boolean) {
   const { org } = useSession();

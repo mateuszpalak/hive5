@@ -85,9 +85,7 @@ describe('runMigrations', () => {
     expect(second.skipped).toBe(list.length);
 
     const tables = await db<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public'`;
-    expect(tables.map((t) => t.tablename)).toEqual(
-      expect.arrayContaining(['users', 'orgs', 'org_members', 'projects', 'sessions', 'user_settings', 'audit_log', 'schema_migrations']),
-    );
+    expect(tables.map((t) => t.tablename)).toEqual(expect.arrayContaining(['users', 'orgs', 'org_members', 'projects', 'sessions', 'user_settings', 'audit_log', 'schema_migrations']));
     const ext = await db<{ extname: string }[]>`SELECT extname FROM pg_extension`;
     expect(ext.map((e) => e.extname)).toEqual(expect.arrayContaining(['vector', 'unaccent', 'pg_trgm']));
   });
@@ -107,9 +105,7 @@ describe('runMigrations', () => {
     await runMigrations(db, [mig('900_core_x', 'CREATE TABLE t_x (id int);')]);
     await expect(runMigrations(db, [{ ...mig('900_core_x', 'CREATE TABLE t_x (id int);'), checksum: 'changed' }])).rejects.toThrow(MigrationError);
 
-    await expect(
-      runMigrations(db, [mig('901_core_ok', 'CREATE TABLE t_ok (id int);'), mig('902_core_bad', 'CREATE TABLE nope (')]),
-    ).rejects.toThrow(/902_core_bad/);
+    await expect(runMigrations(db, [mig('901_core_ok', 'CREATE TABLE t_ok (id int);'), mig('902_core_bad', 'CREATE TABLE nope (')])).rejects.toThrow(/902_core_bad/);
     const [row] = await db<{ exists: boolean }[]>`SELECT to_regclass('t_ok') IS NOT NULL AS exists`;
     expect(row!.exists).toBe(false);
   });

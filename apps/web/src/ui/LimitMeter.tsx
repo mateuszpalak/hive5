@@ -44,7 +44,9 @@ export function LimitMeter({ label, usedPercent, resetsAt, now, className }: Lim
   const renewsIn = formatRenewsIn(resetsAt, now);
   const renewsAt = formatRenewsAt(resetsAt, now);
   const value = left === null ? 'Brak danych' : `Zostało ${left}%`;
-  const valueText = [left === null ? 'Brak danych' : `Zostało ${left}%, ${LIMIT_LEVEL_LABEL[level].toLowerCase()}`, renewsIn && `${renewsIn}${renewsAt ? ` (${renewsAt})` : ''}`].filter(Boolean).join(', ');
+  const valueText = [left === null ? 'Brak danych' : `Zostało ${left}%, ${LIMIT_LEVEL_LABEL[level].toLowerCase()}`, renewsIn && `${renewsIn}${renewsAt ? ` (${renewsAt})` : ''}`]
+    .filter(Boolean)
+    .join(', ');
   return (
     <div className={cn('space-y-1.5', className)} data-limit-level={level}>
       <div className="flex items-baseline justify-between gap-3 text-sm">

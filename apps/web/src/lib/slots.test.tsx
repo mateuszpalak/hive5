@@ -21,7 +21,15 @@ describe('module slots', () => {
 
   it('renders nothing for an empty slot and collects menu items', () => {
     registerModuleSlots([
-      { id: 'm', menuItems: { 'channel.create': [{ id: 'z', label: 'Z', order: 20, to: '/z' }, { id: 'tpl', label: 'Nowy kanał z szablonu', order: 10, to: '/channels/new' }] } },
+      {
+        id: 'm',
+        menuItems: {
+          'channel.create': [
+            { id: 'z', label: 'Z', order: 20, to: '/z' },
+            { id: 'tpl', label: 'Nowy kanał z szablonu', order: 10, to: '/channels/new' },
+          ],
+        },
+      },
     ]);
     const { container } = render(<ModuleSlot name="task.panel" props={{ taskId: 't', projectId: 'p' }} />);
     expect(container.innerHTML).toBe('');

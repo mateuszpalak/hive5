@@ -39,17 +39,7 @@ import { ActivityTracker, ChatNotificationPrefs, autoMentionUserIds, markAutoMen
 import { ChatReminders } from './reminders.ts';
 import { renderTranscript } from './transcript.ts';
 import { agentQuestionsFor, type ChatQuestion } from './questions.ts';
-import type {
-  ChatNotificationHints,
-  ChannelMemberInfo,
-  ChannelMemberRole,
-  ChannelRow,
-  ChannelSummary,
-  DirectoryAgent,
-  DirectoryUser,
-  MemberRow,
-  SearchHit,
-} from './types.ts';
+import type { ChatNotificationHints, ChannelMemberInfo, ChannelMemberRole, ChannelRow, ChannelSummary, DirectoryAgent, DirectoryUser, MemberRow, SearchHit } from './types.ts';
 
 export const MAX_BODY = 20_000;
 export const DEFAULT_CHANNEL_NAME = 'ogólny';
@@ -95,8 +85,7 @@ interface MessageRow {
 export type ChatMessage = Message & { lastReplyAt: string | null };
 
 export function toMessage(r: MessageRow): ChatMessage {
-  const author: Actor =
-    r.authorKind === 'system' ? { kind: 'system' } : { kind: r.authorKind, id: r.authorId ?? '00000000-0000-0000-0000-000000000000' };
+  const author: Actor = r.authorKind === 'system' ? { kind: 'system' } : { kind: r.authorKind, id: r.authorId ?? '00000000-0000-0000-0000-000000000000' };
   return {
     id: r.id,
     channelId: r.channelId,
@@ -284,16 +273,12 @@ export class Chat implements ChatService {
   async access(userId: Id, channelId: Id): Promise<Access> {
     const channel = await this.getChannelRow(channelId);
     if (!channel) throw notFound('Nie znaleziono kanału');
-    const [orgRole, member] = await Promise.all([
-      this.#ctx.auth.getOrgRole(userId, channel.orgId),
-      this.getMember(channel.id, 'user', userId),
-    ]);
+    const [orgRole, member] = await Promise.all([this.#ctx.auth.getOrgRole(userId, channel.orgId), this.getMember(channel.id, 'user', userId)]);
     const inOrg = orgRole !== null;
     const canRead = inOrg && (channel.kind === 'public' || member !== null);
     const archived = channel.archivedAt !== null;
     const canWrite = canRead && !archived && (member !== null || channel.kind === 'public');
-    const canManage =
-      canRead && (channel.kind === 'public' || channel.kind === 'private') && (member?.role === 'owner' || roleAtLeast(orgRole!, 'admin'));
+    const canManage = canRead && (channel.kind === 'public' || channel.kind === 'private') && (member?.role === 'owner' || roleAtLeast(orgRole!, 'admin'));
     return { channel, member, orgRole, canRead, canWrite, canManage };
   }
 
@@ -471,7 +456,13 @@ export class Chat implements ChatService {
       if (isUniqueViolation(err)) throw badRequest(`Kanał #${name} już istnieje`);
       throw err;
     }
-    await this.#ctx.audit({ orgId: input.orgId, actor: { kind: 'user', id: input.userId }, action: 'chat.channel.create', target: `channel:${channel.id}`, data: { name, kind: input.kind, ttlDays: input.ttlDays ?? null } });
+    await this.#ctx.audit({
+      orgId: input.orgId,
+      actor: { kind: 'user', id: input.userId },
+      action: 'chat.channel.create',
+      target: `channel:${channel.id}`,
+      data: { name, kind: input.kind, ttlDays: input.ttlDays ?? null },
+    });
     await this.#ctx.bus.emit('chat.channel.created', { channel: toChannel(channel) }, { audience: this.channelEventAudience(channel) });
     return (await this.summaryFor(input.userId, channel.id))!;
   }
@@ -488,7 +479,12 @@ export class Chat implements ChatService {
     if (patch.agentRouter !== undefined) {
       const current = channelRouterSettings(a.channel.agentRouter);
       const topics = patch.agentRouter.topics
-        ? Object.fromEntries(Object.entries(patch.agentRouter.topics).slice(0, 50).map(([id, list]) => [id, normalizeRouterTopics(list ?? [])] as const).filter(([, list]) => list.length))
+        ? Object.fromEntries(
+            Object.entries(patch.agentRouter.topics)
+              .slice(0, 50)
+              .map(([id, list]) => [id, normalizeRouterTopics(list ?? [])] as const)
+              .filter(([, list]) => list.length),
+          )
         : current.topics;
       const { enabled = current.enabled, maxPerHour = current.maxPerHour } = patch.agentRouter;
       router = channelRouterSettings({ enabled, maxPerHour, topics });
@@ -535,17 +531,21 @@ export class Chat implements ChatService {
         throw err;
       }
       const row = (await this.getChannelRow(channelId))!;
-      await this.#ctx.audit({ orgId: row.orgId, actor: { kind: 'user', id: userId }, action: 'chat.channel.update', target: `channel:${row.id}`, data: { fields: Object.keys(sets), ...(router ? { agentRouter: { enabled: router.enabled, maxPerHour: router.maxPerHour } } : {}) } });
+      await this.#ctx.audit({
+        orgId: row.orgId,
+        actor: { kind: 'user', id: userId },
+        action: 'chat.channel.update',
+        target: `channel:${row.id}`,
+        data: { fields: Object.keys(sets), ...(router ? { agentRouter: { enabled: router.enabled, maxPerHour: router.maxPerHour } } : {}) },
+      });
       await this.#ctx.bus.emit('chat.channel.updated', { channel: toChannel(row) }, { audience: this.channelEventAudience(row) });
       if (archiveChange) {
         const who = (await this.nameResolver(row.orgId, [{ kind: 'user', id: userId }]))({ kind: 'user', id: userId });
-        await this.postNotice(
-          row,
-          archiveChange === 'archived'
-            ? `${who} archiwizuje kanał. Można go nadal czytać i przeszukiwać.`
-            : `${who} przywraca kanał z archiwum.`,
-          { kind: archiveChange === 'archived' ? 'channel_archived' : 'channel_restored', reason: 'manual', by: userId },
-        );
+        await this.postNotice(row, archiveChange === 'archived' ? `${who} archiwizuje kanał. Można go nadal czytać i przeszukiwać.` : `${who} przywraca kanał z archiwum.`, {
+          kind: archiveChange === 'archived' ? 'channel_archived' : 'channel_restored',
+          reason: 'manual',
+          by: userId,
+        });
       }
     }
     return (await this.summaryFor(userId, channelId))!;
@@ -598,10 +598,7 @@ export class Chat implements ChatService {
    */
   async sweepExpiredChannels(limit = 100): Promise<Channel[]> {
     const now = this.now().toISOString();
-    const candidates = await this.db.unsafe<{ id: Id }[]>(
-      `SELECT c.id FROM chat_channels c WHERE ${EXPIRED_SQL('$1::timestamptz')} ORDER BY c.created_at LIMIT $2`,
-      [now, limit] as never[],
-    );
+    const candidates = await this.db.unsafe<{ id: Id }[]>(`SELECT c.id FROM chat_channels c WHERE ${EXPIRED_SQL('$1::timestamptz')} ORDER BY c.created_at LIMIT $2`, [now, limit] as never[]);
     const archived: Channel[] = [];
     for (const { id } of candidates) {
       const [row] = await this.db.unsafe<ChannelRow[]>(
@@ -715,7 +712,7 @@ export class Chat implements ChatService {
     const out: Mention[] = [];
     const seen = new Set<string>();
     const userIds = members.filter((m) => m.kind === 'user').map((m) => m.id);
-    const orgUsers = new Set(userIds.length ? (await this.#ctx.identity.orgMemberIds(orgId)) : []);
+    const orgUsers = new Set(userIds.length ? await this.#ctx.identity.orgMemberIds(orgId) : []);
     for (const m of members) {
       const key = `${m.kind}:${m.id}`;
       if (seen.has(key) || !isUuid(m.id)) continue;
@@ -773,7 +770,13 @@ export class Chat implements ChatService {
     const res = await this.db`
       DELETE FROM chat_channel_members WHERE channel_id = ${channelId} AND member_kind = ${target.kind} AND member_id = ${target.id}`;
     if (res.count === 0) return;
-    await this.#ctx.audit({ orgId: a.channel.orgId, actor: { kind: 'user', id: userId }, action: self ? 'chat.channel.leave' : 'chat.channel.members.remove', target: `channel:${channelId}`, data: { member: target as never } });
+    await this.#ctx.audit({
+      orgId: a.channel.orgId,
+      actor: { kind: 'user', id: userId },
+      action: self ? 'chat.channel.leave' : 'chat.channel.members.remove',
+      target: `channel:${channelId}`,
+      data: { member: target as never },
+    });
     await this.#ctx.bus.emit(
       'chat.channel.member.removed',
       { channelId, memberKind: target.kind, memberId: target.id },
@@ -856,10 +859,7 @@ export class Chat implements ChatService {
   // ------------------------------------------------------------------------------------------
 
   /** `conversationId`: a tab of a private conversation (null / absent = the main tab). */
-  async listMessages(
-    channelId: Id,
-    opts: { before?: string; after?: string; limit?: number; conversationId?: Id | null } = {},
-  ): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
+  async listMessages(channelId: Id, opts: { before?: string; after?: string; limit?: number; conversationId?: Id | null } = {}): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
     const conversationId = opts.conversationId ?? null;
     if (opts.after) {
@@ -888,10 +888,7 @@ export class Chat implements ChatService {
     if (!root) return null;
     const realRoot = root.threadId ? await this.getMessage(root.threadId) : root;
     if (!realRoot) return null;
-    const rows = await this.db.unsafe<MessageRow[]>(
-      `SELECT ${MESSAGE_COLS} FROM chat_messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL ORDER BY m.created_at`,
-      [realRoot.id],
-    );
+    const rows = await this.db.unsafe<MessageRow[]>(`SELECT ${MESSAGE_COLS} FROM chat_messages m WHERE m.thread_id = $1 AND m.deleted_at IS NULL ORDER BY m.created_at`, [realRoot.id]);
     return { root: realRoot, replies: rows.map(toMessage) };
   }
 
@@ -954,8 +951,7 @@ export class Chat implements ChatService {
     if (author.kind === 'user') {
       const member = await this.getMember(channel.id, 'user', author.id);
       if (!member) {
-        if (channel.kind !== 'public' || !(await this.#ctx.auth.getOrgRole(author.id, channel.orgId)))
-          throw forbidden('Nie jesteś członkiem tego kanału');
+        if (channel.kind !== 'public' || !(await this.#ctx.auth.getOrgRole(author.id, channel.orgId))) throw forbidden('Nie jesteś członkiem tego kanału');
         await this.addMembers(channel.id, [{ kind: 'user', id: author.id }], author, { validated: true });
       }
     } else if (author.kind === 'agent' && !input.deferAgentMembership) {
@@ -1015,8 +1011,7 @@ export class Chat implements ChatService {
           WHERE id = ${threadId}`;
       }
       // temporary channels: people and agents talking keep the channel alive
-      if (author.kind !== 'system' && !isPlaceholder && channel.ttlDays != null)
-        await tx`UPDATE chat_channels SET last_activity_at = now() WHERE id = ${channel.id} AND ttl_days IS NOT NULL`;
+      if (author.kind !== 'system' && !isPlaceholder && channel.ttlDays != null) await tx`UPDATE chat_channels SET last_activity_at = now() WHERE id = ${channel.id} AND ttl_days IS NOT NULL`;
       const msg = (await this.getMessage(row!.id, tx))!;
       const tab = conversationId
         ? await this.conversations.onMessage(tx, {
@@ -1091,10 +1086,7 @@ export class Chat implements ChatService {
     candidates.delete(authorId ?? '');
     if (!candidates.size) return;
 
-    const [levels, threadStates] = await Promise.all([
-      this.prefs.levels(channel.id),
-      message.threadId ? this.prefs.threadStates(message.threadId) : Promise.resolve(new Map<Id, never>()),
-    ]);
+    const [levels, threadStates] = await Promise.all([this.prefs.levels(channel.id), message.threadId ? this.prefs.threadStates(message.threadId) : Promise.resolve(new Map<Id, never>())]);
     let name: string | null = null;
     const where = direct ? 'wiadomości prywatnej' : `#${channel.name}`;
     const link = messageLink(message);
@@ -1406,7 +1398,10 @@ export class Chat implements ChatService {
         threadId = thread.root.id;
       }
     }
-    const nameOf = await this.nameResolver(channel.orgId, messages.map((m) => m.author));
+    const nameOf = await this.nameResolver(
+      channel.orgId,
+      messages.map((m) => m.author),
+    );
     const channelName = channel.kind === 'public' || channel.kind === 'private' ? `#${channel.name}` : 'wiadomości prywatnej';
     return { channelId: channel.id, threadId, messages, markdown: renderTranscript(messages, { nameOf, channelName }) };
   }

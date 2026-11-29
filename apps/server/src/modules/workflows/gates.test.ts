@@ -25,12 +25,20 @@ const ci = { state: 'pending' as 'success' | 'failure' | 'pending', calls: 0 };
 
 const n = (id: string, kind: WorkflowNodeKind, config: WorkflowNode['config'] = {}, label = id): WorkflowNode => ({ id, kind, label, position: { x: 0, y: 0 }, config });
 const e = (source: string, target: string, condition?: string): WorkflowEdge => ({ id: `${source}->${target}`, source, target, ...(condition ? { condition } : {}) });
-const gate = (config: WorkflowNode['config']): WorkflowGraph => ({ nodes: [n('start', 'start'), n('gate', 'approval', config, 'Akceptacja'), n('end', 'end')], edges: [e('start', 'gate'), e('gate', 'end')] });
+const gate = (config: WorkflowNode['config']): WorkflowGraph => ({
+  nodes: [n('start', 'start'), n('gate', 'approval', config, 'Akceptacja'), n('end', 'end')],
+  edges: [e('start', 'gate'), e('gate', 'end')],
+});
 
 const engine = (): WorkflowEngine => workflowsInternals.get(t.services)!.engine;
 
 async function createWorkflow(graph: WorkflowGraph, projectIdOverride?: Id | null): Promise<Id> {
-  const res = await t.app.inject({ method: 'POST', url: '/api/workflows', headers: t.bearer(owner.token), payload: { name: 'Bramka', graph, ...(projectIdOverride !== undefined ? { projectId: projectIdOverride } : {}) } });
+  const res = await t.app.inject({
+    method: 'POST',
+    url: '/api/workflows',
+    headers: t.bearer(owner.token),
+    payload: { name: 'Bramka', graph, ...(projectIdOverride !== undefined ? { projectId: projectIdOverride } : {}) },
+  });
   expect(res.statusCode, res.body).toBe(201);
   return (res.json() as { workflow: { id: Id } }).workflow.id;
 }
@@ -198,7 +206,9 @@ describe('gate rules card (p.12)', () => {
     expect(req(d, 'independent_review')).toMatchObject({ source: 'workflow', state: 'pending' });
     expect(req(d, 'independent_review')!.detail).toContain('Bob (przypisana osoba w zadaniu)');
     // task context: the open gate's card is listed for the task
-    const gates = (await t.app.inject({ method: 'GET', url: `/api/workflows/gates?taskId=${task.id}`, headers: t.bearer(bob.token) })).json() as { gates: { runId: Id; card: { satisfied: boolean } }[] };
+    const gates = (await t.app.inject({ method: 'GET', url: `/api/workflows/gates?taskId=${task.id}`, headers: t.bearer(bob.token) })).json() as {
+      gates: { runId: Id; card: { satisfied: boolean } }[];
+    };
     expect(gates.gates).toMatchObject([{ runId: run.id, card: { satisfied: false } }]);
     // an admin (the org owner) is independent and may decide
     expect((await decide(run.id, owner.token, 'approve')).statusCode).toBe(200);
@@ -270,7 +280,10 @@ describe('gate rules card (p.12)', () => {
     ci.state = 'success';
     const id = await createWorkflow(gate({ approvers: [bob.id] }));
     // the work's author points the checks at some green commit: ignored
-    const run = await waitFor((await start(id, { context: { repo: 'acme/app', sha: 'green00', trigger: { pr: { number: 9, headSha: 'green00' } }, ciTarget: { repo: 'acme/app', ref: 'green00' } } })).id, blocked);
+    const run = await waitFor(
+      (await start(id, { context: { repo: 'acme/app', sha: 'green00', trigger: { pr: { number: 9, headSha: 'green00' } }, ciTarget: { repo: 'acme/app', ref: 'green00' } } })).id,
+      blocked,
+    );
     let d = await detail(run.id);
     expect(d.approvals[0]!.ciTarget).toBeNull();
     expect(req(d, 'ci:build')).toMatchObject({ source: 'org', state: 'pending' });
@@ -311,7 +324,12 @@ describe('gate rules card (p.12)', () => {
   });
 
   it('members cannot weaken the gate rules of a saved workflow', async () => {
-    const res = await t.app.inject({ method: 'POST', url: '/api/workflows', headers: t.bearer(bob.token), payload: { name: 'Moja', graph: gate({ approvers: [owner.id], requiredChecks: ['build'] }) } });
+    const res = await t.app.inject({
+      method: 'POST',
+      url: '/api/workflows',
+      headers: t.bearer(bob.token),
+      payload: { name: 'Moja', graph: gate({ approvers: [owner.id], requiredChecks: ['build'] }) },
+    });
     const wf = (res.json() as { workflow: { id: Id } }).workflow;
     const put = await t.app.inject({ method: 'PUT', url: `/api/workflows/${wf.id}`, headers: t.bearer(bob.token), payload: { graph: gate({ approvers: [owner.id] }) } });
     expect(put.statusCode).toBe(403);
@@ -331,7 +349,10 @@ describe('gate rules card (p.12)', () => {
 
 describe('run provenance (p.3b)', () => {
   it('records why a run started and restricts untrusted agent steps', async () => {
-    const graph: WorkflowGraph = { nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'worker', instruction: 'Zrób', runner: 'my-device' }), n('end', 'end')], edges: [e('start', 'work'), e('work', 'end')] };
+    const graph: WorkflowGraph = {
+      nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'worker', instruction: 'Zrób', runner: 'my-device' }), n('end', 'end')],
+      edges: [e('start', 'work'), e('work', 'end')],
+    };
     const id = await createWorkflow(graph);
     const mine = await waitFor((await start(id)).id, (r) => r.status === 'succeeded');
     expect(mine.provenance).toEqual({ kind: 'user', actorId: owner.id, onBehalfOfOwner: true });

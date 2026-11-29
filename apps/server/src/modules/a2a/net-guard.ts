@@ -27,7 +27,8 @@ for (const [net, prefix] of [
   ['203.0.113.0', 24],
   ['224.0.0.0', 4],
   ['240.0.0.0', 4],
-] as const) blocked.addSubnet(net, prefix, 'ipv4');
+] as const)
+  blocked.addSubnet(net, prefix, 'ipv4');
 for (const [net, prefix] of [
   ['::', 128],
   ['::1', 128],
@@ -39,7 +40,8 @@ for (const [net, prefix] of [
   ['fe80::', 10],
   ['fec0::', 10],
   ['ff00::', 8],
-] as const) blocked6.addSubnet(net, prefix, 'ipv6');
+] as const)
+  blocked6.addSubnet(net, prefix, 'ipv6');
 
 /** Is this IP literal outside the public internet (or not an IP at all)? */
 export function isPrivateAddress(ip: string): boolean {

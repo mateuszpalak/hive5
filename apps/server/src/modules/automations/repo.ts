@@ -213,7 +213,15 @@ export class RunsRepo {
     this.#db = db;
   }
 
-  async start(input: { automationId: Id; orgId: Id; triggerKind: RunTriggerKind; triggerEvent: string | null; payload: JsonObject; dedupeKey: string | null; provenance?: RunProvenance | null }): Promise<AutomationRunRecord> {
+  async start(input: {
+    automationId: Id;
+    orgId: Id;
+    triggerKind: RunTriggerKind;
+    triggerEvent: string | null;
+    payload: JsonObject;
+    dedupeKey: string | null;
+    provenance?: RunProvenance | null;
+  }): Promise<AutomationRunRecord> {
     const db = this.#db;
     const [row] = await db<RunRow[]>`
       INSERT INTO automation_runs (automation_id, org_id, status, trigger_kind, trigger_event, trigger_payload, dedupe_key, provenance)
@@ -228,7 +236,15 @@ export class RunsRepo {
    * atomic thanks to the partial unique index (concurrent webhook retries cannot both win).
    * A duplicate is recorded as a finished "no_changes" run.
    */
-  async startDeduped(input: { automationId: Id; orgId: Id; triggerKind: RunTriggerKind; triggerEvent: string | null; payload: JsonObject; dedupeKey: string; provenance?: RunProvenance | null }): Promise<{ run: AutomationRunRecord; duplicate: boolean }> {
+  async startDeduped(input: {
+    automationId: Id;
+    orgId: Id;
+    triggerKind: RunTriggerKind;
+    triggerEvent: string | null;
+    payload: JsonObject;
+    dedupeKey: string;
+    provenance?: RunProvenance | null;
+  }): Promise<{ run: AutomationRunRecord; duplicate: boolean }> {
     const db = this.#db;
     const prov = input.provenance ? db.json(input.provenance as never) : null;
     const [row] = await db<RunRow[]>`

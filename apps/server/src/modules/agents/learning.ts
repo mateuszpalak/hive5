@@ -146,10 +146,12 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
       let lesson: AgentFeedbackResult['lesson'] = null;
       if (text) {
         // one lesson mechanism for every source (lessons.ts): owner → shared, others → suggestion
-        const saved = await saveLesson(ctx.services.optional('knowledge'), { agent, giverId: userId, content: text, tags: ['ocena'], notifyOwner: lessonNotifier(ctx, agent, userId) }).catch((err: unknown) => {
-          ctx.log.warn({ err, agentId: agent.id }, 'lesson not stored');
-          return null;
-        });
+        const saved = await saveLesson(ctx.services.optional('knowledge'), { agent, giverId: userId, content: text, tags: ['ocena'], notifyOwner: lessonNotifier(ctx, agent, userId) }).catch(
+          (err: unknown) => {
+            ctx.log.warn({ err, agentId: agent.id }, 'lesson not stored');
+            return null;
+          },
+        );
         memoryId = saved?.memoryId ?? null;
         lesson = saved?.state ?? null;
       }
@@ -260,13 +262,28 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
           RETURNING id`;
         return row!.id;
       });
-      await ctx.audit({ orgId: agent.orgId, actor: { kind: 'agent', id: agent.id }, action: 'agent.instructions.proposed', target: agent.id, data: { proposalId: id, runId: input.runId, onBehalfOf: input.actingUserId } });
+      await ctx.audit({
+        orgId: agent.orgId,
+        actor: { kind: 'agent', id: agent.id },
+        action: 'agent.instructions.proposed',
+        target: agent.id,
+        data: { proposalId: id, runId: input.runId, onBehalfOf: input.actingUserId },
+      });
       await emitProposal(agent, id, 'pending');
       const owner = agentOwnerId(agent);
       if (owner) {
         await ctx.bus.emit(
           'notification',
-          { notification: { id: crypto.randomUUID(), kind: 'approval', title: `${agent.name} proponuje zmianę swoich instrukcji`, body: rationale.slice(0, 200), link: `/agents/${agent.id}?proposal=${id}`, createdAt: new Date().toISOString() } },
+          {
+            notification: {
+              id: crypto.randomUUID(),
+              kind: 'approval',
+              title: `${agent.name} proponuje zmianę swoich instrukcji`,
+              body: rationale.slice(0, 200),
+              link: `/agents/${agent.id}?proposal=${id}`,
+              createdAt: new Date().toISOString(),
+            },
+          },
           { audience: { users: [owner] } },
         );
       }
@@ -330,7 +347,13 @@ export function createLearning(ctx: ModuleContext, deps: { service: Pick<AgentsS
             notifyOwner: lessonNotifier(ctx, agent, userId),
           }).catch((err: unknown) => ctx.log.warn({ err }, 'rejection lesson not stored'));
         }
-        await ctx.audit({ orgId: agent.orgId, actor: { kind: 'user', id: userId }, action: 'agent.instructions.proposal.rejected', target: agent.id, data: { proposalId: p.id, withReason: Boolean(reason) } });
+        await ctx.audit({
+          orgId: agent.orgId,
+          actor: { kind: 'user', id: userId },
+          action: 'agent.instructions.proposal.rejected',
+          target: agent.id,
+          data: { proposalId: p.id, withReason: Boolean(reason) },
+        });
       }
       await emitProposal(agent, p.id, body.decision === 'accept' ? 'accepted' : 'rejected');
       return (await getProposal(p.id))!;
