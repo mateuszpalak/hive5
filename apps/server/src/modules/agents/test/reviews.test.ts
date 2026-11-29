@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AuthTokenResponse, ResultDiff, ResultReview, Task, TasksService } from '@hive/contracts';
+import { reviewDiffResponseSchema, reviewResponseSchema, reviewsByRunsResponseSchema, type AuthTokenResponse, type ResultDiff, type ResultReview, type Task, type TasksService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { parseHunks, ReviewGit } from '../review-git.ts';
@@ -186,6 +186,10 @@ describe('result review: versions, accept gate, revise, commit', () => {
     expect(accepted.body.review).toMatchObject({ status: 'accepted', acceptedVersion: 2, acceptedBy: { id: owner.user.id, name: 'Ola Właścicielka' } });
     expect(accepted.body.review.acceptedAt).toBeTruthy();
     expect(accepted.body.review.versions[1]).toMatchObject({ status: 'accepted', decidedBy: { id: owner.user.id } });
+    // PLQ-422: what the server sends is what the web client's schemas accept
+    expect(reviewResponseSchema.safeParse(accepted.body).success).toBe(true);
+    expect(reviewDiffResponseSchema.safeParse(delta.body).success).toBe(true);
+    expect(reviewsByRunsResponseSchema.safeParse(batch.body).success).toBe(true);
 
     // files changed after acceptance: the commit is refused
     await writeFile(join(cwd, 'README.md'), 'zmienione ręcznie\n');

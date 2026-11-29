@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Id, IsoDate } from './domain.ts';
+import { conforms, idSchema, isoDateSchema, tolerantEnum } from './wire-schema.ts';
 
 /**
  * PLQ-429 — review of an agent's result in a task worktree.
@@ -172,3 +173,115 @@ export const resultDiffQuerySchema = z.object({
 export function canMergeResult(review: Pick<ResultReview, 'status' | 'acceptedVersion' | 'latestVersion'>): boolean {
   return review.status === 'accepted' && review.acceptedVersion === review.latestVersion;
 }
+
+// ---- response schemas (PLQ-422: the web client parses with these) ------------------------------
+
+const shaSchema = z.string().max(64);
+const pathSchema = z.string().max(4096);
+const personSchema = conforms<ResultPerson>()(z.looseObject({ id: idSchema, name: z.string().max(500).nullable() }));
+const fileChangeFields = {
+  path: pathSchema,
+  oldPath: pathSchema.nullable(),
+  /** unknown change kind → modified */
+  change: tolerantEnum(['added', 'modified', 'deleted', 'renamed'], 'modified'),
+  additions: z.number().int().min(0),
+  deletions: z.number().int().min(0),
+  binary: z.boolean(),
+};
+const fileChangeSchema = conforms<ResultFileChange>()(z.looseObject(fileChangeFields));
+
+const versionSchema = conforms<ResultVersion>()(
+  z.looseObject({
+    id: idSchema,
+    version: z.number().int().min(1),
+    runId: idSchema,
+    commitSha: shaSchema,
+    feedback: z.string().max(20_000).nullable(),
+    feedbackBy: personSchema.nullable(),
+    files: z.array(fileChangeSchema).max(1000),
+    additions: z.number().int().min(0),
+    deletions: z.number().int().min(0),
+    /** unknown version state → superseded (no decision offered) */
+    status: tolerantEnum(RESULT_VERSION_STATUSES, 'superseded'),
+    decidedBy: personSchema.nullable(),
+    decidedAt: isoDateSchema.nullable(),
+    createdAt: isoDateSchema,
+  }),
+);
+
+export const resultReviewSchema = conforms<ResultReview>()(
+  z.looseObject({
+    id: idSchema,
+    orgId: idSchema,
+    agentId: idSchema,
+    agentName: z.string().max(500),
+    taskId: idSchema.nullable(),
+    projectId: idSchema.nullable(),
+    branch: z.string().max(500).nullable(),
+    baseSha: shaSchema,
+    /** unknown review state → revising (no decision buttons) */
+    status: tolerantEnum(RESULT_REVIEW_STATUSES, 'revising'),
+    latestVersion: z.number().int().min(0),
+    acceptedVersion: z.number().int().nullable(),
+    acceptedBy: personSchema.nullable(),
+    acceptedAt: isoDateSchema.nullable(),
+    revisionRunId: idSchema.nullable(),
+    merge: z
+      .looseObject({
+        at: isoDateSchema,
+        by: personSchema,
+        commitSha: shaSchema,
+        branch: z.string().max(500),
+        pushed: z.boolean(),
+        pullRequestUrl: z.string().max(4000).nullable(),
+        pushError: z.string().max(2000).nullable(),
+      })
+      .nullable(),
+    versions: z.array(versionSchema).max(10_000),
+    canDecide: z.boolean(),
+    createdAt: isoDateSchema,
+    updatedAt: isoDateSchema,
+  }),
+);
+
+const diffLineSchema = conforms<DiffLine>()(
+  z.looseObject({
+    /** unknown line kind → context */
+    kind: tolerantEnum(['context', 'add', 'del'], 'context'),
+    oldNo: z.number().int().nullable(),
+    newNo: z.number().int().nullable(),
+    text: z.string(),
+  }),
+);
+
+export const resultDiffSchema = conforms<ResultDiff>()(
+  z.looseObject({
+    reviewId: idSchema,
+    from: z.number().int().nullable(),
+    to: z.number().int(),
+    files: z
+      .array(
+        z.looseObject({
+          ...fileChangeFields,
+          hunks: z.array(z.looseObject({ header: z.string().max(4096), oldStart: z.number().int(), newStart: z.number().int(), lines: z.array(diffLineSchema) })),
+          tooLarge: z.boolean(),
+        }),
+      )
+      .max(1000),
+    truncated: z.boolean(),
+  }),
+);
+
+/** GET /api/agents/runs/:runId/review */
+export const runReviewResponseSchema = z.looseObject({ review: resultReviewSchema.nullable() });
+/** GET /api/agents/reviews/:id, POST …/accept, …/merge */
+export const reviewResponseSchema = z.looseObject({ review: resultReviewSchema });
+/** POST /api/agents/reviews/:id/revise */
+export const reviseResponseSchema = z.looseObject({ review: resultReviewSchema, runId: idSchema });
+/** GET /api/agents/reviews/:id/diff */
+export const reviewDiffResponseSchema = z.looseObject({ diff: resultDiffSchema });
+/** GET /api/agents/reviews/by-runs */
+export const reviewsByRunsResponseSchema = z.looseObject({
+  runs: z.array(z.looseObject({ runId: idSchema, reviewId: idSchema })).max(1000),
+  reviews: z.array(resultReviewSchema).max(1000),
+});
