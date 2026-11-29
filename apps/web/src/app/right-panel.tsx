@@ -1,28 +1,27 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { PanelRightClose, PanelRightOpen, X } from 'lucide-react';
-import { detectMac, formatShortcut } from '@/lib/shortcuts';
-import { Button, cn, Dialog } from '@/ui';
 import { useSession } from './session';
-import { TopBarButton, TopBarSlot } from './top-bar-slots';
 
 /**
- * A screen's right panel (inspector) — e.g. the agent page's profile, limits and memory.
+ * The right sidebar's state and the page side of it (PLQ-444) — the mirror of the left section
+ * sidebar. The column itself is drawn by the shell (`RightSidebar`) on every screen:
  *
- *  - desktop (md+): slides in from the right edge of the content area; on wide windows (xl+) it
- *    takes its own column (the content shrinks), below that it overlays the content. Toggled by
- *    the top bar's `panel` slot button and ⌥⌘\ (Ctrl+Alt+\). **Hidden by default**; the choice is
- *    remembered per user and panel on this device. Esc inside closes it; opening moves focus in,
- *    closing returns it to the toggle.
- *  - phones: the top bar doesn't render — the page shows its own button calling
- *    `useRightPanel(id).toggle()`, which opens the panel as a bottom sheet (not remembered).
+ *  - desktop (md+): docked at the right edge of the content; on wide windows (xl+) it takes its own
+ *    column (the content shrinks), below that it overlays the content. Toggled by the top bar's
+ *    button and ⌥⌘\ (Ctrl+Alt+\); **hidden by default**, remembered per user on this device (one
+ *    switch for the whole app, like ⌘\ for the left sidebar).
+ *  - phones: a sheet opened from the phone header's button (not remembered).
+ *
+ * What it shows: the screen's own `<RightPanel title>` content (needs the page's state: a selected
+ * node, the open entity …) and the blocks modules register for the section (`rightSidebarSections`,
+ * route-derived: the agent's profile, a document's links …). Nothing for a screen → a neutral empty
+ * state. Pages keep an in-page stand-in while `useRightSidebarOpen()` is false.
  *
  * NOTE: no import of './modules' here — '@/shell' re-exports it.
  */
 
-const IS_MAC = detectMac();
 export const RIGHT_PANEL_SHORTCUT = 'mod+alt+\\';
-const KEY = 'hive.rightPanel.open';
+const KEY = 'hive.rightSidebar.open';
 const DESKTOP_QUERY = '(min-width: 768px)';
 
 const listeners = new Set<() => void>();
@@ -34,68 +33,62 @@ function subscribe(listener: () => void) {
   };
 }
 
-// ── desktop open state (persisted) ────────────────────────────────────────────────────────────
+// ── desktop open state (persisted per user) ──────────────────────────────────────────────────
 const cache = new Map<string, boolean>();
-const storageKey = (id: string, userId: string) => `${KEY}.${id}.${userId}`;
 
-function readOpen(id: string, userId: string): boolean {
-  const key = storageKey(id, userId);
-  const hit = cache.get(key);
+function readOpen(userId: string): boolean {
+  const hit = cache.get(userId);
   if (hit !== undefined) return hit;
   let value = false;
   try {
-    value = localStorage.getItem(key) === '1';
+    value = localStorage.getItem(`${KEY}.${userId}`) === '1';
   } catch {
     /* storage unavailable (private mode) */
   }
-  cache.set(key, value);
+  cache.set(userId, value);
   return value;
 }
 
-export function setRightPanelOpen(id: string, userId: string, open: boolean): void {
-  const key = storageKey(id, userId);
-  cache.set(key, open);
+export function setRightSidebarOpen(userId: string, open: boolean): void {
+  cache.set(userId, open);
   try {
-    if (open) localStorage.setItem(key, '1');
-    else localStorage.removeItem(key);
+    if (open) localStorage.setItem(`${KEY}.${userId}`, '1');
+    else localStorage.removeItem(`${KEY}.${userId}`);
   } catch {
     /* storage unavailable (private mode) */
   }
   notify();
 }
 
+/** ⌥⌘\ — shows / hides the right sidebar (every screen has one). */
+export function toggleRightSidebar(userId: string): void {
+  setRightSidebarOpen(userId, !readOpen(userId));
+}
+
 // ── phone sheet state (not persisted: a sheet shouldn't pop up on the next visit) ────────────
-const sheets = new Map<string, boolean>();
-function setSheetOpen(id: string, open: boolean) {
-  sheets.set(id, open);
+let sheet = false;
+export function setRightSheetOpen(open: boolean): void {
+  sheet = open;
   notify();
 }
 
-// ── which panels are on screen (the shortcut toggles the newest) ─────────────────────────────
-const mounted: string[] = [];
-function mount(id: string) {
-  mounted.push(id);
-  return () => {
-    const i = mounted.lastIndexOf(id);
-    if (i >= 0) mounted.splice(i, 1);
-    sheets.delete(id);
-  };
-}
-
-/** ⌥⌘\ — toggles the right panel of the open screen; false when the screen has none. */
-export function toggleActiveRightPanel(userId: string): boolean {
-  const id = mounted.at(-1);
-  if (!id) return false;
-  setRightPanelOpen(id, userId, !readOpen(id, userId));
-  return true;
-}
-
-// ── the host next to <main> (Shell) ──────────────────────────────────────────────────────────
+// ── the screen's own content: <RightPanel> portals into the host the shell mounts while open ──
 let host: HTMLElement | null = null;
-/** ref callback of the panel's place in the shell (right of `<main>`, above the status bar) */
+const titles: { key: string; title: string }[] = [];
+
+/** ref callback of the place for page content inside the open sidebar (RightSidebar) */
 export function registerRightPanelHost(el: HTMLElement | null): void {
   host = el;
   notify();
+}
+
+/** the newest mounted page panel's title (`null`: the screen brings no content of its own) */
+export function usePagePanelTitle(): string | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => titles.at(-1)?.title ?? null,
+    () => null,
+  );
 }
 
 function subscribeMedia(listener: () => void) {
@@ -111,139 +104,73 @@ export interface RightPanelState {
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
-  /** desktop layout (md+): the toggle lives in the top bar; phones need a button in the page */
+  /** desktop layout (md+): docked and toggled from the top bar; phones: a sheet from the header */
   desktop: boolean;
 }
 
-/** State of the right panel `id` (one per screen, e.g. 'agent'). */
-export function useRightPanel(id: string): RightPanelState {
+/** The right sidebar's state (desktop: remembered per user; phones: the sheet). */
+export function useRightPanel(): RightPanelState {
   const { user } = useSession();
   const desktop = useSyncExternalStore(subscribeMedia, isDesktopNow, () => true);
   const docked = useSyncExternalStore(
     subscribe,
-    () => readOpen(id, user.id),
+    () => readOpen(user.id),
     () => false,
   );
-  const sheet = useSyncExternalStore(
+  const sheetOpen = useSyncExternalStore(
     subscribe,
-    () => sheets.get(id) ?? false,
+    () => sheet,
     () => false,
   );
-  const open = desktop ? docked : sheet;
-  const setOpen = useCallback((value: boolean) => (desktop ? setRightPanelOpen(id, user.id, value) : setSheetOpen(id, value)), [desktop, id, user.id]);
+  const open = desktop ? docked : sheetOpen;
+  const setOpen = useCallback((value: boolean) => (desktop ? setRightSidebarOpen(user.id, value) : setRightSheetOpen(value)), [desktop, user.id]);
   const toggle = useCallback(() => setOpen(!open), [setOpen, open]);
   return { open, setOpen, toggle, desktop };
 }
 
+/**
+ * Is the right sidebar docked open on desktop? Pages show their in-page stand-in (the details,
+ * definition, inspector they moved into the sidebar) only while this is false — phones always.
+ */
+export function useRightSidebarOpen(): boolean {
+  const { open, desktop } = useRightPanel();
+  return desktop && open;
+}
+
 export interface RightPanelProps {
-  /** stable id — the open state is remembered per id (and user) */
-  id: string;
-  /** heading of the panel; also names it in the toggle's tooltip */
+  /** heading of the sidebar while this screen is open (e.g. „Profil agenta”, „Szczegóły kroku”) */
   title: string;
   children: ReactNode;
 }
 
-/** The right panel of a screen — render it anywhere in the page; it places itself (see above). */
-export function RightPanel({ id, title, children }: RightPanelProps) {
-  const { open, setOpen, desktop } = useRightPanel(id);
+/**
+ * A screen's content for the right sidebar — render it anywhere in the page. The children mount
+ * only while the sidebar is open (docked or as the phone sheet), so a page can show the same
+ * component in place as a stand-in while it's closed without mounting it twice.
+ */
+export function RightPanel({ title, children }: RightPanelProps) {
+  const key = useId();
   const target = useSyncExternalStore(
     subscribe,
     () => host,
     () => null,
   );
-  const panelId = `right-panel-${useId().replace(/:/g, '')}`;
-  const headingId = `${panelId}-title`;
-  const panelRef = useRef<HTMLElement>(null);
-  const toggleRef = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(open);
-
-  useEffect(() => mount(id), [id]);
-
-  // focus: into the panel when the person opens it, back to the toggle when it closes with focus inside
-  useLayoutEffect(() => {
-    if (!desktop || wasOpen.current === open) {
-      wasOpen.current = open;
-      return;
-    }
-    wasOpen.current = open;
-    const panel = panelRef.current;
-    if (open) panel?.focus({ preventScroll: true });
-    else if (panel?.contains(document.activeElement)) toggleRef.current?.focus();
-  }, [open, desktop]);
-
-  const close = () => setOpen(false);
-
-  if (!desktop) {
-    return (
-      <Dialog open={open} onClose={close} title={title}>
-        <div className="space-y-4">{children}</div>
-      </Dialog>
-    );
-  }
-
-  const label = open ? 'Ukryj panel' : 'Pokaż panel';
-  const panel = (
-    <div
-      data-right-panel={id}
-      data-open={open || undefined}
-      className={cn(
-        // narrow desktop: overlays the content from the right; xl+: its own column
-        'absolute inset-y-0 right-0 z-30 overflow-hidden xl:static xl:z-auto',
-        'transition-[width,translate,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-        open ? 'translate-x-0 shadow-pop xl:shadow-none' : 'pointer-events-none translate-x-full shadow-none xl:translate-x-0',
-        open ? 'xl:w-[340px]' : 'xl:w-0',
-      )}
-    >
-      <aside
-        ref={panelRef}
-        id={panelId}
-        aria-labelledby={headingId}
-        tabIndex={-1}
-        inert={!open}
-        aria-hidden={!open || undefined}
-        onKeyDown={(e) => {
-          if (e.key !== 'Escape' || e.defaultPrevented) return;
-          e.preventDefault();
-          e.stopPropagation();
-          close();
-        }}
-        className="flex h-full w-[340px] max-w-[100vw] flex-col border-l border-border bg-bg outline-none"
-      >
-        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border pr-2 pl-4">
-          <h2 id={headingId} className="min-w-0 flex-1 truncate text-sm font-semibold">
-            {title}
-          </h2>
-          <Button variant="ghost" size="icon-sm" onClick={close} aria-label="Zamknij panel" title={`Zamknij panel (${formatShortcut(RIGHT_PANEL_SHORTCUT, IS_MAC)})`}>
-            <X className="size-4" />
-          </Button>
-        </header>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 scrollbar-thin">{children}</div>
-      </aside>
-    </div>
-  );
-
-  return (
-    <>
-      <TopBarSlot name="panel">
-        <TopBarButton
-          ref={toggleRef}
-          aria-label={label}
-          title={`${label} „${title}” (${formatShortcut(RIGHT_PANEL_SHORTCUT, IS_MAC)})`}
-          aria-controls={panelId}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? <PanelRightClose /> : <PanelRightOpen />}
-        </TopBarButton>
-      </TopBarSlot>
-      {target ? createPortal(panel, target) : panel}
-    </>
-  );
+  useEffect(() => {
+    titles.push({ key, title });
+    notify();
+    return () => {
+      const i = titles.findIndex((t) => t.key === key);
+      if (i >= 0) titles.splice(i, 1);
+      notify();
+    };
+  }, [key, title]);
+  return target ? createPortal(children, target) : null;
 }
 
 /** test helper */
 export function resetRightPanelState(): void {
   cache.clear();
-  sheets.clear();
-  mounted.length = 0;
+  sheet = false;
+  titles.length = 0;
+  host = null;
 }

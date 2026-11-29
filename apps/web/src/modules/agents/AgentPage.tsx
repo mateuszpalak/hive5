@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
-import { Bot, ChevronRight, Laptop, PanelRight, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
+import { Bot, ChevronRight, Laptop, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { AGENT_INVOCATION_MODE_LABELS, DEFAULT_AGENT_INVOCATION_POLICY, RUN_TRIGGER_LABELS } from '@hive/contracts';
-import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useRightPanel, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
+import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, EmptyState, HoldButton, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { providerPlanSupport } from './plan-first';
@@ -230,9 +230,6 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   );
 }
 
-/** the agent page's right panel: profile, whose limits it runs on, memory (hidden by default) */
-export const AGENT_PANEL_ID = 'agent';
-
 function Details({ agent }: { agent: AgentDetails }) {
   const [showInstructions, setShowInstructions] = useState(false);
   const devices = useRunnerDeviceList();
@@ -332,7 +329,6 @@ export function AgentPage() {
     );
   const { data: approvals } = useApprovals();
   const seen = useMarkSeen();
-  const panel = useRightPanel(AGENT_PANEL_ID);
   const [taskFocus, setTaskFocus] = useState(0);
   const agent = data?.agent;
 
@@ -373,12 +369,6 @@ export function AgentPage() {
           )}
         </div>
         {agent.disabledAt ? <Badge tone="danger">Wyłączony</Badge> : <AgentStatusBadge status={agent.status} />}
-        {/* phones: no top bar, so the panel opens from here (as a sheet) */}
-        {!panel.desktop && (
-          <Button variant="outline" icon={<PanelRight className="size-4" />} onClick={panel.toggle} aria-label="Pokaż profil agenta" aria-haspopup="dialog">
-            Profil
-          </Button>
-        )}
         {canManage && !agent.disabledAt && (
           <Button
             variant="ghost"
@@ -435,7 +425,8 @@ export function AgentPage() {
           </Card>
         </div>
       </div>
-      <RightPanel id={AGENT_PANEL_ID} title="Profil agenta">
+      {/* the right sidebar (PLQ-444): ⌥⌘\ / the top bar on desktop, the header's button on phones */}
+      <RightPanel title="Profil agenta">
         <Details agent={agent} />
         <AgentUsageCard agent={agent} />
         <AgentFeedbackCard agent={agent} canManage={canManage} />

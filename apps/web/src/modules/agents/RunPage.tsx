@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
 import { AlertTriangle, ArrowLeft, Brain, CheckCircle2, ChevronDown, CircleSlash, Hand, Laptop, Server, ShieldAlert, ShieldCheck, Sparkles, Square, Wrench } from 'lucide-react';
 import { describeProvenance, RUN_PAYER_RULE_LABELS, type AgentActivityRow, type AgentRunEvent } from '@hive/contracts';
-import { HandoffButton, useSession, useWsEvent, useWsTopic } from '@/shell';
+import { HandoffButton, RightPanel, useRightSidebarOpen, useSession, useWsEvent, useWsTopic } from '@/shell';
 import { Avatar, Badge, Button, cn, EmptyState, Markdown, Spinner, Tabs, toast } from '@/ui';
 import { mergeActivity } from './activity';
 import { ActivityView } from './ActivityView';
@@ -162,6 +162,7 @@ export function RunPage() {
   const { runId } = useParams({ strict: false }) as { runId: string };
   const navigate = useNavigate();
   const { user, hasRole } = useSession();
+  const inSidebar = useRightSidebarOpen();
   const query = useRun(runId);
   const cancel = useCancelRun();
   const seen = useMarkSeen();
@@ -263,6 +264,20 @@ export function RunPage() {
   const showChanges = view === 'changes' && data.worktree === true;
   const wideView = showReview || showChanges;
 
+  const runDetails = (
+    <>
+      <RunWhereBadge run={run} />
+      {run.provenance && <p className="truncate text-xs text-muted">Uruchomione przez: {describeProvenance(run.provenance)}</p>}
+      {run.payer && (
+        <p className="truncate text-xs text-muted" title={`Kto płaci: ${RUN_PAYER_RULE_LABELS[run.payer.rule]}`}>
+          Na limicie: {run.payer.userId === user.id ? 'Twoim' : (run.payer.name ?? 'innej osoby z zespołu')}
+          {run.payer.rule === 'handoff' ? ' (zlecone wykonanie)' : run.payer.rule === 'automation_owner' ? ' (właściciel automatyzacji)' : run.payer.rule === 'workflow' ? ' (workflow)' : ''}
+        </p>
+      )}
+      {!run.payer && run.executorUserId && <p className="truncate text-xs text-muted">Zlecone: wykonuje {run.executorUserId === user.id ? 'Ty (na Twoim koncie)' : 'inna osoba z zespołu'}</p>}
+    </>
+  );
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-3 py-2.5 sm:px-6">
@@ -281,15 +296,14 @@ export function RunPage() {
             {relativeTime(run.startedAt)} · {duration(run.startedAt, run.finishedAt)}
             {usage ? ` · ${formatUsage(usage)}` : ''}
           </p>
-          <RunWhereBadge run={run} />
-          {run.provenance && <p className="truncate text-xs text-muted">Uruchomione przez: {describeProvenance(run.provenance)}</p>}
-          {run.payer && (
-            <p className="truncate text-xs text-muted" title={`Kto płaci: ${RUN_PAYER_RULE_LABELS[run.payer.rule]}`}>
-              Na limicie: {run.payer.userId === user.id ? 'Twoim' : (run.payer.name ?? 'innej osoby z zespołu')}
-              {run.payer.rule === 'handoff' ? ' (zlecone wykonanie)' : run.payer.rule === 'automation_owner' ? ' (właściciel automatyzacji)' : run.payer.rule === 'workflow' ? ' (workflow)' : ''}
-            </p>
+          {/* where it runs, who started it and who pays: in the right sidebar while it's open (PLQ-444) */}
+          {inSidebar ? (
+            <RightPanel title="Szczegóły przebiegu">
+              <div className="space-y-1.5 [&_p]:whitespace-normal">{runDetails}</div>
+            </RightPanel>
+          ) : (
+            runDetails
           )}
-          {!run.payer && run.executorUserId && <p className="truncate text-xs text-muted">Zlecone: wykonuje {run.executorUserId === user.id ? 'Ty (na Twoim koncie)' : 'inna osoba z zespołu'}</p>}
         </div>
         {/* PLQ-430: the run's autonomy level and where it comes from; its person (or an admin) changes it for this run */}
         {(run.actingUserId === user.id || hasRole('admin')) && <AutonomyButton place={{ runId: run.id }} title="Poziom autonomii tego przebiegu" />}

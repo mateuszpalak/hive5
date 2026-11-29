@@ -5,6 +5,7 @@ import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { Button, CountBadge, cn } from '@/ui';
 import { navItems, sectionRoutes } from './modules';
+import { RightSidebarPhoneButton } from './RightSidebar';
 
 /** desktop: in the user menu (avatar), not in the rail (PLQ-447); phones: the bottom bar's „Więcej” */
 export const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1000, rail: false };
@@ -56,6 +57,7 @@ export function TopNav({ onOpenSidebar }: { onOpenSidebar: () => void }) {
       <Button variant="ghost" size="icon" aria-label="Nowa wiadomość" onClick={() => openCommandPalette('new-message')}>
         <SquarePen className="size-5" />
       </Button>
+      <RightSidebarPhoneButton />
     </header>
   );
 }
