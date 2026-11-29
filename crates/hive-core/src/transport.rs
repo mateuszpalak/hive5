@@ -91,7 +91,8 @@ pub mod windows {
 
         fn create(&self, options: &ServerOptions, name: &str) -> io::Result<NamedPipeServer> {
             use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
-            let mut attrs = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: self.descriptor, bInheritHandle: 0 };
+            let mut attrs =
+                SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: self.descriptor, bInheritHandle: 0 };
             // SAFETY: `attrs` outlives the call; the descriptor stays valid while `self` lives.
             unsafe { options.create_with_security_attributes_raw(name, &mut attrs as *mut SECURITY_ATTRIBUTES as *mut std::ffi::c_void) }
         }
