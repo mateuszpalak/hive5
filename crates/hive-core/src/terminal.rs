@@ -188,7 +188,7 @@ async fn pump(
                 None => reader_done = true,
             },
             _ = flush_sleep => { t.flush(); flush_at = None; }
-            r = async { exit_rx.as_mut().unwrap().await }, if exit_rx.is_some() => {
+            r = async { match exit_rx.as_mut() { Some(rx) => rx.await, None => std::future::pending().await } }, if exit_rx.is_some() => {
                 exit_rx = None;
                 exit_status = Some(r.unwrap_or((None, None)));
             }

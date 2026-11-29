@@ -74,6 +74,7 @@ pub mod windows {
 
     // SAFETY: the descriptor is immutable after creation and only read by CreateNamedPipeW.
     unsafe impl Send for OwnerOnly {}
+    // SAFETY: as above, shared access only ever reads the descriptor.
     unsafe impl Sync for OwnerOnly {}
 
     impl OwnerOnly {
