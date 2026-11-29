@@ -253,7 +253,11 @@ impl Conn {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (otx, orx) = oneshot::channel();
         self.pending.lock().await.insert(id, otx);
-        let msg = if params.is_null() { json!({"jsonrpc": "2.0", "id": id, "method": method}) } else { json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}) };
+        let msg = if params.is_null() {
+            json!({"jsonrpc": "2.0", "id": id, "method": method})
+        } else {
+            json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+        };
         if self.tx.send(format!("{msg}\n")).is_err() {
             self.pending.lock().await.remove(&id);
             return Err(RpcError::local("Połączenie z Hive5 Core zostało zerwane"));
@@ -512,7 +516,11 @@ fn binary_version(bin: &Path) -> Option<(u64, u64, u64)> {
 /// `hive-core daemon --runner` — it detaches itself and outlives the app.
 fn spawn_daemon(bin: &Path) -> Result<(), String> {
     let mut cmd = std::process::Command::new(bin);
-    cmd.args(["daemon", "--runner"]).env("PATH", augmented_path()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    cmd.args(["daemon", "--runner"])
+        .env("PATH", augmented_path())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
     if let Some(claude) = claude_path() {
         cmd.env("HIVE_CORE_CLAUDE_PATH", claude);
     }
@@ -566,7 +574,10 @@ pub fn parse_claude_status(raw: &str) -> Result<ClaudeStatus, String> {
 
 pub async fn claude_status() -> ClaudeStatus {
     let Some(bin) = claude_path() else {
-        return ClaudeStatus { error: Some("Nie znaleziono Claude Code CLI (claude) — zainstaluj go: npm install -g @anthropic-ai/claude-code".into()), ..Default::default() };
+        return ClaudeStatus {
+            error: Some("Nie znaleziono Claude Code CLI (claude) — zainstaluj go: npm install -g @anthropic-ai/claude-code".into()),
+            ..Default::default()
+        };
     };
     let path = Some(bin.to_string_lossy().into_owned());
     let run = |args: &'static [&'static str]| {
@@ -771,7 +782,8 @@ mod tests {
 
     #[test]
     fn parses_claude_status() {
-        let s = parse_claude_status(r#"{"loggedIn":true,"authMethod":"claude.ai","email":"ala@example.com","subscriptionType":"max","orgName":"Acme"}"#).unwrap();
+        let s =
+            parse_claude_status(r#"{"loggedIn":true,"authMethod":"claude.ai","email":"ala@example.com","subscriptionType":"max","orgName":"Acme"}"#).unwrap();
         assert!(s.logged_in);
         assert_eq!(s.email.as_deref(), Some("ala@example.com"));
         assert_eq!(s.plan.as_deref(), Some("max"));

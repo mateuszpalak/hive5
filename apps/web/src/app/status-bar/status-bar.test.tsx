@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { DashboardData, ProviderLimits } from '@hive/contracts';
+import { API_CONTRACT_REVISION, SERVER_CAPABILITIES, type DashboardData, type ProviderLimits } from '@hive/contracts';
 import { agentsSummary, announcements, barLimits, batteryTone, connectionState, formatGb, loadTone, memoryPercent, syncingRepos, worstLevel } from './format';
 import { availableItems, readStatusBar, resolveStatusBar, withItem, withVisible } from './settings';
 
@@ -164,6 +164,20 @@ describe('<StatusBar>', () => {
 
     fireEvent.click(limitsLink);
     expect(h.push).toHaveBeenCalledWith('/settings?tab=ai-accounts');
+  });
+
+  it('connection item: the contract revision, and a warning when the server is older (PLQ-421)', async () => {
+    const { serverContract } = await import('@/lib/server-contract');
+    renderWith(<StatusBar />);
+    const bar = screen.getByRole('contentinfo', { name: 'Pasek stanu' });
+    // the mocked health has no contract fields → a server older than revision 1
+    expect(await within(bar).findByTestId('contract-mismatch')).toBeTruthy();
+    const conn = within(bar).getByRole('link', { name: /Połączenie\./ });
+    expect(conn.getAttribute('aria-label')).toContain('Serwer wymaga aktualizacji (wersja 0, potrzebna 1)');
+    act(() => serverContract.announce({ contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] }));
+    expect(within(bar).queryByTestId('contract-mismatch')).toBeNull();
+    expect(conn.getAttribute('aria-label')).toContain(`Kontrakt API: wersja ${API_CONTRACT_REVISION}`);
+    serverContract.reset();
   });
 
   it('desktop: shows CPU, RAM and battery from the platform bridge', async () => {

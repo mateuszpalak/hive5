@@ -1,0 +1,3 @@
+# unwrap()/expect() are fine in #[test] code and #[cfg(test)] modules (lints in Cargo.toml).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

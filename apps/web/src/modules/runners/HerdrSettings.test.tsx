@@ -7,14 +7,16 @@ import type { LocalHerdrStatus } from '@/shell';
 const herdrStatus = vi.fn();
 const configureHerdr = vi.fn();
 const patch = vi.fn();
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  useServerCapability: (await import('@/lib/server-contract')).useServerCapability,
   api: { patch: (...a: unknown[]) => patch(...a) },
   useSession: () => ({ org: { id: 'org-1' }, user: { id: 'u1' } }),
   useWsEvent: vi.fn(),
   platform: { core: { available: true, herdrStatus: () => herdrStatus(), configureHerdr: (s: unknown) => configureHerdr(s) } },
 }));
 
-import { herdrDiagnosis, HerdrToggles } from './HerdrSettings';
+import { serverContract } from '@/lib/server-contract';
+import { herdrDiagnosis, HerdrToggles, serverStoresHerdr } from './HerdrSettings';
 
 const on = { export: true, import: true };
 const base: LocalHerdrStatus = { settings: on, available: true, probes: [], exportTarget: null, searched: [], exported: 0, imported: 0, lastError: null };
@@ -29,6 +31,16 @@ afterEach(() => {
   herdrStatus.mockReset();
   configureHerdr.mockReset();
   patch.mockReset();
+  serverContract.reset();
+});
+
+describe('serverStoresHerdr (PLQ-421)', () => {
+  it('trusts the capability and falls back to the device payload on servers that do not report it', () => {
+    expect(serverStoresHerdr(true, { herdr: undefined })).toBe(true);
+    expect(serverStoresHerdr(false, { herdr: { export: false, import: false } })).toBe(false);
+    expect(serverStoresHerdr(null, { herdr: { export: false, import: false } })).toBe(true);
+    expect(serverStoresHerdr(null, { herdr: undefined })).toBe(false);
+  });
 });
 
 describe('herdrDiagnosis', () => {
@@ -78,6 +90,13 @@ describe('HerdrToggles', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Pokaż sesje z herdr' }));
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/runners/devices/d1', { herdr: { export: true, import: false } }));
     expect(configureHerdr).not.toHaveBeenCalled();
+  });
+
+  it('a server without the herdr capability: the note, even if the device payload has herdr', async () => {
+    serverContract.announce({ contractRevision: 1, capabilities: ['dm-tabs'] });
+    herdrStatus.mockResolvedValue({ ...base, settings: { export: false, import: false } });
+    wrap(<HerdrToggles device={device({ export: false, import: false })} here />);
+    expect(screen.getByRole('note').textContent).toContain('zaktualizuj serwer');
   });
 
   it('another device on an older server: switches stay off and disabled', () => {

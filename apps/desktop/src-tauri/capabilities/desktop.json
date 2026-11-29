@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop",
-  "description": "Desktop-only permissions (auto-update, relaunch).",
+  "description": "Desktop-only permissions (relaunch after an update; the update itself goes through the app_update_* commands).",
   "platforms": ["linux", "macOS", "windows"],
   "windows": ["main"],
-  "permissions": ["updater:default", "process:allow-restart"]
+  "permissions": ["process:allow-restart"]
 }
