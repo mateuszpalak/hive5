@@ -7,6 +7,7 @@ import { DevicesPanel } from './DevicesPanel';
 export default defineWebModule({
   id: 'runners',
   routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/import/claude-code', component: lazyRouteComponent(() => import('./ClaudeImportPage'), 'ClaudeImportPage') })],
+  sectionRoutes: [{ path: '/import', nav: '/chat' }],
   settingsPanels: [{ id: 'devices', label: 'Urządzenia', icon: Laptop, order: 15, component: DevicesPanel }],
   paletteCommands: [
     {

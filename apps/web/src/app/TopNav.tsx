@@ -4,11 +4,23 @@ import { Ellipsis, Menu as MenuIcon, Search, Settings, SquarePen } from 'lucide-
 import type { NavItem } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
 import { Button, CountBadge, cn } from '@/ui';
-import { navItems } from './modules';
+import { navItems, sectionRoutes } from './modules';
 
 /** desktop: in the user menu (avatar), not in the rail (PLQ-447); phones: the bottom bar's „Więcej” */
 export const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1000, rail: false };
-export const allNavItems: NavItem[] = [...navItems, SETTINGS_NAV_ITEM];
+
+/** core routes without a rail item: a person's profile opens next to the conversations */
+const CORE_SECTION_ROUTES: { path: string; nav: string }[] = [{ path: '/people', nav: '/chat' }];
+
+/** Adds `sectionRoutes` (`{ path, nav }`) to the `match` prefixes of the section they belong to. */
+export function withSectionRoutes(items: readonly NavItem[], routes: readonly { path: string; nav: string }[]): NavItem[] {
+  return items.map((item) => {
+    const extra = routes.filter((r) => r.nav === item.to).map((r) => r.path);
+    return extra.length ? { ...item, match: [...(item.match ?? []), ...extra] } : item;
+  });
+}
+
+export const allNavItems: NavItem[] = withSectionRoutes([...navItems, SETTINGS_NAV_ITEM], [...sectionRoutes, ...CORE_SECTION_ROUTES]);
 
 /** the icon rail's section stack (settings is reached from the user menu; `rail: 'footer'` items sit in the rail footer) */
 export function railNavItems(items: NavItem[] = allNavItems): NavItem[] {

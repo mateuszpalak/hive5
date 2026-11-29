@@ -1,9 +1,23 @@
 import { useMemo } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { SidebarHeading } from '@/shell';
+import { SidebarHeading, SidebarLink, SidebarNavGroup } from '@/shell';
 import { useTree } from './api';
-import { useSearchParams } from './components';
+import { SECTIONS, useSearchParams } from './components';
 import { clean, DocTree, parseFilters } from './tree';
+
+/** The Wiedza section sidebar's pages (PLQ-445): Dokumenty, Kod, Moja pamięć, Zasady projektu, MCP. */
+export function KnowledgePagesSection() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // documents (list, a doc, the editor) are under /knowledge itself
+  const current = SECTIONS.find((s) => s.to !== '/knowledge' && (pathname === s.to || pathname.startsWith(`${s.to}/`)))?.id ?? 'docs';
+  return (
+    <SidebarNavGroup>
+      {SECTIONS.map((s) => (
+        <SidebarLink key={s.id} to={s.to} active={s.id === current} icon={s.icon} label={s.label} />
+      ))}
+    </SidebarNavGroup>
+  );
+}
 
 /**
  * The Wiedza section sidebar: the docs tree (scope / project / type / tags). On the docs list it

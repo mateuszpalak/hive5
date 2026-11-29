@@ -14,7 +14,10 @@ import type { Id, OrgRole } from '@hive/contracts';
  *   });
  *
  * Desktop shell: every nav item is a section of the icon rail; the section sidebar next to the rail
- * shows only the `sidebarSections` of the active section (`SidebarSection.nav`).
+ * shows only the `sidebarSections` of the active section (`SidebarSection.nav`). Every section has a
+ * sidebar (PLQ-445): its sub-pages, views and categories live there, so every screen has the same
+ * frame and content width. A module whose routes have no rail item of their own attaches them to a
+ * section with `sectionRoutes`.
  */
 export interface NavItem {
   /** path the item links to; also used for the active state (prefix match) */
@@ -83,8 +86,11 @@ export type SidebarFilter = 'all' | 'unread' | 'mentions' | 'dm' | 'agents';
 
 /**
  * A block of the section sidebar — the panel next to the icon rail that shows only the active
- * section's lists (Czat: Nieprzeczytane / Kanały / Wiadomości; Agenci: the agents; Zadania: the
- * projects …). A rail section without blocks has no sidebar: its pages take the full width.
+ * section's lists and navigation (Czat: Nieprzeczytane / Kanały / Wiadomości; Agenci: views and the
+ * agents; Workflow: Definicje / Przebiegi / Do zatwierdzenia …). Every rail section registers at
+ * least one block (PLQ-445). Navigation that moved here stays reachable in the page while the
+ * sidebar is hidden: pages show their in-page tabs only when `useSectionSidebarOpen()` is false.
+ * Modules may add blocks to another module's section (`nav`), e.g. team's „Limity zespołu” on Pulpit.
  */
 export interface SidebarSection {
   id: string;
@@ -279,6 +285,11 @@ export interface WebModule {
   routes?: (parent: AnyRoute) => AnyRoute[];
   navItems?: NavItem[];
   sidebarSections?: SidebarSection[];
+  /**
+   * routes without a rail item of their own that belong to a rail section (its sidebar shows, its
+   * rail item is highlighted): `{ path: '/team', nav: '/dashboard' }` (prefix match like `NavItem.match`)
+   */
+  sectionRoutes?: { path: string; nav: string }[];
   /** hook: how many items need attention under each sidebar filter (summed across modules, shown on the switch) */
   useSidebarCounts?: () => Partial<Record<SidebarFilter, number>>;
   settingsPanels?: SettingsPanel[];

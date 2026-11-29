@@ -10,6 +10,7 @@ let currentProject: typeof PROJECT | null = null;
 const settings = { dashboard: { projectId: 'p-old', widgets: [] } };
 vi.mock('@/shell', () => ({
   api: { get: (...a: unknown[]) => get(...a) },
+  useSectionSidebarOpen: () => false,
   useSession: () => ({
     user: { name: 'Ala Smoke', email: 'ala@smoke.test' },
     org: { id: 'org-1' },

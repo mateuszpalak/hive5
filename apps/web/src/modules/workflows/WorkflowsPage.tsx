@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowRight, CircleDashed, Copy, MoreHorizontal, Pencil, Play, Plus, ShieldCheck, Store, Trash2, Workflow } from 'lucide-react';
 import type { Id, WorkflowNodeKind } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { useSectionSidebarOpen, useSession } from '@/shell';
 import { Badge, Button, Card, cn, ConfirmDialog, CountBadge, Dialog, EmptyState, HiveScene, ILLUSTRATIONS, Field, Input, Menu, PageHeader, Select, Spinner, Tabs, Textarea, toast } from '@/ui';
 import { useCatalog, useCreateWorkflow, useDeleteWorkflow, useDuplicateWorkflow, usePendingApprovals, useTemplates, useWorkflows } from './api';
 import { gateSummary, plural } from './gate-decision';
@@ -292,6 +292,8 @@ export function WorkflowsPage() {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(search.status ?? '');
   const setTab = (t: Tab) => void navigate({ to: '/workflows', search: t === 'workflows' ? {} : { tab: t } } as never);
+  // desktop: the views live in the Workflow section sidebar (PLQ-445); the tabs stand in while it's hidden
+  const sidebarOpen = useSectionSidebarOpen();
   const filtered = (workflows.data ?? []).filter((w) => !query || `${w.name} ${w.description}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -307,7 +309,7 @@ export function WorkflowsPage() {
           </Button>
         }
       />
-      <div className="border-b border-border bg-surface px-2 sm:px-4">
+      <div className={cn('border-b border-border bg-surface px-2 sm:px-4', sidebarOpen && 'md:hidden')}>
         <Tabs<Tab>
           variant="underline"
           className="border-b-0"

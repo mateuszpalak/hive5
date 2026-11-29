@@ -1,7 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { Bot, Gauge, LayoutTemplate, OctagonPause, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
-import { AgentsSection, useAgentsWaiting } from './Sidebar';
+import { AgentsSection, AgentViewsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
 import { AiAccountsPanel } from './AiAccountsPanel';
 import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from './learning';
@@ -32,7 +32,10 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId/edit', component: lazyRouteComponent(() => import('./AgentForm'), 'AgentEditorPage') }),
   ],
   navItems: [{ to: '/agents', label: 'Agenci', icon: Bot, order: 15, useBadge: useAgentsWaiting }],
-  sidebarSections: [{ id: 'agents.list', nav: '/agents', order: 10, component: AgentsSection }],
+  sidebarSections: [
+    { id: 'agents.views', nav: '/agents', order: 5, component: AgentViewsSection },
+    { id: 'agents.list', nav: '/agents', order: 10, component: AgentsSection },
+  ],
   settingsPanels: [
     { id: 'ai-accounts', label: 'Konta AI', icon: Sparkles, order: 10, component: AiAccountsPanel },
     // F12 / F7: the chain brake (org default, channel overrides) and the limit pause — admins
