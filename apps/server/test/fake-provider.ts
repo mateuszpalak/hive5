@@ -7,6 +7,7 @@ import type { ProviderSessionOptions } from '@hive/plugin-sdk';
  * A fake `claude` provider plugin for server tests (no CLI, no network). Behaviour is driven by
  * the prompt and by `globalThis.__fakeClaude`:
  *   "tool:<name> <json>"  → calls the Hive5 tool and reports the result
+ *   lines "write:<path> <json string>" → writes those files into the session's cwd (PLQ-429)
  *   "approve"             → asks for a tool approval and answers with the decision
  *   "calls:<json>"        → asks for approval of each `{tool, input, title}` ("{cwd}" = workspace); result = JSON booleans
  *   "wait"                → runs until cancelled
@@ -69,6 +70,21 @@ export default defineProviderPlugin((host) => ({
           yield { type: 'tool_result', id: 't1', output: out.content, isError: !!out.isError };
           yield { type: 'message', text: JSON.stringify(out.content) };
           yield { type: 'done', result: JSON.stringify(out.content), status: out.isError ? 'failed' : 'succeeded' };
+          return;
+        }
+        const writes = prompt.split('\\n').map((l) => /^write:(\\S+) (.*)$/.exec(l)).filter(Boolean);
+        if (writes.length) {
+          const { mkdir, writeFile } = await import('node:fs/promises');
+          const { dirname, join } = await import('node:path');
+          for (const [, path, content] of writes) {
+            const file = join(options.cwd, path);
+            await mkdir(dirname(file), { recursive: true });
+            yield { type: 'tool_use', id: 'w-' + path, name: 'Write', input: { file_path: file, content: JSON.parse(content) } };
+            await writeFile(file, JSON.parse(content));
+            yield { type: 'tool_result', id: 'w-' + path, output: 'ok', isError: false };
+          }
+          yield { type: 'message', text: 'Zapisano pliki' };
+          yield { type: 'done', result: 'Zapisano pliki', status: 'succeeded' };
           return;
         }
         if (prompt.startsWith('calls:')) {

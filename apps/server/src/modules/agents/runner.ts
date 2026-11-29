@@ -75,6 +75,7 @@ import { isPendingSuggestion, replyStylePerson } from './learning.ts';
 import { createPause, duePauses, openPauseOf, pauseLink, pauseNoticeLink, settlePause } from './limit-pause.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
+import type { ResultReviews } from './reviews.ts';
 
 /**
  * Executes agent runs on the server runner (PLAN §4 / §4a): resolves the workspace, skills,
@@ -308,6 +309,8 @@ export interface RunManagerDeps {
   tokens?: RunTokens | null;
   /** PLQ-428: permission rules checked before a tool approval is asked */
   rules?: PermissionRules | null;
+  /** PLQ-429: versions of task worktree results */
+  reviews?: ResultReviews | null;
 }
 
 /** Sink of device runs with the protocol v2 approval relay (runners hub). */
@@ -924,6 +927,8 @@ export class RunManager {
       await ctx.bus.emit('agent.status_line.changed', { agentId: agent.id, orgId: agent.orgId, statusLine: null }, { audience: { org: agent.orgId } });
     }
     await this.refreshAgentStatus(agent.id, { runId, finishedTurn: true, reason: status === 'succeeded' ? null : status });
+    // PLQ-429: a turn that changed the task worktree becomes the next version of its result review
+    await this.#d.reviews?.completeRun(runId).catch((err: unknown) => ctx.log.warn({ err, runId }, 'result review failed'));
     // PLQ-414: the result of a run from a private conversation (DM) reaches only its people, not the org
     const channelId = typeof options.context.channelId === 'string' ? options.context.channelId : null;
     const channel = channelId
@@ -1239,6 +1244,7 @@ export class RunManager {
       if (workspace.note) emit({ type: 'thinking', text: `Workspace: ${workspace.note}` });
       await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd });
       this.#activity.get(runId)?.tracker.setCwd(workspace.cwd);
+      await this.#d.reviews?.beginRun(runId, workspace);
       const caps = this.#caps(options);
 
       const { found, missing } = await resolveSkills(agent.skills, { orgId: agent.orgId, marketplace: ctx.services.optional('marketplace'), catalogDir: ctx.config.catalogDir });
@@ -1266,9 +1272,7 @@ export class RunManager {
       const input = await this.#attachmentInput(runId, options, workspace.cwd, false, emit);
 
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skills, tools));
-      const resumeSessionId =
-        live.resumeSessionId ??
-        (typeof options.context['conversationKey'] === 'string' && caps.resume ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey']) : null);
+      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options));
       const guards = await this.#guards(agent, options);
 
       const plugin = await providers.plugin(agent.provider);
@@ -1480,6 +1484,7 @@ export class RunManager {
       if (workspace.note) io.emit({ type: 'thinking', text: `Workspace: ${workspace.note}` });
       await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd });
       this.#activity.get(runId)?.tracker.setCwd(workspace.cwd);
+      await this.#d.reviews?.beginRun(runId, workspace);
       // repository-provided Claude Code settings (hooks, permission rules, env) never run
       const stripped = await this.#d.workspaces.neutralizeClaudeSettings(workspace.cwd);
       if (stripped.length) io.emit({ type: 'thinking', text: `Pominięto ustawienia Claude Code z repozytorium: ${stripped.join(', ')}` });
@@ -1499,11 +1504,7 @@ export class RunManager {
       const input = await this.#attachmentInput(runId, options, workspace.cwd, true, io.emit);
       const skillHints = skills.map((sk, i) => ({ name: sk.name, description: `${sk.description} (instrukcje: .claude/skills/${found[i]?.slug ?? sk.name}/SKILL.md)` }));
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, skillHints, set.tools));
-      const resumeSessionId =
-        live.resumeSessionId ??
-        (typeof options.context['conversationKey'] === 'string' && this.#caps(options).resume
-          ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
-          : null);
+      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options));
       const guards = await this.#guards(agent, options);
       const tokens = this.#d.tokens;
       if (!tokens) throw new Error('run tokens unavailable');
@@ -1766,11 +1767,7 @@ export class RunManager {
       });
       const workspace: WorkspaceInfo = { cwd: 'lokalne repozytorium projektu na urządzeniu', kind: 'custom', branch: null };
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], tools));
-      const resumeSessionId =
-        live.resumeSessionId ??
-        (typeof options.context['conversationKey'] === 'string' && this.#caps(options).resume
-          ? await repo.findConversationSession(ctx.db, agent.id, options.actingUserId, options.context['conversationKey'])
-          : null);
+      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options));
       const projectId = options.context.projectId ?? null;
       const project = projectId ? await ctx.identity.getProject(projectId).catch(() => null) : null;
       // the device reaches Hive5 tools through the run-scoped remote MCP
@@ -2086,6 +2083,20 @@ export class RunManager {
       { notification: { id: randomUUID(), kind: n.kind, title: n.title, body: n.body, link: n.link, createdAt: new Date().toISOString() } },
       { audience: { users: [userId] } },
     );
+  }
+
+  /**
+   * Provider session to continue: the conversation's (`conversationKey`), else — PLQ-429 „Popraw”
+   * — the session of the run being revised (`context.resumeRunId`) when it ran on the same account.
+   */
+  async #resumeSession(agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }): Promise<string | null> {
+    const { db } = this.#d.ctx;
+    if (!this.#caps(options).resume) return null;
+    const key = options.context['conversationKey'];
+    const byKey = typeof key === 'string' ? await repo.findConversationSession(db, agent.id, options.actingUserId, key) : null;
+    if (byKey) return byKey;
+    const from = options.context['resumeRunId'];
+    return typeof from === 'string' ? repo.findRunSession(db, from, { agentId: agent.id, executorId: options.executorUserId ?? options.actingUserId }) : null;
   }
 
   /**
