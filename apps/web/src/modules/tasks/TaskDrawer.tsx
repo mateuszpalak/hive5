@@ -32,7 +32,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false
     </div>
   ) : error || !data ? (
     <div className="flex flex-1 flex-col">
-      <div className="flex justify-end p-2">
+      <div className={cn('flex justify-end p-2', embedded && 'hidden')}>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Zamknij">
           <X className="size-4" />
         </Button>
@@ -40,7 +40,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false
       <EmptyState title="Nie znaleziono zadania" description={error instanceof Error ? error.message : 'Zadanie mogło zostać usunięte.'} />
     </div>
   ) : (
-    <DrawerContent detail={data} onClose={onClose} labelSuggestions={labelSuggestions} />
+    <DrawerContent detail={data} onClose={onClose} labelSuggestions={labelSuggestions} embedded={embedded} />
   );
 
   if (embedded) return <div className="-m-4 flex min-h-full flex-col bg-surface">{body}</div>;
@@ -57,7 +57,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false
   );
 }
 
-function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDetailResponse; onClose: () => void; labelSuggestions: string[] }) {
+function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail: TaskDetailResponse; onClose: () => void; labelSuggestions: string[]; embedded: boolean }) {
   const { task, columns, key } = detail;
   const update = useUpdateTask(task);
   const del = useDeleteTask();
@@ -94,6 +94,8 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
           align="end"
           items={[
             { label: 'Kopiuj link', icon: <Link2 />, onSelect: () => void copyLink() },
+            // in the right sidebar its own ✕ hides the sidebar; closing the task is here (PLQ-443)
+            ...(embedded ? [{ label: 'Zamknij zadanie', icon: <X />, onSelect: onClose }] : []),
             { type: 'separator' },
             { label: 'Usuń zadanie', icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) },
           ]}
@@ -103,9 +105,11 @@ function DrawerContent({ detail, onClose, labelSuggestions }: { detail: TaskDeta
             </Button>
           )}
         />
-        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Zamknij">
-          <X className="size-4" />
-        </Button>
+        {!embedded && (
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Zamknij">
+            <X className="size-4" />
+          </Button>
+        )}
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
