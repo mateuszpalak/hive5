@@ -1,7 +1,8 @@
-# Continuous integration: typecheck, web build and the whole test suite (server tests on a real
-# Postgres with pgvector, web, packages), Hive5 Core unit/integration tests (Linux, plus the root
-# run-as isolation tests — production runs the daemon as root), the hive-core binary conformance
-# test of the server, and Hive5 Core on Windows (named-pipe transport).
+# Continuous integration: ESLint (incl. module boundaries) and the Prettier check, typecheck, web
+# build and the whole test suite (server tests on a real Postgres with pgvector, web, packages),
+# Hive5 Core unit/integration tests (Linux, plus the root run-as isolation tests — production runs
+# the daemon as root), the hive-core binary conformance test of the server, and Hive5 Core on
+# Windows (named-pipe transport).
 name: ci
 
 on:
@@ -21,6 +22,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: lint, format check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: ESLint (typescript-eslint, react-hooks, module boundaries)
+        run: npm run lint
+      - name: Prettier
+        run: npm run format:check
+
   node:
     name: typecheck, build, npm test
     runs-on: ubuntu-24.04
