@@ -62,6 +62,8 @@ export interface DashboardCounters {
   usage?: { today: UsageTotals; last7Days: UsageTotals; scope: 'mine' | 'org' } | null;
   /** v3 (PLAN §15.1 p.2): the viewer's reminders that fired and are not done */
   reminders?: { due: number; next: IsoDate | null } | null;
+  /** PLQ-430: tool calls Hive5 allowed without asking the viewer today (their time zone) — rules and autonomy levels */
+  autoDecided?: { today: number; since: IsoDate } | null;
 }
 
 export type DashboardActivityKind = 'deploy' | 'workflow_finished' | 'agent_finished' | 'artifact' | 'knowledge' | 'task_done' | 'handoff';

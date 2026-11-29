@@ -8,6 +8,8 @@ import { agentsDashboard } from './dashboard.ts';
 import { createLearning, registerLearningRoutes } from './learning.ts';
 import { pauseDecisions, pausedRunIds } from './limit-pause.ts';
 import { registerLimitRoutes } from './limit-routes.ts';
+import { createAutonomy } from './autonomy.ts';
+import { registerAutonomyRoutes } from './autonomy-routes.ts';
 import { createPermissionRules } from './permission-rules.ts';
 import { createStopRules } from './stop-rules.ts';
 import { registerPermissionRuleRoutes, registerStopRuleRoutes } from './permission-rules-routes.ts';
@@ -41,7 +43,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir), db: ctx.db, log: ctx.log.child({ component: 'hive-core' }) });
   const tokens = new RunTokens(ctx);
   const stopRules = createStopRules(ctx);
-  const rules = createPermissionRules(ctx, stopRules);
+  // PLQ-430: autonomy levels are checked together with the rules at every tool approval (after the stops)
+  const autonomy = createAutonomy(ctx);
+  const rules = createPermissionRules(ctx, stopRules, autonomy);
   // PLQ-429: versions of agent results in task worktrees, accepted / revised by people
   const reviews = new ResultReviews(ctx);
   const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, stopRules, reviews });
@@ -96,6 +100,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   registerRoutes(ctx, { service, runs, approvals, providers, rules });
   registerPermissionRuleRoutes(ctx, rules);
   registerStopRuleRoutes(ctx, stopRules);
+  registerAutonomyRoutes(ctx, autonomy);
   registerLearningRoutes(ctx, learning);
   registerLimitRoutes(ctx, { runs, chains });
   registerReviewRoutes(ctx, reviews);
@@ -107,6 +112,8 @@ export async function register(ctx: ModuleContext): Promise<void> {
         // F7 / F12: paused runs and braked agent chains wait for the person
         limitPauses: (orgId, userId) => pauseDecisions(ctx.db, orgId, userId),
         chainBrakes: (orgId, userId) => chains.decisionsFor(orgId, userId),
+        // PLQ-430: „Hive5 zdecydował dziś za Ciebie N razy”
+        autoDecided: (orgId, userId) => autonomy.today(orgId, userId),
       }),
     );
     // hive-core sessions survived the restart: re-attach them before failing the rest

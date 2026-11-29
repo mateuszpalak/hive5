@@ -7,7 +7,8 @@ export type TranscriptItem =
   | { kind: 'tool'; key: string; id: string; name: string; input: unknown; output: unknown; isError: boolean; done: boolean }
   | { kind: 'approval'; key: string; requestId: string; title: string; detail: string }
   /** PLQ-428: allowed without asking by a permission rule */
-  | { kind: 'auto_allowed'; key: string; requestId: string; title: string; rule: string }
+  /** PLQ-428 a rule or (PLQ-430) the run's autonomy level allowed the call without asking */
+  | { kind: 'auto_allowed'; key: string; requestId: string; title: string; rule: string; via: 'rule' | 'autonomy'; source: string | null }
   | { kind: 'error'; key: string; message: string }
   | { kind: 'steer'; key: string; text: string; author: string | null }
   | { kind: 'done'; key: string; status: RunStatus };
@@ -74,7 +75,7 @@ export function buildTranscript(events: readonly AgentRunEvent[]): Transcript {
         break;
       case 'approval_auto':
         settleStreaming();
-        items.push({ kind: 'auto_allowed', key: key(), requestId: ev.requestId, title: ev.title, rule: ev.rule });
+        items.push({ kind: 'auto_allowed', key: key(), requestId: ev.requestId, title: ev.title, rule: ev.rule, via: ev.via === 'autonomy' ? 'autonomy' : 'rule', source: ev.source ?? null });
         break;
       case 'user_message':
         settleStreaming();

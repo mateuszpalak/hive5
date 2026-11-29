@@ -15,6 +15,7 @@ import { NewAgentDialogHost } from './NewAgentDialogHost';
 import { openNewAgent } from './team-templates';
 import { AgentSetupDmSlot } from './AgentSetupSlot';
 import { PermissionRulesPanel } from './permission-rules';
+import { ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
 import { StopRulesPanel } from './stop-rules';
 import './types';
 
@@ -24,6 +25,8 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/agents', component: lazyRouteComponent(() => import('./AgentsPage'), 'AgentsPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/new', component: lazyRouteComponent(() => import('./NewAgentPage'), 'NewAgentRoute'), validateSearch: validateNewAgentSearch }),
     createRoute({ getParentRoute: () => parent, path: '/agents/runs/$runId', component: lazyRouteComponent(() => import('./RunPage'), 'RunPage') }),
+    // PLQ-430 „Co Hive5 zdecydował za Ciebie”
+    createRoute({ getParentRoute: () => parent, path: '/agents/decided', component: lazyRouteComponent(() => import('./autonomy'), 'AutoDecisionsPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId', component: lazyRouteComponent(() => import('./AgentPage'), 'AgentPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId/edit', component: lazyRouteComponent(() => import('./AgentForm'), 'AgentEditorPage') }),
   ],
@@ -43,6 +46,7 @@ export default defineWebModule({
   paletteCommands: [
     { id: 'agents.new', label: 'Nowy agent', group: 'Agenci', icon: Bot, keywords: ['agent', 'utwórz', 'dodaj', 'new agent', 'od zera'], run: () => openNewAgent() },
     { id: 'agents.new-from-template', label: 'Nowy agent z szablonu', group: 'Agenci', icon: LayoutTemplate, keywords: ['agent', 'szablon', 'template', 'marketplace'], run: () => openNewAgent() },
+    { id: 'agents.decided', label: 'Co Hive5 zdecydował za Ciebie', group: 'Agenci', icon: Gauge, keywords: ['autonomia', 'decyzje', 'zgody', 'auto', 'full', 'dziennik'], to: '/agents/decided' },
     { id: 'agents.new-team', label: 'Nowy zespół agentów', group: 'Agenci', icon: Users, keywords: ['zespół', 'team', 'szablon', 'produktowy'], run: () => openNewAgent({ team: 'product' }) },
   ],
   // idea W1: „N kroków · narzędzia · czas” under an agent's reply in chat
@@ -60,6 +64,9 @@ export default defineWebModule({
     ],
     // U6: what is left to set up, pinned at the top of a new agent's DM
     'chat.dm.top': [{ id: 'agents.setup', order: 10, component: AgentSetupDmSlot }],
+    // PLQ-430: the autonomy level of a channel (chip in the header) and of a project (Settings → Projekty)
+    'channel.header': [{ id: 'agents.autonomy', order: 90, component: ChannelAutonomySlot }],
+    'project.settings': [{ id: 'agents.autonomy', order: 10, component: ProjectAutonomySlot }],
     // F8: the diff of an agent's instruction proposal in Skrzynka
     'dashboard.decision': [{ id: 'agents.instructions-proposal', order: 10, component: ProposalDecisionSlot }],
     // idea U4: approve / reject an agent's request right in the Notice Island

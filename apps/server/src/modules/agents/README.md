@@ -299,6 +299,45 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   settings (`EditProjectDialog` in the shell) have no rules list yet — Settings › Reguły zgód
   groups them by project.
 
+## Poziomy autonomii — Ask / Auto / Full (PLQ-430, D32)
+
+- **What a level does:** at a tool approval of a run in „Pytaj najpierw” mode, after the stops and
+  the „Zawsze pozwalaj” rules (`decideToolPermission(call, rules, env, { stops, autonomy })`):
+  **Ask** asks (default), **Auto** allows low-risk calls inside the workspace (`autoLevelAllows`:
+  risk `low`; Bash without deleting / moving / history rewrites, hidden code like `bash -c`,
+  `$(…)`, `eval`, `xargs`, paths outside the workspace, URLs), **Full** allows every call that
+  passed the stops. The stops (`BUILTIN_PERMISSION_STOPS` + the stop rules of PLQ-434) are never
+  passed; `request_approval` always asks. Pure code: `packages/contracts/src/autonomy.ts`.
+- **Cascade:** org → project → agent → channel → automation → run; the narrowest scope with a
+  value wins. A person's own value beats the admin's value for everyone at the same scope. No
+  org-wide Full (DB check + clamp in `resolveAutonomy`). A run's level is the `run` row, else the
+  level picked at start (`context.autonomyLevel`, set only by `POST /:agentId/runs`). The level is
+  resolved at every approval, so a change on the run page applies to the next call.
+- **Scope limits (D25):** only runs the person started themselves (`autoApproveTools`). Webhook,
+  event, untrusted agent chain and other people's automation runs are Ask unless an admin set a
+  level for that automation (`scope = 'automation'`).
+- **Who sets what:** anyone their own value (it covers only their runs); admins the value for
+  everyone, the org default and automations; a run's level its acting person or an admin. Every
+  change is audited (`agent.autonomy.set|cleared`). No agent tool or route changes a level.
+- **Audit:** an allowed call is an `agent_approvals` row (`status = 'approved'`, no `decided_by`,
+  no `rule_id`, `autonomy_level`, `autonomy_source` „z projektu Hive5”) and an `approval_auto`
+  event with `via: 'autonomy'` → activity „Rozstrzygnięte automatycznie: poziom autonomii Auto”.
+- **Routes:** `GET /autonomy?projectId|agentId|channelId|automationId|runId` (effective level,
+  label, editable scope), `PUT /autonomy {scope, scopeId, level | null, forEveryone?}`,
+  `GET /autonomy/decisions?today=1&before=&tz=` („Co Hive5 zdecydował za Ciebie”, rules and
+  levels, the viewer's own runs only). The dashboard counter `counters.autoDecided` counts today
+  in the person's time zone (profile → browser `tz` on the log page → the server's zone).
+- **Table:** `agent_autonomy_levels` (migration 231): `scope`, `scope_id` (no FK: channels,
+  automations and runs live in other modules), `user_id` (NULL = everyone), `level`, `set_by`.
+- **UI:** picker on the agent page (Profil agenta), in Settings › Projekty (slot
+  `project.settings`), the channel header (slot `channel.header`), the run page header, the org
+  default in Settings › Autonomia agentów; the level of one run in „Zleć zadanie”; the log at
+  `/agents/decided`; the counter on Pulpit and in the status bar. Full is press-and-hold and a
+  `warning` chip.
+- **Known gaps:** no UI yet for an automation's level (API only); workflow runs have no level of
+  their own (they follow the cascade when started by their person, else Ask); the agent permission
+  mode „Pełne uprawnienia” is separate (PLQ-434 enforces stop rules for it) and its calls are not in
+  the log.
 ## Reguły zatrzymania — always-ask commands (PLQ-434, D33)
 
 - **Registry:** `STOP_RULES` in `packages/contracts/src/stop-rules.ts` (id, Polish label,

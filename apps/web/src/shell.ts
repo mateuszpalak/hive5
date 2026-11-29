@@ -25,6 +25,7 @@ export {
   type PaletteCommand,
   type PaletteCommandContext,
   type ChannelSlotProps,
+  type ProjectSlotProps,
   type ChatMessageSlotProps,
   type TaskSlotProps,
   type CatalogIconSlotProps,

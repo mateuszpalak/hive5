@@ -6,6 +6,7 @@ import { DEFAULT_AGENT_CHAIN_LIMITS, LIMIT_PAUSE_PERCENT, type AgentChainLimits,
 import { api, HandoffDialog, useServerCapability, useSession, useWsEvent, type ChatMessageSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, Field, formatRenewsAt, formatRenewsIn, Input, Select, Spinner, toast } from '@/ui';
 import { formatCost, relativeTime } from './format';
+import { OrgAutonomyCard } from './autonomy';
 
 /**
  * F7 — the pause card („Wstrzymano przy 95% limitu”) and F12 — the chain brake card („Agenci
@@ -564,16 +565,23 @@ const fromForm = (f: { runs: string; percent: string }): AgentChainLimits | null
 };
 
 export function AgentAutonomyPanel() {
-  if (useServerCapability('chain-brake') === false)
-    return (
-      <Card>
-        <CardHeader
-          title="Hamulec łańcucha agentów"
-          description="Ten serwer Hive5 nie obsługuje jeszcze hamulca łańcucha ani pauzy przy limicie. Poproś administratora o aktualizację serwera, aby je ustawić."
-        />
-      </Card>
-    );
-  return <AgentAutonomyForm />;
+  const brake = useServerCapability('chain-brake') !== false;
+  return (
+    <div className="space-y-4">
+      {/* PLQ-430: the org default level (Ask / Auto — no org-wide Full) */}
+      <OrgAutonomyCard />
+      {brake ? (
+        <AgentAutonomyForm />
+      ) : (
+        <Card>
+          <CardHeader
+            title="Hamulec łańcucha agentów"
+            description="Ten serwer Hive5 nie obsługuje jeszcze hamulca łańcucha ani pauzy przy limicie. Poproś administratora o aktualizację serwera, aby je ustawić."
+          />
+        </Card>
+      )}
+    </div>
+  );
 }
 
 function AgentAutonomyForm() {
