@@ -692,7 +692,7 @@ impl Runner {
                 return;
             }
         }
-        if job.provider.as_deref().is_some_and(|p| p != "claude") {
+        if job.provider.as_deref().is_some_and(|p| p != "claude" && p != crate::agent::PROVIDER_CODEX) {
             self.reject(&run_id, "unsupported", format!("Dostawca {} nie jest obsługiwany przez Hive5 Core", job.provider.as_deref().unwrap_or("")));
             return;
         }
@@ -868,6 +868,8 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         mcp.insert("hive".to_string(), json!({"type": "http", "url": m.url, "headers": {"Authorization": format!("Bearer {}", m.token)}}));
     }
     let spec = AgentSessionSpec {
+        // Codex runs use the device user's own Codex login (~/.codex)
+        provider: job.provider.clone().filter(|p| p == crate::agent::PROVIDER_CODEX),
         prompt: Some(job.prompt.clone()),
         attachments: Some(attachments),
         system_prompt: job.system_prompt.clone().filter(|s| !s.is_empty()),

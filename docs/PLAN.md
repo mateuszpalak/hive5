@@ -78,7 +78,7 @@ Kontekst `ctx` udostępnia: `db`, `bus` (eventy wewnętrzne + broadcast WS do up
 
 ## 5. Konto użytkownika: Claude/Codex jako plugin providera
 - Ustawienia → „Konta AI": połącz Claude (flow jak w a noncommercial project: `claude auth login --claudeai` z przechwyceniem URL przez `BROWSER`, użytkownik wkleja kod; osobny `data/users/<id>/claude`), wyloguj, status, **limity** (okno 5h, 7 dni, opus/sonnet: % użycia + reset), cache odczytu 4 min + backoff.
-- Provider to plugin (`plugins/claude`) z własną wersją — aktualizowany niezależnie od aplikacji. Codex: interfejs przewidziany, plugin w kolejnej iteracji (stub w katalogu jako „coming soon").
+- Provider to plugin (`plugins/claude`) z własną wersją — aktualizowany niezależnie od aplikacji. Codex: plugin `plugins/codex` (PLQ-427, D29) — `codex app-server`, logowanie kontem ChatGPT kodem urządzenia, w Hive5 Core sesje `agent.provider = "codex"`.
 
 ## 5a. Wspólne limity w zespole i przekazywanie pracy
 - Każdy użytkownik może w ustawieniach **zezwolić na pokazywanie swoich limitów Claude** zespołowi (domyślnie wyłączone; poziomy: nikt / wybrane osoby / cała organizacja). Widok „Limity zespołu": per osoba okna 5h / 7 dni (% użycia, reset), status urządzeń (online/offline), czy przyjmuje zlecenia.

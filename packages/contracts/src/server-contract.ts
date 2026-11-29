@@ -58,6 +58,8 @@ export const SERVER_CAPABILITIES = [
   'permission-rules',
   /** PLQ-430: autonomy levels Ask / Auto / Full (`/api/agents/autonomy`) and the „Co Hive5 zdecydował za Ciebie” log */
   'autonomy-levels',
+  /** PLQ-432: decision requests (`request_decision`, `hive ask`, `/api/chat/decisions`, decision tokens) */
+  'decisions',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

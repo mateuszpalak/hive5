@@ -1,0 +1,430 @@
+//! Types that cross the webview ↔ Rust boundary (PLQ-423). Every command argument and result is
+//! one of these (or a primitive); `specta` turns them into `apps/web/src/platform/bindings.ts`.
+//!
+//! - **Inputs** (`Deserialize`) reject unknown fields, so a typo in the web UI fails loudly.
+//! - **Daemon replies** are the subset of the hive-core protocol (`crates/hive-core/src/types.rs`,
+//!   `docs/HIVE-CORE.md`) the UI reads. They ignore fields they don't list, so a daemon that adds
+//!   fields stays compatible; a reply missing a required field becomes `CommandError::Protocol`.
+//!   They are a consumer's view of the protocol, not its definition: hive-core stays the source
+//!   of truth and its schema lives in `crates/hive-core/schema/hive-core.openrpc.json`.
+//!
+//! Large integers: specta refuses to export 64-bit integers (JavaScript numbers lose precision
+//! above 2^53). Byte counts are exported as `number` explicitly; everything else uses ≤ 32 bits.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+// ---------------------------------------------------------------------------------------------
+// keychain
+// ---------------------------------------------------------------------------------------------
+
+/// Keychain entries the web UI may read and write. Everything else (e.g. `runner.deviceToken`,
+/// which only the Rust side hands to hive-core) cannot even be named by the webview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub enum SecureKey {
+    #[serde(rename = "session.token")]
+    SessionToken,
+}
+
+impl SecureKey {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SessionToken => "session.token",
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// this computer
+// ---------------------------------------------------------------------------------------------
+
+/// Name and OS of this computer (prefills the device name when pairing).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalDeviceInfo {
+    pub hostname: Option<String>,
+    pub os: String,
+    pub arch: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HostBattery {
+    /// 0..=100
+    pub percent: u8,
+    /// on external power (charging, full or held at a limit)
+    pub plugged: bool,
+    pub charging: bool,
+}
+
+/// Load of this computer for the status bar.
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HostMetrics {
+    /// average over all cores, 0..=100
+    pub cpu_percent: f32,
+    pub cpu_count: u32,
+    /// bytes in use (total minus what the OS can hand out right away)
+    #[specta(type = f64)]
+    pub memory_used: u64,
+    /// bytes
+    #[specta(type = f64)]
+    pub memory_total: u64,
+    /// null on desktops without a battery (and on Windows for now)
+    pub battery: Option<HostBattery>,
+}
+
+/// An app update found by `app_update_check`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateInfo {
+    pub version: String,
+    pub notes: String,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hive5 Core: app-side state
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CoreSettings {
+    /// "Działaj w tle po zamknięciu aplikacji" (default on)
+    pub keep_running: bool,
+    /// "Udostępniaj to urządzenie" — start the runner with the stored device token
+    pub share_device: bool,
+    /// Hive5 server the device token belongs to
+    pub server: Option<String>,
+}
+
+impl Default for CoreSettings {
+    fn default() -> Self {
+        Self { keep_running: true, share_device: false, server: None }
+    }
+}
+
+/// Daemon availability, connection, version and the app's core settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CoreInfo {
+    /// a hive-core binary is available (bundled sidecar or on PATH)
+    pub installed: bool,
+    pub connected: bool,
+    pub socket: String,
+    pub state_dir: String,
+    pub sidecar: Option<String>,
+    pub version: Option<String>,
+    pub daemon_id: Option<String>,
+    pub error: Option<String>,
+    pub settings: CoreSettings,
+}
+
+/// `claude auth status --json` of this computer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalClaudeStatus {
+    pub installed: bool,
+    pub path: Option<String>,
+    pub version: Option<String>,
+    pub logged_in: bool,
+    pub email: Option<String>,
+    pub plan: Option<String>,
+    pub organization: Option<String>,
+    pub auth_method: Option<String>,
+    pub error: Option<String>,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hive5 Core: command inputs
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RunnerConfigureInput {
+    pub server: String,
+    /// a token from a pairing that just finished (stored in the OS keychain); omitted = the stored one
+    #[serde(default)]
+    #[specta(optional)]
+    pub device_token: Option<String>,
+    /// project id → local repository path (null removes the mapping)
+    #[serde(default)]
+    #[specta(optional)]
+    pub projects: Option<BTreeMap<String, Option<String>>>,
+    #[serde(default)]
+    #[specta(optional)]
+    pub enable: Option<bool>,
+    #[serde(default)]
+    #[specta(optional)]
+    pub max_concurrent_runs: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalStartInput {
+    pub cwd: String,
+    pub cols: u16,
+    pub rows: u16,
+    #[serde(default)]
+    #[specta(optional)]
+    pub name: Option<String>,
+}
+
+/// `observe` only watches, `control` may type (one controller at a time).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum AttachMode {
+    Observe,
+    Control,
+}
+
+/// Answer to a tool approval of a local session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum ApprovalDecision {
+    Allow,
+    Deny,
+}
+
+/// herdr integration on a device (`DeviceHerdrSettings` in `@hive/contracts`). Also part of the
+/// daemon's `herdr.status` reply, so unknown fields are ignored rather than rejected.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceHerdrSettings {
+    /// show Hive5 sessions in herdr („Pokaż sesje w herdr")
+    pub export: bool,
+    /// show herdr sessions in Hive5 („Pokaż sesje z herdr")
+    pub import: bool,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hive5 Core: daemon replies (subset of crates/hive-core/src/types.rs)
+// ---------------------------------------------------------------------------------------------
+
+/// `CoreRunnerState` in `@hive/contracts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum CoreRunnerState {
+    Disabled,
+    Connecting,
+    Online,
+    Offline,
+    Unauthorized,
+    Revoked,
+}
+
+/// `CoreRunnerInfo` in `@hive/contracts`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CoreRunnerInfo {
+    pub state: CoreRunnerState,
+    pub server: Option<String>,
+    pub device_id: Option<String>,
+    pub last_error: Option<String>,
+    pub connected_at: Option<String>,
+    pub active_runs: u32,
+    /// project id → local repository path (runner config)
+    #[serde(default)]
+    pub projects: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CoreSessionKind {
+    Agent,
+    Terminal,
+}
+
+/// `CoreSessionStatus` in `@hive/contracts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CoreSessionStatus {
+    Working,
+    Blocked,
+    Done,
+    Idle,
+    Error,
+}
+
+/// `CoreSessionLifecycle` in `@hive/contracts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CoreSessionLifecycle {
+    Starting,
+    Running,
+    Suspended,
+    Exited,
+}
+
+/// A tool approval a local session waits for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CorePendingApproval {
+    pub request_id: String,
+    pub tool: String,
+    pub title: String,
+    #[serde(default)]
+    pub detail: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CoreTerminalInfo {
+    pub cols: u16,
+    pub rows: u16,
+    #[serde(default)]
+    pub controller: Option<String>,
+    #[serde(default)]
+    pub exit_code: Option<i32>,
+}
+
+/// A session of the local daemon (subset of `CoreSession`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalCoreSession {
+    pub id: String,
+    pub kind: CoreSessionKind,
+    pub name: Option<String>,
+    #[serde(default)]
+    pub labels: BTreeMap<String, String>,
+    pub status: CoreSessionStatus,
+    #[serde(default)]
+    pub status_reason: Option<String>,
+    pub lifecycle: CoreSessionLifecycle,
+    pub cwd: String,
+    pub created_at: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub pending_approvals: Vec<CorePendingApproval>,
+    /// terminal sessions only
+    #[serde(default)]
+    pub terminal: Option<CoreTerminalInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct CoreScreenCursor {
+    pub row: u16,
+    pub col: u16,
+    pub visible: bool,
+}
+
+/// Text screen of a terminal session (vt100 state).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CoreScreen {
+    pub cols: u16,
+    pub rows: u16,
+    pub lines: Vec<String>,
+    pub cursor: CoreScreenCursor,
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+/// `session.attach` reply.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CoreAttachment {
+    pub attachment_id: String,
+    pub session: LocalCoreSession,
+    pub screen: Option<CoreScreen>,
+}
+
+/// `core` = herdr core (`hc`, the Herdr app), `legacy` = herdr TUI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum HerdrFlavor {
+    Core,
+    Legacy,
+}
+
+/// One herdr socket the local daemon found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalHerdrProbe {
+    pub name: String,
+    pub flavor: HerdrFlavor,
+    pub socket: String,
+    pub ok: bool,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// `herdr.status` of the local daemon (docs/HIVE-CORE.md §17).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalHerdrStatus {
+    pub settings: DeviceHerdrSettings,
+    pub available: bool,
+    /// null on hive-core builds older than herdr core support (the UI asks to update)
+    pub probes: Option<Vec<LocalHerdrProbe>>,
+    #[serde(default)]
+    pub export_target: Option<String>,
+    #[serde(default)]
+    pub searched: Vec<String>,
+    pub exported: u32,
+    pub imported: u32,
+    #[serde(default)]
+    pub last_error: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_the_session_token_is_nameable() {
+        assert_eq!(serde_json::from_value::<SecureKey>(json!("session.token")).unwrap(), SecureKey::SessionToken);
+        assert_eq!(SecureKey::SessionToken.as_str(), "session.token");
+        assert!(serde_json::from_value::<SecureKey>(json!("runner.deviceToken")).is_err());
+        assert!(serde_json::from_value::<SecureKey>(json!("anything")).is_err());
+    }
+
+    #[test]
+    fn inputs_reject_unknown_fields() {
+        let ok: RunnerConfigureInput = serde_json::from_value(json!({"server": "https://h", "projects": {"p1": "/repo", "p2": null}})).unwrap();
+        assert_eq!(ok.projects.unwrap().get("p2"), Some(&None));
+        assert!(serde_json::from_value::<RunnerConfigureInput>(json!({"server": "https://h", "command": "rm -rf /"})).is_err());
+        assert!(serde_json::from_value::<TerminalStartInput>(json!({"cwd": "/r", "cols": 80, "rows": 24, "command": ["sh"]})).is_err());
+    }
+
+    /// A real `session.attach` reply of hive-core (all fields, including ones the UI ignores).
+    #[test]
+    fn reads_daemon_replies_and_ignores_extra_fields() {
+        let reply = json!({
+            "attachmentId": "att_1",
+            "session": {
+                "id": "s1", "kind": "terminal", "name": "Terminal", "labels": {"hive.source": "desktop"},
+                "status": "idle", "statusReason": null, "lifecycle": "running", "cwd": "/repo", "pid": 42,
+                "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:01Z", "endedAt": null, "lastSeq": 9_007_199_254_740_993_u64,
+                "isolation": {"uid": null, "sandbox": "none", "envKeys": []},
+                "pendingApprovals": [],
+                "agent": null,
+                "terminal": {"command": ["zsh"], "cols": 100, "rows": 30, "title": null, "exitCode": null, "controller": "c1"}
+            },
+            "screen": {"cols": 100, "rows": 30, "lines": ["$ "], "cursor": {"row": 0, "col": 2, "visible": true}, "title": null, "outputSeq": 3}
+        });
+        let a: CoreAttachment = serde_json::from_value(reply).unwrap();
+        assert_eq!(a.session.terminal.as_ref().and_then(|t| t.controller.as_deref()), Some("c1"));
+        assert_eq!(a.screen.map(|s| s.cursor.col), Some(2));
+        let runner: CoreRunnerInfo = serde_json::from_value(
+            json!({"state": "online", "server": "https://h", "deviceId": "d1", "lastError": null, "connectedAt": null, "activeRuns": 1, "projects": {"p1": "/repo"}}),
+        )
+        .unwrap();
+        assert_eq!(runner.state, CoreRunnerState::Online);
+        assert!(serde_json::from_value::<CoreRunnerInfo>(json!({"state": "online"})).is_err(), "missing fields are a protocol error");
+    }
+
+    #[test]
+    fn herdr_status_of_an_old_daemon_has_no_probes() {
+        let s: LocalHerdrStatus = serde_json::from_value(
+            json!({"settings": {"export": true, "import": false}, "available": false, "endpoints": [], "exported": 0, "imported": 0, "lastError": null}),
+        )
+        .unwrap();
+        assert!(s.probes.is_none() && s.settings.export);
+    }
+}

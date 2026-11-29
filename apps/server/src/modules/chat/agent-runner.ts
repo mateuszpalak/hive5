@@ -320,6 +320,8 @@ export class AgentRunner {
   }
 
   async handleMessage(message: Message): Promise<void> {
+    // PLQ-432: a decision card waits for a person — it never starts, joins or routes an agent turn
+    if (typeof message.metadata['decisionId'] === 'string') return;
     const { agentIds, actingUserId, depth } = await this.targetsFor(message);
     // in a channel „a jeszcze…” without a new @mention joins the burst the same person just
     // addressed to an agent there (in a private conversation members get every message anyway,

@@ -230,7 +230,7 @@ async fn rejections_steer_and_interrupt() {
     assert!(m["message"].as_str().unwrap().contains("Brak lokalnej ścieżki dla projektu Repozytorium"));
 
     let mut j = job(&uuid(), "x", Some("p1"), "full", server.port);
-    j["provider"] = json!("codex");
+    j["provider"] = json!("gemini");
     send(&mut ws, json!({"t": "run.start", "job": j})).await;
     assert_eq!(recv(&mut ws).await["code"], "unsupported");
 

@@ -38,6 +38,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'text-statuses': 'statusy tekstowe',
   'permission-rules': 'reguły „Zawsze pozwalaj na…” przy zgodach agentów',
   'autonomy-levels': 'poziomy autonomii agentów (Ask / Auto / Full)',
+  decisions: 'prośby o decyzję (hive ask)',
 };
 
 let current: ServerContract | null = null;

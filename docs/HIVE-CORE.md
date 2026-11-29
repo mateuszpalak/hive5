@@ -179,7 +179,7 @@ error instead of truncating.
 | -32002 | invalid state | `session_exited`, `already_decided`, `not_controller`, `not_terminal`, `shutting_down`, `runner_not_configured`, `herdr_unavailable` |
 | -32003 | unauthorized | `hello_required`, `protocol_mismatch` |
 | -32004 | limit | `max_sessions`, `queue_full`, `uid_range_exhausted` |
-| -32005 | spawn failed | `claude_not_found`, `isolation_unavailable`, `isolation_required`, `spawn_error` |
+| -32005 | spawn failed | `claude_not_found`, `codex_not_found`, `isolation_unavailable`, `isolation_required`, `spawn_error` |
 | -32006 | replay gap | `replay_gap` (+ `data.oldestSeq`) |
 | -32007 | unsupported | `unsupported_platform` |
 | -32008 | timeout | `timeout` |
@@ -438,6 +438,55 @@ workspace i dokończ zadanie.") makes the daemon, after a restart that interrupt
 `recovery` (respawning with `--resume`). Without it the session ends the turn as `interrupted`,
 status `error` „Przerwane przez restart hive-core".
 
+### 6.7 Codex sessions (`agent.provider = "codex"`, PLQ-427)
+
+A session with `agent.provider: "codex"` is driven through **`codex app-server`** (JSON-RPC over
+stdio, the protocol of the Codex IDE extensions) instead of the Claude CLI. Everything outside the
+process — session lifecycle, status, queue/steer/interrupt semantics, approvals, the journal, the
+runner mapping (§10.3) — is the same as for Claude sessions. Daemons that support it announce the
+feature `codex` in `server.hello`; the server routes Codex agents to the daemon only then (older
+daemons: the in-process provider plugin `plugins/codex`).
+
+- **Spawn**: `config.codexPath` / `HIVE_CORE_CODEX_PATH` / `codex` on the daemon's PATH (missing →
+  `-32005 codex_not_found`), args `app-server --listen stdio:// -c web_search="disabled"
+  -c notify=[] -c features.{hooks,plugins,apps,multi_agent,browser_use,computer_use,image_generation,in_app_browser}=false`
+  (Codex extras that would act outside the approval model are off). `agent.codexHome` (server: per
+  Hive5 user, like `claudeConfigDir`) becomes `CODEX_HOME` and adds
+  `-c cli_auth_credentials_store="file"` so the login stays in that directory; without it Codex
+  uses the device user's own `~/.codex`. Same clean environment, uid and bwrap as §9.
+- **Handshake**: `initialize {clientInfo: hive-core}` → `initialized` → `thread/start` (or
+  `thread/resume {threadId}` when the session has a provider session id — `spec.resume` or an
+  earlier thread; a failed resume starts a new thread) with `cwd`, `approvalPolicy`,
+  `approvalsReviewer: "user"`, `sandbox`, `developerInstructions = systemPrompt`, `model` (Claude
+  model ids and `default` are not passed) and `config["mcp_servers.<name>"] = {url, http_headers,
+  default_tools_approval_mode}` for `spec.mcpServers` (the run MCP). The thread id is the session's
+  `agent.claudeSessionId` (reported with `agent.claude_session`, used as `providerSessionId`).
+- **Permission mode → Codex policy** (never wider): `read_only` = sandbox `read-only`, approval
+  `never`; `ask_first` = `workspace-write` (writable root = cwd, no network), approval `untrusted`,
+  MCP tools `prompt`; `full` = `workspace-write` with network, approval `never`, MCP tools
+  `approve`. `turn/start` repeats the policy as `sandboxPolicy`.
+- **Turns**: a turn = `turn/start {input}`; steer = `turn/steer {expectedTurnId}`; interrupt =
+  `turn/interrupt` (no turn end within 10 s → the process group is killed, turn `cancelled`).
+  Inline images are saved under `<cwd>/.hive/attachments/<turn>/` and passed as `localImage`.
+- **Events** (same `AgentEvent`s as Claude; mapper `agent/codex_events.rs`, mirrored by
+  `plugins/codex/1.0.0/events.ts`): `item/agentMessage/delta` → `text_delta`; completed
+  `agentMessage` → `message` (the last one is the result); `reasoning` → `thinking`;
+  `commandExecution` → `tool_use Bash {command, cwd}` + `tool_result`; `fileChange` →
+  `tool_use Edit|Write {file_path, files, changes}`; `mcpToolCall` → `mcp__<server>__<tool>`;
+  `webSearch` → `WebSearch`; `thread/tokenUsage/updated` (`last`, summed per turn, cached input
+  apart) → `usage` at the end; `account/rateLimits/updated` → `rate_limit` (`five_hour` /
+  `seven_day` by window length; a window Codex does not report stays `usedPercent: null`);
+  `turn/completed` → `agent.turn.finished` (`completed` → succeeded, `interrupted` → cancelled,
+  `failed` → failed with a Polish message, e.g. „Limit planu Codex został wyczerpany”).
+- **Approvals**: `item/commandExecution/requestApproval` (tool `Bash`),
+  `item/fileChange/requestApproval` (`Edit`/`Write` with the item's files) and MCP tool-call
+  elicitations (`mcp__<server>__<tool>`) go through the same flow as §6.4 (policy, then
+  `approval.requested` → `session.approve`); allow → `accept`, deny/cancel → `decline` (never
+  `acceptForSession`). `item/permissions/requestApproval` is answered with no extra permissions;
+  other requests get a JSON-RPC error.
+- Process exit during a turn → `failed` „Proces Codex zakończył się nieoczekiwanie (kod N)” +
+  stderr tail; raw stdout is kept in `codex.ndjson`.
+
 ---
 
 ## 7. Terminal sessions
@@ -678,6 +727,9 @@ keychain and pass it on start). `runner.status` returns `CoreRunnerInfo` (state
 | `approval.requested {approval}` | `run.approval.request {runId, seq, requestId, tool, input, title, detail}` (the server creates the `AgentApproval`, emits `approval_request` itself and sets the run `blocked`) |
 | `agent.turn.finished` | `run.done {runId, seq, status (succeeded/failed/cancelled; interrupted → failed unless recovered), result, error, providerSessionId: claudeSessionId, usage}`; the session is then killed (state kept for the transcript) |
 
+`job.provider = "codex"` starts the session with `agent.provider: "codex"` (§6.7) and the device
+user's own Codex login (`~/.codex`); `job.resumeSessionId` is then a Codex thread id.
+
 `seq` is **per run** (1, 2, …), independent of the daemon's global seq. The server ignores
 messages with `seq ≤` the last one it stored for the run (idempotent replay).
 
@@ -800,10 +852,13 @@ URL (`http://hive-server:3560/mcp/run`).
   next to the main executable; if the socket answers `server.hello` with a version ≥ the bundled
   one, reuse it, else spawn `hive-core daemon --runner` detached (it keeps running after the app
   quits — Ustawienia → „Działaj w tle po zamknięciu aplikacji", default on; off → `server.stop
-  {drain:true}` on quit). Tauri commands `core_call(method, params)` (allow-listed methods:
-  `server.status`, `session.list|get|read|attach|detach|approve|ack|send|interrupt|kill`,
-  `terminal.input|resize`, `runner.status|configure|disable`) and an event channel `core://event`
-  / `core://terminal-output` forwarded from one subscription. The web app reaches it only via
+  {drain:true}` on quit). One typed Tauri command per daemon method the UI uses (PLQ-423,
+  `src-tauri/src/commands.rs`): `core_session_list|transcript|approve|attach|detach`,
+  `core_terminal_start|input|resize`, `core_runner_status|configure|disable`,
+  `core_herdr_status|configure` — there is no generic passthrough, and the connection only sends
+  the methods of `core::Method` (the allow-list). Errors reach the UI as the tagged
+  `CommandError` (`kind`, daemon errors keep `code` and `reason`). An event channel `core://event`
+  / `core://terminal-output` is forwarded from one subscription. The web app reaches it only via
   `platform.core` (browser: unavailable).
 - Device settings UI (runners web module): pair this device, project → local path mapping (folder
   picker through the platform adapter), runner state, local sessions with status and
@@ -881,8 +936,12 @@ implemented.
   roots only (not the OS store / `SSL_CERT_FILE`): private CAs are rejected.
 - Terminal sessions get bwrap and the env allowlist but not the run-as uid (portable-pty has no
   pre-exec hook).
-- Codex / other providers: `session.start` gets `agent.provider` later; v1 of the daemon speaks
-  Claude Code only (`job.provider !== 'claude'` → `run.rejected {unsupported}`).
+- Providers: Claude Code and Codex (§6.7, PLQ-427). Other `job.provider` values →
+  `run.rejected {unsupported}`; daemons without the `codex` feature reject Codex jobs the same way.
+- Codex sessions: no guard hooks (`guards` is ignored), no `maxTurns`, no `settingSources` /
+  `pluginDirs` (the agent's skills are listed in the system prompt); Codex's own sandbox restricts
+  writes and network, not reads — on the server the run-as uid (§9.3) is what keeps other users'
+  data out of reach, exactly as for Claude sessions.
 - Multi-machine sessions (herdr "machines") are out of scope — devices talk to the server only.
 - herdr integration gaps (what herdr would need) are listed in §17.6.
 

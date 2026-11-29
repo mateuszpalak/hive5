@@ -18,19 +18,26 @@ export class ChatChoices {
     this.#chat = chat;
   }
 
-  async answer(userId: Id, messageId: Id, input: { keys: ChoiceKey[]; other?: string | undefined }): Promise<{ card: ChatMessage; reply: ChatMessage }> {
+  async answer(userId: Id, messageId: Id, input: { keys: ChoiceKey[]; other?: string | undefined }): Promise<{ card: ChatMessage; reply: ChatMessage | null }> {
     const card = await this.#chat.getMessage(messageId);
     if (!card || card.deletedAt) throw notFound('Nie znaleziono wiadomości');
     const access = await this.#chat.requireRead(userId, card.channelId);
     if (!access.canWrite) throw forbidden(access.channel.archivedAt ? 'Kanał jest zarchiwizowany' : 'Nie możesz pisać w tej rozmowie');
     const choices = messageChoices(card.metadata);
-    if (!choices || card.author.kind !== 'agent') throw badRequest('Ta wiadomość nie jest kartą wyboru');
+    // PLQ-432: a decision request may be asked by a person's script (user author); the server set both
+    const decisionCard = Boolean(choices?.decision) && card.metadata['decisionId'] === choices?.decision?.id;
+    if (!choices || (card.author.kind !== 'agent' && !decisionCard)) throw badRequest('Ta wiadomość nie jest kartą wyboru');
     if (choices.addressedTo && choices.addressedTo !== userId) throw forbidden('To pytanie jest skierowane do innej osoby');
-    if (choices.answer) throw conflict('Na to pytanie już odpowiedziano');
-    if (choicesExpired(choices)) throw conflict('Czas na odpowiedź minął');
 
     const keys = [...new Set(input.keys)].sort((a, b) => CHOICE_KEYS.indexOf(a) - CHOICE_KEYS.indexOf(b));
     const other = input.other?.trim() || undefined;
+    if (decisionCard) {
+      // the decision's own row decides who was first (and says who answered)
+      validateAnswer(choices, keys, other);
+      return { card: await this.#chat.decisions.answerCard(userId, card, choices, keys, other), reply: null };
+    }
+    if (choices.answer) throw conflict('Na to pytanie już odpowiedziano');
+    if (choicesExpired(choices)) throw conflict('Czas na odpowiedź minął');
     validateAnswer(choices, keys, other);
 
     const answer: ChoiceAnswer = { userId, keys, ...(other ? { other } : {}), answeredAt: new Date().toISOString() };
@@ -62,6 +69,7 @@ export class ChatChoices {
       WHERE id = ${messageId}`;
     const updated = (await this.#chat.getMessage(messageId))!;
     await this.#ctx.bus.emit('chat.message.updated', { message: updated }, { audience: this.#chat.audience(access.channel) });
+    await this.#ctx.bus.emit('inbox.changed', { userId }, { audience: { users: [userId] } });
     await this.#ctx.audit({
       orgId: access.channel.orgId,
       actor: { kind: 'user', id: userId },

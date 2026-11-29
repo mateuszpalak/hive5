@@ -56,7 +56,7 @@ const THEMES: { id: ThemePreference; label: string; icon: LucideIcon }[] = [
 const SECTION_HINT: Record<string, string> = {
   appearance: 'Motyw, dymki, rozmiar tekstu i tapeta rozmów',
   notifications: 'Co Cię powiadamia i na którym urządzeniu',
-  'ai-accounts': 'Konto Claude, na którym pracują Twoi agenci',
+  'ai-accounts': 'Konta Claude i Codex, na których pracują Twoi agenci',
   devices: 'Komputery, na których mogą pracować agenci',
   projects: 'Repozytoria, Linear i Sentry dla projektów',
   org: 'Osoby w organizacji i ich role',
@@ -473,7 +473,7 @@ const CORE_PANELS: PanelDef[] = [
   { id: 'profile', label: 'Przegląd i profil', icon: UserIcon, group: 'account', component: withSlot('profile', ProfilePanel) },
   { id: 'appearance', label: 'Wygląd', icon: Palette, group: 'account', component: withSlot('appearance', AppearancePanel) },
   { id: 'notifications', label: 'Powiadomienia', icon: Bell, group: 'account', component: NotificationsPanel },
-  { id: 'tokens', label: 'Tokeny API', icon: KeyRound, group: 'account', component: TokensPanel },
+  { id: 'tokens', label: 'Tokeny API', icon: KeyRound, group: 'account', component: withSlot('tokens', TokensPanel) },
   { id: 'org', label: 'Członkowie', icon: Building2, group: 'team', component: OrgPanel },
   { id: 'projects', label: 'Projekty', icon: FolderKanban, group: 'team', component: ProjectsPanel },
   { id: 'app', label: 'Aplikacja', icon: MonitorSmartphone, group: 'app', component: withSlot('app', AppPanel) },

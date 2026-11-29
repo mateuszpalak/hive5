@@ -167,6 +167,9 @@ pub struct CoreApproval {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreAgentInfo {
+    /// `codex` for Codex sessions; absent = Claude
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
     pub model: Option<String>,
     pub permission_mode: PermissionMode,
     pub claude_session_id: Option<String>,
@@ -302,6 +305,10 @@ pub enum SystemPromptMode {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSessionSpec {
+    /// `claude` (default) or `codex` (PLQ-427: `codex app-server`, docs/HIVE-CORE.md §6.7)
+    pub provider: Option<String>,
+    /// Codex: CODEX_HOME of the session (server: per Hive5 user); absent = the user's ~/.codex
+    pub codex_home: Option<String>,
     pub prompt: Option<String>,
     pub attachments: Option<Vec<AttachmentInput>>,
     pub system_prompt: Option<String>,
