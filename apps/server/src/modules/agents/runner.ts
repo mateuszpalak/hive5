@@ -1441,13 +1441,14 @@ export class RunManager {
     try {
       await io.setStatus('running');
       await repo.updateRun(ctx.db, runId, { runtime: 'core' });
-      if (agent.provider !== 'claude') throw new RunError(`Hive5 Core obsługuje tylko providera Claude (agent używa „${agent.provider}”).`);
+      const codex = agent.provider === 'codex';
+      if (agent.provider !== 'claude' && !codex) throw new RunError(`Hive5 Core nie obsługuje providera „${agent.provider}”.`);
       const account = await providers.status(live.executorUserId, agent.provider);
       if (!account.connected) {
         throw new RunError(
           account.error && account.error !== 'Wkrótce'
             ? account.error
-            : `${live.executorUserId === options.actingUserId ? 'Osoba uruchamiająca agenta' : 'Wykonawca zlecenia'} nie ma połączonego konta Claude — połącz je w Ustawieniach → Konta AI.`,
+            : `${live.executorUserId === options.actingUserId ? 'Osoba uruchamiająca agenta' : 'Wykonawca zlecenia'} nie ma połączonego konta ${providerLabel(agent.provider)} — połącz je w Ustawieniach → Konta AI.`,
         );
       }
 
@@ -1522,13 +1523,15 @@ export class RunManager {
           ...(input?.images.length ? { attachments: input.images.map((im) => ({ name: im.name, mimeType: im.mediaType, dataBase64: im.dataBase64 })) } : {}),
           systemPrompt,
           systemPromptMode: 'append',
+          // PLQ-427: Codex sessions (`codex app-server`) with the executor's own CODEX_HOME
+          ...(codex ? { provider: 'codex' as const, codexHome: configDir } : {}),
           ...((options.model ?? agent.model) ? { model: (options.model ?? agent.model)! } : {}),
           permissionMode: effectivePermissionMode(agent.permissions, this.#caps(options)),
           allowedTools: readOnlyToolNames(set.tools),
           mcpServers: { [HIVE_MCP_SERVER]: { type: 'http', url: runMcpUrls(ctx).local, headers: { Authorization: `Bearer ${token.token}` } } },
           ...(resumeSessionId ? { resume: resumeSessionId } : {}),
           maxTurns: options.maxTurns ?? 60,
-          claudeConfigDir: configDir,
+          ...(codex ? {} : { claudeConfigDir: configDir }),
           idleTimeoutSec: 0,
           recoveryPrompt: CORE_RECOVERY_PROMPT,
           // no settings files at all (repository hooks / permission rules / env never apply);
