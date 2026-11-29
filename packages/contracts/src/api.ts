@@ -2,11 +2,6 @@ import { z } from 'zod';
 import type { Me, OrgMember, Project, User } from './domain.ts';
 import { statusExpiresAtSchema } from './statuses.ts';
 
-/** Error body returned by every failing API call. */
-export interface ApiErrorBody {
-  error: { code: string; message: string; details?: unknown };
-}
-
 export const sessionClientSchema = z.enum(['web', 'desktop', 'mobile', 'api']);
 
 // ---- auth -------------------------------------------------------------------------------------
