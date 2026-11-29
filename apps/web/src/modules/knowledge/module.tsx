@@ -3,6 +3,7 @@ import { BookOpen, Sparkles } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { KnowledgeRealtime } from './KnowledgeRealtime';
 import { KnowledgePagesSection, KnowledgeTreeSection } from './Sidebar';
+import { DocDetailsSection, isDocPath } from './DocDetails';
 import { SemanticSettingsPanel } from './SemanticSettingsPanel';
 
 /** Wiedza — "second brain" of the org (PLAN §10). */
@@ -23,6 +24,7 @@ export default defineWebModule({
     { id: 'knowledge.pages', nav: '/knowledge', order: 5, component: KnowledgePagesSection },
     { id: 'knowledge.tree', nav: '/knowledge', order: 10, component: KnowledgeTreeSection },
   ],
+  rightSidebarSections: [{ id: 'knowledge.doc', nav: '/knowledge', order: 10, match: isDocPath, title: 'Szczegóły dokumentu', component: DocDetailsSection }],
   settingsPanels: [
     {
       id: 'knowledge-search',

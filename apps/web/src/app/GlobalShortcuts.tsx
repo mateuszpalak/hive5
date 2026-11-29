@@ -14,7 +14,7 @@ import { nextWaiting } from './next-waiting';
 import { useChatChannels, useMarkChannelRead } from './palette-data';
 import { useSession } from './session';
 import { toggleSidebarCollapsed } from './shell-layout';
-import { toggleActiveRightPanel } from './right-panel';
+import { toggleRightSidebar } from './right-panel';
 import { fetchStatusDashboard, statusDashboardKey } from './status-bar/data';
 
 const IS_MAC = detectMac();
@@ -58,7 +58,8 @@ export function GlobalShortcuts() {
       }
       if (isModalOpen()) return;
       if (matchesShortcut(e, 'mod+alt+\\', IS_MAC)) {
-        if (toggleActiveRightPanel(s.userId)) e.preventDefault();
+        e.preventDefault();
+        toggleRightSidebar(s.userId);
         return;
       }
       if (matchesShortcut(e, 'mod+\\', IS_MAC)) {

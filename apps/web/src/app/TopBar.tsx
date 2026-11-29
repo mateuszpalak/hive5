@@ -1,6 +1,8 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { detectMac, formatShortcut } from '@/lib/shortcuts';
 import { OrgProjectSwitcher, SearchButton, SECTION_SIDEBAR_ID } from './Sidebar';
+import type { NavItem } from '@/module-api';
+import { RightSidebarToggle } from './RightSidebar';
 import { registerTopBarSlot, TopBarButton } from './top-bar-slots';
 
 const IS_MAC = detectMac();
@@ -8,18 +10,17 @@ export const SIDEBAR_TOGGLE_SHORTCUT = 'mod+\\';
 
 const centerRef = registerTopBarSlot('center');
 const actionsRef = registerTopBarSlot('actions');
-const panelRef = registerTopBarSlot('panel');
 
 /**
  * The desktop window's top row (md+), drawn as window chrome — on macOS it is the title bar: the
  * traffic lights sit at its left (`.titlebar-pad`) and it drags the window (platform/macos.ts:
  * any `<header>` at the top edge).
  *
- *   [traffic lights] [sidebar toggle] [org / project]  [ center slot: title · tabs ]  [search] [actions slot] [panel slot]
+ *   [traffic lights] [sidebar toggle] [org / project]  [ center slot: title · tabs ]  [search] [actions slot] [right sidebar toggle]
  *
- * Screens fill the slots with `<TopBarSlot name="center | actions | panel">` from '@/shell'.
+ * Screens fill the slots with `<TopBarSlot name="center | actions">` from '@/shell'.
  */
-export function TopBar({ collapsed, onToggleSidebar }: { collapsed: boolean; onToggleSidebar: () => void }) {
+export function TopBar({ section, collapsed, onToggleSidebar }: { section: NavItem; collapsed: boolean; onToggleSidebar: () => void }) {
   const label = collapsed ? 'Pokaż panel boczny' : 'Ukryj panel boczny';
   return (
     <header className="titlebar-pad hidden h-10 shrink-0 items-center gap-3 pr-2 pl-3.5 md:flex">
@@ -39,7 +40,7 @@ export function TopBar({ collapsed, onToggleSidebar }: { collapsed: boolean; onT
       <div className="flex shrink-0 items-center gap-1">
         <SearchButton variant="bar" />
         <div ref={actionsRef} data-top-bar-slot="actions" className="flex items-center gap-1 empty:hidden" />
-        <div ref={panelRef} data-top-bar-slot="panel" className="flex items-center empty:hidden" />
+        <RightSidebarToggle section={section} />
       </div>
     </header>
   );
