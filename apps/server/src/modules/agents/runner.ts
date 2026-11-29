@@ -1339,9 +1339,13 @@ export class RunManager {
     const { approvals } = this.#d;
     const { runId } = live;
     return async (input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null }): Promise<ApprovalOutcome> => {
-      // PLQ-433: before the plan is approved nothing with side effects runs — not by a rule, not by a click
-      if (live.planPhase === 'planning' && input.kind === 'tool') return this.#refuseWhilePlanning(live, agent, io, input);
+      const planning = live.planPhase === 'planning' && input.kind === 'tool';
+      // PLQ-433: Claude's ExitPlanMode reaching the approval path hands the plan over
+      if (planning && input.tool === 'ExitPlanMode') return this.#exitPlanMode(live, agent, io, input.toolInput);
+      // the order of decideToolPermission: stops (always ask a person) → planning → rules → autonomy level
       const stop = await this.#stopCheck(live, agent, input);
+      // PLQ-433: before the plan is approved nothing else with side effects runs — not by a rule, a level or full access
+      if (planning && !stop.stopRule) return this.#refuseWhilePlanning(io, input);
       // „pełny dostęp”: the executor asks for every call (executorPermissionMode); only stop rules wait for a person
       if (!stop.stopRule && stop.fullAccess) return { approved: true, status: 'approved', comment: null, decidedBy: null };
       if (!stop.stopRule) {
@@ -1384,12 +1388,13 @@ export class RunManager {
    * PLQ-433: a tool call that reaches the approval path while the run plans (any runtime) is
    * refused; Claude's `ExitPlanMode` arriving here hands the plan over instead.
    */
-  async #refuseWhilePlanning(live: LiveRun, agent: AgentDetails, io: RunIO, input: { title: string; tool?: string | null; toolInput?: unknown }): Promise<ApprovalOutcome> {
-    if (input.tool === 'ExitPlanMode') {
-      const text = exitPlanModeText(input.toolInput);
-      const r = text ? await this.#submitPlan(live, agent, io, text, 'exit_plan_mode') : { ok: false, message: 'Podaj pełny plan (markdown) w argumencie `plan` albo użyj narzędzia submit_plan.' };
-      return { approved: false, status: 'rejected', comment: r.message, decidedBy: null };
-    }
+  async #exitPlanMode(live: LiveRun, agent: AgentDetails, io: RunIO, toolInput: unknown): Promise<ApprovalOutcome> {
+    const text = exitPlanModeText(toolInput);
+    const r = text ? await this.#submitPlan(live, agent, io, text, 'exit_plan_mode') : { ok: false, message: 'Podaj pełny plan (markdown) w argumencie `plan` albo użyj narzędzia submit_plan.' };
+    return { approved: false, status: 'rejected', comment: r.message, decidedBy: null };
+  }
+
+  #refuseWhilePlanning(io: RunIO, input: { title: string }): ApprovalOutcome {
     io.emit({ type: 'thinking', text: `Najpierw plan: zablokowano „${input.title.slice(0, 200)}” — do akceptacji planu agent pracuje tylko do odczytu.` });
     return { approved: false, status: 'rejected', comment: PLAN_READ_ONLY_REFUSAL, decidedBy: null };
   }
@@ -1417,6 +1422,8 @@ export class RunManager {
    * PLQ-428: a tool call covered by a permission rule is allowed without asking, recorded as an
    * approval decided by the rule and shown as „Dozwolone regułą …” in the run. Rules never cover
    * `request_approval`, high-risk calls or runs the person did not start themselves (permission-rules.ts).
+   * PLQ-430: the same check applies the run's autonomy level (Auto / Full) after the rules — shown
+   * as „Rozstrzygnięte automatycznie: poziom autonomii …”; stops still always ask (autonomy.ts).
    */
   async #autoAllow(
     live: LiveRun,
@@ -1444,7 +1451,20 @@ export class RunManager {
         return null;
       });
     if (!allowed) return null;
-    io.emit({ type: 'approval_auto', requestId: allowed.approval.id, title: allowed.approval.title, ruleId: allowed.rule.id, rule: allowed.rule.label ?? allowed.rule.pattern });
+    if (allowed.via === 'rule') {
+      io.emit({ type: 'approval_auto', requestId: allowed.approval.id, title: allowed.approval.title, ruleId: allowed.rule.id, rule: allowed.rule.label ?? allowed.rule.pattern, via: 'rule' });
+    } else {
+      // PLQ-430: „Rozstrzygnięte automatycznie: poziom autonomii Auto” (+ where the level came from)
+      io.emit({
+        type: 'approval_auto',
+        requestId: allowed.approval.id,
+        title: allowed.approval.title,
+        rule: allowed.reason,
+        via: 'autonomy',
+        level: allowed.level,
+        ...(allowed.source ? { source: allowed.source } : {}),
+      });
+    }
     return { approved: true, status: 'approved', comment: null, decidedBy: null };
   }
 

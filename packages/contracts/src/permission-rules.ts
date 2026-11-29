@@ -1,4 +1,5 @@
 import { approvalRisk, type ApprovalRiskInput } from './approval-risk.ts';
+import { autonomyAllows, type AutonomyLevel } from './autonomy.ts';
 import type { Id, IsoDate } from './domain.ts';
 import { matchStopRule, type CustomStopRuleSpec, type StopRuleRef } from './stop-rules.ts';
 
@@ -490,10 +491,11 @@ const MCP_TOOL = /^mcp__([A-Za-z0-9_.-]+?)__([A-Za-z0-9_.-]+)$/;
 // ---- stops (always ask) -----------------------------------------------------------------------
 
 /**
- * A reason why a call always needs a person, whatever rules exist. Built-in stops come first;
- * the stop rules of PLQ-434 (`STOP_RULES`, stop-rules.ts) are part of them, an organisation's own
- * stop rules are added with `permissionStopsWith`, and PLQ-430 (autonomy levels) passes the same
- * list. A check returns a reason, or a hit that also names the stop rule (shown on the card).
+ * A reason why a call always needs a person, whatever rules or autonomy level exist. Built-in stops
+ * come first; the stop rules of PLQ-434 (`STOP_RULES`, stop-rules.ts) are part of them, an
+ * organisation's own stop rules are added with `permissionStopsWith`, and PLQ-430 (autonomy levels)
+ * passes the same list — no level ever passes a stop. A check returns a reason, or a hit that also
+ * names the stop rule (shown on the card).
  */
 export interface PermissionStopHit {
   reason: string;
@@ -600,23 +602,38 @@ export function matchesPermissionRule(rule: PermissionRuleSpec, call: Permission
 }
 
 /**
- * What to do with a tool call that would ask a person. The extension point of PLQ-430 (autonomy
- * levels: a level can turn `ask` into `allow` for its categories, never past a stop) and PLQ-434
- * (stop rules: pass extra `stops`; a `stop` always wins over any rule or level).
+ * What to do with a tool call that would ask a person. A stop always wins (the built-in stops plus
+ * the stop rules of PLQ-434, passed as `stops`); then a permission rule (PLQ-428); then the run's
+ * autonomy level (PLQ-430: Auto allows low-risk calls inside the workspace, Full everything that
+ * passed the stops — `autonomy.ts`).
  */
 export type ToolPermissionDecision<R extends PermissionRuleSpec = PermissionRuleSpec> =
-  { action: 'allow'; via: 'rule'; rule: R } | { action: 'ask'; reason: 'stop'; stop: string; stopRule?: StopRuleRef } | { action: 'ask'; reason: 'no_rule' };
+  | { action: 'allow'; via: 'rule'; rule: R }
+  | { action: 'allow'; via: 'autonomy'; level: Exclude<AutonomyLevel, 'ask'> }
+  | { action: 'ask'; reason: 'stop'; stop: string; stopRule?: StopRuleRef }
+  | { action: 'ask'; reason: 'no_rule' }
+  /** PLQ-433 „Najpierw plan”: the run's plan is not approved yet — nothing with side effects runs */
+  | { action: 'deny'; reason: 'planning' };
 
+/**
+ * The single decision point for a tool call that would ask: stops (always ask a person) →
+ * plan-first planning (refused: read-only until the plan is approved, D35) → „Zawsze pozwalaj”
+ * rules → the autonomy level.
+ */
 export function decideToolPermission<R extends PermissionRuleSpec>(
   call: PermissionToolCall,
   rules: readonly R[],
   env: PermissionEnv,
-  options: { stops?: readonly PermissionStopCheck[] } = {},
+  options: { stops?: readonly PermissionStopCheck[]; autonomy?: AutonomyLevel; planning?: boolean } = {},
 ): ToolPermissionDecision<R> {
   const hit = permissionStopHit(call, env, options.stops ?? BUILTIN_PERMISSION_STOPS);
   if (hit) return { action: 'ask', reason: 'stop', stop: hit.reason, ...(hit.stopRule ? { stopRule: hit.stopRule } : {}) };
+  if (options.planning) return { action: 'deny', reason: 'planning' };
   const rule = rules.find((r) => matchesPermissionRule(r, call, env));
-  return rule ? { action: 'allow', via: 'rule', rule } : { action: 'ask', reason: 'no_rule' };
+  if (rule) return { action: 'allow', via: 'rule', rule };
+  const level = options.autonomy ?? 'ask';
+  if (level !== 'ask' && autonomyAllows(level, call, env)) return { action: 'allow', via: 'autonomy', level };
+  return { action: 'ask', reason: 'no_rule' };
 }
 
 // ---- proposals --------------------------------------------------------------------------------

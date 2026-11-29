@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Agent, AgentRunHandle, AgentsService, AgentStatus, Id, JsonObject } from '@hive/contracts';
 
-import { agentGuardSettingsSchema, agentInvocationPolicySchema, type AgentDetails } from '@hive/contracts';
+import { AUTONOMY_LEVELS, agentGuardSettingsSchema, agentInvocationPolicySchema, type AgentDetails } from '@hive/contracts';
 import type { AgentsUsageService } from '@hive/contracts';
 
 export type { AgentDetails, AgentRunDetails, PersistedRunEvent, AgentApproval, ProviderModel, ProviderInfo } from '@hive/contracts';
@@ -109,6 +109,8 @@ export const startRunBodySchema = z.object({
   runnerTarget: runnerTargetSchema.optional(),
   /** PLQ-433: this run plans first (read-only until a person approves the plan) */
   planFirst: z.boolean().optional(),
+  /** PLQ-430: the autonomy level of this one run (the person starting it sets it for themselves) */
+  autonomyLevel: z.enum(AUTONOMY_LEVELS).optional(),
 });
 
 /** PLQ-428 „Zawsze pozwalaj na…”: the proposal picked on the card (recomputed and checked by the server) */

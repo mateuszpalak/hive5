@@ -60,6 +60,8 @@ export interface AgentsSummary {
   blocked: number;
   /** approvals, workflow gates/reviews, human tasks, handoffs waiting for the viewer */
   decisions: number;
+  /** PLQ-430: tool calls Hive5 allowed without asking the viewer today */
+  autoDecided: number;
 }
 
 export function agentsSummary(data: Pick<DashboardData, 'counters' | 'decisions'> | null | undefined): AgentsSummary | null {
@@ -69,6 +71,7 @@ export function agentsSummary(data: Pick<DashboardData, 'counters' | 'decisions'
     working: agents?.working ?? 0,
     blocked: agents?.blocked ?? 0,
     decisions: data.decisions.filter((d) => !MESSAGE_KINDS.includes(d.kind)).length,
+    autoDecided: data.counters.autoDecided?.today ?? 0,
   };
 }
 

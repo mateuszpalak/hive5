@@ -1,4 +1,5 @@
 import {
+  autonomyReason,
   decideToolPermission,
   PERMISSION_RULE_KINDS,
   permissionRuleLabel,
@@ -14,6 +15,7 @@ import {
 import { z } from 'zod';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
+import { autonomySourceText, type Autonomy } from './autonomy.ts';
 import { capabilitiesFor } from './policy.ts';
 import { decideApprovalRow, insertApproval } from './repo.ts';
 import type { StopRules } from './stop-rules.ts';
@@ -82,6 +84,8 @@ interface RunRow {
   actingUserId: Id;
   cwd: string | null;
   context: AgentRunContext | null;
+  /** PLQ-433: a planning run is never allowed by a rule or a level */
+  planPhase?: 'planning' | 'approved' | null;
 }
 
 const iso = (v: Date | string | null): string | null => (v === null ? null : v instanceof Date ? v.toISOString() : v);
@@ -125,7 +129,11 @@ function callOf(a: Pick<AgentApproval, 'kind' | 'tool' | 'input' | 'title' | 'de
 
 export type PermissionRules = ReturnType<typeof createPermissionRules>;
 
-export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules | null = null) {
+/** a tool call allowed without asking: by a rule (PLQ-428) or by the run's autonomy level (PLQ-430) */
+export type AutoAllowed =
+  { approval: AgentApproval; via: 'rule'; rule: AgentPermissionRule } | { approval: AgentApproval; via: 'autonomy'; level: 'auto' | 'full'; reason: string; source: string | null };
+
+export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules | null = null, autonomy: Autonomy | null = null) {
   const { db } = ctx;
 
   /** PLQ-434: the built-in stops plus the organisation's / project's own stop rules */
@@ -134,7 +142,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
   }
 
   async function loadRun(runId: Id): Promise<RunRow | null> {
-    const [row] = await db<RunRow[]>`SELECT id, org_id, agent_id, acting_user_id, cwd, context FROM agent_runs WHERE id = ${runId}`;
+    const [row] = await db<RunRow[]>`SELECT id, org_id, agent_id, acting_user_id, cwd, context, plan_phase FROM agent_runs WHERE id = ${runId}`;
     return row ?? null;
   }
 
@@ -175,19 +183,25 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
       tool: string;
       toolInput: unknown;
       externalId?: string | null;
-    }): Promise<{ approval: AgentApproval; rule: AgentPermissionRule } | null> {
+    }): Promise<AutoAllowed | null> {
       const run = await loadRun(input.runId);
       if (!run) return null;
       // rules carry the person's own authority: only runs they started themselves (no webhook,
       // event, untrusted agent chain or someone else's automation on their account)
-      if (!capabilitiesFor(run.context?.provenance, run.actingUserId).autoApproveTools) return null;
-      const rules = await activeRules({ orgId: input.orgId, agentId: input.agentId, projectId: projectOf(run), userId: input.actingUserId });
-      if (!rules.length) return null;
+      const trusted = capabilitiesFor(run.context?.provenance, run.actingUserId).autoApproveTools;
+      const rules = trusted ? await activeRules({ orgId: input.orgId, agentId: input.agentId, projectId: projectOf(run), userId: input.actingUserId }) : [];
+      // PLQ-430: the run's autonomy level (untrusted runs: Ask unless an admin set their automation's level)
+      const level = autonomy ? await autonomy.forRun(run) : null;
+      const autonomyLevel = level?.effective.level ?? 'ask';
+      if (!rules.length && autonomyLevel === 'ask') return null;
+      // PLQ-434: the built-in stops and the org's / project's stop rules always win over rules and levels
       const decision = decideToolPermission({ kind: 'tool', tool: input.tool, input: input.toolInput, title: input.title, detail: input.detail }, rules, envOf(run), {
         stops: await stopsFor(input.orgId, run),
+        autonomy: autonomyLevel,
+        // PLQ-433: a plan-first run that is still planning: stops ask, nothing else is allowed
+        planning: run.planPhase === 'planning',
       });
       if (decision.action !== 'allow') return null;
-      const rule = decision.rule;
       const asked = await insertApproval(db, {
         runId: input.runId,
         agentId: input.agentId,
@@ -201,9 +215,16 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
         ...(input.externalId ? { externalId: input.externalId } : {}),
       });
       await decideApprovalRow(db, asked.id, { status: 'approved', decidedBy: null, comment: null });
+      if (decision.via === 'autonomy') {
+        const source = level ? autonomySourceText(level.effective) : null;
+        const [approval] = await db<AgentApproval[]>`
+          UPDATE agent_approvals SET autonomy_level = ${decision.level}, autonomy_source = ${source} WHERE id = ${asked.id} RETURNING *`;
+        return { approval: approval!, via: 'autonomy', level: decision.level, reason: autonomyReason(decision.level), source };
+      }
+      const rule = decision.rule;
       const [approval] = await db<AgentApproval[]>`UPDATE agent_approvals SET rule_id = ${rule.id} WHERE id = ${asked.id} RETURNING *`;
       await db`UPDATE agent_permission_rules SET use_count = use_count + 1, last_used_at = now() WHERE id = ${rule.id}`;
-      return { approval: approval!, rule: toRule(rule) };
+      return { approval: approval!, via: 'rule', rule: toRule(rule) };
     },
 
     /** What „Zawsze pozwalaj na…” may offer for this approval (the card asks when opened). */

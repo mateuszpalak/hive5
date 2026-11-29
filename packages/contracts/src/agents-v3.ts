@@ -272,6 +272,11 @@ export const AGENT_ACTIVITY_VERB_LABELS: Record<AgentActivityVerb, string> = {
   failed: 'Błąd',
 };
 
+/** the verb of one row: „Rozstrzygnięte automatycznie” for a call an autonomy level allowed (PLQ-430) */
+export function activityVerbLabel(row: { verb: AgentActivityVerb; detail?: { autonomy?: 'auto' | 'full' } | null }): string {
+  return row.verb === 'allowed' && row.detail?.autonomy ? 'Rozstrzygnięte automatycznie' : AGENT_ACTIVITY_VERB_LABELS[row.verb];
+}
+
 /** running → ok | error; `blocked` = waiting for a human (approval) */
 export type AgentActivityStatus = 'running' | 'ok' | 'error' | 'blocked';
 
@@ -305,6 +310,8 @@ export interface AgentActivityRow {
     /** `asked` / `allowed`: the tool row the permission request is about (shown right before it) */ forRowId?: string;
     /** `allowed`: the permission rule that allowed the call (PLQ-428) */
     ruleId?: string;
+    /** `allowed` by an autonomy level, not a rule (PLQ-430) */
+    autonomy?: 'auto' | 'full';
   };
   startedAt: IsoDate;
   finishedAt: IsoDate | null;

@@ -127,6 +127,7 @@ beforeEach(() => {
   fakeState().prompts.length = 0;
   fakeState().tried = [];
   delete fakeState().planVia;
+  delete fakeState().planBash;
 });
 
 describe('plan-first runs', () => {
@@ -221,6 +222,23 @@ describe('plan-first runs', () => {
     }
     // a permission rule never lets anything through while planning either: no approval row, no rule use
     expect((await t.db`SELECT 1 FROM agent_approvals WHERE rule_id IS NOT NULL`).length).toBe(0);
+  });
+
+  it('a stop rule still asks a person while planning (stops → planning → rules → level)', async () => {
+    const agent = await newAgent({ permissions: 'full' });
+    fakeState().planBash = 'rm -rf build';
+    const run = await runAgent(agent.id, { prompt: 'plan', actingUserId: ala.user.id, context: { planFirst: true } });
+    const [stopped] = await waitFor(async () => {
+      const rows = await t.db<{ id: Id; status: string; stopRule: unknown }[]>`SELECT id, status, stop_rule FROM agent_approvals WHERE run_id = ${run.runId}`;
+      return rows.length ? rows : null;
+    });
+    expect(stopped).toMatchObject({ status: 'pending' });
+    expect(stopped!.stopRule).toBeTruthy();
+    expect((await api('POST', `/api/agents/approvals/${stopped!.id}`, ala.token, { decision: 'reject' })).status).toBe(200);
+    const plan = await pendingPlan(run.runId);
+    expect(fakeState().tried?.at(-1)).toBe('bash:false,post:refused');
+    await api('POST', `/api/agents/plans/${plan.id}/decide`, ala.token, { action: 'reject', version: 1 });
+    expect((await run.done).status).toBe('cancelled');
   });
 
   it('cancelling a run that waits on its plan closes the card', async () => {
