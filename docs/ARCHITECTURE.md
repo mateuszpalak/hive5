@@ -452,6 +452,23 @@ Client frames: `subscribe`/`unsubscribe` topics, `typing {channelId, threadId}` 
 other channel members — requires the chat `channel` resolver), `presence online|away`, `ping`.
 Server frames: `hello` (with online users), `event`, `presence`, `typing`, `subscribed`, `pong`, `error`.
 
+### Contract revision and capabilities (PLQ-421)
+
+`packages/contracts/src/server-contract.ts` is the single source: `API_CONTRACT_REVISION` (integer)
+and `SERVER_CAPABILITIES` (stable string ids such as `dm-tabs`, `herdr`, `limit-pause`). The server
+announces both in `GET /api/health`, in the WS `hello` and in the runner hello (`/ws/runner`).
+
+- **Additive change** (new endpoint, new optional field): keep the revision; if the UI must know,
+  add a capability id (never rename one). **Incompatible change** (field removed or changes
+  meaning): bump `API_CONTRACT_REVISION`.
+- The web client keeps what it heard in `lib/server-contract.ts` (every WS hello, every health
+  check). A lower server revision shows a persistent strip „Serwer wymaga aktualizacji (wersja X,
+  potrzebna Y)” with what does not work; a higher one shows „Zaktualizuj aplikację” (desktop: the
+  updater, browser: reload). The status bar's connection item says the same.
+- Gate UI on capabilities, never on versions: `useServerCapability('dm-tabs')` from `@/shell` is
+  `true`/`false`, or `null` when unknown (not loaded yet, or a server older than revision 1) — then
+  keep the old behaviour. When it is `false`, hide or disable the feature and say why.
+
 ### Auth model
 
 - Google OAuth (authorization code + PKCE + nonce, id_token verified against Google JWKS),

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions of the main window on every platform.",
+  "description": "Permissions of the main window on every platform. No opener permissions: links leave the app only through the `open_external` command (https:, mailto:, loopback / configured-server http:; see src/webview_guard.rs).",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -9,11 +9,6 @@
     "core:window:allow-show",
     "core:window:allow-set-focus",
     "core:window:allow-unminimize",
-    "opener:default",
-    {
-      "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://*" }, { "url": "http://*" }, { "url": "mailto:*" }]
-    },
     "notification:default",
     "store:default",
     "deep-link:default"

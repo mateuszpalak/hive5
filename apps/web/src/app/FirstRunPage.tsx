@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Server } from 'lucide-react';
-import type { AuthConfigResponse } from '@hive/contracts';
 import { DEFAULT_SERVER_URL, normalizeServerUrl, platform } from '@/platform';
 import { Button, Field, Input } from '@/ui';
 import { Logo } from './Logo';
@@ -23,9 +22,7 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
     }
     setBusy(true);
     try {
-      const res = await fetch(`${normalized}/auth/config`, { signal: AbortSignal.timeout(8000) });
-      if (!res.ok) throw new Error(String(res.status));
-      (await res.json()) as AuthConfigResponse;
+      await platform.probeServer(normalized);
       await platform.setServerUrl(normalized);
       onDone();
     } catch {

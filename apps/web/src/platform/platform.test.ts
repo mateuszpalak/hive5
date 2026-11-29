@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isTauri, normalizeServerUrl, platform } from './index';
 
 describe('platform adapter (browser)', () => {
@@ -15,6 +15,21 @@ describe('platform adapter (browser)', () => {
     expect(normalizeServerUrl('http://localhost:3560/')).toBe('http://localhost:3560');
     expect(normalizeServerUrl('  https://hive.example.com/base/  ')).toBe('https://hive.example.com/base');
     expect(normalizeServerUrl('')).toBe('');
+  });
+
+  it('probes a server with fetch outside the desktop app', async () => {
+    const seen: string[] = [];
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((async (input: string) => {
+      seen.push(String(input));
+      return String(input).includes('bad') ? new Response('nope', { status: 404 }) : Response.json({ google: true });
+    }) as typeof fetch);
+    try {
+      await expect(platform.probeServer('https://hive.example.com')).resolves.toBeUndefined();
+      await expect(platform.probeServer('https://bad.example.com')).rejects.toThrow('404');
+      expect(seen).toEqual(['https://hive.example.com/auth/config', 'https://bad.example.com/auth/config']);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

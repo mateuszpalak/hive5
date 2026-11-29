@@ -213,6 +213,20 @@ class Platform {
     this.#serverUrl = normalized;
   }
 
+  /**
+   * Is there a Hive5 server at this (normalized) address? Desktop asks Rust (`probe_server`): the
+   * webview's CSP only reaches the server it is already configured for (PLQ-420). Rejects when not.
+   */
+  async probeServer(normalized: string): Promise<void> {
+    if (this.kind === 'desktop') {
+      await invoke('probe_server', { url: normalized });
+      return;
+    }
+    const res = await fetch(`${normalized}/auth/config`, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(String(res.status));
+    await res.json();
+  }
+
   /** Absolute URL for a server path (for links opened outside the app). */
   absoluteUrl(path: string): string {
     const base = this.serverUrl() || window.location.origin;
@@ -292,8 +306,9 @@ class Platform {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
-    const { openUrl } = await import('@tauri-apps/plugin-opener');
-    await openUrl(url);
+    // Rust checks the URL (https:, mailto:, loopback / configured-server http:) — the webview has no
+    // opener permissions of its own (PLQ-420)
+    await invoke('open_external', { url });
   }
 
   /** System notification (native) or the browser Notification API when permitted. */

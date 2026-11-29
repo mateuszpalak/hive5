@@ -2,6 +2,7 @@
 import type { DashboardData, DashboardDecisionKind, ProviderLimits, ProviderLimitWindow } from '@hive/contracts';
 import { formatRenewsAt, formatRenewsIn, LIMIT_LEVEL_LABEL, limitLevel, remainingPercent, type LimitLevel } from '@/ui/limit-meter';
 import type { HostMetrics } from '@/platform';
+import { compatibilityTitle, missingLabels, type ContractState } from '@/lib/server-contract';
 
 /** Polish plural: 1 agent · 2–4 agenci · 5+ (and 12–14) agentów. */
 export function plural(n: number, one: string, few: string, many: string): string {
@@ -154,4 +155,20 @@ export function announcements(prev: Watched, next: Watched, limitNames: Record<s
   }
   if (next.battery && prev.battery && next.battery !== prev.battery && next.battery !== 'ok') out.push(next.battery === 'critical' ? 'Bateria prawie rozładowana' : 'Niski poziom baterii');
   return out;
+}
+
+// ---- contract (PLQ-421) ---------------------------------------------------------------------------
+
+/** tooltip lines about the client ↔ server contract; `short` = the word shown in the bar (or null) */
+export function contractSummary(state: ContractState | null): { lines: string[]; short: string | null } {
+  if (!state) return { lines: [], short: null };
+  const { contract, compatibility, missing } = state;
+  const title = compatibilityTitle(compatibility);
+  const lines: string[] = [];
+  if (title) lines.push(title);
+  else lines.push(`Kontrakt API: wersja ${contract.revision}`);
+  if (missing.length) lines.push(`Serwer nie obsługuje: ${missingLabels(missing).join(', ')}`);
+  else if (!contract.capabilities && compatibility.status !== 'ok') lines.push('Serwer nie podaje, które funkcje obsługuje — nowsze funkcje mogą nie działać');
+  const short = compatibility.status === 'server-outdated' ? 'Serwer do aktualizacji' : compatibility.status === 'client-outdated' ? 'Zaktualizuj aplikację' : null;
+  return { lines, short };
 }

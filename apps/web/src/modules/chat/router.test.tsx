@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
+import { serverContract } from '@/lib/server-contract';
 import type { ChannelMemberInfo, ChannelSummary } from './types';
 
 const CH = '11111111-1111-4111-8111-111111111111';
 const AGENT = '22222222-2222-4222-8222-222222222222';
 const updateChannel = vi.fn(async () => ({}));
 
-vi.mock('@/shell', () => ({ useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }) }));
+vi.mock('@/shell', async () => ({ useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' } }), useServerCapability: (await import('@/lib/server-contract')).useServerCapability }));
 vi.mock('./api', () => ({
   chatKeys: { channel: (id: string) => ['chat', 'channel', id], channels: (id: string) => ['chat', 'channels', id], routerLog: (id: string) => ['chat', 'router-log', id] },
   chatApi: {
@@ -50,6 +51,14 @@ describe('RouterSettings', () => {
     fireEvent.change(screen.getByLabelText('Tester'), { target: { value: 'testy, release' } });
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));
     await vi.waitFor(() => expect(updateChannel).toHaveBeenCalledWith(CH, { agentRouter: { enabled: true, maxPerHour: 6, topics: { [AGENT]: ['testy', 'release'] } } }));
+  });
+
+  it('on a server without the router: explains instead of a switch (PLQ-421)', () => {
+    serverContract.announce({ contractRevision: 1, capabilities: ['dm-tabs'] });
+    wrap(<RouterSettings channel={channel} canManage members={members} />);
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getByRole('note').textContent).toContain('nie obsługuje jeszcze odpowiedzi bez @wzmianki');
+    serverContract.reset();
   });
 
   it('members without rights only see the state', () => {

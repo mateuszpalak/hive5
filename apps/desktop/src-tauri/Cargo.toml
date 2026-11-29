@@ -24,6 +24,7 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 log = "0.4"
+url = "2"
 tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros", "process", "rt"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
@@ -35,6 +36,9 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 tauri-plugin-dialog = "2"
 # CPU / RAM of this computer for the status bar (host_metrics.rs)
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
+# first-run / change-server probe (webview_guard.rs); same reqwest + rustls/ring as the updater
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 # Lints (PLQ-426). `cargo clippy --all-targets -- -D warnings` in CI turns every warning into an
 # error. The desktop shell has no FFI of its own: unsafe is forbidden. unwrap/expect are allowed

@@ -17,6 +17,7 @@ mod secure;
 mod tray;
 #[cfg(desktop)]
 mod updates;
+mod webview_guard;
 
 const MAIN_WINDOW: &str = "main";
 
@@ -89,6 +90,26 @@ fn start_auth_listener(app: AppHandle) -> Result<u16, String> {
     {
         let _ = app;
         Err("loopback login not available on mobile; use the deep link".into())
+    }
+}
+
+/// Open a link outside the app (system browser / mail client): `https:`, `mailto:`, and plain
+/// `http:` only for loopback or the configured server (see `webview_guard::external_open_allowed`).
+#[tauri::command]
+fn open_external(app: AppHandle, url: String) -> Result<(), String> {
+    webview_guard::open_external(&app, &url)
+}
+
+/// Check that an address is a Hive5 server (`GET /auth/config`) before the UI saves it; the
+/// webview's CSP only reaches the server it is already configured for.
+#[tauri::command]
+async fn probe_server(url: String) -> Result<(), String> {
+    #[cfg(desktop)]
+    return webview_guard::probe_server(&url).await;
+    #[cfg(mobile)]
+    {
+        let _ = url;
+        Err("probe not available on this platform".into())
     }
 }
 
@@ -379,6 +400,8 @@ pub fn run() {
             secure_set,
             secure_delete,
             start_auth_listener,
+            open_external,
+            probe_server,
             set_unread,
             core_info,
             core_start,
@@ -398,6 +421,9 @@ pub fn run() {
             app_update_install
         ])
         .setup(|app| {
+            // the main window is `create: false` in tauri.conf.json: built here with the CSP,
+            // navigation and new-window guards (webview_guard.rs)
+            webview_guard::build_window(app.handle(), MAIN_WINDOW)?;
             #[cfg(desktop)]
             {
                 // Register hive5:// at runtime too (needed for `tauri dev` and AppImage on Linux,
