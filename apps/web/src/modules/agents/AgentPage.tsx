@@ -3,11 +3,12 @@ import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, PanelRight, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { AGENT_INVOCATION_MODE_LABELS, DEFAULT_AGENT_INVOCATION_POLICY, RUN_TRIGGER_LABELS } from '@hive/contracts';
 import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useRightPanel, useRunnerDeviceList, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, EmptyState, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, HoldButton, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
 import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
 import { AgentUsageCard } from './UsagePanel';
 import { AgentMemoryCard } from './AgentMemoryCard';
 import { AgentPermissionRulesCard } from './permission-rules';
+import { AutonomyCard, RunAutonomySelect, type RunAutonomyChoice } from './autonomy';
 import { AgentFeedbackCard, AgentProposals } from './learning';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentSetupCard, AgentSetupResume } from './AgentSetup';
@@ -94,6 +95,8 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const [prompt, setPrompt] = useState('');
   const [projectId, setProjectId] = useState<string>(project?.id ?? '');
   const [runner, setRunner] = useState<string | null>(null);
+  // PLQ-430: the level of this one run (empty = inherited); Full asks for press-and-hold on „Uruchom”
+  const [autonomy, setAutonomy] = useState<RunAutonomyChoice>('');
   // „Zleć zadanie” on a profile card opens the agent with ?task=1: start typing right away
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const wantsTask = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['task'] !== undefined });
@@ -102,10 +105,10 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
     promptRef.current?.focus({ preventScroll: true });
     promptRef.current?.scrollIntoView({ block: 'center' });
   }, [wantsTask, focusSignal]);
-  const submit = () => {
+  const launch = () => {
     if (!prompt.trim()) return;
     start.mutate(
-      { prompt: prompt.trim(), ...(projectId ? { projectId } : {}), ...(runner ? { runnerTarget: runner } : {}) },
+      { prompt: prompt.trim(), ...(projectId ? { projectId } : {}), ...(runner ? { runnerTarget: runner } : {}), ...(autonomy ? { autonomyLevel: autonomy } : {}) },
       {
         onSuccess: (run) => {
           setPrompt('');
@@ -114,6 +117,14 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
         onError: (err) => toast.error('Nie udało się uruchomić agenta', { description: (err as Error).message }),
       },
     );
+  };
+  // Full starts only through the press-and-hold button (Enter / Ctrl+Enter must not skip it)
+  const submit = () => {
+    if (autonomy === 'full') {
+      toast.info('Przytrzymaj przycisk, aby uruchomić z pełną autonomią');
+      return;
+    }
+    launch();
   };
   return (
     <Card>
@@ -155,12 +166,28 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
             className="w-auto max-w-full min-w-40 flex-1 sm:flex-none"
             aria-label="Gdzie uruchomić"
           />
+          <RunAutonomySelect value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
           <span className="hidden text-xs text-subtle sm:inline">
             <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd>
           </span>
-          <Button type="submit" variant="primary" className="ml-auto" icon={<Play className="size-4" />} loading={start.isPending} disabled={!prompt.trim()}>
-            Uruchom
-          </Button>
+          {autonomy === 'full' ? (
+            <HoldButton
+              size="md"
+              variant="primary"
+              className="ml-auto"
+              hint="Przytrzymaj, aby uruchomić z pełną autonomią"
+              confirmLabel="Uruchom z Full"
+              loading={start.isPending}
+              disabled={!prompt.trim()}
+              onConfirm={launch}
+            >
+              Przytrzymaj: uruchom z Full
+            </HoldButton>
+          ) : (
+            <Button type="submit" variant="primary" className="ml-auto" icon={<Play className="size-4" />} loading={start.isPending} disabled={!prompt.trim()}>
+              Uruchom
+            </Button>
+          )}
         </div>
       </form>
     </Card>
@@ -377,6 +404,7 @@ export function AgentPage() {
         <AgentUsageCard agent={agent} />
         <AgentFeedbackCard agent={agent} canManage={canManage} />
         <AgentMemoryCard agentId={agent.id} />
+        <AutonomyCard place={{ agentId: agent.id }} description="Ile ten agent może rozstrzygnąć sam w Twoich przebiegach, gdy operacja wymaga zgody." />
         <AgentPermissionRulesCard agentId={agent.id} />
       </RightPanel>
     </div>

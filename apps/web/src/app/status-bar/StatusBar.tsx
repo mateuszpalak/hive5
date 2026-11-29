@@ -1,7 +1,24 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from '@tanstack/react-router';
-import { AlertTriangle, Battery, BatteryCharging, BatteryLow, BatteryWarning, Bot, Check, CircleCheck, CircleHelp, Cpu, Inbox, Laptop, MemoryStick, OctagonAlert, RefreshCw } from 'lucide-react';
+import {
+  AlertTriangle,
+  Battery,
+  BatteryCharging,
+  BatteryLow,
+  BatteryWarning,
+  Bot,
+  Check,
+  CircleCheck,
+  CircleHelp,
+  Cpu,
+  Inbox,
+  Laptop,
+  MemoryStick,
+  OctagonAlert,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import { PREVIEW_FEATURE_IDS } from '@hive/contracts';
 import { useFeature } from '@/lib/features';
 import { useWsStatus } from '@/lib/hooks';
@@ -65,7 +82,7 @@ function BarItem({
   align?: 'start' | 'end';
   className?: string;
   children: ReactNode;
-  item: StatusBarItemId | 'decisions';
+  item: StatusBarItemId | 'decisions' | 'auto-decided';
 }) {
   const router = useRouter();
   const tipId = useId();
@@ -141,7 +158,7 @@ function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>;
 
 function AgentsItems({ summary, inbox }: { summary: ReturnType<typeof agentsSummary>; inbox: boolean }) {
   if (!summary) return null;
-  const { working, blocked, decisions } = summary;
+  const { working, blocked, decisions, autoDecided } = summary;
   const workingText = working ? `${working} ${plural(working, 'pracuje', 'pracują', 'pracuje')}` : 'Nikt nie pracuje';
   const agentsLabel = [
     working ? `${working} ${plural(working, 'agent pracuje', 'agenci pracują', 'agentów pracuje')}` : 'Żaden agent nie pracuje',
@@ -171,6 +188,19 @@ function AgentsItems({ summary, inbox }: { summary: ReturnType<typeof agentsSumm
           <Inbox aria-hidden />
           <span className="font-medium tabular-nums">{decisions}</span>
           <span className="@max-3xl:hidden">{plural(decisions, 'decyzja', 'decyzje', 'decyzji')}</span>
+        </BarItem>
+      )}
+      {/* PLQ-430: what autonomy levels and rules allowed without asking me today */}
+      {autoDecided > 0 && (
+        <BarItem
+          item="auto-decided"
+          label={`Hive5 zdecydował dziś za Ciebie ${autoDecided} ${autoDecided === 1 ? 'raz' : 'razy'}`}
+          tip={`Hive5 zdecydował dziś za Ciebie ${autoDecided} ${autoDecided === 1 ? 'raz' : 'razy'} — poziom autonomii albo reguła „Zawsze pozwalaj”.\nKliknij, aby zobaczyć, co i dlaczego.`}
+          to="/agents/decided"
+        >
+          <Sparkles aria-hidden />
+          <span className="font-medium tabular-nums">{autoDecided}</span>
+          <span className="@max-3xl:hidden">{autoDecided === 1 ? 'raz' : 'razy'} za Ciebie</span>
         </BarItem>
       )}
     </>

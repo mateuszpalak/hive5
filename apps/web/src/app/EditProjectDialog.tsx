@@ -5,6 +5,7 @@ import type { Project, UpdateProjectBody } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { coreKeys } from '@/lib/query';
 import { Button, ConfirmDialog, Dialog, Field, Input, Textarea, toast } from '@/ui';
+import { ModuleSlot } from '@/lib/slots';
 import { useSession } from './session';
 
 const GITHUB_REPO_RE = /^[\w.-]+\/[\w.-]+$/;
@@ -116,6 +117,8 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
             </Field>
           </div>
           <p className="text-xs text-muted">Token GitHub (dla prywatnych repozytoriów i wypychania gałęzi) ustawisz w Integracje → GitHub.</p>
+          {/* module sections (agents: the project's autonomy level, PLQ-430) — saved on their own, not with „Zapisz” */}
+          <ModuleSlot name="project.settings" props={{ projectId: project.id, projectName: project.name }} />
         </div>
       </Dialog>
       <ConfirmDialog

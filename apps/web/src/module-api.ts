@@ -131,6 +131,12 @@ export interface ChannelSlotProps {
   archived: boolean;
 }
 
+/** Props of `project.settings`: sections of a project's settings dialog (Settings → Projekty), e.g. the autonomy level. */
+export interface ProjectSlotProps {
+  projectId: Id;
+  projectName: string;
+}
+
 /** Props of the task page slot (`task.panel`). */
 export interface TaskSlotProps {
   taskId: Id;
@@ -187,6 +193,7 @@ export interface AgentDmSlotProps {
  * - `chat.agent-reply` — under an agent's reply in chat (the agents module's work block, idea W1)
  * - `channel.header` — buttons / chips in a channel header (canvas button, pinned workflows)
  * - `channel.panel`  — side dock next to the messages (channel canvas)
+ * - `project.settings` — sections of a project's settings dialog (autonomy level, PLQ-430)
  * - `task.panel`     — cards on the task page (gate rules card)
  * - `chat.message.after` — cards under a chat message (agent approvals, workflow gate summary)
  * - `notice.avatar` / `notice.actions` — the face and in-place actions of a Notice Island notice
@@ -235,6 +242,7 @@ export interface ModuleSlotProps {
   'notice.actions': NoticeSlotProps;
   'channel.header': ChannelSlotProps;
   'channel.panel': ChannelSlotProps;
+  'project.settings': ProjectSlotProps;
   'task.panel': TaskSlotProps;
   'catalog.icon': CatalogIconSlotProps;
   'chat.message.after': ChatMessageSlotProps;
