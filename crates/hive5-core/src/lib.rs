@@ -1,0 +1,32 @@
+#![allow(clippy::result_large_err)] // RpcError carries a JSON map; errors are not on hot paths
+//! Hive5 Core — Hive5's runtime daemon for Claude Code agent sessions and terminals
+//! (docs/HIVE5-CORE.md). JSON-RPC 2.0 over NDJSON on a per-user unix socket (Windows: named pipe).
+
+pub mod agent;
+pub mod bus;
+pub mod claude_history;
+pub mod client;
+pub mod config;
+pub mod daemon;
+pub mod error;
+pub mod herdr;
+pub mod herdr_live;
+pub mod hook;
+#[allow(unsafe_code)] // FFI: fork/exec hooks (setuid, setgroups, rlimits) and fd adoption; every block has a SAFETY comment
+pub mod isolation;
+pub mod journal;
+pub mod openrpc;
+pub mod paths;
+pub mod permission;
+#[allow(unsafe_code)] // FFI: flock, the daemonizing double fork, dup2; every block has a SAFETY comment
+pub mod process;
+pub mod protocol;
+pub mod rpc;
+pub mod runner;
+pub mod session;
+pub mod store;
+pub mod terminal;
+#[allow(unsafe_code)] // FFI: the Windows named-pipe DACL (windows-sys); every block has a SAFETY comment
+pub mod transport;
+pub mod types;
+pub mod util;

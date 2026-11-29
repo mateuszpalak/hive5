@@ -1,5 +1,5 @@
 /**
- * PLQ-470 (D37): working with herdr sessions from Hive5 — the pure parts (links, keys, the input
+ * PLQ-470 (D38): working with herdr sessions from Hive5 — the pure parts (links, keys, the input
  * queue, buffering early output, notices) and the HTTP calls of the live view. The view itself is
  * `HerdrLiveView.tsx`; the page `HerdrLivePage.tsx`.
  */
@@ -220,3 +220,50 @@ export const herdrLiveApi = {
   /** `unloading`: the tab is closing — the request must outlive the page */
   close: (deviceId: string, attachId: string, unloading = false) => api.delete<{ ok: true }>(`${base(deviceId)}/${attachId}`, unloading ? { keepalive: true } : {}),
 };
+
+// ---- size on phones (D38) ---------------------------------------------------------------------
+
+/** a phone or a narrow window: the pane is not resized to the view unless the person opts in */
+export const PHONE_QUERY = '(pointer: coarse), (max-width: 767px)';
+
+/** „Dopasuj terminal do ekranu” — remembered on this device (default off) */
+const RESIZE_ON_PHONE_KEY = 'hive.herdr.resizeOnPhone';
+
+export function readResizeOnPhone(): boolean {
+  try {
+    return localStorage.getItem(RESIZE_ON_PHONE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function writeResizeOnPhone(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(RESIZE_ON_PHONE_KEY, '1');
+    else localStorage.removeItem(RESIZE_ON_PHONE_KEY);
+  } catch {
+    /* private mode: not remembered */
+  }
+}
+
+export interface LiveSizing {
+  /** ask the device to keep the pane's size when taking control */
+  keepSize: boolean;
+  /** scale the font so the pane's full width fits the screen (no horizontal scroll) */
+  fitWidth: boolean;
+}
+
+/**
+ * Desktop: taking control sizes the pane to the view (it gets its own size back afterwards).
+ * Phone: the pane keeps its size and the view scales to fit, unless „Dopasuj terminal do ekranu”.
+ */
+export function liveSizing(phone: boolean, resizeOnPhone: boolean): LiveSizing {
+  return phone && !resizeOnPhone ? { keepSize: true, fitWidth: true } : { keepSize: false, fitWidth: false };
+}
+
+/** the font size (px) at which `cols` monospace cells fill `widthPx` (a cell is about 0.6 em) */
+export function fitFontSize(widthPx: number, cols: number, base = 13, min = 4): number {
+  if (!(widthPx > 0) || !(cols > 0)) return base;
+  const size = Math.floor((widthPx / (cols * 0.6)) * 10) / 10;
+  return Math.min(base, Math.max(min, size));
+}

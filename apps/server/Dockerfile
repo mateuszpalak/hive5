@@ -1,19 +1,19 @@
-# Hive5 server image: Fastify API + built web UI + claude CLI + git + the hive-core daemon.
+# Hive5 server image: Fastify API + built web UI + claude CLI + git + the hive5-core daemon.
 # Build from the repo root: docker compose build hive-server
 #
 # Processes at runtime (docker/hive-entrypoint.sh, PID 1 = tini):
-#   hive-core daemon  root, empty environment, drops every agent session to its own uid
+#   hive5-core daemon  root, empty environment, drops every agent session to its own uid
 #   hive-server       node user; restarted on exit while the daemon (and agent sessions) keep running
 
-# ---- hive-core (Rust) ------------------------------------------------------------------------
+# ---- hive5-core (Rust) ------------------------------------------------------------------------
 FROM rust:1-bookworm AS core
 WORKDIR /src
-COPY crates/hive-core crates/hive-core
+COPY crates/hive5-core crates/hive5-core
 # (no BuildKit cache mounts: the classic builder of `docker compose build` must work too)
-RUN cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml \
-  && install -m 0755 crates/hive-core/target/release/hive-core /usr/local/bin/hive-core \
-  && /usr/local/bin/hive-core --version \
-  && rm -rf crates/hive-core/target /usr/local/cargo/registry
+RUN cargo build --release --locked --manifest-path crates/hive5-core/Cargo.toml \
+  && install -m 0755 crates/hive5-core/target/release/hive5-core /usr/local/bin/hive5-core \
+  && /usr/local/bin/hive5-core --version \
+  && rm -rf crates/hive5-core/target /usr/local/cargo/registry
 
 # ---- build: install all deps, build the web UI ---------------------------------------------
 FROM node:26-bookworm-slim AS build
@@ -21,7 +21,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/plugin-sdk/package.json packages/plugin-sdk/
-COPY packages/hive-core-client/package.json packages/hive-core-client/
+COPY packages/hive5-core-client/package.json packages/hive5-core-client/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY apps/desktop/package.json apps/desktop/
@@ -37,11 +37,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/plugin-sdk/package.json packages/plugin-sdk/
-COPY packages/hive-core-client/package.json packages/hive-core-client/
+COPY packages/hive5-core-client/package.json packages/hive5-core-client/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY apps/desktop/package.json apps/desktop/
-RUN npm ci --omit=dev --no-audit --no-fund -w @hive/server -w @hive/contracts -w @hive/plugin-sdk -w @hive/hive-core-client --include-workspace-root
+RUN npm ci --omit=dev --no-audit --no-fund -w @hive/server -w @hive/contracts -w @hive/plugin-sdk -w @hive/hive5-core-client --include-workspace-root
 
 # ---- runtime -------------------------------------------------------------------------------
 FROM node:26-bookworm-slim
@@ -64,11 +64,11 @@ COPY apps/server apps/server
 COPY plugins plugins
 COPY catalog catalog
 COPY --from=build /app/apps/web/dist apps/web/dist
-COPY --from=core /usr/local/bin/hive-core /usr/local/bin/hive-core
+COPY --from=core /usr/local/bin/hive5-core /usr/local/bin/hive5-core
 COPY docker/hive-entrypoint.sh /usr/local/bin/hive-entrypoint
 RUN chmod 0755 /usr/local/bin/hive-entrypoint && mkdir -p /data && chown -R node:node /data
 # starts as root only to run the daemon; hive-server itself runs as `node` (setpriv)
-ENV HIVE_CORE_STATE_DIR=/data/core HIVE_CORE_SOCKET=/run/hive-core/hive-core.sock HIVE_AGENT_RUNTIME=auto
+ENV HIVE5_CORE_STATE_DIR=/data/core HIVE5_CORE_SOCKET=/run/hive5-core/hive5-core.sock HIVE_AGENT_RUNTIME=auto
 VOLUME ["/data"]
 EXPOSE 3560
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:3560/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

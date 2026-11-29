@@ -3,7 +3,3 @@ name = "hive5-landing"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-11-01"
 
-# Create once: npx wrangler kv namespace create WAITLIST, then paste the id here.
-[[kv_namespaces]]
-binding = "WAITLIST"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"

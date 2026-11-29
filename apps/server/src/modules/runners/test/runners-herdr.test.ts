@@ -3,7 +3,7 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, Device, LocalSession, LocalSessionsResponse, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/** docs/HIVE-CORE.md §17: herdr opt-in per device, local sessions over /ws/runner, owner-only reads. */
+/** docs/HIVE5-CORE.md §17: herdr opt-in per device, local sessions over /ws/runner, owner-only reads. */
 
 let t: TestApp;
 let base: string;
@@ -25,7 +25,7 @@ async function waitFor<T>(fn: () => Promise<T | null | undefined | false> | T | 
   }
 }
 
-/** a hive-core runner that knows `local_sessions` (or not) */
+/** a hive5-core runner that knows `local_sessions` (or not) */
 class Device2 {
   readonly messages: RunnerServerMessage[] = [];
   ws!: WebSocket;

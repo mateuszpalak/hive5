@@ -112,7 +112,7 @@ export default defineProviderPlugin((host) => ({
           // PLQ-433: a plan-first turn tries side effects (Bash through the approval path, a
           // non-read-only Hive5 tool), then hands the plan over: "plan" through the provider's
           // submitPlan (Claude ExitPlanMode), "plan-tool" through the Hive5 tool submit_plan,
-          // "plan-exit" as an ExitPlanMode tool approval (hive-core / device path)
+          // "plan-exit" as an ExitPlanMode tool approval (hive5-core / device path)
           const tried = [];
           const command = state().planBash ?? 'npm test';
           const bash = await options.requestApproval({ tool: 'Bash', input: { command }, title: 'Uruchomienie polecenia: ' + command });

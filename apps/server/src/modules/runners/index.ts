@@ -97,8 +97,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
   });
 
   // PLQ-470: live views of herdr sessions (bytes go only to the device owner)
+  const leaseOverride = Number(process.env['HIVE_RUNNER_LIVE_LEASE_MS'] ?? '');
   const live = new LiveViews({
     hub,
+    ...(Number.isFinite(leaseOverride) && leaseOverride > 0 ? { leaseMs: leaseOverride } : {}),
     emit: (type, payload, userId) => ctx.bus.emit(type, payload, { audience: { users: [userId] } }),
     audit: ({ orgId, userId, action, target, data }) => ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action, target, data }),
   });
@@ -240,7 +242,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
   });
 
-  // PLQ-470 (D37): live view of a herdr session and the person's typing, relayed to the device.
+  // PLQ-470 (D38): live view of a herdr session and the person's typing, relayed to the device.
   // Only the device owner, only with „Pokaż sesje z herdr” on, only sessions the device reported.
   const liveParams = z.object({ id: z.string().uuid(), attachId: z.string().min(1).max(100) });
 
@@ -258,10 +260,10 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const body = localLiveAttachRequestSchema.parse(req.body ?? {});
     const { userId, orgId } = await ownLiveDevice(req, id);
     if (!hub.isOnline(id)) throw badRequest('Urządzenie jest offline — włącz na nim aplikację Hive5');
-    if (!hub.supportsLiveSessions(id)) throw badRequest('Urządzenie ma starszą wersję hive-core — zaktualizuj aplikację Hive5, żeby pracować z sesją na żywo');
+    if (!hub.supportsLiveSessions(id)) throw badRequest('Urządzenie ma starszą wersję hive5-core — zaktualizuj aplikację Hive5, żeby pracować z sesją na żywo');
     const session = hub.localSessions(id)?.sessions.find((s) => s.id === body.sessionId);
     if (!session) throw notFound('Nie ma takiej sesji (mogła się zakończyć)');
-    return live.open({ userId, orgId, deviceId: id, sessionId: session.id, agent: session.agent, mode: body.mode, cols: body.cols, rows: body.rows });
+    return live.open({ userId, orgId, deviceId: id, sessionId: session.id, agent: session.agent, mode: body.mode, cols: body.cols, rows: body.rows, keepSize: body.keepSize });
   });
 
   // typing: one request per keystroke burst — the route allows fast typing, the view limits bytes
@@ -305,7 +307,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const device = await loadDevice(org.id, id);
     if (device.ownerId !== user.id) throw forbidden('Rozmowy Claude Code z urządzenia widzi tylko jego właściciel');
     if (!hub.isOnline(id)) throw badRequest('Urządzenie jest offline — włącz na nim aplikację Hive5');
-    if (!hub.supportsClaudeSessions(id)) throw badRequest('Urządzenie ma starszą wersję hive-core — zaktualizuj aplikację Hive5');
+    if (!hub.supportsClaudeSessions(id)) throw badRequest('Urządzenie ma starszą wersję hive5-core — zaktualizuj aplikację Hive5');
     return { device, userId: user.id, orgId: org.id };
   }
 
@@ -378,7 +380,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     return reply.status(204).send();
   });
 
-  // ---- pairing (device-code flow, HIVE-CORE.md §10.2) ---------------------------------------------
+  // ---- pairing (device-code flow, HIVE5-CORE.md §10.2) ---------------------------------------------
 
   const pairings = new PairingsRepo(ctx.db);
   const box = new TokenBox(ctx.config.sessionSecret);

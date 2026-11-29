@@ -21,7 +21,7 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { generateUserCode, TokenBox } from '../pairing.ts';
 import { rejectionMessage } from '../hub.ts';
 
-/** docs/HIVE-CORE.md §10: /ws/runner protocol v2 (seq/ack, resume, approvals, rejections) and pairing. */
+/** docs/HIVE5-CORE.md §10: /ws/runner protocol v2 (seq/ack, resume, approvals, rejections) and pairing. */
 
 let t: TestApp;
 let base: string;

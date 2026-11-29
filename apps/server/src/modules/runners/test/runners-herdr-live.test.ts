@@ -3,7 +3,7 @@ import WebSocket from 'ws';
 import type { AuthTokenResponse, HiveEventMap, LocalLiveAttachResponse, LocalSession, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
-/** PLQ-470 (D37, docs/HIVE-CORE.md §17.8): live view of / typing into herdr sessions through the server. */
+/** PLQ-470 (D38, docs/HIVE5-CORE.md §17.8): live view of / typing into herdr sessions through the server. */
 
 let t: TestApp;
 let base: string;

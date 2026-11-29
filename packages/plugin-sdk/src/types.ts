@@ -127,7 +127,7 @@ export interface ProviderPlugin {
   logout(ctx: ProviderUserContext): Promise<void>;
   /** usage limits (5h / 7d windows…). Implementations should cache (~4 min) and back off. */
   limits(ctx: ProviderUserContext, options?: { force?: boolean }): Promise<ProviderLimits>;
-  /** v2: limits pushed by a run executed outside the plugin (hive-core, device) — refresh caches */
+  /** v2: limits pushed by a run executed outside the plugin (hive5-core, device) — refresh caches */
   pushLimits?(ctx: ProviderUserContext, limits: ProviderLimits): void;
   createSession(ctx: ProviderUserContext, options: ProviderSessionOptions): Promise<ProviderSession>;
   dispose?(): Promise<void>;

@@ -28,7 +28,7 @@ import type { Logger } from '../../sdk.ts';
 export const RUNNER_CLOSE = { unauthorized: 4401, replaced: 4409, revoked: 4403, shutdown: 1001 } as const;
 
 const HEARTBEAT_MS = 30_000;
-/** ack at least every N messages / after this long (HIVE-CORE.md §10.4) */
+/** ack at least every N messages / after this long (HIVE5-CORE.md §10.4) */
 const ACK_EVERY = 50;
 const ACK_AFTER_MS = 1000;
 /** messages kept for an offline device (steer / approval decisions / interrupts) */
@@ -134,7 +134,7 @@ export type OrphanHandler = RunnerOrphanHandler;
  * `Runner` implementation for devices. Runs dispatched to a device are tracked by run id; only
  * the device a run was sent to may report its events.
  *
- * Protocol v2 (docs/HIVE-CORE.md §10): per-run event seq with acks, reconnect with `activeRuns`
+ * Protocol v2 (docs/HIVE5-CORE.md §10): per-run event seq with acks, reconnect with `activeRuns`
  * and `run.resume` (runs survive a disconnect for RUNNER_RESUME_GRACE_MS), tool approvals relayed
  * to the run's requester, `run.rejected`. Devices that say nothing about a protocol speak v1.
  */
@@ -214,7 +214,7 @@ export class RunnerHub {
   readLocal(deviceId: Id, sessionId: string, lines?: number): Promise<string> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new Error('Urządzenie jest offline'));
-    if (!conn.features.has('local_sessions')) return Promise.reject(new Error('Urządzenie ma starszą wersję hive-core — zaktualizuj aplikację'));
+    if (!conn.features.has('local_sessions')) return Promise.reject(new Error('Urządzenie ma starszą wersję hive5-core — zaktualizuj aplikację'));
     const requestId = `lr_${++this.#readSeq}`;
     return new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -241,10 +241,10 @@ export class RunnerHub {
    * Open a live view of a herdr session on the device. Events arrive through `onEvent` until a
    * `detached` one (also when the device disconnects: `offline`).
    */
-  openLive(deviceId: Id, attachId: string, req: { sessionId: string; mode: LocalLiveMode; cols: number; rows: number }, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
+  openLive(deviceId: Id, attachId: string, req: { sessionId: string; mode: LocalLiveMode; cols: number; rows: number; keepSize?: boolean }, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new Error('Urządzenie jest offline'));
-    if (!this.supportsLiveSessions(deviceId)) return Promise.reject(new Error('Urządzenie ma starszą wersję hive-core — zaktualizuj aplikację Hive5'));
+    if (!this.supportsLiveSessions(deviceId)) return Promise.reject(new Error('Urządzenie ma starszą wersję hive5-core — zaktualizuj aplikację Hive5'));
     return new Promise<LiveOpened>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#live.delete(attachId);
@@ -347,7 +347,7 @@ export class RunnerHub {
   #askClaude(deviceId: Id, ask: { kind: 'list' } | { kind: 'read'; sessionId: string }): Promise<ClaudeAnswer> {
     const conn = this.#connections.get(deviceId);
     if (!conn) return Promise.reject(new Error('Urządzenie jest offline — włącz na nim aplikację Hive5'));
-    if (!conn.features.has('claude_sessions')) return Promise.reject(new Error('Urządzenie ma starszą wersję hive-core — zaktualizuj aplikację'));
+    if (!conn.features.has('claude_sessions')) return Promise.reject(new Error('Urządzenie ma starszą wersję hive5-core — zaktualizuj aplikację'));
     const requestId = `cc_${++this.#readSeq}`;
     return new Promise<ClaudeAnswer>((resolve, reject) => {
       const timer = setTimeout(() => {

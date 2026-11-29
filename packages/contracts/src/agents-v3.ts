@@ -428,7 +428,7 @@ export function summarizeActivity(rows: readonly AgentActivityRow[], run: { id: 
 
 /**
  * Guard hooks of one run (p.4) — decided by the server, handed to every runtime: the in-process
- * Agent SDK (`ProviderSessionOptions.guards`), hive-core (`AgentSessionSpec.guards`) and devices
+ * Agent SDK (`ProviderSessionOptions.guards`), hive5-core (`AgentSessionSpec.guards`) and devices
  * (`RunnerJob.guards`). Older runtimes ignore it.
  */
 export interface RunGuardSpec {

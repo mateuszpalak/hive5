@@ -5,7 +5,7 @@ them (see `AGENTS.md`). Entries are **append-only**: a change of mind is a new e
 "Supersedes Dn", and the old entry only gets a "Superseded by Dm" line.
 
 D1–D21 were reconstructed on 2026-11-29 (PLQ-417) from `docs/PLAN.md`, `docs/ARCHITECTURE.md`,
-`docs/DESIGN.md`, `docs/HIVE-CORE.md`, the git history and merged PR descriptions. Their date is
+`docs/DESIGN.md`, `docs/HIVE5-CORE.md`, the git history and merged PR descriptions. Their date is
 the day the decision landed on `main`.
 
 Format of an entry: **context** (why it came up), **decision** (the rule), **consequences** (what
@@ -51,7 +51,8 @@ follows in code and product), **links**.
 | [D34](#d34) | 2026-11-29 | Line comments reach the agent through the composer |
 | [D35](#d35) | 2026-11-29 | „Najpierw plan”: read-only until a person approves the plan |
 | [D36](#d36) | 2026-11-29 | Project model: project = product, boards = streams of work, 0..N repositories |
-| [D37](#d37) | 2026-11-29 | herdr sessions are interactive in Hive5: live view and the owner's typing |
+| [D37](#d37) | 2026-11-29 | Hive5 Core is `hive5-core` everywhere, no backward compatibility |
+| [D38](#d38) | 2026-11-29 | herdr sessions are interactive in Hive5: live view and the owner's typing |
 
 ---
 
@@ -94,11 +95,11 @@ follows in code and product), **links**.
   events with replay, and a runner mode for `/ws/runner`. It borrows ideas, not code, from
   herdr-core. The same binary is the desktop sidecar, the headless device runner and the server
   runtime.
-- **Consequences:** `docs/HIVE-CORE.md` is normative; the protocol changes together in the doc,
+- **Consequences:** `docs/HIVE5-CORE.md` is normative; the protocol changes together in the doc,
   `packages/hive-core-client/src/protocol.ts` and the OpenRPC schema. Server sessions run as a
   separate uid with a clean environment. The original "no herdr integration" stance is superseded
   for integration only by D12.
-- **Links:** `docs/PLAN.md` §4b, §11; `docs/HIVE-CORE.md`; commit `5052c79`.
+- **Links:** `docs/PLAN.md` §4b, §11; `docs/HIVE5-CORE.md`; commit `5052c79`.
 
 <a id="d4"></a>
 ## D4 (2026-11-26) Modular monolith: auto-registered modules, typed services, migration ranges
@@ -142,7 +143,7 @@ follows in code and product), **links**.
   with NOTICE and attribution in the file. Not taken from an Apache-2.0 project: Nostr and crypto keys, own git
   hosting, community moderation, GPU mesh.
 - **Consequences:** PRs that take an idea name the source. Extended by D20.
-- **Links:** `docs/PLAN.md` intro and §15; `docs/HIVE-CORE.md` intro; commit `3489077`.
+- **Links:** `docs/PLAN.md` intro and §15; `docs/HIVE5-CORE.md` intro; commit `3489077`.
 
 <a id="d7"></a>
 ## D7 (2026-11-27) Workflow gates are decided only on their run page
@@ -233,9 +234,9 @@ follows in code and product), **links**.
   only and visible only to the device owner; sharing a device shares runs, not its terminals.
   Supersedes the "no integration with herdr" line of `docs/PLAN.md` §11 (D3 stays for the runtime).
 - **Consequences:** migration 803; runner feature `local_sessions` gates every new message;
-  `docs/HIVE-CORE.md` §17. With both switches off nothing is discovered and no socket is opened.
+  `docs/HIVE5-CORE.md` §17. With both switches off nothing is discovered and no socket is opened.
 - **Links:** PR #25 (PLQ-415).
-- Superseded in part by D37 (imported sessions are no longer read-only).
+- Superseded in part by D38 (imported sessions are no longer read-only).
 
 <a id="d13"></a>
 ## D13 (2026-11-28) herdr core (`hc`, the Herdr app) is the primary herdr target
@@ -244,7 +245,7 @@ follows in code and product), **links**.
   herdr core (`hc`) with a different socket, JSON-RPC 2.0 protocol and OSC 7501 state reports.
 - **Decision:** discovery prefers herdr core and keeps the TUI as a fallback. Integration is tested
   against a real `hc` on an isolated scratch session, never the user's own.
-- **Consequences:** `docs/HIVE-CORE.md` §17.7; diagnostics in Ustawienia → Urządzenia say what was
+- **Consequences:** `docs/HIVE5-CORE.md` §17.7; diagnostics in Ustawienia → Urządzenia say what was
   found or searched; test daemons never see a developer's real herdr.
 - **Links:** PR #31.
 
@@ -511,7 +512,7 @@ follows in code and product), **links**.
   with threads, turns, streamed items, command / file-change / MCP approvals, token usage and
   plan rate limits.
 - **Decision:** Codex runs through `codex app-server`, never through a terminal UI. hive-core
-  spawns it per session (`agent.provider = "codex"`, feature `codex`, docs/HIVE-CORE.md §6.7) on
+  spawns it per session (`agent.provider = "codex"`, feature `codex`, docs/HIVE5-CORE.md §6.7) on
   the server and on devices; the provider plugin `plugins/codex` runs the same protocol in
   process when the daemon does not announce `codex`, and serves login (ChatGPT device code — the
   user signs in, Hive5 never does it for them), account status and limits. Codex events map onto
@@ -585,7 +586,7 @@ follows in code and product), **links**.
   that device, in the folder the conversation was started in (read by the device, never sent by
   the server), on the importer's account (caller pays, D9). DM privacy applies (D11).
 - **Consequences:** runner feature `claude_sessions`, local RPC `claude.sessions` / `claude.read`,
-  `RunnerJob.cwdSource`, migration 121 (`chat_conversations.import_meta`), `docs/HIVE-CORE.md` §18.
+  `RunnerJob.cwdSource`, migration 121 (`chat_conversations.import_meta`), `docs/HIVE5-CORE.md` §18.
 - **Links:** PLQ-436.
 
 <a id="d32"></a>
@@ -760,7 +761,24 @@ follows in code and product), **links**.
   domyślna tablica kanału, PLQ-460 sprzątanie kontekstu.
 
 <a id="d37"></a>
-## D37 (2026-11-29) herdr sessions are interactive in Hive5: live view and the owner's typing
+## D37 (2026-11-29) Hive5 Core is `hive5-core` everywhere, no backward compatibility
+
+- **Context:** after the rename to Hive5 (D1) the daemon was still called `hive-core` everywhere:
+  the binary, the crate, the TS client package, env vars, paths, protocol strings and docs.
+- **Decision:** everything is renamed to `hive5-core`: the binary and the crate
+  (`crates/hive5-core`, lib `hive5_core`), `@hive/hive5-core-client`, `HIVE5_CORE_*` env vars,
+  state / socket / pipe names, the systemd unit `hive5-core.service`, protocol and client strings
+  (`hive5-core-cli`, MCP server `hive5_core`, `CLAUDE_CODE_ENTRYPOINT=hive5-core`), log lines and
+  `docs/HIVE5-CORE.md`. The owner is the only user, so there is **no** backward compatibility: no
+  `hive-core` alias, no fallback to `HIVE_CORE_*`, no state migration code.
+- **Consequences:** an existing install is moved by hand once (rename `HIVE_CORE_*` in `.env`,
+  move the state dir, swap the systemd unit, rebuild the desktop app). Applied migrations and
+  released plugin / catalog versions keep the old name in their text; the next plugin release
+  updates its comments. Decisions above keep their original wording.
+- **Links:** PR #106.
+
+<a id="d38"></a>
+## D38 (2026-11-29) herdr sessions are interactive in Hive5: live view and the owner's typing
 
 - **Context:** PLQ-470. Imported herdr sessions were a text preview refreshed every 5 s plus the
   `herdr agent attach` hint (D12: "read-only"), so the owner could not answer an agent's question or
@@ -779,10 +797,18 @@ follows in code and product), **links**.
     sessions are audited with counts, never the typed text.
   - herdr state is shown as a chip; `blocked` is amber (waiting on a person, D15) and gets a Notice
     Island entry „herdr: <agent> czeka” that opens the live view.
-  - New runner feature `local_sessions_live`, server capability `herdr-live` and hive-core
+  - New runner feature `local_sessions_live`, server capability `herdr-live` and hive5-core
     capability `herdr-live`; older servers / runners keep the preview.
-- **Consequences:** `docs/HIVE-CORE.md` §17.8; `herdr.attach|input|resize|detach` (RPC),
+- **Consequences:** `docs/HIVE5-CORE.md` §17.8; `herdr.attach|input|resize|detach` (RPC),
   `local.attach|input|resize|detach` (runner), `/api/runners/local-sessions/:id/live…` (REST),
-  `runner.local_live.*` events. With control on herdr core, the view's size becomes the terminal's
-  size (hc's active-viewer rule); the herdr TUI keeps its layout size.
+  `runner.local_live.*` events. The herdr TUI keeps its layout size. Sizes on herdr core (owner,
+  2026-11-29):
+  - **Desktop:** taking control sizes the terminal to the Hive5 view (hc's active-viewer rule);
+    releasing control, closing the view, a missed keep-alive (lease) or the device going away
+    gives the terminal back the size it had before the take-over.
+  - **Phone** (coarse pointer or narrower than `md`): the pane is never resized by default
+    (`keepSize`); the view scales so the full herdr width fits the screen, without horizontal
+    scroll, in view-only and control mode. „Dopasuj terminal do ekranu” (off by default,
+    remembered on the device) opts into resizing like the desktop.
+  - The view still opens as „Tylko podgląd”.
 - **Links:** PLQ-470.

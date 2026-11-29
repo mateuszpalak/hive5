@@ -154,7 +154,7 @@ describe('Claude Code CLI import', () => {
     await dev.close();
   });
 
-  it('refuses devices that are offline or run an older hive-core', async () => {
+  it('refuses devices that are offline or run an older hive5-core', async () => {
     const reg = (await api<RegisterDeviceResponse>('POST', '/api/runners/devices', owner.token, { name: 'Stary Mac', os: 'macOS' })).body;
     expect((await api<{ error: { message: string } }>('GET', `/api/runners/devices/${reg.device.id}/claude-sessions`, owner.token)).body.error.message).toContain('offline');
     const dev = new Device();
@@ -218,7 +218,7 @@ describe('Claude Code CLI import', () => {
     // no recovery prompt: an interrupted turn does not resume by itself
     expect(start.job.recoveryPrompt ?? null).toBeNull();
     dev.send({ t: 'run.accepted', runId });
-    dev.send({ t: 'run.done', runId, seq: 1, status: 'failed', result: null, error: 'Przerwane przez restart hive-core', providerSessionId: 'cs-restart', reason: 'restart' });
+    dev.send({ t: 'run.done', runId, seq: 1, status: 'failed', result: null, error: 'Przerwane przez restart hive5-core', providerSessionId: 'cs-restart', reason: 'restart' });
 
     const pause = await waitFor(async () => (await api<{ pause: LimitPause | null }>('GET', `/api/agents/runs/${runId}/limit-pause`, owner.token)).body.pause);
     expect(pause).toMatchObject({ reason: 'restart', status: 'pending' });

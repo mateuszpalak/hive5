@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the hive-core tests that need a root daemon (per-session uids, docs/HIVE-CORE.md §9) inside
+# Run the hive5-core tests that need a root daemon (per-session uids, docs/HIVE5-CORE.md §9) inside
 # a throwaway container — the same setup as production (docker/hive-entrypoint.sh).
 #
 #   scripts/core-root-test.sh            # tests/run_as.rs (+ any extra cargo test args)
@@ -12,9 +12,9 @@ docker_cmd() {
   if docker info >/dev/null 2>&1; then docker "$@"; else sg docker -c "docker $(printf '%q ' "$@")"; fi
 }
 docker_cmd run --rm \
-  -v "$PWD/crates/hive-core:/src:ro" \
-  -v hive-core-root-target:/target \
-  -v hive-core-root-cargo:/usr/local/cargo/registry \
+  -v "$PWD/crates/hive5-core:/src:ro" \
+  -v hive5-core-root-target:/target \
+  -v hive5-core-root-cargo:/usr/local/cargo/registry \
   -e CARGO_TARGET_DIR=/target \
   -w /src \
   rust:1-bookworm \

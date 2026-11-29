@@ -82,7 +82,7 @@ export function HerdrLivePage() {
   );
 }
 
-/** the read-only preview (pane text every 5 s) for an older server or hive-core */
+/** the read-only preview (pane text every 5 s) for an older server or hive5-core */
 function Preview({ device, session, reason }: { device: DeviceLocalSessions; session: LocalSession; reason: 'server' | 'device' }) {
   const screen = useQuery({
     queryKey: ['runners', 'local-sessions', 'screen', device.deviceId, session.id],

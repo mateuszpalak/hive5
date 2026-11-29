@@ -1,9 +1,9 @@
 import type { Id, IsoDate, TokenUsage } from './domain.ts';
 
 /**
- * Hive5 Core (PLAN §4b, docs/HIVE-CORE.md) — shared vocabulary of the `hive-core` daemon that the
- * server, the web UI (desktop) and `@hive/hive-core-client` use. The full JSON-RPC protocol lives
- * in `@hive/hive-core-client` (`protocol.ts`); this file holds only what other packages show or
+ * Hive5 Core (PLAN §4b, docs/HIVE5-CORE.md) — shared vocabulary of the `hive5-core` daemon that the
+ * server, the web UI (desktop) and `@hive/hive5-core-client` use. The full JSON-RPC protocol lives
+ * in `@hive/hive5-core-client` (`protocol.ts`); this file holds only what other packages show or
  * store.
  */
 
@@ -74,7 +74,7 @@ export interface CoreRunnerInfo {
   projects: Record<Id, string>;
 }
 
-/** Labels hive-core sessions created for Hive5 runs carry (filters, recovery). */
+/** Labels hive5-core sessions created for Hive5 runs carry (filters, recovery). */
 export const CORE_LABELS = {
   runId: 'hive.runId',
   agentId: 'hive.agentId',

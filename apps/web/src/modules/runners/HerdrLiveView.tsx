@@ -5,9 +5,9 @@ import type { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import type { LocalLiveAttachResponse, LocalLiveMode, LocalSession } from '@hive/contracts';
 import { useWsEvent } from '@/shell';
-import { Badge, Button, Spinner, toast } from '@/ui';
+import { Badge, Button, cn, Spinner, Switch, toast } from '@/ui';
 import { createXterm, decodeBase64 } from './TerminalView';
-import { EarlyOutput, endText, herdrLiveApi, InputQueue, keySequence, type QuickKey } from './herdr-live';
+import { EarlyOutput, endText, fitFontSize, herdrLiveApi, InputQueue, keySequence, liveSizing, PHONE_QUERY, readResizeOnPhone, writeResizeOnPhone, type LiveSizing, type QuickKey } from './herdr-live';
 
 type State = { kind: 'connecting'; mode: LocalLiveMode } | { kind: 'attached'; view: LocalLiveAttachResponse } | { kind: 'ended'; text: string } | { kind: 'error'; message: string };
 
@@ -25,6 +25,47 @@ const QUICK_KEYS: { key: QuickKey; label: string; icon?: React.ReactNode }[] = [
 /** shared across views: output that came before its attach request answered */
 const early = new EarlyOutput();
 
+const BASE_FONT = 13;
+
+/** a phone (coarse pointer) or a narrow window, kept up to date */
+function usePhoneLike(): boolean {
+  const query = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_QUERY) : null;
+  const [phone, setPhone] = useState(query?.matches ?? false);
+  useEffect(() => {
+    if (!query) return;
+    const on = () => setPhone(query.matches);
+    query.addEventListener('change', on);
+    return () => query.removeEventListener('change', on);
+    // the query string is constant
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return phone;
+}
+
+/** the smallest font the terminal is drawn with; narrower still is done by scaling the drawing */
+const MIN_FONT = 6;
+
+/**
+ * Show all `cols` × `rows` cells of the pane within the element's width: a smaller font, and when
+ * even that is too wide (a 200-column pane on a phone), the drawing scaled down — no horizontal
+ * scroll, the pane itself untouched.
+ */
+function fitToWidth(t: Terminal, el: HTMLElement, cols: number, rows: number): void {
+  el.style.transform = '';
+  t.options.fontSize = fitFontSize(el.clientWidth, cols, BASE_FONT, MIN_FONT);
+  t.resize(cols, rows);
+  const screen = el.querySelector<HTMLElement>('.xterm-screen')?.offsetWidth ?? 0;
+  if (screen > el.clientWidth && el.clientWidth > 0) {
+    el.style.transformOrigin = '0 0';
+    el.style.transform = `scale(${el.clientWidth / screen})`;
+  }
+}
+
+function unfit(t: Terminal, el: HTMLElement): void {
+  el.style.transform = '';
+  t.options.fontSize = BASE_FONT;
+}
+
 /**
  * Live terminal of a herdr session (PLQ-470), through the owner's server and the device: herdr
  * core streams the pane, the herdr TUI is polled. Starts as „Tylko podgląd”; „Przejmij sterowanie”
@@ -38,6 +79,11 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
   const view = useRef<LocalLiveAttachResponse | null>(null);
   const queue = useRef<InputQueue | null>(null);
   const [state, setState] = useState<State>({ kind: 'connecting', mode: 'observe' });
+  // D38: on a phone the pane keeps its size and the view scales to fit, unless the person opts in
+  const phone = usePhoneLike();
+  const [resizeOnPhone, setResizeOnPhone] = useState(readResizeOnPhone);
+  const sizing = useRef<LiveSizing>(liveSizing(phone, resizeOnPhone));
+  sizing.current = liveSizing(phone, resizeOnPhone);
 
   const close = useCallback(async () => {
     const v = view.current;
@@ -46,13 +92,27 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
     if (v) await herdrLiveApi.close(deviceId, v.attachId).catch(() => {});
   }, [deviceId]);
 
-  /** the pane keeps herdr's size: the terminal shows exactly that many cells */
+  /**
+   * A view that follows its size (desktop control) fits the element; otherwise the terminal shows
+   * exactly the pane's cells — scaled to the screen's width on a phone.
+   */
   const applySize = useCallback((v: LocalLiveAttachResponse) => {
     const t = term.current;
-    if (!t) return;
-    if (v.mode === 'control' && v.resizable) fit.current?.fit();
-    else if (v.cols && v.rows) t.resize(v.cols, v.rows);
-    else fit.current?.fit();
+    const el = host.current;
+    if (!t || !el) return;
+    if (v.mode === 'control' && v.resizable) {
+      unfit(t, el);
+      fit.current?.fit();
+    } else if (v.cols && v.rows) {
+      if (sizing.current.fitWidth) fitToWidth(t, el, v.cols, v.rows);
+      else {
+        unfit(t, el);
+        t.resize(v.cols, v.rows);
+      }
+    } else {
+      unfit(t, el);
+      fit.current?.fit();
+    }
   }, []);
 
   /** bumped by every attach and unmount: an answer for an older attempt is closed, not shown */
@@ -66,9 +126,12 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
       setState({ kind: 'connecting', mode });
       await close();
       if (mine !== attempt.current || term.current !== t) return;
+      const keepSize = mode === 'control' && sizing.current.keepSize;
+      // a view that will size the pane measures itself at the normal font first
+      if (mode === 'control' && !keepSize && host.current) unfit(t, host.current);
       fit.current?.fit();
       try {
-        const v = await herdrLiveApi.open(deviceId, { sessionId: session.id, mode, cols: t.cols, rows: t.rows });
+        const v = await herdrLiveApi.open(deviceId, { sessionId: session.id, mode, cols: t.cols, rows: t.rows, ...(keepSize ? { keepSize: true } : {}) });
         if (mine !== attempt.current || term.current !== t) {
           void herdrLiveApi.close(deviceId, v.attachId).catch(() => {});
           return;
@@ -95,7 +158,7 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
     const v = view.current;
     if (p.attachId !== v?.attachId) return;
     view.current = { ...v, cols: p.cols, rows: p.rows };
-    if (!(v.mode === 'control' && v.resizable)) term.current?.resize(p.cols, p.rows);
+    if (!(v.mode === 'control' && v.resizable)) applySize(view.current);
   });
   useWsEvent('runner.local_live.detached', (p) => {
     if (p.attachId !== view.current?.attachId) return;
@@ -123,7 +186,12 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
     let resizeTimer: ReturnType<typeof setTimeout> | null = null;
     const ro = new ResizeObserver(() => {
       const v = view.current;
-      if (!v || !(v.mode === 'control' && v.resizable)) return;
+      if (!v) return;
+      // a fixed-size pane only rescales (never resized from here)
+      if (!(v.mode === 'control' && v.resizable)) {
+        if (sizing.current.fitWidth && v.cols && v.rows) fitToWidth(t, el, v.cols, v.rows);
+        return;
+      }
       f.fit();
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
@@ -163,6 +231,15 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
     if (!t || view.current?.mode !== 'control') return;
     queue.current?.push(keySequence(key, t.modes.applicationCursorKeysMode));
     t.focus();
+  };
+
+  const toggleResizeOnPhone = (on: boolean) => {
+    writeResizeOnPhone(on);
+    setResizeOnPhone(on);
+    sizing.current = liveSizing(phone, on);
+    // a control view picks the new behaviour up at once
+    if (view.current?.mode === 'control') void attach('control');
+    else if (view.current) applySize(view.current);
   };
 
   const attached = state.kind === 'attached' ? state.view : null;
@@ -205,9 +282,24 @@ export function HerdrLiveView({ deviceId, session }: { deviceId: string; session
         {control
           ? `Piszesz do ${session.agent ?? 'agenta'} w herdr — Enter wysyła. Hive5 niczego nie zatwierdza za Ciebie.`
           : 'Przejmij sterowanie, żeby odpowiedzieć agentowi na pytanie albo prośbę o zgodę.'}
-        {fixedSize && attached?.flavor === 'legacy' ? ' Rozmiar ustala herdr (widok odświeża się co ¼ s).' : fixedSize ? ' Rozmiar ustala okno herdr.' : ''}
+        {fixedSize && attached?.flavor === 'legacy'
+          ? ' Rozmiar ustala herdr (widok odświeża się co ¼ s).'
+          : fixedSize && sizing.current.fitWidth
+            ? ' Pokazuję całą szerokość terminala z herdr.'
+            : fixedSize
+              ? ' Rozmiar ustala okno herdr.'
+              : control
+                ? ' Terminal w herdr ma teraz rozmiar tego widoku — wróci do swojego, gdy oddasz sterowanie.'
+                : ''}
       </p>
-      <div className="min-h-0 flex-1 overflow-auto rounded-lg bg-black p-1">
+      {phone && (
+        <label className="flex min-h-control-md items-center gap-3 text-sm">
+          <Switch checked={resizeOnPhone} onChange={toggleResizeOnPhone} label="Dopasuj terminal do ekranu" />
+          <span>Dopasuj terminal do ekranu</span>
+          <span className="text-xs text-muted">{resizeOnPhone ? 'sterowanie zmienia rozmiar w herdr' : 'herdr zachowuje swój rozmiar'}</span>
+        </label>
+      )}
+      <div className={cn('min-h-0 flex-1 rounded-lg bg-black p-1', sizing.current.fitWidth ? 'overflow-x-hidden overflow-y-auto' : 'overflow-auto')} data-testid="herdr-terminal-box">
         <div ref={host} className="h-full min-h-72" data-testid="herdr-terminal" />
       </div>
       {control && (

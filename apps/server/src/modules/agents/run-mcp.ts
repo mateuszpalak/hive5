@@ -9,9 +9,9 @@ import { hmac, randomToken } from '../../sdk.ts';
 import { deleteExpiredRunTokens, expireRunTokens, insertRunToken, runIdForToken } from './runtime-repo.ts';
 
 /**
- * Run-scoped MCP (docs/HIVE-CORE.md §11.4): `POST /mcp/run` with `Authorization: Bearer hive_run_…`
+ * Run-scoped MCP (docs/HIVE5-CORE.md §11.4): `POST /mcp/run` with `Authorization: Bearer hive_run_…`
  * serves exactly the tools of one agent run (Hive5 tools + the agent's app tools) with the acting
- * user's rights. Used by agent sessions outside this process: hive-core sessions on the server and
+ * user's rights. Used by agent sessions outside this process: hive5-core sessions on the server and
  * device runners. Stateless streamable HTTP (JSON responses), like the knowledge module's `/mcp`.
  */
 
@@ -76,9 +76,9 @@ export class RunTokens {
   }
 }
 
-/** Absolute URL of /mcp/run for sessions on this machine (hive-core) and for devices (public URL). */
+/** Absolute URL of /mcp/run for sessions on this machine (hive5-core) and for devices (public URL). */
 export function runMcpUrls(ctx: ModuleContext, env: NodeJS.ProcessEnv = process.env): { local: string; public: string } {
-  const local = env['HIVE_CORE_MCP_URL'] || `http://127.0.0.1:${ctx.config.port}${RUN_MCP_PATH}`;
+  const local = env['HIVE5_CORE_MCP_URL'] || `http://127.0.0.1:${ctx.config.port}${RUN_MCP_PATH}`;
   return { local, public: `${ctx.config.baseUrl.replace(/\/+$/, '')}${RUN_MCP_PATH}` };
 }
 
