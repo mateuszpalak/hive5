@@ -37,6 +37,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'chat-appearance': 'wygląd rozmowy',
   'text-statuses': 'statusy tekstowe',
   'permission-rules': 'reguły „Zawsze pozwalaj na…” przy zgodach agentów',
+  'stop-rules': 'reguły zatrzymania dla niebezpiecznych poleceń',
   decisions: 'prośby o decyzję (hive ask)',
 };
 
