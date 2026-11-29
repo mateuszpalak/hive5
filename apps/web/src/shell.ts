@@ -67,5 +67,5 @@ export { filterMenuItems, SearchChipPill, SuggestionContent, useSearchChips } fr
 export { noteAgentStatus, noteRunEvent, useAgentMood } from './lib/agent-mood';
 export { catalogKeys } from './lib/catalog-keys';
 export { useCatalogItem, useCatalogItems } from './lib/catalog';
-export { runnerStateLabel } from './platform';
+export { runnerStateLabel, PlatformCommandError } from './platform';
 export { composerTargetKey, composerTokens, useComposerTokens, withTokens, type ComposerTarget, type ComposerToken } from './lib/composer-tokens';

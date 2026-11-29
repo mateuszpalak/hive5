@@ -143,6 +143,9 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: Das
   }
 }
 
+/** decisions a module's `dashboard.decision` slot shows and answers in full (PLQ-432 choice cards) */
+export const DECIDED_IN_SLOT: ReadonlySet<DashboardDecision['kind']> = new Set(['choice']);
+
 /** where a gate is decided: its run page, opened on that gate's decision card */
 export function gateDecisionLink(d: Pick<DashboardDecision, 'kind' | 'ref'>): string | null {
   // the diff of proposed agent instructions is read (and edited) on the agent page
@@ -190,6 +193,7 @@ export const DECISION_LABEL: Record<DashboardDecision['kind'], string> = {
   instructions_proposal: 'Zmiana instrukcji agenta',
   limit_pause: 'Wstrzymano przy limicie',
   chain_brake: 'Łańcuch agentów',
+  choice: 'Pytanie do Ciebie',
 };
 
 /** WS events that change what the dashboard shows */
@@ -213,6 +217,7 @@ export const DASHBOARD_EVENTS = [
   'automation.run.finished',
   'runner.device.changed',
   'chat.message.created',
+  'chat.decision.changed',
   'knowledge.doc.changed',
   'agent.provider.limits',
   'reminder.changed',

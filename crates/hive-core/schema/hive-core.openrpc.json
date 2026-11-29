@@ -1523,6 +1523,12 @@
       "AgentInfo": {
         "type": "object",
         "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "codex"
+            ]
+          },
           "model": {
             "oneOf": [
               {
@@ -1940,6 +1946,16 @@
       "AgentSessionSpec": {
         "type": "object",
         "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "codex"
+            ]
+          },
+          "codexHome": {
+            "type": "string"
+          },
           "prompt": {
             "type": "string"
           },
@@ -2602,6 +2618,8 @@
           "shutting_down",
           "herdr_unavailable",
           "runner_not_configured",
+          "codex_not_found",
+          "invalid_provider",
           "unknown"
         ]
       }
@@ -2621,7 +2639,7 @@
       },
       "InvalidParams": {
         "code": -32602,
-        "message": "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden)"
+        "message": "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden, invalid_provider)"
       },
       "Internal": {
         "code": -32603,
@@ -2645,7 +2663,7 @@
       },
       "SpawnFailed": {
         "code": -32005,
-        "message": "spawn failed (claude_not_found, isolation_unavailable, isolation_required, spawn_error)"
+        "message": "spawn failed (claude_not_found, codex_not_found, isolation_unavailable, isolation_required, spawn_error)"
       },
       "ReplayGap": {
         "code": -32006,

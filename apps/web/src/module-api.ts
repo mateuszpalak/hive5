@@ -110,7 +110,7 @@ export interface SettingsPanel {
 }
 
 /** Slots of the settings page that modules can put cards into (`WebModule.settingsCards`). */
-export type SettingsCardSlot = 'profile' | 'appearance' | 'notifications' | 'app' | 'experimental';
+export type SettingsCardSlot = 'profile' | 'appearance' | 'notifications' | 'tokens' | 'app' | 'experimental';
 
 /** A card inside an existing settings tab (instead of a whole new tab like `SettingsPanel`). */
 export interface SettingsCard {

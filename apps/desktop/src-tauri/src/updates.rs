@@ -4,10 +4,12 @@
 //! override (`plugins.updater.endpoints`, set by release.yml from `HIVE_UPDATER_ENDPOINT`) wins
 //! when present. Bundles are always verified against `plugins.updater.pubkey`.
 
-use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex;
+
+use crate::error::{CommandError, CommandResult};
+use crate::ipc::AppUpdateInfo;
 
 /// Path of the server's updater proxy, with the placeholders the updater fills in.
 const SERVER_UPDATES_PATH: &str = "api/desktop/updates/{{target}}/{{arch}}/{{current_version}}";
@@ -16,21 +18,14 @@ const SERVER_UPDATES_PATH: &str = "api/desktop/updates/{{target}}/{{arch}}/{{cur
 #[derive(Default)]
 pub struct PendingUpdate(Mutex<Option<Update>>);
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateInfo {
-    version: String,
-    notes: String,
-}
-
 /// Updater endpoint of a configured server URL (https only; loopback http is allowed in debug
 /// builds for a local server).
-pub fn server_endpoint(server_url: &str) -> Result<Url, String> {
-    let mut base = Url::parse(server_url.trim()).map_err(|_| "Niepoprawny adres serwera".to_string())?;
+pub fn server_endpoint(server_url: &str) -> CommandResult<Url> {
+    let mut base = Url::parse(server_url.trim()).map_err(|_| CommandError::invalid("Niepoprawny adres serwera"))?;
     let loopback = matches!(base.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
     let allowed = base.scheme() == "https" || (cfg!(debug_assertions) && base.scheme() == "http" && loopback);
     if !allowed || base.host_str().is_none() || !base.username().is_empty() || base.password().is_some() {
-        return Err("Aktualizacje wymagają adresu serwera https://".into());
+        return Err(CommandError::invalid("Aktualizacje wymagają adresu serwera https://"));
     }
     base.set_query(None);
     base.set_fragment(None);
@@ -38,7 +33,7 @@ pub fn server_endpoint(server_url: &str) -> Result<Url, String> {
         let path = format!("{}/", base.path());
         base.set_path(&path);
     }
-    base.join(SERVER_UPDATES_PATH).map_err(|_| "Niepoprawny adres serwera".to_string())
+    base.join(SERVER_UPDATES_PATH).map_err(|_| CommandError::invalid("Niepoprawny adres serwera"))
 }
 
 /// True when the build carries its own updater endpoints (build-time override).
@@ -46,20 +41,24 @@ fn has_configured_endpoints<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.config().plugins.0.get("updater").and_then(|u| u.get("endpoints")).and_then(|e| e.as_array()).is_some_and(|e| !e.is_empty())
 }
 
-pub async fn check<R: Runtime>(app: &AppHandle<R>, server_url: &str) -> Result<Option<UpdateInfo>, String> {
+fn update_error(e: &tauri_plugin_updater::Error) -> CommandError {
+    CommandError::update(e.to_string())
+}
+
+pub async fn check<R: Runtime>(app: &AppHandle<R>, server_url: &str) -> CommandResult<Option<AppUpdateInfo>> {
     let mut builder = app.updater_builder();
     if !has_configured_endpoints(app) {
-        builder = builder.endpoints(vec![server_endpoint(server_url)?]).map_err(|e| e.to_string())?;
+        builder = builder.endpoints(vec![server_endpoint(server_url)?]).map_err(|e| update_error(&e))?;
     }
-    let update = builder.build().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-    let info = update.as_ref().map(|u| UpdateInfo { version: u.version.clone(), notes: u.body.clone().unwrap_or_default() });
+    let update = builder.build().map_err(|e| update_error(&e))?.check().await.map_err(|e| update_error(&e))?;
+    let info = update.as_ref().map(|u| AppUpdateInfo { version: u.version.clone(), notes: u.body.clone().unwrap_or_default() });
     *app.state::<PendingUpdate>().0.lock().await = update;
     Ok(info)
 }
 
-pub async fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    let update = app.state::<PendingUpdate>().0.lock().await.take().ok_or_else(|| "Brak pobranej aktualizacji — sprawdź ponownie".to_string())?;
-    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())
+pub async fn install<R: Runtime>(app: &AppHandle<R>) -> CommandResult<()> {
+    let update = app.state::<PendingUpdate>().0.lock().await.take().ok_or_else(|| CommandError::update("Brak pobranej aktualizacji — sprawdź ponownie"))?;
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| update_error(&e))
 }
 
 #[cfg(test)]
