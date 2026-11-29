@@ -41,13 +41,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const runtime = runtimeMode();
   const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir), db: ctx.db, log: ctx.log.child({ component: 'hive-core' }) });
   const tokens = new RunTokens(ctx);
-<<<<<<< HEAD
   // PLQ-430: autonomy levels are checked together with the rules at every tool approval
   const autonomy = createAutonomy(ctx);
   const rules = createPermissionRules(ctx, autonomy);
-  const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules });
-=======
-  const rules = createPermissionRules(ctx);
   // PLQ-429: versions of agent results in task worktrees, accepted / revised by people
   const reviews = new ResultReviews(ctx);
   const runs = new RunManager({ ctx, providers, approvals, workspaces, core, runtime, tokens, rules, reviews });
@@ -55,7 +51,6 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const live = await runs.start(request.agentId, { prompt: request.prompt, actingUserId: request.actingUserId, context: request.context, idempotencyKey: request.idempotencyKey });
     return { runId: live.runId };
   });
->>>>>>> origin/main
   registerRunMcp(ctx, { tokens, toolsFor: (runId) => runs.toolsForRun(runId) });
   const service = createAgentsService(ctx, { runs, providers });
   // agents learn from people: feedback on replies, lessons, instruction proposals (learning.ts)
