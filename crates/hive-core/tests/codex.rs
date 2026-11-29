@@ -159,7 +159,7 @@ async fn codex_resume_of_a_missing_thread_starts_a_new_one_and_bad_providers_are
 
     let e = c.call("session.start", json!({"kind": "agent", "cwd": d.workspace, "agent": {"provider": "gemini", "prompt": "x"}})).await.unwrap_err();
     let msg = format!("{e:?}");
-    assert!(msg.contains("invalid_provider"), "{msg}");
+    assert!(msg.contains("InvalidProvider"), "{msg}");
     // the server routes Codex agents to the daemon only when it announces the provider
     assert!(c.hello["features"].as_array().unwrap().iter().any(|f| f == "codex"), "{}", c.hello);
 }
