@@ -26,3 +26,9 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §1
   runners with feature `local_sessions` report herdr's agent panes (`local.sessions`, kept in memory,
   `runner.local_sessions.changed` to the owner) → `GET /local-sessions`; `GET /local-sessions/:id/screen`
   asks the device (`local.read` → `local.read.result`). Owner only.
+- **herdr live** (PLQ-470, D38, §17.8, `live.ts`, `test/runners-herdr-live.test.ts`): runners with
+  `local_sessions_live` relay a live view and the owner's typing — `POST /local-sessions/:id/live`
+  (`local.attach` → `local.attach.result`), `…/live/:attachId/input|resize|keepalive`,
+  `DELETE …/live/:attachId`. Bytes reach only the owner (`runner.local_live.*` events); a view ends
+  without a keep-alive for 60 s, when the device disconnects or the import is switched off. Control
+  sessions are audited (`runner.herdr.control_started|control_ended`, counts only).

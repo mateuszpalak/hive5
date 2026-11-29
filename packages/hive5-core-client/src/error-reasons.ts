@@ -43,6 +43,8 @@ export const CORE_ERROR_REASONS = [
   'codex_not_found',
   'invalid_provider',
   'claude_unavailable',
+  /** PLQ-470: input to a herdr pane faster than the per-attachment limit */
+  'rate_limited',
   'unknown',
 ] as const;
 

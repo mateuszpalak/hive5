@@ -52,6 +52,7 @@ follows in code and product), **links**.
 | [D35](#d35) | 2026-11-29 | „Najpierw plan”: read-only until a person approves the plan |
 | [D36](#d36) | 2026-11-29 | Project model: project = product, boards = streams of work, 0..N repositories |
 | [D37](#d37) | 2026-11-29 | Hive5 Core is `hive5-core` everywhere, no backward compatibility |
+| [D38](#d38) | 2026-11-29 | herdr sessions are interactive in Hive5: live view and the owner's typing |
 
 ---
 
@@ -235,6 +236,7 @@ follows in code and product), **links**.
 - **Consequences:** migration 803; runner feature `local_sessions` gates every new message;
   `docs/HIVE5-CORE.md` §17. With both switches off nothing is discovered and no socket is opened.
 - **Links:** PR #25 (PLQ-415).
+- Superseded in part by D38 (imported sessions are no longer read-only).
 
 <a id="d13"></a>
 ## D13 (2026-11-28) herdr core (`hc`, the Herdr app) is the primary herdr target
@@ -774,3 +776,39 @@ follows in code and product), **links**.
   released plugin / catalog versions keep the old name in their text; the next plugin release
   updates its comments. Decisions above keep their original wording.
 - **Links:** PR #106.
+
+<a id="d38"></a>
+## D38 (2026-11-29) herdr sessions are interactive in Hive5: live view and the owner's typing
+
+- **Context:** PLQ-470. Imported herdr sessions were a text preview refreshed every 5 s plus the
+  `herdr agent attach` hint (D12: "read-only"), so the owner could not answer an agent's question or
+  its own permission prompt from Hive5. herdr core (the Herdr app) streams a terminal and takes keys
+  on a framed `terminal.attach`; the herdr TUI takes raw input (`pane.send_text`) and can be read.
+- **Decision:** supersedes the read-only part of D12 (the rest — opt-in per device, owner only,
+  memory only — stays).
+  - Opening an imported session shows it **live** in Hive5's terminal view (herdr core: its byte
+    stream; herdr TUI: the visible screen polled every 250 ms).
+  - The view starts as **„Tylko podgląd”**; **„Przejmij sterowanie”** sends what the person types
+    (and quick keys: Enter, Esc, Ctrl-C, arrows, Tab) to the pane. Only the device owner, only with
+    „Pokaż sesje z herdr” on, only sessions the device reported, only from the owner's
+    authenticated session.
+  - **Hive5 never types or approves on its own (D5):** every byte comes from a person's keyboard;
+    nothing herdr sends is executed or interpreted. Input is size- and rate-limited; take-over
+    sessions are audited with counts, never the typed text.
+  - herdr state is shown as a chip; `blocked` is amber (waiting on a person, D15) and gets a Notice
+    Island entry „herdr: <agent> czeka” that opens the live view.
+  - New runner feature `local_sessions_live`, server capability `herdr-live` and hive5-core
+    capability `herdr-live`; older servers / runners keep the preview.
+- **Consequences:** `docs/HIVE5-CORE.md` §17.8; `herdr.attach|input|resize|detach` (RPC),
+  `local.attach|input|resize|detach` (runner), `/api/runners/local-sessions/:id/live…` (REST),
+  `runner.local_live.*` events. The herdr TUI keeps its layout size. Sizes on herdr core (owner,
+  2026-11-29):
+  - **Desktop:** taking control sizes the terminal to the Hive5 view (hc's active-viewer rule);
+    releasing control, closing the view, a missed keep-alive (lease) or the device going away
+    gives the terminal back the size it had before the take-over.
+  - **Phone** (coarse pointer or narrower than `md`): the pane is never resized by default
+    (`keepSize`); the view scales so the full herdr width fits the screen, without horizontal
+    scroll, in view-only and control mode. „Dopasuj terminal do ekranu” (off by default,
+    remembered on the device) opts into resizing like the desktop.
+  - The view still opens as „Tylko podgląd”.
+- **Links:** PLQ-470.

@@ -10,6 +10,7 @@ import {
   type ClaudeCliTranscript,
   type DeviceHerdrSettings,
   type Id,
+  type LocalLiveMode,
   type LocalSession,
   type Runner,
   type RunnerClientMessage,
@@ -34,12 +35,32 @@ const ACK_AFTER_MS = 1000;
 const MAX_QUEUED = 200;
 
 /** Features this server implements for protocol v2. */
-export const SERVER_RUNNER_FEATURES: RunnerFeature[] = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'local_sessions', 'claude_sessions'];
+export const SERVER_RUNNER_FEATURES: RunnerFeature[] = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'local_sessions', 'claude_sessions', 'local_sessions_live'];
 
 /** how long a `local.read` waits for the device */
 const LOCAL_READ_TIMEOUT_MS = 8000;
 /** how long `claude.list` / `claude.read` wait (the device reads up to 200 session files) */
 const CLAUDE_READ_TIMEOUT_MS = 20_000;
+/** how long a `local.attach` waits for the device (it connects to herdr first) */
+const LIVE_ATTACH_TIMEOUT_MS = 10_000;
+
+/** what a live herdr view (PLQ-470) produces on the device */
+export type LiveEvent =
+  { t: 'output'; seq: number; dataBase64: string } | { t: 'resized'; cols: number; rows: number } | { t: 'rejected'; error: string; reason: string | null } | { t: 'detached'; reason: string };
+
+/** the device opened the view */
+export interface LiveOpened {
+  flavor: 'core' | 'legacy';
+  cols: number | null;
+  rows: number | null;
+  resizable: boolean;
+}
+
+interface LiveLink {
+  deviceId: Id;
+  onEvent: (e: LiveEvent) => void;
+  pending: { resolve: (o: LiveOpened) => void; reject: (err: Error) => void; timer: NodeJS.Timeout } | null;
+}
 
 /** what a device last reported about its herdr sessions (memory only: it is live state) */
 export interface DeviceLocalState {
@@ -123,6 +144,8 @@ export class RunnerHub {
   readonly #local = new Map<Id, DeviceLocalState>();
   readonly #reads = new Map<string, PendingRead>();
   readonly #claude = new Map<string, PendingClaude>();
+  /** live herdr views (attach id → device), PLQ-470 */
+  readonly #live = new Map<string, LiveLink>();
   #readSeq = 0;
   readonly #log: Logger;
   readonly #onStatus: (deviceId: Id, online: boolean) => void;
@@ -208,6 +231,102 @@ export class RunnerHub {
     });
   }
 
+  /** the device relays live herdr views and typing (`local.attach`, PLQ-470) */
+  supportsLiveSessions(deviceId: Id): boolean {
+    const f = this.#connections.get(deviceId)?.features;
+    return (f?.has('local_sessions') ?? false) && (f?.has('local_sessions_live') ?? false);
+  }
+
+  /**
+   * Open a live view of a herdr session on the device. Events arrive through `onEvent` until a
+   * `detached` one (also when the device disconnects: `offline`).
+   */
+  openLive(deviceId: Id, attachId: string, req: { sessionId: string; mode: LocalLiveMode; cols: number; rows: number; keepSize?: boolean }, onEvent: (e: LiveEvent) => void): Promise<LiveOpened> {
+    const conn = this.#connections.get(deviceId);
+    if (!conn) return Promise.reject(new Error('Urządzenie jest offline'));
+    if (!this.supportsLiveSessions(deviceId)) return Promise.reject(new Error('Urządzenie ma starszą wersję hive5-core — zaktualizuj aplikację Hive5'));
+    return new Promise<LiveOpened>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#live.delete(attachId);
+        this.#send(conn, { t: 'local.detach', attachId });
+        reject(new Error('Urządzenie nie odpowiedziało'));
+      }, LIVE_ATTACH_TIMEOUT_MS);
+      timer.unref?.();
+      this.#live.set(attachId, { deviceId, onEvent, pending: { resolve, reject, timer } });
+      if (!this.#send(conn, { t: 'local.attach', attachId, ...req })) {
+        clearTimeout(timer);
+        this.#live.delete(attachId);
+        reject(new Error('Nie udało się wysłać prośby do urządzenia'));
+      }
+    });
+  }
+
+  /** typing / the view's size → the device (false = the view is gone) */
+  sendLive(attachId: string, msg: { t: 'local.input'; data: string } | { t: 'local.resize'; cols: number; rows: number }): boolean {
+    const link = this.#live.get(attachId);
+    const conn = link ? this.#connections.get(link.deviceId) : undefined;
+    if (!link || link.pending || !conn) return false;
+    return this.#send(conn, { ...msg, attachId });
+  }
+
+  /** end a view (no `detached` event follows) */
+  closeLive(attachId: string): void {
+    const link = this.#live.get(attachId);
+    if (!link) return;
+    this.#live.delete(attachId);
+    if (link.pending) {
+      clearTimeout(link.pending.timer);
+      link.pending.reject(new Error('Podgląd zamknięty'));
+    }
+    const conn = this.#connections.get(link.deviceId);
+    if (conn) this.#send(conn, { t: 'local.detach', attachId });
+  }
+
+  #onLive(conn: Connection, msg: Extract<RunnerClientMessage, { t: `local.${'attach.result' | 'output' | 'resized' | 'detached' | 'input.rejected'}` }>): void {
+    const link = this.#live.get(msg.attachId);
+    if (!link || link.deviceId !== conn.deviceId) return;
+    switch (msg.t) {
+      case 'local.attach.result': {
+        const pending = link.pending;
+        if (!pending) return;
+        clearTimeout(pending.timer);
+        link.pending = null;
+        if (msg.error !== undefined || !msg.flavor) {
+          this.#live.delete(msg.attachId);
+          pending.reject(new Error(msg.error ?? 'Urządzenie nie otworzyło podglądu'));
+        } else pending.resolve({ flavor: msg.flavor, cols: msg.cols ?? null, rows: msg.rows ?? null, resizable: msg.resizable ?? false });
+        return;
+      }
+      case 'local.output':
+        if (!link.pending) link.onEvent({ t: 'output', seq: msg.seq, dataBase64: msg.dataBase64 });
+        return;
+      case 'local.resized':
+        link.onEvent({ t: 'resized', cols: msg.cols, rows: msg.rows });
+        return;
+      case 'local.input.rejected':
+        link.onEvent({ t: 'rejected', error: msg.error, reason: msg.reason ?? null });
+        return;
+      case 'local.detached':
+        this.#live.delete(msg.attachId);
+        if (link.pending) {
+          clearTimeout(link.pending.timer);
+          link.pending.reject(new Error('Sesja herdr się zakończyła'));
+        } else link.onEvent({ t: 'detached', reason: msg.reason });
+        return;
+    }
+  }
+
+  #dropLive(deviceId: Id): void {
+    for (const [id, link] of [...this.#live]) {
+      if (link.deviceId !== deviceId) continue;
+      this.#live.delete(id);
+      if (link.pending) {
+        clearTimeout(link.pending.timer);
+        link.pending.reject(new Error('Urządzenie rozłączyło się'));
+      } else link.onEvent({ t: 'detached', reason: 'offline' });
+    }
+  }
+
   /** PLQ-436: the device's Claude Code CLI conversations (asked when the person opens the import) */
   async claudeSessions(deviceId: Id): Promise<ClaudeCliSession[]> {
     const answer = await this.#askClaude(deviceId, { kind: 'list' });
@@ -262,7 +381,11 @@ export class RunnerHub {
   /** Attach an authenticated socket of a device. */
   attach(deviceId: Id, socket: WebSocket, onHello: (msg: Extract<RunnerClientMessage, { t: 'hello' }>) => void): void {
     const previous = this.#connections.get(deviceId);
-    if (previous) previous.socket.close(RUNNER_CLOSE.replaced, 'replaced by a new connection');
+    if (previous) {
+      previous.socket.close(RUNNER_CLOSE.replaced, 'replaced by a new connection');
+      // live views belonged to the old connection's runner session
+      this.#dropLive(deviceId);
+    }
     const conn: Connection = { deviceId, socket, alive: true, protocol: 1, features: new Set(), helloReceived: false };
     this.#connections.set(deviceId, conn);
     socket.on('pong', () => (conn.alive = true));
@@ -319,6 +442,13 @@ export class RunnerHub {
         else pending.resolve(msg.text);
         return;
       }
+      case 'local.attach.result':
+      case 'local.output':
+      case 'local.resized':
+      case 'local.detached':
+      case 'local.input.rejected':
+        if (conn.features.has('local_sessions_live')) this.#onLive(conn, msg);
+        return;
       case 'claude.list.result':
         this.#settleClaude(conn, msg.requestId, 'list', msg.error, msg.sessions ? { kind: 'list', sessions: msg.sessions } : null);
         return;
@@ -501,6 +631,7 @@ export class RunnerHub {
       clearTimeout(pending.timer);
       pending.reject(new Error('Urządzenie rozłączyło się'));
     }
+    this.#dropLive(conn.deviceId);
     if (this.#local.delete(conn.deviceId)) this.#onLocalSessions(conn.deviceId);
     this.#onStatus(conn.deviceId, false);
   }
@@ -571,6 +702,8 @@ export class RunnerHub {
     if (this.#heartbeat) clearInterval(this.#heartbeat);
     for (const pending of this.#reads.values()) clearTimeout(pending.timer);
     this.#reads.clear();
+    for (const link of this.#live.values()) if (link.pending) clearTimeout(link.pending.timer);
+    this.#live.clear();
     for (const run of this.#runs.values()) {
       if (run.ackTimer) clearTimeout(run.ackTimer);
       if (run.graceTimer) clearTimeout(run.graceTimer);

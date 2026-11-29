@@ -468,3 +468,106 @@ async fn no_local_sessions_for_older_servers() {
         assert_ne!(v["t"], "local.sessions", "{v}");
     }
 }
+
+/// PLQ-470 (§17.8): a server announcing `local_sessions_live` relays a person's live view of a
+/// herdr TUI agent and their typing (`local.attach` → `local.output`, `local.input` →
+/// `pane.send_text`); the TUI keeps its own size (`resizable: false`).
+#[tokio::test]
+async fn live_herdr_view_and_typing_through_the_server() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let d = TestDaemon::start().await;
+    // fake herdr TUI where the test daemon looks (`$XDG_CONFIG_HOME/herdr/herdr.sock`)
+    let dir = d.dir.path().join("xdg/herdr");
+    std::fs::create_dir_all(&dir).unwrap();
+    let listener = tokio::net::UnixListener::bind(dir.join("herdr.sock")).unwrap();
+    let sent: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+    let s2 = sent.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((s, _)) = listener.accept().await else { break };
+            let sent = s2.clone();
+            tokio::spawn(async move {
+                let (r, mut w) = s.into_split();
+                let mut lines = BufReader::new(r).lines();
+                while let Ok(Some(l)) = lines.next_line().await {
+                    let req: Value = serde_json::from_str(&l).unwrap();
+                    let typed = sent.lock().unwrap().concat();
+                    let result = match req["method"].as_str().unwrap_or("") {
+                        "agent.list" => {
+                            json!({"agents": [{"pane_id": "w1:p1", "workspace_id": "w1", "tab_id": "w1:t1", "agent": "claude", "agent_status": "blocked", "title": "Zgoda?"}]})
+                        }
+                        "workspace.list" => json!({"workspaces": []}),
+                        "pane.read" => {
+                            assert_eq!(req["params"]["format"], "ansi");
+                            json!({"read": {"pane_id": "w1:p1", "text": format!("Pozwolić? {typed}"), "revision": typed.len()}})
+                        }
+                        "pane.send_text" => {
+                            sent.lock().unwrap().push(req["params"]["text"].as_str().unwrap().to_string());
+                            json!({})
+                        }
+                        _ => json!({}),
+                    };
+                    let _ = w.write_all(format!("{}\n", json!({"id": req["id"], "result": result})).as_bytes()).await;
+                }
+            });
+        }
+    });
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    send(
+        &mut ws,
+        json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "local_sessions", "local_sessions_live"]}),
+    )
+    .await;
+    let hello = recv(&mut ws).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("local_sessions_live")));
+    send(&mut ws, json!({"t": "device.settings", "herdr": {"export": false, "import": true}})).await;
+    let snap = recv_until(&mut ws, |m| m["t"] == "local.sessions" && m["sessions"].as_array().is_some_and(|s| !s.is_empty())).await.pop().unwrap();
+    assert_eq!(snap["sessions"][0]["id"], "herdr:default:w1:p1");
+    assert_eq!(snap["sessions"][0]["status"], "blocked");
+
+    send(&mut ws, json!({"t": "local.attach", "attachId": "la_1", "sessionId": "herdr:default:w1:p1", "mode": "control", "cols": 100, "rows": 30})).await;
+    let res = recv_until(&mut ws, |m| m["t"] == "local.attach.result").await.pop().unwrap();
+    assert_eq!(res, json!({"t": "local.attach.result", "attachId": "la_1", "flavor": "legacy", "cols": null, "rows": null, "resizable": false}));
+    let decode = |m: &Value| {
+        use base64::Engine;
+        String::from_utf8(base64::engine::general_purpose::STANDARD.decode(m["dataBase64"].as_str().unwrap()).unwrap()).unwrap()
+    };
+    let first = recv_until(&mut ws, |m| m["t"] == "local.output").await.pop().unwrap();
+    assert_eq!(first["seq"], 1);
+    assert!(decode(&first).contains("Pozwolić?"));
+    send(&mut ws, json!({"t": "local.input", "attachId": "la_1", "data": "t\r"})).await;
+    let echo = recv_until(&mut ws, |m| m["t"] == "local.output").await.pop().unwrap();
+    assert!(decode(&echo).contains("Pozwolić? t"), "{}", decode(&echo));
+    assert_eq!(sent.lock().unwrap().as_slice(), ["t\r"]);
+
+    // an id the device did not report is refused; input for an unknown view says it is gone
+    send(&mut ws, json!({"t": "local.attach", "attachId": "la_2", "sessionId": "herdr:default:w9:p9", "mode": "control"})).await;
+    let bad = recv_until(&mut ws, |m| m["t"] == "local.attach.result").await.pop().unwrap();
+    assert_eq!(bad["reason"], "session_not_found", "{bad}");
+    send(&mut ws, json!({"t": "local.input", "attachId": "la_9", "data": "x"})).await;
+    let gone = recv_until(&mut ws, |m| m["t"] == "local.detached").await.pop().unwrap();
+    assert_eq!(gone, json!({"t": "local.detached", "attachId": "la_9", "reason": "removed"}));
+    send(&mut ws, json!({"t": "local.detach", "attachId": "la_1"})).await;
+    send(&mut ws, json!({"t": "local.input", "attachId": "la_1", "data": "x"})).await;
+    recv_until(&mut ws, |m| m["t"] == "local.detached" && m["attachId"] == "la_1").await;
+    assert_eq!(sent.lock().unwrap().as_slice(), ["t\r"], "nothing typed after the detach");
+}
+
+/// A server without `local_sessions_live` cannot open a live view (older servers keep the preview).
+#[tokio::test]
+async fn no_live_view_without_the_feature() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let _c = configure(&d, &server, json!({})).await;
+    let (mut ws, _) = server.accept().await;
+    send(&mut ws, json!({"t": "hello", "deviceId": "dev-1", "protocol": 2, "features": ["seq", "resume", "approvals", "local_sessions"]})).await;
+    recv(&mut ws).await;
+    send(&mut ws, json!({"t": "local.attach", "attachId": "la_1", "sessionId": "herdr:default:w1:p1", "mode": "control"})).await;
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(800);
+    while let Ok(Some(Ok(Message::Text(t)))) = tokio::time::timeout_at(deadline, ws.next()).await {
+        let v: Value = serde_json::from_str(&t).unwrap();
+        assert!(!v["t"].as_str().unwrap_or("").starts_with("local.attach"), "{v}");
+    }
+}

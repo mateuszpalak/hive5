@@ -33,7 +33,7 @@ import type {
   ProviderLimits,
 } from './domain.ts';
 import type { AgentStatusLine } from './statuses.ts';
-import type { Device } from './runners.ts';
+import type { Device, LocalLiveEndReason } from './runners.ts';
 import type { RemoteAgent, RemoteAgentTask } from './a2a.ts';
 import type { CoreSessionSummary } from './core.ts';
 import type { Handoff, TeamSettings } from './team.ts';
@@ -141,6 +141,12 @@ export interface HiveEventMap {
   'runner.device.changed': { device: Device };
   /** herdr sessions of a device changed (audience: who sees the device) */
   'runner.local_sessions.changed': { deviceId: Id };
+  /** PLQ-470: bytes of a live herdr view (to the device owner only) */
+  'runner.local_live.output': { attachId: string; seq: number; dataBase64: string };
+  /** PLQ-470: the herdr pane of a live view changed size */
+  'runner.local_live.resized': { attachId: string; cols: number; rows: number };
+  /** PLQ-470: a live herdr view ended */
+  'runner.local_live.detached': { attachId: string; reason: LocalLiveEndReason };
   /** v2: a headless runner pairing was approved / denied (sent to the approving user) */
   'runner.pairing.decided': { pairingId: Id; status: 'approved' | 'denied'; device: Device | null };
   /** v2: a Hive5 Core session on a device/the server changed (diagnostics UI) */

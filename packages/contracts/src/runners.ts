@@ -246,6 +246,8 @@ export interface DeviceLocalSessions {
   error: string | null;
   sessions: LocalSession[];
   updatedAt: IsoDate | null;
+  /** PLQ-470: the device relays a live view and typing (absent = an older server: preview only) */
+  live?: boolean;
 }
 
 export interface LocalSessionsResponse {
@@ -255,6 +257,54 @@ export interface LocalSessionsResponse {
 export interface LocalSessionScreenResponse {
   text: string;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Live view of / typing into a herdr session (PLQ-470, D38, docs/HIVE5-CORE.md §17.8)
+// ---------------------------------------------------------------------------------------------
+
+/** `observe` only watches (the default); `control` sends what the person types to the pane */
+export type LocalLiveMode = 'observe' | 'control';
+export const LOCAL_LIVE_MODES = ['observe', 'control'] as const satisfies readonly LocalLiveMode[];
+/** one input message (a paste included); the device enforces the same limit */
+export const LOCAL_LIVE_MAX_INPUT = 16 * 1024;
+/** how long a live view stays open without a keep-alive from the page */
+export const LOCAL_LIVE_LEASE_MS = 60_000;
+
+const liveSize = z.number().int().min(10).max(1000);
+
+/** `POST /api/runners/local-sessions/:deviceId/live` */
+export const localLiveAttachRequestSchema = z.object({
+  sessionId: z.string().min(1).max(200),
+  mode: z.enum(LOCAL_LIVE_MODES).default('observe'),
+  cols: liveSize.default(120),
+  rows: z.number().int().min(4).max(500).default(32),
+  /**
+   * `control` without resizing the pane: it keeps its size and the page scales the view to fit
+   * (phones, D38). Otherwise herdr core takes the view's size and gets its own back afterwards.
+   */
+  keepSize: z.boolean().default(false),
+});
+export type LocalLiveAttachRequest = z.input<typeof localLiveAttachRequestSchema>;
+
+/** `POST …/live/:attachId/input` */
+export const localLiveInputRequestSchema = z.object({ data: z.string().min(1).max(LOCAL_LIVE_MAX_INPUT) });
+/** `POST …/live/:attachId/resize` */
+export const localLiveResizeRequestSchema = z.object({ cols: liveSize, rows: z.number().int().min(4).max(500) });
+
+export interface LocalLiveAttachResponse {
+  attachId: string;
+  mode: LocalLiveMode;
+  /** `core` = herdr core (the Herdr app, a live stream), `legacy` = herdr TUI (polled screen) */
+  flavor: 'core' | 'legacy';
+  /** the pane's size when herdr says it (herdr core) */
+  cols: number | null;
+  rows: number | null;
+  /** the view's size changes the pane (herdr core with control); otherwise it keeps herdr's size */
+  resizable: boolean;
+}
+
+/** why a live view ended (`runner.local_live.detached`) */
+export type LocalLiveEndReason = 'exited' | 'removed' | 'lost' | 'slow' | 'shutdown' | 'taken_over' | 'offline' | 'expired' | (string & {});
 
 // ---------------------------------------------------------------------------------------------
 // Claude Code CLI conversations on a device (PLQ-436, docs/HIVE5-CORE.md §18) — read-only import
@@ -399,7 +449,7 @@ export const RUNNER_PROTOCOL_VERSION = 2;
 export const RUNNER_PROTOCOL_MIN_VERSION = 1;
 
 /** optional capabilities a runner announces in its hello (protocol ≥ 2) */
-export const RUNNER_FEATURES = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'terminal', 'local_sessions', 'claude_sessions'] as const;
+export const RUNNER_FEATURES = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'terminal', 'local_sessions', 'claude_sessions', 'local_sessions_live'] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
 /** How long the server keeps a device run alive after the device disconnected (it may resume). */
@@ -433,6 +483,12 @@ export type RunnerServerMessage =
   | { t: 'device.settings'; herdr: DeviceHerdrSettings }
   /** feature `local_sessions`: recent text of a local session; answered with `local.read.result` */
   | { t: 'local.read'; requestId: string; sessionId: string; lines?: number }
+  /** feature `local_sessions_live` (PLQ-470): open a live view of a herdr session; answered with `local.attach.result` */
+  | { t: 'local.attach'; attachId: string; sessionId: string; mode: LocalLiveMode; cols: number; rows: number; keepSize?: boolean }
+  /** feature `local_sessions_live`: what the person typed (control views only) */
+  | { t: 'local.input'; attachId: string; data: string }
+  | { t: 'local.resize'; attachId: string; cols: number; rows: number }
+  | { t: 'local.detach'; attachId: string }
   /** feature `claude_sessions`: the device's Claude Code conversations (asked when the person opens the import) */
   | { t: 'claude.list'; requestId: string; limit?: number }
   /** feature `claude_sessions`: one conversation's transcript (asked when the person imports it) */
@@ -526,6 +582,22 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     text: z.string().max(1_000_000).optional(),
     error: z.string().max(2000).optional(),
   }),
+  /** feature `local_sessions_live` (PLQ-470): the view is open (`flavor` …) or could not be (`error`) */
+  z.object({
+    t: z.literal('local.attach.result'),
+    attachId: z.string().min(1).max(100),
+    flavor: z.enum(['core', 'legacy']).optional(),
+    cols: z.number().int().min(1).max(10_000).nullable().optional(),
+    rows: z.number().int().min(1).max(10_000).nullable().optional(),
+    resizable: z.boolean().optional(),
+    error: z.string().max(2000).optional(),
+    reason: z.string().max(64).optional(),
+  }),
+  /** terminal bytes for the view (≤ 64 KiB per message) */
+  z.object({ t: z.literal('local.output'), attachId: z.string().min(1).max(100), seq: z.number().int().positive(), dataBase64: z.string().max(100_000) }),
+  z.object({ t: z.literal('local.resized'), attachId: z.string().min(1).max(100), cols: z.number().int().min(1).max(10_000), rows: z.number().int().min(1).max(10_000) }),
+  z.object({ t: z.literal('local.detached'), attachId: z.string().min(1).max(100), reason: z.string().max(40) }),
+  z.object({ t: z.literal('local.input.rejected'), attachId: z.string().min(1).max(100), error: z.string().max(2000), reason: z.string().max(64).optional() }),
   z.object({
     t: z.literal('claude.list.result'),
     requestId: z.string().min(1).max(100),

@@ -66,6 +66,8 @@ export const SERVER_CAPABILITIES = [
   'plan-first',
   /** PLQ-436: Claude Code CLI conversations imported from a device (`/api/runners/devices/:id/claude-sessions`) */
   'claude-code-import',
+  /** PLQ-470: live view of and typing into herdr sessions (`/api/runners/local-sessions/:id/live`) */
+  'herdr-live',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

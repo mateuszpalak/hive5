@@ -221,7 +221,7 @@ export const CORE_NOTIFICATION_SCHEMAS = {
   event: z.looseObject({ subscriptionId: str, event: z.looseObject({}) }),
   'events.overflow': z.looseObject({ subscriptionId: str, lastSeq: count }),
   'terminal.output': z.looseObject({ attachmentId: str, sessionId: str, outputSeq: count, dataBase64: str }),
-  'session.detached': z.looseObject({ attachmentId: str, sessionId: str, reason: z.enum(['exited', 'taken_over', 'removed', 'shutdown', 'slow']) }),
+  'session.detached': z.looseObject({ attachmentId: str, sessionId: str, reason: z.enum(['exited', 'taken_over', 'removed', 'shutdown', 'slow', 'lost']) }),
 } as const satisfies { [K in CoreNotificationMethod]: z.ZodType<Omit<CoreNotificationMap[K], 'event'>> };
 
 export type ParsedNotification = { [K in CoreNotificationMethod]: { method: K; params: CoreNotificationMap[K] } }[CoreNotificationMethod] | { method: 'unknown'; name: string };
@@ -349,6 +349,18 @@ export const CORE_RESULT_SCHEMAS = {
   'herdr.configure': herdrResult,
   'herdr.sessions': herdrSessionsSchema,
   'herdr.read': z.looseObject({ text: str }),
+  'herdr.attach': z.looseObject({
+    attachmentId: str,
+    sessionId: str,
+    mode: z.enum(['observe', 'control']),
+    flavor: z.enum(['core', 'legacy']),
+    cols: count.nullable(),
+    rows: count.nullable(),
+    resizable: z.boolean(),
+  }),
+  'herdr.input': okResult,
+  'herdr.resize': okResult,
+  'herdr.detach': okResult,
   'claude.sessions': z.looseObject({ sessions: z.array(claudeCliSessionSchema) }),
   'claude.read': z.looseObject({ transcript: claudeCliTranscriptSchema }),
 } as const satisfies { [M in Exclude<CoreMethod, 'session.read'>]: z.ZodType<CoreResult<M>> } & { 'session.read': z.ZodType };

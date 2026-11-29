@@ -136,7 +136,14 @@ struct Runner {
     local_sessions: bool,
     /// the server may ask for the device's Claude Code conversations (§18)
     claude_sessions: bool,
+    /// the server relays live views / typing for herdr sessions (`local.attach`, §17.8)
+    local_live: bool,
+    /// server attach id → daemon live attachment id (owner `runner`)
+    live: Arc<std::sync::Mutex<HashMap<String, String>>>,
 }
+
+/// owner of the live herdr attachments the server asked for
+const LIVE_OWNER: &str = "runner";
 
 pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Receiver<bool>, conn: Connection) {
     let runs_path = d.paths.runner_dir().join("runs.json");
@@ -172,6 +179,8 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
         dirty: false,
         local_sessions: false,
         claude_sessions: false,
+        local_live: false,
+        live: Arc::default(),
     };
     r.update_active();
     let mut backoff = Duration::from_secs(1);
@@ -307,6 +316,7 @@ impl Runner {
         let server_has = |name: &str| protocol >= 2 && hello.get("features").and_then(Value::as_array).is_some_and(|f| f.iter().any(|x| x == name));
         self.local_sessions = server_has("local_sessions");
         self.claude_sessions = server_has("claude_sessions");
+        self.local_live = server_has("local_sessions") && server_has("local_sessions_live");
         if let Some(id) = hello.get("deviceId").and_then(Value::as_str) {
             self.shared.set_device(id);
             if self.cfg.device_id.as_deref() != Some(id) {
@@ -319,7 +329,7 @@ impl Runner {
         if self.protocol >= 2 {
             let active: Vec<Value> = self.runs.runs.values().map(|r| json!({"runId": r.run_id, "lastSeq": r.seq, "finished": r.finished})).collect();
             mine["protocol"] = json!(RUNNER_PROTOCOL);
-            mine["features"] = json!(["seq", "resume", "approvals", "steer", "attachments", "mcp", "local_sessions", "claude_sessions"]);
+            mine["features"] = json!(["seq", "resume", "approvals", "steer", "attachments", "mcp", "local_sessions", "claude_sessions", "local_sessions_live"]);
             mine["activeRuns"] = json!(active);
             mine["maxConcurrentRuns"] = json!(self.cfg.max_runs());
         } else {
@@ -370,6 +380,9 @@ impl Runner {
             self.save_if_dirty();
         };
         self.ws_tx = None;
+        // live herdr views belong to this connection: the server forgets them when it drops
+        self.d.herdr_live.close_owner(LIVE_OWNER);
+        self.live.lock().unwrap_or_else(|e| e.into_inner()).clear();
         drop(tx);
         let _ = tokio::time::timeout(Duration::from_secs(2), writer).await;
         outcome
@@ -666,9 +679,117 @@ impl Runner {
                 });
             }
             "claude.list" | "claude.read" => self.on_claude_request(t, &v),
+            "local.attach" | "local.input" | "local.resize" | "local.detach" => self.on_live(t, &v),
             "hello" | "pong" => {}
             "error" => tracing::warn!(code = ?v.get("code"), message = ?v.get("message"), "runner: server error"),
             _ => {}
+        }
+    }
+
+    /// `local.attach` / `local.input` / `local.resize` / `local.detach` (§17.8): a person's live
+    /// view of (and typing into) a herdr session, relayed by the owner's server.
+    fn on_live(&self, t: &str, v: &Value) {
+        use crate::herdr_live::{LiveEvent, LiveMode};
+        let attach_id = v.get("attachId").and_then(Value::as_str).unwrap_or("").to_string();
+        if !self.local_live || attach_id.is_empty() || attach_id.len() > 100 {
+            return;
+        }
+        let local = self.live.lock().unwrap_or_else(|e| e.into_inner()).get(&attach_id).cloned();
+        let hub = self.d.herdr_live.clone();
+        match t {
+            "local.attach" => {
+                if local.is_some() {
+                    return;
+                }
+                let session_id = v.get("sessionId").and_then(Value::as_str).unwrap_or("").to_string();
+                let mode = match v.get("mode").and_then(Value::as_str) {
+                    Some("control") => LiveMode::Control,
+                    _ => LiveMode::Observe,
+                };
+                let size = |k: &str, d: u16| v.get(k).and_then(Value::as_u64).and_then(|n| u16::try_from(n).ok()).unwrap_or(d);
+                let req = crate::herdr_live::LiveRequest {
+                    mode,
+                    cols: size("cols", 120),
+                    rows: size("rows", 32),
+                    keep_size: v.get("keepSize").and_then(Value::as_bool).unwrap_or(false),
+                };
+                let (d, tx, map) = (self.d.clone(), self.ws_tx.clone(), self.live.clone());
+                tokio::spawn(async move {
+                    let send = |m: Value| {
+                        if let Some(tx) = &tx {
+                            let _ = tx.send(Message::Text(m.to_string().into()));
+                        }
+                    };
+                    let env = crate::herdr::HerdrEnv::from_process();
+                    let (info, mut rx) = match d.herdr_live.attach(&d.herdr, &env, &session_id, req, LIVE_OWNER).await {
+                        Ok(x) => x,
+                        Err(e) => return send(json!({"t": "local.attach.result", "attachId": attach_id, "error": e.message, "reason": e.reason})),
+                    };
+                    map.lock().unwrap_or_else(|e| e.into_inner()).insert(attach_id.clone(), info.attachment_id.clone());
+                    send(
+                        json!({"t": "local.attach.result", "attachId": attach_id, "flavor": info.flavor, "cols": info.cols, "rows": info.rows, "resizable": info.resizable}),
+                    );
+                    let resized = |cols: u16, rows: u16| json!({"t": "local.resized", "attachId": attach_id, "cols": cols, "rows": rows});
+                    let mut seq: u64 = 0;
+                    let reason = loop {
+                        let Some(ev) = rx.recv().await else { break None };
+                        match ev {
+                            LiveEvent::Output(mut data) => {
+                                // coalesce what is already there (one message ≤ 64 KiB)
+                                let mut end = None;
+                                while data.len() < 64 * 1024 {
+                                    match rx.try_recv() {
+                                        Ok(LiveEvent::Output(more)) => data.extend(more),
+                                        Ok(LiveEvent::Resized { cols, rows }) => send(resized(cols, rows)),
+                                        Ok(LiveEvent::Ended(r)) => {
+                                            end = Some(r);
+                                            break;
+                                        }
+                                        Err(_) => break,
+                                    }
+                                }
+                                seq += 1;
+                                send(
+                                    json!({"t": "local.output", "attachId": attach_id, "seq": seq, "dataBase64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &data)}),
+                                );
+                                if end.is_some() {
+                                    break end;
+                                }
+                            }
+                            LiveEvent::Resized { cols, rows } => send(resized(cols, rows)),
+                            LiveEvent::Ended(r) => break Some(r),
+                        }
+                    };
+                    map.lock().unwrap_or_else(|e| e.into_inner()).remove(&attach_id);
+                    if let Some(r) = reason {
+                        send(json!({"t": "local.detached", "attachId": attach_id, "reason": r}));
+                    }
+                });
+            }
+            "local.input" => {
+                let gone = json!({"t": "local.detached", "attachId": attach_id, "reason": "removed"});
+                let Some(local) = local else { return self.send(gone) };
+                let data = v.get("data").and_then(Value::as_str).unwrap_or("");
+                if let Err(e) = hub.input(LIVE_OWNER, &local, data.as_bytes().to_vec()) {
+                    if e.reason == crate::error::ErrorReason::AttachmentNotFound {
+                        return self.send(gone);
+                    }
+                    self.send(json!({"t": "local.input.rejected", "attachId": attach_id, "error": e.message, "reason": e.reason}));
+                }
+            }
+            "local.resize" => {
+                let Some(local) = local else { return };
+                let size = |k: &str| v.get(k).and_then(Value::as_u64).and_then(|n| u16::try_from(n).ok());
+                if let (Some(c), Some(r)) = (size("cols"), size("rows")) {
+                    let _ = hub.resize(LIVE_OWNER, &local, c, r);
+                }
+            }
+            _ => {
+                if let Some(local) = local {
+                    self.live.lock().unwrap_or_else(|e| e.into_inner()).remove(&attach_id);
+                    let _ = hub.detach(LIVE_OWNER, &local);
+                }
+            }
         }
     }
 
