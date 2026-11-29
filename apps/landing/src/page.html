@@ -204,6 +204,9 @@ img.ag { object-fit: cover; background: #fde68a; }
 .logo-item { display: flex; align-items: center; gap: .6rem; font: 600 1.05rem/1 var(--display); color: var(--fg); }
 .logo-item span { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; }
 .logo-item svg { width: 19px; height: 19px; fill: #fff; }
+.logo-more { color: var(--muted); font-weight: 500; }
+.logo-more span:first-child { border: 1px dashed var(--line); font: 600 1.1rem/1 var(--display); color: var(--honey-ink); }
+.logo-more span + span { width: auto; height: auto; display: inline; border: 0; }
 
 /* lifecycle */
 .loop { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); counter-reset: step; }
@@ -413,6 +416,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
       <div class="logo-item"><span style="background:#181717">{{icon:github}}</span>GitHub</div>
       <div class="logo-item"><span style="background:#5E6AD2">{{icon:linear}}</span>Linear</div>
       <div class="logo-item"><span style="background:#362D59">{{icon:sentry}}</span>Sentry</div>
+      <div class="logo-item logo-more"><span aria-hidden="true">+</span><span data-i18n="logos.more">wkrótce więcej integracji</span></div>
     </div>
   </div>
 
@@ -624,7 +628,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: cent
     'm.f2': 'Checkout e2e tests pass, 87% coverage.',
     'm.gate': 'Gate: deploy to production', 'm.gatewho': 'the “Feature delivery” workflow is waiting for your decision',
     'm.approve': 'Approve', 'm.fix': 'Fix first', 'm.typing': 'is analysing a new Sentry error',
-    'logos.title': 'Works with the tools you already use',
+    'logos.title': 'Works with the tools you already use', 'logos.more': 'more integrations coming soon',
     'flow.eyebrow': 'The whole product cycle', 'flow.title': 'From the first conversation to the fixed bug',
     'flow.lead': 'Every stage is a workflow step. Agents do the work, people decide at the gates, and the diagram shows live where you are.',
     's1.t': 'Discovery', 's1.d': 'A chat conversation becomes a task with its context.',
