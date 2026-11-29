@@ -15,7 +15,7 @@ import {
   type UsageReport,
 } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** PLQ-414 — „shared agent, the caller pays”: who pays for a run, and no silent fallback. */
 

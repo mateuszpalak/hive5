@@ -11,7 +11,7 @@ vi.mock('./api', () => ({
   useSetGateCriterion: () => ({ mutateAsync: vi.fn(async () => ({})), isPending: false }),
   useRefreshGate: () => ({ mutateAsync: vi.fn(async () => ({})), isPending: false }),
 }));
-vi.mock('@/shell', () => ({ useSession: () => ({ user: { id: 'ala' }, hasRole: () => false }) }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')), useSession: () => ({ user: { id: 'ala' }, hasRole: () => false }) }));
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children, className }: { children: unknown; className?: string }) => <a className={className}>{children as never}</a> }));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
 vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: toastMock }));

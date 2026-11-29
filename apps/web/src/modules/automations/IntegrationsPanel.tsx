@@ -109,6 +109,7 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
     setValues({});
     setCleared(new Set());
     setRows(mappingRows(i.slug, i.settings));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the server state changes, not when the parent re-renders
   }, [i.updatedAt, i.slug]);
 
   const dirty = Object.keys(values).length > 0 || cleared.size > 0 || JSON.stringify(rows) !== JSON.stringify(mappingRows(i.slug, i.settings));

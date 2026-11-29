@@ -390,6 +390,7 @@ export function StatusBar() {
   // live region: only changes that matter (connection lost/back, a limit under 20 %, low battery)
   const [said, setSaid] = useState('');
   const watched = useRef<Watched>({ connection: null, limits: {}, battery: null });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every render on purpose: it diffs against the watched ref and only announces changes
   useEffect(() => {
     const next: Watched = {
       connection: show('connection') && wsStatus !== 'idle' ? conn : null,

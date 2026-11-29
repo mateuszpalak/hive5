@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { A2AService, Agent, ExposedAgentView, Id, RemoteAgent, RemoteAgentTask, SendToRemoteAgentInput } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
 import { notFound, type ModuleContext } from '../../sdk.ts';
-import { cardToJson, type AdvertisedSkill } from './card.ts';
+import { cardToJson } from './card.ts';
 import type { RemoteAgents } from './remote.ts';
 import * as repo from './repo.ts';
 import { advertisedSkills, buildCardFor, cardUrl, endpointUrl } from './server.ts';

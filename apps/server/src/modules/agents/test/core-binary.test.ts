@@ -12,7 +12,7 @@ import { createLogger } from '../../../core/logger.ts';
 import { REPO_ROOT } from '../../../core/config.ts';
 import { createTestDatabase, dropDatabase } from '../../../../test/test-db.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
  * Conformance with the real `hive-core` daemon (docs/HIVE-CORE.md §14): runs only when

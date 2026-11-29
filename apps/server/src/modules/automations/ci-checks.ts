@@ -1,4 +1,4 @@
-import type { Id, JsonObject } from '@hive/contracts';
+import type { JsonObject } from '@hive/contracts';
 
 /**
  * CI status of a commit on GitHub (PLAN §15.1 p.12 — „wymagane checki CI” on workflow gates).

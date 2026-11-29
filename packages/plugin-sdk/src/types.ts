@@ -251,16 +251,19 @@ export interface AppPlugin<S = JsonObject> {
 // Plugin module shape: plugins/<slug>/<version>/index.ts default-exports one of these.
 // ---------------------------------------------------------------------------------------------
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the settings type S is erased at the module boundary; the host parses settings with the plugin's own settingsSchema
+type ErasedAppPlugin = AppPlugin<any>;
+
 export type PluginModule =
   | { kind: 'provider'; create(host: PluginHost): ProviderPlugin | Promise<ProviderPlugin> }
-  | { kind: 'app'; create(host: PluginHost): AppPlugin<any> | Promise<AppPlugin<any>> };
+  | { kind: 'app'; create(host: PluginHost): ErasedAppPlugin | Promise<ErasedAppPlugin> };
 
 export function defineProviderPlugin(create: (host: PluginHost) => ProviderPlugin | Promise<ProviderPlugin>): PluginModule {
   return { kind: 'provider', create };
 }
 
 export function defineAppPlugin<S>(create: (host: PluginHost) => AppPlugin<S> | Promise<AppPlugin<S>>): PluginModule {
-  return { kind: 'app', create: create as (host: PluginHost) => AppPlugin<any> | Promise<AppPlugin<any>> };
+  return { kind: 'app', create: create as (host: PluginHost) => ErasedAppPlugin | Promise<ErasedAppPlugin> };
 }
 
 // ---------------------------------------------------------------------------------------------

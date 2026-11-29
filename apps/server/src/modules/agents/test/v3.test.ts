@@ -8,7 +8,7 @@ import { buildGuardSpec, extractAcceptanceCriteria, guardSettingsOf, reinjectCon
 import { capabilitiesFor, decideInvocation, deriveProvenance, parseOwnerCommand } from '../policy.ts';
 import type { AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
 import { dayKeys, TurnCostTracker } from '../usage.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** PLAN §15.1 p.3, p.4, p.8, p.13 — agent safeguards, guard hooks, usage and readable activity. */
 

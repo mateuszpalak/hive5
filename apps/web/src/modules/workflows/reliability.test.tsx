@@ -7,8 +7,8 @@ import type { RunStep, RunView } from './types';
 
 const mutateAsync = vi.fn(async () => ({}));
 vi.mock('./api', () => ({ useReviewStep: () => ({ mutateAsync, isPending: false }) }));
-let admin = false;
-vi.mock('@/shell', () => ({ useSession: () => ({ user: { id: 'u1' }, hasRole: () => admin }) }));
+const admin = false;
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')), useSession: () => ({ user: { id: 'u1' }, hasRole: () => admin }) }));
 
 const { Legend, ReviewBox } = await import('./RunPage');
 

@@ -58,7 +58,7 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
     queryKey: coreKeys.projects(org.id),
     queryFn: () => api.get<ProjectsResponse>('/api/projects'),
   });
-  const projects = projectsQuery.data?.projects ?? [];
+  const projects = useMemo(() => projectsQuery.data?.projects ?? [], [projectsQuery.data]);
   const project = projects.find((p) => p.id === me.settings.currentProjectId) ?? null;
 
   const settingsMutation = useMutation({

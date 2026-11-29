@@ -1,24 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  CHANNEL_TEMPLATE_KIND,
-  PREVIEW_FEATURE_IDS,
-  createChannelFromTemplateBodySchema,
-  renderTemplateVariables,
-  roleAtLeast,
-  templateVariables,
-  type CanvasDocument,
-  type Channel,
-  type ChannelPin,
-  type ChatService,
-  type ChannelTemplateSpec,
-  type ChannelTemplateType,
-  type ChannelTemplateVariable,
-  type Id,
-  type Mention,
-  type OrgRole,
-} from '@hive/contracts';
+import { CHANNEL_TEMPLATE_KIND, PREVIEW_FEATURE_IDS, createChannelFromTemplateBodySchema, renderTemplateVariables, roleAtLeast, templateVariables, type CanvasDocument, type Channel, type ChannelPin, type ChannelTemplateSpec, type ChannelTemplateType, type ChannelTemplateVariable, type Id, type OrgRole } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, HttpError, notFound } from '../../sdk.ts';
 import { channelTemplateManifestSchema, type ChannelTemplateManifest } from './channel-template.ts';

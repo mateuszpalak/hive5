@@ -3,10 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import type { AuthTokenResponse, Device, PairingPollResponse, PairingStartResponse, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
+import type { AgentApproval, AgentDetails, AgentRunDetails, AuthTokenResponse, Device, PairingPollResponse, PairingStartResponse, PersistedRunEvent, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
-import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../../agents/types.ts';
-import { fakeState, writeFakePlugins } from '../../agents/test/fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { generateUserCode, TokenBox } from '../pairing.ts';
 import { rejectionMessage } from '../hub.ts';
 

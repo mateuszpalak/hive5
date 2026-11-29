@@ -2,8 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, PenLine, SendHorizontal } from 'lucide-react';
 import type { ChoiceKey, MessageChoices } from '@hive/contracts';
-import { isEditableTarget, isModalOpen } from '@/lib/shortcuts';
-import { useSession } from '@/shell';
+import { useSession, isEditableTarget, isModalOpen } from '@/shell';
 import { Button, cn, toast } from '@/ui';
 import { chatApi } from '../api';
 import { applyMessage } from '../cache';

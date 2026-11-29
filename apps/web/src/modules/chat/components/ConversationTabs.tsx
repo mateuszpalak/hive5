@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Archive, ArchiveRestore, Check, ChevronDown, MoreHorizontal, Pencil, Plus, RotateCcw, X } from 'lucide-react';
 import type { ChatConversationSummary, Id } from '@hive/contracts';
-import { detectMac, formatShortcut } from '@/lib/shortcuts';
-import { TopBarButton } from '@/shell';
+import { TopBarButton, detectMac, formatShortcut } from '@/shell';
 import { Button, cn, CountBadge, Menu, Spinner, type MenuItem } from '@/ui';
 import { conversationLabel, MAIN_TAB_LABEL } from '../conversations';
 import type { ConversationList } from '../types';

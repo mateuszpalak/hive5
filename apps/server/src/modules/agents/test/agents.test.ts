@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Actor, AuthTokenResponse, CreateTaskInput, KnowledgeService, MemoryItem, Task, TasksService } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent, ProviderInfo } from '../types.ts';
-import { addFakeVersion, fakeState, writeFakePlugins } from './fake-provider.ts';
+import { addFakeVersion, fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 let t: TestApp;
 let owner: AuthTokenResponse;

@@ -3,10 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { CheckCircle2, Copy, Cpu, FileText, FolderOpen, Link2, Link2Off, RefreshCw, Sparkles, SquareTerminal, TriangleAlert } from 'lucide-react';
 import type { Device, PairingStartResponse } from '@hive/contracts';
-import { platform, useSession } from '@/shell';
-import { runnerStateLabel } from '@/platform';
+import { platform, useSession, runnerStateLabel, type LocalCoreSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Markdown, Select, Spinner, StatusDot, Switch, toast } from '@/ui';
-import type { LocalCoreSession } from '@/platform';
 import { pairingApi, runnerKeys, useLocalClaude, useLocalCore, useLocalRunner, useProjects, useRevokeDevice } from './api';
 import { osLabel, pairThisDevice, PairingCancelled } from './pairing';
 

@@ -22,6 +22,7 @@ export const sidebarTabId = (f: SidebarFilter) => `sidebar-filter-${f}`;
 function useSidebarCounts(): Partial<Record<SidebarFilter, number>> {
   const total: Partial<Record<SidebarFilter, number>> = {};
   for (const useCounts of sidebarCountHooks) {
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- sidebarCountHooks is a module-level constant, so the hooks run in the same order on every render
     for (const [f, n] of Object.entries(useCounts()) as [SidebarFilter, number][]) total[f] = (total[f] ?? 0) + n;
   }
   return total;

@@ -26,6 +26,7 @@ export class WsClient {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #shouldRun = false;
   #topics = new Map<string, number>(); // ref counts
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one map for every event type; the typed on() keeps the type per key
   #eventListeners = new Map<string, Set<EventListener<any>>>();
   #frameListeners = new Set<FrameListener>();
   #statusListeners = new Set<() => void>();

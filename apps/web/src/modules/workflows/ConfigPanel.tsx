@@ -390,7 +390,7 @@ function ParamsEditor({ action, value, onChange, nodeIds }: { action: CatalogAct
 }
 
 function ActionForm({ config, set, catalog, nodeIds }: FormProps) {
-  const actions = catalog?.actions ?? [];
+  const actions = useMemo(() => catalog?.actions ?? [], [catalog]);
   const current = str(config['action']);
   const action = actions.find((a) => a.name === current);
   const byApp = useMemo(() => {

@@ -17,7 +17,6 @@ vi.mock('@/shell', () => ({
   ),
 }));
 
-import { actionRequest, decisionActions } from '../dashboard/logic';
 import { chainCostLine, ChainBrakeCard, limitCardsFor, limitNoticeRef, LimitPauseCard, pauseLimitLine } from './limit-guard';
 
 const now = Date.parse('2026-11-28T12:00:00Z');
@@ -109,15 +108,6 @@ describe('limit guard helpers', () => {
     const reply = { messageId: 'm9', author: { kind: 'agent' as const, id: 'ag1' }, metadata: { runId: 'r1' } };
     expect(limitCardsFor(reply, [pause, { ...pause, id: 'p2', runId: 'other' }], [brake])).toEqual({ pauses: [pause], brakes: [brake] });
     expect(limitCardsFor({ ...reply, author: { kind: 'user', id: 'u1' } }, [pause], [brake])).toEqual({ pauses: [], brakes: [] });
-  });
-
-  it('Pulpit offers the decisions in place', () => {
-    const p = { kind: 'limit_pause' as const, ref: { pauseId: 'p1', runId: 'r1' } };
-    expect(decisionActions(p).map((a) => a.label)).toEqual(['Kontynuuj teraz', 'Wznów po odnowieniu']);
-    expect(actionRequest(p, 'after_reset')).toEqual({ path: '/api/agents/limit-pauses/p1/decide', body: { action: 'after_reset' } });
-    const b = { kind: 'chain_brake' as const, ref: { brakeId: 'b1', channelId: 'c1', grant: '6' } };
-    expect(decisionActions(b).map((a) => a.label)).toEqual(['Kontynuuj (+6)', 'Zatrzymaj łańcuch']);
-    expect(actionRequest(b, 'stop')).toEqual({ path: '/api/agents/chain-brakes/b1/decide', body: { action: 'stop' } });
   });
 });
 

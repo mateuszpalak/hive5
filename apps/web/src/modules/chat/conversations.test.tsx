@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
 import type { ChatConversationSummary } from '@hive/contracts';
-import { detectMac, matchesShortcut } from '@/lib/shortcuts';
+import { detectMac, matchesShortcut } from '@/shell';
 import { chatKeys } from './api';
 import { applyMessage, patchMessage, removeMessage, type MessagesData } from './cache';
 import { ConversationTabs, openTabs } from './components/ConversationTabs';

@@ -5,9 +5,12 @@ import { Check, Copy, MessageSquare, Plug, Sparkles, UserPlus, Users, X } from '
 import type { Id, OrgMembersResponse } from '@hive/contracts';
 import { api, coreKeys, useSession } from '@/shell';
 import { Button, cn, DEFAULT_MASCOT, toast } from '@/ui';
+/* eslint-disable hive/module-boundaries -- onboarding walks across modules (Claude account, agents, a first DM): until the web has a typed
+   cross-module surface these reads and the „Nowy agent” dialog are imported from the agents and chat modules (follow-up). */
 import { useAgents, useProviderStatus } from '../agents/api';
 import { openNewAgent, teamTemplate } from '../agents/team-templates';
 import { useChannels } from '../chat/hooks';
+/* eslint-enable hive/module-boundaries */
 import { currentStep, onboardingPatch, onboardingStateOf, onboardingSteps, repoProjects, shouldShowOnboarding, wroteToAgent, type OnboardingStep, type OnboardingStepId } from './onboarding';
 import './onboarding.css';
 

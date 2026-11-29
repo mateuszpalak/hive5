@@ -1,4 +1,4 @@
-import type { Actor, Id, IsoDate, KnowledgeDoc, KnowledgeDocType, KnowledgeScope, KnowledgeService, MemoryItem, Task } from '@hive/contracts';
+import type { Actor, Id, IsoDate, KnowledgeDoc, KnowledgeDocType, KnowledgeScope, KnowledgeService } from '@hive/contracts';
 
 /**
  * Contract extensions owned by the knowledge module (declaration merging — the base methods of

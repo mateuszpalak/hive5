@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const search = vi.fn(async (_query: Record<string, string | undefined>, _limit?: number) => [] as unknown[]);
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
-vi.mock('@/shell', () => ({ useSession: () => ({ user: { id: 'me' }, org: { id: 'org-1' } }), api: {} }));
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/plain-text')>('@/lib/plain-text')), ...(await vi.importActual<typeof import('@/lib/search-chips')>('@/lib/search-chips')), ...(await vi.importActual<typeof import('@/lib/search-chips-ui')>('@/lib/search-chips-ui')), useSession: () => ({ user: { id: 'me' }, org: { id: 'org-1' } }), api: {} }));
 vi.mock('../api', () => ({
   chatKeys: { search: (org: string, q: unknown) => ['chat', 'search', org, q], directory: (o: string) => ['dir', o], channels: (o: string) => ['ch', o] },
   chatApi: { search: (q: Record<string, string | undefined>, limit?: number) => search(q, limit) },

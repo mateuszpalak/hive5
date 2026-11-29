@@ -1,4 +1,4 @@
-import type { Id, Json, JsonObject, MarketplaceKind, MarketplaceService } from '@hive/contracts';
+import type { Id, Json, JsonObject, MarketplaceService } from '@hive/contracts';
 import type { AppContext, AppPlugin, AppManifest, SettingsField, ToolDefinition, WebhookEvent, WebhookRequest } from '@hive/plugin-sdk';
 import { badRequest, createPluginKv, notFound, type ModuleContext } from '../../sdk.ts';
 import { SecretBox } from './crypto.ts';

@@ -2,7 +2,6 @@ import type { Actor, AgentRunEvent, CreateTaskInput, Id, JsonObject, KnowledgeDo
 import { describeProvenance, payerBlockReason, provenanceHasOwnerAuthority } from '@hive/contracts';
 import type { AppContext, AppPlugin } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
-import { createPluginKv } from '../../sdk.ts';
 import { evaluate, toStr, truthy } from './expression.ts';
 import { classifyEdge, type GraphIndex } from './graph.ts';
 import { renderDeep } from './template.ts';

@@ -10,7 +10,7 @@ import { InstallDialog } from './InstallDialog';
 import { formatBytes, formatDate, isEditableKind, isCatalogKind, KIND_META } from './lib';
 import { SettingsForm } from './SettingsForm';
 import { NewChannelFromTemplateDialog } from './templates/NewChannelFromTemplate';
-import type { CatalogItemDetail, CatalogKind } from './types';
+import type { CatalogItemDetail } from './types';
 
 type Tab = 'overview' | 'deps' | 'changelog' | 'files' | 'settings';
 

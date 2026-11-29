@@ -3,13 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import WebSocket from 'ws';
-import type { AuthTokenResponse, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
+import type { AgentApproval, AgentDetails, AgentRunDetails, AuthTokenResponse, PersistedRunEvent, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
 import { buildApp, type HiveApp } from '../../../app.ts';
 import { loadConfig, type HiveConfig } from '../../../core/config.ts';
 import { createLogger } from '../../../core/logger.ts';
 import { createTestDatabase, dropDatabase } from '../../../../test/test-db.ts';
-import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../../agents/types.ts';
-import { fakeState, writeFakePlugins } from '../../agents/test/fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /** HIVE-CORE.md §10.4: a device keeps running across a hive-server restart and the new process adopts the run. */
 

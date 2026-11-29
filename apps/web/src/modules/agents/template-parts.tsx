@@ -1,9 +1,8 @@
 import { useQueries } from '@tanstack/react-query';
 import { Plug, ShieldCheck, Sparkles } from 'lucide-react';
-import { api, useSession } from '@/shell';
+import { api, catalogKeys, useSession } from '@/shell';
 import { Badge } from '@/ui';
-import { mkKeys } from '../marketplace/api';
-import type { CatalogItemDetail, CatalogItemView } from '../marketplace/types';
+import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 import { PERMISSIONS } from './format';
 
 /** Details of every agent template (role, needs) — the same cache entries as the marketplace item page. */
@@ -11,7 +10,7 @@ export function useTemplateDetails(items: CatalogItemView[]) {
   const { org } = useSession();
   return useQueries({
     queries: items.map((i) => ({
-      queryKey: mkKeys.item(org.id, 'agent', i.slug),
+      queryKey: catalogKeys.item(org.id, 'agent', i.slug),
       queryFn: () => api.get<{ item: CatalogItemDetail }>(`/api/marketplace/items/agent/${i.slug}`).then((r) => r.item),
       staleTime: 60_000,
     })),

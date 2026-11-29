@@ -33,7 +33,7 @@ let admin = false;
 const post = vi.fn();
 const navigate = vi.fn();
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate, useSearch: () => ({}), Link: ({ children }: { children: unknown }) => children }));
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/catalog-keys')>('@/lib/catalog-keys')),
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [{ id: 'p1', name: 'Sklep' }], project: null, hasRole: () => admin }),
   useWsEvent: () => {},
   useFeature: () => true,

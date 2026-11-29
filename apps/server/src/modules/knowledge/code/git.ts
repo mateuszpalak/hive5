@@ -65,6 +65,7 @@ async function git(args: string[], cwd: string, env: Record<string, string> = {}
   } catch (err) {
     const e = err as { stderr?: string; message?: string };
     const msg = (e.stderr || e.message || 'git failed').replace(/AUTHORIZATION: basic \S+/gi, 'AUTHORIZATION: ***').trim().split('\n').slice(-3).join(' ');
+    // eslint-disable-next-line preserve-caught-error -- the raw error carries the unredacted AUTHORIZATION header; only the redacted message leaves
     throw new Error(msg.slice(0, 500));
   }
 }

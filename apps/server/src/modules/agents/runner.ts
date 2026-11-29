@@ -32,7 +32,7 @@ import {
   type RunStatus,
   type TokenUsage,
 } from '@hive/contracts';
-import type { AgentSessionSpec, CoreApproval, HiveCoreClient } from '@hive/hive-core-client';
+import type { CoreApproval, HiveCoreClient } from '@hive/hive-core-client';
 import type { ProviderSession, ToolCallContext, ToolDefinition } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, HttpError, notFound, REPO_ROOT } from '../../sdk.ts';
@@ -170,17 +170,16 @@ export class LiveRun implements AgentRunHandle {
   }
 
   get events(): AsyncIterable<AgentRunEvent> {
-    const self = this;
-    return {
-      async *[Symbol.asyncIterator]() {
-        let i = 0;
-        while (true) {
-          while (i < self.#buffer.length) yield self.#buffer[i++]!;
-          if (self.#finished) return;
-          await new Promise<void>((resolve) => self.#waiters.add(resolve));
-        }
-      },
-    };
+    return { [Symbol.asyncIterator]: () => this.#replay() };
+  }
+
+  async *#replay(): AsyncGenerator<AgentRunEvent> {
+    let i = 0;
+    while (true) {
+      while (i < this.#buffer.length) yield this.#buffer[i++]!;
+      if (this.#finished) return;
+      await new Promise<void>((resolve) => this.#waiters.add(resolve));
+    }
   }
 
   async cancel(reason?: string): Promise<void> {

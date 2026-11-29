@@ -120,6 +120,7 @@ export function withSecretsFile(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   try {
     parsed = parseEnv(readFileSync(path, 'utf8')) as Record<string, string>;
   } catch (err) {
+    // eslint-disable-next-line preserve-caught-error -- the cause may quote the secrets file; the message keeps only its reason
     throw new Error(`Nie można odczytać HIVE_SECRETS_FILE (${path}): ${err instanceof Error ? err.message : String(err)}`);
   }
   const out: NodeJS.ProcessEnv = { ...env };

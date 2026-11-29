@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { CatalogItemDetail, CatalogItemView } from '../marketplace/types';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 
 /** PLQ-413 — „Nowy agent”: first step „Z szablonu” / „Od zera”; since U6 the full form behind the dialog. */
 
@@ -85,7 +85,10 @@ vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({}),
   Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a>,
 }));
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/catalog-keys')>('@/lib/catalog-keys')),
+  useCatalogItems: (kind?: string) => useQuery({ queryKey: ['marketplace', 'o1', 'items', kind ?? 'all', ''], queryFn: () => get('/api/marketplace/items').then((r) => (r as { items: unknown }).items) }),
+  useCatalogItem: (kind: string, slug: string) => useQuery({ queryKey: ['marketplace', 'o1', 'item', kind, slug, 'latest'], queryFn: () => get(`/api/marketplace/items/${kind}/${slug}`).then((r) => (r as { item: unknown }).item) }),
+
   useSession: () => ({ org: { id: 'o1' }, user: { id: 'u1' }, projects: [], project: null, hasRole: () => admin }),
   coreKeys: { members: (id: string) => ['core', 'members', id] },
   api: { get: (url: string) => get(url), post: (...args: unknown[]) => post(...args) },

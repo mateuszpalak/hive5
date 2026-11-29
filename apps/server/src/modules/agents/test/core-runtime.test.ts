@@ -11,7 +11,7 @@ import { loadConfig, type HiveConfig } from '../../../core/config.ts';
 import { createLogger } from '../../../core/logger.ts';
 import { createTestDatabase, dropDatabase } from '../../../../test/test-db.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../types.ts';
-import { fakeState, writeFakePlugins } from './fake-provider.ts';
+import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
  * PLAN §4b / docs/HIVE-CORE.md §11: server runs executed by the hive-core daemon (FakeCore on a
