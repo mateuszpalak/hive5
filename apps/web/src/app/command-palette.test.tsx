@@ -129,6 +129,19 @@ describe('⌘K palette', () => {
     expect(screen.getByText('Skróty klawiaturowe')).toBeTruthy();
   });
 
+  it('finds the Support page and „Zgłoś problem” by what people type when something breaks (PLQ-466)', async () => {
+    renderShell();
+    press('k', { ctrlKey: true });
+    fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'pomoc' } });
+    fireEvent.click(await screen.findByText('Zgłoś problem'));
+    expect(nav.push).toHaveBeenCalledWith('/support#zglos-problem');
+
+    press('k', { ctrlKey: true });
+    fireEvent.change(await screen.findByPlaceholderText('Szukaj kanałów, osób, zadań, dokumentów…'), { target: { value: 'support' } });
+    fireEvent.click(await screen.findByRole('option', { name: /^Support/ }));
+    expect(nav.push).toHaveBeenLastCalledWith('/support');
+  });
+
   it('searches tasks and knowledge on the server', async () => {
     renderShell();
     press('k', { ctrlKey: true });
