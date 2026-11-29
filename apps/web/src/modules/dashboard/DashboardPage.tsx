@@ -117,7 +117,7 @@ export function DashboardPage() {
     if (!data) return null;
     switch (id) {
       case 'ask':
-        return <AskAgentWidget key={id} settings={dash} onSave={saveDash} defaultProjectId={projectId} {...(editing ? {} : { inputRef: askInput })} />;
+        return <AskAgentWidget key={id} settings={dash} onSave={saveDash} {...(editing ? {} : { inputRef: askInput })} />;
       case 'recap':
         return <RecapWidget key={id} data={data} settings={dash} onSave={saveDash} />;
       case 'reminders':
