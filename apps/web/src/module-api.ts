@@ -218,6 +218,17 @@ export interface AgentDmSlotProps {
 }
 
 /**
+ * Props of `profile.agent`: an agent's profile shown in place of a navigation — the chat's right
+ * sidebar when a person clicks an agent's name (PLQ-463). The agents module renders its agent page's
+ * „Profil agenta” block; render only the first entry and keep a fallback.
+ */
+export interface AgentProfileSlotProps {
+  agentId: Id;
+  /** id for the agent's name heading (the host labels its region with it) */
+  titleId?: string;
+}
+
+/**
  * Extension points rendered by one module and filled by others (`<ModuleSlot>` from '@/shell'):
  * - `chat.agent-reply` — under an agent's reply in chat (the agents module's work block, idea W1)
  * - `channel.header` — buttons / chips in a channel header (canvas button, pinned workflows)
@@ -228,6 +239,7 @@ export interface AgentDmSlotProps {
  * - `chat.message.after` — cards under a chat message (agent approvals, workflow gate summary)
  * - `notice.avatar` / `notice.actions` — the face and in-place actions of a Notice Island notice
  * - `chat.dm.top`    — pinned above the messages of a DM with an agent (new agent's setup checklist)
+ * - `profile.agent`  — an agent's profile outside the agent page (chat's right sidebar, PLQ-463)
  * - `catalog.icon`   — the marketplace's logo of an app/provider (Settings → Konta AI, Integracje); render
  *   only the first entry (`slotEntries('catalog.icon')[0]`) and keep a fallback
  */
@@ -279,6 +291,7 @@ export interface ModuleSlotProps {
   'chat.message.after': ChatMessageSlotProps;
   'chat.agent-reply': AgentReplySlotProps;
   'chat.dm.top': AgentDmSlotProps;
+  'profile.agent': AgentProfileSlotProps;
   'dashboard.decision': DecisionSlotProps;
 }
 export type ModuleSlotName = keyof ModuleSlotProps;

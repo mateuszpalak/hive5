@@ -3,9 +3,8 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowRight, Check, Copy, Download, ExternalLink, LogOut, RefreshCw, Sparkles, Store } from 'lucide-react';
 import { platform, slotEntries, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, Field, Input, Spinner, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, Field, Input, LimitMeter, Spinner, toast } from '@/ui';
 import { agentKeys, providerStatusQuery, refreshLimits, useProviderLimits, useProviderLogin, useProviders, useProviderStatus, useUpdateProvider } from './api';
-import { LimitBar } from './components';
 import { relativeTime } from './format';
 import type { ProviderInfo, ProviderLoginStart } from './types';
 
@@ -228,7 +227,7 @@ function Limits({ provider }: { provider: ProviderInfo }) {
         <>
           <div className="grid gap-4 sm:grid-cols-2">
             {limits.data.windows.map((w) => (
-              <LimitBar key={w.id} window={w} />
+              <LimitMeter key={w.id} label={w.label} usedPercent={w.usedPercent} resetsAt={w.resetsAt} />
             ))}
           </div>
           <p className="text-xs text-subtle">

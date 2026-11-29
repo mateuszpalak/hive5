@@ -134,6 +134,18 @@ describe('settings page', () => {
     expect(screen.getByText('Wygląd').closest('[aria-current="page"]')).toBeNull();
   });
 
+  it('shows the role as a neutral chip in the „Twój profil” header (PLQ-468)', () => {
+    session.role = 'owner';
+    renderPage();
+    const chip = screen.getByText(/Właściciel · Acme/);
+    expect(chip.getAttribute('data-tone')).toBe('neutral');
+    expect(chip.querySelector('svg')).toBeTruthy(); // the role icon
+    const card = screen.getByText('Twój profil').closest('.rounded-xl')!;
+    expect(card.contains(chip)).toBe(true);
+    expect(screen.getAllByText(/Właściciel · Acme/)).toHaveLength(1); // no separate role card any more
+    expect(screen.getByText('ja@acme.example')).toBeTruthy();
+  });
+
   it('keeps the theme picker only in Wygląd; the overview shows the choice and links there', () => {
     const { rerender } = renderPage();
     expect(screen.queryByRole('radiogroup', { name: 'Motyw' })).toBeNull();

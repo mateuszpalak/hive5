@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { AgentRunEvent } from '@hive/contracts';
-import { ChipsInput, LimitBar } from './components';
-import { formatResetAt, formatResetIn, formatUsage, limitTone, preview, relativeTime } from './format';
+import { ChipsInput } from './components';
+import { formatUsage, preview, relativeTime } from './format';
 import { Picker, defaultValues } from './AgentForm';
 import { toAgentBody } from './api';
 import { buildTranscript, mergeEvents, splitToolName } from './transcript';
@@ -66,18 +66,7 @@ describe('transcript', () => {
 });
 
 describe('format', () => {
-  it('formats reset times', () => {
-    expect(formatResetIn(null, NOW)).toBe('');
-    expect(formatResetIn('2026-11-26T09:00:00Z', NOW)).toBe('odnowiony');
-    expect(formatResetIn('2026-11-26T10:20:00Z', NOW)).toBe('za 20 min');
-    expect(formatResetIn('2026-11-26T12:15:00Z', NOW)).toBe('za 2 godz. 15 min');
-    expect(formatResetIn('2026-11-27T13:00:00Z', NOW)).toBe('za 1 dzień 3 godz.');
-    expect(formatResetIn('2026-11-29T10:00:00Z', NOW)).toBe('za 3 dni');
-    expect(formatResetAt('2026-11-26T12:15:00Z', NOW)).toMatch(/^dziś \d{2}:\d{2}$/);
-  });
-
-  it('classifies usage and formats tokens', () => {
-    expect([limitTone(null), limitTone(10), limitTone(75), limitTone(95)]).toEqual(['unknown', 'ok', 'warning', 'danger']);
+  it('formats tokens and relative time', () => {
     expect(formatUsage({ inputTokens: 1200, outputTokens: 300, costUsd: 0.0123 })).toBe('1,5 tys. tokenów · ≈ $0.012');
     expect(relativeTime('2026-11-26T09:58:00Z', NOW)).toBe('2 min temu');
     expect(preview({ a: 'x'.repeat(300) }, 20)).toHaveLength(20);
@@ -90,13 +79,6 @@ describe('format', () => {
 });
 
 describe('components', () => {
-  it('renders a limit bar with percentage and reset', () => {
-    render(<LimitBar window={{ id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent: 92.4, resetsAt: '2026-11-26T12:00:00Z' }} now={NOW} />);
-    expect(screen.getByText('92%')).toBeTruthy();
-    expect(screen.getByRole('progressbar', { name: 'Sesja (5 godzin)' }).getAttribute('aria-valuenow')).toBe('92');
-    expect(screen.getByText(/Reset za 2 godz\./)).toBeTruthy();
-  });
-
   it('edits chips with Enter and Backspace', () => {
     function Harness() {
       const [v, setV] = useState<string[]>(['zwięzły']);

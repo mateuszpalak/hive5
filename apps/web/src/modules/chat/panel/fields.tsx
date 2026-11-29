@@ -1,23 +1,43 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { UserMinus } from 'lucide-react';
 import { CHANNEL_NOTIFICATION_LEVEL_LABELS, CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
-import { ProfileTrigger, RunnerSelect, usePresence, useSession } from '@/shell';
+import { RunnerSelect, usePresence, useSession } from '@/shell';
 import { Avatar, Badge, Button, Field, Select, StatusText, agentStatus, personStatus, toast } from '@/ui';
 import { chatApi } from '../api';
+import { ChatProfileLink } from '../components/ProfileLink';
 import { patchChannel } from '../cache';
 import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel } from '../components/NotificationMenu';
 import { isDirect } from '../format';
 import { useDirectory } from '../hooks';
 import type { ChannelMemberInfo, ChannelSummary } from '../types';
 
-/** One member of a conversation: opens their profile; managers can remove them. */
-export function MemberRow({ m, canRemove, onRemove, isMe }: { m: ChannelMemberInfo; canRemove: boolean; onRemove: () => void; isMe: boolean }) {
+/** One member of a conversation: opens their profile in the right sidebar (PLQ-463); managers can remove them. */
+export function MemberRow({
+  m,
+  canRemove,
+  onRemove,
+  isMe,
+  onOpenProfile,
+}: {
+  m: ChannelMemberInfo;
+  canRemove: boolean;
+  onRemove: () => void;
+  isMe: boolean;
+  /** after a plain click opened the profile (a dialog closes so the sidebar is visible) */
+  onOpenProfile?: () => void;
+}) {
   const presence = usePresence(m.kind === 'user' ? m.id : null);
   const { data: directory } = useDirectory();
   const status = m.kind === 'agent' ? agentStatus(directory?.agents.find((a) => a.id === m.id)) : personStatus(directory?.users.find((u) => u.id === m.id));
   return (
     <li className="flex items-center gap-3 px-3 py-2">
-      <ProfileTrigger target={{ kind: m.kind, id: m.id }} name={m.name} labelled className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 hover:bg-surface-2">
+      <ChatProfileLink
+        target={{ kind: m.kind, id: m.id }}
+        name={m.name}
+        labelled
+        {...(onOpenProfile ? { onOpen: onOpenProfile } : {})}
+        className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 hover:bg-surface-2"
+      >
         <Avatar name={m.name} src={m.avatarUrl} size="sm" kind={m.kind} {...(m.kind === 'user' ? { status: presence } : {})} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">
@@ -33,7 +53,7 @@ export function MemberRow({ m, canRemove, onRemove, isMe }: { m: ChannelMemberIn
             )}
           </span>
         </span>
-      </ProfileTrigger>
+      </ChatProfileLink>
       {m.kind === 'agent' && <Badge>agent</Badge>}
       {canRemove && (
         <Button variant="ghost" size="icon-sm" onClick={onRemove} aria-label={`Usuń ${m.name}`} title="Usuń z kanału">

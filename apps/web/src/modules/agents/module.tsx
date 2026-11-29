@@ -14,6 +14,7 @@ import { validateNewAgentSearch } from './new-agent';
 import { NewAgentDialogHost } from './NewAgentDialogHost';
 import { openNewAgent } from './team-templates';
 import { AgentSetupDmSlot } from './AgentSetupSlot';
+import { AgentProfileSlot } from './AgentProfileSlot';
 import { PermissionRulesPanel } from './permission-rules';
 import { ChannelPlanFirstToggle, ChatPlanCards, PlanNoticeActions, PlanRealtime } from './plan-first';
 import { ChannelAutonomyOptions, ChannelAutonomySlot, ProjectAutonomySlot } from './autonomy';
@@ -70,6 +71,8 @@ export default defineWebModule({
     ],
     // U6: what is left to set up, pinned at the top of a new agent's DM
     'chat.dm.top': [{ id: 'agents.setup', order: 10, component: AgentSetupDmSlot }],
+    // PLQ-463: the agent page's „Profil agenta” block where a name opens a profile in place (chat's right sidebar)
+    'profile.agent': [{ id: 'agents.profile', order: 10, component: AgentProfileSlot }],
     // PLQ-430: the autonomy level of a channel (chip in the header) and of a project (Settings → Projekty)
     // PLQ-433: the conversation's „Najpierw plan” default, next to its autonomy level
     'channel.header': [

@@ -232,6 +232,8 @@ export function ChannelSettingsDialog({
                     isMe={m.kind === 'user' && m.id === user.id}
                     canRemove={canManage && !(m.kind === 'user' && m.id === user.id) && !(channel.isDefault && m.kind === 'user')}
                     onRemove={() => remove.mutate({ kind: m.kind, id: m.id })}
+                    // the profile opens in the right sidebar (PLQ-463): the dialog steps aside
+                    onOpenProfile={onClose}
                   />
                 ))}
               </ul>
