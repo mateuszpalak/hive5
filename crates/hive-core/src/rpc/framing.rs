@@ -63,6 +63,7 @@ fn finish(mut line: Vec<u8>) -> Vec<u8> {
 }
 
 /// Serialize one message as an NDJSON line.
+#[expect(clippy::expect_used, reason = "a serde_json::Value always serializes")]
 pub fn encode_line(v: &serde_json::Value) -> String {
     let mut s = serde_json::to_string(v).expect("json values always serialize");
     s.push('\n');

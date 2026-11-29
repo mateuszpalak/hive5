@@ -1,7 +1,7 @@
 /**
  * Data of the status bar. Everything reuses what the app already has: the dashboard feed (limits,
  * agents, decisions, devices — the same query the Pulpit uses, refreshed by WS events), the WS
- * connection state, `/api/health` (version + latency, once a minute) and, in the desktop app, the
+ * connection state, `/api/health` (version + latency + contract revision, once a minute) and, in the desktop app, the
  * `host_metrics` command (every 5 s while the window is visible; React Query pauses intervals in
  * the background).
  */
@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DashboardData, HiveEventType } from '@hive/contracts';
 import { api } from '@/lib/api';
+import { fetchServerHealth, SERVER_HEALTH_KEY } from '@/lib/server-health';
 import { useWsEvent, useWsStatus } from '@/lib/hooks';
 import { ws } from '@/lib/ws';
 import { platform } from '@/platform';
@@ -81,21 +82,12 @@ export function useHostMetrics(enabled: boolean) {
   });
 }
 
-export interface Health {
-  version: string | null;
-  latencyMs: number;
-}
-
 /** server version and round-trip time; measured again when the connection comes back */
 export function useServerHealth(enabled: boolean) {
   const status = useWsStatus();
   const query = useQuery({
-    queryKey: ['status-bar', 'health'],
-    queryFn: async (): Promise<Health> => {
-      const t0 = performance.now();
-      const r = await api.get<{ version?: string }>('/api/health', { noOrg: true });
-      return { version: r.version ?? null, latencyMs: Math.round(performance.now() - t0) };
-    },
+    queryKey: SERVER_HEALTH_KEY,
+    queryFn: fetchServerHealth,
     enabled,
     refetchInterval: HEALTH_POLL_MS,
     retry: false,

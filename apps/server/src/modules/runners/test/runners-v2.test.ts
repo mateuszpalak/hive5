@@ -3,7 +3,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import type { AgentApproval, AgentDetails, AgentRunDetails, AuthTokenResponse, Device, PairingPollResponse, PairingStartResponse, PersistedRunEvent, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
+import {
+  API_CONTRACT_REVISION,
+  type AgentApproval,
+  type AgentDetails,
+  type AgentRunDetails,
+  type AuthTokenResponse,
+  type Device,
+  type PairingPollResponse,
+  type PairingStartResponse,
+  type PersistedRunEvent,
+  type RegisterDeviceResponse,
+  type RunnerServerMessage,
+} from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 import { generateUserCode, TokenBox } from '../pairing.ts';
@@ -143,7 +155,7 @@ describe('device pairing (device-code flow)', () => {
     const dev = new V2Device();
     await dev.connect(token);
     const hello = await dev.next('hello');
-    expect(hello).toMatchObject({ deviceId: approved.body.device.id, protocol: 2 });
+    expect(hello).toMatchObject({ deviceId: approved.body.device.id, protocol: 2, contractRevision: API_CONTRACT_REVISION });
     expect(hello.features).toEqual(expect.arrayContaining(['seq', 'resume', 'approvals']));
     await dev.close();
   });

@@ -58,6 +58,7 @@ export { usePaletteCommands, registerPaletteCommands, openCommandPalette, openSh
 export { fuzzyScore, foldText } from './lib/fuzzy';
 export { api, ApiError, apiUrl } from './lib/api';
 export { ws } from './lib/ws';
+export { CAPABILITY_LABEL, serverSupports, useServerCapability, useServerContract } from './lib/server-contract';
 export { useWsEvent, useWsTopic, useWsStatus, usePresence, useOnlineUsers, useTyping } from './lib/hooks';
 export { queryClient, coreKeys } from './lib/query';
 export { platform } from './platform';

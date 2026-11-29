@@ -1,5 +1,6 @@
 import { ORG_HEADER, type ApiErrorBody } from '@hive/contracts';
 import { platform } from '@/platform';
+import { serverSupports } from './server-contract';
 
 /** Error thrown by `api.*` for non-2xx responses. */
 export class ApiError extends Error {
@@ -94,6 +95,9 @@ async function networkError(method: string, path: string): Promise<ApiError> {
   } catch {
     return offline;
   }
+  // PLQ-421: a server that says it lacks `cors-methods` blocks PUT/PATCH/DELETE from the desktop app
+  if (serverSupports('cors-methods') === false && method !== 'GET' && method !== 'POST')
+    return new ApiError(0, 'blocked', `Ten serwer Hive5 nie przyjmuje żądań ${method} z aplikacji desktopowej. Poproś administratora o aktualizację serwera.`);
   return new ApiError(
     0,
     'blocked',

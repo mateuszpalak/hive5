@@ -192,8 +192,9 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
 | web / packages / plugins | `npx vitest run apps/web packages` (one module: `npx vitest run apps/web/src/modules/<m>`) |
 | server | needs Postgres: `npm run db:up` (127.0.0.1:5442), then `TEST_DATABASE_URL=postgres://hive:<pw>@127.0.0.1:5442/hive_test npx vitest run apps/server/src/modules/<m>` (whole server: `npx vitest run --project server`). Without `TEST_DATABASE_URL` the tests use `POSTGRES_PASSWORD` (default `hive`) on the same port |
 | web build | `npm run build` |
-| Rust daemon | `npm run core:test`; `cargo clippy --locked --manifest-path crates/hive-core/Cargo.toml --all-targets -- -D warnings` |
-| desktop shell | `cargo check` in `apps/desktop/src-tauri` |
+| Rust daemon | `npm run core:test`; `cargo fmt --manifest-path crates/hive-core/Cargo.toml --check`; `cargo clippy --locked --manifest-path crates/hive-core/Cargo.toml --all-targets -- -D warnings` |
+| desktop shell | in `apps/desktop/src-tauri`: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` (needs `apps/web/dist`, e.g. `npm run build`) |
+| Rust dependencies | `cargo deny --manifest-path <crate>/Cargo.toml --config deny.toml --locked check` (policy: `deny.toml`) |
 | end to end | `npm run smoke` against a fresh DB with `ALLOW_DEV_LOGIN=1` (see `docs/ARCHITECTURE.md`) |
 
 - `npm run check` = typecheck + lint + format check + `npm run test:unit` (the web and packages
@@ -206,8 +207,9 @@ Run what your change can break; don't re-run unchanged broad suites for a docs-o
   `src/sdk.ts` (tests may use `app.ts`/`core`, never another module; shared fixtures live in
   `apps/server/test/`); `@hive/contracts` imports only `zod`. Need something from the app in a web
   module? Export it from `apps/web/src/shell.ts`.
-- CI (`.github/workflows/ci.yml`) runs lint + format check, typecheck, build, `npm test` on pgvector Postgres,
-  `cargo test` + clippy, root run-as tests and Windows checks.
+- CI (`.github/workflows/ci.yml`) runs lint + format check, typecheck, build, `npm test` on pgvector
+  Postgres, `cargo test`, cargo fmt + clippy for both Rust crates, cargo deny, root run-as tests and
+  Windows checks.
 - Tests use no network: inject fakes (provider plugin, `FakeCore`, fetch). Server tests clone a
   per-run template DB, so parallel runs don't interfere.
 

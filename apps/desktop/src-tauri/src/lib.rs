@@ -1,6 +1,6 @@
 //! Hive5 desktop shell. The UI is the `apps/web` build; this crate only adds native glue:
 //! deep links (`hive5://`), loopback login listener, OS keychain for the session token,
-//! notifications, tray with unread badge, single instance, auto-update, and the Hive5 Core sidecar
+//! notifications, tray with unread badge, single instance, auto-update through the server (`updates.rs`), and the Hive5 Core sidecar
 //! (local agent runtime + device runner, see `core.rs`).
 
 use tauri::{AppHandle, Manager};
@@ -15,6 +15,9 @@ mod host_metrics;
 mod secure;
 #[cfg(desktop)]
 mod tray;
+#[cfg(desktop)]
+mod updates;
+mod webview_guard;
 
 const MAIN_WINDOW: &str = "main";
 
@@ -90,6 +93,26 @@ fn start_auth_listener(app: AppHandle) -> Result<u16, String> {
     }
 }
 
+/// Open a link outside the app (system browser / mail client): `https:`, `mailto:`, and plain
+/// `http:` only for loopback or the configured server (see `webview_guard::external_open_allowed`).
+#[tauri::command]
+fn open_external(app: AppHandle, url: String) -> Result<(), String> {
+    webview_guard::open_external(&app, &url)
+}
+
+/// Check that an address is a Hive5 server (`GET /auth/config`) before the UI saves it; the
+/// webview's CSP only reaches the server it is already configured for.
+#[tauri::command]
+async fn probe_server(url: String) -> Result<(), String> {
+    #[cfg(desktop)]
+    return webview_guard::probe_server(&url).await;
+    #[cfg(mobile)]
+    {
+        let _ = url;
+        Err("probe not available on this platform".into())
+    }
+}
+
 /// Unread counter → tray tooltip/title (the dock/taskbar badge is set from JS).
 #[tauri::command]
 fn set_unread(app: AppHandle, count: u32) {
@@ -160,10 +183,7 @@ async fn core_call(app: AppHandle, method: String, params: Option<serde_json::Va
             return Err(serde_json::json!({ "code": -32601, "message": format!("Metoda {method} jest niedostępna z aplikacji") }));
         }
         let mgr = app.state::<core::CoreManager>();
-        return mgr
-            .call(&app, &method, params.unwrap_or(serde_json::Value::Null))
-            .await
-            .map_err(|e| serde_json::to_value(e).unwrap_or_default());
+        return mgr.call(&app, &method, params.unwrap_or(serde_json::Value::Null)).await.map_err(|e| serde_json::to_value(e).unwrap_or_default());
     }
     #[cfg(mobile)]
     {
@@ -235,7 +255,7 @@ fn core_set_keep_running(app: AppHandle, keep: bool) -> Result<(), String> {
     {
         let mut s = core::load_settings(&app);
         s.keep_running = keep;
-        return core::save_settings(&app, &s);
+        core::save_settings(&app, &s)
     }
     #[cfg(mobile)]
     {
@@ -267,7 +287,7 @@ async fn pick_folder(app: AppHandle, title: Option<String>) -> Result<Option<Str
         dialog.pick_folder(move |folder| {
             let _ = tx.send(folder.and_then(|f| f.into_path().ok()).map(|p| p.to_string_lossy().into_owned()));
         });
-        return rx.await.map_err(|e| e.to_string());
+        rx.await.map_err(|e| e.to_string())
     }
     #[cfg(mobile)]
     {
@@ -320,7 +340,38 @@ fn hostname() -> Option<String> {
     std::process::Command::new("hostname").output().ok().and_then(|o| clean(String::from_utf8_lossy(&o.stdout).into_owned()))
 }
 
+/// Check for an app update through the configured Hive5 server (or the build-time endpoint).
+/// Returns `{ version, notes }` or null when the app is up to date.
+#[tauri::command]
+async fn app_update_check(app: AppHandle, server_url: String) -> Result<Option<serde_json::Value>, String> {
+    #[cfg(desktop)]
+    {
+        let info = updates::check(&app, &server_url).await?;
+        info.map(|i| serde_json::to_value(i).map_err(|e| e.to_string())).transpose()
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, server_url);
+        Ok(None)
+    }
+}
+
+/// Download and install the update found by the last `app_update_check` (signature-verified).
+#[tauri::command]
+async fn app_update_install(app: AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        updates::install(&app).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        Err(NO_CORE.into())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[allow(clippy::expect_used)] // without a built app there is no window and no runtime: aborting is the only option
 pub fn run() {
     let mut builder = tauri::Builder::default();
 
@@ -335,7 +386,8 @@ pub fn run() {
             .plugin(tauri_plugin_updater::Builder::new().build())
             .plugin(tauri_plugin_process::init())
             .plugin(tauri_plugin_dialog::init())
-            .manage(core::CoreManager::default());
+            .manage(core::CoreManager::default())
+            .manage(updates::PendingUpdate::default());
     }
 
     builder
@@ -348,6 +400,8 @@ pub fn run() {
             secure_set,
             secure_delete,
             start_auth_listener,
+            open_external,
+            probe_server,
             set_unread,
             core_info,
             core_start,
@@ -362,9 +416,14 @@ pub fn run() {
             pick_folder,
             check_repo_path,
             device_info,
-            host_metrics
+            host_metrics,
+            app_update_check,
+            app_update_install
         ])
         .setup(|app| {
+            // the main window is `create: false` in tauri.conf.json: built here with the CSP,
+            // navigation and new-window guards (webview_guard.rs)
+            webview_guard::build_window(app.handle(), MAIN_WINDOW)?;
             #[cfg(desktop)]
             {
                 // Register hive5:// at runtime too (needed for `tauri dev` and AppImage on Linux,
