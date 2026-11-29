@@ -3,10 +3,11 @@ import { LayoutGrid } from 'lucide-react';
 import type { NavItem, SidebarSection } from '@/module-api';
 import { SettingsSectionNav } from './SettingsPage';
 import { SidebarLink, SidebarNavGroup } from './sidebar-parts';
-import { allNavItems } from './TopNav';
+import { SupportSectionNav } from './support/SupportPage';
+import { allNavItems, SUPPORT_NAV_ITEM } from './TopNav';
 
 /**
- * Section sidebar blocks of the app itself (PLQ-445): Ustawienia's tabs, and a fallback for the few
+ * Section sidebar blocks of the app itself (PLQ-445): Ustawienia's tabs, Support's shortcuts (PLQ-466), and a fallback for the few
  * pages outside every rail section (/home, „Nie ma takiej strony”) so no screen goes without one.
  */
 
@@ -26,5 +27,6 @@ function SectionsBlock() {
 
 export const CORE_SIDEBAR_SECTIONS: SidebarSection[] = [
   { id: 'settings.tabs', nav: '/settings', order: 10, component: SettingsSectionNav },
+  { id: 'support.nav', nav: SUPPORT_NAV_ITEM.to, order: 10, component: SupportSectionNav },
   { id: 'core.sections', nav: FALLBACK_NAV_ITEM.to, order: 10, component: SectionsBlock },
 ];

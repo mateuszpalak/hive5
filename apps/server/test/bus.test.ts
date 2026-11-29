@@ -166,6 +166,8 @@ describe('WebSocket hub', () => {
     expect(res.statusCode).toBe(200);
     const health = serverHealthSchema.parse(res.json());
     expect(health).toMatchObject({ ok: true, contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] });
+    // PLQ-466: no support contact configured → the field is absent
+    expect(health.support).toBeUndefined();
   });
 
   it('rejects unauthenticated connections with 4401', async () => {

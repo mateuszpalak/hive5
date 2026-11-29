@@ -3,6 +3,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
+import type { SupportContact } from '@hive/contracts';
 
 /** Repository root (apps/server/src/core → ../../../..). */
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -70,6 +71,18 @@ const envSchema = z.object({
    * next to HIVE_DESKTOP_UPDATE_MANIFEST_URL (and <HIVE_DATA_DIR>/desktop/latest-preview.json).
    */
   HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL: z.string().default(''),
+  /** PLQ-466: where people get help (http/https), shown on the „Support” page; empty = no link */
+  HIVE_SUPPORT_URL: z
+    .string()
+    .trim()
+    .default('')
+    .refine((v) => v === '' || (/^https?:\/\//i.test(v) && URL.canParse(v) && v.length <= 500), 'oczekiwano adresu http(s)://'),
+  /** PLQ-466: support e-mail shown on the „Support” page; empty = no e-mail */
+  HIVE_SUPPORT_EMAIL: z
+    .string()
+    .trim()
+    .default('')
+    .refine((v) => v === '' || z.email().max(254).safeParse(v).success, 'oczekiwano adresu e-mail'),
 });
 
 /** Variables that may come from HIVE_SECRETS_FILE (and are removed from process.env after loading). */
@@ -115,6 +128,8 @@ export interface HiveConfig {
   trustProxy: boolean | string | number;
   desktopUpdateManifestUrl: string;
   desktopUpdatePreviewManifestUrl: string;
+  /** PLQ-466: public support contact (GET /api/health); fields absent when unset */
+  support: SupportContact;
 }
 
 const absolute = (p: string) => (isAbsolute(p) ? p : resolve(REPO_ROOT, p));
@@ -230,6 +245,7 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): HiveConfig 
     trustProxy: parseTrustProxy(e.HIVE_TRUST_PROXY),
     desktopUpdateManifestUrl: e.HIVE_DESKTOP_UPDATE_MANIFEST_URL.trim(),
     desktopUpdatePreviewManifestUrl: e.HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL.trim(),
+    support: { ...(e.HIVE_SUPPORT_URL ? { url: e.HIVE_SUPPORT_URL } : {}), ...(e.HIVE_SUPPORT_EMAIL ? { email: e.HIVE_SUPPORT_EMAIL } : {}) },
   };
 }
 
