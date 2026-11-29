@@ -167,7 +167,7 @@ pub fn start_if_enabled(d: &Arc<Daemon>) {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigureParams {
     pub server: String,
