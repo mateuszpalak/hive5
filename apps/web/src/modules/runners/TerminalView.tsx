@@ -13,6 +13,19 @@ export function screenToAnsi(screen: CoreScreen): string {
   return `\x1b[H\x1b[2J${body}\x1b[${screen.cursor.row + 1};${screen.cursor.col + 1}H${screen.cursor.visible ? '\x1b[?25h' : '\x1b[?25l'}`;
 }
 
+/**
+ * A fresh xterm.js terminal with Hive5's options, opened in `el` and fitted to it. Shared by
+ * Hive5 Core terminals (below) and live herdr sessions (`HerdrLiveView`).
+ */
+export function createXterm(el: HTMLElement): { term: Terminal; fit: FitAddon } {
+  const term = new Terminal({ convertEol: false, cursorBlink: true, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 13, scrollback: 5000, disableStdin: true });
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  term.open(el);
+  fit.fit();
+  return { term, fit };
+}
+
 export function decodeBase64(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -80,11 +93,7 @@ export function TerminalView({ sessionId, initialMode = 'observe' }: { sessionId
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const t = new Terminal({ convertEol: false, cursorBlink: true, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 13, scrollback: 5000, disableStdin: true });
-    const f = new FitAddon();
-    t.loadAddon(f);
-    t.open(el);
-    f.fit();
+    const { term: t, fit: f } = createXterm(el);
     term.current = t;
     fit.current = f;
     const input = t.onData((data) => {

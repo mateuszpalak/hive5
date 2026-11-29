@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useRouter, useRouterState } from '@tanstack/react-router';
-import { AtSign, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Hand, Handshake, ListChecks, MessageCircle, MessagesSquare, X, type LucideIcon } from 'lucide-react';
+import { AtSign, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, Hand, Handshake, ListChecks, MessageCircle, MessagesSquare, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { isLinkOnScreen } from '@/lib/links';
 import { detectMac, isEditableTarget, matchesShortcut } from '@/lib/shortcuts';
 import { ModuleSlot } from '@/lib/slots';
@@ -20,6 +20,7 @@ const ICON: Record<NoticeKind, LucideIcon> = {
   handoff: Handshake,
   decision: Hand,
   choice: ListChecks,
+  herdr: SquareTerminal,
 };
 
 const KIND_LABEL: Record<NoticeKind, string> = {
@@ -30,6 +31,7 @@ const KIND_LABEL: Record<NoticeKind, string> = {
   handoff: 'Prośba o wykonanie pracy',
   decision: 'Decyzja',
   choice: 'Pytanie',
+  herdr: 'Agent w herdr czeka',
 };
 
 type Mode = 'collapsed' | 'hover' | 'open';

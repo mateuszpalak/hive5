@@ -42,6 +42,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   decisions: 'prośby o decyzję (hive ask)',
   'plan-first': 'tryb „Najpierw plan” agentów',
   'claude-code-import': 'import rozmów z Claude Code',
+  'herdr-live': 'praca z sesjami herdr na żywo',
 };
 
 let current: ServerContract | null = null;
