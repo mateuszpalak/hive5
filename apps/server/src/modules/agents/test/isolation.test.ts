@@ -83,7 +83,7 @@ describe('per-user workspaces for isolated sessions', () => {
 describe('session policy', () => {
   it('passes only safe env additions to sessions', () => {
     expect(
-      sessionEnv({ HIVE_GIT_TOKEN: 'ghp_x', DATABASE_URL: 'postgres://', SESSION_SECRET: 's', 'bad-name': 'x', HIVE_CORE_SOCKET: '/x', LD_PRELOAD: '/x.so', NODE_OPTIONS: '--require x' }),
+      sessionEnv({ HIVE_GIT_TOKEN: 'ghp_x', DATABASE_URL: 'postgres://', SESSION_SECRET: 's', 'bad-name': 'x', HIVE5_CORE_SOCKET: '/x', LD_PRELOAD: '/x.so', NODE_OPTIONS: '--require x' }),
     ).toEqual({ HIVE_GIT_TOKEN: 'ghp_x' });
     expect(sessionEnv(undefined)).toEqual({});
   });
@@ -92,7 +92,7 @@ describe('session policy', () => {
     const cfg = coreIsolationConfig({});
     expect(cfg).toEqual({ requireRunAs: false, sandbox: 'auto' });
     expect(coreIsolation('u1', cfg)).toMatchObject({ runAsKey: 'user:u1', sandbox: 'auto', network: true });
-    expect(coreIsolation('u1', coreIsolationConfig({ HIVE_CORE_REQUIRE_ISOLATION: '1', HIVE_CORE_SANDBOX: 'bwrap' }))).toMatchObject({ required: true, sandbox: 'bwrap' });
+    expect(coreIsolation('u1', coreIsolationConfig({ HIVE5_CORE_REQUIRE_ISOLATION: '1', HIVE5_CORE_SANDBOX: 'bwrap' }))).toMatchObject({ required: true, sandbox: 'bwrap' });
   });
 
   it('allows only read-only tools without asking', () => {
@@ -103,8 +103,8 @@ describe('session policy', () => {
     expect(runtimeMode({})).toBe('auto');
     expect(runtimeMode({ HIVE_AGENT_RUNTIME: 'SDK' })).toBe('sdk');
     expect(runtimeMode({ HIVE_AGENT_RUNTIME: 'core' })).toBe('core');
-    expect(coreSocketPath('/data', {})).toBe('/data/core/run/hive-core.sock');
-    expect(coreSocketPath('/data', { HIVE_CORE_STATE_DIR: '/s' })).toBe('/s/run/hive-core.sock');
-    expect(coreSocketPath('/data', { HIVE_CORE_SOCKET: '/x.sock' })).toBe('/x.sock');
+    expect(coreSocketPath('/data', {})).toBe('/data/core/run/hive5-core.sock');
+    expect(coreSocketPath('/data', { HIVE5_CORE_STATE_DIR: '/s' })).toBe('/s/run/hive5-core.sock');
+    expect(coreSocketPath('/data', { HIVE5_CORE_SOCKET: '/x.sock' })).toBe('/x.sock');
   });
 });

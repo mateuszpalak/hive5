@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { inject } from 'vitest';
 import type { AuthTokenResponse, CoreSessionStatus } from '@hive/contracts';
-import { HiveCoreClient, type SessionStartParams } from '@hive/hive-core-client';
-import { FakeCore, type FakeAgentScript } from '@hive/hive-core-client/fake';
+import { Hive5CoreClient, type SessionStartParams } from '@hive/hive5-core-client';
+import { FakeCore, type FakeAgentScript } from '@hive/hive5-core-client/fake';
 import { buildApp, type HiveApp } from '../../../app.ts';
 import { loadConfig, type HiveConfig } from '../../../core/config.ts';
 import { createLogger } from '../../../core/logger.ts';
@@ -14,7 +14,7 @@ import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } 
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
- * PLAN §4b / docs/HIVE-CORE.md §11: server runs executed by the hive-core daemon (FakeCore on a
+ * PLAN §4b / docs/HIVE5-CORE.md §11: server runs executed by the hive5-core daemon (FakeCore on a
  * unix socket) — session spec (isolation, clean env, run MCP), events, approvals, steer, the run
  * MCP endpoint, and re-attaching after a hive-server restart.
  */
@@ -68,9 +68,9 @@ beforeAll(async () => {
   core = new FakeCore({ agentScript: (t) => script(t) });
   await core.listen(socketPath);
   pluginsDir = await writeFakePlugins();
-  catalogDir = await mkdtemp(join(tmpdir(), 'hive-core-catalog-'));
+  catalogDir = await mkdtemp(join(tmpdir(), 'hive5-core-catalog-'));
   process.env['HIVE_AGENT_RUNTIME'] = 'core';
-  process.env['HIVE_CORE_SOCKET'] = socketPath;
+  process.env['HIVE5_CORE_SOCKET'] = socketPath;
   databaseUrl = await createTestDatabase(inject('hiveTemplateDbUrl'));
   config = loadConfig({
     NODE_ENV: 'test',
@@ -102,18 +102,18 @@ afterAll(async () => {
   await core?.close();
   await dropDatabase(databaseUrl);
   delete process.env['HIVE_AGENT_RUNTIME'];
-  delete process.env['HIVE_CORE_SOCKET'];
+  delete process.env['HIVE5_CORE_SOCKET'];
   await rm(base, { recursive: true, force: true });
   await rm(pluginsDir, { recursive: true, force: true });
   await rm(catalogDir, { recursive: true, force: true });
 });
 
-describe('hive-core server runtime', () => {
+describe('hive5-core server runtime', () => {
   it('reports the runtime', async () => {
     expect((await api<{ server: string }>('GET', '/api/agents/runtime')).body.server).toBe('core');
   });
 
-  it('runs a turn as an isolated hive-core session with a clean env and the run MCP', async () => {
+  it('runs a turn as an isolated hive5-core session with a clean env and the run MCP', async () => {
     script = async (t) => {
       t.emit({ type: 'thinking', text: 'Analiza' });
       t.text('Gotowe!');
@@ -287,7 +287,7 @@ describe('hive-core server runtime', () => {
     expect(r.run.error).toMatch(/Anulowane/);
   });
 
-  it('keeps hive-core runs alive across a hive-server restart and re-attaches them', async () => {
+  it('keeps hive5-core runs alive across a hive-server restart and re-attaches them', async () => {
     let approvalAsked = false;
     script = async (t) => {
       const first = await t.requestApproval({ tool: 'Write', input: { file_path: 'a.ts' }, title: 'Zapis pliku a.ts' });
@@ -318,7 +318,7 @@ describe('hive-core server runtime', () => {
 
     // events produced while hive-server is down are replayed after the next restart
     await app.close();
-    const direct = await HiveCoreClient.connect({ socketPath, clientName: 'test', clientVersion: '0' });
+    const direct = await Hive5CoreClient.connect({ socketPath, clientName: 'test', clientVersion: '0' });
     const session = core.sessions().find((s) => s.labels['hive.runId'] === runId)!;
     await direct.steer(session.id, 'kontynuuj');
     await waitFor(() => core.sessions().find((s) => s.id === session.id)?.agent?.turnInProgress === false);
@@ -346,7 +346,7 @@ describe('hive-core server runtime', () => {
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Zniknę' })).body.run.id;
     const session = await waitFor(() => core.sessions().find((s) => s.labels['hive.runId'] === runId && s.agent?.turnInProgress));
     await app.close();
-    const direct = await HiveCoreClient.connect({ socketPath, clientName: 'test', clientVersion: '0' });
+    const direct = await Hive5CoreClient.connect({ socketPath, clientName: 'test', clientVersion: '0' });
     await direct.kill({ sessionId: session.id, remove: true });
     await direct.close();
     app = await startApp();

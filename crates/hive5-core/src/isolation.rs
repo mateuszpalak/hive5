@@ -1,0 +1,773 @@
+//! Spawn isolation (docs/HIVE5-CORE.md §9): allowlisted environment, cwd confinement, optional
+//! per-key uid (root daemon), optional bubblewrap sandbox, rlimits and own process group.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+
+use crate::config::Config;
+use crate::error::{ErrorReason, RpcError, RpcResult};
+use crate::store;
+use crate::types::{IsolationLimits, IsolationOptions, SandboxMode};
+
+/// Variables passed through from the daemon's own environment.
+pub const ENV_ALLOW: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "LANGUAGE",
+    "TZ",
+    "TERM",
+    "TMPDIR",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_EXTRA_CA_CERTS",
+    "SystemRoot",
+    "COMSPEC",
+    "PATHEXT",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "USERPROFILE",
+];
+
+/// Never given to children (request env with these → `invalid_env`).
+pub const ENV_DENY: &[&str] =
+    &["DATABASE_URL", "SESSION_SECRET", "GOOGLE_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "HIVE_SECRETS_FILE", "LD_PRELOAD", "LD_LIBRARY_PATH", "NODE_OPTIONS"];
+
+pub fn is_denied_env(name: &str) -> bool {
+    ENV_DENY.contains(&name) || name.starts_with("HIVE5_CORE_") || name.starts_with("DYLD_")
+}
+
+/// Request env names a client may not set: the denied ones plus PATH (the daemon resolves and
+/// runs programs with its own PATH — a client must never choose the binary a session executes).
+pub fn is_denied_request_env(name: &str) -> bool {
+    is_denied_env(name) || name == "PATH"
+}
+
+fn valid_env_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Validate the request's `env` additions (names, sizes, deny list).
+pub fn validate_request_env(env: &BTreeMap<String, String>) -> RpcResult<()> {
+    if env.len() > 100 {
+        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, "Za dużo zmiennych środowiska (maks. 100)"));
+    }
+    for (k, v) in env {
+        if !valid_env_name(k) || is_denied_request_env(k) {
+            return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, format!("Zmienna środowiska niedozwolona: {k}")));
+        }
+        if v.len() > 32 * 1024 {
+            return Err(RpcError::invalid_params_reason(ErrorReason::InvalidEnv, format!("Wartość zmiennej {k} jest za długa")));
+        }
+    }
+    Ok(())
+}
+
+/// Build a child's environment from scratch (never inherits the daemon env wholesale).
+pub fn build_env(
+    cfg: &Config,
+    daemon_env: &HashMap<String, String>,
+    request: Option<&BTreeMap<String, String>>,
+    fixed: &[(&str, String)],
+) -> RpcResult<BTreeMap<String, String>> {
+    let mut out = BTreeMap::new();
+    for (k, v) in daemon_env {
+        let allowed = ENV_ALLOW.contains(&k.as_str()) || k.starts_with("LC_") || cfg.env.allow.iter().any(|a| a == k);
+        if allowed && !is_denied_env(k) {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    for (k, v) in &cfg.env.set {
+        if valid_env_name(k) && !is_denied_env(k) {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    if let Some(req) = request {
+        validate_request_env(req)?;
+        for (k, v) in req {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    for (k, v) in fixed {
+        out.insert(k.to_string(), v.clone());
+    }
+    Ok(out)
+}
+
+/// Canonicalize `path` and require it to be inside one of `roots` (symlinks resolved).
+pub fn confine(roots: &[PathBuf], path: &str) -> RpcResult<PathBuf> {
+    let p = Path::new(path);
+    if !p.is_absolute() {
+        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidCwd, "cwd musi być ścieżką bezwzględną"));
+    }
+    let canon = std::fs::canonicalize(p).map_err(|_| RpcError::invalid_params_reason(ErrorReason::InvalidCwd, format!("Katalog nie istnieje: {path}")))?;
+    if inside_roots(roots, &canon) {
+        Ok(canon)
+    } else {
+        Err(RpcError::cwd_forbidden(format!("Katalog {path} jest poza dozwolonymi katalogami roboczymi")))
+    }
+}
+
+/// `claudeConfigDir` of a run-as session (the root daemon hands it over to the session uid): it
+/// must exist, resolve inside `isolation.runAs.configRoots` or a workspace root, and never be a
+/// root itself or contain the daemon's state dir.
+pub fn confine_config_dir(cfg: &Config, workspace_roots: &[PathBuf], state: &Path, dir: &str) -> RpcResult<PathBuf> {
+    let p = Path::new(dir);
+    if !p.is_absolute() {
+        return Err(RpcError::invalid_params_reason(ErrorReason::InvalidConfigDir, "claudeConfigDir musi być ścieżką bezwzględną"));
+    }
+    let canon = std::fs::canonicalize(p)
+        .map_err(|_| RpcError::invalid_params_reason(ErrorReason::InvalidConfigDir, format!("Katalog konfiguracji Claude nie istnieje: {dir}")))?;
+    let mut roots: Vec<PathBuf> = cfg.isolation.run_as.config_roots.clone();
+    roots.extend(workspace_roots.iter().cloned());
+    let canon_roots: Vec<PathBuf> = roots.iter().map(|r| std::fs::canonicalize(r).unwrap_or_else(|_| r.clone())).collect();
+    let state = std::fs::canonicalize(state).unwrap_or_else(|_| state.to_path_buf());
+    let ok = canon_roots.iter().any(|r| canon.starts_with(r) && canon != *r) && !state.starts_with(&canon) && !canon.starts_with(&state);
+    if ok {
+        Ok(canon)
+    } else {
+        Err(RpcError::invalid_params_reason(
+            ErrorReason::ConfigDirForbidden,
+            format!("Katalog konfiguracji Claude {dir} jest poza dozwolonymi katalogami (isolation.runAs.configRoots)"),
+        ))
+    }
+}
+
+/// A daemon running as root never starts a process as root: every session must run as its own
+/// uid (agents need a `runAsKey`; terminals are unavailable because the PTY cannot switch uids).
+pub fn require_dropped_uid(caps: &Caps, plan: &Plan, kind: crate::types::SessionKind) -> RpcResult<()> {
+    if !caps.root || plan.uid.is_some() {
+        return Ok(());
+    }
+    Err(RpcError::spawn_failed(
+        ErrorReason::IsolationRequired,
+        match kind {
+            crate::types::SessionKind::Terminal => "Terminale są niedostępne, gdy Hive5 Core działa jako root (sesje muszą działać jako osobny użytkownik)",
+            crate::types::SessionKind::Agent => {
+                "Hive5 Core działa jako root — sesja agenta wymaga osobnego użytkownika (isolation.runAsKey i isolation.runAs.enabled)"
+            }
+        },
+    ))
+}
+
+pub fn inside_roots(roots: &[PathBuf], canon: &Path) -> bool {
+    roots.iter().any(|r| {
+        let root = std::fs::canonicalize(r).unwrap_or_else(|_| r.clone());
+        canon.starts_with(&root)
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Capabilities and plans
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Default)]
+pub struct Caps {
+    pub root: bool,
+    /// usable bwrap binary (probed once at startup, as the daemon user)
+    pub bwrap: Option<PathBuf>,
+    /// whether bwrap also works for a run-as uid (probed on first use per uid: unprivileged user
+    /// namespaces are often unavailable to other uids, e.g. inside docker, even when root can)
+    pub bwrap_as: std::sync::Arc<Mutex<HashMap<u32, bool>>>,
+}
+
+impl Caps {
+    pub fn probe() -> Self {
+        #[cfg(unix)]
+        let root = nix::unistd::geteuid().is_root();
+        #[cfg(not(unix))]
+        let root = false;
+        Self { root, bwrap: probe_bwrap(), bwrap_as: Default::default() }
+    }
+
+    /// The bwrap binary when it works for a session running as `uid` (None = daemon user).
+    pub fn bwrap_for(&self, uid: Option<u32>) -> Option<PathBuf> {
+        let bin = self.bwrap.clone()?;
+        let Some(uid) = uid else { return Some(bin) };
+        if !self.root {
+            return Some(bin);
+        }
+        let mut cache = self.bwrap_as.lock().unwrap_or_else(|e| e.into_inner());
+        let ok = *cache.entry(uid).or_insert_with(|| bwrap_works(&bin, Some(uid)));
+        ok.then_some(bin)
+    }
+}
+
+fn which_in(path_var: &str, prog: &str) -> Option<PathBuf> {
+    std::env::split_paths(path_var).map(|d| d.join(prog)).find(|p| is_executable(p))
+}
+
+pub fn is_executable(p: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(p).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    p.is_file()
+}
+
+/// Resolve a program name against a PATH value (absolute / relative paths are checked as-is).
+pub fn resolve_program(prog: &str, path_var: Option<&str>) -> Option<PathBuf> {
+    if prog.contains('/') {
+        let p = PathBuf::from(prog);
+        return is_executable(&p).then_some(p);
+    }
+    which_in(path_var?, prog)
+}
+
+fn probe_bwrap() -> Option<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let path = std::env::var("PATH").ok()?;
+    let bin = which_in(&path, "bwrap")?;
+    bwrap_works(&bin, None).then_some(bin)
+}
+
+/// Run a trivial bwrap sandbox with the same flags sessions get (optionally as `uid`, with
+/// no-new-privs like a real session) and report whether it succeeded.
+fn bwrap_works(bin: &Path, uid: Option<u32>) -> bool {
+    let mut cmd = std::process::Command::new(bin);
+    cmd.args(["--die-with-parent", "--unshare-all", "--share-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "true"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    if let Some(uid) = uid {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: only async-signal-safe libc calls between fork and exec.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::setgroups(0, std::ptr::null()) != 0 || libc::setgid(uid) != 0 || libc::setuid(uid) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                #[cfg(target_os = "linux")]
+                libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = uid;
+    let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
+    if !ok {
+        tracing::warn!(uid = ?uid, "bwrap sandbox does not work here (user namespaces unavailable?) — sessions run without it");
+    }
+    ok
+}
+
+/// What will be applied to one spawn.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Plan {
+    pub uid: Option<u32>,
+    pub gid: Option<u32>,
+    pub bwrap: Option<PathBuf>,
+    pub network: bool,
+    pub writable: Vec<PathBuf>,
+    pub limits: Option<IsolationLimits>,
+    /// sandbox requested but unavailable (non-required) — a notice is emitted
+    pub sandbox_unavailable: bool,
+}
+
+impl Plan {
+    pub fn sandbox_name(&self) -> &'static str {
+        if self.bwrap.is_some() {
+            "bwrap"
+        } else {
+            "none"
+        }
+    }
+}
+
+/// Decide the isolation for a spawn. `uid_for_key` allocates a uid for a run-as key.
+pub fn plan(
+    caps: &Caps,
+    cfg: &Config,
+    opts: Option<&IsolationOptions>,
+    roots: &[PathBuf],
+    allow_run_as: bool,
+    uid_for_key: impl FnOnce(&str) -> RpcResult<u32>,
+) -> RpcResult<Plan> {
+    let default = IsolationOptions::default();
+    let o = opts.unwrap_or(&default);
+    let required = o.required.unwrap_or(cfg.isolation.required);
+    let mut plan = Plan { network: o.network.unwrap_or(true), limits: o.limits.clone(), ..Default::default() };
+
+    if let Some(key) = o.run_as_key.as_deref().filter(|k| !k.is_empty()) {
+        let possible = cfg.isolation.run_as.enabled && caps.root && allow_run_as && cfg!(unix);
+        if possible {
+            let uid = uid_for_key(key)?;
+            plan.uid = Some(uid);
+            plan.gid = Some(uid);
+        } else if required {
+            return Err(RpcError::spawn_failed(
+                ErrorReason::IsolationUnavailable,
+                "Uruchamianie jako osobny użytkownik jest niedostępne (wymaga demona z uprawnieniami root i isolation.runAs.enabled)",
+            ));
+        }
+    }
+
+    let mode = o.sandbox.unwrap_or(cfg.isolation.sandbox);
+    match mode {
+        SandboxMode::None => {}
+        SandboxMode::Bwrap | SandboxMode::Auto => match caps.bwrap_for(plan.uid) {
+            Some(b) => plan.bwrap = Some(b),
+            None if required => {
+                return Err(RpcError::spawn_failed(ErrorReason::IsolationUnavailable, "Sandbox bwrap jest niedostępny na tym komputerze"));
+            }
+            None => plan.sandbox_unavailable = mode == SandboxMode::Bwrap,
+        },
+    }
+
+    for w in o.writable_paths.iter().flatten() {
+        let canon = confine(roots, w)?;
+        plan.writable.push(canon);
+    }
+    Ok(plan)
+}
+
+/// Wrap `argv` in bwrap (§9.4). `ro` are extra read-only binds, `binds` read-write ones.
+pub fn bwrap_argv(plan: &Plan, cwd: &Path, ro: &[PathBuf], binds: &[PathBuf], argv: &[String]) -> Vec<String> {
+    let Some(bwrap) = &plan.bwrap else { return argv.to_vec() };
+    let mut a: Vec<String> = vec![bwrap.to_string_lossy().into(), "--die-with-parent".into(), "--unshare-all".into()];
+    if plan.network {
+        a.push("--share-net".into());
+    }
+    a.extend(
+        ["--new-session", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc"].map(String::from),
+    );
+    for d in ["/bin", "/sbin", "/lib", "/lib64", "/lib32", "/opt"] {
+        let p = Path::new(d);
+        if let Ok(meta) = std::fs::symlink_metadata(p) {
+            if meta.file_type().is_symlink() {
+                if let Ok(target) = std::fs::read_link(p) {
+                    a.extend(["--symlink".into(), target.to_string_lossy().into_owned(), d.into()]);
+                }
+            } else {
+                a.extend(["--ro-bind".into(), d.into(), d.into()]);
+            }
+        }
+    }
+    // /etc entries that are symlinks out of /etc (systemd-resolved's resolv.conf → /run/…)
+    for f in ["/etc/resolv.conf", "/etc/hosts", "/etc/localtime"] {
+        if let Ok(target) = std::fs::canonicalize(f) {
+            if !target.starts_with("/etc") && !target.starts_with("/usr") {
+                let t = target.to_string_lossy().into_owned();
+                a.extend(["--ro-bind".into(), t.clone(), t]);
+            }
+        }
+    }
+    // the program itself (e.g. ~/.local/bin/claude) and its resolved target must be visible
+    if let Some(prog) = argv.first() {
+        let p = Path::new(prog);
+        let mut ro_dirs: Vec<PathBuf> = ro.to_vec();
+        if let Some(parent) = p.parent() {
+            ro_dirs.push(parent.to_path_buf());
+        }
+        if let Ok(real) = std::fs::canonicalize(p) {
+            if let Some(parent) = real.parent() {
+                ro_dirs.push(parent.to_path_buf());
+            }
+        }
+        for r in ro_dirs {
+            if !r.starts_with("/usr") && r.exists() {
+                let s = r.to_string_lossy().into_owned();
+                a.extend(["--ro-bind".into(), s.clone(), s]);
+            }
+        }
+    }
+    let mut all_binds: Vec<&PathBuf> = vec![];
+    all_binds.extend(binds.iter());
+    all_binds.extend(plan.writable.iter());
+    for b in all_binds {
+        if b.exists() {
+            let s = b.to_string_lossy().into_owned();
+            a.extend(["--bind".into(), s.clone(), s]);
+        }
+    }
+    let c = cwd.to_string_lossy().into_owned();
+    a.extend(["--bind".into(), c.clone(), c.clone(), "--chdir".into(), c, "--".into()]);
+    a.extend(argv.iter().cloned());
+    a
+}
+
+/// Apply uid switch, umask, no-new-privs and rlimits in the child before exec (unix).
+#[cfg(unix)]
+pub fn apply_pre_exec(cmd: &mut tokio::process::Command, plan: &Plan) {
+    let uid = plan.uid;
+    let gid = plan.gid;
+    let limits = plan.limits.clone().unwrap_or_default();
+    // SAFETY: only async-signal-safe libc calls between fork and exec.
+    unsafe {
+        cmd.pre_exec(move || {
+            set_limits(&limits)?;
+            if let (Some(uid), Some(gid)) = (uid, gid) {
+                if libc::setgroups(0, std::ptr::null()) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::setgid(gid) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::setuid(uid) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                libc::umask(0o007);
+            }
+            #[cfg(target_os = "linux")]
+            {
+                libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+            }
+            Ok(())
+        });
+    }
+}
+
+#[cfg(unix)]
+fn set_limits(l: &IsolationLimits) -> std::io::Result<()> {
+    fn set(res: libc::c_int, v: u64) -> std::io::Result<()> {
+        let lim = libc::rlimit { rlim_cur: v as libc::rlim_t, rlim_max: v as libc::rlim_t };
+        // SAFETY: plain syscall with a valid pointer.
+        if unsafe { libc::setrlimit(res as _, &lim) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    }
+    if let Some(mb) = l.memory_mb {
+        set(libc::RLIMIT_AS as libc::c_int, mb.saturating_mul(1024 * 1024))?;
+    }
+    if let Some(n) = l.max_processes {
+        set(libc::RLIMIT_NPROC as libc::c_int, n)?;
+    }
+    if let Some(n) = l.open_files {
+        set(libc::RLIMIT_NOFILE as libc::c_int, n)?;
+    }
+    Ok(())
+}
+
+/// Give a run-as uid its directories (§9.3): each top dir gets owner `uid`, group `shared_gid`
+/// and mode 2770; everything below it that belongs to the daemon's clients (`adopt_uids`, i.e.
+/// files hive-server wrote: the user's Claude login, a fresh checkout) or already to `uid` is
+/// handed over too — owner `uid`, group `shared_gid`, group bits = owner bits, no access for
+/// others. Entries owned by anybody else (root, other sessions' uids) are left alone, symlinks
+/// are never followed and the walk works on directory fds, so a session cannot redirect the
+/// root daemon to files outside its tree.
+#[cfg(unix)]
+pub fn prepare_dirs_for_uid(dirs: &[&Path], uid: u32, shared_gid: Option<u32>, adopt_uids: &[u32]) -> std::io::Result<()> {
+    use nix::fcntl::OFlag;
+    use nix::sys::stat::Mode;
+    let gid = shared_gid.unwrap_or(uid);
+    for d in dirs {
+        std::fs::create_dir_all(d)?;
+        let fd =
+            nix::fcntl::open(*d, OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC, Mode::empty()).map_err(std::io::Error::from)?;
+        let dir = nix::dir::Dir::from_fd(fd).map_err(std::io::Error::from)?;
+        hand_over(dir, uid, gid, adopt_uids, 0, true)?;
+    }
+    Ok(())
+}
+
+/// Max directory depth handed over below a top dir (deeper trees keep their ownership).
+#[cfg(unix)]
+const HAND_OVER_MAX_DEPTH: usize = 64;
+
+#[cfg(unix)]
+#[allow(clippy::unnecessary_cast)] // st_mode is u16 on macOS
+fn hand_over(mut dir: nix::dir::Dir, uid: u32, gid: u32, adopt: &[u32], depth: usize, top: bool) -> std::io::Result<()> {
+    use nix::fcntl::{AtFlags, OFlag};
+    use nix::sys::stat::{fchmod, fstat, fstatat, Mode, SFlag};
+    use nix::unistd::{fchown, fchownat, Gid, Uid};
+    use std::os::fd::AsRawFd;
+
+    let fd = dir.as_raw_fd();
+    let st = fstat(fd).map_err(std::io::Error::from)?;
+    let owner_ok = top || st.st_uid == uid || adopt.contains(&st.st_uid);
+    if !owner_ok {
+        return Ok(());
+    }
+    let user_bits = (st.st_mode as u32 & 0o700) | 0o700; // dirs stay usable for their owner
+    let want_mode = 0o2000 | user_bits | (user_bits >> 3);
+    if st.st_uid != uid || st.st_gid != gid {
+        fchown(fd, Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid))).map_err(std::io::Error::from)?;
+    }
+    if (st.st_mode as u32 & 0o7777) != want_mode || st.st_uid != uid {
+        fchmod(fd, Mode::from_bits_truncate(want_mode as _)).map_err(std::io::Error::from)?;
+    }
+    if depth >= HAND_OVER_MAX_DEPTH {
+        return Ok(());
+    }
+    let names: Vec<std::ffi::CString> =
+        dir.iter().filter_map(|e| e.ok()).map(|e| e.file_name().to_owned()).filter(|n| n.as_bytes() != b"." && n.as_bytes() != b"..").collect();
+    for name in names {
+        let Ok(est) = fstatat(Some(fd), name.as_c_str(), AtFlags::AT_SYMLINK_NOFOLLOW) else { continue };
+        if est.st_uid != uid && !adopt.contains(&est.st_uid) {
+            continue;
+        }
+        let kind = SFlag::from_bits_truncate(est.st_mode & SFlag::S_IFMT.bits());
+        if kind == SFlag::S_IFLNK {
+            if est.st_uid != uid || est.st_gid != gid {
+                let _ = fchownat(Some(fd), name.as_c_str(), Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)), AtFlags::AT_SYMLINK_NOFOLLOW);
+            }
+        } else if kind == SFlag::S_IFDIR {
+            let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+            let Ok(sub) = nix::dir::Dir::openat(Some(fd), name.as_c_str(), flags, Mode::empty()) else { continue };
+            hand_over(sub, uid, gid, adopt, depth + 1, false)?;
+        } else if kind == SFlag::S_IFREG {
+            let flags = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
+            let Ok(raw) = nix::fcntl::openat(Some(fd), name.as_c_str(), flags, Mode::empty()) else { continue };
+            // SAFETY: `raw` is a fresh descriptor we own (closed when `file` drops).
+            let file = unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(raw) };
+            let Ok(fst) = fstat(file.as_raw_fd()) else { continue };
+            // re-check on the opened file (the entry may have been swapped since fstatat)
+            if SFlag::from_bits_truncate(fst.st_mode & SFlag::S_IFMT.bits()) != SFlag::S_IFREG || (fst.st_uid != uid && !adopt.contains(&fst.st_uid)) {
+                continue;
+            }
+            let user_bits = fst.st_mode as u32 & 0o700;
+            let want = user_bits | (user_bits >> 3);
+            if fst.st_uid != uid || fst.st_gid != gid {
+                let _ = fchown(file.as_raw_fd(), Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)));
+            }
+            if (fst.st_mode as u32 & 0o7777) != want {
+                let _ = fchmod(file.as_raw_fd(), Mode::from_bits_truncate(want as _));
+            }
+        }
+        // fifos, sockets and devices are left alone
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// uid allocation (uids.json)
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct UidFile {
+    keys: BTreeMap<String, u32>,
+}
+
+/// Stable key → uid allocations from a range, persisted in `uids.json`.
+pub struct UidAllocator {
+    path: PathBuf,
+    range: [u32; 2],
+    state: Mutex<UidFile>,
+}
+
+impl UidAllocator {
+    pub fn open(path: PathBuf, range: [u32; 2]) -> Self {
+        let state = store::read_json::<UidFile>(&path).ok().flatten().unwrap_or_default();
+        Self { path, range, state: Mutex::new(state) }
+    }
+
+    pub fn uid_for(&self, key: &str) -> RpcResult<u32> {
+        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(uid) = s.keys.get(key) {
+            return Ok(*uid);
+        }
+        let used: std::collections::HashSet<u32> = s.keys.values().copied().collect();
+        let uid = (self.range[0]..=self.range[1])
+            .find(|u| !used.contains(u))
+            .ok_or_else(|| RpcError::limit(ErrorReason::UidRangeExhausted, "Wyczerpano pulę identyfikatorów użytkowników"))?;
+        s.keys.insert(key.to_string(), uid);
+        store::write_json_atomic(&self.path, &*s, 0o600).map_err(|e| RpcError::internal(e.to_string()))?;
+        Ok(uid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn env_is_allowlisted() {
+        let mut cfg = Config::default();
+        cfg.env.allow.push("GH_HOST".into());
+        cfg.env.set.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
+        cfg.env.set.insert("LD_PRELOAD".into(), "/evil.so".into());
+        let daemon: HashMap<String, String> = [
+            ("PATH", "/usr/bin"),
+            ("HOME", "/home/u"),
+            ("LC_ALL", "pl_PL.UTF-8"),
+            ("DATABASE_URL", "postgres://secret"),
+            ("SESSION_SECRET", "x"),
+            ("GH_HOST", "github.com"),
+            ("RANDOM_SECRET", "y"),
+            ("HIVE5_CORE_SOCKET", "/s"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let mut req = BTreeMap::new();
+        req.insert("GH_TOKEN".to_string(), "ghp_x".to_string());
+        let env = build_env(&cfg, &daemon, Some(&req), &[("HIVE5_CORE_SESSION_ID", "s_1".into())]).unwrap();
+        let keys: Vec<&str> = env.keys().map(String::as_str).collect();
+        assert_eq!(keys, vec!["GH_HOST", "GH_TOKEN", "GIT_TERMINAL_PROMPT", "HIVE5_CORE_SESSION_ID", "HOME", "LC_ALL", "PATH"]);
+
+        for bad in ["DATABASE_URL", "HIVE5_CORE_X", "DYLD_INSERT_LIBRARIES", "1BAD", "A-B", "NODE_OPTIONS", "PATH"] {
+            let mut r = BTreeMap::new();
+            r.insert(bad.to_string(), "v".to_string());
+            let e = build_env(&cfg, &daemon, Some(&r), &[]).unwrap_err();
+            assert_eq!(e.reason, ErrorReason::InvalidEnv, "{bad}");
+        }
+        let mut r = BTreeMap::new();
+        r.insert("BIG".to_string(), "x".repeat(40 * 1024));
+        assert!(validate_request_env(&r).is_err());
+    }
+
+    #[test]
+    fn cwd_confinement_resolves_symlinks() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let inner = root.path().join("ws/a");
+        std::fs::create_dir_all(&inner).unwrap();
+        let roots = vec![root.path().join("ws")];
+        assert!(confine(&roots, inner.to_str().unwrap()).is_ok());
+        assert_eq!(confine(&roots, "relative/x").unwrap_err().reason, ErrorReason::InvalidCwd);
+        assert_eq!(confine(&roots, outside.path().to_str().unwrap()).unwrap_err().reason, ErrorReason::CwdForbidden);
+        #[cfg(unix)]
+        {
+            let link = root.path().join("ws/escape");
+            std::os::unix::fs::symlink(outside.path(), &link).unwrap();
+            assert_eq!(confine(&roots, link.to_str().unwrap()).unwrap_err().reason, ErrorReason::CwdForbidden);
+            let dotdot = format!("{}/../../", inner.display());
+            assert_eq!(confine(&roots, &dotdot).unwrap_err().reason, ErrorReason::CwdForbidden);
+        }
+    }
+
+    #[test]
+    fn plans() {
+        let caps = Caps { root: false, bwrap: None, ..Default::default() };
+        let cfg = Config::default();
+        let o = IsolationOptions { run_as_key: Some("user:1".into()), sandbox: Some(SandboxMode::Auto), ..Default::default() };
+        let p = plan(&caps, &cfg, Some(&o), &[], true, |_| Ok(20000)).unwrap();
+        assert_eq!(p.uid, None);
+        assert_eq!(p.bwrap, None);
+        assert!(!p.sandbox_unavailable);
+        let o2 = IsolationOptions { required: Some(true), ..o.clone() };
+        assert_eq!(plan(&caps, &cfg, Some(&o2), &[], true, |_| Ok(1)).unwrap_err().reason, ErrorReason::IsolationUnavailable);
+        let o3 = IsolationOptions { sandbox: Some(SandboxMode::Bwrap), ..Default::default() };
+        assert!(plan(&caps, &cfg, Some(&o3), &[], true, |_| Ok(1)).unwrap().sandbox_unavailable);
+
+        let mut cfg = Config::default();
+        cfg.isolation.run_as.enabled = true;
+        let caps = Caps { root: true, bwrap: Some("/usr/bin/bwrap".into()), ..Default::default() };
+        caps.bwrap_as.lock().unwrap().insert(20001, true);
+        let p = plan(&caps, &cfg, Some(&o), &[], true, |_| Ok(20001)).unwrap();
+        assert_eq!(p.uid, Some(20001));
+        assert_eq!(p.sandbox_name(), "bwrap");
+        let argv = bwrap_argv(&p, Path::new("/tmp"), &[], &[], &["/usr/bin/env".into()]);
+        assert_eq!(argv[0], "/usr/bin/bwrap");
+        assert!(argv.contains(&"--share-net".to_string()));
+        assert_eq!(argv.last().unwrap(), "/usr/bin/env");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hand_over_tree_without_following_symlinks() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let secret = outside.path().join("secret");
+        std::fs::write(&secret, "x").unwrap();
+        std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let ws = root.path().join("ws");
+        std::fs::create_dir_all(ws.join("a/b")).unwrap();
+        std::fs::write(ws.join("a/b/.credentials.json"), "{}").unwrap();
+        std::fs::set_permissions(ws.join("a/b/.credentials.json"), std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::fs::write(ws.join("run.sh"), "#!/bin/sh").unwrap();
+        std::fs::set_permissions(ws.join("run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(ws.join("a"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(&secret, ws.join("a/link")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), ws.join("dirlink")).unwrap();
+        let uid = nix::unistd::getuid().as_raw();
+        let gid = nix::unistd::getgid().as_raw();
+        prepare_dirs_for_uid(&[&ws], uid, Some(gid), &[]).unwrap();
+        let mode = |p: &Path| std::fs::symlink_metadata(p).unwrap().mode() & 0o7777;
+        assert_eq!(mode(&ws), 0o2770);
+        assert_eq!(mode(&ws.join("a")), 0o2770);
+        assert_eq!(mode(&ws.join("a/b")), 0o2770);
+        assert_eq!(mode(&ws.join("a/b/.credentials.json")), 0o660);
+        assert_eq!(mode(&ws.join("run.sh")), 0o770);
+        // symlink targets are untouched
+        assert_eq!(mode(&secret), 0o600);
+        assert_eq!(mode(outside.path()) & 0o777, std::fs::metadata(outside.path()).unwrap().mode() & 0o777);
+        assert_ne!(mode(outside.path()) & 0o2000, 0o2000);
+        // a top dir that is itself a symlink is refused
+        assert!(prepare_dirs_for_uid(&[&ws.join("dirlink")], uid, Some(gid), &[]).is_err());
+        // files owned by somebody else (not in adopt list) are skipped: simulated with an empty
+        // adopt list and a foreign uid — nothing must change
+        std::fs::set_permissions(ws.join("run.sh"), std::fs::Permissions::from_mode(0o700)).unwrap();
+        prepare_dirs_for_uid(&[&ws], uid.wrapping_add(1), Some(gid), &[]).ok();
+        assert_eq!(mode(&ws.join("run.sh")), 0o700);
+        let _ = std::fs::metadata(&ws).unwrap().uid();
+    }
+
+    #[test]
+    fn root_daemon_requires_a_dropped_uid() {
+        use crate::types::SessionKind;
+        let root = Caps { root: true, ..Default::default() };
+        let user = Caps { root: false, ..Default::default() };
+        let none = Plan::default();
+        let dropped = Plan { uid: Some(20000), gid: Some(20000), ..Default::default() };
+        assert_eq!(require_dropped_uid(&root, &none, SessionKind::Terminal).unwrap_err().reason, ErrorReason::IsolationRequired);
+        assert_eq!(require_dropped_uid(&root, &none, SessionKind::Agent).unwrap_err().reason, ErrorReason::IsolationRequired);
+        assert!(require_dropped_uid(&root, &dropped, SessionKind::Agent).is_ok());
+        assert!(require_dropped_uid(&user, &none, SessionKind::Terminal).is_ok());
+    }
+
+    #[test]
+    fn config_dir_is_confined() {
+        let base = tempfile::tempdir().unwrap();
+        let users = base.path().join("users");
+        let state = base.path().join("core");
+        std::fs::create_dir_all(users.join("u1/claude")).unwrap();
+        std::fs::create_dir_all(&state).unwrap();
+        let mut cfg = Config::default();
+        cfg.isolation.run_as.config_roots = vec![users.clone()];
+        let ok = confine_config_dir(&cfg, &[], &state, users.join("u1/claude").to_str().unwrap()).unwrap();
+        assert!(ok.ends_with("u1/claude"));
+        assert_eq!(confine_config_dir(&cfg, &[], &state, "/etc").unwrap_err().reason, ErrorReason::ConfigDirForbidden);
+        assert_eq!(confine_config_dir(&cfg, &[], &state, users.to_str().unwrap()).unwrap_err().reason, ErrorReason::ConfigDirForbidden);
+        assert_eq!(confine_config_dir(&cfg, &[], &state, state.to_str().unwrap()).unwrap_err().reason, ErrorReason::ConfigDirForbidden);
+        assert_eq!(confine_config_dir(&cfg, &[], &state, "rel/x").unwrap_err().reason, ErrorReason::InvalidConfigDir);
+        assert_eq!(confine_config_dir(&cfg, &[], &state, users.join("nope").to_str().unwrap()).unwrap_err().reason, ErrorReason::InvalidConfigDir);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/etc", users.join("u1/evil")).unwrap();
+            assert_eq!(confine_config_dir(&cfg, &[], &state, users.join("u1/evil").to_str().unwrap()).unwrap_err().reason, ErrorReason::ConfigDirForbidden);
+        }
+    }
+
+    #[test]
+    fn uid_allocation_is_stable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("uids.json");
+        let a = UidAllocator::open(path.clone(), [100, 101]);
+        assert_eq!(a.uid_for("user:a").unwrap(), 100);
+        assert_eq!(a.uid_for("user:b").unwrap(), 101);
+        assert_eq!(a.uid_for("user:a").unwrap(), 100);
+        assert_eq!(a.uid_for("user:c").unwrap_err().reason, ErrorReason::UidRangeExhausted);
+        let b = UidAllocator::open(path, [100, 101]);
+        assert_eq!(b.uid_for("user:b").unwrap(), 101);
+    }
+
+    #[test]
+    fn program_resolution() {
+        assert!(resolve_program("sh", Some("/usr/bin:/bin")).is_some());
+        assert!(resolve_program("definitely-not-a-binary-xyz", Some("/usr/bin")).is_none());
+        assert!(resolve_program("/bin/sh", None).is_some());
+    }
+}

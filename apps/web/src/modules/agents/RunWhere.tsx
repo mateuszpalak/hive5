@@ -46,7 +46,7 @@ export function RunWhereBadge({ run }: { run: AgentRunDetails }) {
   );
 }
 
-/** Extra instruction for a run in progress (hive-core and device runs are steerable). */
+/** Extra instruction for a run in progress (hive5-core and device runs are steerable). */
 export function SteerBox({ runId }: { runId: string }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);

@@ -135,7 +135,7 @@ export default tseslint.config(
 
   // ---- apps/server ----
   {
-    files: ['apps/server/**/*.ts', 'packages/plugin-sdk/**/*.ts', 'packages/hive-core-client/**/*.ts', 'plugins/**/*.ts', 'scripts/**/*.ts', '*.ts'],
+    files: ['apps/server/**/*.ts', 'packages/plugin-sdk/**/*.ts', 'packages/hive5-core-client/**/*.ts', 'plugins/**/*.ts', 'scripts/**/*.ts', '*.ts'],
     languageOptions: { globals: { ...globals.node } },
   },
   {

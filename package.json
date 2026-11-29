@@ -12,7 +12,7 @@
   "workspaces": [
     "packages/contracts",
     "packages/plugin-sdk",
-    "packages/hive-core-client",
+    "packages/hive5-core-client",
     "apps/server",
     "apps/web",
     "apps/desktop",
@@ -43,8 +43,8 @@
     "desktop:build": "npm run tauri -w @hive/desktop -- build",
     "desktop:bindings": "npm run bindings -w @hive/desktop",
     "desktop:build:mac-universal": "npm run tauri -w @hive/desktop -- build --target universal-apple-darwin",
-    "core:build": "cargo build --release --locked --manifest-path crates/hive-core/Cargo.toml",
-    "core:test": "cargo test --locked --manifest-path crates/hive-core/Cargo.toml",
+    "core:build": "cargo build --release --locked --manifest-path crates/hive5-core/Cargo.toml",
+    "core:test": "cargo test --locked --manifest-path crates/hive5-core/Cargo.toml",
     "landing:build": "node apps/landing/build.ts",
     "landing:deploy": "node apps/landing/build.ts && cd apps/landing && npx wrangler pages deploy"
   },

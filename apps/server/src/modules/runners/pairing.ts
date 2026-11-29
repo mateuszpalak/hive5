@@ -3,7 +3,7 @@ import type { Id, IsoDate } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
 /**
- * Device-code pairing (docs/HIVE-CORE.md §10.2). A runner asks for a pairing (no auth), shows the
+ * Device-code pairing (docs/HIVE5-CORE.md §10.2). A runner asks for a pairing (no auth), shows the
  * user code, the logged-in user approves it in Ustawienia → Urządzenia, and the runner's poll
  * receives the device token exactly once. Pairings live 10 minutes.
  */

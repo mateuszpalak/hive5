@@ -233,7 +233,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const device = await loadDevice(org.id, id);
     if (device.ownerId !== user.id) throw forbidden('Rozmowy Claude Code z urządzenia widzi tylko jego właściciel');
     if (!hub.isOnline(id)) throw badRequest('Urządzenie jest offline — włącz na nim aplikację Hive5');
-    if (!hub.supportsClaudeSessions(id)) throw badRequest('Urządzenie ma starszą wersję hive-core — zaktualizuj aplikację Hive5');
+    if (!hub.supportsClaudeSessions(id)) throw badRequest('Urządzenie ma starszą wersję hive5-core — zaktualizuj aplikację Hive5');
     return { device, userId: user.id, orgId: org.id };
   }
 
@@ -306,7 +306,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     return reply.status(204).send();
   });
 
-  // ---- pairing (device-code flow, HIVE-CORE.md §10.2) ---------------------------------------------
+  // ---- pairing (device-code flow, HIVE5-CORE.md §10.2) ---------------------------------------------
 
   const pairings = new PairingsRepo(ctx.db);
   const box = new TokenBox(ctx.config.sessionSecret);

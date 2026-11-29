@@ -4,8 +4,8 @@
  * `server.hello` reports three things:
  * - `protocol` — the framing / handshake generation. A different value means the two cannot talk
  *   at all (the daemon refuses an unknown one with `protocol_mismatch`).
- * - `contractRevision` — the method / frame contract (`crates/hive-core/src/protocol.rs`
- *   `CONTRACT_REVISION`, `crates/hive-core/schema/hive-core.schema.json`). Bumped only for an
+ * - `contractRevision` — the method / frame contract (`crates/hive5-core/src/protocol.rs`
+ *   `CONTRACT_REVISION`, `crates/hive5-core/schema/hive5-core.schema.json`). Bumped only for an
  *   incompatible change; additive changes keep it and add a capability.
  * - `capabilities` — stable ids of what the daemon build understands.
  *
@@ -20,9 +20,9 @@ export const CORE_MIN_CONTRACT_REVISION = 0;
 /** revision a daemon reports when it says nothing (built before PLQ-424) */
 export const CORE_LEGACY_CONTRACT_REVISION = 0;
 
-/** Capability ids a daemon may announce (same list as `CAPABILITIES` in `crates/hive-core/src/protocol.rs`). */
+/** Capability ids a daemon may announce (same list as `CAPABILITIES` in `crates/hive5-core/src/protocol.rs`). */
 export const CORE_CAPABILITIES = [
-  /** frames are described by `hive-core.schema.json` */
+  /** frames are described by `hive5-core.schema.json` */
   'json-schema',
   /** `session.update` (rename, labels) */
   'session-update',
