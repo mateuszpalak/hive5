@@ -1,4 +1,5 @@
 import { approvalRisk, type ApprovalRiskInput } from './approval-risk.ts';
+import { autonomyAllows, type AutonomyLevel } from './autonomy.ts';
 import type { Id, IsoDate } from './domain.ts';
 
 /**
@@ -489,9 +490,9 @@ const MCP_TOOL = /^mcp__([A-Za-z0-9_.-]+?)__([A-Za-z0-9_.-]+)$/;
 // ---- stops (always ask) -----------------------------------------------------------------------
 
 /**
- * A reason why a call always needs a person, whatever rules exist. Built-in stops come first;
- * PLQ-434 (stop rules that always block) and PLQ-430 (autonomy levels) add their own checks to
- * the list given to `decideToolPermission`.
+ * A reason why a call always needs a person, whatever rules or autonomy level exist. Built-in
+ * stops come first; PLQ-434 (stop rules that always block) adds its own checks to the list given
+ * to `decideToolPermission`. No autonomy level (PLQ-430) ever passes a stop.
  */
 export type PermissionStopCheck = (call: PermissionToolCall, env: PermissionEnv) => string | null;
 
@@ -572,23 +573,30 @@ export function matchesPermissionRule(rule: PermissionRuleSpec, call: Permission
 }
 
 /**
- * What to do with a tool call that would ask a person. The extension point of PLQ-430 (autonomy
- * levels: a level can turn `ask` into `allow` for its categories, never past a stop) and PLQ-434
- * (stop rules: pass extra `stops`; a `stop` always wins over any rule or level).
+ * What to do with a tool call that would ask a person. A stop always wins (the built-in stops plus
+ * the stop rules of PLQ-434, passed as `stops`); then a permission rule (PLQ-428); then the run's
+ * autonomy level (PLQ-430: Auto allows low-risk calls inside the workspace, Full everything that
+ * passed the stops — `autonomy.ts`).
  */
 export type ToolPermissionDecision<R extends PermissionRuleSpec = PermissionRuleSpec> =
-  { action: 'allow'; via: 'rule'; rule: R } | { action: 'ask'; reason: 'stop'; stop: string } | { action: 'ask'; reason: 'no_rule' };
+  | { action: 'allow'; via: 'rule'; rule: R }
+  | { action: 'allow'; via: 'autonomy'; level: Exclude<AutonomyLevel, 'ask'> }
+  | { action: 'ask'; reason: 'stop'; stop: string }
+  | { action: 'ask'; reason: 'no_rule' };
 
 export function decideToolPermission<R extends PermissionRuleSpec>(
   call: PermissionToolCall,
   rules: readonly R[],
   env: PermissionEnv,
-  options: { stops?: readonly PermissionStopCheck[] } = {},
+  options: { stops?: readonly PermissionStopCheck[]; autonomy?: AutonomyLevel } = {},
 ): ToolPermissionDecision<R> {
   const stop = permissionStop(call, env, options.stops ?? BUILTIN_PERMISSION_STOPS);
   if (stop) return { action: 'ask', reason: 'stop', stop };
   const rule = rules.find((r) => matchesPermissionRule(r, call, env));
-  return rule ? { action: 'allow', via: 'rule', rule } : { action: 'ask', reason: 'no_rule' };
+  if (rule) return { action: 'allow', via: 'rule', rule };
+  const level = options.autonomy ?? 'ask';
+  if (level !== 'ask' && autonomyAllows(level, call, env)) return { action: 'allow', via: 'autonomy', level };
+  return { action: 'ask', reason: 'no_rule' };
 }
 
 // ---- proposals --------------------------------------------------------------------------------

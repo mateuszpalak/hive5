@@ -10,7 +10,10 @@ import { createUsageService } from './usage.ts';
  */
 type DecisionSource = (orgId: Id, userId: Id) => Promise<DashboardDecision[]>;
 
-export function agentsDashboard(db: Queryable, extra: { proposals?: DecisionSource; limitPauses?: DecisionSource; chainBrakes?: DecisionSource } = {}): DashboardContributor {
+export function agentsDashboard(
+  db: Queryable,
+  extra: { proposals?: DecisionSource; limitPauses?: DecisionSource; chainBrakes?: DecisionSource; autoDecided?: (orgId: Id, userId: Id) => Promise<{ today: number; since: string }> } = {},
+): DashboardContributor {
   const usage = createUsageService(db);
   return {
     id: 'agents',
@@ -65,12 +68,15 @@ export function agentsDashboard(db: Queryable, extra: { proposals?: DecisionSour
       }));
 
       const usageCounters = await usage.dashboard({ orgId: q.orgId, userId: q.userId, isAdmin: roleAtLeast(q.role, 'admin') });
+      // PLQ-430: tool calls allowed without asking the viewer today (rules + autonomy levels)
+      const autoDecided = extra.autoDecided ? await extra.autoDecided(q.orgId, q.userId).catch(() => null) : null;
 
       return {
         decisions,
         activity,
         counters: {
           usage: usageCounters,
+          ...(extra.autoDecided ? { autoDecided } : {}),
           agents: {
             working: busy.filter((b) => b.status === 'working').length,
             blocked: busy.filter((b) => b.status === 'blocked').length,
