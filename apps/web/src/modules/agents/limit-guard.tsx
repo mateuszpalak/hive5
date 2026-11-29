@@ -248,7 +248,7 @@ export function chainCostLine(brake: Pick<ChainBrake, 'costUsd' | 'percentUsed' 
   const parts = [`koszt dotąd ${formatCost(brake.costUsd)}`];
   if (brake.percentUsed !== null) parts.push(`${brake.percentUsed}% okna 5 h (próg ${brake.allowedPercent}%)`);
   else if (brake.payerFiveHourPercent != null) parts.push(`okno 5 h: ${brake.payerFiveHourPercent}% użyte (udziału łańcucha nie zmierzono)`);
-  else parts.push('brak danych o limicie');
+  else parts.push('limit: nieznane');
   parts.push(`${brake.runCount} z ${brake.allowedRuns} przebiegów`);
   return parts.join(' · ');
 }

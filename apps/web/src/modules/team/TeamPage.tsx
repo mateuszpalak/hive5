@@ -155,7 +155,7 @@ function Window({ label, w }: { label: string; w: { usedPercent: number | null; 
     <div className="w-28 text-xs" title={w?.resetsAt ? resetIn(w.resetsAt) : undefined}>
       <div className="flex justify-between text-muted">
         <span>{label}</span>
-        <span>{w?.usedPercent == null ? '—' : `${Math.round(w.usedPercent)}%`}</span>
+        <span>{w?.usedPercent == null ? 'nieznane' : `${Math.round(w.usedPercent)}%`}</span>
       </div>
       <LimitBar value={free} />
       <div className="truncate text-xs text-muted">{resetIn(w?.resetsAt)}</div>

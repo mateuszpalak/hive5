@@ -35,7 +35,7 @@ export function LimitsWidget({ limits, team, now }: { limits: ProviderLimits | n
         <EmptyState
           size="sm"
           icon={<Gauge />}
-          title="Brak danych o limitach"
+          title="Limity nieznane"
           description="Po połączeniu konta w Ustawienia → Konta AI zobaczysz tu, ile limitu Ci zostało i kiedy się odnowi."
           action={
             <Button size="sm" variant="secondary" onClick={() => router.history.push('/settings?tab=ai-accounts')}>
