@@ -4,12 +4,14 @@ import { dirname, join } from 'node:path';
 import {
   agentReplyStyleOf,
   canUseOwnerCommands,
+  CLAUDE_SESSION_ID_RE,
   CORE_LABELS,
   BACKGROUND_RUN_MS,
   exhaustedLimitWindow,
   LIMIT_PAUSE_PERCENT,
   limitPauseWindow,
   parseRunnerTarget,
+  RESTART_PAUSE_WINDOW,
   resolveRunPayer,
   roleAtLeast,
   type OrgRole,
@@ -20,6 +22,7 @@ import {
   type Attachment,
   type Id,
   type LimitPause,
+  type LimitPauseReason,
   type LimitPauseWindow,
   type ProviderLimits,
   type RunInput,
@@ -75,7 +78,7 @@ import { aggregateStatus } from './status.ts';
 import { buildHiveTools, type HiveToolsContext } from './tools.ts';
 import { listOpenQuestions, MAX_OPEN_QUESTIONS, openQuestionsText } from './open-questions.ts';
 import { isPendingSuggestion, replyStylePerson } from './learning.ts';
-import { createPause, duePauses, openPauseOf, pauseLink, pauseNoticeLink, settlePause } from './limit-pause.ts';
+import { createPause, duePauses, getPause, openPauseOf, pauseLink, pauseNoticeLink, pauseTitle, settlePause } from './limit-pause.ts';
 import { RUNNER_SERVER, type AgentDetails } from './types.ts';
 import type { WorkspaceInfo, WorkspaceManager } from './workspace.ts';
 import type { ResultReviews } from './reviews.ts';
@@ -105,6 +108,14 @@ export const LIMIT_RESUME_PROMPT =
 /** F7: a paused run without a session to resume starts over with the original prompt and this note */
 function limitRestartPrompt(prompt: string): string {
   return `${prompt}\n\n(Uwaga: poprzednia próba tej pracy została wstrzymana przy 95% limitu Claude. Sprawdź, co już zostało zrobione w katalogu roboczym, i dokończ zadanie.)`;
+}
+
+/** PLQ-436: „Kontynuuj” of a run a restart interrupted (its provider session is resumed) */
+export const RESTART_RESUME_PROMPT =
+  'Twoja praca została przerwana przez restart Hive5 (serwera albo Hive5 Core). Osoba, dla której pracujesz, prosi o kontynuację: sprawdź stan katalogu roboczego i to, co już zrobiono, i dokończ zadanie.';
+
+function restartRestartPrompt(prompt: string): string {
+  return `${prompt}\n\n(Uwaga: poprzednia próba tej pracy została przerwana przez restart Hive5. Sprawdź, co już zostało zrobione w katalogu roboczym, i dokończ zadanie.)`;
 }
 
 /** In-memory live run: buffers events for late subscribers and exposes the AgentRunHandle API. */
@@ -368,8 +379,14 @@ export function coreSupportsProvider(features: readonly string[], provider: stri
 
 const uuidOrNull = (v: unknown): Id | null => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
 
-/** hive-core turns get this after a daemon restart interrupted them (HIVE-CORE.md §6.6) */
-export const CORE_RECOVERY_PROMPT = 'Hive5 Core został zrestartowany w trakcie Twojej pracy — sprawdź stan katalogu roboczego i dokończ zadanie.';
+/** PLQ-436: the continued Claude Code CLI conversation a chat run resumes (set by the chat module) */
+export function claudeImportOf(context: AgentRunContext): { deviceId: Id; sessionId: string } | null {
+  const v = context['claudeImport'];
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const { deviceId, sessionId } = v as Record<string, unknown>;
+  const device = uuidOrNull(deviceId);
+  return device && typeof sessionId === 'string' && CLAUDE_SESSION_ID_RE.test(sessionId) ? { deviceId: device, sessionId } : null;
+}
 
 export class RunManager {
   readonly #d: RunManagerDeps;
@@ -456,6 +473,10 @@ export class RunManager {
       runner = `device:${resolved.deviceId}`;
       if (target.kind === 'my-device') context['requestedRunner'] = 'my-device';
     }
+    // PLQ-436: an imported Claude Code conversation exists only on the device it came from
+    const claudeImport = claudeImportOf(context);
+    if (claudeImport && runner !== `device:${claudeImport.deviceId}`) throw badRequest('Rozmowę z Claude Code można kontynuować tylko na urządzeniu, z którego ją zaimportowano');
+    if (claudeImport && agent.provider !== 'claude') throw badRequest('Rozmowę z Claude Code może kontynuować tylko agent korzystający z Claude');
     if (context.projectId) {
       const project = await ctx.identity.getProject(context.projectId);
       if (!project || project.orgId !== agent.orgId) throw badRequest('Projekt nie należy do organizacji agenta');
@@ -912,7 +933,7 @@ export class RunManager {
     live: LiveRun,
     agent: AgentDetails,
     io: RunIO,
-    out: { status: RunStatus; result: string | null; error: string | null; usage: TokenUsage | null; providerSessionId?: string | null },
+    out: { status: RunStatus; result: string | null; error: string | null; usage: TokenUsage | null; providerSessionId?: string | null; interrupted?: 'restart' },
     options: Pick<RunAgentOptions, 'actingUserId'> & { context: AgentRunContext },
   ): Promise<void> {
     const { ctx } = this.#d;
@@ -920,6 +941,8 @@ export class RunManager {
     if (live.finished) return;
     // F7: the run was stopped at a step boundary near the payer's limit — it waits instead of ending
     if (live.limitPausing && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out);
+    // PLQ-436: a Hive5 Core / device restart interrupted the turn — it waits for „Kontynuuj”
+    if (out.interrupted === 'restart' && !live.abort.signal.aborted && out.status !== 'succeeded') return this.#park(live, agent, io, out, 'restart');
     live.limitPausing = null;
     const { status, result, error, usage } = out;
     io.emit({ type: 'done', result, status });
@@ -1051,10 +1074,10 @@ export class RunManager {
   }
 
   /** The stopped run waits for a person: no session, status `blocked`, a pause card. */
-  async #park(live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }): Promise<void> {
+  async #park(live: LiveRun, agent: AgentDetails, io: RunIO, out: { providerSessionId?: string | null }, reason: LimitPauseReason = 'limit'): Promise<void> {
     const { ctx } = this.#d;
     const { runId } = live;
-    const hit = live.limitPausing!;
+    const hit = reason === 'restart' ? RESTART_PAUSE_WINDOW : live.limitPausing!;
     live.limitPausing = null;
     live.parked = true;
     live.session = null;
@@ -1070,8 +1093,15 @@ export class RunManager {
       if (core.sessionId) void core.client.kill({ sessionId: core.sessionId }).catch(() => {});
     }
     await this.#d.approvals.cancelRun(runId).catch(() => {});
-    const pause = await createPause(ctx.db, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit });
+    const pause = await createPause(ctx.db, { runId, orgId: agent.orgId, agentId: agent.id, payerId: live.executorUserId, actingUserId: live.actingUserId, window: hit, reason });
     await io.setStatus('blocked');
+    if (reason === 'restart') {
+      io.emit({ type: 'thinking', text: 'Przerwane przez restart Hive5. Praca czeka, aż ją wznowisz („Kontynuuj”) albo anulujesz.' });
+      await io.flush();
+      await this.emitPause(pause);
+      await this.#notify(live.actingUserId, { kind: 'approval', title: pauseTitle(pause), body: pause.title, link: pauseNoticeLink(pause) });
+      return;
+    }
     io.emit({ type: 'thinking', text: `Wstrzymano przy ${pause.usedPercent}% limitu (${hit.label}). Praca czeka na decyzję: kontynuować teraz, zlecić wykonanie albo wznowić po odnowieniu limitu.` });
     await io.flush();
     await this.emitPause(pause);
@@ -1083,6 +1113,16 @@ export class RunManager {
         body: `${payer} Claude (${hit.label}) jest prawie wyczerpany. ${pause.title}`,
         link: pauseNoticeLink(pause),
       });
+    }
+  }
+
+  /** PLQ-436: runs a server restart interrupted wait for „Kontynuuj” — tell their people. */
+  async announceRestartPauses(pauseIds: readonly Id[]): Promise<void> {
+    for (const id of pauseIds) {
+      const pause = await getPause(this.#d.ctx.db, id);
+      if (!pause) continue;
+      await this.emitPause(pause);
+      await this.#notify(pause.actingUserId, { kind: 'approval', title: pauseTitle(pause), body: pause.title, link: pauseNoticeLink(pause) });
     }
   }
 
@@ -1103,7 +1143,7 @@ export class RunManager {
    * Continue a paused run: „Kontynuuj teraz” (`now`: the rest of the window may be used) or the
    * window reset (`reset`). The provider session is resumed; the same run goes on (same chat reply).
    */
-  async continuePaused(runId: Id, mode: 'now' | 'reset'): Promise<void> {
+  async continuePaused(runId: Id, mode: 'now' | 'reset', reason: LimitPauseReason = 'limit'): Promise<void> {
     const { ctx } = this.#d;
     const h = await this.#rehydrate(runId);
     if (!h || h.live.finished || h.run.status !== 'blocked' || h.live.session || h.live.execution) throw new HttpError(409, 'not_paused', 'Ten przebieg nie jest wstrzymany');
@@ -1112,14 +1152,16 @@ export class RunManager {
     if (exhausted) throw new HttpError(409, 'limit_exhausted', exhausted);
     const [row] = await ctx.db<{ providerSessionId: string | null }[]>`SELECT provider_session_id FROM agent_runs WHERE id = ${runId}`;
     live.parked = false;
-    live.limitOverride = mode === 'now';
+    // a restart pause says nothing about the limit: the 95 % guard keeps watching
+    live.limitOverride = reason === 'limit' && mode === 'now';
     live.limitHit = null;
     live.limitCheckedAt = Date.now();
     live.resumeSessionId = row?.providerSessionId ?? null;
     live.executionKey = `${runId}:${Date.now().toString(36)}`;
-    io.emit({ type: 'thinking', text: mode === 'now' ? 'Kontynuuję pracę na pozostałym limicie.' : 'Limit się odnowił — wznawiam pracę.' });
+    const restart = reason === 'restart';
+    io.emit({ type: 'thinking', text: restart ? 'Kontynuuję pracę przerwaną przez restart.' : mode === 'now' ? 'Kontynuuję pracę na pozostałym limicie.' : 'Limit się odnowił — wznawiam pracę.' });
     const options = {
-      prompt: live.resumeSessionId ? LIMIT_RESUME_PROMPT : limitRestartPrompt(run.prompt),
+      prompt: live.resumeSessionId ? (restart ? RESTART_RESUME_PROMPT : LIMIT_RESUME_PROMPT) : restart ? restartRestartPrompt(run.prompt) : limitRestartPrompt(run.prompt),
       actingUserId: run.actingUserId,
       executorUserId: live.executorUserId,
       context: run.context,
@@ -1604,7 +1646,7 @@ export class RunManager {
           maxTurns: options.maxTurns ?? 60,
           ...(codex ? {} : { claudeConfigDir: configDir }),
           idleTimeoutSec: 0,
-          recoveryPrompt: CORE_RECOVERY_PROMPT,
+          // PLQ-436: no recovery prompt — a turn a daemon restart interrupts waits for „Kontynuuj”
           // no settings files at all (repository hooks / permission rules / env never apply);
           // the agent's Hive5 skills come as a local plugin
           settingSources: [],
@@ -1719,6 +1761,7 @@ export class RunManager {
               error: status === 'cancelled' ? (live.cancelReason ?? outcome.error ?? 'Anulowano') : status === 'failed' ? (outcome.error ?? 'Uruchomienie agenta nie powiodło się') : null,
               usage: outcome.usage ?? usage,
               ...(outcome.claudeSessionId ? { providerSessionId: outcome.claudeSessionId } : {}),
+              ...(outcome.interrupted ? { interrupted: outcome.interrupted } : {}),
             },
             { actingUserId, context: (await repo.getRun(ctx.db, runId))?.context ?? {} },
           );
@@ -1815,7 +1858,8 @@ export class RunManager {
       });
       const workspace: WorkspaceInfo = { cwd: 'lokalne repozytorium projektu na urządzeniu', kind: 'custom', branch: null };
       const systemPrompt = buildSystemPrompt(await this.#promptInput(agent, options, workspace, [], tools));
-      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options));
+      const claudeImport = claudeImportOf(options.context);
+      const resumeSessionId = live.resumeSessionId ?? (await this.#resumeSession(agent, options)) ?? claudeImport?.sessionId ?? null;
       const projectId = options.context.projectId ?? null;
       const project = projectId ? await ctx.identity.getProject(projectId).catch(() => null) : null;
       // the device reaches Hive5 tools through the run-scoped remote MCP
@@ -1850,8 +1894,8 @@ export class RunManager {
         maxTurns: options.maxTurns ?? 60,
         systemPromptMode: 'append',
         idempotencyKey: live.executionKey ?? live.runId,
-        recoveryPrompt: CORE_RECOVERY_PROMPT,
         guards: await this.#guards(agent, options),
+        ...(claudeImport ? { cwdSource: 'claude_session' as const } : {}),
       };
       await repo.updateRun(ctx.db, live.runId, { runnerJob: job, runtime: 'device' });
       await this.#dispatch(live, agent, io, job, run.runner, options);
@@ -1957,6 +2001,7 @@ export class RunManager {
               error: status === 'cancelled' ? (live.cancelReason ?? r.error ?? 'Anulowano') : r.error,
               usage: (r as { usage?: TokenUsage | null }).usage ?? usage,
               ...(r.providerSessionId !== undefined ? { providerSessionId: r.providerSessionId } : {}),
+              ...(r.interrupted ? { interrupted: r.interrupted } : {}),
             },
             options,
           );

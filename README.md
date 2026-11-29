@@ -260,7 +260,9 @@ wygenerowany przy konfiguracji; publiczny jest w `tauri.conf.json`) i pusty
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — wydania zawierają podpisane paczki aktualizacji i
 `latest.json`. Aplikacja sprawdza aktualizacje na **skonfigurowanym serwerze Hive5**
 (`<serwer>/api/desktop/updates/{{target}}/{{arch}}/{{current_version}}`; serwer pośredniczy w
-`latest.json` przez `HIVE_DESKTOP_UPDATE_MANIFEST_URL`, D23), paczki weryfikuje kluczem
+`latest.json` przez `HIVE_DESKTOP_UPDATE_MANIFEST_URL`, D23; kanał „Podgląd” w Ustawienia →
+Aplikacja dodaje `?channel=preview` i dostaje też `latest-preview.json` /
+`HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL`, `apps/desktop/README.md`), paczki weryfikuje kluczem
 publicznym z `tauri.conf.json`. Stały adres manifestu na etapie budowania ustawia zmienna
 repozytorium `HIVE_UPDATER_ENDPOINT` (https, wolno użyć `{{target}}`, `{{arch}}`,
 `{{current_version}}`), lokalnie `npx tauri build --config '{"plugins":{"updater":{"endpoints":["https://…"]}}}'`.

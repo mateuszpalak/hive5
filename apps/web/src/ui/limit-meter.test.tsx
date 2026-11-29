@@ -69,6 +69,8 @@ describe('LimitMeter', () => {
     render(<LimitMeter label="Tydzień" usedPercent={null} resetsAt={null} now={NOW} />);
     const bar = screen.getByRole('progressbar', { name: 'Tydzień' });
     expect(bar.hasAttribute('aria-valuenow')).toBe(false);
-    expect(screen.getAllByText('Brak danych').length).toBeGreaterThan(0);
+    expect(screen.getByText('Nieznane')).toBeTruthy();
+    expect(screen.queryByText(/0%/)).toBeNull();
+    expect(bar.getAttribute('aria-valuetext')).toBe('Limit nieznany');
   });
 });

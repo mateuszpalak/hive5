@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { chainBrakeDecisionSchema, limitPauseDecisionSchema, roleAtLeast, type Id, type LimitPause } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { conflict, forbidden, HttpError, notFound } from '../../sdk.ts';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import type { ChainBrakes } from './chain-brake.ts';
 import { getPause, latestPauseOf, listChannelPauses, settlePause } from './limit-pause.ts';
@@ -69,13 +69,15 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
     if (pause.actingUserId !== user.id && pause.payerId !== user.id && !roleAtLeast(org.role, 'admin'))
       throw forbidden('Decyduje osoba, która uruchomiła agenta, osoba płacąca limitem albo administrator');
     if (pause.status !== 'pending' && !(pause.status === 'scheduled' && body.action !== 'after_reset')) throw conflict('Ta decyzja została już podjęta');
+    // PLQ-436: a restart pause is continued or cancelled (no limit window to wait for)
+    if (pause.reason === 'restart' && (body.action === 'after_reset' || body.action === 'handed_off')) throw badRequest('Pracę przerwaną przez restart można tylko kontynuować albo anulować');
     let settled: LimitPause | null = null;
     switch (body.action) {
       case 'continue': {
         settled = await settlePause(db, id, 'continued', { by: user.id });
         if (!settled) throw conflict('Ta decyzja została już podjęta');
         try {
-          await runs.continuePaused(pause.runId, 'now');
+          await runs.continuePaused(pause.runId, 'now', pause.reason);
         } catch (err) {
           // back to waiting: the person picks another way (e.g. the limit is already used up)
           await settlePause(db, id, pause.status, { by: null, resumeAt: pause.resumeAt, from: ['continued'] });
@@ -95,7 +97,7 @@ export function registerLimitRoutes(ctx: ModuleContext, deps: { runs: RunManager
       }
       case 'cancel': {
         settled = await settlePause(db, id, 'cancelled', { by: user.id });
-        if (settled) await runs.endPaused(pause.runId, 'Anulowano (praca była wstrzymana przy limicie)');
+        if (settled) await runs.endPaused(pause.runId, pause.reason === 'restart' ? 'Anulowano (praca była przerwana przez restart)' : 'Anulowano (praca była wstrzymana przy limicie)');
         break;
       }
     }
