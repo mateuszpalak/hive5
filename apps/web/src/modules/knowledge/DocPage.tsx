@@ -22,7 +22,7 @@ export function DocPage() {
 
   if (detail.isLoading) return <FullPageSpinner />;
   if (detail.error || !detail.data) {
-    const missing = detail.error instanceof ApiError && detail.error.status === 404;
+    const missing = detail.error instanceof ApiError && detail.error.code === 'not_found';
     return (
       <EmptyState
         className="h-full"

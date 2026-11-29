@@ -1,5 +1,5 @@
 import { ORG_HEADER, type Attachment, type Id } from '@hive/contracts';
-import { ApiError, apiUrl, platform } from '@/shell';
+import { ApiError, apiUrl, errorCodeMessage, platform } from '@/shell';
 
 /**
  * Upload one file to `POST /api/chat/attachments` with progress (XMLHttpRequest — fetch has no
@@ -18,16 +18,16 @@ export function uploadAttachment(file: File, opts: { channelId: Id; orgId: Id; o
       if (e.lengthComputable && e.total > 0) opts.onProgress?.(Math.min(e.loaded / e.total, 1));
     };
     xhr.onload = () => {
-      let data: { attachment?: Attachment; error?: { code?: string; message?: string } } | null = null;
+      let data: { attachment?: Attachment } | null = null;
       try {
         data = JSON.parse(xhr.responseText || 'null');
       } catch {
         data = null;
       }
       if (xhr.status === 201 && data?.attachment) resolve(data.attachment);
-      else reject(new ApiError(xhr.status, data?.error?.code ?? 'http_error', data?.error?.message ?? `Błąd ${xhr.status}`));
+      else reject(ApiError.fromResponse(xhr.status, data));
     };
-    xhr.onerror = () => reject(new ApiError(0, 'network', 'Brak połączenia z serwerem Hive5'));
+    xhr.onerror = () => reject(new ApiError(0, 'network', errorCodeMessage('network')));
     xhr.onabort = () => reject(new DOMException('Anulowano', 'AbortError'));
     if (opts.signal) {
       if (opts.signal.aborted) {

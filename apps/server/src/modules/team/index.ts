@@ -1,3 +1,4 @@
+import type { HandoffResponse, HandoffsResponse, TeamLimitsResponse, TeamSettingsResponse } from '@hive/contracts';
 import { z } from 'zod';
 import type { HandoffStatus } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
@@ -25,9 +26,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const member = { preHandler: ctx.auth.requireOrgRole('member') };
   const idParams = z.object({ id: z.string().uuid() });
 
-  ctx.app.get('/settings', member, async (req) => ({ settings: await service.settings(ctx.auth.org(req).id, ctx.auth.user(req).id) }));
-  ctx.app.put('/settings', member, async (req) => ({ settings: await service.saveSettings(ctx.auth.org(req).id, ctx.auth.user(req).id, req.body) }));
-  ctx.app.get('/limits', member, async (req) => service.limits(ctx.auth.org(req).id, ctx.auth.user(req).id));
+  ctx.app.get('/settings', member, async (req) => ({ settings: await service.settings(ctx.auth.org(req).id, ctx.auth.user(req).id) }) satisfies TeamSettingsResponse);
+  ctx.app.put('/settings', member, async (req) => ({ settings: await service.saveSettings(ctx.auth.org(req).id, ctx.auth.user(req).id, req.body) }) satisfies TeamSettingsResponse);
+  ctx.app.get('/limits', member, async (req) => (await service.limits(ctx.auth.org(req).id, ctx.auth.user(req).id)) satisfies TeamLimitsResponse);
 
   ctx.app.get('/handoffs', member, async (req) => {
     const q = z
@@ -39,15 +40,15 @@ export async function register(ctx: ModuleContext): Promise<void> {
           .transform((v) => (v ? (v.split(',').filter(Boolean) as HandoffStatus[]) : undefined)),
       })
       .parse(req.query);
-    return { handoffs: await service.list(ctx.auth.org(req).id, ctx.auth.user(req).id, q.box, q.status) };
+    return { handoffs: await service.list(ctx.auth.org(req).id, ctx.auth.user(req).id, q.box, q.status) } satisfies HandoffsResponse;
   });
-  ctx.app.get('/handoffs/:id', member, async (req) => ({ handoff: await service.get(idParams.parse(req.params).id, ctx.auth.user(req).id) }));
+  ctx.app.get('/handoffs/:id', member, async (req) => ({ handoff: await service.get(idParams.parse(req.params).id, ctx.auth.user(req).id) }) satisfies HandoffResponse);
   ctx.app.post('/handoffs', { ...member, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const handoff = await service.create(ctx.auth.org(req).id, ctx.auth.user(req).id, req.body);
-    return reply.status(201).send({ handoff });
+    return reply.status(201).send({ handoff } satisfies HandoffResponse);
   });
-  ctx.app.post('/handoffs/:id/decide', member, async (req) => ({ handoff: await service.decide(idParams.parse(req.params).id, ctx.auth.user(req).id, req.body) }));
-  ctx.app.post('/handoffs/:id/cancel', member, async (req) => ({ handoff: await service.cancel(idParams.parse(req.params).id, ctx.auth.user(req).id) }));
+  ctx.app.post('/handoffs/:id/decide', member, async (req) => ({ handoff: await service.decide(idParams.parse(req.params).id, ctx.auth.user(req).id, req.body) }) satisfies HandoffResponse);
+  ctx.app.post('/handoffs/:id/cancel', member, async (req) => ({ handoff: await service.cancel(idParams.parse(req.params).id, ctx.auth.user(req).id) }) satisfies HandoffResponse);
 
   ctx.bus.on('agent.run.finished', (e) => {
     void service.onRunFinished(e).catch((err: unknown) => ctx.log.warn({ err, runId: e.runId }, 'handoff run bookkeeping failed'));

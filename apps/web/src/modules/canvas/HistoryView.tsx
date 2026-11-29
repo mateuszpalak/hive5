@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { History, RotateCcw } from 'lucide-react';
-import type { CanvasDocument, CanvasRevisionSummary, Id } from '@hive/contracts';
+import { CANVAS_CONFLICT_CODE, type CanvasDocument, type CanvasRevisionSummary, type Id } from '@hive/contracts';
 import { ApiError } from '@/shell';
 import { Badge, Button, ConfirmDialog, EmptyState, Markdown, Spinner, Tabs, cn, toast } from '@/ui';
 import { canvasApi, useActorName, useRevision, useRevisions, useStoreCanvas } from './api';
@@ -38,7 +38,7 @@ export function HistoryView({ channelId, canvas, canWrite, compact }: { channelI
       toast.success(`Przywrócono wersję ${current.revision}`, { description: `Zapisano jako wersję ${next.revision}.` });
     } catch (err) {
       setConfirm(false);
-      if (err instanceof ApiError && err.status === 409) {
+      if (err instanceof ApiError && err.code === CANVAS_CONFLICT_CODE) {
         const details = err.details as { current?: CanvasDocument } | undefined;
         if (details?.current) store(details.current);
         toast.error('Dokument zmienił się w międzyczasie', { description: 'Sprawdź najnowszą wersję i spróbuj ponownie.' });
