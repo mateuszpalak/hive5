@@ -63,6 +63,17 @@ describe('<Rail> footer (PLQ-447)', () => {
     expect(marketplace.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('the user menu opens with my profile: the name/email header leads to /people/:id (PLQ-467)', () => {
+    renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Konto: Ala Smoke' }));
+    const items = screen.getAllByRole('menuitem');
+    expect(items[0]?.textContent).toContain('Ala Smoke');
+    expect(items[0]?.textContent).toContain('ala@smoke.test');
+    expect(items[0]?.textContent).toContain('Mój profil');
+    fireEvent.click(items[0]!);
+    expect(h.navigate).toHaveBeenCalledWith({ to: '/people/$userId', params: { userId: 'me' } });
+  });
+
   it('the user menu keeps Ustawienia and the Claude limits (→ Konta AI)', async () => {
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: 'Konto: Ala Smoke' }));
