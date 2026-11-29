@@ -21,6 +21,8 @@ export function chatDashboard(db: Queryable): DashboardContributor {
          LEFT JOIN users u ON u.id = m.author_id
          WHERE m.org_id = $1 AND m.deleted_at IS NULL AND m.created_at > now() - interval '7 days' AND c.archived_at IS NULL
            AND m.author_kind = 'user' AND m.author_id <> $2
+           -- PLQ-432: a decision card is listed as a choice (chatChoicesDashboard), not as a message
+           AND NOT (m.metadata ? 'decisionId')
            AND ($3::uuid IS NULL OR c.project_id IS NULL OR c.project_id = $3)
            AND (m.mentions @> jsonb_build_array(jsonb_build_object('kind', 'user', 'id', $2::text)) OR c.kind IN ('dm', 'group_dm'))
            -- v3: attribution mentions of workflows / automations are not mentions
