@@ -33,7 +33,7 @@ beforeAll(async () => {
   const fakeClaude = await writeFakePlugins();
   await cp(fakeClaude, pluginsDir, { recursive: true });
   await rm(fakeClaude, { recursive: true, force: true });
-  await cp(join(REPO, 'plugins/codex/1.0.0'), join(pluginsDir, 'codex', '1.0.0'), { recursive: true });
+  await cp(join(REPO, 'plugins/codex/1.1.0'), join(pluginsDir, 'codex', '1.1.0'), { recursive: true });
   process.env['HIVE_CODEX_BIN'] = join(REPO, 'plugins/codex/test/fake-codex.mjs');
   process.env['HIVE_AGENT_RUNTIME'] = 'core';
   process.env['HIVE_CORE_SOCKET'] = join(base, 'core.sock');

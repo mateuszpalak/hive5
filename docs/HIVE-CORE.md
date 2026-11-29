@@ -358,7 +358,8 @@ claude -p --verbose
   always disallowed; write built-ins (`Write, Edit, MultiEdit, NotebookEdit, Bash, KillShell,
   Task, Agent`) are disallowed in `read_only`. Everything else reaches the permission prompt tool,
   which decides by mode: `full` → allow, `read_only` → deny (message „Tryb tylko do odczytu"),
-  `ask_first` → ask a human (§6.4). WebFetch is deliberately not read-only (exfiltration).
+  `ask_first` → ask a human (§6.4). Since PLQ-434 the server starts Claude sessions of
+  full-access agents as `ask_first` and allows every call that hits no stop rule itself. WebFetch is deliberately not read-only (exfiltration).
 
 ### 6.2 Input (stdin, one JSON per line)
 
@@ -463,8 +464,9 @@ daemons: the in-process provider plugin `plugins/codex`).
   `agent.claudeSessionId` (reported with `agent.claude_session`, used as `providerSessionId`).
 - **Permission mode → Codex policy** (never wider): `read_only` = sandbox `read-only`, approval
   `never`; `ask_first` = `workspace-write` (writable root = cwd, no network), approval `untrusted`,
-  MCP tools `prompt`; `full` = `workspace-write` with network, approval `never`, MCP tools
-  `approve`. `turn/start` repeats the policy as `sandboxPolicy`.
+  MCP tools `prompt`; `full` = `workspace-write` with network, approval `untrusted` (the server
+  allows every request at once unless it hits a stop rule, PLQ-434 / D33), the run MCP `hive`
+  `approve`, other MCP servers `prompt`. `turn/start` repeats the policy as `sandboxPolicy`.
 - **Turns**: a turn = `turn/start {input}`; steer = `turn/steer {expectedTurnId}`; interrupt =
   `turn/interrupt` (no turn end within 10 s → the process group is killed, turn `cancelled`).
   Inline images are saved under `<cwd>/.hive/attachments/<turn>/` and passed as `localImage`.

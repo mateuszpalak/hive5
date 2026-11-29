@@ -323,7 +323,9 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   custom rules to `decideToolPermission` / `proposePermissionRules`, so no „Zawsze pozwalaj” rule
   matches it and none is offered. **„Pełny dostęp”:** executors get `ask_first`
   (`executorPermissionMode`) and the server allows every call at once (no approval row, as
-  before) unless it hits a stop rule. A failing check asks a person.
+  before) unless it hits a stop rule. A failing check asks a person. Codex keeps `full` (network
+  on) but asks in it (approval `untrusted`, external MCP servers `prompt`: plugin
+  `codex/1.1.0` and Hive5 Core's codex session), so it reaches the same check.
 - **Known gaps:** protocol v1 devices still get `full` (they decide locally); scripts run from a
   file (`bash deploy.sh`, `make`, `npm run x` whose script is destructive) and git aliases from the
   user's own git config are not seen; obfuscation the analyser can't resolve (`eval "$X"` with an
