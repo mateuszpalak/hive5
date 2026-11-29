@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import semver from 'semver';
-import type { Id, ProviderAccountStatus, ProviderLimits, ProvidersService } from '@hive/contracts';
+import { isApiErrorCode, type ApiErrorCode, type Id, type ProviderAccountStatus, type ProviderLimits, type ProvidersService } from '@hive/contracts';
 import type { ProviderManifest, ProviderPlugin, ProviderUserContext } from '@hive/plugin-sdk';
 import type { ModuleContext } from '../../sdk.ts';
 import { HttpError, notFound } from '../../sdk.ts';
@@ -42,7 +42,13 @@ export function providerError(err: unknown, status = 400): HttpError {
   const e = err as { name?: string; message?: string; code?: string };
   if (e?.name === 'LimitsUnavailableError') return new HttpError(503, 'limits_unavailable', e.message ?? 'Limity są chwilowo niedostępne');
   if (e?.name === 'ClaudeCliMissingError' || e?.name === 'CodexCliMissingError') return new HttpError(503, 'provider_cli_missing', e.message ?? 'Brak CLI providera');
-  return new HttpError(status, e?.code ? `provider_${e.code}` : 'provider_error', e?.message || 'Błąd providera');
+  return new HttpError(status, providerErrorCode(e?.code), e?.message || 'Błąd providera');
+}
+
+/** A plugin's own error code (e.g. LoginError `bad_code`) becomes `provider_<code>` when the wire knows it. */
+function providerErrorCode(code: unknown): ApiErrorCode {
+  const prefixed = typeof code === 'string' ? `provider_${code}` : '';
+  return isApiErrorCode(prefixed) ? prefixed : 'provider_error';
 }
 
 /** a stored snapshot older than this is shown as stale */

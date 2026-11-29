@@ -1,3 +1,4 @@
+import { agentsResponseSchema } from '@hive/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { DashboardData } from '@hive/contracts';
@@ -17,7 +18,7 @@ export function AgentsWidget({ data }: { data: DashboardData }) {
   // the dashboard feed carries no avatars — borrow them (and slugs, for mascots) from the agent list
   const looks = useQuery({
     queryKey: ['dashboard', org.id, 'agent-looks'],
-    queryFn: async () => (await api.get<{ agents: { id: string; slug: string; avatar: string | null }[] }>('/api/agents')).agents,
+    queryFn: async () => (await api.get('/api/agents', agentsResponseSchema)).agents,
     enabled: items.length > 0,
     staleTime: 60_000,
   });

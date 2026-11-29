@@ -1,5 +1,5 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { Bot, Gauge, LayoutTemplate, Sparkles, Users } from 'lucide-react';
+import { Bot, Gauge, LayoutTemplate, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { defineWebModule } from '@/shell';
 import { AgentsSection, useAgentsWaiting } from './Sidebar';
 import { AgentsRealtime } from './Realtime';
@@ -8,11 +8,13 @@ import { LearningRealtime, ProposalDecisionSlot, ReplyStyleSettingsCard } from '
 import { ChatApprovals } from './ChatApprovals';
 import { AgentAutonomyPanel, ChatLimitCards, LimitGuardRealtime, LimitNoticeActions } from './limit-guard';
 import { AgentWorkBlock } from './WorkBlock';
+import { ChatReviewCard, ReviewRealtime } from './review/ReviewCards';
 import { ApprovalNoticeActions, ApprovalNoticeAvatar } from './notice';
 import { validateNewAgentSearch } from './new-agent';
 import { NewAgentDialogHost } from './NewAgentDialogHost';
 import { openNewAgent } from './team-templates';
 import { AgentSetupDmSlot } from './AgentSetupSlot';
+import { PermissionRulesPanel } from './permission-rules';
 import './types';
 
 export default defineWebModule({
@@ -30,6 +32,8 @@ export default defineWebModule({
     { id: 'ai-accounts', label: 'Konta AI', icon: Sparkles, order: 10, component: AiAccountsPanel },
     // F12 / F7: the chain brake (org default, channel overrides) and the limit pause — admins
     { id: 'agents-autonomy', label: 'Autonomia agentów', icon: Gauge, order: 15, minRole: 'admin', component: AgentAutonomyPanel },
+    // PLQ-428: „Zawsze pozwalaj na…” rules — everyone sees the ones that concern them, admins all
+    { id: 'agents-permission-rules', label: 'Reguły zgód', icon: ShieldCheck, order: 16, component: PermissionRulesPanel },
   ],
   // „Prosto / Technicznie” — how agents answer this person (F10)
   settingsCards: [{ id: 'agents.reply-style', slot: 'profile', order: 500, component: ReplyStyleSettingsCard }],
@@ -40,7 +44,11 @@ export default defineWebModule({
   ],
   // idea W1: „N kroków · narzędzia · czas” under an agent's reply in chat
   slots: {
-    'chat.agent-reply': [{ id: 'agents.work-block', order: 10, component: AgentWorkBlock }],
+    'chat.agent-reply': [
+      { id: 'agents.work-block', order: 10, component: AgentWorkBlock },
+      // PLQ-429: the result version of this turn — „Otwórz przegląd” on the run page
+      { id: 'agents.result-review', order: 20, component: ChatReviewCard },
+    ],
     // idea F2: approval cards right in the chat conversation where the agent works
     'chat.message.after': [
       { id: 'agents.approvals', order: 10, component: ChatApprovals },
@@ -65,6 +73,7 @@ export default defineWebModule({
         <AgentsRealtime />
         <LearningRealtime />
         <LimitGuardRealtime />
+        <ReviewRealtime />
         <NewAgentDialogHost />
       </>
     );

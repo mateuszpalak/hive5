@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -13,14 +14,14 @@ pub const MAX_LINE_BYTES: usize = 8 * 1024 * 1024;
 
 pub type Labels = BTreeMap<String, String>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionKind {
     Agent,
     Terminal,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionStatus {
     Working,
@@ -42,7 +43,7 @@ impl SessionStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Lifecycle {
     Starting,
@@ -51,7 +52,7 @@ pub enum Lifecycle {
     Exited,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionMode {
     ReadOnly,
@@ -60,7 +61,7 @@ pub enum PermissionMode {
     Full,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenUsage {
     pub input_tokens: f64,
@@ -90,7 +91,7 @@ impl TokenUsage {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderLimitWindow {
     pub id: String,
@@ -99,7 +100,7 @@ pub struct ProviderLimitWindow {
     pub resets_at: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderLimits {
     pub provider: String,
@@ -109,7 +110,7 @@ pub struct ProviderLimits {
 }
 
 /// Normalized Claude stream item (`AgentRunEvent` minus `status` / `done`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AgentEvent {
     TextDelta {
@@ -150,7 +151,7 @@ pub enum AgentEvent {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreApproval {
     pub request_id: String,
@@ -163,7 +164,7 @@ pub struct CoreApproval {
     pub created_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreAgentInfo {
     /// `codex` for Codex sessions; absent = Claude
@@ -180,7 +181,7 @@ pub struct CoreAgentInfo {
     pub last_error: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreTerminalInfo {
     pub command: Vec<String>,
@@ -191,7 +192,7 @@ pub struct CoreTerminalInfo {
     pub controller: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreIsolationApplied {
     pub uid: Option<u32>,
@@ -199,7 +200,7 @@ pub struct CoreIsolationApplied {
     pub env_keys: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreSession {
     pub id: String,
@@ -221,14 +222,14 @@ pub struct CoreSession {
     pub terminal: Option<CoreTerminalInfo>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CoreScreenCursor {
     pub row: u16,
     pub col: u16,
     pub visible: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreScreen {
     pub cols: u16,
@@ -239,7 +240,7 @@ pub struct CoreScreen {
     pub output_seq: u64,
 }
 
-/// A journal event (`CoreEvent`).
+/// A journal event (`CoreEvent`). Its JSON Schema is the typed `protocol::TypedEvent`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreEvent {
@@ -256,7 +257,7 @@ pub struct CoreEvent {
 // Request params
 // ---------------------------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct IsolationLimits {
     pub memory_mb: Option<u64>,
@@ -264,7 +265,7 @@ pub struct IsolationLimits {
     pub open_files: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SandboxMode {
     #[default]
@@ -273,7 +274,7 @@ pub enum SandboxMode {
     Auto,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct IsolationOptions {
     pub run_as_key: Option<String>,
@@ -284,7 +285,7 @@ pub struct IsolationOptions {
     pub limits: Option<IsolationLimits>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachmentInput {
     pub name: String,
@@ -293,7 +294,7 @@ pub struct AttachmentInput {
     pub data_base64: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SystemPromptMode {
     #[default]
@@ -301,7 +302,7 @@ pub enum SystemPromptMode {
     Replace,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSessionSpec {
     /// `claude` (default) or `codex` (PLQ-427: `codex app-server`, docs/HIVE-CORE.md §6.7)
@@ -336,7 +337,7 @@ pub struct AgentSessionSpec {
 }
 
 /// Guard hooks of an agent session (same wire format as the server's `RunGuardSpec`).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GuardSpec {
     /// Stop with unfinished TODOs sends the agent back (max `maxPerPrompt` per prompt)
@@ -347,7 +348,7 @@ pub struct GuardSpec {
     pub reinject: Option<GuardReinject>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GuardTodo {
     #[serde(default)]
@@ -356,7 +357,7 @@ pub struct GuardTodo {
     pub max_per_prompt: u32,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GuardReinject {
     #[serde(default)]
@@ -364,7 +365,7 @@ pub struct GuardReinject {
     pub context: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalSessionSpec {
     pub command: Option<Vec<String>>,
@@ -373,7 +374,7 @@ pub struct TerminalSessionSpec {
     pub scrollback: Option<usize>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionStartParams {
     pub kind: String,
@@ -387,7 +388,7 @@ pub struct SessionStartParams {
     pub terminal: Option<TerminalSessionSpec>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SendMode {
     Queue,
@@ -406,7 +407,7 @@ impl SendMode {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionSendParams {
     pub session_id: String,
@@ -416,7 +417,7 @@ pub struct SessionSendParams {
     pub enter: Option<bool>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EventFilter {
     pub from_seq: Option<u64>,
@@ -457,7 +458,7 @@ pub fn labels_match(have: &Labels, want: &Labels) -> bool {
     want.iter().all(|(k, v)| have.get(k) == Some(v))
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreRunnerInfo {
     pub state: String,

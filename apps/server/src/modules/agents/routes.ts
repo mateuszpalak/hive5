@@ -1,3 +1,4 @@
+import type { AgentApprovalsResponse, AgentDetailResponse, AgentResponse, AgentRunDetailResponse, AgentRunResponse, AgentRunsResponse, AgentsResponse } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { approvalRisk, roleAtLeast, summarizeActivity, type AgentRunContext, type Id } from '@hive/contracts';
@@ -17,6 +18,7 @@ import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, st
 import { guardSettingsOf } from './guards.ts';
 import { saveRejectionLesson, type LessonScope } from './lessons.ts';
 import { lessonNotifier } from './learning.ts';
+import type { PermissionRules } from './permission-rules.ts';
 
 type Service = ReturnType<typeof createAgentsService>;
 
@@ -47,9 +49,9 @@ export function safeguardChanges(agent: AgentDetails, patch: AgentPatch): { owne
 const idParam = (key: string) => z.object({ [key]: z.string().uuid('Niepoprawny identyfikator') });
 const providerParam = z.object({ provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
 
-export function registerRoutes(ctx: ModuleContext, deps: { service: Service; runs: RunManager; approvals: ApprovalCenter; providers: ProvidersServiceImpl }): void {
+export function registerRoutes(ctx: ModuleContext, deps: { service: Service; runs: RunManager; approvals: ApprovalCenter; providers: ProvidersServiceImpl; rules: PermissionRules }): void {
   const { app, auth, db } = ctx;
-  const { service, runs, approvals, providers } = deps;
+  const { service, runs, approvals, providers, rules } = deps;
   const member = { preHandler: auth.requireOrgRole('member') };
   const signedIn = { preHandler: auth.requireUser };
   const access = createRunAccess(ctx);
@@ -90,13 +92,13 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
 
   app.get('/', member, async (req) => {
     const org = auth.org(req);
-    return { agents: await repo.listAgents(db, org.id, auth.user(req).id) };
+    return { agents: await repo.listAgents(db, org.id, auth.user(req).id) } satisfies AgentsResponse;
   });
 
   app.post('/', member, async (req, reply) => {
     const org = auth.org(req);
     const agent = await service.createAgent(org.id, req.body as never, auth.user(req).id);
-    return reply.status(201).send({ agent });
+    return reply.status(201).send({ agent } satisfies AgentResponse);
   });
 
   app.get('/options', member, async (req) => {
@@ -110,7 +112,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const userId = auth.user(req).id;
     const recentRuns = await visibleRuns(userId, role, { agentId: agent.id, limit: 10 });
     const usage30d = canSeeUsage(agent, userId, role) ? await service.usage.totals({ orgId: agent.orgId, agentId: agent.id, ...lastDays(30) }) : null;
-    return { agent: { ...agent, usage30d }, runs: recentRuns };
+    return { agent: { ...agent, usage30d }, runs: recentRuns } satisfies AgentDetailResponse;
   });
 
   /** PLAN §15.1 p.8: usage of the agent per day and per run (owner and admins) */
@@ -194,13 +196,14 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
       ...(body.runnerTarget ? { runnerTarget: body.runnerTarget } : {}),
     });
     const run = await repo.getRun(db, handle.runId);
-    return reply.status(201).send({ run });
+    if (!run) throw notFound('Nie znaleziono przebiegu');
+    return reply.status(201).send({ run } satisfies AgentRunResponse);
   });
 
   app.get('/:agentId/runs', signedIn, async (req) => {
     const { agent, role } = await agentFor(req, false);
     const q = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30), before: z.string().datetime({ offset: true }).optional() }).parse(req.query);
-    return { runs: await visibleRuns(auth.user(req).id, role, { agentId: agent.id, limit: q.limit, ...(q.before ? { before: q.before } : {}) }) };
+    return { runs: await visibleRuns(auth.user(req).id, role, { agentId: agent.id, limit: q.limit, ...(q.before ? { before: q.before } : {}) }) } satisfies AgentRunsResponse;
   });
 
   /** usage sum: the viewer's own turns, or the org (admins, `scope=org`) — dashboard and settings */
@@ -216,7 +219,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const org = auth.org(req);
     const q = z.object({ mine: z.enum(['0', '1']).optional(), limit: z.coerce.number().int().min(1).max(100).default(30) }).parse(req.query);
     const userId = auth.user(req).id;
-    return { runs: await visibleRuns(userId, org.role, { orgId: org.id, limit: q.limit, ...(q.mine === '1' ? { actingUserId: userId } : {}) }) };
+    return { runs: await visibleRuns(userId, org.role, { orgId: org.id, limit: q.limit, ...(q.mine === '1' ? { actingUserId: userId } : {}) }) } satisfies AgentRunsResponse;
   });
 
   /**
@@ -264,7 +267,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     ]);
     const restrictions = describeRestrictions(capabilitiesFor(run.provenance, run.actingUserId));
     const [withPayer] = await repo.withPayers(db, [run]);
-    return { run: withPayer, agent, events, approvals: pending, live: runs.get(run.id)?.finished === false, restrictions };
+    return { run: withPayer ?? run, agent, events, approvals: pending, live: runs.get(run.id)?.finished === false, restrictions } satisfies AgentRunDetailResponse;
   });
 
   /** PLAN §15.1 p.13: readable activity rows (live updates: `agent.activity.row`) */
@@ -347,7 +350,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const q = z.object({ all: z.enum(['0', '1']).optional() }).parse(req.query);
     const user = auth.user(req);
     const showAll = q.all === '1' && roleAtLeast(org.role, 'admin');
-    return { approvals: await repo.listApprovals(db, { orgId: org.id, status: 'pending', ...(showAll ? {} : { actingUserId: user.id }) }) };
+    return { approvals: await repo.listApprovals(db, { orgId: org.id, status: 'pending', ...(showAll ? {} : { actingUserId: user.id }) }) } satisfies AgentApprovalsResponse;
   });
 
   /**
@@ -369,7 +372,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
         const risk = approvalRisk(a);
         return a.actingUserId === user.id || isAdmin ? { ...a, risk } : { ...a, input: null, detail: '', risk };
       }),
-    };
+    } satisfies AgentApprovalsResponse;
   });
 
   app.post('/approvals/:approvalId', signedIn, async (req) => {
@@ -381,8 +384,13 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     const role = await auth.getOrgRole(user.id, approval.orgId);
     if (!role) throw notFound('Nie znaleziono prośby o akceptację');
     if (approval.actingUserId !== user.id && !roleAtLeast(role, 'admin')) throw forbidden('Decyzję podejmuje osoba, w imieniu której działa agent, albo administrator');
+    if (body.rule && body.decision !== 'approve') throw badRequest('Regułę „Zawsze pozwalaj” tworzy się tylko przy zatwierdzeniu');
+    if (body.rule && approval.status !== 'pending') throw badRequest('Ta prośba została już rozstrzygnięta');
+    // PLQ-428: the rule is checked before deciding, so a refused rule leaves the approval pending
+    const ruleSpec = body.rule ? await rules.prepare(approval, { userId: user.id, isAdmin: roleAtLeast(role, 'admin') }, body.rule) : null;
     const decided = await approvals.decide(approval.id, { userId: user.id, decision: body.decision, comment: body.comment ?? null });
     if (!decided) throw badRequest('Ta prośba została już rozstrzygnięta');
+    const rule = ruleSpec ? await rules.create(ruleSpec) : null;
     // the reason of a rejection is fed back to the agent (ApprovalOutcome.comment) and, unless the
     // person opted out, kept as a lesson in memory (lessons.ts: owner → shared, anyone else → a suggestion for the owner)
     let lesson: LessonScope | null = null;
@@ -400,7 +408,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
           return null;
         });
     }
-    return { approval: decided, lesson };
+    return { approval: decided, lesson, ...(rule ? { rule } : {}) };
   });
 
   // ---- providers (Settings → Konta AI) ---------------------------------------------------------

@@ -19,7 +19,7 @@ use tokio::time::Instant;
 use super::codex_events::{file_changes, tool_call, CodexMapper};
 use super::{input, signal_group, sleep_until_opt, AgentHandle, Cmd};
 use crate::daemon::Daemon;
-use crate::error::{RpcError, RpcResult};
+use crate::error::{ErrorReason, RpcError, RpcResult};
 use crate::isolation;
 use crate::rpc::framing::{FrameError, LineReader};
 use crate::session::{ApprovalAnswer, QueuedSend, Session, MAX_QUEUE};
@@ -331,10 +331,10 @@ impl Actor {
 
     async fn on_send(&mut self, text: String, mode: SendMode, attachments: Vec<AttachmentInput>) -> RpcResult<(Option<u32>, bool)> {
         if self.stopping == Stopping::Kill || self.s.lock().info.lifecycle == Lifecycle::Exited {
-            return Err(RpcError::invalid_state("session_exited", "Sesja zakończyła działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "Sesja zakończyła działanie"));
         }
         if self.stopping == Stopping::Shutdown {
-            return Err(RpcError::invalid_state("shutting_down", "Hive5 Core kończy działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::ShuttingDown, "Hive5 Core kończy działanie"));
         }
         let Some(turn) = self.turn.as_ref().map(|t| t.number) else {
             let n = self.start_turn(text, mode.as_str(), attachments).await?;
@@ -370,7 +370,7 @@ impl Actor {
     fn enqueue(&mut self, q: QueuedSend, front: bool) -> RpcResult<()> {
         let mut st = self.s.lock();
         if st.private.queue.len() >= MAX_QUEUE {
-            return Err(RpcError::limit("queue_full", "Kolejka wiadomości jest pełna (maks. 32)"));
+            return Err(RpcError::limit(ErrorReason::QueueFull, "Kolejka wiadomości jest pełna (maks. 32)"));
         }
         if front {
             st.private.queue.push_front(q);
@@ -857,7 +857,7 @@ impl Actor {
         isolation::require_dropped_uid(&self.d.caps, &plan, SessionKind::Agent)?;
         let program = self.d.cfg.codex_program();
         let not_found = || {
-            RpcError::spawn_failed("codex_not_found", "Nie znaleziono Codex CLI (codex) — zainstaluj go (npm i -g @openai/codex) i zaloguj się (codex login)")
+            RpcError::spawn_failed(ErrorReason::CodexNotFound, "Nie znaleziono Codex CLI (codex) — zainstaluj go (npm i -g @openai/codex) i zaloguj się (codex login)")
         };
         let resolved = isolation::resolve_program(&program, self.d.daemon_env.get("PATH").map(String::as_str)).ok_or_else(not_found)?;
         let dir = self.d.exchange_dir(&self.s);
@@ -883,7 +883,7 @@ impl Actor {
             if e.kind() == std::io::ErrorKind::NotFound {
                 not_found()
             } else {
-                RpcError::spawn_failed("spawn_error", format!("Nie można uruchomić codex: {e}"))
+                RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można uruchomić codex: {e}"))
             }
         })?;
         self.gen += 1;

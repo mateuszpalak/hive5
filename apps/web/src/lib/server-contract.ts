@@ -36,9 +36,11 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'sidebar-groups': 'grupy w pasku bocznym',
   'chat-appearance': 'wygląd rozmowy',
   'text-statuses': 'statusy tekstowe',
+  'permission-rules': 'reguły „Zawsze pozwalaj na…” przy zgodach agentów',
 };
 
 let current: ServerContract | null = null;
+let version: string | null = null;
 const listeners = new Set<() => void>();
 
 function sameContract(a: ServerContract | null, b: ServerContract): boolean {
@@ -58,6 +60,13 @@ export const serverContract = {
     current = next;
     listeners.forEach((l) => l());
   },
+  /** the server's version from /api/health (shown in a `ContractError`) */
+  noteVersion(v: string | null): void {
+    version = v;
+  },
+  version(): string | null {
+    return version;
+  },
   subscribe(listener: () => void): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);
@@ -65,9 +74,39 @@ export const serverContract = {
   /** tests */
   reset(): void {
     current = null;
+    version = null;
+    mismatch = null;
     listeners.forEach((l) => l());
+    mismatchListeners.forEach((l) => l());
   },
 };
+
+/** PLQ-422: the last response that did not match its contract schema (cleared by a full reload) */
+export interface ContractMismatch {
+  /** `GET /api/me` */
+  endpoint: string;
+  message: string;
+}
+
+let mismatch: ContractMismatch | null = null;
+const mismatchListeners = new Set<() => void>();
+
+export function reportContractMismatch(next: ContractMismatch): void {
+  if (mismatch?.endpoint === next.endpoint && mismatch.message === next.message) return;
+  mismatch = next;
+  mismatchListeners.forEach((l) => l());
+}
+
+function subscribeMismatch(listener: () => void): () => void {
+  mismatchListeners.add(listener);
+  return () => mismatchListeners.delete(listener);
+}
+
+const getMismatch = () => mismatch;
+
+export function useContractMismatch(): ContractMismatch | null {
+  return useSyncExternalStore(subscribeMismatch, getMismatch, getMismatch);
+}
 
 /** true / false, or null while unknown — outside React (e.g. error messages) */
 export function serverSupports(capability: ServerCapability): boolean | null {

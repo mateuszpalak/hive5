@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::daemon::Daemon;
+use crate::error::{code, ErrorReason, RpcError};
 #[cfg(unix)]
 use crate::paths::check_socket_path;
 use crate::paths::MAX_SOCKET_PATH;
@@ -98,13 +99,13 @@ where
     let mut lines = LineReader::new(BufReader::new(r), MAX_LINE_BYTES);
     while let Ok(Some(line)) = lines.next_line().await {
         let Ok(msg) = serde_json::from_slice::<Value>(&line) else {
-            let err = json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error","data":{"reason":"parse_error"}}});
+            let err = json!({"jsonrpc":"2.0","id":null,"error":RpcError::parse_error().to_json()});
             let _ = w.write_all(encode_line(&err).as_bytes()).await;
             continue;
         };
         let id = msg.get("id").cloned().unwrap_or(Value::Null);
         if msg.get("method").and_then(Value::as_str) != Some("permission.request") {
-            let err = json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Method not found","data":{"reason":"method_not_found"}}});
+            let err = json!({"jsonrpc":"2.0","id":id,"error":RpcError::new(code::METHOD_NOT_FOUND, ErrorReason::MethodNotFound, "Method not found").to_json()});
             let _ = w.write_all(encode_line(&err).as_bytes()).await;
             continue;
         }

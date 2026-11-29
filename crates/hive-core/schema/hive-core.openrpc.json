@@ -4,7 +4,9 @@
     "title": "hive-core",
     "version": "0.2.0",
     "description": "Hive5 Core JSON-RPC 2.0 over NDJSON on a unix socket (docs/HIVE-CORE.md). Protocol version 1. Notifications (daemon → client): event, events.overflow, terminal.output, session.detached.",
-    "x-protocol": 1
+    "x-protocol": 1,
+    "x-contractRevision": 1,
+    "x-jsonSchema": "schema/hive-core.schema.json"
   },
   "methods": [
     {
@@ -37,6 +39,13 @@
             "const": 1
           },
           "required": true
+        },
+        {
+          "name": "contractRevision",
+          "schema": {
+            "type": "integer"
+          },
+          "required": false
         }
       ],
       "result": {
@@ -64,6 +73,15 @@
             },
             "connectionId": {
               "type": "string"
+            },
+            "contractRevision": {
+              "type": "integer"
+            },
+            "capabilities": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -72,7 +90,9 @@
             "daemonId",
             "startedAt",
             "features",
-            "connectionId"
+            "connectionId",
+            "contractRevision",
+            "capabilities"
           ]
         }
       },
@@ -2558,6 +2578,50 @@
           "runner",
           "isolation"
         ]
+      },
+      "ErrorReason": {
+        "type": "string",
+        "enum": [
+          "parse_error",
+          "invalid_request",
+          "line_too_long",
+          "batch_unsupported",
+          "method_not_found",
+          "invalid_params",
+          "invalid_env",
+          "invalid_cwd",
+          "invalid_kind",
+          "invalid_config_dir",
+          "config_dir_forbidden",
+          "internal",
+          "session_not_found",
+          "approval_not_found",
+          "subscription_not_found",
+          "attachment_not_found",
+          "session_exited",
+          "already_decided",
+          "not_controller",
+          "not_terminal",
+          "hello_required",
+          "protocol_mismatch",
+          "max_sessions",
+          "queue_full",
+          "claude_not_found",
+          "isolation_unavailable",
+          "isolation_required",
+          "uid_range_exhausted",
+          "spawn_error",
+          "replay_gap",
+          "unsupported_platform",
+          "timeout",
+          "cwd_forbidden",
+          "shutting_down",
+          "herdr_unavailable",
+          "runner_not_configured",
+          "codex_not_found",
+          "invalid_provider",
+          "unknown"
+        ]
       }
     },
     "errors": {
@@ -2575,7 +2639,7 @@
       },
       "InvalidParams": {
         "code": -32602,
-        "message": "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind)"
+        "message": "invalid params (invalid_params, invalid_env, invalid_cwd, invalid_kind, invalid_config_dir, config_dir_forbidden, invalid_provider)"
       },
       "Internal": {
         "code": -32603,
@@ -2587,19 +2651,19 @@
       },
       "InvalidState": {
         "code": -32002,
-        "message": "invalid state (session_exited, already_decided, not_controller, not_terminal, turn_in_progress)"
+        "message": "invalid state (session_exited, already_decided, not_controller, not_terminal, shutting_down, runner_not_configured, herdr_unavailable)"
       },
       "Unauthorized": {
         "code": -32003,
-        "message": "unauthorized (hello_required, peer_not_allowed, protocol_mismatch)"
+        "message": "unauthorized (hello_required, protocol_mismatch)"
       },
       "Limit": {
         "code": -32004,
-        "message": "limit (max_sessions, queue_full)"
+        "message": "limit (max_sessions, queue_full, uid_range_exhausted)"
       },
       "SpawnFailed": {
         "code": -32005,
-        "message": "spawn failed (claude_not_found, codex_not_found, isolation_unavailable, spawn_error)"
+        "message": "spawn failed (claude_not_found, codex_not_found, isolation_unavailable, isolation_required, spawn_error)"
       },
       "ReplayGap": {
         "code": -32006,
