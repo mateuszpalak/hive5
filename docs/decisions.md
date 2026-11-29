@@ -640,3 +640,22 @@ follows in code and product), **links**.
   inspected. PLQ-430 passes `permissionStopsWith(custom)` to `decideToolPermission` and must not
   turn a `stop` into `allow`.
 - **Links:** PLQ-434; `packages/contracts/src/stop-rules.ts`, `apps/server/src/modules/agents/stop-rules.ts`.
+
+## D34 (2026-11-29) Line comments reach the agent through the composer
+
+- **Context:** D28 left line comments on the result diff for PLQ-431; the owner asked that „Wyślij
+  agentowi” puts the comment into the composer as a token, from which the person sends it (with
+  their own words) to the agent.
+- **Decision:** a line comment (file + line range + side, on a result version or on the live
+  worktree changes) is a draft that only its author sees until it is sent; „Wyślij agentowi” turns
+  it into a token (chip) of the composer that continues the work with that agent. On a review the
+  composer is „Popraw”: one next turn with the text and every token, same session, on the sender's
+  limit, acceptance withdrawn (D28, D9). On the live worktree panel the composer steers the run in
+  progress when the run takes steers (its acting user only), else sends the next turn the same way.
+  For a run that answered a chat message the tokens go to the chat composer of that conversation.
+  The quoted code comes from the server's diff, never from the client. Sent comments stay on the
+  version they were written on and are marked outdated when their lines changed later. Reading
+  follows D28 / D11; personal API tokens cannot write or send comments.
+- **Consequences:** a turn-based (SDK) run takes no comments while it works — they wait as tokens;
+  comments on a device run's repository are not possible (the server cannot read it).
+- **Links:** PLQ-431.

@@ -12,6 +12,7 @@ import type { ApprovalCenter } from './approvals.ts';
 import { pickerOptions } from './catalog.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
+import type { DiffComments } from './diff-comments.ts';
 import type { RunManager } from './runner.ts';
 import type { createAgentsService } from './service.ts';
 import { agentPatchSchema, decideApprovalBodySchema, loginCompleteBodySchema, startRunBodySchema, type AgentDetails, type AgentPatch } from './types.ts';
@@ -49,9 +50,12 @@ export function safeguardChanges(agent: AgentDetails, patch: AgentPatch): { owne
 const idParam = (key: string) => z.object({ [key]: z.string().uuid('Niepoprawny identyfikator') });
 const providerParam = z.object({ provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
 
-export function registerRoutes(ctx: ModuleContext, deps: { service: Service; runs: RunManager; approvals: ApprovalCenter; providers: ProvidersServiceImpl; rules: PermissionRules }): void {
+export function registerRoutes(
+  ctx: ModuleContext,
+  deps: { service: Service; runs: RunManager; approvals: ApprovalCenter; providers: ProvidersServiceImpl; rules: PermissionRules; comments: Pick<DiffComments, 'hasWorktree'> },
+): void {
   const { app, auth, db } = ctx;
-  const { service, runs, approvals, providers, rules } = deps;
+  const { service, runs, approvals, providers, rules, comments } = deps;
   const member = { preHandler: auth.requireOrgRole('member') };
   const signedIn = { preHandler: auth.requireUser };
   const access = createRunAccess(ctx);
@@ -268,7 +272,15 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
     ]);
     const restrictions = describeRestrictions(capabilitiesFor(run.provenance, run.actingUserId));
     const [withPayer] = await repo.withPayers(db, [run]);
-    return { run: withPayer ?? run, agent, events, approvals: pending, live: runs.get(run.id)?.finished === false, restrictions } satisfies AgentRunDetailResponse;
+    return {
+      run: withPayer ?? run,
+      agent,
+      events,
+      approvals: pending,
+      live: runs.get(run.id)?.finished === false,
+      restrictions,
+      worktree: comments.hasWorktree(run),
+    } satisfies AgentRunDetailResponse;
   });
 
   /** PLAN §15.1 p.13: readable activity rows (live updates: `agent.activity.row`) */

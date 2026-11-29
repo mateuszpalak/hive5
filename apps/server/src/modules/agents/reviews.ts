@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
   canMergeResult,
+  commentLocation,
+  diffCommentsMessage,
+  type DiffComment,
   type AgentRunContext,
   type Id,
   type IsoDate,
@@ -111,11 +114,24 @@ export function reviewContextOf(context: AgentRunContext | null | undefined): Ru
   return { reviewId, version, feedback };
 }
 
-/** The prompt of a „Popraw” turn: the person's words, framed as a revision of version N. */
-export function revisionPrompt(input: { version: number; feedback: string; by: string }): string {
-  return [`Poprawka do wersji v${input.version} Twojego wyniku (przegląd zmian w repozytorium) od: ${input.by}.`, '', input.feedback, '', 'Wprowadź poprawki w tym samym katalogu roboczym.'].join(
-    '\n',
-  );
+/** a line comment as it goes into a prompt (PLQ-431) */
+export type PromptComment = Pick<DiffComment, 'path' | 'side' | 'start' | 'end' | 'quote' | 'body' | 'version' | 'outdated'>;
+
+/** The prompt of a „Popraw” turn: the person's words and line comments, framed as a revision of version N. */
+export function revisionPrompt(input: { version: number; feedback: string; by: string; comments?: readonly PromptComment[] }): string {
+  return [
+    `Poprawka do wersji v${input.version} Twojego wyniku (przegląd zmian w repozytorium) od: ${input.by}.`,
+    '',
+    diffCommentsMessage(input.feedback, input.comments ?? []),
+    '',
+    'Wprowadź poprawki w tym samym katalogu roboczym.',
+  ].join('\n');
+}
+
+/** What a version records as the feedback it answers: the text and where the line comments were. */
+export function feedbackSummary(feedback: string, comments: readonly Pick<DiffComment, 'path' | 'start' | 'end'>[]): string {
+  const where = comments.length ? `Komentarze do linii: ${comments.map(commentLocation).join(', ')}` : '';
+  return [feedback.trim(), where].filter(Boolean).join('\n\n');
 }
 
 /** `https://github.com/<owner>/<repo>/pull/new/<branch>` for a GitHub origin, else null. */
@@ -292,6 +308,30 @@ export class ResultReviews {
     return { row, versions: await this.#versions(this.#ctx.db, reviewId), runs };
   }
 
+  /** PLQ-431: what line comments of a review need, when the viewer may read every run of it. */
+  async access(
+    reviewId: Id,
+    viewerId: Id,
+    orgId: Id,
+  ): Promise<{ workspace: string; baseSha: string; status: ResultReviewStatus; versions: { version: number; commitSha: string; runId: Id }[] } | null> {
+    const found = await this.#readable(reviewId, viewerId, orgId);
+    if (!found) return null;
+    return {
+      workspace: found.row.workspace,
+      baseSha: found.row.baseSha,
+      status: found.row.status,
+      versions: found.versions.map((v) => ({ version: v.version, commitSha: v.commitSha, runId: v.runId })),
+    };
+  }
+
+  /** The open review of a worktree (the live changes panel compares against its base). */
+  async openFor(orgId: Id, cwd: string): Promise<{ id: Id; baseSha: string; latestVersion: number | null } | null> {
+    const row = await this.#openReview(this.#ctx.db, orgId, cwd);
+    if (!row) return null;
+    const latest = await this.#latestVersion(this.#ctx.db, row.id);
+    return { id: row.id, baseSha: row.baseSha, latestVersion: latest?.version ?? null };
+  }
+
   async get(reviewId: Id, viewer: ReviewActor, orgId?: Id): Promise<ResultReview | null> {
     const found = await this.#readable(reviewId, viewer.id, orgId);
     return found ? this.#toWire(found.row, found.versions, viewer) : null;
@@ -424,7 +464,15 @@ export class ResultReviews {
     return (await this.get(reviewId, actor, orgId))!;
   }
 
-  async revise(reviewId: Id, actor: ReviewActor, orgId: Id, input: { version: number; feedback: string; requestId?: string | undefined }): Promise<{ review: ResultReview; runId: Id }> {
+  async revise(
+    reviewId: Id,
+    actor: ReviewActor,
+    orgId: Id,
+    input: { version: number; feedback: string; requestId?: string | undefined; comments?: readonly PromptComment[] },
+  ): Promise<{ review: ResultReview; runId: Id }> {
+    const comments = input.comments ?? [];
+    if (!input.feedback.trim() && !comments.length) throw new HttpError(400, 'validation_failed', 'Napisz, co agent ma poprawić');
+    const feedback = feedbackSummary(input.feedback, comments);
     const { row, latest, runs } = await this.#decidable(reviewId, actor, orgId, input.version);
     if (row.status === 'revising') refuse('Agent już poprawia tę wersję');
     const source = runs.find((r) => r.id === latest.runId);
@@ -448,8 +496,8 @@ export class ResultReviews {
         agentId: source.agentId,
         // PLQ-414 „the caller pays”: the person who asks for the revision runs (and pays for) it
         actingUserId: actor.id,
-        prompt: revisionPrompt({ version: input.version, feedback: input.feedback, by: actor.name }),
-        context: revisionContext(source, { reviewId, version: input.version, feedback: input.feedback }),
+        prompt: revisionPrompt({ version: input.version, feedback: input.feedback, by: actor.name, comments }),
+        context: revisionContext(source, { reviewId, version: input.version, feedback }),
         idempotencyKey: `result-review:${reviewId}:${input.requestId ?? randomUUID()}`,
       }));
     } catch (err) {
@@ -545,6 +593,11 @@ const CARRIED_CONTEXT_KEYS = ['projectId', 'taskId', 'workspace', 'channelId', '
  * revision is asked for on the review, not by a chat message.
  */
 export function revisionContext(source: Pick<AgentRunDetails, 'id' | 'context' | 'runner'>, review: RunReviewContext): AgentRunContext {
+  return { ...followUpContext(source), review };
+}
+
+/** PLQ-431: the next turn of a run without a review (same task / conversation / runner, resumed session). */
+export function followUpContext(source: Pick<AgentRunDetails, 'id' | 'context' | 'runner'>): AgentRunContext {
   const carried = Object.fromEntries(CARRIED_CONTEXT_KEYS.filter((key) => source.context[key] !== undefined).map((key) => [key, source.context[key]]));
-  return { ...carried, runnerTarget: source.runner, review, resumeRunId: source.id };
+  return { ...carried, runnerTarget: source.runner, resumeRunId: source.id };
 }

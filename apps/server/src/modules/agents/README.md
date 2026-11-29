@@ -402,3 +402,33 @@ git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-rout
 - **Web**: run page tab „Przegląd wyniku” (`#przeglad`), the card under the agent's chat reply
   (slot `chat.agent-reply`), `review/ResultDiffView.tsx` (unified / side by side; accepts
   `selection` + `onSelectLines` for PLQ-431 line comments).
+
+## Line comments → „Wyślij agentowi”, live worktree changes (PLQ-431, D34)
+
+Migration `232_agents_diff_comments.sql`; contracts in `packages/contracts/src/diff-comments.ts`;
+service `diff-comments.ts` (`DiffComments`), routes in `review-routes.ts`.
+
+- **Comments** are anchored to `path + side (old/new) + start..end` on a result version
+  (`review_id + version`) or on the live changes of a run's worktree (`version NULL`). The quote is
+  cut from the server's own diff of that state (never taken from the client) — lines that are not in
+  the change are a 400. `snapshot` (version commit / worktree tree) and `base` are stored so the
+  server can tell later whether the lines changed: `outdated` = a deletion inside the range or an
+  insertion between its lines in the diff from the snapshot to the latest version (or the worktree
+  now); for the old side any change of the file. Drafts are visible only to their author; sent
+  comments to everyone who may read the review (every run, D28) or the run (D11). Personal API
+  tokens cannot write or send comments.
+- **Sending** (the composer's tokens): `POST /reviews/:id/revise {version, feedback, commentIds}` —
+  „Popraw” with the comments in the prompt (`diffCommentsMessage`: `file:lines`, the quoted code,
+  the comment); `POST /runs/:runId/comments/send {commentIds, text}` — while the run works a steer
+  (only its acting user, only runs that take steers: device / hive-core), after it the next turn:
+  „Popraw” of the worktree's open review when it has a version, else a resumed turn of the run
+  (`followUpContext`), always on the sender's limit (D9). `POST /diff-comments/sent {commentIds,
+  chatMessageId}` records comments the chat composer sent (the message must be the sender's).
+- **Live worktree**: `GET /runs/:runId/worktree` — server runs whose `cwd` is a git repository: a
+  snapshot (temporary index, nothing on the agent's branch) diffed against the open review's base,
+  else the turn's start snapshot, else HEAD. `GET /runs/:runId` carries `worktree: boolean`.
+- **Web**: diff line selection (click, Shift+click, drag, Enter / Shift+↑↓), inline comment box,
+  `AgentComposer` with comment chips (the „Popraw” composer of the review; the composer of the run
+  page's „Zmiany w plikach” tab, `#zmiany`, refreshed every 5 s while the agent works, linked from
+  the chat work block); a chat turn's comments go to the chat composer as tokens
+  (`composerTokens` in `@/shell`).

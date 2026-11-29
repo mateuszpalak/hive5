@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref } from 'react';
-import { AtSign, Paperclip, SendHorizontal, Square } from 'lucide-react';
+import { AtSign, MessageSquareCode, Paperclip, SendHorizontal, Square, X } from 'lucide-react';
 import type { Attachment, Id } from '@hive/contracts';
-import { ws } from '@/shell';
+import { composerTokens, useComposerTokens, withTokens, ws, type ComposerToken } from '@/shell';
 import { Avatar, Button, cn, Kbd, StatusMark } from '@/ui';
 import { useMentionCandidates } from '../hooks';
 import { filesFromDataTransfer, hasFiles } from '../attachments/files';
@@ -21,8 +21,11 @@ export interface ComposerProps {
   /** edit mode: start with this text/mentions, Esc cancels */
   initial?: { text: string; mentions: PickedMention[] };
   onCancel?: () => void;
-  /** receives the body with mention markup and the uploaded files; return false to keep the text (e.g. failed) */
-  onSubmit: (body: string, attachments: Attachment[]) => void | boolean | Promise<void | boolean>;
+  /**
+   * receives the body with mention markup (and the tokens' text) and the uploaded files; return
+   * false to keep the text (e.g. failed), `{ messageId }` to tell the tokens which message took them
+   */
+  onSubmit: (body: string, attachments: Attachment[]) => SubmitResult | Promise<SubmitResult>;
   autoFocus?: boolean;
   submitLabel?: string;
   compact?: boolean;
@@ -38,6 +41,8 @@ export interface ComposerHandle {
   addFiles(files: File[]): void;
   focus(): void;
 }
+
+type SubmitResult = void | boolean | { messageId: Id };
 
 const DRAFTS = new Map<string, { text: string; mentions: PickedMention[] }>();
 const TYPING_EVERY_MS = 2500;
@@ -61,6 +66,8 @@ export function Composer({
 }: ComposerProps) {
   const draftKey = initial ? null : `${channelId}:${threadId ?? ''}${conversationId && !threadId ? `:${conversationId}` : ''}`;
   const draft = draftKey ? DRAFTS.get(draftKey) : undefined;
+  // PLQ-431: chips another module put here (line comments for the agent …)
+  const tokens = useComposerTokens(draftKey);
   const [text, setText] = useState(initial?.text ?? draft?.text ?? '');
   const [picked, setPicked] = useState<PickedMention[]>(initial?.mentions ?? draft?.mentions ?? []);
   const [caret, setCaret] = useState(0);
@@ -165,14 +172,14 @@ export function Composer({
   };
 
   const files = withFiles ? uploads.ready : [];
-  const canSend = (!!text.trim() || files.length > 0) && !(withFiles && uploads.uploading) && !disabled;
+  const canSend = (!!text.trim() || files.length > 0 || tokens.length > 0) && !(withFiles && uploads.uploading) && !disabled;
   // typing a new message while the agent works still sends normally
-  const stopping = !!stop && !initial && !disabled && !text.trim() && files.length === 0 && !(withFiles && uploads.uploading);
+  const stopping = !!stop && !initial && !disabled && !text.trim() && files.length === 0 && tokens.length === 0 && !(withFiles && uploads.uploading);
 
   const submit = async () => {
     const trimmed = text.trim();
     if (!canSend || sending) return;
-    const slash = commands?.length && !initial && files.length === 0 ? parseSlash(trimmed, commands) : null;
+    const slash = commands?.length && !initial && files.length === 0 && tokens.length === 0 ? parseSlash(trimmed, commands) : null;
     if (slash) {
       setSending(true);
       try {
@@ -182,15 +189,21 @@ export function Composer({
       }
       return;
     }
-    const body = toMarkup(trimmed, picked);
+    const sent = [...tokens];
+    const body = withTokens(toMarkup(trimmed, picked), sent);
     setSending(true);
     try {
-      const keep = (await onSubmit(body, files)) === false;
+      const result = await onSubmit(body, files);
+      const keep = result === false;
       if (!keep && !initial) {
         setText('');
         setPicked([]);
-        if (draftKey) DRAFTS.delete(draftKey);
+        if (draftKey) {
+          DRAFTS.delete(draftKey);
+          for (const t of sent) composerTokens.remove(draftKey, t.id);
+        }
         uploads.clear();
+        if (result && typeof result === 'object') for (const t of sent) void t.onSent?.(result.messageId);
       }
     } finally {
       setSending(false);
@@ -342,6 +355,16 @@ export function Composer({
         )}
       >
         {withFiles && <PendingAttachments items={uploads.items} onRemove={uploads.remove} />}
+        {draftKey && tokens.length > 0 && (
+          <TokenChips
+            tokens={tokens}
+            onRemove={(t) => {
+              composerTokens.remove(draftKey, t.id);
+              t.onRemove?.();
+              ref.current?.focus();
+            }}
+          />
+        )}
         <div className="flex items-end gap-1">
           {withFiles && (
             <>
@@ -450,5 +473,27 @@ export function Composer({
         </p>
       )}
     </div>
+  );
+}
+
+/** PLQ-431: the tokens waiting in the composer — each is sent with the message, × removes it. */
+function TokenChips({ tokens, onRemove }: { tokens: readonly ComposerToken[]; onRemove: (t: ComposerToken) => void }) {
+  return (
+    <ul aria-label="Dołączone do wiadomości" className="mb-1.5 flex flex-wrap gap-1.5 px-1" data-testid="composer-tokens">
+      {tokens.map((t) => (
+        <li key={t.id} className="flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border bg-surface-2 py-0.5 pr-0.5 pl-2 text-xs" title={t.title}>
+          <MessageSquareCode className="size-3.5 shrink-0 text-muted" aria-hidden />
+          <span className="min-w-0 truncate font-mono text-[12px]">{t.label}</span>
+          <button
+            type="button"
+            onClick={() => onRemove(t)}
+            aria-label={`Usuń z wiadomości: ${t.label}`}
+            className="grid size-6 shrink-0 place-items-center rounded text-muted hover:bg-surface hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-10"
+          >
+            <X className="size-3.5" aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

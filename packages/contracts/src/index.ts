@@ -40,3 +40,4 @@ export * from './autonomy.ts';
 export * from './shell-analysis.ts';
 export * from './stop-rules.ts';
 export * from './result-review.ts';
+export * from './diff-comments.ts';
