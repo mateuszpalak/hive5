@@ -2,6 +2,8 @@
 //! driven by an actor task (docs/HIVE-CORE.md §6). The actor owns the process and the turn
 //! state; the daemon holds the shared session state (status, approvals).
 
+pub mod codex;
+pub mod codex_events;
 pub mod input;
 pub mod mapper;
 pub mod policy;
@@ -37,6 +39,9 @@ const LONG_PROMPT: usize = 64 * 1024;
 const INTERRUPT_SIGINT_AFTER: Duration = Duration::from_secs(5);
 const INTERRUPT_KILL_AFTER: Duration = Duration::from_secs(15);
 const KILL_GRACE: Duration = Duration::from_secs(5);
+
+/// `AgentSessionSpec.provider` of Codex sessions (absent / `claude` = Claude Code CLI)
+pub const PROVIDER_CODEX: &str = "codex";
 
 enum Cmd {
     StartTurn { text: String, mode: String, attachments: Vec<AttachmentInput>, reply: oneshot::Sender<RpcResult<u32>> },
@@ -146,6 +151,11 @@ struct Actor {
 /// Create the runtime of an agent session: permission socket + actor. With `spawn_now` the
 /// claude process is started before returning (spawn errors are returned).
 pub async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResult<AgentHandle> {
+    // PLQ-427: Codex sessions are driven through `codex app-server` (§6.7)
+    let provider = s.lock().private.agent_spec.as_ref().and_then(|a| a.provider.clone());
+    if provider.as_deref() == Some(PROVIDER_CODEX) {
+        return codex::create(d, s, spawn_now).await;
+    }
     let (tx, rx) = mpsc::unbounded_channel();
     let (proc_tx, proc_rx) = mpsc::unbounded_channel();
     let uid = s.lock().private.plan.uid;

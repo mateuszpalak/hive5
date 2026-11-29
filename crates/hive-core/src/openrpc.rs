@@ -79,6 +79,7 @@ fn schemas() -> Value {
     );
     let agent_info = obj(
         &[
+            ("provider", enum_of(&["codex"])),
             ("model", nullable(s("string"))),
             ("permissionMode", r("PermissionMode")),
             ("claudeSessionId", nullable(s("string"))),
@@ -164,6 +165,8 @@ fn schemas() -> Value {
     let attachment = obj(&[("name", s("string")), ("mimeType", s("string")), ("path", s("string")), ("dataBase64", s("string"))], &["name", "mimeType"]);
     let agent_spec = obj(
         &[
+            ("provider", enum_of(&["claude", "codex"])),
+            ("codexHome", s("string")),
             ("prompt", s("string")),
             ("attachments", json!({"type": "array", "items": r("AttachmentInput")})),
             ("systemPrompt", s("string")),
@@ -331,7 +334,7 @@ fn errors() -> Value {
         "InvalidState": e(-32002, "invalid state (session_exited, already_decided, not_controller, not_terminal, turn_in_progress)"),
         "Unauthorized": e(-32003, "unauthorized (hello_required, peer_not_allowed, protocol_mismatch)"),
         "Limit": e(-32004, "limit (max_sessions, queue_full)"),
-        "SpawnFailed": e(-32005, "spawn failed (claude_not_found, isolation_unavailable, spawn_error)"),
+        "SpawnFailed": e(-32005, "spawn failed (claude_not_found, codex_not_found, isolation_unavailable, spawn_error)"),
         "ReplayGap": e(-32006, "replay gap (data.oldestSeq)"),
         "Unsupported": e(-32007, "unsupported platform"),
         "Timeout": e(-32008, "timeout"),

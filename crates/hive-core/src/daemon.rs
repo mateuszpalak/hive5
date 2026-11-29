@@ -274,6 +274,26 @@ impl Daemon {
             SessionKind::Agent => {
                 let mut spec = p.agent.clone().ok_or_else(|| RpcError::invalid_params("agent: brak specyfikacji sesji agenta"))?;
                 validate_mcp_servers(spec.mcp_servers.as_ref())?;
+                match spec.provider.as_deref() {
+                    None | Some("claude") => spec.provider = None,
+                    Some(agent::PROVIDER_CODEX) => {}
+                    Some(other) => {
+                        return Err(RpcError::invalid_params_reason(
+                            "invalid_provider",
+                            format!("agent.provider: nieobsługiwany dostawca „{other}” (claude, codex)"),
+                        ))
+                    }
+                }
+                if let Some(home) = spec.codex_home.clone() {
+                    if !Path::new(&home).is_absolute() {
+                        return Err(RpcError::invalid_params("codexHome musi być ścieżką bezwzględną"));
+                    }
+                    if plan.uid.is_some() {
+                        let canon = isolation::confine_config_dir(&self.cfg, &roots, &self.paths.state, &home)?;
+                        spec.codex_home = Some(canon.to_string_lossy().into_owned());
+                    }
+                    fixed.push(("CODEX_HOME", spec.codex_home.clone().unwrap_or(home)));
+                }
                 for src in spec.setting_sources.iter().flatten() {
                     if !matches!(src.as_str(), "user" | "project" | "local") {
                         return Err(RpcError::invalid_params(format!("settingSources: nieznane źródło ustawień „{src}”")));
@@ -304,6 +324,7 @@ impl Daemon {
                     fixed.push(("HOME", self.paths.homes().join(uid.to_string()).to_string_lossy().into_owned()));
                 }
                 let info = CoreAgentInfo {
+                    provider: spec.provider.clone(),
                     model: spec.model.clone(),
                     permission_mode: spec.permission_mode,
                     claude_session_id: spec.resume.clone(),
@@ -370,6 +391,10 @@ impl Daemon {
             let mut dirs: Vec<&Path> = vec![&home, &cwd];
             let cfgdir = private.agent_spec.as_ref().and_then(|s| s.claude_config_dir.clone()).map(PathBuf::from);
             if let Some(c) = &cfgdir {
+                dirs.push(c);
+            }
+            let codex_home = private.agent_spec.as_ref().and_then(|s| s.codex_home.clone()).map(PathBuf::from);
+            if let Some(c) = &codex_home {
                 dirs.push(c);
             }
             isolation::prepare_dirs_for_uid(&dirs, uid, self.cfg.isolation.run_as.shared_gid, &self.cfg.allow_uids)
@@ -892,7 +917,8 @@ impl Daemon {
     }
 
     pub fn features(&self) -> Vec<&'static str> {
-        let mut f = vec!["agent", "terminal", "approvals", "replay", "runner", "herdr"];
+        // `codex`: agent sessions with `agent.provider = "codex"` (PLQ-427)
+        let mut f = vec!["agent", "terminal", "approvals", "replay", "runner", "herdr", "codex"];
         if self.cfg.isolation.run_as.enabled && self.caps.root {
             f.push("run_as");
         }
