@@ -38,6 +38,7 @@ import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, HttpError, notFound, REPO_ROOT } from '../../sdk.ts';
 import { ActivityTracker, type ActivityEvent } from './activity.ts';
 import type { ApprovalCenter, ApprovalOutcome } from './approvals.ts';
+import type { PermissionRules } from './permission-rules.ts';
 import { buildGuardSpec, guardSettingsOf, type RunGuardSpec } from './guards.ts';
 import {
   agentOwnerId,
@@ -305,6 +306,8 @@ export interface RunManagerDeps {
   core?: CoreBridge | null;
   runtime?: AgentRuntimeMode;
   tokens?: RunTokens | null;
+  /** PLQ-428: permission rules checked before a tool approval is asked */
+  rules?: PermissionRules | null;
 }
 
 /** Sink of device runs with the protocol v2 approval relay (runners hub). */
@@ -1141,6 +1144,8 @@ export class RunManager {
     const { approvals } = this.#d;
     const { runId } = live;
     return async (input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null }): Promise<ApprovalOutcome> => {
+      const auto = await this.#autoAllow(live, agent, io, actingUserId, input);
+      if (auto) return auto;
       live.blocked += 1;
       try {
         return await approvals.request(
@@ -1170,6 +1175,41 @@ export class RunManager {
         if (live.blocked === 0 && !live.abort.signal.aborted && !live.finished) await io.setStatus('running');
       }
     };
+  }
+
+  /**
+   * PLQ-428: a tool call covered by a permission rule is allowed without asking, recorded as an
+   * approval decided by the rule and shown as „Dozwolone regułą …” in the run. Rules never cover
+   * `request_approval`, high-risk calls or runs the person did not start themselves (permission-rules.ts).
+   */
+  async #autoAllow(
+    live: LiveRun,
+    agent: AgentDetails,
+    io: RunIO,
+    actingUserId: Id,
+    input: { kind: 'tool' | 'request'; title: string; detail: string; tool?: string | null; toolInput?: unknown; externalId?: string | null },
+  ): Promise<ApprovalOutcome | null> {
+    const rules = this.#d.rules;
+    if (!rules || input.kind !== 'tool' || !input.tool) return null;
+    const allowed = await rules
+      .autoAllow({
+        runId: live.runId,
+        agentId: agent.id,
+        orgId: agent.orgId,
+        actingUserId,
+        title: input.title,
+        detail: input.detail,
+        tool: input.tool,
+        toolInput: input.toolInput,
+        externalId: input.externalId ?? null,
+      })
+      .catch((err: unknown) => {
+        this.#d.ctx.log.warn({ err, runId: live.runId }, 'permission rule check failed — asking instead');
+        return null;
+      });
+    if (!allowed) return null;
+    io.emit({ type: 'approval_auto', requestId: allowed.approval.id, title: allowed.approval.title, ruleId: allowed.rule.id, rule: allowed.rule.label ?? allowed.rule.pattern });
+    return { approved: true, status: 'approved', comment: null, decidedBy: null };
   }
 
   async #executeOnSdk(live: LiveRun, agent: AgentDetails, options: RunAgentOptions & { context: AgentRunContext }, io: RunIO): Promise<void> {

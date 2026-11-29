@@ -250,7 +250,8 @@ export interface UsageReport {
 // Readable agent activity (p.13)
 // ---------------------------------------------------------------------------------------------
 
-export type AgentActivityVerb = 'read' | 'searched' | 'edited' | 'created' | 'deleted' | 'ran' | 'tested' | 'fetched' | 'called' | 'delegated' | 'asked' | 'replied' | 'thought' | 'guarded' | 'failed';
+export type AgentActivityVerb =
+  'read' | 'searched' | 'edited' | 'created' | 'deleted' | 'ran' | 'tested' | 'fetched' | 'called' | 'delegated' | 'asked' | 'allowed' | 'replied' | 'thought' | 'guarded' | 'failed';
 
 export const AGENT_ACTIVITY_VERB_LABELS: Record<AgentActivityVerb, string> = {
   read: 'Przeczytał',
@@ -264,6 +265,7 @@ export const AGENT_ACTIVITY_VERB_LABELS: Record<AgentActivityVerb, string> = {
   called: 'Użył narzędzia',
   delegated: 'Zlecił',
   asked: 'Poprosił o zgodę',
+  allowed: 'Dozwolone regułą',
   replied: 'Odpowiedział',
   thought: 'Przemyślał',
   guarded: 'Bezpiecznik',
@@ -300,7 +302,9 @@ export interface AgentActivityRow {
     passed?: number;
     failed?: number;
     count?: number;
-    /** `asked`: the tool row the permission request is about (shown right before it) */ forRowId?: string;
+    /** `asked` / `allowed`: the tool row the permission request is about (shown right before it) */ forRowId?: string;
+    /** `allowed`: the permission rule that allowed the call (PLQ-428) */
+    ruleId?: string;
   };
   startedAt: IsoDate;
   finishedAt: IsoDate | null;
@@ -357,6 +361,7 @@ export function activityTool(row: Pick<AgentActivityRow, 'verb' | 'object'>): { 
     case 'thought':
     case 'replied':
     case 'asked':
+    case 'allowed':
     case 'guarded':
     case 'failed':
       return null;
@@ -386,7 +391,8 @@ export function activityTool(row: Pick<AgentActivityRow, 'verb' | 'object'>): { 
 }
 
 export function summarizeActivity(rows: readonly AgentActivityRow[], run: { id: Id; status: RunStatus; startedAt: IsoDate; finishedAt: IsoDate | null }): AgentRunWorkSummary {
-  const steps = rows.filter((r) => r.verb !== 'replied');
+  // „Dozwolone regułą” annotates the tool step after it (PLQ-428), it is not a step of its own
+  const steps = rows.filter((r) => r.verb !== 'replied' && r.verb !== 'allowed');
   const tools = new Map<string, AgentWorkTool>();
   for (const r of steps) {
     const t = activityTool(r);
