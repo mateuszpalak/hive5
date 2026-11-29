@@ -22,6 +22,7 @@ import { chainCostLine, ChainBrakeCard, limitCardsFor, limitNoticeRef, LimitPaus
 const now = Date.parse('2026-11-28T12:00:00Z');
 const pause: LimitPause = {
   id: 'p1',
+  reason: 'limit',
   runId: 'r1',
   agentId: 'ag1',
   agentName: 'Pracuś',
@@ -142,6 +143,23 @@ describe('LimitPauseCard', () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText(/Przekazano do wykonania innej osobie/)).toBeTruthy();
+  });
+
+  it('a run a restart interrupted waits for „Kontynuuj” (or „Anuluj”) and nothing else', async () => {
+    const restart: LimitPause = { ...pause, reason: 'restart', windowId: 'restart', windowLabel: 'Restart', usedPercent: 0, resetsAt: null };
+    const { rerender } = wrap(<LimitPauseCard pause={restart} inChat />);
+    expect(screen.getByText('Przerwane przez restart')).toBeTruthy();
+    expect(screen.queryByText(/zostało/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zleć wykonanie…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Wznów po odnowieniu' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kontynuuj' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/limit-pauses/p1/decide', { action: 'continue' }));
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <LimitPauseCard pause={{ ...restart, status: 'continued' }} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText(/Kontynuowano po restarcie/)).toBeTruthy();
   });
 });
 

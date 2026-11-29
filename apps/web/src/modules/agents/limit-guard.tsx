@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CircleCheck, CircleSlash, Forward, PauseCircle, Play, Timer, Waypoints, X } from 'lucide-react';
+import { ArrowRight, CircleCheck, CircleSlash, Forward, PauseCircle, Play, RotateCcw, Timer, Waypoints, X } from 'lucide-react';
 import {
   DEFAULT_AGENT_CHAIN_LIMITS,
   LIMIT_PAUSE_PERCENT,
@@ -107,6 +107,12 @@ const PAUSE_OUTCOME: Partial<Record<LimitPause['status'], { icon: typeof CircleC
   cancelled: { icon: CircleSlash, text: 'Anulowano wstrzymaną pracę' },
 };
 
+/** PLQ-436: the same outcomes of a run a restart interrupted */
+const RESTART_OUTCOME: Partial<Record<LimitPause['status'], { icon: typeof CircleCheck; text: string }>> = {
+  continued: { icon: Play, text: 'Kontynuowano po restarcie' },
+  cancelled: { icon: CircleSlash, text: 'Anulowano pracę przerwaną przez restart' },
+};
+
 /** the person behind the run, the payer, or an admin (same rule as the server) */
 export function useCanDecidePause(pause: Pick<LimitPause, 'actingUserId' | 'payerId'>): boolean {
   const { user, hasRole } = useSession();
@@ -137,7 +143,8 @@ export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: Li
   const canDecide = useCanDecidePause(pause);
   const [handoff, setHandoff] = useState(false);
   const now = useMinute();
-  const outcome = PAUSE_OUTCOME[pause.status];
+  const restart = pause.reason === 'restart';
+  const outcome = (restart ? RESTART_OUTCOME : PAUSE_OUTCOME)[pause.status];
 
   if (outcome) {
     const Icon = outcome.icon;
@@ -157,7 +164,7 @@ export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: Li
       { id: pause.id, action, ...(handoffId ? { handoffId } : {}) },
       {
         onSuccess: () => {
-          toast.success(PAUSE_DONE[action]);
+          toast.success(restart && action === 'continue' ? 'Agent kontynuuje przerwaną pracę' : restart && action === 'cancel' ? 'Anulowano przerwaną pracę' : PAUSE_DONE[action]);
           onDecided?.();
         },
         onError: (err) => toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message }),
@@ -167,6 +174,8 @@ export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: Li
   const left = Math.max(0, 100 - pause.usedPercent);
   const whose = pause.payerId === user.id ? 'Twój limit Claude' : `Limit Claude: ${pause.payerName ?? 'wykonawca'}`;
   const busy = decide.isPending;
+
+  if (restart) return <RestartPause pause={pause} inChat={inChat} canDecide={canDecide} busy={busy} pending={decide.variables?.action ?? null} onDecide={run} />;
 
   return (
     <section aria-label={`${pause.agentName}: wstrzymano przy ${LIMIT_PAUSE_PERCENT}% limitu`} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
@@ -232,6 +241,55 @@ export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: Li
 }
 
 // ---- F12: the chain brake card ------------------------------------------------------------------------
+
+/** PLQ-436: „Przerwane przez restart” — the run waits for „Kontynuuj” instead of resuming by itself */
+function RestartPause({
+  pause,
+  inChat,
+  canDecide,
+  busy,
+  pending,
+  onDecide,
+}: {
+  pause: LimitPause;
+  inChat: boolean;
+  canDecide: boolean;
+  busy: boolean;
+  pending: LimitPauseAction | null;
+  onDecide: (action: LimitPauseAction) => void;
+}) {
+  return (
+    <section aria-label={`${pause.agentName}: przerwane przez restart`} className={cn('rounded-xl border border-border bg-surface shadow-raised', inChat ? 'p-3' : 'p-4')}>
+      <div className="flex items-start gap-3">
+        <RotateCcw className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div>
+            <p className="text-xs text-muted">
+              {pause.agentName} · {relativeTime(pause.createdAt)}
+            </p>
+            <p className="font-medium text-fg">Przerwane przez restart</p>
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              <Badge tone="waiting">{canDecide ? 'Czeka na Ciebie' : 'Czeka na decyzję'}</Badge>
+            </div>
+          </div>
+          <p className="text-sm text-fg/85">Serwer Hive5 albo Hive5 Core zrestartował się w trakcie pracy. Agent nie wznowi jej sam — kontynuuje od miejsca przerwania, gdy klikniesz „Kontynuuj”.</p>
+          {canDecide ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={busy && pending === 'continue'} disabled={busy} onClick={() => onDecide('continue')}>
+                Kontynuuj
+              </Button>
+              <Button size="sm" variant="ghost" icon={<X className="size-4" />} loading={busy && pending === 'cancel'} disabled={busy} onClick={() => onDecide('cancel')}>
+                Anuluj
+              </Button>
+            </div>
+          ) : (
+            <p className="text-xs text-muted">Zdecyduje osoba, która uruchomiła agenta.</p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function useDecideBrake() {
   const invalidate = useInvalidateLimitCards();

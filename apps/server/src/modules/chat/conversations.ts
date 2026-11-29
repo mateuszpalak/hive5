@@ -1,4 +1,4 @@
-import type { ChatConversation, ChatConversationSummary, Id, IsoDate } from '@hive/contracts';
+import type { ChatConversation, ChatConversationImport, ChatConversationSummary, ClaudeCliTranscript, Id, IsoDate } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
 import { MENTION_RE } from './mentions.ts';
@@ -15,7 +15,7 @@ export const MAX_CONVERSATIONS_PER_CHANNEL = 500;
 export const MAX_CONVERSATION_TITLE = 80;
 const AUTO_TITLE_MAX = 48;
 
-const CONVERSATION_COLS = 'cv.id, cv.channel_id, cv.title, cv.title_source, cv.created_by, cv.created_at, cv.last_message_at, cv.archived_at';
+const CONVERSATION_COLS = 'cv.id, cv.channel_id, cv.title, cv.title_source, cv.created_by, cv.created_at, cv.last_message_at, cv.archived_at, cv.import_meta';
 
 interface ConversationRow {
   id: Id;
@@ -26,6 +26,7 @@ interface ConversationRow {
   createdAt: IsoDate;
   lastMessageAt: IsoDate | null;
   archivedAt: IsoDate | null;
+  importMeta?: ChatConversationImport | null;
 }
 
 interface SummaryRow extends ConversationRow {
@@ -45,6 +46,7 @@ export function toConversation(r: ConversationRow): ChatConversation {
     createdAt: r.createdAt,
     lastMessageAt: r.lastMessageAt,
     archivedAt: r.archivedAt,
+    import: r.importMeta ?? null,
   };
 }
 
@@ -169,7 +171,7 @@ export class ChatConversations {
       if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(`Ta rozmowa ma już ${MAX_CONVERSATIONS_PER_CHANNEL} kart — zarchiwizowane też się liczą`);
       const [created] = await tx.unsafe<ConversationRow[]>(
         `INSERT INTO chat_conversations (org_id, channel_id, title, title_source, created_by) VALUES ($1, $2, $3, $4, $5)
-         RETURNING id, channel_id, title, title_source, created_by, created_at, last_message_at, archived_at`,
+         RETURNING id, channel_id, title, title_source, created_by, created_at, last_message_at, archived_at, import_meta`,
         [a.channel.orgId, channelId, title, title ? 'manual' : 'auto', userId],
       );
       await tx`INSERT INTO chat_conversation_members (conversation_id, user_id, last_read_at) VALUES (${created!.id}, ${userId}, now())`;
@@ -224,6 +226,95 @@ export class ChatConversations {
     return this.summary(userId, conversationId);
   }
 
+  /**
+   * PLQ-436: a new tab in the person's DM with the agent holding a Claude Code CLI conversation
+   * from their device. The messages are copied as they were (user → the person, assistant → the
+   * agent) without mentions, notifications or agent runs; the tab is read-only until „Kontynuuj w
+   * Hive5”.
+   */
+  async importClaude(input: { orgId: Id; userId: Id; agentId: Id; deviceId: Id; transcript: ClaudeCliTranscript }): Promise<{ channelId: Id; conversationId: Id; imported: number }> {
+    const agent = await this.#ctx.services
+      .optional('agents')
+      ?.getAgent(input.agentId)
+      .catch(() => null);
+    if (!agent || agent.orgId !== input.orgId) throw notFound('Nie znaleziono agenta');
+    const { channelId } = await this.#chat.ensureDirectChannel({
+      orgId: input.orgId,
+      members: [
+        { kind: 'user', id: input.userId },
+        { kind: 'agent', id: input.agentId },
+      ],
+      createdBy: input.userId,
+    });
+    const a = await this.#requireDirect(input.userId, channelId);
+    if (!a.member || !a.canWrite) throw forbidden('Nie jesteś uczestnikiem tej rozmowy');
+    const { session, messages, truncated } = input.transcript;
+    const meta: ChatConversationImport = {
+      source: 'claude_code',
+      deviceId: input.deviceId,
+      sessionId: session.id,
+      title: session.title,
+      projectPath: session.projectPath,
+      gitBranch: session.gitBranch,
+      importedBy: input.userId,
+      importedAt: new Date().toISOString(),
+      messageCount: session.messageCount,
+      imported: messages.length,
+      truncated,
+      continuedAt: null,
+    };
+    const title = cleanTitle(session.title ?? '') || 'Rozmowa z Claude Code';
+    const times = importedTimes(messages.map((m) => m.at));
+    const row = await this.#db.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-conversations:${channelId}`}))`;
+      const [count] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM chat_conversations WHERE channel_id = ${channelId}`;
+      if ((count?.n ?? 0) >= MAX_CONVERSATIONS_PER_CHANNEL) throw badRequest(`Ta rozmowa ma już ${MAX_CONVERSATIONS_PER_CHANNEL} kart — zarchiwizowane też się liczą`);
+      const [created] = await tx.unsafe<ConversationRow[]>(
+        `INSERT INTO chat_conversations (org_id, channel_id, title, title_source, created_by, last_message_at, import_meta) VALUES ($1, $2, $3, 'manual', $4, $5, $6)
+         RETURNING id, channel_id, title, title_source, created_by, created_at, last_message_at, archived_at, import_meta`,
+        [input.orgId, channelId, title, input.userId, times.at(-1) ?? null, tx.json(meta as never)],
+      );
+      for (const [i, m] of messages.entries()) {
+        const author = m.role === 'user' ? { kind: 'user', id: input.userId } : { kind: 'agent', id: input.agentId };
+        const body = m.text.length > MAX_IMPORTED_BODY ? `${m.text.slice(0, MAX_IMPORTED_BODY)}…` : m.text;
+        await tx`
+          INSERT INTO chat_messages (org_id, channel_id, author_kind, author_id, body, mentions, metadata, conversation_id, created_at)
+          VALUES (${input.orgId}, ${channelId}, ${author.kind}, ${author.id}, ${body}, ${tx.json([] as never)},
+                  ${tx.json({ imported: { source: 'claude_code', at: m.at } } as never)}, ${created!.id}, ${times[i]!})`;
+      }
+      await tx`INSERT INTO chat_conversation_members (conversation_id, user_id, last_read_at) VALUES (${created!.id}, ${input.userId}, now())`;
+      return created!;
+    });
+    const conversation = toConversation(row);
+    await this.#ctx.audit({
+      orgId: input.orgId,
+      actor: { kind: 'user', id: input.userId },
+      action: 'chat.conversation.import',
+      target: `conversation:${conversation.id}`,
+      data: { source: 'claude_code', deviceId: input.deviceId, sessionId: session.id, messages: messages.length },
+    });
+    await this.#ctx.bus.emit('chat.conversation.created', { conversation }, { audience: this.#chat.audience(a.channel) });
+    return { channelId, conversationId: conversation.id, imported: messages.length };
+  }
+
+  /** „Kontynuuj w Hive5”: the importer lets new messages of an imported tab resume the Claude session. */
+  async continueImport(userId: Id, conversationId: Id): Promise<ChatConversationSummary> {
+    const conversation = await this.get(conversationId);
+    if (!conversation) throw notFound('Nie znaleziono rozmowy');
+    const a = await this.#requireDirect(userId, conversation.channelId);
+    if (!conversation.import) throw badRequest('Ta rozmowa nie została zaimportowana');
+    if (conversation.import.importedBy !== userId || !a.member) throw forbidden('Kontynuować może osoba, która zaimportowała rozmowę');
+    if (!a.canWrite || conversation.archivedAt) throw forbidden('Rozmowa jest zarchiwizowana');
+    if (!conversation.import.continuedAt) {
+      await this.#db`
+        UPDATE chat_conversations SET import_meta = jsonb_set(import_meta, '{continuedAt}', to_jsonb(${new Date().toISOString()}::text))
+        WHERE id = ${conversationId} AND import_meta ->> 'continuedAt' IS NULL`;
+      const updated = (await this.get(conversationId))!;
+      await this.#ctx.bus.emit('chat.conversation.updated', { conversation: updated }, { audience: this.#chat.audience(a.channel) });
+    }
+    return this.summary(userId, conversationId);
+  }
+
   async #firstMessageTitle(conversationId: Id): Promise<string> {
     const [first] = await this.#db<{ body: string }[]>`
       SELECT body FROM chat_messages WHERE conversation_id = ${conversationId} AND author_kind = 'user' AND thread_id IS NULL AND deleted_at IS NULL
@@ -266,6 +357,26 @@ export class ChatConversations {
     const conversation = changed ? await this.get(input.conversationId, tx) : null;
     return { changed: conversation, reopenedFor: reopened.map((r) => r.userId) };
   }
+}
+
+/** same cap as a posted message (service MAX_BODY) */
+const MAX_IMPORTED_BODY = 20_000;
+
+/**
+ * Creation times of imported messages: the original ones while they move forward (a message
+ * without a usable time, or one older than the message before it, gets the previous time + 1 ms;
+ * the first one without a time: now), so the history keeps its order.
+ */
+export function importedTimes(at: readonly (string | null)[], now: Date = new Date()): string[] {
+  const out: string[] = [];
+  let prev: number | null = null;
+  for (const raw of at) {
+    const t = raw ? Date.parse(raw) : Number.NaN;
+    const next: number = Number.isFinite(t) && (prev === null || t > prev) ? t : prev === null ? now.getTime() : prev + 1;
+    out.push(new Date(next).toISOString());
+    prev = next;
+  }
+  return out;
 }
 
 function cleanTitle(input: string): string {

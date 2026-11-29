@@ -56,10 +56,20 @@ export interface RunnerJob {
   systemPromptMode?: 'append' | 'replace';
   /** dedupe key: a runner that already executed a job with this key must not start it again */
   idempotencyKey?: string | null;
-  /** message the runner resumes an interrupted turn with after it restarted (default: its own) */
+  /**
+   * message the runner resumes an interrupted turn with after it restarted. PLQ-436: the server no
+   * longer sends one — an interrupted run reports `run.done {reason: restart}` and waits for the
+   * person's „Kontynuuj”; runners before PLQ-436 still resume with their own default.
+   */
   recoveryPrompt?: string | null;
   /** v3 (PLAN §15.1 p.4): guard hooks for the device's Claude Code session (hive-core with `hive-core hook`; older runners ignore it) */
   guards?: RunGuardSpec | null;
+  /**
+   * PLQ-436 (feature `claude_sessions`): `claude_session` = the run continues an imported Claude
+   * Code CLI conversation (`resumeSessionId`) in the directory that conversation was started in —
+   * the device reads it from its own session file, the server never sends a path.
+   */
+  cwdSource?: 'project' | 'claude_session';
 }
 
 export interface RunnerJobProject {
@@ -116,7 +126,8 @@ export interface RunnerApprovalDecision {
 /** Events a runner reports for one execution. */
 export interface RunnerSink {
   event(event: AgentRunEvent): void;
-  done(result: Omit<AgentRunResult, 'runId'> & { providerSessionId?: string | null }): void;
+  /** `interrupted: restart` (PLQ-436): the runner's daemon restarted mid-turn — the run waits for „Kontynuuj” */
+  done(result: Omit<AgentRunResult, 'runId'> & { providerSessionId?: string | null; interrupted?: 'restart' }): void;
   /** answer a tool approval the runner asks for (a sink without it = the runner auto-denies) */
   approval?(request: RunnerApprovalRequest): Promise<RunnerApprovalDecision>;
   /** highest event seq persisted for the run (v2; used to resume after a server restart) */
@@ -245,6 +256,64 @@ export interface LocalSessionScreenResponse {
   text: string;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Claude Code CLI conversations on a device (PLQ-436, docs/HIVE-CORE.md §18) — read-only import
+// ---------------------------------------------------------------------------------------------
+
+/** Most conversations a device lists (newest first). */
+export const CLAUDE_CLI_LIST_MAX = 200;
+/** Most messages of one imported transcript (the latest are kept). */
+export const CLAUDE_CLI_MESSAGES_MAX = 400;
+
+export const CLAUDE_SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A conversation `claude` (the CLI) keeps in `~/.claude/projects/<encoded cwd>/<id>.jsonl`. */
+export const claudeCliSessionSchema = z.object({
+  id: z.string().regex(CLAUDE_SESSION_ID_RE),
+  title: nullableText(200),
+  projectPath: nullableText(1000),
+  gitBranch: nullableText(200),
+  lastActivityAt: z.string().max(40).nullable(),
+  messageCount: z.number().int().nonnegative(),
+  /** `cli` = interactive Claude Code, `sdk-cli` = a script / another app */
+  entrypoint: nullableText(40),
+});
+export type ClaudeCliSession = z.infer<typeof claudeCliSessionSchema>;
+
+export const claudeCliMessageSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  text: z.string().max(80_000),
+  at: z.string().max(40).nullable(),
+});
+export type ClaudeCliMessage = z.infer<typeof claudeCliMessageSchema>;
+
+export const claudeCliTranscriptSchema = z.object({
+  session: claudeCliSessionSchema,
+  messages: z.array(claudeCliMessageSchema).max(CLAUDE_CLI_MESSAGES_MAX),
+  truncated: z.boolean(),
+});
+export type ClaudeCliTranscript = z.infer<typeof claudeCliTranscriptSchema>;
+
+/** `GET /api/runners/devices/:deviceId/claude-sessions` */
+export interface ClaudeCliSessionsResponse {
+  deviceId: Id;
+  sessions: ClaudeCliSession[];
+}
+
+/** `POST /api/runners/devices/:deviceId/claude-sessions/:sessionId/import` */
+export const importClaudeSessionBodySchema = z.object({
+  /** the agent the conversation continues with (a new DM tab with it is created) */
+  agentId: z.string().uuid(),
+});
+
+export interface ImportClaudeSessionResponse {
+  channelId: Id;
+  conversationId: Id;
+  /** messages copied into the tab */
+  imported: number;
+  truncated: boolean;
+}
+
 export const registerDeviceBodySchema = z.object({
   name: z.string().trim().min(1, 'Podaj nazwę urządzenia').max(80),
   os: z.string().trim().max(40).default(''),
@@ -331,7 +400,7 @@ export const RUNNER_PROTOCOL_VERSION = 2;
 export const RUNNER_PROTOCOL_MIN_VERSION = 1;
 
 /** optional capabilities a runner announces in its hello (protocol ≥ 2) */
-export const RUNNER_FEATURES = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'terminal', 'local_sessions'] as const;
+export const RUNNER_FEATURES = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'terminal', 'local_sessions', 'claude_sessions'] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
 /** How long the server keeps a device run alive after the device disconnected (it may resume). */
@@ -365,6 +434,10 @@ export type RunnerServerMessage =
   | { t: 'device.settings'; herdr: DeviceHerdrSettings }
   /** feature `local_sessions`: recent text of a local session; answered with `local.read.result` */
   | { t: 'local.read'; requestId: string; sessionId: string; lines?: number }
+  /** feature `claude_sessions`: the device's Claude Code conversations (asked when the person opens the import) */
+  | { t: 'claude.list'; requestId: string; limit?: number }
+  /** feature `claude_sessions`: one conversation's transcript (asked when the person imports it) */
+  | { t: 'claude.read'; requestId: string; sessionId: string }
   | { t: 'pong'; id?: string }
   | { t: 'error'; code: string; message: string };
 
@@ -437,6 +510,8 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     // v2
     usage: usageSchema.nullable().optional(),
     seq: z.number().int().positive().optional(),
+    /** PLQ-436: the device's hive-core restarted mid-turn — the run waits for „Kontynuuj” */
+    reason: z.enum(['restart']).optional(),
   }),
   /** feature `local_sessions`: herdr sessions on the device (full snapshot, replaces the previous one) */
   z.object({
@@ -450,6 +525,18 @@ export const runnerClientMessageSchema = z.discriminatedUnion('t', [
     t: z.literal('local.read.result'),
     requestId: z.string().min(1).max(100),
     text: z.string().max(1_000_000).optional(),
+    error: z.string().max(2000).optional(),
+  }),
+  z.object({
+    t: z.literal('claude.list.result'),
+    requestId: z.string().min(1).max(100),
+    sessions: z.array(claudeCliSessionSchema).max(CLAUDE_CLI_LIST_MAX).optional(),
+    error: z.string().max(2000).optional(),
+  }),
+  z.object({
+    t: z.literal('claude.read.result'),
+    requestId: z.string().min(1).max(100),
+    transcript: claudeCliTranscriptSchema.optional(),
     error: z.string().max(2000).optional(),
   }),
 ]);
