@@ -24,6 +24,8 @@ export interface FakeClaudeState {
   tried?: string[];
   /** PLQ-433: force how the plan is handed over (default: by the prompt) */
   planVia?: 'callback' | 'tool' | 'exit';
+  /** PLQ-433: the command a plan-first turn tries (default `npm test`) */
+  planBash?: string;
 }
 
 export function fakeState(): FakeClaudeState {
@@ -112,7 +114,8 @@ export default defineProviderPlugin((host) => ({
           // submitPlan (Claude ExitPlanMode), "plan-tool" through the Hive5 tool submit_plan,
           // "plan-exit" as an ExitPlanMode tool approval (hive-core / device path)
           const tried = [];
-          const bash = await options.requestApproval({ tool: 'Bash', input: { command: 'rm -rf build' }, title: 'Uruchomienie polecenia: rm -rf build' });
+          const command = state().planBash ?? 'npm test';
+          const bash = await options.requestApproval({ tool: 'Bash', input: { command }, title: 'Uruchomienie polecenia: ' + command });
           tried.push('bash:' + bash);
           const post = options.tools.find((t) => t.name === 'post_message');
           if (post) {

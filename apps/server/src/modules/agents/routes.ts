@@ -192,6 +192,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: Service; run
         ...(body.conversationKey ? { conversationKey: body.conversationKey } : {}),
         ...(body.planFirst ? { planFirst: true } : {}),
         trigger: 'manual',
+        ...(body.autonomyLevel ? { autonomyLevel: body.autonomyLevel } : {}),
       },
       ...(body.model ? { model: body.model } : {}),
       ...(body.runnerTarget ? { runnerTarget: body.runnerTarget } : {}),

@@ -89,6 +89,8 @@ export interface AgentApproval {
   chat?: AgentApprovalChatRef;
   /** PLQ-428: approved automatically by this permission rule (no person decided) */
   ruleId?: Id | null;
+  /** PLQ-430: approved automatically by the run's autonomy level (no person decided) */
+  autonomyLevel?: 'auto' | 'full' | null;
   /** PLQ-434: the call hit this stop rule — it always waits for a person (no „Zawsze pozwalaj”) */
   stopRule?: StopRuleRef | null;
 }

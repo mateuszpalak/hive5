@@ -388,6 +388,8 @@ export const agentApprovalSchema = conforms<AgentApproval>()(
     chat: droppable(approvalChatRefSchema),
     /** PLQ-428: decided by a permission rule */
     ruleId: nullableId.optional(),
+    /** PLQ-430: decided by an autonomy level */
+    autonomyLevel: z.enum(['auto', 'full']).nullable().optional(),
     /** PLQ-434: the stop rule the call hit */
     stopRule: droppable(unvalidatedObject<StopRuleRef>()),
   }),

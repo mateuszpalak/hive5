@@ -339,3 +339,11 @@ describe('stops and the extension point', () => {
     expect(permissionRuleLabel({ kind: 'mcp_tool', pattern: 'mcp__github__get_pr' })).toBe('github/get_pr');
   });
 });
+
+describe('decideToolPermission with plan-first planning (PLQ-433)', () => {
+  it('stops still ask; planning beats rules and autonomy levels', () => {
+    expect(decideToolPermission(bash('rm -rf build'), [], env, { planning: true, autonomy: 'full' })).toMatchObject({ action: 'ask', reason: 'stop' });
+    expect(decideToolPermission(bash('npm test'), [prefix('npm test')], env, { planning: true, autonomy: 'full' })).toEqual({ action: 'deny', reason: 'planning' });
+    expect(decideToolPermission(bash('npm test'), [prefix('npm test')], env, { autonomy: 'full' })).toMatchObject({ action: 'allow', via: 'rule' });
+  });
+});

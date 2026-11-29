@@ -8,7 +8,7 @@ import {
   agentsResponseSchema,
 } from '@hive/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Device, Id } from '@hive/contracts';
+import type { AutonomyLevel, Device, Id } from '@hive/contracts';
 import { api, useSession } from '@/shell';
 import type {
   AgentActivityRow,
@@ -238,7 +238,8 @@ export function useDeleteAgent() {
 export function useStartRun(agentId: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { prompt: string; projectId?: Id; runnerTarget?: string; planFirst?: boolean }) => (await api.post(`/api/agents/${agentId}/runs`, body, agentRunResponseSchema)).run,
+    mutationFn: async (body: { prompt: string; projectId?: Id; runnerTarget?: string; autonomyLevel?: AutonomyLevel; planFirst?: boolean }) =>
+      (await api.post(`/api/agents/${agentId}/runs`, body, agentRunResponseSchema)).run,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: agentKeys.runs(agentId) });
       void qc.invalidateQueries({ queryKey: agentKeys.detail(agentId) });
