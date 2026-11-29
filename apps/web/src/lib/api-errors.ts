@@ -107,6 +107,10 @@ export function errorCodeMessage(code: ErrorCode): string {
       return 'Ten przebieg nie czeka na urządzenie';
     case 'no_job':
       return 'Brak danych zlecenia — przenieś przebieg na serwer';
+    case 'plan_first_unsupported':
+      return 'Ten provider nie obsługuje trybu „Najpierw plan”';
+    case 'plan_not_waiting':
+      return 'Ten plan nie czeka już na decyzję';
     default: {
       const exhaustive: never = code;
       return exhaustive;
