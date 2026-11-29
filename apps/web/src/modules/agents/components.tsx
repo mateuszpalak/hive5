@@ -1,7 +1,7 @@
-import type { AgentStatus, Id, ProviderLimitWindow, RunStatus } from '@hive/contracts';
+import type { AgentStatus, Id, RunStatus } from '@hive/contracts';
 import { useAgentMood } from '@/shell';
-import { Avatar, Badge, cn, STATUS_LABEL, StatusDot } from '@/ui';
-import { formatResetAt, formatResetIn, limitTone, RUN_STATUS } from './format';
+import { Avatar, Badge, STATUS_LABEL, StatusDot } from '@/ui';
+import { RUN_STATUS } from './format';
 import type { AgentDetails } from './types';
 
 type AvatarAgent = Pick<AgentDetails, 'name' | 'avatar' | 'status'> & { slug?: string; id?: Id };
@@ -31,48 +31,6 @@ export function AgentStatusBadge({ status }: { status: AgentStatus }) {
 export function RunStatusBadge({ status }: { status: RunStatus }) {
   const s = RUN_STATUS[status];
   return <Badge tone={s.tone}>{s.label}</Badge>;
-}
-
-const BAR: Record<ReturnType<typeof limitTone>, string> = {
-  ok: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
-  unknown: 'bg-surface-3',
-};
-
-/** Usage bar of one limit window with reset time. */
-export function LimitBar({ window: w, now }: { window: ProviderLimitWindow; now?: number }) {
-  const tone = limitTone(w.usedPercent);
-  const pct = w.usedPercent ?? 0;
-  const resetIn = formatResetIn(w.resetsAt, now);
-  const resetAt = formatResetAt(w.resetsAt, now);
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="font-medium">{w.label}</span>
-        <span className={cn('tabular-nums', tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : 'text-muted')}>
-          {w.usedPercent === null ? 'nieznane' : `${Math.round(pct)}%`}
-        </span>
-      </div>
-      <div
-        className="h-2 overflow-hidden rounded-full bg-surface-2"
-        role="progressbar"
-        aria-label={w.label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={w.usedPercent === null ? undefined : Math.round(pct)}
-        aria-valuetext={w.usedPercent === null ? 'Limit nieznany' : `${Math.round(pct)}% użyte`}
-      >
-        <div className={cn('h-full rounded-full transition-[width] duration-500', BAR[tone])} style={{ width: `${Math.min(100, Math.max(pct, w.usedPercent ? 2 : 0))}%` }} />
-      </div>
-      {w.resetsAt && (
-        <p className="text-xs text-muted">
-          Reset {resetIn}
-          {resetAt && <span className="text-subtle"> · {resetAt}</span>}
-        </p>
-      )}
-    </div>
-  );
 }
 
 /** Chip list editor (traits). Enter or comma adds, Backspace removes the last one. */

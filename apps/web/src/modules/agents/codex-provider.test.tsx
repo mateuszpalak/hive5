@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ProviderAccountStatus, ProviderInfo } from '@hive/contracts';
+import { LimitMeter } from '@/ui';
 
 const claude: ProviderInfo = {
   id: 'claude',
@@ -58,7 +59,6 @@ vi.mock('@tanstack/react-router', () => ({
 
 const { LoginDialog } = await import('./AiAccountsPanel');
 const { ProviderModelFields } = await import('./ProviderFields');
-const { LimitBar } = await import('./components');
 
 function wrap(node: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -100,8 +100,8 @@ describe('Codex provider UI (PLQ-427)', () => {
   });
 
   it('shows an unknown limit as „nieznane”, never as 0 %', () => {
-    render(<LimitBar window={{ id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent: null, resetsAt: null }} />);
-    expect(screen.getByText('nieznane')).toBeTruthy();
+    render(<LimitMeter label="Sesja (5 godzin)" usedPercent={null} resetsAt={null} />);
+    expect(screen.getByText('Nieznane')).toBeTruthy();
     expect(screen.queryByText('0%')).toBeNull();
   });
 });
