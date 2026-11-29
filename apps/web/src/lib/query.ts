@@ -1,12 +1,13 @@
 import { QueryClient } from '@tanstack/react-query';
-import { ApiError } from './api';
+import { ApiError, ContractError } from './api';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
       refetchOnWindowFocus: true,
-      retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
+      // a 4xx or a contract mismatch (PLQ-422) will not change on a retry
+      retry: (count, err) => !(err instanceof ContractError) && !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
     },
     mutations: { retry: false },
   },
