@@ -52,7 +52,7 @@ describe('status bar formatting', () => {
       counters: { agents: { working: 2, blocked: 1, items: [] } },
       decisions: [{ kind: 'tool_approval' }, { kind: 'mention' }, { kind: 'workflow_gate' }, { kind: 'dm' }],
     } as unknown as DashboardData;
-    expect(agentsSummary(data)).toEqual({ working: 2, blocked: 1, decisions: 2 });
+    expect(agentsSummary(data)).toEqual({ working: 2, blocked: 1, decisions: 2, autoDecided: 0 });
     expect(agentsSummary(undefined)).toBeNull();
   });
 

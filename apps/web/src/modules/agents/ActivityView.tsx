@@ -19,7 +19,7 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
-import { AGENT_ACTIVITY_VERB_LABELS, type AgentActivityRow, type AgentActivityVerb } from '@hive/contracts';
+import { activityVerbLabel, type AgentActivityRow, type AgentActivityVerb } from '@hive/contracts';
 import { cn, Spinner } from '@/ui';
 import { foldActivity, type ActivityItem } from './activity';
 
@@ -62,7 +62,7 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
       </span>
       <span className={cn('min-w-0 flex-1', (row.verb === 'thought' || row.verb === 'replied') && 'line-clamp-2')}>
         <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>
-          {AGENT_ACTIVITY_VERB_LABELS[row.verb]}
+          {activityVerbLabel(row)}
           {(row.verb === 'asked' || row.verb === 'allowed') && row.object ? ':' : ''}
         </span>
         {row.object && (

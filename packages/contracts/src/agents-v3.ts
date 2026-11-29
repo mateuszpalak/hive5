@@ -272,6 +272,11 @@ export const AGENT_ACTIVITY_VERB_LABELS: Record<AgentActivityVerb, string> = {
   failed: 'Błąd',
 };
 
+/** the verb of one row: „Rozstrzygnięte automatycznie” for a call an autonomy level allowed (PLQ-430) */
+export function activityVerbLabel(row: { verb: AgentActivityVerb; detail?: { autonomy?: 'auto' | 'full' } | null }): string {
+  return row.verb === 'allowed' && row.detail?.autonomy ? 'Rozstrzygnięte automatycznie' : AGENT_ACTIVITY_VERB_LABELS[row.verb];
+}
+
 /** running → ok | error; `blocked` = waiting for a human (approval) */
 export type AgentActivityStatus = 'running' | 'ok' | 'error' | 'blocked';
 

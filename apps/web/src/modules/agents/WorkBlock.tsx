@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   AGENT_ACTIVITY_VERB_LABELS,
+  activityVerbLabel,
   BACKGROUND_RUN_MS,
   summarizeActivity,
   type AgentActivityRow,
@@ -368,7 +369,7 @@ function StepText({ row }: { row: AgentActivityRow }) {
   const diff = row.detail && typeof row.detail.added === 'number' && (row.verb === 'edited' || row.verb === 'created');
   return (
     <span className={cn('min-w-0 flex-1 text-[13px] leading-5', row.verb === 'thought' && 'line-clamp-2')}>
-      <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>{AGENT_ACTIVITY_VERB_LABELS[row.verb]}</span>
+      <span className={cn('font-medium', error ? 'text-danger' : 'text-fg')}>{activityVerbLabel(row)}</span>
       {row.object && <span className={cn('[overflow-wrap:anywhere]', prose ? 'text-fg' : 'font-mono text-xs')}> {row.object}</span>}
       {row.outcome &&
         (diff ? (
