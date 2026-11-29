@@ -226,7 +226,7 @@ export function HandoffDialog({
 const MINI_FILL: Record<LimitLevel, string> = { plenty: 'bg-status-done', low: 'bg-status-blocked', critical: 'bg-danger', unknown: 'bg-surface-3' };
 
 /** Compact remaining-limit bar (team lists); same thresholds as `LimitMeter`. */
-export function LimitBar({ value }: { value: number | null }) {
+function LimitBar({ value }: { value: number | null }) {
   const pct = value ?? 0;
   const tone = MINI_FILL[limitLevel(value === null ? null : Math.round(pct))];
   return (
