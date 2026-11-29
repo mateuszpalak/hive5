@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { CORE_LABELS, type AgentRunEvent, type Id, type TokenUsage } from '@hive/contracts';
-import { CORE_ERROR, CoreRpcError, HiveCoreClient, type CoreApproval, type CoreEvent, type CoreSession, type CoreSubscription } from '@hive/hive-core-client';
+import { CORE_ERROR, CoreIncompatibleError, CoreRpcError, HiveCoreClient, type CoreApproval, type CoreEvent, type CoreSession, type CoreSubscription } from '@hive/hive-core-client';
 import type { Db, Logger } from '../../sdk.ts';
 import { getCoreCursor, setCoreCursor, setCoreLastSeq } from './runtime-repo.ts';
 
@@ -129,7 +129,8 @@ export class CoreBridge {
         return client;
       } catch (err) {
         this.#failedAt = Date.now();
-        this.#o.log.debug({ err, socket: this.#o.socketPath }, 'hive-core not reachable');
+        if (err instanceof CoreIncompatibleError) this.#o.log.warn({ socket: this.#o.socketPath, compatibility: err.compatibility, core: err.coreVersion }, err.message);
+        else this.#o.log.debug({ err, socket: this.#o.socketPath }, 'hive-core not reachable');
         return null;
       } finally {
         this.#connecting = null;
