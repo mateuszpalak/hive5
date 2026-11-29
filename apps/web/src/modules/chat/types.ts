@@ -1,39 +1,11 @@
-import type {
-  Actor,
-  AgentStatusLine,
-  Attachment,
-  Channel,
-  ChannelNotificationLevel,
-  ChatConversationSummary,
-  Id,
-  IsoDate,
-  Mention,
-  Message,
-  Reaction,
-  Reminder,
-  ThreadSubscriptionState,
-  Transcript,
-} from '@hive/contracts';
+import type { ChatChannelMemberRole, ChatChannelView } from '@hive/contracts';
+import type { Actor, AgentStatusLine, Attachment, Channel, ChatConversationSummary, Id, IsoDate, Mention, Message, Reaction, Reminder, ThreadSubscriptionState, Transcript } from '@hive/contracts';
 
 /** Mirrors apps/server/src/modules/chat/types.ts (wire format of /api/chat). */
-export type ChannelMemberRole = 'owner' | 'member';
+export type ChannelMemberRole = ChatChannelMemberRole;
 
-export interface ChannelSummary extends Channel {
-  isDefault: boolean;
-  isMember: boolean;
-  myRole: ChannelMemberRole | null;
-  lastReadAt: IsoDate | null;
-  unread: number;
-  mentions: number;
-  lastMessageAt: IsoDate | null;
-  memberCount: number;
-  /** v2: where agents run for me in this conversation (null = each agent's default runner) */
-  agentRunner?: string | null;
-  members?: Mention[];
-  /** v3: my effective notification level / whether I chose it */
-  notificationLevel?: ChannelNotificationLevel;
-  notificationLevelExplicit?: boolean;
-}
+/** Channel as /api/chat returns it — the contract (and its response schema) lives in @hive/contracts (PLQ-422). */
+export type ChannelSummary = ChatChannelView;
 
 export interface ChannelMemberInfo {
   kind: 'user' | 'agent';

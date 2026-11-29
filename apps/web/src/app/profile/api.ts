@@ -1,3 +1,4 @@
+import { agentsResponseSchema } from '@hive/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import type { AgentDetails, Id, Me, OrgMemberResponse, OrgMembersResponse, UpdateProfileBody, User } from '@hive/contracts';
@@ -41,7 +42,7 @@ export function useOrgAgents(enabled = true) {
   return useQuery({
     queryKey: ['agents', 'list', org.id],
     enabled,
-    queryFn: async () => (await api.get<{ agents: AgentDetails[] }>('/api/agents')).agents,
+    queryFn: async () => (await api.get('/api/agents', agentsResponseSchema)).agents,
   });
 }
 
