@@ -1,14 +1,18 @@
+import { useRouter } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserMinus } from 'lucide-react';
 import { CHANNEL_NOTIFICATION_LEVEL_LABELS, CHANNEL_NOTIFICATION_LEVELS, defaultNotificationLevel, type ChannelNotificationLevel } from '@hive/contracts';
 import { RunnerSelect, usePresence, useSession } from '@/shell';
 import { Avatar, Badge, Button, Field, Select, StatusText, agentStatus, personStatus, toast } from '@/ui';
 import { chatApi } from '../api';
+import { AppearanceControls } from '../appearance/AppearanceControls';
+import { useChatAppearance } from '../appearance/appearance';
 import { ChatProfileLink } from '../components/ProfileLink';
 import { patchChannel } from '../cache';
 import { effectiveLevel, LEVEL_HINTS, useSetNotificationLevel } from '../components/NotificationMenu';
 import { isDirect } from '../format';
 import { useDirectory } from '../hooks';
+import { afterDaysLabel } from '../ttl';
 import type { ChannelMemberInfo, ChannelSummary } from '../types';
 
 /** One member of a conversation: opens their profile in the right sidebar (PLQ-463); managers can remove them. */
@@ -124,5 +128,36 @@ export function RunnerField({ channel, autoFocus, label = 'Gdzie pracują agenci
         />
       )}
     </Field>
+  );
+}
+
+/** what kind of conversation this is, in one sentence */
+export function kindSentence(channel: ChannelSummary): string {
+  const parts = [
+    channel.kind === 'public'
+      ? 'Kanał publiczny — każdy w organizacji może go znaleźć i dołączyć.'
+      : channel.kind === 'private'
+        ? 'Kanał prywatny — widoczny tylko dla członków.'
+        : channel.kind === 'dm'
+          ? 'Rozmowa prywatna 1:1.'
+          : 'Prywatna rozmowa grupowa.',
+  ];
+  if (channel.isDefault) parts.push('Do tego kanału należą wszyscy członkowie organizacji.');
+  if (channel.archivedAt) parts.push(channel.archiveReason === 'ttl' && channel.ttlDays ? `Zarchiwizowany automatycznie ${afterDaysLabel(channel.ttlDays)} bez aktywności.` : 'Zarchiwizowany.');
+  return parts.join(' ');
+}
+
+/** „Wygląd rozmowy” — the person's own chat look, applied to the conversation next to the panel. */
+export function AppearanceSection() {
+  const [appearance, set] = useChatAppearance();
+  const router = useRouter();
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted">Tylko dla Ciebie, we wszystkich rozmowach i na każdym urządzeniu. Zmiany widać od razu.</p>
+      <AppearanceControls value={appearance} onChange={set} />
+      <Button variant="ghost" size="sm" className="-ml-2.5" onClick={() => router.history.push('/settings?tab=appearance')}>
+        Otwórz w Ustawieniach
+      </Button>
+    </div>
   );
 }
