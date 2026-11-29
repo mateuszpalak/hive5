@@ -29,7 +29,8 @@
     ? { hx: W * 0.64, base: H * 0.86, hive: 210, bee: 96, orbit: 150, orbitX: 0, orbitY: 50, pairX: -235, pairY: -110, pairGap: 73, apart: 70, jar: false, plate: 0.62, cam: 8 }
     : { hx: W * 0.5, base: H * 0.86, hive: 270, bee: 130, orbit: 240, orbitX: 40, orbitY: 35, pairX: -430, pairY: -40, pairGap: 98, apart: 115, jar: true, jarX: 470, jarY: -60, plate: 0.76, cam: 16 };
 
-  var names = ['plate', 'hive', 'fg', 'bee-fly', 'bee-carry', 'bee-five-r', 'bee-five-l', 'bee-jar'];
+  var names = ['plate', 'hive', 'fg', 'bee-fly', 'bee-carry', 'bee-five-r', 'bee-five-l', 'bee-jar',
+    'bee-carry-3q', 'bee-carry-front', 'bee-carry-back-3q', 'bee-carry-back'];
   var img = {};
   var ready = Promise.all(names.map(function (n) {
     return new Promise(function (res, rej) {
@@ -40,10 +41,15 @@
     });
   }));
 
-  // Wing anchor per sprite (fraction of the sprite box) and wing tilt; sprites face right unless noted.
+  // Wing anchor per sprite (fraction of the sprite box); sprites face right unless noted.
+  // pair: front/back views get a wing on each side; over: seen from behind, the wings are in front of the body.
   var WING = {
     'bee-fly': { x: 0.44, y: 0.3 },
     'bee-carry': { x: 0.42, y: 0.28 },
+    'bee-carry-3q': { x: 0.42, y: 0.29 },
+    'bee-carry-front': { x: 0.5, y: 0.3, pair: 0.16 },
+    'bee-carry-back-3q': { x: 0.5, y: 0.3, over: true },
+    'bee-carry-back': { x: 0.5, y: 0.32, pair: 0.12, over: true },
     'bee-five-r': { x: 0.44, y: 0.33 },
     'bee-five-l': { x: 0.56, y: 0.33, left: true },
     'bee-jar': { x: 0.42, y: 0.28 },
@@ -102,28 +108,73 @@
     g.restore();
   }
 
-  // Draws a bee sprite centred at (x, y); dir in [-1, 1] squashes through 0 when it turns around.
-  function bee(name, x, y, size, dir, t, phase, alpha) {
+  // One pose of a bee, centred at (x, y); dir is +1 or -1 (a mirror, never a squash).
+  function pose(name, x, y, size, dir, t, phase) {
     var im = img[name];
     var h = size, w = im.width / im.height * h;
     var a = WING[name];
+    var wx = -w / 2 + w * a.x, wy = -h / 2 + h * a.y;
+    function flap() {
+      if (a.pair) {
+        wings(wx - a.pair * w, wy, h, t, phase, false);
+        wings(wx + a.pair * w, wy, h, t, phase, true);
+      } else wings(wx, wy, h, t, phase, a.left);
+    }
     g.save();
-    g.globalAlpha = alpha == null ? 1 : alpha;
     g.translate(x, y);
     g.scale(dir, 1);
+    if (!a.over) flap();
+    g.drawImage(im, -w / 2, -h / 2, w, h);
+    if (a.over) flap();
+    g.restore();
+  }
+
+  // A bee as a cross-fade of poses [{ name, dir, w }] (weights sum to 1). Each pose is drawn opaque into its
+  // own buffer and the buffers are added with their weights, so a dissolve never turns the plush see-through.
+  var buf = document.createElement('canvas'), acc = document.createElement('canvas');
+  buf.width = buf.height = acc.width = acc.height = Math.ceil(L.bee * u * 2.2);
+  function bee(poses, x, y, size, t, phase, rot) {
+    var S = buf.width, main = g, bg = buf.getContext('2d'), ag = acc.getContext('2d');
     // soft warm under-glow so the plush reads against the night
     g.save();
     g.globalCompositeOperation = 'lighter';
-    var gl = g.createRadialGradient(0, h * 0.1, 0, 0, h * 0.1, h * 0.7);
+    var gl = g.createRadialGradient(x, y + size * 0.1, 0, x, y + size * 0.1, size * 0.7);
     gl.addColorStop(0, 'rgba(255,170,60,.10)');
     gl.addColorStop(1, 'rgba(255,170,60,0)');
     g.fillStyle = gl;
-    g.fillRect(-h, -h, h * 2, h * 2);
+    g.fillRect(x - size, y - size, size * 2, size * 2);
     g.restore();
-    wings(-w / 2 + w * a.x, -h / 2 + h * a.y, h, t, phase, a.left);
-    g.drawImage(im, -w / 2, -h / 2, w, h);
+    ag.clearRect(0, 0, S, S);
+    for (var i = 0; i < poses.length; i++) {
+      var p = poses[i];
+      if (p.w < 0.002) continue;
+      bg.clearRect(0, 0, S, S);
+      g = bg;
+      pose(p.name, S / 2, S / 2, size, p.dir, t, phase);
+      g = main;
+      ag.globalCompositeOperation = 'lighter';
+      ag.globalAlpha = Math.min(1, p.w);
+      ag.drawImage(buf, 0, 0);
+    }
+    ag.globalAlpha = 1;
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot || 0);
+    g.drawImage(acc, -S / 2, -S / 2);
     g.restore();
   }
+  function one(name, dir) { return [{ name: name, dir: dir, w: 1 }]; }
+
+  // Turnaround as five key poses at u = -1, -0.5, 0, 0.5, 1; each holds, then dissolves into the next in ~2 frames.
+  function turn(u, seq) {
+    var p = Math.min(4, Math.max(0, (u + 1) * 2));
+    var i = Math.min(3, Math.floor(p)), k = smooth(0.38, 0.62, p - i);
+    return [{ name: seq[i][0], dir: seq[i][1], w: 1 - k }, { name: seq[i + 1][0], dir: seq[i + 1][1], w: k }];
+  }
+  function wrap(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
+  var FRONT_TURN = [['bee-carry', 1], ['bee-carry-3q', 1], ['bee-carry-front', 1], ['bee-carry-3q', -1], ['bee-carry', -1]];
+  var BACK_TURN = [['bee-carry', -1], ['bee-carry-back-3q', -1], ['bee-carry-back', 1], ['bee-carry-back-3q', 1], ['bee-carry', 1]];
+  var TURN = 0.34; // half-width of a turnaround in orbit radians (about 0.54 s)
 
   function glow(x, y, r, color, alpha) {
     g.save();
@@ -159,17 +210,23 @@
     ob.x = hx + camX * 0.75 + (L.orbitX + Math.cos(ob.a) * L.orbit) * u;
     ob.z = Math.sin(ob.a); // > 0 near side
     ob.y = hy - 30 * u + Math.sin(ob.a) * L.orbitY * u + Math.sin(3 * th) * 8 * u + camY * 0.7;
-    ob.dir = Math.max(-1, Math.min(1, -Math.sin(ob.a) * 3));
     ob.size = L.bee * u * (0.82 + 0.18 * ob.z);
+    // It turns at both ends of the lap: towards the camera at a = 0 (far side -> near side) and away from it
+    // at a = pi, through 3/4, front or back poses while it banks into the curve.
+    var dF = wrap(ob.a), dB = wrap(ob.a - Math.PI);
+    if (Math.abs(dF) < TURN) { ob.poses = turn(dF / TURN, FRONT_TURN); ob.rot = -0.14 * Math.sin(Math.PI * dF / TURN); }
+    else if (Math.abs(dB) < TURN) { ob.poses = turn(dB / TURN, BACK_TURN); ob.rot = 0.14 * Math.sin(Math.PI * dB / TURN); }
+    else { ob.poses = one('bee-carry', Math.sin(ob.a) > 0 ? -1 : 1); ob.rot = 0; }
 
     // Honey-pot bee on the right: a slow figure eight that dips to the entrance twice per loop.
     var jb = {};
     jb.x = hx + camX * 0.75 + L.jarX * u + Math.sin(th + 2.2) * 50 * u;
     jb.y = hy + L.jarY * u + Math.sin(2 * (th + 2.2)) * 30 * u + camY * 0.7;
-    jb.dir = Math.max(-1, Math.min(1, -Math.cos(th + 2.2) * 3));
+    // it always faces the hive and just leans with its drift instead of turning round
+    jb.rot = 0.09 * Math.cos(th + 2.2);
     jb.size = L.bee * u * 0.86;
 
-    if (ob.z < 0) bee('bee-carry', ob.x, ob.y, ob.size, ob.dir, t, 0.3, 0.9);
+    if (ob.z < 0) bee(ob.poses, ob.x, ob.y, ob.size, t, 0.3, ob.rot);
 
     // 3. hive with pulsing entrance light
     var hvx = hx + camX * 0.6, hvy = hy + camY * 0.6;
@@ -186,8 +243,8 @@
     g.drawImage(img.hive, hvx - hw / 2, hvy - hs / 2, hw, hs);
     glow(hvx, hvy + hs * 0.22, hs * 0.32, 'rgba(255,220,140,A)', 0.22 + 0.1 * Math.sin(4 * th));
 
-    if (ob.z >= 0) bee('bee-carry', ob.x, ob.y, ob.size, ob.dir, t, 0.3, 1);
-    if (L.jar) bee('bee-jar', jb.x, jb.y, jb.size, jb.dir, t, 1.7, 1);
+    if (ob.z >= 0) bee(ob.poses, ob.x, ob.y, ob.size, t, 0.3, ob.rot);
+    if (L.jar) bee(one('bee-jar', -1), jb.x, jb.y, jb.size, t, 1.7, jb.rot);
 
     // 4. the high five: two bees drift together, raise their paws, touch at s = 0.5, drift apart.
     var b = Math.pow((1 - Math.cos(th)) / 2, 2.2); // 0 at loop ends, 1 at mid loop
@@ -197,10 +254,8 @@
     var bobA = Math.sin(2 * th) * 10 * u * (1 - meet), bobB = Math.sin(2 * th + 2) * 10 * u * (1 - meet);
     var five = smooth(0.62, 0.9, b);
     var size = L.bee * u * 0.95;
-    bee('bee-fly', px - gap / 2, py + bobA, size, 1, t, 0.9, 1 - five);
-    bee('bee-five-r', px - gap / 2, py + bobA, size, 1, t, 0.9, five);
-    bee('bee-fly', px + gap / 2, py + bobB, size, -1, t, 2.4, 1 - five);
-    bee('bee-five-l', px + gap / 2, py + bobB, size, 1, t, 2.4, five);
+    bee([{ name: 'bee-fly', dir: 1, w: 1 - five }, { name: 'bee-five-r', dir: 1, w: five }], px - gap / 2, py + bobA, size, t, 0.9, 0);
+    bee([{ name: 'bee-fly', dir: -1, w: 1 - five }, { name: 'bee-five-l', dir: 1, w: five }], px + gap / 2, py + bobB, size, t, 2.4, 0);
     // contact sparkle
     var k = (s - 0.49) / 0.16;
     if (k > 0 && k < 1) {

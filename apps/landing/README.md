@@ -13,7 +13,10 @@ Statyczna strona produktu (PL/EN) z przyciskami pobierania (na razie „wkrótce
 The loop is composed, not filmed: `video/scene.html` draws the generated plush layers in `video/layers/`
 (night meadow plate, felt hive with a pentagon door, foreground grass, bee poses without wings; the
 wings, fireflies, pollen, glow and parallax are drawn in canvas) as a pure function of time, with
-whole cycles per loop so the first and last frames match. To change it, open
+whole cycles per loop so the first and last frames match. Bees never squash to turn around: the
+carrier bee swaps through 3/4, front and back poses (`bee-carry-{3q,front,back-3q,back}`) while it
+banks, dissolving between opaque per-pose buffers over about two frames; the other bees keep their
+facing. To change it, open
 `video/scene.html?w=1920&h=1080&t=5` in a browser, edit, then re-render:
 
 ```bash
