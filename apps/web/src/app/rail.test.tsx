@@ -85,15 +85,10 @@ describe('<Rail> footer (PLQ-447)', () => {
     expect(h.navigate).toHaveBeenCalledWith({ to: '/people/$userId', params: { userId: 'me' } });
   });
 
-  it('the user menu has no Ustawienia item but keeps the Claude limits (→ Konta AI)', async () => {
+  it('the user menu has neither Ustawienia nor the Claude limits (they live in the rail footer and the status bar)', () => {
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: 'Konto: Ala Smoke' }));
     expect(screen.queryByRole('menuitem', { name: /^Ustawienia/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Konto: Ala Smoke' }));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Konto: Ala Smoke' }));
-    const item = await screen.findByRole('menuitem', { name: /Limity Claude.*5 h 53% · Tydzień 93%/ });
-    fireEvent.click(item);
-    expect(h.navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'ai-accounts' } });
+    expect(screen.queryByRole('menuitem', { name: /Limity Claude/ })).toBeNull();
   });
 });
