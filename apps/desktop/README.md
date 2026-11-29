@@ -12,7 +12,7 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 | Notifications | `tauri-plugin-notification` |
 | Unread badge | `window.setBadgeCount` (JS) + tray tooltip/title (`set_unread`) |
 | Tray | show / quit; closing the window hides it to the tray |
-| Updates | `tauri-plugin-updater` (+ `tauri-plugin-process` for relaunch) — needs a signing key, see below |
+| Updates | `tauri-plugin-updater` from Rust (`src-tauri/src/updates.rs`, commands `app_update_check` / `app_update_install`) against the configured server (D23) + `tauri-plugin-process` for relaunch — needs a signing key, see below |
 | Hive5 Core (local agents, device runner) | bundled sidecar `hive-core` (`src-tauri/src/core.rs`), see below |
 
 ## Hive5 Core sidecar (PLAN §4b, docs/HIVE-CORE.md §12)
@@ -74,7 +74,9 @@ macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
 - Release builds (`.github/workflows/release.yml`) pass `--config src-tauri/tauri.release.conf.json`
   (`bundle.createUpdaterArtifacts: true`), so tauri-action uploads signed artifacts + `latest.json`.
   Local `npm run desktop:build` does not need the key.
-- The app asks `GET /api/desktop/updates/{{target}}/{{arch}}/{{current_version}}` on its server; the
+- The app asks `GET /api/desktop/updates/{{target}}/{{arch}}/{{current_version}}` on the server it is
+  configured for (endpoint built at runtime in `updates.rs`; a build-time `plugins.updater.endpoints`,
+  e.g. from the `HIVE_UPDATER_ENDPOINT` repository variable, wins — D23); the
   server answers 204 (no update) or the Tauri manifest built from `HIVE_DESKTOP_UPDATE_MANIFEST_URL`
   (default in docker compose: the GitHub Releases `latest.json`) or `<HIVE_DATA_DIR>/desktop/latest.json`.
 - Settings → Aplikacja → „Sprawdź aktualizacje” shows an error when the check fails (it never claims

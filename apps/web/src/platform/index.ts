@@ -484,14 +484,14 @@ class Platform {
    */
   async checkForUpdate(): Promise<{ version: string; notes: string; install: () => Promise<void> } | null> {
     if (this.kind !== 'desktop') return null;
-    const { check } = await import('@tauri-apps/plugin-updater');
-    const update = await check();
+    // the Rust side asks this server's updater proxy (/api/desktop/updates/…, D23)
+    const update = await invoke<{ version: string; notes: string } | null>('app_update_check', { serverUrl: this.serverUrl() });
     if (!update) return null;
     return {
       version: update.version,
-      notes: update.body ?? '',
+      notes: update.notes,
       install: async () => {
-        await update.downloadAndInstall();
+        await invoke('app_update_install');
         const { relaunch } = await import('@tauri-apps/plugin-process');
         await relaunch();
       },

@@ -15,9 +15,10 @@
 # Optional secrets:
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
 #   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID                         — macOS signing + notarization
-# Optional repository variable: HIVE_UPDATER_ENDPOINT — the updater manifest URL baked into the app
-# (default in tauri.conf.json: this repository's GitHub Releases latest.json). Tauri placeholders
-# such as {{target}}, {{arch}} and {{current_version}} are allowed.
+# Optional repository variable: HIVE_UPDATER_ENDPOINT — an updater manifest URL baked into the app
+# (https only; Tauri placeholders {{target}}, {{arch}}, {{current_version}} allowed). Without it the
+# app asks the Hive5 server the user configured, /api/desktop/updates/… (D23); GitHub Releases'
+# latest.json is an option once the repository or its releases are public.
 #
 # Gates: the tag must equal the desktop version (apps/desktop/package.json, src-tauri/tauri.conf.json,
 # src-tauri/Cargo.toml) before anything is built; with the Apple secrets present, the macOS app must
@@ -134,7 +135,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       # optional override of the updater manifest URL (repository variable HIVE_UPDATER_ENDPOINT);
-      # without it the app uses plugins.updater.endpoints from tauri.conf.json
+      # without it the app asks its configured server at runtime (src-tauri/src/updates.rs, D23)
       - name: Updater endpoint
         id: updater
         shell: bash
@@ -189,8 +190,8 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: npx tauri
-          # signed updater artifacts (+ latest.json, the default updater manifest: GitHub Releases
-          # latest/download/latest.json; the server also proxies it at /api/desktop/updates/…);
+          # signed updater artifacts (+ latest.json, which the server serves to the apps at
+          # /api/desktop/updates/…, D23);
           # the sidecar merge config adds bundle.externalBin (binaries/hive-core-<triple>);
           # everything after `--` goes to cargo: build exactly what src-tauri/Cargo.lock pins
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json ${{ matrix.sidecar && '--config src-tauri/tauri.sidecar.conf.json' || '' }} ${{ steps.updater.outputs.args }} -- --locked
@@ -208,7 +209,8 @@ jobs:
               potem `hive-core pair --server https://…` i `hive-core runner`.
             - Sumy kontrolne: `SHA256SUMS.txt` (`shasum -a 256 -c SHA256SUMS.txt --ignore-missing`).
 
-            Po uruchomieniu podaj adres serwera (domyślnie https://minipc.example.ts.net:10000).
+            Po uruchomieniu podaj adres swojego serwera Hive5 (https://…); aktualizacje aplikacji
+            przychodzą przez ten serwer.
           releaseDraft: true
           prerelease: false
 

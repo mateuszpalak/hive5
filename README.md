@@ -255,13 +255,14 @@ git tag v0.1.0 && git push origin v0.1.0      # potem opublikuj szkic w zakładc
 Wymagany sekret repo: `TAURI_SIGNING_PRIVATE_KEY` (zawartość `~/.tauri/hive-updater.key`, klucz
 wygenerowany przy konfiguracji; publiczny jest w `tauri.conf.json`) i pusty
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — wydania zawierają podpisane paczki aktualizacji i
-`latest.json`. Aplikacja domyślnie sprawdza aktualizacje pod
-`https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json`
-(`plugins.updater.endpoints` w `tauri.conf.json`, ten sam klucz podpisu). Inny adres manifestu
-ustawia zmienna repozytorium `HIVE_UPDATER_ENDPOINT` (https, wolno użyć `{{target}}`, `{{arch}}`,
-`{{current_version}}`, np. `https://<serwer>/api/desktop/updates/{{target}}/{{arch}}/{{current_version}}` —
-serwer pośredniczy w `latest.json` przez `HIVE_DESKTOP_UPDATE_MANIFEST_URL`), a lokalnie
-`npx tauri build --config '{"plugins":{"updater":{"endpoints":["https://…"]}}}'`.
+`latest.json`. Aplikacja sprawdza aktualizacje na **skonfigurowanym serwerze Hive5**
+(`<serwer>/api/desktop/updates/{{target}}/{{arch}}/{{current_version}}`; serwer pośredniczy w
+`latest.json` przez `HIVE_DESKTOP_UPDATE_MANIFEST_URL`, D23), paczki weryfikuje kluczem
+publicznym z `tauri.conf.json`. Stały adres manifestu na etapie budowania ustawia zmienna
+repozytorium `HIVE_UPDATER_ENDPOINT` (https, wolno użyć `{{target}}`, `{{arch}}`,
+`{{current_version}}`), lokalnie `npx tauri build --config '{"plugins":{"updater":{"endpoints":["https://…"]}}}'`.
+Gdy repozytorium lub jego wydania będą publiczne, można tam wpisać
+`https://github.com/mateuszpalak/hive5/releases/latest/download/latest.json`.
 Opcjonalne: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
 `APPLE_PASSWORD`, `APPLE_TEAM_ID` (podpis + notaryzacja macOS). Paczki macOS i Linux zawierają
 sidecar Hive5 Core; do wydania dołączane są też same binarki `hive-core-<platforma>.tar.gz`
