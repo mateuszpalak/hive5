@@ -169,6 +169,17 @@ describe('autonomy levels Ask / Auto / Full (PLQ-430)', { timeout: 60_000 }, () 
     await setLevel(admin.token, { scope: 'project', scopeId: projectId, level: null, forEveryone: true });
   });
 
+  it('stop rules (built-in and the org’s own, PLQ-434) beat Full', async () => {
+    const agent = await newAgent(ala.token, 'Zatrzymany');
+    await setLevel(ala.token, { scope: 'agent', scopeId: agent.id, level: 'full' });
+    await expectAllowed(ala.token, agent.id, bash('docker system df'));
+    expect((await api('POST', '/api/agents/stop-rules', admin.token, { label: 'Czyszczenie Dockera', pattern: 'docker system prune' })).status).toBe(200);
+    const runId = await start(ala.token, agent.id, [bash('docker system prune')]);
+    const a = await reject(ala.token, runId);
+    expect(a).toMatchObject({ tool: 'Bash', autonomyLevel: null });
+    await expectAsks(ala.token, agent.id, bash('sudo ls'));
+  });
+
   it('who may set what: no org-wide Full, everyone-values only by admins, a run by its person', async () => {
     const agent = await newAgent(ala.token, 'Uprawnienia');
     const orgId = (await t.db<{ id: string }[]>`SELECT id FROM orgs LIMIT 1`)[0]!.id;
