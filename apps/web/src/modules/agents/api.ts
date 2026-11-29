@@ -1,3 +1,12 @@
+import {
+  agentApprovalsResponseSchema,
+  agentDetailResponseSchema,
+  agentResponseSchema,
+  agentRunDetailResponseSchema,
+  agentRunResponseSchema,
+  agentRunsResponseSchema,
+  agentsResponseSchema,
+} from '@hive/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Device, Id } from '@hive/contracts';
 import { api, useSession } from '@/shell';
@@ -7,7 +16,6 @@ import type {
   AgentDetails,
   AgentFormValues,
   AgentOptionsResponse,
-  AgentRunDetails,
   AgentRunWorkSummary,
   AgentUsageResponse,
   RunUsageResponse,
@@ -15,7 +23,6 @@ import type {
   ProviderInfo,
   ProviderLimits,
   ProviderLoginStart,
-  RunDetailResponse,
 } from './types';
 
 /** Query keys — every key starts with 'agents'. */
@@ -43,7 +50,7 @@ export function useAgents() {
   const { org } = useSession();
   return useQuery({
     queryKey: agentKeys.list(org.id),
-    queryFn: async () => (await api.get<{ agents: AgentDetails[] }>('/api/agents')).agents,
+    queryFn: async () => (await api.get('/api/agents', agentsResponseSchema)).agents,
   });
 }
 
@@ -51,19 +58,19 @@ export function useAgent(agentId: Id | undefined) {
   return useQuery({
     queryKey: agentKeys.detail(agentId ?? ''),
     enabled: Boolean(agentId),
-    queryFn: () => api.get<{ agent: AgentDetails; runs: AgentRunDetails[] }>(`/api/agents/${agentId}`),
+    queryFn: () => api.get(`/api/agents/${agentId}`, agentDetailResponseSchema),
   });
 }
 
 export function useAgentRuns(agentId: Id) {
   return useQuery({
     queryKey: agentKeys.runs(agentId),
-    queryFn: async () => (await api.get<{ runs: AgentRunDetails[] }>(`/api/agents/${agentId}/runs`, { query: { limit: 50 } })).runs,
+    queryFn: async () => (await api.get(`/api/agents/${agentId}/runs`, agentRunsResponseSchema, { query: { limit: 50 } })).runs,
   });
 }
 
 export function useRun(runId: Id) {
-  return useQuery({ queryKey: agentKeys.run(runId), queryFn: () => api.get<RunDetailResponse>(`/api/agents/runs/${runId}`), staleTime: 5_000 });
+  return useQuery({ queryKey: agentKeys.run(runId), queryFn: () => api.get(`/api/agents/runs/${runId}`, agentRunDetailResponseSchema), staleTime: 5_000 });
 }
 
 export function useAgentOptions() {
@@ -75,7 +82,7 @@ export function useApprovals() {
   const { org } = useSession();
   return useQuery({
     queryKey: agentKeys.approvals(org.id),
-    queryFn: async () => (await api.get<{ approvals: AgentApproval[] }>('/api/agents/approvals')).approvals,
+    queryFn: async () => (await api.get('/api/agents/approvals', agentApprovalsResponseSchema)).approvals,
     refetchInterval: 60_000,
   });
 }
@@ -211,7 +218,7 @@ export function useSaveAgent(agentId?: Id) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (values: AgentFormValues) =>
-      agentId ? (await api.patch<{ agent: AgentDetails }>(`/api/agents/${agentId}`, toAgentBody(values))).agent : (await api.post<{ agent: AgentDetails }>('/api/agents', toAgentBody(values))).agent,
+      agentId ? (await api.patch(`/api/agents/${agentId}`, toAgentBody(values), agentResponseSchema)).agent : (await api.post('/api/agents', toAgentBody(values), agentResponseSchema)).agent,
     onSuccess: (agent) => {
       void qc.invalidateQueries({ queryKey: agentKeys.list(agent.orgId) });
       void qc.invalidateQueries({ queryKey: agentKeys.detail(agent.id) });
@@ -230,7 +237,7 @@ export function useDeleteAgent() {
 export function useStartRun(agentId: Id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { prompt: string; projectId?: Id; runnerTarget?: string }) => (await api.post<{ run: AgentRunDetails }>(`/api/agents/${agentId}/runs`, body)).run,
+    mutationFn: async (body: { prompt: string; projectId?: Id; runnerTarget?: string }) => (await api.post(`/api/agents/${agentId}/runs`, body, agentRunResponseSchema)).run,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: agentKeys.runs(agentId) });
       void qc.invalidateQueries({ queryKey: agentKeys.detail(agentId) });
@@ -286,7 +293,7 @@ export function useDecideApproval() {
 export function useChannelApprovals(channelId: Id) {
   return useQuery({
     queryKey: agentKeys.chatApprovals(channelId),
-    queryFn: async () => (await api.get<{ approvals: AgentApproval[] }>(`/api/agents/approvals/channel/${channelId}`)).approvals,
+    queryFn: async () => (await api.get(`/api/agents/approvals/channel/${channelId}`, agentApprovalsResponseSchema)).approvals,
     staleTime: 30_000,
   });
 }

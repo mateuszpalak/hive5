@@ -127,6 +127,7 @@ pub fn interrupt_line(request_id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorReason;
 
     #[test]
     fn names_are_sanitized() {
@@ -165,7 +166,7 @@ mod tests {
         let f = ws.path().join("x.txt");
         std::fs::write(&f, "x").unwrap();
         let a = vec![AttachmentInput { name: "x.txt".into(), mime_type: "text/plain".into(), path: Some(f.to_string_lossy().into()), data_base64: None }];
-        assert_eq!(user_content("t", &a, ws.path(), 1, &|_| false).unwrap_err().reason, "cwd_forbidden");
+        assert_eq!(user_content("t", &a, ws.path(), 1, &|_| false).unwrap_err().reason, ErrorReason::CwdForbidden);
         assert!(user_content("t", &a, ws.path(), 1, &|_| true).is_ok());
     }
 

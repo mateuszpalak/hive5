@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { agentResponseSchema } from '@hive/contracts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
@@ -259,7 +260,7 @@ describe('NewAgentPage (full form, „Wszystkie ustawienia”)', () => {
     expect(post).not.toHaveBeenCalled();
     fireEvent.change(name, { target: { value: 'Nowy' } });
     fireEvent.click(screen.getByRole('button', { name: 'Utwórz agenta' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ name: 'Nowy', skills: [], apps: [], permissions: 'ask_first' })));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ name: 'Nowy', skills: [], apps: [], permissions: 'ask_first' }), agentResponseSchema));
     fireEvent.click(screen.getByRole('button', { name: /Wstecz/ }));
     expect(navigate).toHaveBeenLastCalledWith({ to: '/agents/new', search: { full: true } });
   });

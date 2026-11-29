@@ -1,0 +1,95 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ZodError, z } from 'zod';
+import { apiErrorBodyStrictSchema, type ApiErrorCode } from '@hive/contracts';
+import { HttpError, ServiceUnavailableError, toApiError } from '../src/core/errors.ts';
+import { createTestApp, type TestApp } from './helpers.ts';
+
+const expectError = (res: { statusCode: number; json: () => unknown }, status: number, code: ApiErrorCode) => {
+  expect(res.statusCode).toBe(status);
+  const body = apiErrorBodyStrictSchema.parse(res.json());
+  expect(body.error.code).toBe(code);
+  return body;
+};
+
+describe('API error codes (PLQ-425)', () => {
+  let t: TestApp;
+  let owner: string;
+  let member: string;
+  beforeAll(async () => {
+    t = await createTestApp();
+    owner = (await t.login('wlasciciel@example.com')).token;
+    member = (await t.login('czlonek@example.com')).token;
+  });
+  afterAll(() => t.close());
+
+  it('answers 401 unauthorized without a session', async () => {
+    expectError(await t.app.inject({ url: '/api/me' }), 401, 'unauthorized');
+  });
+
+  it('answers 404 not_found for unknown routes and missing entities', async () => {
+    expectError(await t.app.inject({ url: '/api/nie-ma-takiej-trasy' }), 404, 'not_found');
+    expectError(await t.app.inject({ url: '/api/projects/00000000-0000-4000-8000-000000000000', headers: t.bearer(owner) }), 404, 'not_found');
+  });
+
+  it('answers 403 forbidden for a role that is too low', async () => {
+    expectError(await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(member), payload: { name: 'Nie wolno' } }), 403, 'forbidden');
+  });
+
+  it('answers 409 conflict for a duplicate', async () => {
+    expect((await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner), payload: { name: 'Sklep' } })).statusCode).toBe(201);
+    expectError(await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner), payload: { name: 'Sklep' } }), 409, 'conflict');
+  });
+
+  it('maps zod failures to 400 validation_failed with the issues as details', async () => {
+    const body = expectError(await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner), payload: { name: 42 } }), 400, 'validation_failed');
+    expect(Array.isArray(body.error.details)).toBe(true);
+  });
+
+  it('maps Fastify body-parse failures to 400 validation_failed with a Polish message', async () => {
+    const res = await t.app.inject({ method: 'POST', url: '/api/projects', headers: { ...t.bearer(owner), 'content-type': 'application/json' }, payload: '{"name":' });
+    const body = expectError(res, 400, 'validation_failed');
+    expect(body.error.message).toBe('Niepoprawne dane żądania');
+  });
+});
+
+describe('toApiError', () => {
+  const dev = { exposeInternal: true };
+  const prod = { exposeInternal: false };
+  const framework = (statusCode: number) => Object.assign(new Error('framework message'), { statusCode, code: 'FST_SOMETHING' });
+
+  it('keeps HttpError status, code, message and details', () => {
+    expect(toApiError(new HttpError(409, 'canvas_conflict', 'Zmieniony', { current: 1 }), prod)).toEqual({
+      status: 409,
+      body: { error: { code: 'canvas_conflict', message: 'Zmieniony', details: { current: 1 } } },
+      unexpected: false,
+    });
+  });
+
+  it('maps zod, missing services and framework errors to closed codes', () => {
+    const zod = z.object({ a: z.string() }).safeParse({});
+    expect(zod.error).toBeInstanceOf(ZodError);
+    expect(toApiError(zod.error, prod).body.error.code).toBe('validation_failed');
+    expect(toApiError(new ServiceUnavailableError('chat'), prod)).toMatchObject({ status: 503, body: { error: { code: 'service_unavailable' } } });
+    const cases: [number, ApiErrorCode][] = [
+      [400, 'validation_failed'],
+      [404, 'not_found'],
+      [413, 'payload_too_large'],
+      [415, 'unsupported_media_type'],
+      [429, 'rate_limited'],
+      [418, 'bad_request'],
+    ];
+    for (const [status, code] of cases) {
+      const res = toApiError(framework(status), prod);
+      expect(res.status).toBe(status);
+      expect(apiErrorBodyStrictSchema.parse(res.body).error.code).toBe(code);
+      expect(res.body.error.message).not.toBe('framework message');
+    }
+  });
+
+  it('hides internal messages in production and flags them for logging', () => {
+    expect(toApiError(new Error('db password leaked'), prod)).toEqual({ status: 500, body: { error: { code: 'internal', message: 'Błąd serwera' } }, unexpected: true });
+    expect(toApiError(new Error('boom'), dev).body.error.message).toBe('boom');
+    expect(toApiError(framework(503), prod)).toMatchObject({ status: 500, unexpected: true });
+    expect(toApiError('not an error', dev).body.error).toEqual({ code: 'internal', message: 'Błąd serwera' });
+  });
+});

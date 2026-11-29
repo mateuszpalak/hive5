@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chatChannelsResponseSchema } from '@hive/contracts';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -182,7 +183,7 @@ describe('global shortcuts', () => {
   it('Alt+↓ / Alt+↑ jump between unread conversations', async () => {
     nav.pathname = `/chat/${CH_GENERAL}`;
     renderShell();
-    await waitFor(() => expect(http.get).toHaveBeenCalledWith('/api/chat/channels'));
+    await waitFor(() => expect(http.get).toHaveBeenCalledWith('/api/chat/channels', chatChannelsResponseSchema));
     await act(async () => {});
     press('ArrowDown', { altKey: true });
     expect(nav.push).toHaveBeenLastCalledWith(`/chat/${CH_LODZ}`);
@@ -193,7 +194,7 @@ describe('global shortcuts', () => {
   it('Esc marks the open conversation as read (not while typing)', async () => {
     nav.pathname = `/chat/${CH_LODZ}`;
     renderShell();
-    await waitFor(() => expect(http.get).toHaveBeenCalledWith('/api/chat/channels'));
+    await waitFor(() => expect(http.get).toHaveBeenCalledWith('/api/chat/channels', chatChannelsResponseSchema));
     await act(async () => {});
     const composer = document.createElement('textarea');
     composer.value = 'piszę…';
