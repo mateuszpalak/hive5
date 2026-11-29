@@ -19,7 +19,7 @@ vi.mock('@/shell', () => ({
   useSession: () => ({ user: { id: 'u-me' }, org: { id: 'o1' }, projects: [], settings: {}, updateSettings }),
   useServerCapability: () => true,
   usePresence: () => null,
-  ProfileTrigger: ({ children, className }: { children: React.ReactNode; className?: string }) => <span className={className}>{children}</span>,
+  useRightPanel: () => ({ open: true, setOpen: vi.fn(), toggle: vi.fn(), desktop: true }),
   RunnerSelect: () => <select aria-label="runner" />,
   ModuleSlot: ({ name }: { name: string }) => <div data-testid={`slot-${name}`} />,
   slotEntries: () => [{ id: 'agents.autonomy' }],

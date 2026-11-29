@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListChecks, ListTodo, MessageSquareReply, MoreHorizontal, PauseCircle, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { HandoffButton, ModuleSlot, ProfileTrigger, useServerCapability, useSession } from '@/shell';
+import { HandoffButton, ModuleSlot, useServerCapability, useSession } from '@/shell';
+import { ChatProfileLink } from './ProfileLink';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
 import { fromMarkup } from '../mentions';
@@ -291,14 +292,14 @@ export const MessageItem = memo(function MessageItem({
               {timeLabel(m.createdAt)}
             </span>
           ) : (
-            <ProfileTrigger
+            <ChatProfileLink
               target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }}
               name={name}
               pointerOnly
               className="block rounded-[inherit] transition-[filter] hover:brightness-95"
             >
               <Avatar name={name} src={avatarSrc} slug={authorAgent?.slug ?? null} kind={m.author.kind === 'agent' ? 'agent' : 'user'} size="md" />
-            </ProfileTrigger>
+            </ChatProfileLink>
           )}
         </div>
         <div className="min-w-0 flex-1" data-chat-part="content">
@@ -310,14 +311,14 @@ export const MessageItem = memo(function MessageItem({
           )}
           {!compact && (
             <div className="flex items-baseline gap-2" data-chat-part="header">
-              <ProfileTrigger
+              <ChatProfileLink
                 target={{ kind: m.author.kind === 'agent' ? 'agent' : 'user', id: m.author.id! }}
                 name={name}
                 labelled
                 className="min-w-0 truncate font-semibold text-fg underline-offset-2 hover:underline"
               >
                 {name}
-              </ProfileTrigger>
+              </ChatProfileLink>
               {m.author.kind === 'agent' && <span className="rounded bg-info-soft px-1 text-[10px] font-semibold tracking-wide text-info uppercase">agent</span>}
               {guest && <GuestBadge />}
               <time className="shrink-0 text-xs text-subtle" dateTime={m.createdAt} title={fullDateLabel(m.createdAt)}>

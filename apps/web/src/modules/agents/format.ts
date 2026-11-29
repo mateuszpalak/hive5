@@ -5,45 +5,6 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-/** "za 2 godz. 15 min" / "za 3 dni" — time until a limit window resets. */
-export function formatResetIn(iso: string | null, now = Date.now()): string {
-  if (!iso) return '';
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return '';
-  const diff = t - now;
-  if (diff <= 0) return 'odnowiony';
-  if (diff < MIN) return 'za chwilę';
-  if (diff < HOUR) return `za ${Math.ceil(diff / MIN)} min`;
-  if (diff < DAY) {
-    const h = Math.floor(diff / HOUR);
-    const m = Math.round((diff - h * HOUR) / MIN);
-    return m ? `za ${h} godz. ${m} min` : `za ${h} godz.`;
-  }
-  const d = Math.floor(diff / DAY);
-  const h = Math.round((diff - d * DAY) / HOUR);
-  return h ? `za ${d} ${d === 1 ? 'dzień' : 'dni'} ${h} godz.` : `za ${d} ${d === 1 ? 'dzień' : 'dni'}`;
-}
-
-/** "pt 14:30" (or "26.11 14:30" when more than a week away). */
-export function formatResetAt(iso: string | null, now = Date.now()): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const time = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
-  if (d.getTime() - now > 6 * DAY) return `${d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit' })} ${time}`;
-  const sameDay = new Date(now).toDateString() === d.toDateString();
-  return sameDay ? `dziś ${time}` : `${d.toLocaleDateString('pl-PL', { weekday: 'short' })} ${time}`;
-}
-
-export type LimitTone = 'ok' | 'warning' | 'danger' | 'unknown';
-
-export function limitTone(percent: number | null): LimitTone {
-  if (percent === null) return 'unknown';
-  if (percent >= 90) return 'danger';
-  if (percent >= 70) return 'warning';
-  return 'ok';
-}
-
 export function relativeTime(iso: string | null, now = Date.now()): string {
   if (!iso) return '';
   const t = Date.parse(iso);

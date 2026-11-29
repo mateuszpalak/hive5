@@ -3,22 +3,7 @@ import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-rou
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Check, Forward, Hash, Info, Lock, MessageCircle, MoreHorizontal, Palette, Search, Server, Users } from 'lucide-react';
 import { AGENT_REPLY_STYLE_LABELS, AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentReplyStyle, type ChatConversationSummary, type Id } from '@hive/contracts';
-import {
-  HandoffDialog,
-  ModuleSlot,
-  platform,
-  ProfileTrigger,
-  RightPanel,
-  TopBarSlot,
-  useRightPanel,
-  useServerCapability,
-  useSession,
-  useTyping,
-  useWsTopic,
-  detectMac,
-  isModalOpen,
-  matchesShortcut,
-} from '@/shell';
+import { HandoffDialog, ModuleSlot, platform, TopBarSlot, useRightPanel, useServerCapability, useSession, useTyping, useWsTopic, detectMac, isModalOpen, matchesShortcut } from '@/shell';
 import { Avatar, Button, ConfirmDialog, EmptyState, FullPageSpinner, ILLUSTRATIONS, Menu, PlushArt, StatusText, agentStatus, personStatus, resolveAgentAvatar, toast, type MenuItem } from '@/ui';
 import { ApiError } from '@/shell';
 import { chatApi, chatKeys } from './api';
@@ -32,6 +17,8 @@ import { ContinuedImportLine, ImportedConversationBar } from './components/Impor
 import { NotificationMenu } from './components/NotificationMenu';
 import { TtlCountdown } from './components/TtlCountdown';
 import { ThreadPanel } from './components/ThreadPanel';
+import { ChatProfileLink } from './components/ProfileLink';
+import { ChatRightPanel } from './components/ChatRightPanel';
 import { TypingLine } from './components/TypingLine';
 import { ChannelSettingsDialog } from './dialogs/ChannelSettingsDialog';
 import { ChannelOptions } from './panel/ChannelOptions';
@@ -496,9 +483,9 @@ function ChannelView({ channelId }: { channelId: Id }) {
         )}
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 md:px-5">
           {peer ? (
-            <ProfileTrigger target={peer} name={title} className="flex shrink-0 items-center rounded-full transition-[filter] hover:brightness-95">
+            <ChatProfileLink target={peer} name={title} className="flex shrink-0 items-center rounded-full transition-[filter] hover:brightness-95">
               <ChannelIcon channel={channel} me={user.id} />
-            </ProfileTrigger>
+            </ChatProfileLink>
           ) : (
             <span className="flex shrink-0 items-center">
               <ChannelIcon channel={channel} me={user.id} />
@@ -657,15 +644,15 @@ function ChannelView({ channelId }: { channelId: Id }) {
         />
       )}
 
+      {/* the right sidebar: the profile clicked in the conversation (PLQ-463) on top of the channel's options (PLQ-464) */}
+      <ChatRightPanel
+        channelId={channel.id}
+        options={direct ? null : { title: 'Szczegóły kanału', content: <ChannelOptions channel={channel} canManage={canManage} showRunner={showRunner} canWrite={canWrite && isMember} /> }}
+      />
+
       {!direct && <ModuleSlot name="channel.panel" props={{ channelId: channel.id, channelName: channel.name, canWrite: canWrite && isMember, archived: Boolean(channel.archivedAt) }} />}
 
-      {direct ? (
-        <ChannelSettingsDialog open={settings !== null} onClose={() => setSettings(null)} channel={channel} canManage={canManage} showRunner={showRunner} initialTab={settings ?? 'about'} />
-      ) : (
-        <RightPanel title="Szczegóły kanału">
-          <ChannelOptions channel={channel} canManage={canManage} showRunner={showRunner} canWrite={canWrite && isMember} />
-        </RightPanel>
-      )}
+      {direct && <ChannelSettingsDialog open={settings !== null} onClose={() => setSettings(null)} channel={channel} canManage={canManage} showRunner={showRunner} initialTab={settings ?? 'about'} />}
       {handoff && (
         <HandoffDialog
           target={{ kind: 'chat', channelId: channel.id, threadId: null, conversationId, title: direct ? `Rozmowa z ${agentPeer?.name ?? title}` : `#${channel.name}` }}
