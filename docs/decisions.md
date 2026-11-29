@@ -395,3 +395,21 @@ follows in code and product), **links**.
 - **Consequences:** a new error code is a contract change (contracts + web message table, or
   Rust enum + TS list + schema); tests keep the TS and Rust lists equal.
 - **Links:** PLQ-425.
+
+<a id="d25"></a>
+## D25 (2026-11-29) Typed Tauri commands; no generic daemon passthrough from the webview
+
+- **Context:** the desktop shell exposed `core_call(method, params)` (any allow-listed hive-core
+  method with untyped JSON) and ad-hoc commands returning `String` errors, with hand-written TS
+  types in `apps/web/src/platform/*` that could drift from Rust (PLQ-423).
+- **Decision:** every Tauri command is typed with `tauri-specta` (+ `specta`, pinned exactly while
+  they are release candidates). One command per intent; each hive-core method the UI uses has its
+  own command, and the daemon connection sends only `core::Method` variants. All commands return
+  the tagged `CommandError` (`kind` + Polish `message`; daemon errors keep `code` and `reason`).
+  The TS bindings (`apps/web/src/platform/bindings.ts`) are generated and committed; a cargo test
+  fails when they are stale. Web code reaches them only through `platform`.
+- **Consequences:** a new native capability or daemon method for the UI is a new Rust command
+  (and `Method` variant), never a wider passthrough; changing a command means running
+  `npm run desktop:bindings`. The desktop crate mirrors the subset of hive-core reply shapes the
+  UI reads (`src/ipc.rs`); hive-core and its OpenRPC schema stay the protocol's source of truth.
+- **Links:** PLQ-423.
