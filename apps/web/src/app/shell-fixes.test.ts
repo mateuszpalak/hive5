@@ -7,7 +7,7 @@ import { draftOf, projectPatch } from './EditProjectDialog';
 import { sidebarSections } from './modules';
 import { activeNavItem, resetSidebarCollapsedCache, toggleSidebarCollapsed } from './shell-layout';
 import { sectionBlocks } from './Sidebar';
-import { allNavItems, railNavItems, splitBottomNav } from './TopNav';
+import { allNavItems, railFooterNavItems, railNavItems, splitBottomNav } from './TopNav';
 
 const item = (to: string): NavItem => ({ to, label: to, icon: MessageSquare, order: 0 });
 
@@ -27,10 +27,22 @@ describe('icon rail', () => {
     expect(railNavItems(items).map((i) => i.to)).toEqual(['/dashboard', '/chat', '/tasks']);
   });
 
-  it('stacks every section incl. Czat and Agenci; Ustawienia goes to the footer', () => {
+  it("puts rail: 'footer' items in the footer list, not in the section stack", () => {
+    const items = [item('/dashboard'), { ...item('/marketplace'), rail: 'footer' as const }, { ...item('/settings'), rail: false as const }];
+    expect(railNavItems(items).map((i) => i.to)).toEqual(['/dashboard']);
+    expect(railFooterNavItems(items).map((i) => i.to)).toEqual(['/marketplace']);
+  });
+
+  it('stacks every section incl. Czat and Agenci; Ustawienia and Marketplace go to the footer', () => {
     const rail = railNavItems().map((i) => i.to);
-    expect(rail).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files', '/marketplace']));
+    expect(rail).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files']));
     expect(rail).not.toContain('/settings');
+    // PLQ-446: Marketplace sits at the bottom of the rail, next to the user menu
+    expect(rail).not.toContain('/marketplace');
+    expect(railFooterNavItems().map((i) => i.to)).toEqual(['/marketplace']);
+    // …and keeps its place everywhere else: the phone "Więcej" sheet, the palette pages, the active state
+    expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toEqual(expect.arrayContaining(['/marketplace']));
+    expect(activeNavItem('/marketplace/item/agent/x', allNavItems)?.to).toBe('/marketplace');
     expect(rail.indexOf('/chat')).toBeLessThan(rail.indexOf('/agents'));
     // phone: Czat stays in the bottom bar (no conversation list without opening the drawer)
     expect(splitBottomNav(allNavItems).primary.map((i) => i.to)).toContain('/chat');

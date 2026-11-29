@@ -14,7 +14,7 @@ import { useSession } from './session';
 import { useNavigateTo } from './CommandPalette';
 import { useStatusDashboard } from './status-bar/data';
 import { barLimits, worstLevel, type BarLimit } from './status-bar/format';
-import { railNavItems, SETTINGS_NAV_ITEM } from './TopNav';
+import { railFooterNavItems, railNavItems, SETTINGS_NAV_ITEM } from './TopNav';
 
 // ---- tooltip ---------------------------------------------------------------------------------------
 
@@ -213,10 +213,11 @@ function onRailKeyDown(e: KeyboardEvent<HTMLElement>) {
 }
 
 const RAIL_ITEMS = railNavItems();
+const RAIL_FOOTER_ITEMS = railFooterNavItems();
 
 /**
  * The icon rail at the far left (desktop / tablet): the app's sections, then Claude limits,
- * Ustawienia and the user menu at the bottom. The section sidebar next to it follows the active item.
+ * Ustawienia, the footer sections (Marketplace) and the user menu at the bottom. The section sidebar next to it follows the active item.
  */
 export function Rail({ active }: { active: NavItem | null }) {
   const stack = useRef<HTMLElement>(null);
@@ -235,6 +236,9 @@ export function Rail({ active }: { active: NavItem | null }) {
         <ConnectionWarning />
         <LimitRings />
         <RailLink item={SETTINGS_NAV_ITEM} active={active?.to === SETTINGS_NAV_ITEM.to} />
+        {RAIL_FOOTER_ITEMS.map((item) => (
+          <RailLink key={item.to} item={item} active={active?.to === item.to} />
+        ))}
         <UserMenu />
       </div>
     </div>
