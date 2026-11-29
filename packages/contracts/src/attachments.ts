@@ -29,10 +29,12 @@ export function isInlineImage(a: Pick<Attachment, 'mimeType' | 'size'>): boolean
 }
 
 /** Safe file name for storage and Content-Disposition (no path separators / control chars). */
+// eslint-disable-next-line no-control-regex -- control characters are exactly what the name must lose
+const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f"<>|:*?]/g;
+
 export function sanitizeAttachmentName(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? '';
-  // eslint-disable-next-line no-control-regex
-  const cleaned = base.replace(/[\u0000-\u001f\u007f"<>|:*?]/g, '_').replace(/^\.+/, '').trim().slice(0, 200);
+  const cleaned = base.replace(UNSAFE_NAME_CHARS, '_').replace(/^\.+/, '').trim().slice(0, 200);
   return cleaned || 'plik';
 }
 
