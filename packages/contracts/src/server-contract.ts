@@ -54,6 +54,8 @@ export const SERVER_CAPABILITIES = [
   'chat-appearance',
   /** text statuses for people and agents */
   'text-statuses',
+  /** PLQ-432: decision requests (`request_decision`, `hive ask`, `/api/chat/decisions`, decision tokens) */
+  'decisions',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

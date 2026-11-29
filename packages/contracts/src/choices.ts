@@ -18,6 +18,8 @@ export const choiceOptionSchema = z.object({
   key: z.enum(CHOICE_KEYS),
   label: z.string().min(1).max(120),
   description: z.string().max(300).optional(),
+  /** PLQ-432: the asker's recommendation (a chip on the option, never preselected) */
+  recommended: z.boolean().optional(),
 });
 export type ChoiceOption = z.infer<typeof choiceOptionSchema>;
 
@@ -39,12 +41,26 @@ export const messageChoicesSchema = z.object({
   allowOther: z.boolean(),
   /** several options may be picked (checkboxes + „Wyślij”) */
   multiple: z.boolean(),
-  /** the agent asking — its next turn is started by the answer */
-  agentId: z.string(),
+  /** the agent asking — its next turn is started by the answer (null: a decision a person's script asked) */
+  agentId: z.string().nullable(),
   /** only this person may answer; null = anyone who may write in the conversation */
   addressedTo: z.string().nullable(),
   expiresAt: z.string().nullable(),
   answer: choiceAnswerSchema.optional(),
+  /**
+   * PLQ-432: the card of a decision request (`request_decision`, `hive ask`). The answer resolves the
+   * decision instead of starting an agent turn — no reply message is posted.
+   */
+  decision: z
+    .object({
+      id: z.string(),
+      via: z.enum(['agent', 'token']),
+      context: z.string().max(4000).optional(),
+      /** the decision token's name („CI – deploy”) when a script asked */
+      tokenName: z.string().max(80).optional(),
+      cancelled: z.boolean().optional(),
+    })
+    .optional(),
 });
 export type MessageChoices = z.infer<typeof messageChoicesSchema>;
 

@@ -36,6 +36,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'sidebar-groups': 'grupy w pasku bocznym',
   'chat-appearance': 'wygląd rozmowy',
   'text-statuses': 'statusy tekstowe',
+  decisions: 'prośby o decyzję (hive ask)',
 };
 
 let current: ServerContract | null = null;
