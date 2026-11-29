@@ -281,3 +281,36 @@ Migration `215_agents_limit_pause_chain_brake.sql`; contracts in `packages/contr
   pending approvals of the same run are not resolved retroactively when a rule is created; project
   settings (`EditProjectDialog` in the shell) have no rules list yet — Settings › Reguły zgód
   groups them by project.
+
+## Result review: versioned diff, „Przyjmij tę wersję” / „Popraw” (PLQ-429, D28)
+
+Migration `223_agents_result_reviews.sql`; contracts in `packages/contracts/src/result-review.ts`;
+git plumbing in `review-git.ts`, service in `reviews.ts`, routes in `review-routes.ts`.
+
+- **Versions**: for server runs in a task worktree (`WorkspaceInfo.kind = 'worktree'`) the run
+  manager calls `ResultReviews.beginRun` once the workspace is ready — a snapshot of the whole
+  worktree (temporary index, `git add -A`, skip-worktree paths kept at HEAD) committed on
+  `refs/hive/runs/<runId>` and stored in `agent_runs.start_commit` — and `completeRun` in
+  `#finalize`. When the turn changed the tree, the snapshot after it becomes the next version on
+  `refs/hive/results/<review>/v<n>` (the agent's branch, index and files are never touched). The
+  first version opens the worktree's review with the start snapshot as its base, so files that were
+  already dirty are not attributed to the agent. A run continued after a limit pause keeps its
+  first start snapshot. Device runs have no versions.
+- **Decisions** (`POST /reviews/:id/accept|revise|merge {version}`) name the version; anything but
+  the latest one is a 409. Accepting needs an app session (`client !== 'api'`: personal API tokens
+  are refused) and read access to every run of the review. „Popraw” (`revise {version, feedback,
+  requestId?}`) withdraws an acceptance, starts the agent's next turn through `RunManager.start` as
+  the caller (the caller pays) with the version's context (`taskId`, `projectId`, conversation,
+  runner) plus `context.review` and `context.resumeRunId` — `#resumeSession` resumes that run's
+  provider session when it ran on the same account. A revision without changes hands the review
+  back (`pending`). `merge` needs the accepted latest version, no active run in the worktree and
+  an unchanged tree: it commits the accepted tree on the task branch, resets the index, and pushes
+  the branch when it has an `origin` (`pullRequestUrl` = GitHub's „new pull request” page).
+- **Reads**: `GET /runs/:runId/review`, `GET /reviews/by-runs?ids=` (chat cards, ≤ 50 runs),
+  `GET /reviews/:id`, `GET /reviews/:id/diff?version=&against=` (computed on demand with
+  `--no-ext-diff --no-textconv`, ≤ 300 files, 256 KB per file, 2 MB in total).
+- **Events**: `agent.review.changed {reviewId, orgId, runIds, status, latestVersion}` — org, or only
+  the people of the runs for a DM review (D11).
+- **Web**: run page tab „Przegląd wyniku” (`#przeglad`), the card under the agent's chat reply
+  (slot `chat.agent-reply`), `review/ResultDiffView.tsx` (unified / side by side; accepts
+  `selection` + `onSelectLines` for PLQ-431 line comments).
