@@ -29,7 +29,12 @@ const session: ClaudeCliSession = {
 describe('Claude Code import (PLQ-436)', () => {
   it('offers only my own devices, the online ones first', () => {
     const list = importDevices(
-      [device({ id: 'a', name: 'Zeta', online: false }), device({ id: 'b', name: 'Alfa', online: true }), device({ id: 'c', ownerId: 'u2', online: true }), device({ id: 'd', revokedAt: '2026-11-02T00:00:00.000Z' })],
+      [
+        device({ id: 'a', name: 'Zeta', online: false }),
+        device({ id: 'b', name: 'Alfa', online: true }),
+        device({ id: 'c', ownerId: 'u2', online: true }),
+        device({ id: 'd', revokedAt: '2026-11-02T00:00:00.000Z' }),
+      ],
       'u1',
     );
     expect(list.map((d) => d.id)).toEqual(['b', 'a']);
