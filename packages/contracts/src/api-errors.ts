@@ -56,6 +56,11 @@ export const API_ERROR_CODES = [
   'provider_expired',
   'provider_refused',
   'provider_not_saved',
+  // PLQ-427: Codex device-code login (`LoginError` codes of plugins/codex)
+  'provider_start_failed',
+  'provider_no_login',
+  'provider_not_confirmed',
+  'provider_failed',
   // agents: limits
   'limits_unavailable',
   'limit_exhausted',

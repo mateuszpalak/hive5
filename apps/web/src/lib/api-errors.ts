@@ -86,7 +86,14 @@ export function errorCodeMessage(code: ErrorCode): string {
     case 'provider_no_link':
     case 'provider_not_waiting':
     case 'provider_expired':
+    case 'provider_no_login':
       return 'Logowanie wygasło — zacznij od nowa.';
+    case 'provider_start_failed':
+      return 'Nie udało się rozpocząć logowania';
+    case 'provider_not_confirmed':
+      return 'Logowanie nie zostało jeszcze potwierdzone — dokończ je w przeglądarce.';
+    case 'provider_failed':
+      return 'Logowanie nie powiodło się';
     case 'provider_bad_code':
       return 'Niepoprawny kod logowania';
     case 'provider_refused':
