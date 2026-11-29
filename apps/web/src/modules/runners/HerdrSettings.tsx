@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Device, DeviceHerdrSettings } from '@hive/contracts';
-import { platform, type LocalHerdrStatus } from '@/shell';
+import { platform, useServerCapability, type LocalHerdrStatus } from '@/shell';
 import { Switch, toast } from '@/ui';
 import { useSetHerdr } from './api';
 
@@ -36,15 +36,23 @@ export function herdrDiagnosis(s: LocalHerdrStatus | undefined, failed: boolean)
 }
 
 /**
+ * Does the server store herdr opt-ins? The `herdr` capability decides (PLQ-421); a server that does
+ * not report capabilities (older than contract revision 1) is judged by the device payload: one
+ * without herdr support (older than migration 803) leaves `device.herdr` out.
+ */
+export function serverStoresHerdr(capability: boolean | null, device: Pick<Device, 'herdr'>): boolean {
+  return capability ?? device.herdr !== undefined;
+}
+
+/**
  * herdr (terminal workspace for coding agents) on a device, both directions opt-in. Stored on the
- * server (device setting); a server without herdr support (older than migration 803) leaves
- * `device.herdr` out — then this computer's switches go to its local Hive5 Core instead and the
- * panel says the server needs an update.
+ * server (device setting); on a server without the `herdr` capability this computer's switches go
+ * to its local Hive5 Core instead and the panel says the server needs an update.
  */
 export function HerdrToggles({ device, here }: { device: Device; here: boolean }) {
   const setHerdr = useSetHerdr();
   const qc = useQueryClient();
-  const serverSupports = device.herdr !== undefined;
+  const serverSupports = serverStoresHerdr(useServerCapability('herdr'), device);
   const local = here && platform.core.available;
   const status = useQuery({
     queryKey: ['runners', 'local', 'herdr'],

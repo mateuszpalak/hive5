@@ -1,0 +1,133 @@
+import { z } from 'zod';
+
+/**
+ * PLQ-421 — the client ↔ server contract revision and the server's capabilities.
+ *
+ * `API_CONTRACT_REVISION` is bumped only when the REST/WS contract changes **incompatibly** (a field
+ * is removed or changes meaning, an endpoint the client relies on goes away). Additive changes keep
+ * the revision and add a capability instead. The server announces both in `GET /api/health`, in the
+ * WS `hello` frame and in the runner (`/ws/runner`) hello; clients compare on every connect.
+ *
+ * Servers older than revision 1 report neither field: they are treated as revision 0 with unknown
+ * capabilities (the UI then behaves as before, feature by feature).
+ *
+ * Versioning checklist: additive + optional → keep the revision, add a capability if the UI must
+ * know; removing / changing meaning → bump the revision. Never rename a capability id (clients of
+ * other versions compare the strings); retire one by leaving it in the list until no client gates
+ * on it.
+ */
+export const API_CONTRACT_REVISION = 1;
+
+/** revision a server reports when it says nothing (built before PLQ-421) */
+export const LEGACY_CONTRACT_REVISION = 0;
+
+/**
+ * Stable ids of server features a client may depend on. Order is the order they appear in health.
+ * Each id names behaviour that exists on the server in this revision:
+ */
+export const SERVER_CAPABILITIES = [
+  /** CORS allows PUT/PATCH/DELETE for the desktop webview (before: GET/HEAD/POST only) */
+  'cors-methods',
+  /** PLQ-407: tabs (separate conversations) in DMs — `/api/chat/channels/:id/conversations` */
+  'dm-tabs',
+  /** PLQ-415: per-device herdr opt-ins stored on the server (`device.herdr`, `device.settings` to the runner) */
+  'herdr',
+  /** agents ask with choice cards (`ask_choices`, `POST /api/chat/messages/:id/choice`) */
+  'choice-cards',
+  /** idea F3: opt-in router for channel messages without an @mention (`channel.agentRouter`) */
+  'channel-router',
+  /** F7: agent runs pause at the payer's limit (`/api/agents/limit-pauses`) */
+  'limit-pause',
+  /** F12: the agent chain brake (`/api/agents/chain-brakes`) */
+  'chain-brake',
+  /** F4: steer a running agent turn (`POST /api/agents/runs/:id/steer`) */
+  'chat-steer',
+  /** tool approvals inside the chat (`/api/agents/approvals`) */
+  'chat-approvals',
+  /** search operators (`from:`, `in:`, `has:` …) in message search */
+  'search-operators',
+  /** agents learn from people: feedback on replies (`/api/agents/feedback`) */
+  'agent-learning',
+  /** idea U8: per-person sidebar groups with an org default (`/api/sidebar-layouts`) */
+  'sidebar-groups',
+  /** W5: per-person conversation appearance */
+  'chat-appearance',
+  /** text statuses for people and agents */
+  'text-statuses',
+] as const;
+
+export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
+export type ServerCapability = z.infer<typeof serverCapabilitySchema>;
+
+const CAPABILITY_SET: ReadonlySet<string> = new Set(SERVER_CAPABILITIES);
+export function isServerCapability(id: string): id is ServerCapability {
+  return CAPABILITY_SET.has(id);
+}
+
+/** what this build of the server announces */
+export interface ServerContractInfo {
+  contractRevision: number;
+  capabilities: ServerCapability[];
+}
+
+export function serverContractInfo(): ServerContractInfo {
+  return { contractRevision: API_CONTRACT_REVISION, capabilities: [...SERVER_CAPABILITIES] };
+}
+
+/**
+ * GET /api/health. Tolerant on purpose: an older server omits the contract fields and a newer one
+ * may list capability ids this client does not know (they are kept as strings and ignored).
+ */
+export const serverHealthSchema = z.object({
+  ok: z.boolean(),
+  version: z.string().max(80).optional(),
+  connections: z.number().int().nonnegative().optional(),
+  contractRevision: z.number().int().nonnegative().optional(),
+  capabilities: z.array(z.string().max(64)).max(200).optional(),
+});
+export type ServerHealth = z.infer<typeof serverHealthSchema>;
+
+/** the contract fields as they arrive in health or the WS hello (both optional for older servers) */
+export interface AnnouncedContract {
+  contractRevision?: number | undefined;
+  capabilities?: readonly string[] | undefined;
+}
+
+/** What the client knows about the server it talks to. */
+export interface ServerContract {
+  revision: number;
+  /** null = the server does not report capabilities (older than revision 1): unknown, not "none" */
+  capabilities: ReadonlySet<ServerCapability> | null;
+}
+
+export function readServerContract(announced: AnnouncedContract): ServerContract {
+  const revision = typeof announced.contractRevision === 'number' && Number.isInteger(announced.contractRevision) && announced.contractRevision >= 0 ? announced.contractRevision : LEGACY_CONTRACT_REVISION;
+  const caps = Array.isArray(announced.capabilities) ? new Set(announced.capabilities.filter((c): c is ServerCapability => typeof c === 'string' && isServerCapability(c))) : null;
+  return { revision, capabilities: caps };
+}
+
+/** true / false, or null when the server does not say (older server) */
+export function serverHas(contract: ServerContract | null, capability: ServerCapability): boolean | null {
+  if (!contract?.capabilities) return null;
+  return contract.capabilities.has(capability);
+}
+
+export type ContractCompatibility =
+  | { status: 'ok' }
+  /** the server is older than this client needs — update the server */
+  | { status: 'server-outdated'; server: number; required: number }
+  /** the server is newer than this client understands — update the app */
+  | { status: 'client-outdated'; server: number; client: number };
+
+export function contractCompatibility(serverRevision: number, clientRevision: number = API_CONTRACT_REVISION): ContractCompatibility {
+  if (serverRevision < clientRevision) return { status: 'server-outdated', server: serverRevision, required: clientRevision };
+  if (serverRevision > clientRevision) return { status: 'client-outdated', server: serverRevision, client: clientRevision };
+  return { status: 'ok' };
+}
+
+/** capabilities this client knows and the server lacks (empty when the server does not say) */
+export function missingCapabilities(contract: ServerContract): ServerCapability[] {
+  const caps = contract.capabilities;
+  if (!caps) return [];
+  return SERVER_CAPABILITIES.filter((c) => !caps.has(c));
+}

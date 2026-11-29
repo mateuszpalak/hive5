@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import type { AuthTokenResponse, Device, PairingPollResponse, PairingStartResponse, RegisterDeviceResponse, RunnerServerMessage } from '@hive/contracts';
+import { API_CONTRACT_REVISION, type AuthTokenResponse, type Device, type PairingPollResponse, type PairingStartResponse, type RegisterDeviceResponse, type RunnerServerMessage } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import type { AgentApproval, AgentDetails, AgentRunDetails, PersistedRunEvent } from '../../agents/types.ts';
 import { fakeState, writeFakePlugins } from '../../agents/test/fake-provider.ts';
@@ -144,7 +144,7 @@ describe('device pairing (device-code flow)', () => {
     const dev = new V2Device();
     await dev.connect(token);
     const hello = await dev.next('hello');
-    expect(hello).toMatchObject({ deviceId: approved.body.device.id, protocol: 2 });
+    expect(hello).toMatchObject({ deviceId: approved.body.device.id, protocol: 2, contractRevision: API_CONTRACT_REVISION });
     expect(hello.features).toEqual(expect.arrayContaining(['seq', 'resume', 'approvals']));
     await dev.close();
   });
