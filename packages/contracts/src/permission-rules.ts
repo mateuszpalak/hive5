@@ -611,16 +611,24 @@ export type ToolPermissionDecision<R extends PermissionRuleSpec = PermissionRule
   | { action: 'allow'; via: 'rule'; rule: R }
   | { action: 'allow'; via: 'autonomy'; level: Exclude<AutonomyLevel, 'ask'> }
   | { action: 'ask'; reason: 'stop'; stop: string; stopRule?: StopRuleRef }
-  | { action: 'ask'; reason: 'no_rule' };
+  | { action: 'ask'; reason: 'no_rule' }
+  /** PLQ-433 „Najpierw plan”: the run's plan is not approved yet — nothing with side effects runs */
+  | { action: 'deny'; reason: 'planning' };
 
+/**
+ * The single decision point for a tool call that would ask: stops (always ask a person) →
+ * plan-first planning (refused: read-only until the plan is approved, D35) → „Zawsze pozwalaj”
+ * rules → the autonomy level.
+ */
 export function decideToolPermission<R extends PermissionRuleSpec>(
   call: PermissionToolCall,
   rules: readonly R[],
   env: PermissionEnv,
-  options: { stops?: readonly PermissionStopCheck[]; autonomy?: AutonomyLevel } = {},
+  options: { stops?: readonly PermissionStopCheck[]; autonomy?: AutonomyLevel; planning?: boolean } = {},
 ): ToolPermissionDecision<R> {
   const hit = permissionStopHit(call, env, options.stops ?? BUILTIN_PERMISSION_STOPS);
   if (hit) return { action: 'ask', reason: 'stop', stop: hit.reason, ...(hit.stopRule ? { stopRule: hit.stopRule } : {}) };
+  if (options.planning) return { action: 'deny', reason: 'planning' };
   const rule = rules.find((r) => matchesPermissionRule(r, call, env));
   if (rule) return { action: 'allow', via: 'rule', rule };
   const level = options.autonomy ?? 'ask';

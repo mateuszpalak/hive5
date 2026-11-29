@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { agentManifestSchema } from '@hive/plugin-sdk';
-import type { AgentRunHandle, Id } from '@hive/contracts';
+import { planFirstSupport, type AgentRunHandle, type Id } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, notFound } from '../../sdk.ts';
+import { badRequest, HttpError, notFound } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
@@ -50,6 +50,13 @@ export function createAgentsService(
     }
   }
 
+  /** PLQ-433: „Najpierw plan” only for providers that can plan first (Codex, PLQ-427, cannot) */
+  async function validatePlanFirst(provider: string, planFirst: boolean | undefined): Promise<void> {
+    if (planFirst !== true) return;
+    const support = planFirstSupport((await providers.info()).find((p) => p.id === provider));
+    if (support.status === 'unsupported') throw new HttpError(400, 'plan_first_unsupported', support.reason);
+  }
+
   /** v3: owner / allowlist must be members of the org */
   async function validateMembers(orgId: Id, ids: Id[], what: string): Promise<void> {
     for (const id of new Set(ids)) {
@@ -88,6 +95,7 @@ export function createAgentsService(
       const input = agentInputSchema.parse(rawInput);
       await validate(orgId, input);
       await validateRunner(orgId, input.runnerTarget, actingUserId);
+      await validatePlanFirst(input.provider, input.planFirst);
       if (input.invocationPolicy?.allowlist.length) await validateMembers(orgId, input.invocationPolicy.allowlist, 'Lista osób, które mogą wołać agenta');
       if (input.slug && (await repo.getAgentBySlug(ctx.db, orgId, input.slug))) input.slug = await repo.uniqueSlug(ctx.db, orgId, input.slug);
       const agent = await repo.insertAgent(ctx.db, orgId, input, {
@@ -107,6 +115,7 @@ export function createAgentsService(
       if (!existing || existing.archivedAt) throw notFound('Nie znaleziono agenta');
       await validate(existing.orgId, { ...patch, provider: patch.provider ?? existing.provider, model: patch.model ?? (patch.provider ? undefined : existing.model) });
       if (patch.runnerTarget !== undefined && patch.runnerTarget !== existing.runnerTarget) await validateRunner(existing.orgId, patch.runnerTarget, actingUserId);
+      if (patch.planFirst !== undefined || patch.provider !== undefined) await validatePlanFirst(patch.provider ?? existing.provider, patch.planFirst ?? existing.planFirst);
       if (patch.ownerId) await validateMembers(existing.orgId, [patch.ownerId], 'Właściciel agenta');
       if (patch.invocationPolicy?.allowlist.length) await validateMembers(existing.orgId, patch.invocationPolicy.allowlist, 'Lista osób, które mogą wołać agenta');
       const { disabled, ...fields } = patch;

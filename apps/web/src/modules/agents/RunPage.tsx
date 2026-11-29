@@ -12,6 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ApprovalCard } from './ApprovalCard';
 import { AutonomyButton } from './autonomy';
 import { RunLimitPause } from './limit-guard';
+import { RunPlans } from './plan-first';
 import { AgentAvatar, RunStatusBadge } from './components';
 import { duration, formatUsage, preview, pretty, relativeTime, runTitle } from './format';
 import { RunWhereBadge, SteerBox } from './RunWhere';
@@ -345,6 +346,8 @@ export function RunPage() {
             </p>
           )}
           <RunUsageSummary runId={run.id} />
+          {/* PLQ-433: the plan waiting for approval, and the record of every version */}
+          <RunPlans runId={run.id} planFirst={run.planPhase != null} />
           {review && !wideView && <RunReviewSummary review={review} onOpen={() => changeView('review')} />}
           <Tabs<RunView>
             variant="pill"

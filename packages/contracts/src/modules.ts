@@ -1,6 +1,7 @@
 import type { Actor, Agent, AgentRun, AgentRunEvent, Channel, Id, IsoDate, JsonObject, ProviderLimits, RunStatus, Task } from './domain.ts';
 import type { AgentGuardSettings, UsageTotals } from './agents-v3.ts';
 import type { ApprovalRisk } from './approval-risk.ts';
+import type { RunPlanPhase } from './plan-first.ts';
 import type { StopRuleRef } from './stop-rules.ts';
 
 /**
@@ -43,6 +44,8 @@ export interface AgentRunDetails extends AgentRun {
   eventCount: number;
   /** v2: execution runtime (absent for runs recorded before hive-core) */
   runtime?: AgentRunRuntime | null;
+  /** PLQ-433: plan-first runs — still planning (read-only) or working on the approved plan; null = not plan-first */
+  planPhase?: RunPlanPhase | null;
 }
 
 /** v2 (PLAN §5a): last known limits of a user (team limits view, handoff suggestions) */
@@ -127,6 +130,8 @@ export interface ProviderInfo {
   installed?: boolean;
   /** marketplace catalog icon (manifest `icon`), so Settings renders the same logo as the Marketplace */
   icon?: string | null;
+  /** PLQ-433: the active plugin version can plan first (manifest `provider.planMode`) */
+  planMode?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------

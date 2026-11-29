@@ -40,6 +40,7 @@ export const CAPABILITY_LABEL: Record<ServerCapability, string> = {
   'autonomy-levels': 'poziomy autonomii agentów (Ask / Auto / Full)',
   'stop-rules': 'reguły zatrzymania dla niebezpiecznych poleceń',
   decisions: 'prośby o decyzję (hive ask)',
+  'plan-first': 'tryb „Najpierw plan” agentów',
 };
 
 let current: ServerContract | null = null;

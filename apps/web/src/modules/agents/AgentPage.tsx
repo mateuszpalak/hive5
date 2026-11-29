@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { Bot, ChevronRight, Laptop, PanelRight, Pencil, Play, Plug, Power, PowerOff, Server, ShieldCheck, Sparkles, UserCheck } from 'lucide-react';
 import { AGENT_INVOCATION_MODE_LABELS, DEFAULT_AGENT_INVOCATION_POLICY, RUN_TRIGGER_LABELS } from '@hive/contracts';
-import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useRightPanel, useRunnerDeviceList, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, EmptyState, HoldButton, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
-import { useAgent, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
+import { PublishButton, RightPanel, RunnerSelect, runnerLabel, useRightPanel, useRunnerDeviceList, useServerCapability, useSession } from '@/shell';
+import { Badge, Button, Card, CardHeader, cn, EmptyState, HoldButton, Kbd, Markdown, Select, Spinner, StatusText, Textarea, agentStatus, toast } from '@/ui';
+import { useAgent, useAgentOptions, useAgentRuns, useApprovals, useMarkSeen, useSetAgentDisabled, useStartRun } from './api';
+import { providerPlanSupport } from './plan-first';
 import { AgentUsageCard } from './UsagePanel';
 import { AgentMemoryCard } from './AgentMemoryCard';
 import { AgentPermissionRulesCard } from './permission-rules';
@@ -95,6 +96,11 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const [prompt, setPrompt] = useState('');
   const [projectId, setProjectId] = useState<string>(project?.id ?? '');
   const [runner, setRunner] = useState<string | null>(null);
+  // PLQ-433: „Najpierw plan” for this run (an agent that always plans first cannot be switched off here)
+  const [planFirst, setPlanFirst] = useState(false);
+  const planSupport = providerPlanSupport(useAgentOptions().data?.providers, agent.provider);
+  const planFirstOn = Boolean(agent.planFirst) || planFirst;
+  const planServer = useServerCapability('plan-first') !== false;
   // PLQ-430: the level of this one run (empty = inherited); Full asks for press-and-hold on „Uruchom”
   const [autonomy, setAutonomy] = useState<RunAutonomyChoice>('');
   // „Zleć zadanie” on a profile card opens the agent with ?task=1: start typing right away
@@ -108,7 +114,13 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const launch = () => {
     if (!prompt.trim()) return;
     start.mutate(
-      { prompt: prompt.trim(), ...(projectId ? { projectId } : {}), ...(runner ? { runnerTarget: runner } : {}), ...(autonomy ? { autonomyLevel: autonomy } : {}) },
+      {
+        prompt: prompt.trim(),
+        ...(projectId ? { projectId } : {}),
+        ...(runner ? { runnerTarget: runner } : {}),
+        ...(autonomy ? { autonomyLevel: autonomy } : {}),
+        ...(planFirst && !agent.planFirst ? { planFirst: true } : {}),
+      },
       {
         onSuccess: (run) => {
           setPrompt('');
@@ -167,6 +179,27 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
             aria-label="Gdzie uruchomić"
           />
           <RunAutonomySelect value={autonomy} onChange={setAutonomy} place={{ agentId: agent.id, ...(projectId ? { projectId } : {}) }} />
+          {planServer && (
+            <label
+              className={cn('inline-flex h-control-md items-center gap-2 rounded-lg px-1 text-sm', planSupport.status === 'unsupported' && 'text-muted')}
+              title={
+                planSupport.status === 'unsupported'
+                  ? planSupport.reason
+                  : agent.planFirst
+                    ? 'Ten agent zawsze najpierw przedstawia plan.'
+                    : 'Agent najpierw przedstawi plan do akceptacji; do tego czasu pracuje tylko do odczytu.'
+              }
+            >
+              <input
+                type="checkbox"
+                className="size-4 accent-accent"
+                checked={planFirstOn && planSupport.status === 'supported'}
+                disabled={Boolean(agent.planFirst) || planSupport.status === 'unsupported'}
+                onChange={(e) => setPlanFirst(e.target.checked)}
+              />
+              Najpierw plan
+            </label>
+          )}
           <span className="hidden text-xs text-subtle sm:inline">
             <Kbd>Ctrl</Kbd> + <Kbd>Enter</Kbd>
           </span>

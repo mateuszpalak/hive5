@@ -84,6 +84,8 @@ interface RunRow {
   actingUserId: Id;
   cwd: string | null;
   context: AgentRunContext | null;
+  /** PLQ-433: a planning run is never allowed by a rule or a level */
+  planPhase?: 'planning' | 'approved' | null;
 }
 
 const iso = (v: Date | string | null): string | null => (v === null ? null : v instanceof Date ? v.toISOString() : v);
@@ -140,7 +142,7 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
   }
 
   async function loadRun(runId: Id): Promise<RunRow | null> {
-    const [row] = await db<RunRow[]>`SELECT id, org_id, agent_id, acting_user_id, cwd, context FROM agent_runs WHERE id = ${runId}`;
+    const [row] = await db<RunRow[]>`SELECT id, org_id, agent_id, acting_user_id, cwd, context, plan_phase FROM agent_runs WHERE id = ${runId}`;
     return row ?? null;
   }
 
@@ -196,6 +198,8 @@ export function createPermissionRules(ctx: ModuleContext, stopRules: StopRules |
       const decision = decideToolPermission({ kind: 'tool', tool: input.tool, input: input.toolInput, title: input.title, detail: input.detail }, rules, envOf(run), {
         stops: await stopsFor(input.orgId, run),
         autonomy: autonomyLevel,
+        // PLQ-433: a plan-first run that is still planning: stops ask, nothing else is allowed
+        planning: run.planPhase === 'planning',
       });
       if (decision.action !== 'allow') return null;
       const asked = await insertApproval(db, {

@@ -16,6 +16,7 @@ import { api, coreKeys, useSession } from '@/shell';
 import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, Input, PageHeader, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
+import { PlanFirstSwitch, providerPlanSupport } from './plan-first';
 import { ProviderModelFields } from './ProviderFields';
 import { AVATAR_SUGGESTIONS, PERMISSIONS } from './format';
 import type { AgentDetails, AgentFormValues, PickerOption } from './types';
@@ -40,6 +41,7 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
     runnerTarget: agent?.runnerTarget ?? 'server',
     invocationPolicy: agent?.invocationPolicy ?? DEFAULT_AGENT_INVOCATION_POLICY,
     guards: agent?.guards ?? DEFAULT_AGENT_GUARDS,
+    planFirst: agent?.planFirst ?? false,
   };
 }
 
@@ -354,7 +356,9 @@ export function AgentForm({
       setNameError('Podaj nazwę agenta');
       return;
     }
-    save.mutate(v, {
+    // PLQ-433: a provider without a plan mode never gets „Najpierw plan” (the switch shows why)
+    const values = v.planFirst && providerPlanSupport(providers, v.provider).status === 'unsupported' ? { ...v, planFirst: false } : v;
+    save.mutate(values, {
       onSuccess: (saved) => {
         toast.success(agent ? 'Zapisano zmiany' : `Utworzono agenta ${saved.name}`);
         onSaved(saved);
@@ -460,6 +464,7 @@ export function AgentForm({
           <ProviderModelFields providers={providers} provider={v.provider} model={v.model} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
         </div>
         <PermissionsField value={v.permissions} onChange={(p) => set('permissions', p)} />
+        <PlanFirstSwitch checked={v.planFirst} onChange={(on) => set('planFirst', on)} support={providerPlanSupport(providers, v.provider)} />
         <WhereFields knowledgeScope={v.knowledgeScope} runnerTarget={v.runnerTarget} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
       </Section>
 

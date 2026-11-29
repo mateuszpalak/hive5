@@ -410,6 +410,8 @@ export interface Agent {
   disabledAt?: IsoDate | null;
   /** F11: one-line status the agent set with `set_status` (null / absent = none) */
   statusLine?: AgentStatusLine | null;
+  /** PLQ-433: runs of this agent start read-only and wait for a human-approved plan (absent = false) */
+  planFirst?: boolean;
 }
 
 /**
@@ -461,6 +463,8 @@ export interface AgentRunContext {
    * internal wrapper — e.g. „Wzmianka w #kanał: …” for a chat mention.
    */
   runTitle?: string;
+  /** PLQ-433: this run plans first (read-only until a person approves its plan); only `true` has an effect */
+  planFirst?: boolean;
   [key: string]: unknown;
 }
 
