@@ -397,6 +397,7 @@ export class ActivityTracker {
           collapsedKind = 'read';
           break;
         case 'ask_choices':
+        case 'request_decision':
           verb = 'asked';
           object = clip(s(f(input, 'question')), 120);
           break;
