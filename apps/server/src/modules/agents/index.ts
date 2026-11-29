@@ -41,9 +41,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const providers = createProvidersService(ctx);
   const approvals = new ApprovalCenter(ctx.db, ctx.bus);
   const workspaces = new WorkspaceManager({ dataDir: ctx.config.dataDir });
-  // PLAN §4b: server runs execute in the hive-core daemon (HIVE_AGENT_RUNTIME=core|sdk|auto)
+  // PLAN §4b: server runs execute in the hive5-core daemon (HIVE_AGENT_RUNTIME=core|sdk|auto)
   const runtime = runtimeMode();
-  const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir), db: ctx.db, log: ctx.log.child({ component: 'hive-core' }) });
+  const core = runtime === 'sdk' ? null : new CoreBridge({ socketPath: coreSocketPath(ctx.config.dataDir), db: ctx.db, log: ctx.log.child({ component: 'hive5-core' }) });
   const tokens = new RunTokens(ctx);
   const stopRules = createStopRules(ctx);
   // PLQ-430: autonomy levels are checked together with the rules at every tool approval (after the stops)
@@ -124,9 +124,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
         autoDecided: (orgId, userId) => autonomy.today(orgId, userId),
       }),
     );
-    // hive-core sessions survived the restart: re-attach them before failing the rest
+    // hive5-core sessions survived the restart: re-attach them before failing the rest
     const kept = await runs.reattachCoreRuns().catch((err: unknown) => {
-      ctx.log.error({ err }, 're-attaching hive-core runs failed');
+      ctx.log.error({ err }, 're-attaching hive5-core runs failed');
       return [] as string[];
     });
     // device runs keep going on the device; it resumes them when it reconnects (protocol v2)

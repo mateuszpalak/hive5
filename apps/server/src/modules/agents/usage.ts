@@ -4,7 +4,7 @@ import type { ModuleContext, Queryable } from '../../sdk.ts';
 
 /**
  * PLAN §15.1 p.8 — token use and cost per agent turn. Every `usage` event of a run (one per
- * provider `result`: the SDK query, a hive-core / device turn, a steered or recovered turn) becomes
+ * provider `result`: the SDK query, a hive5-core / device turn, a steered or recovered turn) becomes
  * one `agent_turn_usage` row. Reports aggregate per run, per day (UTC) and per agent.
  */
 
@@ -52,7 +52,7 @@ export interface TurnUsageInput {
 
 /**
  * Converts the provider's usage reports of one run into per-turn rows. Tokens are per turn; the CLI
- * reports `total_cost_usd` cumulatively for its process (a hive-core session answering a steered
+ * reports `total_cost_usd` cumulatively for its process (a hive5-core session answering a steered
  * message reports the sum so far), so the turn's cost is the increase — a lower value means a new
  * process (recovery after a restart) and is taken as is.
  */

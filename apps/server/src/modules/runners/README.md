@@ -1,6 +1,6 @@
 # Server module: `runners`
 
-Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE-CORE.md §10). Migrations 800–849.
+Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE5-CORE.md §10). Migrations 800–849.
 
 - **Devices**: `POST/GET/PATCH/DELETE /api/runners/devices`, shares (`/devices/:id/shares`). Tokens
   `hive_dev_…` (HMAC stored). Online status = live `/ws/runner` connection (`runner.device.changed`).
@@ -21,12 +21,12 @@ Device registry and the `/ws/runner` endpoint (PLAN §4a, docs/HIVE-CORE.md §10
   extras `setOrphanHandler`, `protocolOf` (to be added to contracts).
 - Tests: `test/runners-v2.test.ts` (pairing, v2 protocol), `test/runners-restart.test.ts` (adoption
   after a restart); v1 flow in `agents/test/runners.test.ts`.
-- **herdr** (docs/HIVE-CORE.md §17, migration 803, `test/runners-herdr.test.ts`): per-device opt-in
+- **herdr** (docs/HIVE5-CORE.md §17, migration 803, `test/runners-herdr.test.ts`): per-device opt-in
   `herdr {export, import}` (`PATCH /devices/:id`), pushed as `device.settings` after every hello;
   runners with feature `local_sessions` report herdr's agent panes (`local.sessions`, kept in memory,
   `runner.local_sessions.changed` to the owner) → `GET /local-sessions`; `GET /local-sessions/:id/screen`
   asks the device (`local.read` → `local.read.result`). Owner only.
-- **herdr live** (PLQ-470, D37, §17.8, `live.ts`, `test/runners-herdr-live.test.ts`): runners with
+- **herdr live** (PLQ-470, D38, §17.8, `live.ts`, `test/runners-herdr-live.test.ts`): runners with
   `local_sessions_live` relay a live view and the owner's typing — `POST /local-sessions/:id/live`
   (`local.attach` → `local.attach.result`), `…/live/:attachId/input|resize|keepalive`,
   `DELETE …/live/:attachId`. Bytes reach only the owner (`runner.local_live.*` events); a view ends

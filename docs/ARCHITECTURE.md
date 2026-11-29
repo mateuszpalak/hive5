@@ -43,12 +43,12 @@ do I accept requests, auto-accept from chosen people above a free-5h threshold, 
 runner) and `team_handoffs` (requester, executor, agent, prompt/context, source task / run /
 workflow step / chat, estimate, caps, status, run id, usage). Accepting starts
 `agents.runAgent({ actingUserId: requester, executorUserId: executor, runnerTarget, maxTurns })`:
-the run uses the executor's `CLAUDE_CONFIG_DIR`, hive-core uid and devices, while tools, knowledge
+the run uses the executor's `CLAUDE_CONFIG_DIR`, hive5-core uid and devices, while tools, knowledge
 scope and results stay the requester's (`agent_runs.executor_user_id`; tool approvals go to the
 executor, who can also stop the run). Workflow steps are handed off with
 `WorkflowsService.handoffStep` (`context.stepExecutors[nodeId]`, failed runs are retried). Limits
 come from `provider_limit_snapshots` (agents module: pulled by the CLI or pushed by runs'
-`rate_limit` events — also hive-core and device runs). A run that fails on exhausted limits sends
+`rate_limit` events — also hive5-core and device runs). A run that fails on exhausted limits sends
 its requester a proposal with the best candidate. Every step is in the audit log.
 
 ### Collaboration model: shared agent, the caller pays (PLQ-414)
@@ -121,10 +121,10 @@ started when the device connects (`runner.device.changed`), or moved to the serv
 
 ### Hive5 Core (PLAN §4b)
 
-`crates/hive-core` (Rust) is our own agent runtime daemon (no herdr dependency; an opt-in herdr
-integration shows Hive5 sessions in herdr and herdr sessions in Hive5 — HIVE-CORE.md §17); design in
-`docs/HIVE-CORE.md`. JSON-RPC 2.0 over a unix socket (`schema/hive-core.openrpc.json`), TS client
-`packages/hive-core-client` (+ `FakeCore` for tests). Agent sessions = one long-lived
+`crates/hive5-core` (Rust) is our own agent runtime daemon (no herdr dependency; an opt-in herdr
+integration shows Hive5 sessions in herdr and herdr sessions in Hive5 — HIVE5-CORE.md §17); design in
+`docs/HIVE5-CORE.md`. JSON-RPC 2.0 over a unix socket (`schema/hive5-core.openrpc.json`), TS client
+`packages/hive5-core-client` (+ `FakeCore` for tests). Agent sessions = one long-lived
 `claude -p --input-format stream-json` per session (steer, interrupt, `--resume`, approvals through
 a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
 
@@ -136,7 +136,7 @@ a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
   runs are turn based (409 `not_steerable`) — the chat then queues the message for the next turn
   (idea F4, `apps/server/src/modules/chat/README.md` „Seria wiadomości”).
 - Device runs: `runners` module hub, `/ws/runner` protocol v2 (seq/ack, resume, approval relay,
-  device-code pairing); the device is `hive-core runner` (desktop sidecar or standalone).
+  device-code pairing); the device is `hive5-core runner` (desktop sidecar or standalone).
 - Docker: the daemon runs as root with an empty env inside `hive-server` (`docker/hive-entrypoint.sh`),
   hive-server as `node`; sessions survive hive-server restarts.
 
@@ -168,7 +168,7 @@ rodzaj wymagania `criteria`, `CiChecksQuery/Result`), `canvas.ts` (`CANVAS_MCP_T
 `features.ts`. Rodzaj `channel-template` należy do `MARKETPLACE_KINDS`, a jego manifest do
 `manifestSchema` w plugin-sdk. `HiveNotification` ma podpowiedzi dostarczania `activeElsewhere` /
 `activeClientIds`; `AgentRunEvent` ma zdarzenie `guard`; `RunnerJob`, `ProviderSessionOptions` i
-`AgentSessionSpec` (hive-core-client) mają `guards`. Usługi opcjonalne (sprawdzaj `?.`):
+`AgentSessionSpec` (hive5-core-client) mają `guards`. Usługi opcjonalne (sprawdzaj `?.`):
 `chat.reminders`, `chat.createChannel`, `agents.usage`, `workflows.decideGateAsAgent`,
 `workflows.gateCardsForTask`, `automations.ciChecks`, `canvas.append/restore/listRevisions/getRevision`
 (`canvas.agentTools` deklaruje moduł canvas, bo definicje narzędzi pochodzą z plugin-sdk).
@@ -249,8 +249,8 @@ apps/web               React 19 + Vite + Tailwind 4 SPA (browser and Tauri)
 apps/desktop           Tauri 2 shell (src-tauri) — loads apps/web; see apps/desktop/README.md
 packages/contracts     shared types: domain, WS protocol + HiveEventMap, service interfaces, API zod
                        (+ v2: runners protocol v2/pairing, attachments, search, a2a, core)
-packages/hive-core-client  JSON-RPC client for the hive-core daemon + FakeCore test double
-crates/hive-core       Rust daemon "hive-core" (Hive5 Core, PLAN §4b) — design in docs/HIVE-CORE.md
+packages/hive5-core-client  JSON-RPC client for the hive5-core daemon + FakeCore test double
+crates/hive5-core       Rust daemon "hive5-core" (Hive5 Core, PLAN §4b) — design in docs/HIVE5-CORE.md
 packages/plugin-sdk    marketplace manifest schema, ProviderPlugin / AppPlugin / ToolDefinition
 plugins/<slug>/<ver>/  code plugins (provider/app), hot-swappable versions
 catalog/<kind>/        marketplace content
@@ -676,8 +676,8 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 ## Continuous integration
 
 `.github/workflows/ci.yml`: typecheck + web build + `npm test` against a pgvector Postgres service
-(with `HIVE_CORE_BIN` → the hive-core binary conformance test), `cargo test` + clippy of
-`crates/hive-core`, the root run-as tests (`sudo`), and Hive5 Core on `windows-latest`. Locally:
+(with `HIVE5_CORE_BIN` → the hive5-core binary conformance test), `cargo test` + clippy of
+`crates/hive5-core`, the root run-as tests (`sudo`), and Hive5 Core on `windows-latest`. Locally:
 `scripts/core-root-test.sh` (root tests in a container) and `scripts/core-windows-check.sh`
 (Windows type-check in a container).
 
@@ -689,7 +689,7 @@ delivery, thread → task (transcript kept), kanban move, marketplace install wi
 Feature delivery up to and through the first approval gate, knowledge search + `/mcp`, an
 automation run, and the v2 parts: chat attachments, semantic knowledge search (or the full-text
 fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive5 agent card), and a
-device runner (`hive-core pair` + `hive-core runner`, fake or — `SMOKE_CLAUDE=$(which claude)` —
+device runner (`hive5-core pair` + `hive5-core runner`, fake or — `SMOKE_CLAUDE=$(which claude)` —
 real Claude Code: one turn + one ask-first approval), the dashboard and a team handoff request,
 plus v3 (PLAN §15.1): przypomnienie → wywołanie, archiwizacja kanału tymczasowego (przesunięcie
 czasu przez `SMOKE_DATABASE_URL` bazy instancji testowej), obserwowany wątek + „Wyślij też na kanał”,
@@ -713,13 +713,13 @@ pages responsive (`md:` breakpoints, no hover-only actions, touch-size targets).
 
 `sg docker -c 'docker compose -p hive up -d --build'` → `hive-postgres` (volume `hive-pg`,
 127.0.0.1:5442) and `hive-server` (image from `apps/server/Dockerfile`: Node 26, git, `claude` CLI,
-`hive-core` built in a Rust stage, bubblewrap; serves the built web UI; processes in `docker/README.md`; 127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`;
+`hive5-core` built in a Rust stage, bubblewrap; serves the built web UI; processes in `docker/README.md`; 127.0.0.1:3560; volume `hive-data` at `/data` = `HIVE_DATA_DIR`;
 migrations run on boot). Exposed through `tailscale serve --bg --https=10000 http://127.0.0.1:3560`.
 Config via `.env` (see `.env.example`); the container forces `NODE_ENV=production`,
 `HIVE_BASE_URL=${HIVE_PUBLIC_URL:-https://host.example.ts.net:10000}` and
 `ALLOW_DEV_LOGIN=${HIVE_DOCKER_DEV_LOGIN:-0}`. Desktop releases: `.github/workflows/release.yml`
 (tauri-action, tags `v*`, draft release for macOS arm64/x64, Windows, Linux; macOS/Linux bundles
-contain the `hive-core` sidecar, Windows is client-only until hive-core has a named-pipe transport).
+contain the `hive5-core` sidecar, Windows is client-only until hive5-core has a named-pipe transport).
 `POSTGRES_PASSWORD` in `.env` (`docker/rotate-postgres-password.sh`); without it compose falls back
 to the legacy default.
 Never touch other containers (`gator-*`) or ports 3552/8080/8742/8090/9090.

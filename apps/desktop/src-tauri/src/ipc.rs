@@ -2,11 +2,11 @@
 //! one of these (or a primitive); `specta` turns them into `apps/web/src/platform/bindings.ts`.
 //!
 //! - **Inputs** (`Deserialize`) reject unknown fields, so a typo in the web UI fails loudly.
-//! - **Daemon replies** are the subset of the hive-core protocol (`crates/hive-core/src/types.rs`,
-//!   `docs/HIVE-CORE.md`) the UI reads. They ignore fields they don't list, so a daemon that adds
+//! - **Daemon replies** are the subset of the hive5-core protocol (`crates/hive5-core/src/types.rs`,
+//!   `docs/HIVE5-CORE.md`) the UI reads. They ignore fields they don't list, so a daemon that adds
 //!   fields stays compatible; a reply missing a required field becomes `CommandError::Protocol`.
-//!   They are a consumer's view of the protocol, not its definition: hive-core stays the source
-//!   of truth and its schema lives in `crates/hive-core/schema/hive-core.openrpc.json`.
+//!   They are a consumer's view of the protocol, not its definition: hive5-core stays the source
+//!   of truth and its schema lives in `crates/hive5-core/schema/hive5-core.openrpc.json`.
 //!
 //! Large integers: specta refuses to export 64-bit integers (JavaScript numbers lose precision
 //! above 2^53). Byte counts are exported as `number` explicitly; everything else uses ≤ 32 bits.
@@ -21,7 +21,7 @@ use specta::Type;
 // ---------------------------------------------------------------------------------------------
 
 /// Keychain entries the web UI may read and write. Everything else (e.g. `runner.deviceToken`,
-/// which only the Rust side hands to hive-core) cannot even be named by the webview.
+/// which only the Rust side hands to hive5-core) cannot even be named by the webview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub enum SecureKey {
     #[serde(rename = "session.token")]
@@ -118,7 +118,7 @@ impl Default for CoreSettings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreInfo {
-    /// a hive-core binary is available (bundled sidecar or on PATH)
+    /// a hive5-core binary is available (bundled sidecar or on PATH)
     pub installed: bool,
     pub connected: bool,
     pub socket: String,
@@ -208,7 +208,7 @@ pub struct DeviceHerdrSettings {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Hive5 Core: daemon replies (subset of crates/hive-core/src/types.rs)
+// Hive5 Core: daemon replies (subset of crates/hive5-core/src/types.rs)
 // ---------------------------------------------------------------------------------------------
 
 /// `CoreRunnerState` in `@hive/contracts`.
@@ -362,13 +362,13 @@ pub struct LocalHerdrProbe {
     pub error: Option<String>,
 }
 
-/// `herdr.status` of the local daemon (docs/HIVE-CORE.md §17).
+/// `herdr.status` of the local daemon (docs/HIVE5-CORE.md §17).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalHerdrStatus {
     pub settings: DeviceHerdrSettings,
     pub available: bool,
-    /// null on hive-core builds older than herdr core support (the UI asks to update)
+    /// null on hive5-core builds older than herdr core support (the UI asks to update)
     pub probes: Option<Vec<LocalHerdrProbe>>,
     #[serde(default)]
     pub export_target: Option<String>,
@@ -401,7 +401,7 @@ mod tests {
         assert!(serde_json::from_value::<TerminalStartInput>(json!({"cwd": "/r", "cols": 80, "rows": 24, "command": ["sh"]})).is_err());
     }
 
-    /// A real `session.attach` reply of hive-core (all fields, including ones the UI ignores).
+    /// A real `session.attach` reply of hive5-core (all fields, including ones the UI ignores).
     #[test]
     fn reads_daemon_replies_and_ignores_extra_fields() {
         let reply = json!({

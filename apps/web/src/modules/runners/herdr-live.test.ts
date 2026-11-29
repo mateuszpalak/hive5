@@ -3,7 +3,20 @@ import type { DeviceLocalSessions, LocalSession } from '@hive/contracts';
 
 vi.mock('@/shell', () => ({ api: {}, useSession: vi.fn(), useWsEvent: vi.fn() }));
 
-import { blockedNotices, EarlyOutput, endText, herdrLiveLink, InputQueue, keySequence, MAX_INPUT_CHARS, statusTone } from './herdr-live';
+import {
+  blockedNotices,
+  EarlyOutput,
+  endText,
+  fitFontSize,
+  herdrLiveLink,
+  InputQueue,
+  keySequence,
+  liveSizing,
+  MAX_INPUT_CHARS,
+  readResizeOnPhone,
+  statusTone,
+  writeResizeOnPhone,
+} from './herdr-live';
 import { attachCommand } from './HerdrLivePage';
 
 const pane = (extra: Partial<LocalSession> = {}): LocalSession => ({
@@ -121,5 +134,29 @@ describe('herdr live view helpers (PLQ-470)', () => {
     expect(endText('removed')).toContain('wyłączone');
     expect(endText('offline')).toBe('Urządzenie rozłączyło się.');
     expect(endText('weird')).toContain('weird');
+  });
+
+  it('desktop control resizes the pane; a phone keeps its size and fits the width unless the toggle is on (D38)', () => {
+    expect(liveSizing(false, false)).toEqual({ keepSize: false, fitWidth: false });
+    expect(liveSizing(false, true)).toEqual({ keepSize: false, fitWidth: false });
+    expect(liveSizing(true, false)).toEqual({ keepSize: true, fitWidth: true });
+    expect(liveSizing(true, true)).toEqual({ keepSize: false, fitWidth: false });
+  });
+
+  it('scales the font so the whole width fits', () => {
+    // 200 columns on a 370 px phone: 370 / (200 × 0.6) ≈ 3.08 → the floor of 4 px
+    expect(fitFontSize(370, 200)).toBe(4);
+    expect(fitFontSize(370, 80)).toBe(7.7);
+    expect(fitFontSize(2000, 80)).toBe(13);
+    expect(fitFontSize(0, 80)).toBe(13);
+  });
+
+  it('remembers „Dopasuj terminal do ekranu” on this device, off by default', () => {
+    localStorage.clear();
+    expect(readResizeOnPhone()).toBe(false);
+    writeResizeOnPhone(true);
+    expect(readResizeOnPhone()).toBe(true);
+    writeResizeOnPhone(false);
+    expect(readResizeOnPhone()).toBe(false);
   });
 });

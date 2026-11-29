@@ -36,7 +36,7 @@ interface View {
 const rateLimited = () => new HttpError(429, 'rate_limited', 'Za szybko — zwolnij pisanie');
 
 /**
- * Live views of herdr sessions relayed through the device (PLQ-470, D37): who opened which one,
+ * Live views of herdr sessions relayed through the device (PLQ-470, D38): who opened which one,
  * a lease the page renews (a closed tab does not keep a view open), the input path and the audit
  * of control sessions. Only the device owner opens views (checked by the route); only the view's
  * owner may type into it, resize it, subscribe to it or close it.
@@ -51,7 +51,17 @@ export class LiveViews {
     this.#leaseMs = deps.leaseMs ?? LOCAL_LIVE_LEASE_MS;
   }
 
-  async open(input: { userId: Id; orgId: Id; deviceId: Id; sessionId: string; agent: string | null; mode: LocalLiveMode; cols: number; rows: number }): Promise<LocalLiveAttachResponse> {
+  async open(input: {
+    userId: Id;
+    orgId: Id;
+    deviceId: Id;
+    sessionId: string;
+    agent: string | null;
+    mode: LocalLiveMode;
+    cols: number;
+    rows: number;
+    keepSize?: boolean;
+  }): Promise<LocalLiveAttachResponse> {
     const mine = [...this.#views.values()].filter((v) => v.userId === input.userId);
     if (mine.length >= MAX_VIEWS_PER_USER) throw new HttpError(429, 'rate_limited', 'Masz otwartych za dużo podglądów sesji herdr — zamknij któryś');
     const attachId = `lv_${randomUUID()}`;
@@ -71,7 +81,12 @@ export class LiveViews {
     this.#views.set(attachId, view);
     let opened;
     try {
-      opened = await this.#deps.hub.openLive(input.deviceId, attachId, { sessionId: input.sessionId, mode: input.mode, cols: input.cols, rows: input.rows }, (e) => this.#onEvent(view, e));
+      opened = await this.#deps.hub.openLive(
+        input.deviceId,
+        attachId,
+        { sessionId: input.sessionId, mode: input.mode, cols: input.cols, rows: input.rows, ...(input.keepSize ? { keepSize: true } : {}) },
+        (e) => this.#onEvent(view, e),
+      );
     } catch (err) {
       clearTimeout(view.lease);
       this.#views.delete(attachId);

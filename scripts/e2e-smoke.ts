@@ -21,9 +21,9 @@
  *   Agent Card fetched over HTTP with a personal API token. The server blocks private targets of
  *   remote agents (SSRF guard): start the test server with HIVE_A2A_ALLOWED_PRIVATE_HOSTS=127.0.0.1;
  * - dashboard (PLAN §14) and a team handoff request (PLAN §5a) between two users;
- * - device runner: `hive-core pair` (device code approved through the API), `hive-core runner`
+ * - device runner: `hive5-core pair` (device code approved through the API), `hive5-core runner`
  *   with that token, one agent turn and one ask-first tool approval round trip on the device.
- *   SMOKE_HIVE_CORE_BIN (default crates/hive-core/target/{release,debug}/hive-core; skipped when
+ *   SMOKE_HIVE5_CORE_BIN (default crates/hive5-core/target/{release,debug}/hive5-core; skipped when
  *   missing), SMOKE_CLAUDE = path of the Claude CLI for the device (default: the crate's fake
  *   CLI, tests/fake_claude.py; `claude` = the real local Claude Code login — uses 2 real turns).
  *
@@ -991,36 +991,36 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// v2: device runner (real hive-core binary: pair → runner → agent turn + approval on the device)
+// v2: device runner (real hive5-core binary: pair → runner → agent turn + approval on the device)
 // ---------------------------------------------------------------------------------------------
 
-function hiveCoreBin(): string | null {
-  const explicit = env('SMOKE_HIVE_CORE_BIN');
+function hive5CoreBin(): string | null {
+  const explicit = env('SMOKE_HIVE5_CORE_BIN');
   if (explicit) return existsSync(explicit) ? explicit : null;
-  for (const p of ['crates/hive-core/target/release/hive-core', 'crates/hive-core/target/debug/hive-core']) {
+  for (const p of ['crates/hive5-core/target/release/hive5-core', 'crates/hive5-core/target/debug/hive5-core']) {
     if (existsSync(join(REPO, p))) return join(REPO, p);
   }
   return null;
 }
 
 async function devicePart(ala: Client): Promise<void> {
-  const bin = hiveCoreBin();
+  const bin = hive5CoreBin();
   if (!bin || env('SMOKE_DEVICE') === '0') {
-    console.log('  – device runner: pominięto (brak binarki hive-core — cargo build -p hive-core / SMOKE_HIVE_CORE_BIN)');
+    console.log('  – device runner: pominięto (brak binarki hive5-core — cargo build -p hive5-core / SMOKE_HIVE5_CORE_BIN)');
     return;
   }
-  const claude = env('SMOKE_CLAUDE') ?? join(REPO, 'crates/hive-core/tests/fake_claude.py');
+  const claude = env('SMOKE_CLAUDE') ?? join(REPO, 'crates/hive5-core/tests/fake_claude.py');
   const real = !claude.endsWith('fake_claude.py');
   const state = await mkdtemp(join(tmpdir(), 'hive-smoke-device-'));
-  const socket = join(state, 'hive-core.sock');
+  const socket = join(state, 'hive5-core.sock');
   // the real CLI needs the user's own login (~/.claude); the fake one gets an empty home
-  const childEnv: Record<string, string> = { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: real ? (process.env['HOME'] ?? state) : state, HIVE_CORE_CLAUDE_PATH: claude, RUST_LOG: 'warn' };
+  const childEnv: Record<string, string> = { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: real ? (process.env['HOME'] ?? state) : state, HIVE5_CORE_CLAUDE_PATH: claude, RUST_LOG: 'warn' };
   if (process.env['LANG']) childEnv['LANG'] = process.env['LANG'];
   let runner: ChildProcess | null = null;
   let deviceId = '';
   try {
     deviceId =
-      (await check('device: hive-core pair (device code approved in Hive5)', async () => {
+      (await check('device: hive5-core pair (device code approved in Hive5)', async () => {
         const pair = spawn(bin, ['pair', '--server', BASE, '--name', `Smoke ${RUN}`, '--state-dir', state, '--socket', socket], { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
         let out = '';
         pair.stdout.on('data', (d) => (out += String(d)));
@@ -1031,11 +1031,11 @@ async function devicePart(ala: Client): Promise<void> {
         assert(pairing['status'] === 'pending', `pairing ${pairing['status']}`);
         const { device } = await ala.post('/api/runners/pairings/approve', { userCode: code });
         const exit = await Promise.race([exited, sleep(20_000).then(() => -2)]);
-        assert(exit === 0, `hive-core pair exited with ${exit}: ${out.slice(-300)}`);
+        assert(exit === 0, `hive5-core pair exited with ${exit}: ${out.slice(-300)}`);
         return device['id'] as string;
       })) ?? '';
     if (!deviceId) return;
-    const online = await check('device: hive-core runner connects (/ws/runner v2)', async () => {
+    const online = await check('device: hive5-core runner connects (/ws/runner v2)', async () => {
       runner = spawn(bin, ['runner', '--state-dir', state, '--socket', socket, '--foreground'], { env: childEnv, stdio: ['ignore', 'ignore', 'pipe'] });
       let err = '';
       runner.stderr?.on('data', (d) => (err = (err + String(d)).slice(-2000)));

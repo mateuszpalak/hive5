@@ -6,8 +6,8 @@ import { DEFAULT_AGENT_GUARDS, agentGuardSettingsSchema, type AgentGuardSettings
  * run and hands the same `RunGuardSpec` to every runtime:
  *
  * - in-process Agent SDK → `ProviderSessionOptions.guards` → SDK hooks (plugins/claude ≥ 1.4.0);
- * - hive-core (server) and device runs → `agent.guards` / `RunnerJob.guards` → the daemon writes a
- *   settings file with command hooks (`hive-core hook`) into the session's per-run directory and
+ * - hive5-core (server) and device runs → `agent.guards` / `RunnerJob.guards` → the daemon writes a
+ *   settings file with command hooks (`hive5-core hook`) into the session's per-run directory and
  *   passes it with `--settings` (repository settings stay off).
  *
  * Hooks: Stop with unfinished TODOs sends the agent back (max `maxPerPrompt` per prompt), the reply

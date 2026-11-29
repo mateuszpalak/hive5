@@ -327,7 +327,7 @@ export function registerRoutes(
 
   // ---- runtimes / device runners (PLAN §4a, §4b) ----------------------------------------------
 
-  /** where server runs execute right now: hive-core daemon, in-process SDK, or nowhere (core required but down) */
+  /** where server runs execute right now: hive5-core daemon, in-process SDK, or nowhere (core required but down) */
   app.get('/runtime', signedIn, async () => ({ server: await runs.serverRuntime() }));
 
   const assertRunOwner = (run: { actingUserId: Id }, user: { id: Id }, role: string) => {
