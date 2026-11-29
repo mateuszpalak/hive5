@@ -270,6 +270,7 @@ describe('hive tools', () => {
       'request_approval',
       'propose_instructions_change',
       'ask_choices',
+      'request_decision',
     ]);
   });
 

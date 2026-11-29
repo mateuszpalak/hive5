@@ -20,6 +20,24 @@ export const RUN_MCP_PATH = '/mcp/run';
 export const RUN_TOKEN_GRACE_SECONDS = 15 * 60;
 /** hard upper bound of a run token's life */
 const RUN_TOKEN_TTL_MS = 7 * 24 * 3600_000;
+/**
+ * Tools that wait for a person (PLQ-432). Their calls are answered as an SSE stream with a comment
+ * line every KEEPALIVE_MS: HTTP clients (Node's fetch: 300 s headers / body timeouts, proxies) would
+ * otherwise drop a JSON response that only arrives once someone decides.
+ */
+export const LONG_RUNNING_TOOLS: ReadonlySet<string> = new Set(['request_decision', 'request_approval']);
+export const KEEPALIVE_MS = 20_000;
+
+/** Is this JSON-RPC body (or batch) a call of a tool that waits for a person? */
+export function callsLongRunningTool(body: unknown): boolean {
+  const messages: unknown[] = Array.isArray(body) ? body : [body];
+  return messages.some((m) => {
+    if (!m || typeof m !== 'object') return false;
+    const { method, params } = m as { method?: unknown; params?: unknown };
+    const name = params && typeof params === 'object' ? (params as { name?: unknown }).name : undefined;
+    return method === 'tools/call' && typeof name === 'string' && LONG_RUNNING_TOOLS.has(name);
+  });
+}
 
 export interface RunToolSet {
   tools: ToolDefinition[];
@@ -114,9 +132,19 @@ export function registerRunMcp(ctx: ModuleContext, deps: { tokens: RunTokens; to
 
     const abort = new AbortController();
     const server = buildRunMcpServer(set, abort.signal);
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    const streaming = callsLongRunningTool(req.body);
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: !streaming });
     reply.hijack();
+    const keepalive = streaming
+      ? setInterval(() => {
+          const res = reply.raw;
+          // an SSE comment between events: ignored by every SSE parser, keeps the connection busy
+          if (res.headersSent && !res.writableEnded) res.write(': keepalive\n\n');
+        }, KEEPALIVE_MS)
+      : null;
+    keepalive?.unref();
     reply.raw.on('close', () => {
+      if (keepalive) clearInterval(keepalive);
       abort.abort();
       void transport.close().catch(() => {});
       void server.close().catch(() => {});
