@@ -141,6 +141,12 @@ export class ReviewGit {
     return { files: out, truncated: truncated || out.length < files.length };
   }
 
+  /** PLQ-431: the hunks of one path between two tree-ishes (commits or trees); `null` when it is too large. */
+  async pathHunks(cwd: string, from: string, to: string, path: string): Promise<DiffHunk[] | null> {
+    const patch = await this.#git([...SAFE_DIFF, '-U3', from, to, '--', path], cwd);
+    return patch.length > MAX_FILE_PATCH_BYTES ? null : parseHunks(patch);
+  }
+
   /**
    * Make `tree` the next commit of the worktree's branch (the accepted version): the branch moves,
    * the index follows, the files on disk are already that tree.

@@ -2,19 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { DiffLineRange, ResultDiff, ResultFileDiff, ResultReview, ResultVersion } from '@hive/contracts';
+import type { DiffComment, DiffLineRange, ResultDiff, ResultFileDiff, ResultReview, ResultVersion, RunWorktree } from '@hive/contracts';
 
-/** PLQ-429 — the result review: diff view, version switch, accept / revise / commit. */
+/** PLQ-429 — the result review: diff view, version switch, accept / revise / commit. PLQ-431 — line comments. */
 
 const get = vi.fn();
 const post = vi.fn();
-vi.mock('@/shell', () => ({
-  api: { get: (...args: unknown[]) => get(...args), post: (...args: unknown[]) => post(...args) },
+const del = vi.fn();
+const navigate = vi.fn();
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/composer-tokens')),
+  api: { get: (...args: unknown[]) => get(...args), post: (...args: unknown[]) => post(...args), delete: (...args: unknown[]) => del(...args) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1' }, hasRole: () => false }),
   useWsEvent: () => undefined,
   useWsTopic: () => undefined,
 }));
 vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
   Link: ({ children, to, params, hash, ...rest }: { children: ReactNode; to: string; params: { runId: string }; hash?: string }) => (
     <a href={`${to.replace('$runId', params.runId)}${hash ? `#${hash}` : ''}`} {...rest}>
       {children}
@@ -26,6 +30,9 @@ const { ResultReviewPanel } = await import('./ResultReviewPanel');
 const { ResultDiffView } = await import('./ResultDiffView');
 const { ChatReviewCard } = await import('./ReviewCards');
 const { nextSelection, splitRows, filesLabel } = await import('./diff-rows');
+const { WorktreePanel } = await import('./WorktreePanel');
+const { composerTokens } = await import('@/lib/composer-tokens');
+const { waitingLabel } = await import('./DiffComments');
 
 const file = (path: string, lines: ResultFileDiff['hunks'][number]['lines'], extra: Partial<ResultFileDiff> = {}): ResultFileDiff => ({
   path,
@@ -100,9 +107,40 @@ function wrap(children: ReactNode) {
   return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 
+const comment = (id: string, extra: Partial<DiffComment> = {}): DiffComment => ({
+  id,
+  runId: 'run2',
+  reviewId: 'rv1',
+  version: 2,
+  path: 'src/pay.ts',
+  side: 'new',
+  start: 2,
+  end: 2,
+  quote: 'export const c = 4;',
+  body: 'Usuń c',
+  author: { id: 'u1', name: 'Ala' },
+  state: 'draft',
+  sentAt: null,
+  sentVia: null,
+  sentRunId: null,
+  outdated: false,
+  createdAt: '2026-11-29T10:00:00Z',
+  updatedAt: '2026-11-29T10:00:00Z',
+  ...extra,
+});
+let reviewComments: DiffComment[] = [];
+let runComments: DiffComment[] = [];
+let worktree: RunWorktree;
+
 beforeEach(() => {
+  reviewComments = [];
+  runComments = [];
+  worktree = { runId: 'run1', available: true, reason: null, base: 'turn', reviewId: null, latestVersion: null, files: [payV2], truncated: false, checkedAt: '2026-11-29T10:00:00Z' };
   get.mockImplementation(async (url: string, schema: { parse: (v: unknown) => unknown }, opts?: { query?: { version?: number; against?: number; ids?: string } }) => {
     const answer = (body: unknown) => schema.parse(body);
+    if (url === '/api/agents/reviews/rv1/comments') return answer({ comments: reviewComments });
+    if (url === '/api/agents/runs/run1/comments') return answer({ comments: runComments });
+    if (url === '/api/agents/runs/run1/worktree') return answer({ worktree });
     if (url === '/api/agents/reviews/rv1/diff') return answer({ diff: diffs[`${opts!.query!.version}:${opts!.query!.against ?? ''}`] });
     if (url === '/api/agents/reviews/by-runs') return answer({ runs: [{ runId: 'run2', reviewId: 'rv1' }], reviews: [reviewOf()] });
     throw new Error(`unexpected ${url}`);
@@ -113,6 +151,8 @@ afterEach(() => {
   cleanup();
   get.mockReset();
   post.mockReset();
+  del.mockReset();
+  navigate.mockReset();
   localStorage.clear();
 });
 
@@ -132,19 +172,44 @@ describe('diff helpers', () => {
 
 describe('ResultDiffView', () => {
   it('renders unified and split rows, and reports line selections for later line comments', () => {
-    const onSelect = vi.fn<(r: DiffLineRange | null) => void>();
+    const onSelect = vi.fn<(r: DiffLineRange | null, via: string) => void>();
     const { rerender } = render(<ResultDiffView files={[payV1]} mode="unified" onSelectLines={onSelect} />);
     const section = screen.getByRole('region', { name: 'src/pay.ts' });
     expect(within(section).getAllByRole('row')).toHaveLength(4);
     expect(section.textContent).toContain('usunięto: export const b = 2;');
     fireEvent.click(screen.getByRole('button', { name: 'Zaznacz linię 2' }));
-    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/pay.ts', side: 'new', start: 2, end: 2 });
+    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/pay.ts', side: 'new', start: 2, end: 2 }, 'keyboard');
 
     rerender(<ResultDiffView files={[payV1]} mode="split" selection={{ path: 'src/pay.ts', side: 'new', start: 2, end: 2 }} onSelectLines={onSelect} />);
     // header row + two paired rows
     expect(within(screen.getByRole('region', { name: 'src/pay.ts' })).getAllByRole('row')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: /^src\/pay\.ts/ }));
     expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('selects a range by dragging over line numbers and extends it with Shift+↓ from the keyboard', () => {
+    const onSelect = vi.fn<(r: DiffLineRange | null, via: string) => void>();
+    const twoAdds = file('src/b.ts', [
+      { kind: 'add', oldNo: null, newNo: 1, text: 'a' },
+      { kind: 'add', oldNo: null, newNo: 2, text: 'b' },
+      { kind: 'add', oldNo: null, newNo: 3, text: 'c' },
+    ]);
+    const { rerender } = render(<ResultDiffView files={[twoAdds]} mode="unified" onSelectLines={onSelect} />);
+    const line = (n: number) => screen.getByRole('button', { name: `Zaznacz linię ${n}` });
+    fireEvent.pointerDown(line(1), { button: 0 });
+    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/b.ts', side: 'new', start: 1, end: 1 }, 'pointer');
+    fireEvent.pointerEnter(line(3));
+    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/b.ts', side: 'new', start: 1, end: 3 }, 'pointer');
+    fireEvent.pointerUp(window);
+    onSelect.mockClear();
+    fireEvent.pointerEnter(line(2));
+    expect(onSelect).not.toHaveBeenCalled();
+
+    rerender(<ResultDiffView files={[twoAdds]} mode="unified" selection={{ path: 'src/b.ts', side: 'new', start: 1, end: 1 }} onSelectLines={onSelect} />);
+    line(1).focus();
+    fireEvent.keyDown(line(1), { key: 'ArrowDown', shiftKey: true });
+    expect(document.activeElement).toBe(line(2));
+    expect(onSelect).toHaveBeenLastCalledWith({ path: 'src/b.ts', side: 'new', start: 1, end: 2 }, 'keyboard');
   });
 
   it('has no line buttons without a selection handler', () => {
@@ -196,15 +261,61 @@ describe('ResultReviewPanel', () => {
     render(wrap(<ResultReviewPanel review={reviewOf()} />));
     fireEvent.click(screen.getByRole('button', { name: 'Popraw' }));
     expect(screen.getByText(/Poprawka działa na Twoim limicie/)).toBeTruthy();
-    const send = screen.getByRole('button', { name: 'Wyślij agentowi' }) as HTMLButtonElement;
+    const send = screen.getByRole('button', { name: 'Wyślij poprawkę' }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Co agent ma poprawić w v2?'), { target: { value: 'Dopisz test' } });
     fireEvent.click(send);
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-    const [url, body] = post.mock.calls[0] as [string, { version: number; feedback: string; requestId: string }];
+    const [url, body] = post.mock.calls[0] as [string, { version: number; feedback: string; requestId: string; commentIds: string[] }];
     expect(url).toBe('/api/agents/reviews/rv1/revise');
-    expect(body).toMatchObject({ version: 2, feedback: 'Dopisz test' });
+    expect(body).toMatchObject({ version: 2, feedback: 'Dopisz test', commentIds: [] });
     expect(body.requestId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('turns selected lines into a comment token of the „Popraw” composer and sends it with the text', async () => {
+    render(wrap(<ResultReviewPanel review={reviewOf()} />));
+    const section = await screen.findByRole('region', { name: 'src/pay.ts' });
+    fireEvent.click(within(section).getByRole('button', { name: 'Zaznacz linię 2' }));
+    const box = await screen.findByTestId('line-comment-box');
+    expect(box.textContent).toContain('src/pay.ts, linia 2');
+    const created = comment('c1');
+    post.mockResolvedValueOnce({ comment: created });
+    fireEvent.change(within(box).getByRole('textbox'), { target: { value: 'Usuń c' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'Wyślij agentowi' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/reviews/rv1/comments', { path: 'src/pay.ts', side: 'new', start: 2, end: 2, body: 'Usuń c', version: 2 }, expect.anything()));
+    // the comment is shown under its line and waits in the composer as a chip
+    const card = await screen.findByTestId('line-comment');
+    expect(card.textContent).toContain('w wiadomości');
+    const composer = screen.getByTestId('agent-composer');
+    expect(within(composer).getByRole('list', { name: 'Komentarze w wiadomości' }).textContent).toContain('pay.ts:2');
+    expect(screen.queryByTestId('line-comment-box')).toBeNull();
+
+    // comment tokens alone are enough; the text goes with them
+    post.mockResolvedValueOnce({ review: reviewOf({ status: 'revising', revisionRunId: 'run3' }), runId: 'run3' });
+    fireEvent.change(within(composer).getByLabelText('Co agent ma poprawić w v2?'), { target: { value: 'I dopisz test' } });
+    fireEvent.click(within(composer).getByRole('button', { name: 'Wyślij poprawkę' }));
+    await waitFor(() =>
+      expect(post).toHaveBeenLastCalledWith('/api/agents/reviews/rv1/revise', expect.objectContaining({ version: 2, feedback: 'I dopisz test', commentIds: ['c1'] }), expect.anything()),
+    );
+  });
+
+  it('removes a token from the composer and carries earlier comments as outdated', async () => {
+    reviewComments = [comment('c1'), comment('old', { version: 1, state: 'sent', sentVia: 'turn', sentRunId: 'run2', outdated: true, body: 'Zmień b' })];
+    del.mockResolvedValue(undefined);
+    render(wrap(<ResultReviewPanel review={reviewOf()} />));
+    const composer = await screen.findByTestId('agent-composer');
+    const earlier = screen.getByText(/Komentarze z wcześniejszych wersji \(1\)/).closest('details')!;
+    expect(earlier.textContent).toContain('nieaktualny');
+    expect(earlier.textContent).toContain('wysłany jako kolejna tura');
+    fireEvent.click(within(composer).getByRole('button', { name: 'Usuń z wiadomości: src/pay.ts:2' }));
+    await waitFor(() => expect(del).toHaveBeenCalledWith('/api/agents/diff-comments/c1'));
+  });
+
+  it('offers no line comments while comparing versions', async () => {
+    render(wrap(<ResultReviewPanel review={reviewOf()} />));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Porównaj z v1' }));
+    expect(await screen.findByText(/Komentarze do linii dodasz w widoku względem stanu przed pracą agenta/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Zaznacz linię/ })).toBeNull();
   });
 
   it('shows who committed the result and hides decisions for API tokens', () => {
@@ -247,5 +358,52 @@ describe('ChatReviewCard', () => {
     const { container } = render(wrap(<ChatReviewCard runId="run9" streaming={false} messageId="m2" channelId="c1" agentId="a1" />));
     await waitFor(() => expect(get).toHaveBeenCalled());
     expect(container.textContent).toBe('');
+  });
+});
+
+describe('WorktreePanel (PLQ-431)', () => {
+  const run = { id: 'run1', status: 'succeeded' as const, actingUserId: 'u1', runner: 'server', runtime: 'sdk' as const, context: { taskId: 't1' } };
+
+  it('shows the live changes and sends worktree comments as the next turn', async () => {
+    runComments = [comment('w1', { version: null, reviewId: null, runId: 'run1' })];
+    post.mockResolvedValue({ mode: 'turn', runId: 'run9', comments: [] });
+    render(wrap(<WorktreePanel run={run} mode="unified" />));
+    expect(await screen.findByRole('region', { name: 'src/pay.ts' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Zmienione pliki' }).textContent).toContain('względem stanu przed tą turą');
+    const composer = await screen.findByTestId('agent-composer');
+    await waitFor(() => expect(within(composer).getByRole('list', { name: 'Komentarze w wiadomości' }).textContent).toContain('pay.ts:2'));
+    expect(composer.textContent).toContain('kolejna tura w tej samej sesji');
+    fireEvent.click(within(composer).getByRole('button', { name: 'Wyślij' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/agents/runs/run1/comments/send', expect.objectContaining({ commentIds: ['w1'], text: '' }), expect.anything()));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/agents/runs/$runId', params: { runId: 'run9' } }));
+  });
+
+  it('keeps the tokens while a turn-based run works and says why', async () => {
+    runComments = [comment('w1', { version: null, reviewId: null, runId: 'run1' })];
+    render(wrap(<WorktreePanel run={{ ...run, status: 'running' }} mode="unified" />));
+    const composer = await screen.findByTestId('agent-composer');
+    expect(composer.textContent).toContain('nie przyjmuje korekt w trakcie');
+    expect((within(composer).getByRole('button', { name: 'Wyślij' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('moves a chat turn’s comments into the chat composer of its conversation', async () => {
+    runComments = [comment('w1', { version: null, reviewId: null, runId: 'run1' })];
+    render(wrap(<WorktreePanel run={{ ...run, context: { chatMessageId: 'm1', channelId: 'ch1', conversationId: 'tab2' } }} mode="unified" />));
+    const bridge = await screen.findByTestId('chat-composer-bridge');
+    await waitFor(() => expect(bridge.textContent).toContain('1 komentarz czeka'));
+    fireEvent.click(within(bridge).getByRole('button', { name: 'Otwórz w rozmowie' }));
+    const tokens = composerTokens.get({ channelId: 'ch1', conversationId: 'tab2' });
+    expect(tokens.map((t) => t.label)).toEqual(['pay.ts:2']);
+    expect(tokens[0]!.text).toContain('`src/pay.ts:2`');
+    expect(tokens[0]!.text).toContain('Usuń c');
+    expect(navigate).toHaveBeenCalledWith({ to: '/chat/ch1?c=tab2' });
+    composerTokens.clear({ channelId: 'ch1', conversationId: 'tab2' });
+    expect([waitingLabel(3), waitingLabel(5), waitingLabel(22)]).toEqual(['3 komentarze czekają', '5 komentarzy czeka', '22 komentarze czekają']);
+  });
+
+  it('says why there is nothing to show', async () => {
+    worktree = { ...worktree, available: false, reason: 'Ten przebieg nie pracuje w repozytorium git na serwerze — nie ma zmian w plikach do pokazania.', files: [] };
+    render(wrap(<WorktreePanel run={run} mode="unified" />));
+    expect(await screen.findByText(/nie pracuje w repozytorium git/)).toBeTruthy();
   });
 });

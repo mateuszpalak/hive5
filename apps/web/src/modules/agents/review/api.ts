@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { reviewDiffResponseSchema, reviewResponseSchema, reviewsByRunsResponseSchema, reviseResponseSchema, runReviewResponseSchema, type Id, type ResultReview } from '@hive/contracts';
+import { reviewDiffResponseSchema, reviewResponseSchema, reviewsByRunsResponseSchema, runReviewResponseSchema, type Id, type ResultReview } from '@hive/contracts';
 import { api, useWsEvent } from '@/shell';
-import { agentKeys } from '../api';
 
 /** PLQ-429 result review queries — every key starts with 'agents' like the rest of the module. */
 export const reviewKeys = {
@@ -84,19 +83,6 @@ export function useAcceptResult() {
   return useMutation({
     mutationFn: async (input: { reviewId: Id; version: number }) => (await api.post(`/api/agents/reviews/${input.reviewId}/accept`, { version: input.version }, reviewResponseSchema)).review,
     onSuccess: (review) => settle(qc, review),
-  });
-}
-
-export function useReviseResult() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: { reviewId: Id; version: number; feedback: string; requestId: string }) =>
-      api.post(`/api/agents/reviews/${input.reviewId}/revise`, { version: input.version, feedback: input.feedback, requestId: input.requestId }, reviseResponseSchema),
-    onSuccess: ({ review, runId }) => {
-      settle(qc, review);
-      qc.setQueryData(reviewKeys.ofRun(runId), review);
-      void qc.invalidateQueries({ queryKey: agentKeys.all, predicate: (q) => q.queryKey[1] === 'runs' || q.queryKey[1] === 'detail' });
-    },
   });
 }
 
