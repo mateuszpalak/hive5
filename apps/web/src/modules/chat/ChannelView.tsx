@@ -13,6 +13,7 @@ import { Composer, type ComposerHandle } from './components/Composer';
 import { CLOSE_TAB_KEYS, ConversationTabs, NEW_TAB_KEYS, openTabs } from './components/ConversationTabs';
 import { conversationLabel, tabAfterClose, tabAt, tabUnread } from './conversations';
 import { MessageList } from './components/MessageList';
+import { ContinuedImportLine, ImportedConversationBar } from './components/ImportedConversationBar';
 import { NotificationMenu } from './components/NotificationMenu';
 import { TtlCountdown } from './components/TtlCountdown';
 import { ThreadPanel } from './components/ThreadPanel';
@@ -205,6 +206,16 @@ function ChannelView({ channelId }: { channelId: Id }) {
     },
     onError: (err) => toast.error('Nie udało się zmienić rozmowy', { description: (err as Error).message }),
   });
+  // PLQ-436: „Kontynuuj w Hive5” on a tab imported from Claude Code
+  const continueImport = useMutation({
+    mutationFn: (id: Id) => chatApi.continueImport(id),
+    onSuccess: (c) => {
+      qc.setQueryData<ConversationList>(chatKeys.conversations(channelId), (d) => (d ? { ...d, conversations: d.conversations.map((x) => (x.id === c.id ? c : x)) } : d));
+      refreshTabs();
+      requestAnimationFrame(() => composerRef.current?.focus());
+    },
+    onError: (err) => toast.error('Nie udało się kontynuować rozmowy', { description: (err as Error).message }),
+  });
   const closeTab = useCallback(
     (c: ChatConversationSummary) => {
       if (c.id === conversationId) selectTab(tabAfterClose(openIds, c.id));
@@ -375,6 +386,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   ];
   const placeholder = direct ? `Napisz do ${title}` : `Napisz na #${channel.name}`;
   const tabArchived = Boolean(currentTab?.archivedAt);
+  const tabImport = currentTab?.import ?? null;
   const stop = runs.length ? { title: stopTitle(runs, lookup), onStop: stopRuns } : null;
   const canAttach = canWrite && isMember && !channel.archivedAt;
   // where the agents of this conversation run — lives in the details dialog, not the header
@@ -574,6 +586,8 @@ function ChannelView({ channelId }: { channelId: Id }) {
                 </Button>
               )}
             </div>
+          ) : tabImport && !tabImport.continuedAt && currentTab ? (
+            <ImportedConversationBar meta={tabImport} mine={tabImport.importedBy === user.id} busy={continueImport.isPending} onContinue={() => continueImport.mutate(currentTab.id)} />
           ) : !isMember && channel.kind === 'public' ? (
             <div className="flex flex-col items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm sm:flex-row">
               <span className="text-muted">
@@ -585,6 +599,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
             </div>
           ) : (
             <>
+              {tabImport?.continuedAt && <ContinuedImportLine meta={tabImport} />}
               <TypingLine entries={typing} lookup={lookup} waiting={batching} />
               <Composer
                 ref={composerRef}

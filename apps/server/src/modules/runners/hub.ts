@@ -6,6 +6,8 @@ import {
   runnerClientMessageSchema,
   serverContractInfo,
   type AgentRunEvent,
+  type ClaudeCliSession,
+  type ClaudeCliTranscript,
   type DeviceHerdrSettings,
   type Id,
   type LocalSession,
@@ -32,10 +34,12 @@ const ACK_AFTER_MS = 1000;
 const MAX_QUEUED = 200;
 
 /** Features this server implements for protocol v2. */
-export const SERVER_RUNNER_FEATURES: RunnerFeature[] = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'local_sessions'];
+export const SERVER_RUNNER_FEATURES: RunnerFeature[] = ['seq', 'resume', 'approvals', 'steer', 'attachments', 'mcp', 'local_sessions', 'claude_sessions'];
 
 /** how long a `local.read` waits for the device */
 const LOCAL_READ_TIMEOUT_MS = 8000;
+/** how long `claude.list` / `claude.read` wait (the device reads up to 200 session files) */
+const CLAUDE_READ_TIMEOUT_MS = 20_000;
 
 /** what a device last reported about its herdr sessions (memory only: it is live state) */
 export interface DeviceLocalState {
@@ -48,6 +52,17 @@ export interface DeviceLocalState {
 interface PendingRead {
   deviceId: Id;
   resolve: (text: string) => void;
+  reject: (err: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+/** answers of `claude.list` / `claude.read` (PLQ-436) */
+type ClaudeAnswer = { kind: 'list'; sessions: ClaudeCliSession[] } | { kind: 'read'; transcript: ClaudeCliTranscript };
+
+interface PendingClaude {
+  deviceId: Id;
+  kind: ClaudeAnswer['kind'];
+  resolve: (answer: ClaudeAnswer) => void;
   reject: (err: Error) => void;
   timer: NodeJS.Timeout;
 }
@@ -107,6 +122,7 @@ export class RunnerHub {
   readonly #runs = new Map<Id, DeviceRun>();
   readonly #local = new Map<Id, DeviceLocalState>();
   readonly #reads = new Map<string, PendingRead>();
+  readonly #claude = new Map<string, PendingClaude>();
   #readSeq = 0;
   readonly #log: Logger;
   readonly #onStatus: (deviceId: Id, online: boolean) => void;
@@ -192,6 +208,53 @@ export class RunnerHub {
     });
   }
 
+  /** PLQ-436: the device's Claude Code CLI conversations (asked when the person opens the import) */
+  async claudeSessions(deviceId: Id): Promise<ClaudeCliSession[]> {
+    const answer = await this.#askClaude(deviceId, { kind: 'list' });
+    return answer.kind === 'list' ? answer.sessions : [];
+  }
+
+  /** PLQ-436: the bounded transcript of one conversation (asked when the person imports it) */
+  async claudeTranscript(deviceId: Id, sessionId: string): Promise<ClaudeCliTranscript> {
+    const answer = await this.#askClaude(deviceId, { kind: 'read', sessionId });
+    if (answer.kind !== 'read' || answer.transcript.session.id !== sessionId) throw new Error('Urządzenie zwróciło inną rozmowę');
+    return answer.transcript;
+  }
+
+  supportsClaudeSessions(deviceId: Id): boolean {
+    return this.#connections.get(deviceId)?.features.has('claude_sessions') ?? false;
+  }
+
+  #askClaude(deviceId: Id, ask: { kind: 'list' } | { kind: 'read'; sessionId: string }): Promise<ClaudeAnswer> {
+    const conn = this.#connections.get(deviceId);
+    if (!conn) return Promise.reject(new Error('Urządzenie jest offline — włącz na nim aplikację Hive5'));
+    if (!conn.features.has('claude_sessions')) return Promise.reject(new Error('Urządzenie ma starszą wersję hive-core — zaktualizuj aplikację'));
+    const requestId = `cc_${++this.#readSeq}`;
+    return new Promise<ClaudeAnswer>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#claude.delete(requestId);
+        reject(new Error('Urządzenie nie odpowiedziało'));
+      }, CLAUDE_READ_TIMEOUT_MS);
+      timer.unref?.();
+      this.#claude.set(requestId, { deviceId, kind: ask.kind, resolve, reject, timer });
+      const msg: RunnerServerMessage = ask.kind === 'list' ? { t: 'claude.list', requestId } : { t: 'claude.read', requestId, sessionId: ask.sessionId };
+      if (!this.#send(conn, msg)) {
+        clearTimeout(timer);
+        this.#claude.delete(requestId);
+        reject(new Error('Nie udało się wysłać prośby do urządzenia'));
+      }
+    });
+  }
+
+  #settleClaude(conn: Connection, requestId: string, kind: ClaudeAnswer['kind'], error: string | undefined, answer: ClaudeAnswer | null): void {
+    const pending = this.#claude.get(requestId);
+    if (!pending || pending.deviceId !== conn.deviceId || pending.kind !== kind) return;
+    this.#claude.delete(requestId);
+    clearTimeout(pending.timer);
+    if (error !== undefined || !answer) pending.reject(new Error(error ?? 'Urządzenie nie zwróciło rozmów'));
+    else pending.resolve(answer);
+  }
+
   activeRunIds(deviceId?: Id): Id[] {
     return [...this.#runs.values()].filter((r) => !deviceId || r.deviceId === deviceId).map((r) => r.runId);
   }
@@ -256,6 +319,12 @@ export class RunnerHub {
         else pending.resolve(msg.text);
         return;
       }
+      case 'claude.list.result':
+        this.#settleClaude(conn, msg.requestId, 'list', msg.error, msg.sessions ? { kind: 'list', sessions: msg.sessions } : null);
+        return;
+      case 'claude.read.result':
+        this.#settleClaude(conn, msg.requestId, 'read', msg.error, msg.transcript ? { kind: 'read', transcript: msg.transcript } : null);
+        return;
       case 'run.rejected': {
         const run = this.#own(conn, msg.runId);
         if (!run) return;
@@ -289,7 +358,14 @@ export class RunnerHub {
           this.#send(conn, { t: 'run.ack', runId: run.runId, seq: msg.seq });
         }
         this.#end(run);
-        const done: DoneInput = { status: msg.status, result: msg.result, error: msg.error, providerSessionId: msg.providerSessionId ?? null, ...(msg.usage ? { usage: msg.usage } : {}) };
+        const done: DoneInput = {
+          status: msg.status,
+          result: msg.result,
+          error: msg.error,
+          providerSessionId: msg.providerSessionId ?? null,
+          ...(msg.usage ? { usage: msg.usage } : {}),
+          ...(msg.reason === 'restart' ? { interrupted: 'restart' as const } : {}),
+        };
         run.sink.done(done);
         return;
       }
@@ -416,6 +492,12 @@ export class RunnerHub {
     for (const [id, pending] of [...this.#reads]) {
       if (pending.deviceId !== conn.deviceId) continue;
       this.#reads.delete(id);
+      clearTimeout(pending.timer);
+      pending.reject(new Error('Urządzenie rozłączyło się'));
+    }
+    for (const [id, pending] of [...this.#claude]) {
+      if (pending.deviceId !== conn.deviceId) continue;
+      this.#claude.delete(id);
       clearTimeout(pending.timer);
       pending.reject(new Error('Urządzenie rozłączyło się'));
     }

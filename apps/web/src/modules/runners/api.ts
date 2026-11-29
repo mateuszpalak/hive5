@@ -1,6 +1,19 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Device, DeviceHerdrSettings, DevicesResponse, Id, OrgMembersResponse, PairingPollResponse, PairingStartResponse, ProjectsResponse, RegisterDeviceResponse } from '@hive/contracts';
+import type {
+  Agent,
+  ClaudeCliSessionsResponse,
+  Device,
+  DeviceHerdrSettings,
+  DevicesResponse,
+  Id,
+  ImportClaudeSessionResponse,
+  OrgMembersResponse,
+  PairingPollResponse,
+  PairingStartResponse,
+  ProjectsResponse,
+  RegisterDeviceResponse,
+} from '@hive/contracts';
 import { api, platform, useSession, useWsEvent } from '@/shell';
 import type { PairingApi } from './pairing';
 
@@ -187,4 +200,30 @@ export function detectOs(ua = typeof navigator !== 'undefined' ? navigator.userA
   if (/iPhone|iPad/i.test(ua)) return 'iOS';
   if (/Linux/i.test(ua)) return 'Linux';
   return '';
+}
+
+// ---- PLQ-436: Claude Code CLI conversations on the person's device -----------------------------
+
+/** the device's Claude Code conversations — read on the device only while the import page asks */
+export function useClaudeSessions(deviceId: Id | null) {
+  return useQuery({
+    queryKey: ['runners', 'claude-sessions', deviceId] as const,
+    enabled: Boolean(deviceId),
+    queryFn: () => api.get<ClaudeCliSessionsResponse>(`/api/runners/devices/${deviceId}/claude-sessions`),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useImportClaudeSession() {
+  return useMutation({
+    mutationFn: (input: { deviceId: Id; sessionId: string; agentId: Id }) =>
+      api.post<ImportClaudeSessionResponse>(`/api/runners/devices/${input.deviceId}/claude-sessions/${input.sessionId}/import`, { agentId: input.agentId }),
+  });
+}
+
+/** agents a conversation can continue with (`GET /api/agents`) */
+export function useImportAgents() {
+  const { org } = useSession();
+  return useQuery({ queryKey: ['runners', 'import-agents', org.id] as const, queryFn: async () => (await api.get<{ agents: Agent[] }>('/api/agents')).agents, staleTime: 60_000 });
 }

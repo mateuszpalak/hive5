@@ -153,7 +153,8 @@ describe('hive-core server runtime', () => {
     expect(params.isolation).toMatchObject({ runAsKey: `user:${user.user.id}`, sandbox: 'auto' });
     expect(params.agent.permissionMode).toBe('ask_first');
     expect(params.agent.claudeConfigDir).toBe(join(config.dataDir, 'users', user.user.id, 'claude'));
-    expect(params.agent.recoveryPrompt).toBeTruthy();
+    // PLQ-436: an interrupted turn waits for „Kontynuuj” instead of resuming by itself
+    expect(params.agent.recoveryPrompt).toBeUndefined();
     // no settings files (repository hooks / permission rules never load)
     expect(params.agent.settingSources).toEqual([]);
     expect(params.agent.systemPrompt).toContain('Rdzeń');

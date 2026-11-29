@@ -1,4 +1,4 @@
-import type { DashboardDecision, Id, LimitPause, LimitPauseStatus, LimitPauseWindow } from '@hive/contracts';
+import type { DashboardDecision, Id, LimitPause, LimitPauseReason, LimitPauseStatus, LimitPauseWindow } from '@hive/contracts';
 import type { Queryable } from '../../sdk.ts';
 
 /**
@@ -14,6 +14,7 @@ export interface PauseRow {
   agentId: Id;
   payerId: Id;
   actingUserId: Id;
+  reason: LimitPauseReason | null;
   windowId: string;
   windowLabel: string;
   usedPercent: string | number;
@@ -54,6 +55,7 @@ export function pauseView(row: PauseRow): LimitPause {
     payerId: row.payerId,
     payerName: row.payerName,
     actingUserId: row.actingUserId,
+    reason: row.reason === 'restart' ? 'restart' : 'limit',
     windowId: row.windowId,
     windowLabel: row.windowLabel,
     usedPercent: Math.round(Number(row.usedPercent)),
@@ -68,12 +70,15 @@ export function pauseView(row: PauseRow): LimitPause {
   };
 }
 
-export async function createPause(db: Queryable, input: { runId: Id; orgId: Id; agentId: Id; payerId: Id; actingUserId: Id; window: LimitPauseWindow }): Promise<LimitPause> {
+export async function createPause(
+  db: Queryable,
+  input: { runId: Id; orgId: Id; agentId: Id; payerId: Id; actingUserId: Id; window: LimitPauseWindow; reason?: LimitPauseReason },
+): Promise<LimitPause> {
   // a run has at most one open pause (a second one replaces nothing: it is the same stop)
   const [row] = await db<{ id: Id }[]>`
-    INSERT INTO agent_run_pauses (run_id, org_id, agent_id, payer_id, acting_user_id, window_id, window_label, used_percent, resets_at)
+    INSERT INTO agent_run_pauses (run_id, org_id, agent_id, payer_id, acting_user_id, window_id, window_label, used_percent, resets_at, reason)
     VALUES (${input.runId}, ${input.orgId}, ${input.agentId}, ${input.payerId}, ${input.actingUserId}, ${input.window.id}, ${input.window.label},
-            ${input.window.usedPercent}, ${input.window.resetsAt})
+            ${input.window.usedPercent}, ${input.window.resetsAt}, ${input.reason ?? 'limit'})
     ON CONFLICT (run_id) WHERE status IN ('pending', 'scheduled') DO UPDATE SET used_percent = EXCLUDED.used_percent, resets_at = EXCLUDED.resets_at
     RETURNING id`;
   return (await getPause(db, row!.id))!;
@@ -154,7 +159,7 @@ export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id): Prom
     return {
       key: `limit_pause:${p.id}`,
       kind: 'limit_pause' as const,
-      title: `${p.agentName}: wstrzymano przy ${p.usedPercent}% limitu`,
+      title: pauseTitle(p),
       detail: p.title,
       link: pauseLink(p),
       createdAt: p.createdAt,
@@ -163,4 +168,9 @@ export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id): Prom
       from: p.agentName,
     };
   });
+}
+
+/** title of the pause card / notification / Pulpit row */
+export function pauseTitle(p: Pick<LimitPause, 'agentName' | 'reason' | 'usedPercent'>): string {
+  return p.reason === 'restart' ? `${p.agentName}: przerwane przez restart` : `${p.agentName}: wstrzymano przy ${p.usedPercent}% limitu`;
 }

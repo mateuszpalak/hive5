@@ -821,6 +821,10 @@ export class Chat implements ChatService {
     });
   }
 
+  importClaudeConversation(input: Parameters<ChatService['importClaudeConversation']>[0]): Promise<{ channelId: Id; conversationId: Id; imported: number }> {
+    return this.conversations.importClaude(input);
+  }
+
   async ensureDirectChannel(input: { orgId: Id; members: Mention[]; createdBy?: Id }): Promise<{ channelId: Id }> {
     const members = dedupeMentions(input.members);
     if (members.length < 2) throw badRequest('Rozmowa wymaga co najmniej dwóch uczestników');
@@ -985,6 +989,9 @@ export class Chat implements ChatService {
       const conversation = await this.conversations.get(conversationId);
       if (!conversation || conversation.channelId !== channel.id) throw badRequest('Nieznana rozmowa');
       if (conversation.archivedAt && author.kind === 'user') throw badRequest('Rozmowa jest zarchiwizowana — otwórz ją ponownie, aby pisać');
+      if (conversation.import && !conversation.import.continuedAt && author.kind === 'user') {
+        throw badRequest('Ta rozmowa z Claude Code jest tylko do podglądu — kliknij „Kontynuuj w Hive5”, aby pisać dalej');
+      }
     }
     if (!isDirectKind(channel.kind)) conversationId = null;
 

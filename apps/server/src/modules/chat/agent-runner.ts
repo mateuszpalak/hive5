@@ -587,7 +587,10 @@ export class AgentRunner {
     const guest = answersAsGuest(channel.kind, Boolean(await this.#chat.getMember(channel.id, 'agent', agentId)));
     // PLQ-407: a tab of a private conversation is a separate conversation for the agent too
     const conversationId = trigger.conversationId ?? null;
-    const history = await this.#chat.recentContext(channel.id, threadId, 30, conversationId);
+    // PLQ-436: an imported Claude Code conversation is already in the resumed Claude session
+    const history = (await this.#chat.recentContext(channel.id, threadId, 30, conversationId)).filter((m) => !m.metadata?.['imported']);
+    const imported = conversationId ? ((await this.#chat.conversations.get(conversationId))?.import ?? null) : null;
+    const claudeImport = imported?.continuedAt && imported.importedBy === actingUserId ? imported : null;
     const nameOf = await this.#chat.nameResolver(channel.orgId, [...history.map((m) => m.author), trigger.author]);
     const where = channel.kind === 'public' || channel.kind === 'private' ? `kanał #${channel.name}` : 'wiadomość prywatna';
     const transcript = renderTranscript(history, { nameOf });
@@ -657,7 +660,8 @@ export class AgentRunner {
     let off: (() => void) | null = null;
     try {
       // the member's per-conversation runner (PLAN §4a), else the agent's default
-      const runnerTarget = await this.#chat.agentRunnerFor(actingUserId, channel.id).catch(() => null);
+      // PLQ-436: a continued Claude Code conversation runs on the importer's device, where it lives
+      const runnerTarget = claudeImport ? `device:${claudeImport.deviceId}` : await this.#chat.agentRunnerFor(actingUserId, channel.id).catch(() => null);
       const handle = await agents.runAgent(agentId, {
         prompt,
         actingUserId,
@@ -671,6 +675,7 @@ export class AgentRunner {
           // private conversations: every tab resumes its own provider session (agent + channel +
           // tab; the agents module adds the acting user). Long-term memory stays shared.
           ...(isDirectKind(channel.kind) ? { conversationKey: chatConversationKey(channel.id, conversationId), ...(conversationId ? { conversationId } : {}) } : {}),
+          ...(claudeImport ? { claudeImport: { deviceId: claudeImport.deviceId, sessionId: claudeImport.sessionId } } : {}),
           transcript,
           chatMessageId: trigger.id,
           // F12: runs of one agent ↔ agent chain (counted by the chain's autonomy brake)
