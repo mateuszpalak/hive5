@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Actor, Id, IsoDate } from './domain.ts';
+import type { ApiErrorCode } from './api-errors.ts';
 
 /**
  * PLAN §15.1 p.11 — channel document (canvas): one markdown document per channel with a version
@@ -62,7 +63,7 @@ export const canvasPublishBodySchema = z.object({
 export type CanvasPublishBody = z.infer<typeof canvasPublishBodySchema>;
 
 /** error code of the 409 body when `expectedRevision` is stale */
-export const CANVAS_CONFLICT_CODE = 'canvas_conflict';
+export const CANVAS_CONFLICT_CODE = 'canvas_conflict' satisfies ApiErrorCode;
 
 export interface CanvasConflictDetails {
   expectedRevision: number;
