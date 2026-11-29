@@ -4,7 +4,7 @@ import { useRouter } from '@tanstack/react-router';
 import { Activity, AlertTriangle, Bot, Check, CheckCircle2, Inbox, LayoutDashboard, RotateCcw, Rocket, SlidersHorizontal, Users, Workflow, XCircle } from 'lucide-react';
 import { PREVIEW_FEATURE_IDS, type DashboardActivityItem, type DashboardData, type DashboardSettings, type HiveEventType } from '@hive/contracts';
 import { api, useFeature, useSession, ws, detectMac, isEditableTarget, isModalOpen, matchesShortcut } from '@/shell';
-import { Button, Card, CardHeader, EmptyState, PageHeader, Select, Spinner, Tabs, toast } from '@/ui';
+import { Button, Card, CardHeader, EmptyState, PageHeader, Spinner, Tabs, toast } from '@/ui';
 import { InboxView } from './InboxView';
 import { relativeTime } from './inbox-logic';
 import { CountersWidget } from './CountersWidget';
@@ -63,9 +63,10 @@ function useDashboard(projectId: string | null) {
 
 /** Start page (PLAN §14): what needs me now, counters, my limits, recent activity. */
 export function DashboardPage() {
-  const { user, settings, updateSettings, projects } = useSession();
+  const { user, settings, updateSettings, project } = useSession();
   const dash = (settings['dashboard'] ?? {}) as DashboardSettings;
-  const projectId = dash.projectId ?? null;
+  // the dashboard follows the app's project context (top bar); null = all projects, org-wide view
+  const projectId = project?.id ?? null;
   const saved = resolveWidgets(dash);
   const q = useDashboard(projectId);
   // edit mode works on a draft: „Gotowe” saves it to UserSettings.dashboard, „Anuluj” drops it
@@ -117,7 +118,7 @@ export function DashboardPage() {
     if (!data) return null;
     switch (id) {
       case 'ask':
-        return <AskAgentWidget key={id} settings={dash} onSave={saveDash} defaultProjectId={projectId} {...(editing ? {} : { inputRef: askInput })} />;
+        return <AskAgentWidget key={id} settings={dash} onSave={saveDash} {...(editing ? {} : { inputRef: askInput })} />;
       case 'recap':
         return <RecapWidget key={id} data={data} settings={dash} onSave={saveDash} />;
       case 'reminders':
@@ -154,7 +155,7 @@ export function DashboardPage() {
           />
         )}
         {tab === 'inbox' ? (
-          <InboxView defaultProjectId={projectId} />
+          <InboxView />
         ) : (
           <>
             {editing ? (
@@ -174,14 +175,6 @@ export function DashboardPage() {
               </div>
             ) : (
               <div className="mx-auto mb-4 flex max-w-6xl items-center justify-end gap-2">
-                <Select aria-label="Projekt" className="min-w-0 flex-1 sm:w-56 sm:flex-none" value={projectId ?? ''} onChange={(e) => saveDash({ projectId: e.target.value || null })}>
-                  <option value="">Wszystkie projekty</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </Select>
                 <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="size-4" />} onClick={() => setDraft(saved)}>
                   Dostosuj
                 </Button>
