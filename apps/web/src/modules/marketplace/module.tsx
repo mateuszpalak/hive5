@@ -42,7 +42,7 @@ export default defineWebModule({
       component: lazyRouteComponent(() => import('./OrgItemEditor'), 'EditOrgItemPage'),
     }),
   ],
-  navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount }],
+  navItems: [{ to: '/marketplace', label: 'Marketplace', icon: Store, order: 60, useBadge: useUpdatesCount, rail: 'footer' }],
   slots: {
     'channel.header': [{ id: 'marketplace.pins', order: 10, component: PinsInHeader }],
     'catalog.icon': [{ id: 'marketplace.item-icon', order: 0, component: CatalogIcon }],
