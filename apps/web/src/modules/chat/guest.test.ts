@@ -19,7 +19,16 @@ describe('guest replies', () => {
       { kind: 'agent', id: 'b' },
     ]);
     // a 1:1 between people
-    expect(groupWithGuest([{ kind: 'user', id: 'me' }, { kind: 'user', id: 'bob' }], 'b', 'me')).toEqual([
+    expect(
+      groupWithGuest(
+        [
+          { kind: 'user', id: 'me' },
+          { kind: 'user', id: 'bob' },
+        ],
+        'b',
+        'me',
+      ),
+    ).toEqual([
       { kind: 'user', id: 'bob' },
       { kind: 'agent', id: 'b' },
     ]);

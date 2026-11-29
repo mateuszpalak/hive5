@@ -74,24 +74,20 @@ export function buildRunMcpServer(set: RunToolSet, signal: AbortSignal): McpServ
   for (const def of set.tools) {
     const isObject = def.inputSchema instanceof z.ZodObject;
     const schema = isObject ? (def.inputSchema as z.ZodObject) : z.object({ input: def.inputSchema });
-    server.registerTool(
-      def.name,
-      { description: def.description, inputSchema: schema, annotations: { readOnlyHint: def.readOnly === true, openWorldHint: false } },
-      (async (args: unknown) => {
-        const raw = isObject ? args : (args as { input?: unknown } | undefined)?.input;
-        const parsed = def.inputSchema.safeParse(raw);
-        if (!parsed.success) {
-          const issues = parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ');
-          return { content: [{ type: 'text', text: `Niepoprawne argumenty narzędzia ${def.name}: ${issues}` }], isError: true };
-        }
-        try {
-          const out = await def.handler(parsed.data, { ...set.context, signal });
-          return { content: [{ type: 'text', text: toText(out) }], ...(out.isError ? { isError: true } : {}) };
-        } catch (err) {
-          return { content: [{ type: 'text', text: `Błąd narzędzia ${def.name}: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
-        }
-      }) as never,
-    );
+    server.registerTool(def.name, { description: def.description, inputSchema: schema, annotations: { readOnlyHint: def.readOnly === true, openWorldHint: false } }, (async (args: unknown) => {
+      const raw = isObject ? args : (args as { input?: unknown } | undefined)?.input;
+      const parsed = def.inputSchema.safeParse(raw);
+      if (!parsed.success) {
+        const issues = parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ');
+        return { content: [{ type: 'text', text: `Niepoprawne argumenty narzędzia ${def.name}: ${issues}` }], isError: true };
+      }
+      try {
+        const out = await def.handler(parsed.data, { ...set.context, signal });
+        return { content: [{ type: 'text', text: toText(out) }], ...(out.isError ? { isError: true } : {}) };
+      } catch (err) {
+        return { content: [{ type: 'text', text: `Błąd narzędzia ${def.name}: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
+      }
+    }) as never);
   }
   return server;
 }

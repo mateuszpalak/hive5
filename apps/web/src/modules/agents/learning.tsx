@@ -158,7 +158,15 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
             <label htmlFor={`proposal-reason-${p.id}`} className="mb-1 block text-xs font-medium text-muted">
               Dlaczego odrzucasz? Agent zapamięta to jako lekcję (opcjonalnie)
             </label>
-            <Textarea id={`proposal-reason-${p.id}`} value={reason} onChange={(e) => setReason(e.target.value)} className="min-h-16 text-sm" maxLength={2000} autoFocus placeholder="Np. „Nie skracaj odpowiedzi dla klientów — potrzebują pełnych kroków”." />
+            <Textarea
+              id={`proposal-reason-${p.id}`}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="min-h-16 text-sm"
+              maxLength={2000}
+              autoFocus
+              placeholder="Np. „Nie skracaj odpowiedzi dla klientów — potrzebują pełnych kroków”."
+            />
           </div>
         )}
         {pending && (
@@ -285,20 +293,27 @@ export function AgentFeedbackCard({ agent, canManage }: { agent: AgentDetails; c
               )}
             </div>
             <ul className="divide-y divide-border">
-              {d.recent.filter((r) => r.rating === 'down' && (r.comment || r.reasons.length)).slice(0, 6).map((r) => (
-                <li key={r.id} className="space-y-1 py-2 first:pt-0 last:pb-0">
-                  <p className="flex items-baseline gap-2 text-xs text-muted">
-                    <ThumbsDown className="size-3 shrink-0 translate-y-0.5 text-danger" aria-hidden />
-                    <span className="font-medium text-fg">{r.user.name}</span>
-                    <span>· {relativeTime(r.createdAt)}</span>
-                    <button type="button" onClick={() => router.history.push(`/chat/${r.channelId}?message=${r.messageId}`)} className="ml-auto shrink-0 rounded underline-offset-2 hover:text-fg hover:underline">
-                      Odpowiedź
-                    </button>
-                  </p>
-                  {r.reasons.length > 0 && <p className="text-xs">{r.reasons.map((x) => AGENT_FEEDBACK_REASON_LABELS[x]).join(' · ')}</p>}
-                  {r.comment && <p className="break-words whitespace-pre-wrap">{r.comment}</p>}
-                </li>
-              ))}
+              {d.recent
+                .filter((r) => r.rating === 'down' && (r.comment || r.reasons.length))
+                .slice(0, 6)
+                .map((r) => (
+                  <li key={r.id} className="space-y-1 py-2 first:pt-0 last:pb-0">
+                    <p className="flex items-baseline gap-2 text-xs text-muted">
+                      <ThumbsDown className="size-3 shrink-0 translate-y-0.5 text-danger" aria-hidden />
+                      <span className="font-medium text-fg">{r.user.name}</span>
+                      <span>· {relativeTime(r.createdAt)}</span>
+                      <button
+                        type="button"
+                        onClick={() => router.history.push(`/chat/${r.channelId}?message=${r.messageId}`)}
+                        className="ml-auto shrink-0 rounded underline-offset-2 hover:text-fg hover:underline"
+                      >
+                        Odpowiedź
+                      </button>
+                    </p>
+                    {r.reasons.length > 0 && <p className="text-xs">{r.reasons.map((x) => AGENT_FEEDBACK_REASON_LABELS[x]).join(' · ')}</p>}
+                    {r.comment && <p className="break-words whitespace-pre-wrap">{r.comment}</p>}
+                  </li>
+                ))}
             </ul>
           </>
         )}
@@ -314,7 +329,9 @@ export function useReplyStyle(): [AgentReplyStyle | null, (s: AgentReplyStyle | 
   const style = agentReplyStyleOf(settings);
   const set = (s: AgentReplyStyle | null) =>
     // null removes the key (the server strips nulls) = back to the agent's own style
-    void updateSettings({ agentReplyStyle: s } as Record<string, unknown>).catch((err: unknown) => toast.error('Nie udało się zapisać stylu odpowiedzi', { description: err instanceof Error ? err.message : String(err) }));
+    void updateSettings({ agentReplyStyle: s } as Record<string, unknown>).catch((err: unknown) =>
+      toast.error('Nie udało się zapisać stylu odpowiedzi', { description: err instanceof Error ? err.message : String(err) }),
+    );
   return [style, set];
 }
 

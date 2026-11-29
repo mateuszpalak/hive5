@@ -15,7 +15,10 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('@/shell', () => ({
   useSession: () => ({ hasRole: () => true, projects: [] }),
   // the marketplace fills `catalog.icon`; the panel must render logos through it (no cross-module import)
-  slotEntries: (name: string) => (name === 'catalog.icon' ? [{ id: 'icon', order: 0, moduleId: 'marketplace', component: ({ kind, slug }: { kind: string; slug: string }) => <span data-testid="catalog-icon">{`${kind}:${slug}`}</span> }] : []),
+  slotEntries: (name: string) =>
+    name === 'catalog.icon'
+      ? [{ id: 'icon', order: 0, moduleId: 'marketplace', component: ({ kind, slug }: { kind: string; slug: string }) => <span data-testid="catalog-icon">{`${kind}:${slug}`}</span> }]
+      : [],
 }));
 vi.mock('./api', () => ({
   useIntegrations: () => ({ isLoading: false, isError: false, data }),
@@ -33,8 +36,27 @@ afterEach(() => {
 });
 
 const summary = (over: Partial<IntegrationSummary>): IntegrationSummary => ({
-  slug: 'github', name: 'GitHub', description: '', version: '1.1.0', icon: null, available: true, configured: true, enabled: true, settings: {}, secrets: {}, fields: [], webhookUrl: '', webhookEvents: [], tools: [], actions: [], updatedAt: null,
-  delivery: { mode: 'none', webhook: { configured: false, lastAt: null, lastEvent: null, count: 0 }, polling: { supported: false, enabled: false, intervalSeconds: 300, defaultIntervalSeconds: 300, pollers: [] } },
+  slug: 'github',
+  name: 'GitHub',
+  description: '',
+  version: '1.1.0',
+  icon: null,
+  available: true,
+  configured: true,
+  enabled: true,
+  settings: {},
+  secrets: {},
+  fields: [],
+  webhookUrl: '',
+  webhookEvents: [],
+  tools: [],
+  actions: [],
+  updatedAt: null,
+  delivery: {
+    mode: 'none',
+    webhook: { configured: false, lastAt: null, lastEvent: null, count: 0 },
+    polling: { supported: false, enabled: false, intervalSeconds: 300, defaultIntervalSeconds: 300, pollers: [] },
+  },
   ...over,
 });
 

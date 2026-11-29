@@ -15,7 +15,14 @@ let pluginsDir: string;
 let catalogDir: string;
 const createdTasks: { input: CreateTaskInput; actor: Actor }[] = [];
 
-const memory = (content: string, kind: 'user' | 'agent' = 'user'): MemoryItem => ({ id: crypto.randomUUID(), orgId: '', owner: { kind, id: 'x' }, content, tags: [], createdAt: new Date().toISOString() });
+const memory = (content: string, kind: 'user' | 'agent' = 'user'): MemoryItem => ({
+  id: crypto.randomUUID(),
+  orgId: '',
+  owner: { kind, id: 'x' },
+  content,
+  tags: [],
+  createdAt: new Date().toISOString(),
+});
 
 // other modules extend these contracts; the fakes implement only the base methods
 const fakeKnowledge = {
@@ -139,7 +146,15 @@ describe('agent definitions', () => {
     const { description: _d, updatedAt: _u2, version: _v2, ...before } = agent as AgentDetails & { updatedAt?: string; version?: string };
     expect(description).toBe('zmiana opisu');
     expect(rest).toMatchObject({ ...before, status: rest.status });
-    expect(rest).toMatchObject({ permissions: 'full', model: 'opus', traits: ['dokładny', 'zwięzły'], skills: ['review-checklist'], persona: 'Persona', runnerTarget: 'my-device', instructions: 'Sprawdzaj bezpieczeństwo i czytelność.' });
+    expect(rest).toMatchObject({
+      permissions: 'full',
+      model: 'opus',
+      traits: ['dokładny', 'zwięzły'],
+      skills: ['review-checklist'],
+      persona: 'Persona',
+      runnerTarget: 'my-device',
+      instructions: 'Sprawdzaj bezpieczeństwo i czytelność.',
+    });
   });
 
   it('validates input', async () => {
@@ -179,7 +194,9 @@ describe('runs', () => {
     expect(session.systemPrompt).toContain('Używaj strict mode.');
     expect(session.systemPrompt).toContain('Lubi zwięzłe odpowiedzi');
     expect(session.systemPrompt).toContain('Repo używa pnpm');
-    expect(session.tools.map((x) => x.name)).toEqual(expect.arrayContaining(['search_knowledge', 'write_knowledge', 'remember', 'recall', 'create_task', 'update_task', 'post_message', 'request_approval']));
+    expect(session.tools.map((x) => x.name)).toEqual(
+      expect.arrayContaining(['search_knowledge', 'write_knowledge', 'remember', 'recall', 'create_task', 'update_task', 'post_message', 'request_approval']),
+    );
 
     // skill materialised into the workspace with frontmatter
     const skill = await readFile(join(session.cwd, '.claude/skills/review-checklist/SKILL.md'), 'utf8');
@@ -268,14 +285,23 @@ describe('runs', () => {
       const mine = await api<{ approvals: AgentApproval[] }>('GET', `/api/agents/approvals/channel/${channelId}`, member.token);
       expect(mine.status).toBe(200);
       expect(mine.body.approvals).toHaveLength(1);
-      expect(mine.body.approvals[0]).toMatchObject({ id: requested.approval.id, status: 'pending', tool: 'Bash', risk: { level: 'low', traits: [] }, chat: { channelId, triggerMessageId: triggerId, threadId: null } });
+      expect(mine.body.approvals[0]).toMatchObject({
+        id: requested.approval.id,
+        status: 'pending',
+        tool: 'Bash',
+        risk: { level: 'low', traits: [] },
+        chat: { channelId, triggerMessageId: triggerId, threadId: null },
+      });
       expect(mine.body.approvals[0]!.input).toEqual({ command: 'ls' });
       // a reader who may not decide sees the card and its status, not the tool arguments
       const seen = await api<{ approvals: AgentApproval[] }>('GET', `/api/agents/approvals/channel/${channelId}`, eve.token);
       expect(seen.body.approvals[0]).toMatchObject({ id: requested.approval.id, input: null, detail: '', risk: { level: 'low' } });
 
       // the agent's owner (its author) rejects with a reason → the agent's shared memory
-      const rejected = await api<{ approval: AgentApproval; lesson: string | null }>('POST', `/api/agents/approvals/${requested.approval.id}`, member.token, { decision: 'reject', comment: 'Nie listuj katalogu domowego' });
+      const rejected = await api<{ approval: AgentApproval; lesson: string | null }>('POST', `/api/agents/approvals/${requested.approval.id}`, member.token, {
+        decision: 'reject',
+        comment: 'Nie listuj katalogu domowego',
+      });
       expect(rejected.status).toBe(200);
       expect(rejected.body).toMatchObject({ approval: { status: 'rejected', comment: 'Nie listuj katalogu domowego' }, lesson: 'shared' });
       expect(remembered.at(-1)).toMatchObject({ owner: { kind: 'agent', id: agent.id }, visibility: 'team', tags: ['lekcja', 'odmowa'] });
@@ -393,7 +419,11 @@ describe('marketplace sync', () => {
       getInstalled: async () => [],
       getInstalledItem: async ({ kind }: { kind: string }) =>
         kind === 'agent'
-          ? { installation: { id: 'i', orgId, kind: 'agent', slug: 'qa-tester', version: '1.2.0', enabled: true, settings: {}, installedBy: owner.user.id, installedAt: '', updatedAt: '' }, manifest, dir }
+          ? {
+              installation: { id: 'i', orgId, kind: 'agent', slug: 'qa-tester', version: '1.2.0', enabled: true, settings: {}, installedBy: owner.user.id, installedAt: '', updatedAt: '' },
+              manifest,
+              dir,
+            }
           : null,
     } as never);
     const installation = { id: 'i', orgId, kind: 'agent' as const, slug: 'qa-tester', version: '1.2.0', enabled: true, settings: {}, installedBy: owner.user.id, installedAt: '', updatedAt: '' };
@@ -412,7 +442,18 @@ describe('marketplace sync', () => {
 
   it('marks providers installed from the org marketplace and passes the catalog icon', async () => {
     const orgId = (await api<{ orgs: { id: string }[] }>('GET', '/api/me', owner.token)).body.orgs[0]!.id;
-    const installation = (enabled: boolean) => ({ id: 'p', orgId, kind: 'provider', slug: 'claude', version: '1.0.0', enabled, settings: {}, installedBy: owner.user.id, installedAt: '', updatedAt: '' });
+    const installation = (enabled: boolean) => ({
+      id: 'p',
+      orgId,
+      kind: 'provider',
+      slug: 'claude',
+      version: '1.0.0',
+      enabled,
+      settings: {},
+      installedBy: owner.user.id,
+      installedAt: '',
+      updatedAt: '',
+    });
     const providers = async () => (await api<{ providers: ProviderInfo[] }>('GET', '/api/agents/providers', member.token)).body.providers;
 
     marketplaceProviders = [{ kind: 'provider', slug: 'claude', icon: 'sparkles', installed: null }];

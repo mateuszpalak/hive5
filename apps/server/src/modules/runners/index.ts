@@ -335,7 +335,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
       return d;
     });
     const device = (await repo.get(created.id)) ?? created;
-    await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.paired', target: device.id, data: { name: device.name, requesterIp: p.requesterIp, myDevice: body.useAsMyDevice === true } });
+    await ctx.audit({
+      orgId: org.id,
+      actor: { kind: 'user', id: user.id },
+      action: 'runner.device.paired',
+      target: device.id,
+      data: { name: device.name, requesterIp: p.requesterIp, myDevice: body.useAsMyDevice === true },
+    });
     await announce(device.id);
     await ctx.bus.emit('runner.pairing.decided', { pairingId: p.id, status: 'approved', device: view(device) }, { audience: { users: [user.id] } });
     return { device: view(device) };

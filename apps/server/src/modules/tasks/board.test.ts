@@ -18,7 +18,12 @@ describe('board helpers', () => {
       { key: 'done', name: 'Gotowe', color: null, isDone: true },
     ]);
     expect(() => normalizeColumns([])).toThrow(/co najmniej jedną/);
-    expect(() => normalizeColumns([{ key: 'a', name: 'A' }, { key: 'a', name: 'B' }])).toThrow(/Zduplikowany/);
+    expect(() =>
+      normalizeColumns([
+        { key: 'a', name: 'A' },
+        { key: 'a', name: 'B' },
+      ]),
+    ).toThrow(/Zduplikowany/);
     expect(() => normalizeColumns([{ key: 'Zły klucz', name: 'A' }])).toThrow(/Niepoprawny klucz/);
     expect(() => normalizeColumns([{ name: '  ' }])).toThrow(/pusta/);
   });

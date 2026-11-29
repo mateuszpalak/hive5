@@ -23,13 +23,7 @@ export function actorKey(a: Actor | null): string {
   return a.kind === 'system' ? 'system' : `${a.kind}:${a.id}`;
 }
 
-const fold = (s: string) =>
-  s
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/ł/g, 'l')
-    .replace(/Ł/g, 'L')
-    .toLowerCase();
+const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').toLowerCase();
 
 export function matchesFilters(task: Task, f: TaskFilters, meId: Id, keyPrefix = ''): boolean {
   if (f.assignee !== 'all') {

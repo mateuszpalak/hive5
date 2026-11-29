@@ -115,7 +115,13 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
   const dirty = Object.keys(values).length > 0 || cleared.size > 0 || JSON.stringify(rows) !== JSON.stringify(mappingRows(i.slug, i.settings));
   const patch = useMemo(() => buildSettingsPatch(i, values, cleared, rows), [i, values, cleared, rows]);
 
-  const status = !i.available ? { label: 'Niedostępna', tone: 'danger' as const } : i.configured && i.enabled ? { label: 'Połączono', tone: 'success' as const } : i.configured ? { label: 'Wyłączona', tone: 'neutral' as const } : { label: 'Nie skonfigurowano', tone: 'warning' as const };
+  const status = !i.available
+    ? { label: 'Niedostępna', tone: 'danger' as const }
+    : i.configured && i.enabled
+      ? { label: 'Połączono', tone: 'success' as const }
+      : i.configured
+        ? { label: 'Wyłączona', tone: 'neutral' as const }
+        : { label: 'Nie skonfigurowano', tone: 'warning' as const };
 
   function submit(enabled?: boolean) {
     save.mutate(
@@ -151,7 +157,8 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
           <div className="flex gap-2.5 rounded-lg border border-border bg-surface-2 px-3 py-2.5 text-sm" role="status">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
             <p className="text-muted">
-              <span className="font-medium text-fg">Aplikacja jest zainstalowana, ale jej plugin nie jest dostępny na tym serwerze.</span> Agenci nie dostają jej narzędzi, a webhooki i odpytywanie nie działają. Ustawienia są zachowane i wrócą po przywróceniu aplikacji — zaktualizuj lub zainstaluj ją ponownie w{' '}
+              <span className="font-medium text-fg">Aplikacja jest zainstalowana, ale jej plugin nie jest dostępny na tym serwerze.</span> Agenci nie dostają jej narzędzi, a webhooki i odpytywanie nie
+              działają. Ustawienia są zachowane i wrócą po przywróceniu aplikacji — zaktualizuj lub zainstaluj ją ponownie w{' '}
               <Link to={`/marketplace/item/app/${i.slug}`} className="font-medium text-link hover:text-link-hover hover:underline">
                 Marketplace
               </Link>
@@ -220,7 +227,13 @@ function IntegrationCard({ integration: i, canEdit }: { integration: Integration
                       </option>
                     ))}
                   </Select>
-                  <Input value={r.value} onChange={(e) => setRows(rows.map((x, j) => (j === idx ? { ...x, value: e.target.value } : x)))} placeholder={mapping.placeholder} aria-label={mapping.valueLabel} className="font-mono text-sm" />
+                  <Input
+                    value={r.value}
+                    onChange={(e) => setRows(rows.map((x, j) => (j === idx ? { ...x, value: e.target.value } : x)))}
+                    placeholder={mapping.placeholder}
+                    aria-label={mapping.valueLabel}
+                    className="font-mono text-sm"
+                  />
                   <Button variant="ghost" size="icon" aria-label="Usuń powiązanie" onClick={() => setRows(rows.filter((_, j) => j !== idx))}>
                     <X className="size-4" />
                   </Button>
@@ -344,7 +357,14 @@ function SettingField({
       <Field label={label} help={f.help}>
         {(p) => (
           <div className="flex gap-2">
-            <Input {...p} type="password" autoComplete="off" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} placeholder={secretSet ? '•••••••• zapisany — wpisz, aby zmienić' : (f.placeholder ?? '')} />
+            <Input
+              {...p}
+              type="password"
+              autoComplete="off"
+              value={typeof value === 'string' ? value : ''}
+              onChange={(e) => onChange(e.target.value)}
+              placeholder={secretSet ? '•••••••• zapisany — wpisz, aby zmienić' : (f.placeholder ?? '')}
+            />
             {secretSet && (
               <Button variant="ghost" size="icon" aria-label={`Usuń ${f.label}`} onClick={onClear}>
                 <X className="size-4" />

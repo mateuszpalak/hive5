@@ -83,9 +83,7 @@ function Wing({ rig }: { rig: MascotRig }) {
 }
 
 function Lids({ rig }: { rig: MascotRig }) {
-  return rig.eyes.map(([cx, cy, rx, ry], i) => (
-    <span key={i} aria-hidden className="mascot-lid" style={{ left: `${cx - rx}%`, top: `${cy - ry}%`, width: `${rx * 2}%`, height: `${ry * 2}%` }} />
-  ));
+  return rig.eyes.map(([cx, cy, rx, ry], i) => <span key={i} aria-hidden className="mascot-lid" style={{ left: `${cx - rx}%`, top: `${cy - ry}%`, width: `${rx * 2}%`, height: `${ry * 2}%` }} />);
 }
 
 export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mood, className }: AvatarProps) {
@@ -121,7 +119,14 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mo
         {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
         {...(live ? { 'data-mood': live, style: { '--mascot-phase': `-${(avatarTone(name) * 0.7).toFixed(1)}s` } as CSSProperties } : {})}
       >
-        <span className={cn(sizes[size], 'relative inline-flex items-center justify-center overflow-hidden', image || emoji ? PLUSH : cn('rounded-[32%] font-semibold', colorFor(name)), (size === 'lg' || size === 'xl') && (image || emoji) && STITCH)}>
+        <span
+          className={cn(
+            sizes[size],
+            'relative inline-flex items-center justify-center overflow-hidden',
+            image || emoji ? PLUSH : cn('rounded-[32%] font-semibold', colorFor(name)),
+            (size === 'lg' || size === 'xl') && (image || emoji) && STITCH,
+          )}
+        >
           {live ? (
             <span className="mascot-pose absolute inset-0 grid place-items-center">
               {rig && <Wing rig={rig} />}
@@ -139,7 +144,10 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mo
           )}
         </span>
         {live === 'waiting' && (
-          <span aria-hidden className="mascot-cue absolute -top-1 -right-1 grid size-[38%] min-w-4 place-items-center rounded-full bg-waiting-soft text-waiting-ink shadow-sm ring-1 ring-status-blocked/50">
+          <span
+            aria-hidden
+            className="mascot-cue absolute -top-1 -right-1 grid size-[38%] min-w-4 place-items-center rounded-full bg-waiting-soft text-waiting-ink shadow-sm ring-1 ring-status-blocked/50"
+          >
             <Hand className="size-[62%]" strokeWidth={2.25} />
           </span>
         )}
@@ -160,7 +168,12 @@ export function Avatar({ name, src, slug, size = 'md', kind = 'user', status, mo
       {src && !isEmoji && src !== broken ? (
         <img src={src} alt={name} referrerPolicy="no-referrer" onError={() => setBroken(src)} className={cn(sizes[size], shape, 'object-cover')} />
       ) : (
-        <span className={cn(sizes[size], shape, 'inline-flex items-center justify-center font-semibold tracking-tight select-none', isEmoji ? 'bg-surface-3' : colorFor(name))} role="img" aria-label={name} title={size === 'xs' ? name : undefined}>
+        <span
+          className={cn(sizes[size], shape, 'inline-flex items-center justify-center font-semibold tracking-tight select-none', isEmoji ? 'bg-surface-3' : colorFor(name))}
+          role="img"
+          aria-label={name}
+          title={size === 'xs' ? name : undefined}
+        >
           {isEmoji ? src : monogram(name, size)}
         </span>
       )}

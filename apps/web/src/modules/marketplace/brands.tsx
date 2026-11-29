@@ -71,14 +71,24 @@ export function findItemBrand(kind: CatalogKind, slug: string | null | undefined
 export function BrandGlyph({ brand, tone = 'white', className }: { brand: Brand; tone?: 'white' | 'brand'; className?: string }) {
   if (brand.kind === 'mono') {
     return (
-      <span className={cn('font-semibold tracking-tight [font-size:0.8em]', tone === 'white' ? 'text-white' : 'text-(--brand) dark:text-(--brand-dark)', className)} style={tone === 'brand' ? brandVars(brand) : undefined}>
+      <span
+        className={cn('font-semibold tracking-tight [font-size:0.8em]', tone === 'white' ? 'text-white' : 'text-(--brand) dark:text-(--brand-dark)', className)}
+        style={tone === 'brand' ? brandVars(brand) : undefined}
+      >
         {brand.text}
       </span>
     );
   }
   const white = tone === 'white';
   return (
-    <svg viewBox={brand.viewBox} role="img" aria-label={brand.title} className={cn(!white && 'text-(--brand) dark:text-(--brand-dark)', className)} style={white ? undefined : brandVars(brand)} fill={white ? '#fff' : 'currentColor'}>
+    <svg
+      viewBox={brand.viewBox}
+      role="img"
+      aria-label={brand.title}
+      className={cn(!white && 'text-(--brand) dark:text-(--brand-dark)', className)}
+      style={white ? undefined : brandVars(brand)}
+      fill={white ? '#fff' : 'currentColor'}
+    >
       {brand.paths.map((p, i) => (
         <path key={i} d={p.d} {...(!white && p.fill ? { fill: p.fill } : {})} />
       ))}

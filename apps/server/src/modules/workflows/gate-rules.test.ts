@@ -71,9 +71,7 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
   });
 
   it('an agent approval never satisfies a human approval (p.3a)', () => {
-    const card = evaluateGate(
-      input({ agentOpinions: [{ agentId: AGENT, agentName: 'Reviewer', ownerId: A, decision: 'approve', comment: null, at: '2026-11-26T09:00:00.000Z' }] }),
-    );
+    const card = evaluateGate(input({ agentOpinions: [{ agentId: AGENT, agentName: 'Reviewer', ownerId: A, decision: 'approve', comment: null, at: '2026-11-26T09:00:00.000Z' }] }));
     expect(card.satisfied).toBe(false);
     expect(byId(card, 'approvers')!.state).toBe('pending');
     const rule = byId(card, 'no_agent_substitute')!;
@@ -176,7 +174,15 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
     const waived = evaluateGate(input({ levels, decisions: [approve(A), approve(C)] }));
     expect(byId(waived, 'ci:build')).toMatchObject({ state: 'met' });
     expect(byId(waived, 'ci:build')!.detail).toContain('uchylił administrator: Cezary');
-    const ci = { configured: true, repo: 'acme/app', ref: 'abcdef1234', checks: [{ name: 'Build', state: 'success' as const }, { name: 'e2e', state: 'failure' as const }] };
+    const ci = {
+      configured: true,
+      repo: 'acme/app',
+      ref: 'abcdef1234',
+      checks: [
+        { name: 'Build', state: 'success' as const },
+        { name: 'e2e', state: 'failure' as const },
+      ],
+    };
     const card = evaluateGate(input({ levels, decisions: [approve(A)], ci, hasCiTarget: true }));
     expect(byId(card, 'ci:build')).toMatchObject({ state: 'met', source: 'org', detail: 'Zakończony sukcesem (acme/app@abcdef1)' });
     expect(byId(card, 'ci:e2e')).toMatchObject({ state: 'failed', source: 'workflow' });
@@ -195,7 +201,9 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
       ['c3', 'Changelog'],
     ]);
     expect(parseCriteriaChecklist('Review i testy bez uwag.')).toEqual([]);
-    const card = evaluateGate(input({ checklist: [{ ...checklist[0]!, checkedBy: A, checkedAt: 'x' }, checklist[1]!], requiredArtifacts: ['plan'], artifacts: new Set(['plan']), decisions: [approve(A)] }));
+    const card = evaluateGate(
+      input({ checklist: [{ ...checklist[0]!, checkedBy: A, checkedAt: 'x' }, checklist[1]!], requiredArtifacts: ['plan'], artifacts: new Set(['plan']), decisions: [approve(A)] }),
+    );
     expect(byId(card, 'criteria:c1')).toMatchObject({ state: 'met', detail: 'Potwierdził(a): Ala' });
     expect(byId(card, 'criteria:c2')!.state).toBe('pending');
     expect(byId(card, 'artifact:plan')!.state).toBe('met');
@@ -223,14 +231,22 @@ describe('gate rules card (PLAN §15.1 p.12)', () => {
 
   it('resolves the CI target from config or a trusted target, never from free-form context', () => {
     expect(resolveCiTarget({}, { trigger: { repo: 'acme/app', pr: { number: 7, headSha: 'abc' } } }, { triggerOnly: true })).toEqual({ repo: 'acme/app', ref: 'abc', pullNumber: 7 });
-    expect(resolveCiTarget({}, { trigger: { pull_request: { number: 3, head: { sha: 'def' } }, repository: { full_name: 'a/b' } } }, { triggerOnly: true })).toEqual({ repo: 'a/b', ref: 'def', pullNumber: 3 });
+    expect(resolveCiTarget({}, { trigger: { pull_request: { number: 3, head: { sha: 'def' } }, repository: { full_name: 'a/b' } } }, { triggerOnly: true })).toEqual({
+      repo: 'a/b',
+      ref: 'def',
+      pullNumber: 3,
+    });
     expect(resolveCiTarget({ ciRepo: 'x/y', ciRef: 'main' }, {})).toEqual({ repo: 'x/y', ref: 'main', pullNumber: null });
     expect(resolveCiTarget({}, { task: { title: 'x' } })).toBeNull();
     // what a starter posts is ignored
     expect(resolveCiTarget({}, { repo: 'acme/app', sha: 'green', trigger: { pr: { number: 9, headSha: 'green' } }, inputs: { sha: 'green' } })).toBeNull();
     // the target the engine stored at start is used
     expect(resolveCiTarget({}, { ciTarget: { repo: 'acme/app', ref: null, pullNumber: 4 } })).toEqual({ repo: 'acme/app', ref: null, pullNumber: 4 });
-    expect(pullRequestOfTask({ source: { kind: 'github', url: 'https://github.com/acme/app/pull/12' } as never })).toEqual({ repo: 'acme/app', number: 12, url: 'https://github.com/acme/app/pull/12' });
+    expect(pullRequestOfTask({ source: { kind: 'github', url: 'https://github.com/acme/app/pull/12' } as never })).toEqual({
+      repo: 'acme/app',
+      number: 12,
+      url: 'https://github.com/acme/app/pull/12',
+    });
     expect(pullRequestOfTask({ source: { kind: 'github', url: 'https://github.com/acme/app/issues/12' } as never })).toBeNull();
   });
 });

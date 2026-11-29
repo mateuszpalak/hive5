@@ -43,11 +43,7 @@ export function extractAcceptanceCriteria(markdown: string): string | null {
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /** Text re-injected after compaction: what the run is about and how it will be judged. */
-export function reinjectContext(input: {
-  prompt: string;
-  task?: { number: number; title: string; description: string; status?: string } | null;
-  criteria?: string | null;
-}): string {
+export function reinjectContext(input: { prompt: string; task?: { number: number; title: string; description: string; status?: string } | null; criteria?: string | null }): string {
   const parts: string[] = ['## Polecenie', clip(input.prompt.trim(), 4000)];
   if (input.task) {
     parts.push('', `## Zadanie #${input.task.number}: ${input.task.title}`);

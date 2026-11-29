@@ -31,7 +31,12 @@ export function ChannelPins({ channelId, canEdit = false, className }: { channel
         const href = pinHref(pin);
         return (
           <li key={pin.id} className="group flex shrink-0 items-center rounded-md border border-border bg-surface-2 text-xs">
-            <Link to={href.to as never} params={href.params as never} className="flex items-center gap-1 px-2 py-0.5 hover:text-fg" title={pin.refId ? pin.label : `${pin.label} — niedostępny w organizacji, otwórz w marketplace`}>
+            <Link
+              to={href.to as never}
+              params={href.params as never}
+              className="flex items-center gap-1 px-2 py-0.5 hover:text-fg"
+              title={pin.refId ? pin.label : `${pin.label} — niedostępny w organizacji, otwórz w marketplace`}
+            >
               <Icon className="size-3.5 text-muted" />
               <span className={cn('max-w-40 truncate', !pin.refId && 'text-muted')}>{pin.label}</span>
             </Link>

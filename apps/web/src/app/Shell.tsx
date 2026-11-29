@@ -97,56 +97,56 @@ export function Shell() {
 
   return (
     <SectionSidebarContext.Provider value={sidebarOpen}>
-    <div className="sidebar-vibrant flex h-full flex-col overflow-hidden bg-sidebar">
-      <a
-        href="#main"
-        onClick={(e) => {
-          e.preventDefault();
-          document.getElementById('main')?.focus();
-        }}
-        className="sr-only z-[70] rounded-lg bg-surface text-sm font-medium text-fg shadow-pop ring-2 ring-ring focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:px-4 focus:py-2 focus:outline-none"
-      >
-        Przejdź do treści
-      </a>
-      <TopBar hasSidebar={hasSidebar} collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
-      <div className="flex min-h-0 flex-1">
-        <div className="hidden h-full text-sidebar-fg md:flex">
-          <Rail active={active} />
-          <SectionSidebar item={active} open={sidebarOpen} />
-        </div>
-        {drawer && (
-          <div className="fixed inset-0 z-40 md:hidden">
-            <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={() => setDrawer(false)} />
-            <DrawerSidebar item={active} chat={CHAT_ITEM} className="relative z-10 animate-pop-in shadow-pop safe-area-pad" />
+      <div className="sidebar-vibrant flex h-full flex-col overflow-hidden bg-sidebar">
+        <a
+          href="#main"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById('main')?.focus();
+          }}
+          className="sr-only z-[70] rounded-lg bg-surface text-sm font-medium text-fg shadow-pop ring-2 ring-ring focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:px-4 focus:py-2 focus:outline-none"
+        >
+          Przejdź do treści
+        </a>
+        <TopBar hasSidebar={hasSidebar} collapsed={collapsed} onToggleSidebar={toggleCollapsed} />
+        <div className="flex min-h-0 flex-1">
+          <div className="hidden h-full text-sidebar-fg md:flex">
+            <Rail active={active} />
+            <SectionSidebar item={active} open={sidebarOpen} />
           </div>
-        )}
-        {/* the content sheet: opaque, its top-left corner rounded against the chrome */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg md:rounded-tl-xl md:border-t md:border-l md:border-border/60">
-          <TopNav onOpenSidebar={() => setDrawer(true)} />
-          <ServerContractBanner />
-          {/* <main> and the screen's right panel (RightPanel: overlay, or its own column on xl+) */}
-          <div className="relative flex min-h-0 flex-1 overflow-hidden">
-            <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
-              <Outlet />
-            </main>
-            <div ref={registerRightPanelHost} data-right-panel-host className="contents" />
+          {drawer && (
+            <div className="fixed inset-0 z-40 md:hidden">
+              <div className="absolute inset-0 animate-fade-in bg-black/50" onClick={() => setDrawer(false)} />
+              <DrawerSidebar item={active} chat={CHAT_ITEM} className="relative z-10 animate-pop-in shadow-pop safe-area-pad" />
+            </div>
+          )}
+          {/* the content sheet: opaque, its top-left corner rounded against the chrome */}
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg md:rounded-tl-xl md:border-t md:border-l md:border-border/60">
+            <TopNav onOpenSidebar={() => setDrawer(true)} />
+            <ServerContractBanner />
+            {/* <main> and the screen's right panel (RightPanel: overlay, or its own column on xl+) */}
+            <div className="relative flex min-h-0 flex-1 overflow-hidden">
+              <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto bg-honeycomb outline-none [view-transition-name:hive-page]">
+                <Outlet />
+              </main>
+              <div ref={registerRightPanelHost} data-right-panel-host className="contents" />
+            </div>
+            <StatusBar />
+            <BottomNav />
           </div>
-          <StatusBar />
-          <BottomNav />
         </div>
+        <NotificationBridge />
+        <NoticeIsland />
+        <SoundBridge />
+        <GlobalShortcuts />
+        <CommandPaletteHost />
+        <ProfileCardHost />
+        <ActivityHeartbeat />
+        <RecentsTracker />
+        {moduleBackgrounds.map(({ id, Component }) => (
+          <Component key={id} />
+        ))}
       </div>
-      <NotificationBridge />
-      <NoticeIsland />
-      <SoundBridge />
-      <GlobalShortcuts />
-      <CommandPaletteHost />
-      <ProfileCardHost />
-      <ActivityHeartbeat />
-      <RecentsTracker />
-      {moduleBackgrounds.map(({ id, Component }) => (
-        <Component key={id} />
-      ))}
-    </div>
     </SectionSidebarContext.Provider>
   );
 }

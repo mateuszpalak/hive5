@@ -50,9 +50,7 @@ export function LimitBar({ window: w, now }: { window: ProviderLimitWindow; now?
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="font-medium">{w.label}</span>
-        <span className={cn('tabular-nums', tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : 'text-muted')}>
-          {w.usedPercent === null ? '—' : `${Math.round(pct)}%`}
-        </span>
+        <span className={cn('tabular-nums', tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : 'text-muted')}>{w.usedPercent === null ? '—' : `${Math.round(pct)}%`}</span>
       </div>
       <div
         className="h-2 overflow-hidden rounded-full bg-surface-2"
@@ -90,7 +88,12 @@ export function ChipsInput({ value, onChange, placeholder, max = 20, id }: { val
       {value.map((chip) => (
         <span key={chip} className="inline-flex items-center gap-1 rounded-md bg-surface-2 py-0.5 pr-1 pl-2 text-sm">
           {chip}
-          <button type="button" aria-label={`Usuń ${chip}`} className="grid size-5 place-items-center rounded text-muted hover:bg-surface-3 hover:text-fg" onClick={() => onChange(value.filter((c) => c !== chip))}>
+          <button
+            type="button"
+            aria-label={`Usuń ${chip}`}
+            className="grid size-5 place-items-center rounded text-muted hover:bg-surface-3 hover:text-fg"
+            onClick={() => onChange(value.filter((c) => c !== chip))}
+          >
             ×
           </button>
         </span>

@@ -113,15 +113,18 @@ export async function register(ctx: ModuleContext): Promise<void> {
     // F7: „Wznów po odnowieniu” — continue the paused runs whose window has reset
     if (process.env['HIVE_LIMIT_PAUSE_SWEEP'] !== '0') {
       let sweeping = false;
-      pauseTimer = setInterval(() => {
-        if (sweeping) return;
-        sweeping = true;
-        void runs
-          .resumeDuePauses()
-          .then((n) => n && ctx.log.info({ resumed: n }, 'paused runs resumed after the limit reset'))
-          .catch((err: unknown) => ctx.log.warn({ err }, 'resuming paused runs failed'))
-          .finally(() => (sweeping = false));
-      }, Number(process.env['HIVE_LIMIT_PAUSE_SWEEP_MS']) >= 100 ? Number(process.env['HIVE_LIMIT_PAUSE_SWEEP_MS']) : PAUSE_SWEEP_MS);
+      pauseTimer = setInterval(
+        () => {
+          if (sweeping) return;
+          sweeping = true;
+          void runs
+            .resumeDuePauses()
+            .then((n) => n && ctx.log.info({ resumed: n }, 'paused runs resumed after the limit reset'))
+            .catch((err: unknown) => ctx.log.warn({ err }, 'resuming paused runs failed'))
+            .finally(() => (sweeping = false));
+        },
+        Number(process.env['HIVE_LIMIT_PAUSE_SWEEP_MS']) >= 100 ? Number(process.env['HIVE_LIMIT_PAUSE_SWEEP_MS']) : PAUSE_SWEEP_MS,
+      );
       pauseTimer.unref();
     }
   });

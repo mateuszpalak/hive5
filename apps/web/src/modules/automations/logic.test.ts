@@ -141,7 +141,12 @@ describe('draft', () => {
   });
 
   it('lists variables for the trigger', () => {
-    expect(variablesFor({ triggerKind: 'webhook', webhook: { source: 'sentry', event: 'issue.created' }, event: { event: '' } }, options)).toEqual(['issue.id', 'issue.title', 'automation.name', 'date']);
+    expect(variablesFor({ triggerKind: 'webhook', webhook: { source: 'sentry', event: 'issue.created' }, event: { event: '' } }, options)).toEqual([
+      'issue.id',
+      'issue.title',
+      'automation.name',
+      'date',
+    ]);
     expect(variablesFor({ triggerKind: 'event', webhook: { source: '', event: '' }, event: { event: 'task.created' } }, options)).toContain('task.title');
   });
 });
@@ -156,7 +161,10 @@ describe('integration settings patch', () => {
     ],
   };
   it('sends typed secrets, clears removed ones and keeps untouched', () => {
-    const patch = buildSettingsPatch(integration, { token: ' ghp_new ', defaultRepo: 'a/b', webhookSecret: '' }, new Set(), [{ projectId: PROJECT, value: ' acme/web ' }, { projectId: '', value: 'x/y' }]);
+    const patch = buildSettingsPatch(integration, { token: ' ghp_new ', defaultRepo: 'a/b', webhookSecret: '' }, new Set(), [
+      { projectId: PROJECT, value: ' acme/web ' },
+      { projectId: '', value: 'x/y' },
+    ]);
     expect(patch).toEqual({ token: 'ghp_new', defaultRepo: 'a/b', repos: [{ projectId: PROJECT, repo: 'acme/web' }] });
     expect(buildSettingsPatch(integration, {}, new Set(['webhookSecret']), [])).toEqual({ webhookSecret: null, repos: [] });
   });

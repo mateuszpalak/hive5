@@ -12,8 +12,8 @@ import type { WorkflowEngine } from './engine.ts';
  */
 const INTERNALS = Symbol.for('hive.workflows.internals');
 type Internals = WeakMap<object, { engine: WorkflowEngine; ctx: ModuleContext }>;
-export const workflowsInternals: Internals = ((globalThis as Record<symbol, unknown>)[INTERNALS] as Internals | undefined) ??
-  ((globalThis as Record<symbol, unknown>)[INTERNALS] = new WeakMap() as Internals);
+export const workflowsInternals: Internals =
+  ((globalThis as Record<symbol, unknown>)[INTERNALS] as Internals | undefined) ?? ((globalThis as Record<symbol, unknown>)[INTERNALS] = new WeakMap() as Internals);
 
 /**
  * Workflows module (PLAN §8): versioned graph definitions, durable engine with approval gates,

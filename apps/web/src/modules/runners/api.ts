@@ -97,9 +97,11 @@ export function useLocalRunner(enabled: boolean) {
     let off: (() => void) | null = null;
     let cancelled = false;
     // runner state changes are not journal events; session changes are a good moment to refresh
-    void platform.core.onEvent((e) => {
-      if (e.type === 'session.created' || e.type === 'session.exited' || e.type === 'server.stopping') void qc.invalidateQueries({ queryKey: runnerKeys.localRunner });
-    }).then((u) => (cancelled ? u() : (off = u)));
+    void platform.core
+      .onEvent((e) => {
+        if (e.type === 'session.created' || e.type === 'session.exited' || e.type === 'server.stopping') void qc.invalidateQueries({ queryKey: runnerKeys.localRunner });
+      })
+      .then((u) => (cancelled ? u() : (off = u)));
     return () => {
       cancelled = true;
       off?.();
@@ -144,7 +146,10 @@ export function useRenameDevice() {
 /** may `my-device` runs go to this device (owner's confirmation) */
 export function useSetMyDevice() {
   const invalidate = useInvalidate();
-  return useMutation({ mutationFn: (input: { id: string; myDevice: boolean }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { myDevice: input.myDevice }), onSuccess: invalidate });
+  return useMutation({
+    mutationFn: (input: { id: string; myDevice: boolean }) => api.patch<{ device: Device }>(`/api/runners/devices/${input.id}`, { myDevice: input.myDevice }),
+    onSuccess: invalidate,
+  });
 }
 
 /** herdr opt-in of a device (owner): show its Hive5 sessions in herdr / herdr sessions in Hive5 */

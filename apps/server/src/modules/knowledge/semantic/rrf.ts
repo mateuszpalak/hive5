@@ -46,7 +46,5 @@ export function fuseRrf(lists: readonly RankedList[], k = HYBRID_RRF_K): FusedIt
   }
   const lanes = lists.filter((l) => l.ids.length > 0).length;
   const max = lanes > 0 ? lanes / (k + 1) : 1;
-  return [...items.values()]
-    .sort((a, b) => b.rrf - a.rrf || a.best - b.best || a.order - b.order)
-    .map(({ best: _b, order: _o, ...item }) => ({ ...item, score: Math.min(1, item.rrf / max) }));
+  return [...items.values()].sort((a, b) => b.rrf - a.rrf || a.best - b.best || a.order - b.order).map(({ best: _b, order: _o, ...item }) => ({ ...item, score: Math.min(1, item.rrf / max) }));
 }

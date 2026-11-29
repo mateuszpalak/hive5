@@ -1,14 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import {
-  SESSION_COOKIE,
-  authExchangeBodySchema,
-  devLoginBodySchema,
-  type AuthConfigResponse,
-  type AuthTokenResponse,
-  type SessionClient,
-  type User,
-} from '@hive/contracts';
+import { SESSION_COOKIE, authExchangeBodySchema, devLoginBodySchema, type AuthConfigResponse, type AuthTokenResponse, type SessionClient, type User } from '@hive/contracts';
 import { isEmailAllowed, type HiveConfig } from '../config.ts';
 import type { Db } from '../db.ts';
 import { badRequest, HttpError, notFound, unauthorized } from '../errors.ts';
@@ -116,8 +108,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
   // brute-force protection for login endpoints (off in tests, which log in many users quickly)
   const strictLimit = config.env === 'test' ? {} : { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
 
-  const issueSession = async (req: FastifyRequest, userId: string, client: SessionClient) =>
-    sessions.create(userId, { client, userAgent: req.headers['user-agent'] ?? '', ip: req.ip });
+  const issueSession = async (req: FastifyRequest, userId: string, client: SessionClient) => sessions.create(userId, { client, userAgent: req.headers['user-agent'] ?? '', ip: req.ip });
 
   const toTokenResponse = (token: string, expiresAt: string, user: User): AuthTokenResponse => ({ token, expiresAt, user });
 
@@ -156,7 +147,10 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
       if (nativeRedirect) {
         const url = new URL(nativeRedirect);
         url.searchParams.set('error', code);
-        return reply.type('text/html').status(200).send(authPage('Logowanie nieudane', message, { redirect: url.toString() }));
+        return reply
+          .type('text/html')
+          .status(200)
+          .send(authPage('Logowanie nieudane', message, { redirect: url.toString() }));
       }
       return reply.type('text/html').status(status).send(authPage('Logowanie nieudane', message));
     };
@@ -202,9 +196,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
     const target = new URL(st.redirectUri!);
     target.searchParams.set('code', code);
     if (target.protocol === 'http:') return reply.redirect(target.toString());
-    return reply
-      .type('text/html')
-      .send(authPage('Zalogowano', 'Możesz wrócić do aplikacji Hive5. Jeśli nie otworzyła się sama, kliknij poniżej.', { redirect: target.toString() }));
+    return reply.type('text/html').send(authPage('Zalogowano', 'Możesz wrócić do aplikacji Hive5. Jeśli nie otworzyła się sama, kliknij poniżej.', { redirect: target.toString() }));
   });
 
   app.post('/auth/exchange', strictLimit, async (req): Promise<AuthTokenResponse> => {

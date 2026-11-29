@@ -87,7 +87,8 @@ export function LimitGuardRealtime() {
 function useDecidePause() {
   const invalidate = useInvalidateLimitCards();
   return useMutation({
-    mutationFn: (input: { id: Id; action: LimitPauseAction; handoffId?: Id }) => api.post<{ pause: LimitPause }>(`/api/agents/limit-pauses/${input.id}/decide`, { action: input.action, ...(input.handoffId ? { handoffId: input.handoffId } : {}) }),
+    mutationFn: (input: { id: Id; action: LimitPauseAction; handoffId?: Id }) =>
+      api.post<{ pause: LimitPause }>(`/api/agents/limit-pauses/${input.id}/decide`, { action: input.action, ...(input.handoffId ? { handoffId: input.handoffId } : {}) }),
     onSuccess: invalidate,
   });
 }
@@ -191,13 +192,19 @@ export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: Li
             </div>
           </div>
           <p className="text-sm text-fg/85">
-            {scheduled
-              ? 'Agent sam wznowi pracę, gdy limit się odnowi. Możesz też kontynuować od razu.'
-              : 'Nic nie przepadło: agent zaczeka z dotychczasową pracą, aż zdecydujesz, co dalej.'}
+            {scheduled ? 'Agent sam wznowi pracę, gdy limit się odnowi. Możesz też kontynuować od razu.' : 'Nic nie przepadło: agent zaczeka z dotychczasową pracą, aż zdecydujesz, co dalej.'}
           </p>
           {canDecide ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={busy && decide.variables?.action === 'continue'} disabled={busy} title={`Agent zużyje pozostałe ${left}% limitu`} onClick={() => run('continue')}>
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<Play className="size-4" />}
+                loading={busy && decide.variables?.action === 'continue'}
+                disabled={busy}
+                title={`Agent zużyje pozostałe ${left}% limitu`}
+                onClick={() => run('continue')}
+              >
                 Kontynuuj teraz
               </Button>
               {!scheduled && (
@@ -219,13 +226,7 @@ export function LimitPauseCard({ pause, inChat = false, onDecided }: { pause: Li
           )}
         </div>
       </div>
-      {handoff && (
-        <HandoffDialog
-          target={{ kind: 'run', id: pause.runId, title: pause.title }}
-          onSent={(h) => run('handed_off', h.id)}
-          onClose={() => setHandoff(false)}
-        />
-      )}
+      {handoff && <HandoffDialog target={{ kind: 'run', id: pause.runId, title: pause.title }} onSent={(h) => run('handed_off', h.id)} onClose={() => setHandoff(false)} />}
     </section>
   );
 }
@@ -348,10 +349,24 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
           </ol>
           {canDecide ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" variant="primary" icon={<Play className="size-4" />} loading={decide.isPending && decide.variables?.action === 'continue'} disabled={decide.isPending} onClick={() => run('continue')}>
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<Play className="size-4" />}
+                loading={decide.isPending && decide.variables?.action === 'continue'}
+                disabled={decide.isPending}
+                onClick={() => run('continue')}
+              >
                 Kontynuuj (+{brake.grant})
               </Button>
-              <Button size="sm" variant="ghost" icon={<CircleSlash className="size-4" />} loading={decide.isPending && decide.variables?.action === 'stop'} disabled={decide.isPending} onClick={() => run('stop')}>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<CircleSlash className="size-4" />}
+                loading={decide.isPending && decide.variables?.action === 'stop'}
+                disabled={decide.isPending}
+                onClick={() => run('stop')}
+              >
                 Zatrzymaj łańcuch
               </Button>
             </div>
@@ -367,7 +382,11 @@ export function ChainBrakeCard({ brake, inChat = false, superseded = false, onDe
 // ---- chat slot: the cards under an agent's reply -----------------------------------------------------
 
 /** pauses of the run behind this reply; brakes this reply triggered (it mentioned other agents) */
-export function limitCardsFor(m: Pick<ChatMessageSlotProps, 'messageId' | 'author' | 'metadata'>, pauses: readonly LimitPause[], brakes: readonly ChainBrake[]): { pauses: LimitPause[]; brakes: ChainBrake[] } {
+export function limitCardsFor(
+  m: Pick<ChatMessageSlotProps, 'messageId' | 'author' | 'metadata'>,
+  pauses: readonly LimitPause[],
+  brakes: readonly ChainBrake[],
+): { pauses: LimitPause[]; brakes: ChainBrake[] } {
   if (m.author.kind !== 'agent') return { pauses: [], brakes: [] };
   const runId = m.metadata['runId'];
   return {
@@ -499,7 +518,10 @@ export function AgentAutonomyPanel() {
   if (useServerCapability('chain-brake') === false)
     return (
       <Card>
-        <CardHeader title="Hamulec łańcucha agentów" description="Ten serwer Hive5 nie obsługuje jeszcze hamulca łańcucha ani pauzy przy limicie. Poproś administratora o aktualizację serwera, aby je ustawić." />
+        <CardHeader
+          title="Hamulec łańcucha agentów"
+          description="Ten serwer Hive5 nie obsługuje jeszcze hamulca łańcucha ani pauzy przy limicie. Poproś administratora o aktualizację serwera, aby je ustawić."
+        />
       </Card>
     );
   return <AgentAutonomyForm />;
@@ -534,14 +556,24 @@ function AgentAutonomyForm() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader title="Hamulec łańcucha agentów" description="Gdy agenci wywołują się nawzajem bez wiadomości człowieka, po tylu przebiegach albo takim udziale 5-godzinnego limitu osoby, która płaci, łańcuch zatrzymuje się i pyta w rozmowie, czy kontynuować." />
+        <CardHeader
+          title="Hamulec łańcucha agentów"
+          description="Gdy agenci wywołują się nawzajem bez wiadomości człowieka, po tylu przebiegach albo takim udziale 5-godzinnego limitu osoby, która płaci, łańcuch zatrzymuje się i pyta w rozmowie, czy kontynuować."
+        />
         <div className="space-y-3 p-4">
           <LimitsFields idPrefix="chain-org" value={current} onChange={setForm} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted">
-              {settings.orgIsDefault ? `Domyślnie: ${DEFAULT_AGENT_CHAIN_LIMITS.maxRuns} przebiegów albo ${DEFAULT_AGENT_CHAIN_LIMITS.maxFiveHourPercent}% okna 5 h.` : 'Liczą się tylko przebiegi na limicie tej samej osoby w tym samym łańcuchu.'}
+              {settings.orgIsDefault
+                ? `Domyślnie: ${DEFAULT_AGENT_CHAIN_LIMITS.maxRuns} przebiegów albo ${DEFAULT_AGENT_CHAIN_LIMITS.maxFiveHourPercent}% okna 5 h.`
+                : 'Liczą się tylko przebiegi na limicie tej samej osoby w tym samym łańcuchu.'}
             </p>
-            <Button variant="primary" disabled={!parsed || save.isPending} loading={save.isPending && !save.variables?.channels} onClick={() => parsed && save.mutate({ org: parsed }, { onSuccess: () => setForm(null) })}>
+            <Button
+              variant="primary"
+              disabled={!parsed || save.isPending}
+              loading={save.isPending && !save.variables?.channels}
+              onClick={() => parsed && save.mutate({ org: parsed }, { onSuccess: () => setForm(null) })}
+            >
               Zapisz
             </Button>
           </div>
@@ -609,8 +641,8 @@ function AgentAutonomyForm() {
       </Card>
 
       <p className="max-w-prose px-1 text-sm text-muted">
-        Pauza przy limicie działa zawsze: długa praca agenta zatrzymuje się między krokami, gdy limit Claude osoby, która płaci (5 h albo tydzień), dojdzie do {LIMIT_PAUSE_PERCENT}%. Karta w rozmowie i na Pulpicie pozwala kontynuować,
-        zlecić wykonanie komuś innemu albo wznowić pracę po odnowieniu limitu.
+        Pauza przy limicie działa zawsze: długa praca agenta zatrzymuje się między krokami, gdy limit Claude osoby, która płaci (5 h albo tydzień), dojdzie do {LIMIT_PAUSE_PERCENT}%. Karta w rozmowie
+        i na Pulpicie pozwala kontynuować, zlecić wykonanie komuś innemu albo wznowić pracę po odnowieniu limitu.
       </p>
     </div>
   );

@@ -98,7 +98,6 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     return pick(fresh) ?? reading;
   }
 
-
   async function names(table: 'agents' | 'users', ids: Id[]): Promise<Map<Id, string>> {
     if (!ids.length) return new Map();
     const rows =
@@ -135,7 +134,10 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       steps(row.chainId, row.payerId),
       names('agents', row.pendingAgentIds),
       names('users', [row.payerId]),
-      ctx.services.optional('chat')?.getChannel(row.channelId).catch(() => null) ?? Promise.resolve(null),
+      ctx.services
+        .optional('chat')
+        ?.getChannel(row.channelId)
+        .catch(() => null) ?? Promise.resolve(null),
       // the stored reading only: listing cards never calls the provider
       fiveHour(row.payerId, { fetch: false }),
     ]);
@@ -273,7 +275,13 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       } else {
         await db`UPDATE agent_chains SET status = 'stopped', updated_at = now() WHERE id = ${row.chainRowId}`;
       }
-      await ctx.audit({ orgId: row.orgId, actor: { kind: 'user', id: userId }, action: action === 'continue' ? 'agent.chain.continued' : 'agent.chain.stopped', target: row.chainId, data: { brakeId: row.id, channelId: row.channelId } });
+      await ctx.audit({
+        orgId: row.orgId,
+        actor: { kind: 'user', id: userId },
+        action: action === 'continue' ? 'agent.chain.continued' : 'agent.chain.stopped',
+        target: row.chainId,
+        data: { brakeId: row.id, channelId: row.channelId },
+      });
       for (const p of pending) {
         const settled = await get(p.id);
         if (settled) await emit(settled);
@@ -351,7 +359,13 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
           ON CONFLICT (org_id, channel_id) WHERE channel_id IS NOT NULL DO UPDATE SET
             max_runs = EXCLUDED.max_runs, max_five_hour_percent = EXCLUDED.max_five_hour_percent, updated_by = EXCLUDED.updated_by, updated_at = now()`;
       }
-      await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'agent.chain.settings.updated', target: orgId, data: { org: body.org ? { ...body.org } : null, channels: (body.channels ?? []).map((c) => ({ channelId: c.channelId, limits: c.limits ? { ...c.limits } : null })) } });
+      await ctx.audit({
+        orgId,
+        actor: { kind: 'user', id: userId },
+        action: 'agent.chain.settings.updated',
+        target: orgId,
+        data: { org: body.org ? { ...body.org } : null, channels: (body.channels ?? []).map((c) => ({ channelId: c.channelId, limits: c.limits ? { ...c.limits } : null })) },
+      });
     },
   };
 }

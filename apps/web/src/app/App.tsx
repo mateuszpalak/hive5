@@ -41,7 +41,11 @@ export function AppGate() {
         icon={<CloudOff />}
         title="Brak połączenia z serwerem"
         description={platform.isNative ? platform.serverUrl() : 'Serwer Hive5 nie odpowiada.'}
-        action={<Button variant="primary" onClick={() => void me.refetch()}>Spróbuj ponownie</Button>}
+        action={
+          <Button variant="primary" onClick={() => void me.refetch()}>
+            Spróbuj ponownie
+          </Button>
+        }
       />
     );
   }

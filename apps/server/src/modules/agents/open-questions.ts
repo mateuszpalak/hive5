@@ -80,9 +80,7 @@ export async function listOpenQuestions(
   // who else reads the conversation the list is used in
   // (anyone in the org may open a public channel; a private one or a DM counts its people)
   const runChannel = input.runChannelId && chat ? await chat.getChannel(input.runChannelId).catch(() => null) : null;
-  const sharedRun = runChannel
-    ? runChannel.kind === 'public' || (await chat!.getChannelUserIds(runChannel.id).catch(() => [] as Id[])).some((u) => u !== input.viewerId)
-    : false;
+  const sharedRun = runChannel ? runChannel.kind === 'public' || (await chat!.getChannelUserIds(runChannel.id).catch(() => [] as Id[])).some((u) => u !== input.viewerId) : false;
   const shareable = (q: Pick<OpenQuestion, 'private' | 'channelId'>): boolean => !sharedRun || q.private === false || (q.channelId !== null && q.channelId === input.runChannelId);
 
   const out: OpenQuestion[] = chatQuestions.map((q) => ({ ...q, agentName: names.get(q.agentId) ?? 'Agent' }));

@@ -148,7 +148,12 @@ export async function writeFakePlugins(): Promise<string> {
       version: '1.0.0',
       description: 'fake',
       changelog: [{ version: '1.0.0', notes: 'init' }],
-      provider: { models: [{ id: 'sonnet', label: 'Sonnet' }, { id: 'opus', label: 'Opus' }] },
+      provider: {
+        models: [
+          { id: 'sonnet', label: 'Sonnet' },
+          { id: 'opus', label: 'Opus' },
+        ],
+      },
     }),
   );
   await writeFile(join(dir, 'index.ts'), SOURCE);

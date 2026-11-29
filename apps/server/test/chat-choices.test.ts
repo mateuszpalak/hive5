@@ -96,8 +96,27 @@ beforeAll(async () => {
   orgId = (await t.identity.listOrgs(ala.id))[0]!.id;
   const now = new Date().toISOString();
   const agent = {
-    id: A_ID, orgId, slug: 'asystent', name: 'Asystent', avatar: null, role: '', description: '', persona: '', instructions: '', model: 'sonnet', provider: 'claude', skills: [], apps: [],
-    permissions: 'read_only', knowledgeScope: { kind: 'org' }, authorId: null, version: '1.0.0', source: 'custom', status: 'idle', createdAt: now, updatedAt: now,
+    id: A_ID,
+    orgId,
+    slug: 'asystent',
+    name: 'Asystent',
+    avatar: null,
+    role: '',
+    description: '',
+    persona: '',
+    instructions: '',
+    model: 'sonnet',
+    provider: 'claude',
+    skills: [],
+    apps: [],
+    permissions: 'read_only',
+    knowledgeScope: { kind: 'org' },
+    authorId: null,
+    version: '1.0.0',
+    source: 'custom',
+    status: 'idle',
+    createdAt: now,
+    updatedAt: now,
   } as unknown as Agent;
   const agents: Partial<AgentsService> = {
     getAgent: async (id) => (id === A_ID ? agent : null),

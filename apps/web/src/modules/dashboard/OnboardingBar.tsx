@@ -77,15 +77,16 @@ export function OnboardingBar() {
         />
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">
-            {current ? 'Pierwsze kroki' : 'Gotowe!'} <span className="font-normal text-muted tabular-nums">· {doneCount} z {steps.length}</span>
+            {current ? 'Pierwsze kroki' : 'Gotowe!'}{' '}
+            <span className="font-normal text-muted tabular-nums">
+              · {doneCount} z {steps.length}
+            </span>
           </h2>
           <p className="text-sm text-pretty text-muted" aria-live="polite">
             {SAYS[current?.id ?? 'done']}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-14">
-          {current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>Zamknij</Button>}
-        </div>
+        <div className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-14">{current ? <StepActions step={current.id} target={target} /> : <Button onClick={hide}>Zamknij</Button>}</div>
         <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" aria-label="Ukryj pierwsze kroki" title="Ukryj (wrócisz z menu konta)" onClick={hide}>
           <X className="size-4" />
         </Button>

@@ -72,7 +72,10 @@ function DecisionHero({ decide, failed }: { decide: DashboardDecision[]; failed:
     >
       <div className="flex items-center gap-4 px-4 py-4 sm:px-6">
         <span
-          className={cn('grid size-12 shrink-0 place-items-center rounded-2xl text-2xl font-semibold tabular-nums sm:size-14 sm:text-[1.75rem]', n > 0 ? 'bg-waiting-soft text-waiting-ink ring-1 ring-status-blocked/35 ring-inset' : 'bg-surface-2 text-danger ring-1 ring-border ring-inset')}
+          className={cn(
+            'grid size-12 shrink-0 place-items-center rounded-2xl text-2xl font-semibold tabular-nums sm:size-14 sm:text-[1.75rem]',
+            n > 0 ? 'bg-waiting-soft text-waiting-ink ring-1 ring-status-blocked/35 ring-inset' : 'bg-surface-2 text-danger ring-1 ring-border ring-inset',
+          )}
           aria-hidden
         >
           {n > 0 ? (n > 99 ? '99+' : n) : f}
@@ -153,11 +156,25 @@ function DecisionRow({ d }: { d: DashboardDecision }) {
       <div className="flex w-full flex-wrap justify-end gap-1.5 sm:w-auto">
         {actions.map((a) =>
           a.id === 'approve' && risk?.level === 'high' ? (
-            <HoldButton key={a.id} loading={act.isPending && act.variables === a.id} disabled={act.isPending} hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić" confirmLabel="Na pewno zatwierdź" onConfirm={() => act.mutate(a.id)}>
+            <HoldButton
+              key={a.id}
+              loading={act.isPending && act.variables === a.id}
+              disabled={act.isPending}
+              hint="Wysokie ryzyko: przytrzymaj, aby zatwierdzić"
+              confirmLabel="Na pewno zatwierdź"
+              onConfirm={() => act.mutate(a.id)}
+            >
               Przytrzymaj, aby zatwierdzić
             </HoldButton>
           ) : (
-            <Button key={a.id} size="sm" variant={a.tone === 'primary' ? 'primary' : 'ghost'} loading={act.isPending && act.variables === a.id} disabled={act.isPending} onClick={() => act.mutate(a.id)}>
+            <Button
+              key={a.id}
+              size="sm"
+              variant={a.tone === 'primary' ? 'primary' : 'ghost'}
+              loading={act.isPending && act.variables === a.id}
+              disabled={act.isPending}
+              onClick={() => act.mutate(a.id)}
+            >
               {a.label}
             </Button>
           ),
@@ -237,7 +254,11 @@ function ToRead({ items, onOpenInbox }: { items: DashboardDecision[]; onOpenInbo
       <ul>
         {shown.map((d) => (
           <li key={d.key}>
-            <button type="button" onClick={() => router.history.push(d.link)} className="flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-surface-2">
+            <button
+              type="button"
+              onClick={() => router.history.push(d.link)}
+              className="flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-surface-2"
+            >
               <span className="text-subtle [&>svg]:size-4" aria-hidden>
                 {DECISION_ICON[d.kind]}
               </span>

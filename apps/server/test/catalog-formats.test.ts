@@ -16,7 +16,9 @@ function files(kind: string, file: string): { slug: string; version: string; raw
   const dir = join(CATALOG, kind);
   if (!existsSync(dir)) return [];
   const out: { slug: string; version: string; raw: unknown }[] = [];
-  for (const slug of readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
+  for (const slug of readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)) {
     for (const version of readdirSync(join(dir, slug))) {
       const path = join(dir, slug, version, file);
       if (existsSync(path)) out.push({ slug, version, raw: JSON.parse(readFileSync(path, 'utf8')) });
@@ -66,7 +68,11 @@ describe('code plugins', () => {
   const PLUGINS = resolve(import.meta.dirname, '../../../plugins');
   const versions = readdirSync(PLUGINS, { withFileTypes: true })
     .filter((d) => d.isDirectory())
-    .flatMap((d) => readdirSync(join(PLUGINS, d.name)).filter((v) => existsSync(join(PLUGINS, d.name, v, 'manifest.json'))).map((v) => join(PLUGINS, d.name, v)));
+    .flatMap((d) =>
+      readdirSync(join(PLUGINS, d.name))
+        .filter((v) => existsSync(join(PLUGINS, d.name, v, 'manifest.json')))
+        .map((v) => join(PLUGINS, d.name, v)),
+    );
 
   it.each(versions)('%s has a pinned, matching sha256 (immutable versions)', async (dir) => {
     const { hashPluginDir } = await import('@hive/plugin-sdk/node');

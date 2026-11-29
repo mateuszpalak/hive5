@@ -14,11 +14,7 @@ import type { ToolDefinition } from '@hive/plugin-sdk';
 // ---------------------------------------------------------------------------------------------
 
 /** UI preset a schedule was built from (the compiled cron is always stored too). */
-export type SchedulePreset =
-  | { type: 'daily'; time: string }
-  | { type: 'weekdays'; time: string }
-  | { type: 'interval'; minutes: number }
-  | { type: 'cron' };
+export type SchedulePreset = { type: 'daily'; time: string } | { type: 'weekdays'; time: string } | { type: 'interval'; minutes: number } | { type: 'cron' };
 
 /**
  * What to do with ticks missed while the server was down (or asleep): `skip` them, run `once`

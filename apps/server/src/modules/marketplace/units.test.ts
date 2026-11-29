@@ -87,7 +87,11 @@ describe('resolver', () => {
     ];
     expect(dependentsOf(index, installed, { kind: 'skill', slug: 'a' }).map((i) => i.slug)).toEqual(['b']);
     expect(orphans(index, installed)).toEqual([]);
-    expect(orphans(index, installed.slice(0, 2)).map((i) => i.slug).sort()).toEqual(['a', 'b']);
+    expect(
+      orphans(index, installed.slice(0, 2))
+        .map((i) => i.slug)
+        .sort(),
+    ).toEqual(['a', 'b']);
   });
 
   it('merges agent skills/apps with explicit dependency ranges', () => {
@@ -134,7 +138,13 @@ describe('formats', () => {
   it('validates workflow graphs and converts them to the contracts graph', () => {
     const parsed = workflowFileSchema.parse(wf);
     const graph = toWorkflowGraph(parsed);
-    expect(graph.nodes[1]).toEqual({ id: 'a', kind: 'agent', label: 'Plan', position: { x: 0, y: 1 }, config: { agentSlug: 'tech-planner', instruction: 'Zaplanuj {{task.title}}', workspace: 'none' } });
+    expect(graph.nodes[1]).toEqual({
+      id: 'a',
+      kind: 'agent',
+      label: 'Plan',
+      position: { x: 0, y: 1 },
+      config: { agentSlug: 'tech-planner', instruction: 'Zaplanuj {{task.title}}', workspace: 'none' },
+    });
     expect(graph.edges[2]).toEqual({ id: '3', source: 'g', target: 'e', condition: 'approved' });
   });
 
@@ -216,7 +226,12 @@ describe('catalog loader', () => {
     await fx.plugin('github', '1.0.0', { kind: 'app', app: {} }, 'export default {}');
     await fx.item('workflow', 'broken', '1.0.0', {}, { 'workflow.json': '{"nodes":[],"edges":[]}' });
     const { index, errors } = await loadCatalog({ catalogDir: fx.catalogDir, pluginsDir: fx.pluginsDir });
-    expect(index.latestAll().map((x) => `${x.kind}:${x.slug}@${x.version}`).sort()).toEqual(['app:github@1.0.0', 'provider:later@0.1.0', 'skill:ok@1.0.0']);
+    expect(
+      index
+        .latestAll()
+        .map((x) => `${x.kind}:${x.slug}@${x.version}`)
+        .sort(),
+    ).toEqual(['app:github@1.0.0', 'provider:later@0.1.0', 'skill:ok@1.0.0']);
     expect(index.versions('app', 'github').map((x) => x.version)).toEqual(['1.0.0']);
     expect(index.latest('app', 'github')?.codeDir).toContain('plugins');
     expect(errors.map((e) => e.dir.split('/').slice(-2)[0]).sort()).toEqual(['bad-name', 'broken', 'mismatch']);

@@ -44,7 +44,9 @@ async function upload(token: string, channelId: string, file: { name: string; da
 
 beforeAll(async () => {
   const sharp = (await import('sharp')).default;
-  PNG = await sharp({ create: { width: 2, height: 1, channels: 3, background: '#00ff00' } }).png().toBuffer();
+  PNG = await sharp({ create: { width: 2, height: 1, channels: 3, background: '#00ff00' } })
+    .png()
+    .toBuffer();
   t = await createTestApp({ modules: ['chat', 'files'] });
   const a = await t.login('ala@example.com', 'Ala Kowalska');
   const b = await t.login('bob@example.com', 'Bob Nowak');
@@ -53,7 +55,15 @@ beforeAll(async () => {
   bob = { token: b.token, id: b.user.id };
   eve = { token: e.token, id: e.user.id };
 
-  general = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'operatory', members: [{ kind: 'user', id: bob.id }, { kind: 'user', id: eve.id }] })).body.channel.id;
+  general = (
+    await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, {
+      name: 'operatory',
+      members: [
+        { kind: 'user', id: bob.id },
+        { kind: 'user', id: eve.id },
+      ],
+    })
+  ).body.channel.id;
   secret = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'operatory-tajny', kind: 'private' })).body.channel.id;
   dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', ala.token, { members: [{ kind: 'user', id: bob.id }] })).body.channel.id;
 

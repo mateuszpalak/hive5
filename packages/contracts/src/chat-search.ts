@@ -292,7 +292,13 @@ export function parseSearchDate(value: string, now: Date = new Date()): SearchDa
     const n = Number(m[1]);
     const unit = ({ d: 'd', dni: 'd', dzień: 'd', dzien: 'd', t: 't', tyg: 't', w: 't', m: 'm', mies: 'm', r: 'r', y: 'r', lat: 'r' } as const)[m[2] as 'd'];
     const d =
-      unit === 'd' ? addDays(today, -n) : unit === 't' ? addDays(today, -7 * n) : unit === 'm' ? new Date(today.getFullYear(), today.getMonth() - n, today.getDate()) : new Date(today.getFullYear() - n, today.getMonth(), today.getDate());
+      unit === 'd'
+        ? addDays(today, -n)
+        : unit === 't'
+          ? addDays(today, -7 * n)
+          : unit === 'm'
+            ? new Date(today.getFullYear(), today.getMonth() - n, today.getDate())
+            : new Date(today.getFullYear() - n, today.getMonth(), today.getDate());
     return day(d, `${n} ${plural(n, UNIT_LABEL[unit]!)} temu`);
   }
   // 2026-03-12
@@ -390,7 +396,12 @@ const csv = <T>(item: z.ZodType<T, string>, max: number) =>
   z
     .string()
     .max(2000)
-    .transform((s) => s.split(',').map((x) => x.trim()).filter(Boolean))
+    .transform((s) =>
+      s
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    )
     .pipe(z.array(item).max(max));
 
 const UUID = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);

@@ -95,9 +95,7 @@ export function AgentMemoryCard({ agentId }: { agentId: Id }) {
                       </Badge>
                     )}
                     {isSuggestion(m) ? (
-                      <Badge tone="waiting">
-                        Sugestia — czeka na Ciebie
-                      </Badge>
+                      <Badge tone="waiting">Sugestia — czeka na Ciebie</Badge>
                     ) : m.visibility === 'owner' ? (
                       <Badge tone="warning" dot={false}>
                         <Lock className="size-3" aria-hidden />

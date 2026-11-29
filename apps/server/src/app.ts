@@ -102,8 +102,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   const hub = new WsHub(bus, identity, log.child({ component: 'ws' }));
   const plugins = new PluginRegistry({ pluginsDir: config.pluginsDir, dataDir: config.dataDir, baseUrl: config.baseUrl, log: log.child({ component: 'plugins' }) });
   await plugins.scan();
-  const google =
-    opts.google !== undefined ? opts.google : config.google.enabled ? createGoogleOAuth({ clientId: config.google.clientId, clientSecret: config.google.clientSecret }) : null;
+  const google = opts.google !== undefined ? opts.google : config.google.enabled ? createGoogleOAuth({ clientId: config.google.clientId, clientSecret: config.google.clientSecret }) : null;
 
   // Core audience resolvers (chat registers "channel").
   bus.registerAudienceResolver('org', (orgId) => identity.orgMemberIds(orgId));
@@ -124,10 +123,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
     origin: (origin, cb) => {
       if (!origin) return cb(null, true);
       const allowed =
-        TAURI_ORIGINS.includes(origin) ||
-        (!config.isProd && DEV_ORIGINS.includes(origin)) ||
-        config.corsOrigins.includes(origin.toLowerCase()) ||
-        origin === new URL(config.baseUrl).origin;
+        TAURI_ORIGINS.includes(origin) || (!config.isProd && DEV_ORIGINS.includes(origin)) || config.corsOrigins.includes(origin.toLowerCase()) || origin === new URL(config.baseUrl).origin;
       cb(null, allowed);
     },
   });

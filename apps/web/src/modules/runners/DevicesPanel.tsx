@@ -62,7 +62,8 @@ export function DevicesPanel() {
           </div>
         ) : (devices.data ?? []).length === 0 ? (
           <p className="p-4 text-sm text-muted">
-            Brak urządzeń. W aplikacji desktop Hive5 użyj „Sparuj to urządzenie”; na serwerze bez okna uruchom <code className="font-mono text-xs">hive-core pair --server {platform.absoluteUrl('/')}</code> i wpisz kod tutaj.
+            Brak urządzeń. W aplikacji desktop Hive5 użyj „Sparuj to urządzenie”; na serwerze bez okna uruchom{' '}
+            <code className="font-mono text-xs">hive-core pair --server {platform.absoluteUrl('/')}</code> i wpisz kod tutaj.
           </p>
         ) : (
           <ul className="divide-y divide-border">
@@ -95,10 +96,7 @@ export function DevicesPanel() {
                       variant="ghost"
                       loading={setMyDevice.isPending && setMyDevice.variables?.id === d.id}
                       onClick={() =>
-                        setMyDevice.mutate(
-                          { id: d.id, myDevice: d.myDevice === false },
-                          { onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }) },
-                        )
+                        setMyDevice.mutate({ id: d.id, myDevice: d.myDevice === false }, { onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }) })
                       }
                     >
                       {d.myDevice === false ? 'Używaj jako „Moje urządzenie”' : 'Nie używaj jako „Moje urządzenie”'}
@@ -174,7 +172,9 @@ function EnterCodeDialog({ onClose, onCode }: { onClose: () => void; onCode: (co
         </>
       }
     >
-      <Field label="Kod parowania">{(p) => <Input {...p} value={code} onChange={(e) => setCode(formatUserCode(e.target.value))} placeholder="KQ7M-4XPD" className="font-mono tracking-widest" data-autofocus />}</Field>
+      <Field label="Kod parowania">
+        {(p) => <Input {...p} value={code} onChange={(e) => setCode(formatUserCode(e.target.value))} placeholder="KQ7M-4XPD" className="font-mono tracking-widest" data-autofocus />}
+      </Field>
     </Dialog>
   );
 }
@@ -308,7 +308,9 @@ function RegisterDialog({ onClose }: { onClose: () => void }) {
           </div>
           <p className="text-muted">
             Runner urządzenia łączy się z <code className="font-mono text-xs">{serverUrl.replace(/^http/, 'ws')}/ws/runner</code> z nagłówkiem{' '}
-            <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>, np. <code className="font-mono text-xs">hive-core runner --server {serverUrl} --device-token &lt;token&gt;</code>. Wygodniej: aplikacja desktop („Sparuj to urządzenie”) albo <code className="font-mono text-xs">hive-core pair</code>.
+            <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>, np.{' '}
+            <code className="font-mono text-xs">hive-core runner --server {serverUrl} --device-token &lt;token&gt;</code>. Wygodniej: aplikacja desktop („Sparuj to urządzenie”) albo{' '}
+            <code className="font-mono text-xs">hive-core pair</code>.
           </p>
         </div>
       </Dialog>

@@ -10,10 +10,7 @@ const uuid = z.string().uuid();
 const priority = z.enum(['none', 'low', 'medium', 'high', 'urgent']);
 const status = z.string().trim().min(1).max(40);
 
-const actorSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('user'), id: uuid }),
-  z.object({ kind: z.literal('agent'), id: uuid }),
-]);
+const actorSchema = z.discriminatedUnion('kind', [z.object({ kind: z.literal('user'), id: uuid }), z.object({ kind: z.literal('agent'), id: uuid })]);
 
 const linkSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('message'), channelId: uuid, messageId: uuid }),
@@ -61,7 +58,13 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(5000).optional(),
 });
 
-const csv = (v: string | undefined) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : undefined);
+const csv = (v: string | undefined) =>
+  v
+    ? v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : undefined;
 
 function defined<T extends Record<string, unknown>>(obj: T): { [K in keyof T]: Exclude<T[K], undefined> } {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as never;
@@ -124,7 +127,11 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
             z.object({
               key: z.string().trim().max(40).nullable().optional(),
               name: z.string().trim().min(1).max(60),
-              color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+              color: z
+                .string()
+                .regex(/^#[0-9a-fA-F]{6}$/)
+                .nullable()
+                .optional(),
               isDone: z.boolean().optional(),
             }),
           )
@@ -274,7 +281,11 @@ export function registerRoutes(ctx: ModuleContext, service: TasksServiceImpl, li
         agentId: uuid,
         instruction: z.string().max(20_000).optional(),
         run: z.boolean().default(true),
-        runnerTarget: z.string().trim().regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>').optional(),
+        runnerTarget: z
+          .string()
+          .trim()
+          .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>')
+          .optional(),
       })
       .parse(req.body);
     const user = auth.user(req);

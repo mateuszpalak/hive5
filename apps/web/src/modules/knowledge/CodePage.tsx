@@ -57,7 +57,12 @@ export function CodePage() {
                 disabled={indexedRepos.length === 0 && !searching}
               />
             </div>
-            <Select value={filters.projectId ?? ''} onChange={(e) => setFilters({ ...filters, projectId: e.target.value || undefined }, true)} aria-label="Projekt" className="w-auto max-w-48 shrink-0">
+            <Select
+              value={filters.projectId ?? ''}
+              onChange={(e) => setFilters({ ...filters, projectId: e.target.value || undefined }, true)}
+              aria-label="Projekt"
+              className="w-auto max-w-48 shrink-0"
+            >
               <option value="">Wszystkie projekty</option>
               {indexedRepos.map((r) => (
                 <option key={r.projectId} value={r.projectId}>
@@ -180,7 +185,14 @@ function RepoRow({ repo: r, overview }: { repo: CodeRepoInfo; overview: CodeInde
       {overview.canManage && r.source && overview.available && (
         <div className="flex shrink-0 items-center gap-3 sm:pt-0.5">
           {r.enabled && (
-            <Button size="sm" variant="outline" icon={<RefreshCw className="size-4" />} loading={sync.isPending && sync.variables === r.projectId} disabled={busy} onClick={() => sync.mutate(r.projectId)}>
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<RefreshCw className="size-4" />}
+              loading={sync.isPending && sync.variables === r.projectId}
+              disabled={busy}
+              onClick={() => sync.mutate(r.projectId)}
+            >
               Synchronizuj
             </Button>
           )}
@@ -200,12 +212,15 @@ function Limits({ overview }: { overview: CodeIndexOverview }) {
   return (
     <section className="space-y-1.5 text-xs text-subtle">
       <p>
-        Serwer pobiera tylko ostatni commit wybranej gałęzi (płytka kopia, bez historii) i czyta pliki zatwierdzone w repozytorium — to, co wyklucza .gitignore, nigdy tu nie trafia. Pomijane są zależności,
-        katalogi build, pliki lock, zminifikowane, binarne i większe niż {limits.maxFileKb} KB; limit na repozytorium: {limits.maxFiles} plików / {limits.maxTotalMb} MB tekstu.
+        Serwer pobiera tylko ostatni commit wybranej gałęzi (płytka kopia, bez historii) i czyta pliki zatwierdzone w repozytorium — to, co wyklucza .gitignore, nigdy tu nie trafia. Pomijane są
+        zależności, katalogi build, pliki lock, zminifikowane, binarne i większe niż {limits.maxFileKb} KB; limit na repozytorium: {limits.maxFiles} plików / {limits.maxTotalMb} MB tekstu.
       </p>
       <p>
-        {overview.intervalMinutes > 0 ? `Nowe commity są sprawdzane co ${overview.intervalMinutes} min` : 'Nowe commity są pobierane na żądanie'}, a także po scaleniu pull requesta (integracja GitHub).
-        Zmienione pliki są indeksowane ponownie, niezmienione zostają. {overview.semantic ? 'Wektory znaczeniowe liczy lokalny model na serwerze — kod nie opuszcza Hive5.' : 'Wyszukiwanie znaczeniowe jest wyłączone — kod jest przeszukiwany po słowach kluczowych.'}
+        {overview.intervalMinutes > 0 ? `Nowe commity są sprawdzane co ${overview.intervalMinutes} min` : 'Nowe commity są pobierane na żądanie'}, a także po scaleniu pull requesta (integracja
+        GitHub). Zmienione pliki są indeksowane ponownie, niezmienione zostają.{' '}
+        {overview.semantic
+          ? 'Wektory znaczeniowe liczy lokalny model na serwerze — kod nie opuszcza Hive5.'
+          : 'Wyszukiwanie znaczeniowe jest wyłączone — kod jest przeszukiwany po słowach kluczowych.'}
       </p>
       <p>Zaindeksowany kod widzi każdy członek organizacji i każdy agent organizacji (tak jak dokumenty projektów) — także osoby bez dostępu do repozytorium na GitHubie.</p>
     </section>
@@ -219,7 +234,11 @@ function CodeResults({ loading, result, query, onOpen }: { loading: boolean; res
     return (
       <>
         {result?.fallback && <p className="mb-2 text-xs">{<SearchModeNote mode={result.mode} fallback={result.fallback} />}</p>}
-        <EmptyState icon={<Search />} title="Nic nie znaleziono w kodzie" description="Spróbuj nazwy funkcji, fragmentu ścieżki albo innych słów. Przeszukiwane są tylko projekty z włączonym indeksowaniem kodu." />
+        <EmptyState
+          icon={<Search />}
+          title="Nic nie znaleziono w kodzie"
+          description="Spróbuj nazwy funkcji, fragmentu ścieżki albo innych słów. Przeszukiwane są tylko projekty z włączonym indeksowaniem kodu."
+        />
       </>
     );
   }

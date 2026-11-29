@@ -89,7 +89,8 @@ export function lineDiff(before: string, after: string): { added: number; remove
 
 const countLines = (text: string): number => (text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0);
 
-const TEST_COMMAND = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test|npx\s+vitest|vitest|jest|pytest|py\.test|cargo\s+(?:test|nextest)|go\s+test|mix\s+test|rspec|phpunit|node\s+--test|deno\s+test|dotnet\s+test|gradle\w*\s+test|mvn\w*\s+test|make\s+test|tox)\b/;
+const TEST_COMMAND =
+  /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test|npx\s+vitest|vitest|jest|pytest|py\.test|cargo\s+(?:test|nextest)|go\s+test|mix\s+test|rspec|phpunit|node\s+--test|deno\s+test|dotnet\s+test|gradle\w*\s+test|mvn\w*\s+test|make\s+test|tox)\b/;
 
 export function isTestCommand(command: string): boolean {
   return TEST_COMMAND.test(command);
@@ -209,13 +210,20 @@ export class ActivityTracker {
         return [row];
       }
       case 'guard': {
-        const row = this.#put(this.#row(seq, at, 'guarded', GUARD_LABELS[event.guard] ?? event.guard, { outcome: clip(event.message, 200), status: event.guard === 'compact_reinject' ? 'ok' : 'error' }));
+        const row = this.#put(
+          this.#row(seq, at, 'guarded', GUARD_LABELS[event.guard] ?? event.guard, { outcome: clip(event.message, 200), status: event.guard === 'compact_reinject' ? 'ok' : 'error' }),
+        );
         return [row];
       }
       case 'done': {
         const changed: AgentActivityRow[] = [...this.#settleApprovals(seq, at)];
         for (const p of this.#pending.values()) {
-          const row = { ...p.row, status: (event.status === 'succeeded' ? 'ok' : 'error') as AgentActivityStatus, finishedAt: at, outcome: p.row.outcome ?? (event.status === 'succeeded' ? null : 'przerwano') };
+          const row = {
+            ...p.row,
+            status: (event.status === 'succeeded' ? 'ok' : 'error') as AgentActivityStatus,
+            finishedAt: at,
+            outcome: p.row.outcome ?? (event.status === 'succeeded' ? null : 'przerwano'),
+          };
           changed.push(this.#put(row));
         }
         this.#pending.clear();

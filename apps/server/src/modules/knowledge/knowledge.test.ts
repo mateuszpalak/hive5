@@ -201,9 +201,7 @@ describe('agents through the service', () => {
   });
 
   it('agents cannot write guidelines', async () => {
-    await expect(
-      svc().write({ scope: { kind: 'org', orgId }, type: 'guideline', title: 'Zawsze rób X', body: '', author: { kind: 'agent', id: agentId } }),
-    ).rejects.toMatchObject({ status: 403 });
+    await expect(svc().write({ scope: { kind: 'org', orgId }, type: 'guideline', title: 'Zawsze rób X', body: '', author: { kind: 'agent', id: agentId } })).rejects.toMatchObject({ status: 403 });
   });
 });
 

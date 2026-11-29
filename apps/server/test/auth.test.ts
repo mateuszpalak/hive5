@@ -150,7 +150,12 @@ describe('dev login, sessions and guards', () => {
     });
     expect(demoteSelf.statusCode).toBe(409);
     const members = await t.app.inject({ url: `/api/orgs/${orgId}/members`, headers: t.bearer(member.token) });
-    expect(members.json().members.map((m: { role: string }) => m.role).sort()).toEqual(['admin', 'member', 'member', 'owner']);
+    expect(
+      members
+        .json()
+        .members.map((m: { role: string }) => m.role)
+        .sort(),
+    ).toEqual(['admin', 'member', 'member', 'owner']);
   });
 
   it('merges user settings and removes nulls', async () => {

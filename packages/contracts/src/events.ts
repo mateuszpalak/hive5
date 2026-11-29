@@ -224,12 +224,7 @@ export type HiveEventPayload<K extends HiveEventType> = HiveEventMap[K];
  * - project: members of the project's org (resolved by core; modules can refine)
  * - topic: every connection subscribed to the topic (subscription is authorized when made)
  */
-export type AudienceSpec =
-  | { users: Id[] }
-  | { org: Id }
-  | { channel: Id }
-  | { project: Id }
-  | { topic: string };
+export type AudienceSpec = { users: Id[] } | { org: Id } | { channel: Id } | { project: Id } | { topic: string };
 
 export type Audience = AudienceSpec | AudienceSpec[];
 

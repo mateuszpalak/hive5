@@ -61,7 +61,12 @@ export function AutomationsPage() {
               <Spinner />
             </div>
           ) : automations.isError ? (
-            <EmptyState icon={<Zap />} title="Nie udało się wczytać automatyzacji" description={(automations.error as Error).message} action={<Button onClick={() => void automations.refetch()}>Spróbuj ponownie</Button>} />
+            <EmptyState
+              icon={<Zap />}
+              title="Nie udało się wczytać automatyzacji"
+              description={(automations.error as Error).message}
+              action={<Button onClick={() => void automations.refetch()}>Spróbuj ponownie</Button>}
+            />
           ) : (automations.data ?? []).length === 0 ? (
             <>
               <EmptyState illustration={ILLUSTRATIONS.bee} title="Brak automatyzacji" description="Zacznij od gotowego szablonu albo zbuduj własną rutynę: wyzwalacz + akcje." />
@@ -121,7 +126,19 @@ export function AutomationsPage() {
   );
 }
 
-function AutomationRow({ automation: a, triggerLabel, projectName, ownerName, canEdit }: { automation: AutomationDef; triggerLabel: string; projectName: string | undefined; ownerName: string | undefined; canEdit: boolean }) {
+function AutomationRow({
+  automation: a,
+  triggerLabel,
+  projectName,
+  ownerName,
+  canEdit,
+}: {
+  automation: AutomationDef;
+  triggerLabel: string;
+  projectName: string | undefined;
+  ownerName: string | undefined;
+  canEdit: boolean;
+}) {
   const save = useSaveAutomation();
   return (
     <li className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/60">

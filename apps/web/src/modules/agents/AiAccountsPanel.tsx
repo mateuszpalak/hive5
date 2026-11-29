@@ -137,7 +137,18 @@ export function LoginDialog({ provider, open, onClose }: { provider: ProviderInf
                 error={complete.isError ? (complete.error as Error).message : expired ? 'Logowanie wygasło — zamknij okno i zacznij od nowa.' : undefined}
                 help={login.instructions ?? `Kod jest ważny jeszcze ${left}.`}
               >
-                {(p) => <Input {...p} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Wklej kod autoryzacyjny" autoComplete="off" spellCheck={false} className="font-mono" data-autofocus />}
+                {(p) => (
+                  <Input
+                    {...p}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder="Wklej kod autoryzacyjny"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="font-mono"
+                    data-autofocus
+                  />
+                )}
               </Field>
             </li>
           </ol>
@@ -271,7 +282,9 @@ function ProviderCard({ provider, uninstalled = false }: { provider: ProviderInf
           <Download className="size-4 text-info" />
           <span className="min-w-0 flex-1">
             Dostępna nowa wersja pluginu: <strong>v{provider.latestVersion}</strong>
-            {provider.changelog.find((c) => c.version === provider.latestVersion)?.notes && <span className="block text-xs text-muted">{provider.changelog.find((c) => c.version === provider.latestVersion)?.notes}</span>}
+            {provider.changelog.find((c) => c.version === provider.latestVersion)?.notes && (
+              <span className="block text-xs text-muted">{provider.changelog.find((c) => c.version === provider.latestVersion)?.notes}</span>
+            )}
           </span>
           {hasRole('admin') ? (
             <Button

@@ -213,11 +213,7 @@ export async function setAgentStatus(
 }
 
 /** F11 `set_status`: set (or, with no emoji and text, clear) the agent's status line. */
-export async function setStatusLine(
-  db: Queryable,
-  agentId: Id,
-  input: { emoji: string | null; text: string; expiresAt: IsoDate | null; runId: Id | null },
-): Promise<AgentStatusLine | null> {
+export async function setStatusLine(db: Queryable, agentId: Id, input: { emoji: string | null; text: string; expiresAt: IsoDate | null; runId: Id | null }): Promise<AgentStatusLine | null> {
   const clear = !input.emoji && !input.text;
   const [row] = await db<AgentRow[]>`
     UPDATE agents SET
@@ -383,7 +379,10 @@ export async function userNames(db: Queryable, ids: Id[]): Promise<Map<Id, strin
 /** PLQ-414: runs with their payer („na limicie: …”) — see `resolveRunPayer` */
 export async function withPayers<T extends Pick<AgentRunDetails, 'actingUserId' | 'executorUserId' | 'context'>>(db: Queryable, runs: T[]): Promise<(T & { payer: RunPayer })[]> {
   const payers = runs.map((r) => resolveRunPayer(r));
-  const names = await userNames(db, payers.map((p) => p.userId));
+  const names = await userNames(
+    db,
+    payers.map((p) => p.userId),
+  );
   return runs.map((r, i) => ({ ...r, payer: { ...payers[i]!, name: names.get(payers[i]!.userId) ?? null } }));
 }
 

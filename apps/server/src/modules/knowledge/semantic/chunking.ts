@@ -30,7 +30,10 @@ export interface ChunkOptions {
 function pieces(text: string, max: number): string[] {
   const out: string[] = [];
   for (const para of text.split(/\n\s*\n+/)) {
-    const p = para.replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+    const p = para
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\s*\n\s*/g, '\n')
+      .trim();
     if (!p) continue;
     if (p.length <= max) {
       out.push(p);

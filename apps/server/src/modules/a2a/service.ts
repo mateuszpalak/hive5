@@ -89,9 +89,7 @@ export function createA2AService(ctx: ModuleContext, remote: RemoteAgents): A2AS
     cancel: (taskId, actingUserId) => remote.cancel(taskId, actingUserId),
     agentTools: (orgId) => remoteAgentTools(ctx, remote, orgId),
     async mentionables(orgId) {
-      return (await repo.listRemoteAgents(ctx.db, orgId))
-        .filter((a) => a.enabled)
-        .map((a) => ({ id: a.id, slug: a.slug, name: a.name, description: a.card?.description ?? '' }));
+      return (await repo.listRemoteAgents(ctx.db, orgId)).filter((a) => a.enabled).map((a) => ({ id: a.id, slug: a.slug, name: a.name, description: a.card?.description ?? '' }));
     },
 
     async listExposures(orgId) {

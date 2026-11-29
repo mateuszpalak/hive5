@@ -113,7 +113,18 @@ export function toHandoff(r: HandoffRow, agentName: string | null = null): Hando
 
 export async function insertHandoff(
   db: Queryable,
-  input: { orgId: Id; requesterId: Id; executorId: Id; agentId: Id | null; prompt: string; context: JsonObject; source: HandoffSource; estimate: string; maxTurns: number | null; maxMinutes: number | null },
+  input: {
+    orgId: Id;
+    requesterId: Id;
+    executorId: Id;
+    agentId: Id | null;
+    prompt: string;
+    context: JsonObject;
+    source: HandoffSource;
+    estimate: string;
+    maxTurns: number | null;
+    maxMinutes: number | null;
+  },
 ): Promise<HandoffRow> {
   const [row] = await db<{ id: Id }[]>`
     INSERT INTO team_handoffs (org_id, requester_id, executor_id, agent_id, prompt, context, source, estimate, max_turns, max_minutes)
@@ -135,13 +146,14 @@ export async function handoffByRun(db: Queryable, runId: Id): Promise<HandoffRow
 }
 
 export async function listHandoffs(db: Queryable, input: { orgId: Id; userId: Id; box: 'incoming' | 'outgoing' | 'all'; statuses?: HandoffStatus[]; limit?: number }): Promise<HandoffRow[]> {
-  const where =
-    input.box === 'incoming' ? 'h.executor_id = $2' : input.box === 'outgoing' ? 'h.requester_id = $2' : '(h.executor_id = $2 OR h.requester_id = $2)';
+  const where = input.box === 'incoming' ? 'h.executor_id = $2' : input.box === 'outgoing' ? 'h.requester_id = $2' : '(h.executor_id = $2 OR h.requester_id = $2)';
   const statuses = input.statuses?.length ? input.statuses : null;
-  return db.unsafe<HandoffRow[]>(
-    `${SELECT} WHERE h.org_id = $1 AND ${where} AND ($3::text[] IS NULL OR h.status = ANY($3::text[])) ORDER BY h.created_at DESC LIMIT $4`,
-    [input.orgId, input.userId, statuses, Math.min(input.limit ?? 50, 200)] as never[],
-  );
+  return db.unsafe<HandoffRow[]>(`${SELECT} WHERE h.org_id = $1 AND ${where} AND ($3::text[] IS NULL OR h.status = ANY($3::text[])) ORDER BY h.created_at DESC LIMIT $4`, [
+    input.orgId,
+    input.userId,
+    statuses,
+    Math.min(input.limit ?? 50, 200),
+  ] as never[]);
 }
 
 /** Move a handoff from one of `from` to `to` (atomic; null when it was not in `from`). */
@@ -150,7 +162,17 @@ export async function transition(
   id: Id,
   from: HandoffStatus[],
   to: HandoffStatus,
-  patch: { runnerTarget?: string | null; maxTurns?: number | null; comment?: string | null; runId?: Id | null; usage?: Handoff['usage']; autoAccepted?: boolean; deadlineAt?: Date | null; decided?: boolean; finished?: boolean } = {},
+  patch: {
+    runnerTarget?: string | null;
+    maxTurns?: number | null;
+    comment?: string | null;
+    runId?: Id | null;
+    usage?: Handoff['usage'];
+    autoAccepted?: boolean;
+    deadlineAt?: Date | null;
+    decided?: boolean;
+    finished?: boolean;
+  } = {},
 ): Promise<HandoffRow | null> {
   const [row] = await db<{ id: Id }[]>`
     UPDATE team_handoffs SET

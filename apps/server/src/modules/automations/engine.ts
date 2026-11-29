@@ -25,20 +25,15 @@ export function isNoChangesResult(result: string | null | undefined, customMarke
   if (customMarker && result.trim().toLowerCase().startsWith(customMarker.trim().toLowerCase())) return true;
   NO_CHANGES_RE.lastIndex = 0;
   if (!NO_CHANGES_RE.test(result)) return false;
-  const rest = result.replace(NO_CHANGES_RE, '').replace(/[\s.!…-]+/g, ' ').trim();
+  const rest = result
+    .replace(NO_CHANGES_RE, '')
+    .replace(/[\s.!…-]+/g, ' ')
+    .trim();
   return rest.length <= 80;
 }
 
 /** Events never used as triggers (too chatty or would loop). */
-const IGNORED_EVENTS = new Set<string>([
-  'presence.changed',
-  'notification',
-  'chat.message.streaming',
-  'chat.unread.changed',
-  'chat.reaction.changed',
-  'agent.run.event',
-  'user.settings.changed',
-]);
+const IGNORED_EVENTS = new Set<string>(['presence.changed', 'notification', 'chat.message.streaming', 'chat.unread.changed', 'chat.reaction.changed', 'agent.run.event', 'user.settings.changed']);
 
 /**
  * The only internal events that may trigger automations. User-scoped events (private memories,
@@ -476,8 +471,7 @@ export class AutomationEngine {
         if (!agent || agent.orgId !== automation.orgId) throw new Error('Agent nie istnieje w tej organizacji');
         const instruction = renderTemplate(action.instruction, vars);
         const payloadText = truncate(JSON.stringify(vars['payload'] ?? {}, null, 2), 8000);
-        const prompt =
-          `${instruction}\n\n<dane_wyzwalacza>\n${payloadText}\n</dane_wyzwalacza>` + NO_CHANGES_HINT;
+        const prompt = `${instruction}\n\n<dane_wyzwalacza>\n${payloadText}\n</dane_wyzwalacza>` + NO_CHANGES_HINT;
         const projectId = typeof vars['projectId'] === 'string' && vars['projectId'] ? vars['projectId'] : undefined;
         const taskId = typeof getPath(vars, 'task.id') === 'string' ? (getPath(vars, 'task.id') as string) : undefined;
         // least privilege for webhook / event / third-person runs: server runner, no owner authority
@@ -562,18 +556,18 @@ export class AutomationEngine {
         const sourceKind = (['sentry', 'github', 'linear'].includes(external?.kind ?? '') ? external!.kind : 'hive') as TaskSourceKind;
         const taskKey = action.dedupeKey ? renderTemplate(action.dedupeKey, vars).trim().slice(0, 500) : '';
         const input: CreateTaskInput = {
-            orgId: automation.orgId,
-            projectId,
-            title,
-            description,
-            ...(action.priority ? { priority: action.priority } : {}),
-            ...(assignee ? { assignee } : {}),
-            ...(action.labels?.length ? { labels: action.labels.map((l) => renderTemplate(l, vars)).filter(Boolean) } : {}),
-            source: { kind: sourceKind, ...(external?.id ? { externalId: String(external.id) } : {}), ...(external?.url ? { url: external.url } : {}) },
-            context: { automation: { id: automation.id, name: automation.name, runId: run.id }, trigger: (vars['payload'] ?? {}) as Json },
-            ...(external?.url ? { links: [{ kind: 'url', url: external.url, title: external.kind === 'sentry' ? 'Sentry' : external.kind === 'github' ? 'GitHub' : 'Źródło' }] } : {}),
-            ...(action.startWorkflowId ? { startWorkflowId: action.startWorkflowId, startWorkflowProvenance: actionProvenance(automation.id, run) } : {}),
-          };
+          orgId: automation.orgId,
+          projectId,
+          title,
+          description,
+          ...(action.priority ? { priority: action.priority } : {}),
+          ...(assignee ? { assignee } : {}),
+          ...(action.labels?.length ? { labels: action.labels.map((l) => renderTemplate(l, vars)).filter(Boolean) } : {}),
+          source: { kind: sourceKind, ...(external?.id ? { externalId: String(external.id) } : {}), ...(external?.url ? { url: external.url } : {}) },
+          context: { automation: { id: automation.id, name: automation.name, runId: run.id }, trigger: (vars['payload'] ?? {}) as Json },
+          ...(external?.url ? { links: [{ kind: 'url', url: external.url, title: external.kind === 'sentry' ? 'Sentry' : external.kind === 'github' ? 'GitHub' : 'Źródło' }] } : {}),
+          ...(action.startWorkflowId ? { startWorkflowId: action.startWorkflowId, startWorkflowProvenance: actionProvenance(automation.id, run) } : {}),
+        };
         let task: Task;
         let reused = false;
         if (taskKey && typeof services.tasks.createTaskDeduped === 'function') {

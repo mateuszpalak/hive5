@@ -25,13 +25,7 @@ export class GoogleAuthError extends Error {
   override name = 'GoogleAuthError';
 }
 
-export function createGoogleOAuth(opts: {
-  clientId: string;
-  clientSecret: string;
-  fetch?: typeof fetch;
-  jwks?: JWTVerifyGetKey;
-  tokenUrl?: string;
-}): GoogleOAuth {
+export function createGoogleOAuth(opts: { clientId: string; clientSecret: string; fetch?: typeof fetch; jwks?: JWTVerifyGetKey; tokenUrl?: string }): GoogleOAuth {
   const doFetch = opts.fetch ?? fetch;
   const jwks = opts.jwks ?? createRemoteJWKSet(new URL(GOOGLE_JWKS_URL));
   const tokenUrl = opts.tokenUrl ?? GOOGLE_TOKEN_URL;

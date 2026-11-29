@@ -115,4 +115,3 @@ export interface ThreadSubscriptionInfo {
 }
 
 export type { ChatRemindersService } from '@hive/contracts';
-

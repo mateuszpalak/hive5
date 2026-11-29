@@ -68,7 +68,11 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
             <span className="min-w-0 flex-1">{info.error}</span>
             {info.installed && (
-              <Button size="sm" variant="outline" onClick={() => void platform.core.start().then(refresh, (err: Error) => toast.error('Nie udało się uruchomić Hive5 Core', { description: err.message }))}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void platform.core.start().then(refresh, (err: Error) => toast.error('Nie udało się uruchomić Hive5 Core', { description: err.message }))}
+              >
                 Uruchom
               </Button>
             )}
@@ -85,7 +89,13 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
             </Button>
           </div>
         ) : (
-          <PairedSettings device={device!} shareDevice={info?.settings.shareDevice ?? false} keepRunning={info?.settings.keepRunning ?? true} memberName={memberName} onUnpair={() => setUnpairing(true)} />
+          <PairedSettings
+            device={device!}
+            shareDevice={info?.settings.shareDevice ?? false}
+            keepRunning={info?.settings.keepRunning ?? true}
+            memberName={memberName}
+            onUnpair={() => setUnpairing(true)}
+          />
         )}
         <LocalClaude />
         {info?.connected && <LocalSessions />}
@@ -116,7 +126,19 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
   );
 }
 
-function PairedSettings({ device, shareDevice, keepRunning, memberName, onUnpair }: { device: Device; shareDevice: boolean; keepRunning: boolean; memberName: (id: string) => string; onUnpair: () => void }) {
+function PairedSettings({
+  device,
+  shareDevice,
+  keepRunning,
+  memberName,
+  onUnpair,
+}: {
+  device: Device;
+  shareDevice: boolean;
+  keepRunning: boolean;
+  memberName: (id: string) => string;
+  onUnpair: () => void;
+}) {
   const qc = useQueryClient();
   const runner = useLocalRunner(true);
   const [busy, setBusy] = useState(false);
@@ -220,7 +242,13 @@ function ProjectPaths({ projects, enabled }: { projects: Record<string, string>;
                   <p className="truncate text-sm font-medium">{p.name}</p>
                   {p.settings.githubRepo && <p className="truncate text-xs text-muted">{p.settings.githubRepo}</p>}
                 </div>
-                <Input className="min-w-48 flex-1 font-mono text-xs" value={v} placeholder="/ścieżka/do/repozytorium" aria-label={`Ścieżka repozytorium projektu ${p.name}`} onChange={(e) => setDraft((d) => ({ ...d, [p.id]: e.target.value }))} />
+                <Input
+                  className="min-w-48 flex-1 font-mono text-xs"
+                  value={v}
+                  placeholder="/ścieżka/do/repozytorium"
+                  aria-label={`Ścieżka repozytorium projektu ${p.name}`}
+                  onChange={(e) => setDraft((d) => ({ ...d, [p.id]: e.target.value }))}
+                />
                 <Button
                   size="icon-sm"
                   variant="ghost"
@@ -281,12 +309,15 @@ function LocalClaude() {
       {s && !s.loggedIn && (
         <div className="mt-2 space-y-1 text-muted">
           {s.error && <p className="text-xs">{s.error}</p>}
-          <p>
-            {s.installed ? 'Zaloguj się kontem Claude w terminalu:' : 'Zainstaluj Claude Code, a potem zaloguj się:'}{' '}
-          </p>
+          <p>{s.installed ? 'Zaloguj się kontem Claude w terminalu:' : 'Zainstaluj Claude Code, a potem zaloguj się:'} </p>
           <div className="flex items-center gap-2">
             <code className="rounded bg-surface px-2 py-1 font-mono text-xs">{s.installed ? 'claude auth login' : 'npm install -g @anthropic-ai/claude-code && claude auth login'}</code>
-            <Button size="icon-sm" variant="ghost" aria-label="Kopiuj polecenie" onClick={() => copy(s.installed ? 'claude auth login' : 'npm install -g @anthropic-ai/claude-code && claude auth login')}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Kopiuj polecenie"
+              onClick={() => copy(s.installed ? 'claude auth login' : 'npm install -g @anthropic-ai/claude-code && claude auth login')}
+            >
               <Copy className="size-3.5" />
             </Button>
           </div>
@@ -414,7 +445,8 @@ function LocalSessions() {
     let cancelled = false;
     void platform.core
       .onEvent((e) => {
-        if (e.type === 'session.status' || e.type === 'session.created' || e.type === 'session.exited' || e.type.startsWith('approval.')) void qc.invalidateQueries({ queryKey: [...runnerKeys.local, 'sessions'] });
+        if (e.type === 'session.status' || e.type === 'session.created' || e.type === 'session.exited' || e.type.startsWith('approval.'))
+          void qc.invalidateQueries({ queryKey: [...runnerKeys.local, 'sessions'] });
       })
       .then((u) => (cancelled ? u() : (off = u)));
     return () => {

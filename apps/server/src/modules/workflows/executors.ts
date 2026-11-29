@@ -61,10 +61,14 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve();
     const t = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => {
-      clearTimeout(t);
-      resolve();
-    }, { once: true });
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(t);
+        resolve();
+      },
+      { once: true },
+    );
   });
 }
 
@@ -382,7 +386,8 @@ function errText(err: unknown): string {
  */
 export async function checkAppAction(ctx: ModuleContext, orgId: Id, action: string, params: JsonObject, key: string): Promise<ActionCheckResult> {
   const slug = action.split('.')[0] ?? '';
-  const marketplace = ctx.services.optional('marketplace') as (MarketplaceService & { getAppContext?: (i: { orgId: Id; slug: string }) => Promise<{ plugin: unknown; context: AppContext }> }) | undefined;
+  const marketplace = ctx.services.optional('marketplace') as
+    (MarketplaceService & { getAppContext?: (i: { orgId: Id; slug: string }) => Promise<{ plugin: unknown; context: AppContext }> }) | undefined;
   let handle: { plugin: unknown; context: AppContext } | null = null;
   if (marketplace && typeof marketplace.getAppContext === 'function') {
     try {
@@ -723,9 +728,7 @@ export const approvalExecutor: Executor = async (ec) => {
     deciderIds,
   });
   await ec.setMeta({ approvalId: approval.id, approverIds });
-  ec.log(
-    `Czeka na decyzję: ${approverIds.length} os. zatwierdzających${mode === 'all' ? ' (wymagani wszyscy)' : minApprovals && minApprovals > 1 ? ` (wymagane ${minApprovals})` : ''}`,
-  );
+  ec.log(`Czeka na decyzję: ${approverIds.length} os. zatwierdzających${mode === 'all' ? ' (wymagani wszyscy)' : minApprovals && minApprovals > 1 ? ` (wymagane ${minApprovals})` : ''}`);
   if (ec.refreshGate) {
     await ec.refreshGate(approval.id).catch((err: unknown) => ec.ctx.log.warn({ err, runId: ec.run.id }, 'gate rules evaluation failed'));
   }
@@ -793,10 +796,7 @@ export const humanTaskExecutor: Executor = async (ec): Promise<StepOutcome> => {
   const title = s(ec.input['title']) || ec.node.label || 'Zadanie z workflow';
   const instruction = s(ec.input['instruction']);
   const rawAssignee = ec.node.config['assignee'];
-  const admins =
-    rawAssignee === 'project_admins' || rawAssignee === 'org_admins'
-      ? (await ec.ctx.identity.listMembers(ec.run.orgId)).filter((m) => m.role !== 'member').map((m) => m.userId)
-      : [];
+  const admins = rawAssignee === 'project_admins' || rawAssignee === 'org_admins' ? (await ec.ctx.identity.listMembers(ec.run.orgId)).filter((m) => m.role !== 'member').map((m) => m.userId) : [];
   const assignee = asActor(rawAssignee, ec.run, ec.scope, admins) ?? asActor(ec.input['assignee'], ec.run, ec.scope);
   const tasks = ec.ctx.services.optional('tasks');
   const projectId = s(ec.input['projectId']) || ec.run.projectId;
@@ -861,4 +861,3 @@ export function renderInput(node: WorkflowNode, scope: Record<string, unknown>):
   const input = renderDeep(cfg, scope, report) as JsonObject;
   return { input, ...report };
 }
-

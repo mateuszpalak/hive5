@@ -15,7 +15,9 @@ export function agentsDashboard(db: Queryable, extra: { proposals?: DecisionSour
   return {
     id: 'agents',
     async collect(q) {
-      const approvals = await db<{ id: Id; runId: Id; kind: 'tool' | 'request'; tool: string | null; input: unknown; title: string; detail: string; createdAt: string; agentName: string; projectId: Id | null }[]>`
+      const approvals = await db<
+        { id: Id; runId: Id; kind: 'tool' | 'request'; tool: string | null; input: unknown; title: string; detail: string; createdAt: string; agentName: string; projectId: Id | null }[]
+      >`
         SELECT ap.id, ap.run_id, ap.kind, ap.tool, ap.input, ap.title, ap.detail, ap.created_at, a.name AS agent_name, r.context ->> 'projectId' AS project_id
         FROM agent_approvals ap JOIN agents a ON a.id = ap.agent_id JOIN agent_runs r ON r.id = ap.run_id
         WHERE ap.org_id = ${q.orgId} AND ap.status = 'pending' AND ap.acting_user_id = ${q.userId}

@@ -94,7 +94,11 @@ function WorkflowCard({ workflow, onRun }: { workflow: WorkflowListItem; onRun: 
       {workflow.description && <p className="line-clamp-2 text-sm text-muted">{workflow.description}</p>}
       <KindStrip workflow={workflow} />
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3">
-        <span className="text-xs text-subtle">{workflow.stats.total ? `${workflow.stats.total} ${plural(workflow.stats.total, 'przebieg', 'przebiegi', 'przebiegów')} · ostatni ${relativeTime(workflow.stats.lastRunAt)}` : 'Jeszcze nie uruchomiono'}</span>
+        <span className="text-xs text-subtle">
+          {workflow.stats.total
+            ? `${workflow.stats.total} ${plural(workflow.stats.total, 'przebieg', 'przebiegi', 'przebiegów')} · ostatni ${relativeTime(workflow.stats.lastRunAt)}`
+            : 'Jeszcze nie uruchomiono'}
+        </span>
         <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRun}>
           Uruchom
         </Button>
@@ -239,7 +243,11 @@ export function ApprovalCard({ approval, memberName, viewerId }: { approval: Pen
       {(progress || waiting) && (
         <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
           {progress && <span className={cn('font-medium', satisfied ? 'text-success' : 'text-fg')}>{progress}</span>}
-          {progress && waiting && <span className="text-subtle" aria-hidden>·</span>}
+          {progress && waiting && (
+            <span className="text-subtle" aria-hidden>
+              ·
+            </span>
+          )}
           {waiting && <span className="text-muted">{waiting}</span>}
         </p>
       )}
@@ -369,7 +377,11 @@ export function WorkflowsPage() {
               </div>
             </div>
           ) : (
-            <EmptyState illustration={ILLUSTRATIONS.bee} title="Nic do zatwierdzenia" description="Wszystkie bramki przepuszczone. Gdy przebieg dojdzie do bramki, w której zatwierdzasz, pojawi się tutaj." />
+            <EmptyState
+              illustration={ILLUSTRATIONS.bee}
+              title="Nic do zatwierdzenia"
+              description="Wszystkie bramki przepuszczone. Gdy przebieg dojdzie do bramki, w której zatwierdzasz, pojawi się tutaj."
+            />
           ))}
       </div>
       <NewWorkflowDialog open={creating} onClose={() => setCreating(false)} />

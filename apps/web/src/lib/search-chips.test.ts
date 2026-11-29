@@ -17,9 +17,34 @@ const ctx: ChipContext = {
     { id: 'c-gen', name: 'ogólny', kind: 'public' },
     { id: 'c-dev', name: 'dev', kind: 'private' },
     { id: 'c-old', name: 'stary', kind: 'public', archivedAt: '2026-01-01T00:00:00Z' },
-    { id: 'c-dm-bob', name: '', kind: 'dm', members: [{ kind: 'user', id: ME }, { kind: 'user', id: 'u-bob' }] },
-    { id: 'c-dm-rev', name: '', kind: 'dm', members: [{ kind: 'user', id: ME }, { kind: 'agent', id: 'a-rev' }] },
-    { id: 'c-group', name: '', kind: 'group_dm', members: [{ kind: 'user', id: ME }, { kind: 'user', id: 'u-bob' }, { kind: 'agent', id: 'a-rev' }] },
+    {
+      id: 'c-dm-bob',
+      name: '',
+      kind: 'dm',
+      members: [
+        { kind: 'user', id: ME },
+        { kind: 'user', id: 'u-bob' },
+      ],
+    },
+    {
+      id: 'c-dm-rev',
+      name: '',
+      kind: 'dm',
+      members: [
+        { kind: 'user', id: ME },
+        { kind: 'agent', id: 'a-rev' },
+      ],
+    },
+    {
+      id: 'c-group',
+      name: '',
+      kind: 'group_dm',
+      members: [
+        { kind: 'user', id: ME },
+        { kind: 'user', id: 'u-bob' },
+        { kind: 'agent', id: 'a-rev' },
+      ],
+    },
   ],
 };
 

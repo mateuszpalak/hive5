@@ -174,9 +174,7 @@ export function useCommentMutations(taskId: Id) {
   const add = useMutation({
     mutationFn: (body: string) => api.post<{ comment: TaskComment }>(`/api/tasks/${taskId}/comments`, { body }),
     onSuccess: ({ comment }) => {
-      qc.setQueryData<TaskDetailResponse>(tasksKeys.detail(taskId), (prev) =>
-        prev && !prev.comments.some((c) => c.id === comment.id) ? { ...prev, comments: [...prev.comments, comment] } : prev,
-      );
+      qc.setQueryData<TaskDetailResponse>(tasksKeys.detail(taskId), (prev) => (prev && !prev.comments.some((c) => c.id === comment.id) ? { ...prev, comments: [...prev.comments, comment] } : prev));
     },
     onError: errorToast('Nie udało się dodać komentarza'),
   });

@@ -211,9 +211,7 @@ export function useSaveAgent(agentId?: Id) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (values: AgentFormValues) =>
-      agentId
-        ? (await api.patch<{ agent: AgentDetails }>(`/api/agents/${agentId}`, toAgentBody(values))).agent
-        : (await api.post<{ agent: AgentDetails }>('/api/agents', toAgentBody(values))).agent,
+      agentId ? (await api.patch<{ agent: AgentDetails }>(`/api/agents/${agentId}`, toAgentBody(values))).agent : (await api.post<{ agent: AgentDetails }>('/api/agents', toAgentBody(values))).agent,
     onSuccess: (agent) => {
       void qc.invalidateQueries({ queryKey: agentKeys.list(agent.orgId) });
       void qc.invalidateQueries({ queryKey: agentKeys.detail(agent.id) });

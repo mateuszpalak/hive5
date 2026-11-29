@@ -410,7 +410,14 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
           if (client && tracker.taskId && !isTerminal(tracker.state)) {
             await client.cancelTask({ tenant: '', id: tracker.taskId, metadata: undefined }, { signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
           }
-          row = await repo.updateRemoteTask(ctx.db, row.id, { state: 'canceled', taskId: tracker.taskId, contextId: tracker.contextId, artifacts: tracker.stored(), output: tracker.output() || null, error: reason });
+          row = await repo.updateRemoteTask(ctx.db, row.id, {
+            state: 'canceled',
+            taskId: tracker.taskId,
+            contextId: tracker.contextId,
+            artifacts: tracker.stored(),
+            output: tracker.output() || null,
+            error: reason,
+          });
         } else {
           const classified = classifyError(err);
           const { status, message } = probe.authStatus
@@ -418,7 +425,14 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
             : classified;
           ctx.log.warn({ err, remoteAgentId: agent.id }, 'a2a remote call failed');
           if (status) await repo.updateRemoteAgent(ctx.db, agent.id, { status, statusMessage: message, checked: true });
-          row = await repo.updateRemoteTask(ctx.db, row.id, { state: 'failed', taskId: tracker.taskId, contextId: tracker.contextId, artifacts: tracker.stored(), output: tracker.output() || null, error: message });
+          row = await repo.updateRemoteTask(ctx.db, row.id, {
+            state: 'failed',
+            taskId: tracker.taskId,
+            contextId: tracker.contextId,
+            artifacts: tracker.stored(),
+            output: tracker.output() || null,
+            error: message,
+          });
         }
       } finally {
         clearTimeout(timer);
@@ -461,8 +475,7 @@ export function createRemoteAgents(ctx: ModuleContext, opts: RemoteAgentsOptions
       return updated;
     },
 
-    listTasks: (remoteAgentId: Id, actingUserId?: Id, limit?: number) =>
-      repo.listRemoteTasks(ctx.db, { remoteAgentId, ...(actingUserId ? { actingUserId } : {}), ...(limit ? { limit } : {}) }),
+    listTasks: (remoteAgentId: Id, actingUserId?: Id, limit?: number) => repo.listRemoteTasks(ctx.db, { remoteAgentId, ...(actingUserId ? { actingUserId } : {}), ...(limit ? { limit } : {}) }),
 
     abortAll(reason: string) {
       for (const ctl of running.values()) ctl.abort(new Error(reason));

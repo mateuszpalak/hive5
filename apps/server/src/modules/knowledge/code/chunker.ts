@@ -123,7 +123,8 @@ function splitFlat(lines: string[], from: number, to: number, o: Required<CodeCh
       if (blank(lines[end]!) && end > start) lastBlank = end;
       end += 1;
     }
-    if (end === start) end = start + 1; // one huge line
+    if (end === start)
+      end = start + 1; // one huge line
     else if (end < to && lastBlank > start + (end - start) / 2) end = lastBlank;
     out.push({ from: start, to: end, context });
     start = end;
@@ -191,7 +192,12 @@ export function symbolOf(content: string, family: LanguageFamily): string | null
   const lines = content.split('\n');
   if (family === 'markdown') {
     const h = lines.find((l) => /^#{1,6}\s/.test(l.trim()));
-    return h ? h.trim().replace(/^#+\s*/, '').slice(0, 120) : null;
+    return h
+      ? h
+          .trim()
+          .replace(/^#+\s*/, '')
+          .slice(0, 120)
+      : null;
   }
   for (const line of lines) {
     const t = line.trim();

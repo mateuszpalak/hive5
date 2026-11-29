@@ -9,8 +9,18 @@ import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 describe('cheapestModel', () => {
   it('prefers Haiku, then a small/fast model, else the provider default', () => {
-    expect(cheapestModel([{ id: 'sonnet', label: 'Sonnet' }, { id: 'haiku', label: 'Claude Haiku (szybki)' }])).toBe('haiku');
-    expect(cheapestModel([{ id: 'big', label: 'Big' }, { id: 'gpt-mini', label: 'Mini' }])).toBe('gpt-mini');
+    expect(
+      cheapestModel([
+        { id: 'sonnet', label: 'Sonnet' },
+        { id: 'haiku', label: 'Claude Haiku (szybki)' },
+      ]),
+    ).toBe('haiku');
+    expect(
+      cheapestModel([
+        { id: 'big', label: 'Big' },
+        { id: 'gpt-mini', label: 'Mini' },
+      ]),
+    ).toBe('gpt-mini');
     expect(cheapestModel([{ id: 'sonnet', label: 'Sonnet' }])).toBeUndefined();
   });
 });

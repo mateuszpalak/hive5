@@ -173,7 +173,10 @@ class Client {
 
   /** raw GET with this user's token (downloads) */
   raw(path: string, init: RequestInit = {}): Promise<Response> {
-    return fetch(path.startsWith('http') ? path : `${BASE}${path}`, { ...init, headers: { authorization: `Bearer ${this.token}`, ...(this.orgId ? { 'x-hive-org': this.orgId } : {}), ...(init.headers ?? {}) } });
+    return fetch(path.startsWith('http') ? path : `${BASE}${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${this.token}`, ...(this.orgId ? { 'x-hive-org': this.orgId } : {}), ...(init.headers ?? {}) },
+    });
   }
 
   get = (p: string, expect?: number) => this.req('GET', p, undefined, expect);
@@ -229,11 +232,11 @@ async function mcp(token: string, orgId: string, method: string, params: Json, i
   // either plain JSON or an SSE stream with `data:` lines
   const payload = text.trim().startsWith('{')
     ? text
-    : text
+    : (text
         .split('\n')
         .filter((l) => l.startsWith('data:'))
         .map((l) => l.slice(5).trim())
-        .pop() ?? '{}';
+        .pop() ?? '{}');
   const msg = JSON.parse(payload) as Json;
   assert(!msg['error'], `/mcp ${method}: ${JSON.stringify(msg['error'])}`);
   return msg['result'];
@@ -264,9 +267,7 @@ async function main(): Promise<void> {
   await bartek.connect();
   ok('websocket connected (2 users)');
 
-  const project = (
-    await ala.post('/api/projects', { name: `Smoke ${RUN}`, slug: `smoke-${RUN}`, description: 'Projekt testu e2e' }, 201)
-  )['project'] as Json;
+  const project = (await ala.post('/api/projects', { name: `Smoke ${RUN}`, slug: `smoke-${RUN}`, description: 'Projekt testu e2e' }, 201))['project'] as Json;
   ok('create project', project['slug']);
 
   // ---- chat: public channel ---------------------------------------------------------------
@@ -288,11 +289,7 @@ async function main(): Promise<void> {
 
   // ---- chat: private channel --------------------------------------------------------------
   await check('private channel (member sees, outsider does not)', async () => {
-    const { channel } = await ala.post(
-      '/api/chat/channels',
-      { name: `tajny-${RUN}`, kind: 'private', members: [{ kind: 'user', id: bartek.user['id'] }] },
-      201,
-    );
+    const { channel } = await ala.post('/api/chat/channels', { name: `tajny-${RUN}`, kind: 'private', members: [{ kind: 'user', id: bartek.user['id'] }] }, 201);
     const { message } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Tylko dla nas' }, 201);
     await bartek.waitEvent('chat.message.created', (p) => p['message']?.id === message.id);
     await cezary.get(`/api/chat/channels/${channel.id}/messages`, 404);
@@ -318,7 +315,10 @@ async function main(): Promise<void> {
       const { task: t } = await bartek.post(`/api/chat/messages/${rootId}/task`, { projectId: project['id'], includeThread: true }, 201);
       const transcript = String(t.context?.conversation?.transcript ?? '');
       assert(transcript.includes('Logowanie Google') && transcript.includes('błąd 500'), `transcript missing messages: ${transcript.slice(0, 200)}`);
-      assert(t.links?.some((l: Json) => l['kind'] === 'message'), 'task should link back to the message');
+      assert(
+        t.links?.some((l: Json) => l['kind'] === 'message'),
+        'task should link back to the message',
+      );
       return t;
     });
     if (task) ok('  task', `#${task['number']} ${task['title']}`);
@@ -331,7 +331,10 @@ async function main(): Promise<void> {
       assert(moved.status === 'in_progress', 'status not changed');
       await bartek.waitEvent('task.updated', (p) => p['task']?.id === task!['id'] && p['task']?.status === 'in_progress');
       const board = await bartek.get(`/api/tasks/projects/${project['id']}/board`);
-      assert(board['tasks'].some((t: Json) => t['id'] === task!['id'] && t['status'] === 'in_progress'), 'board does not reflect the move');
+      assert(
+        board['tasks'].some((t: Json) => t['id'] === task!['id'] && t['status'] === 'in_progress'),
+        'board does not reflect the move',
+      );
       return board['columns'].map((c: Json) => c['key']).join(' → ');
     });
   }
@@ -342,7 +345,12 @@ async function main(): Promise<void> {
     const res = await ala.post('/api/marketplace/installations', { kind: 'agent', slug: 'code-reviewer' }, 201);
     const installed = (await ala.get('/api/marketplace/installations'))['installations'] as Json[];
     const has = (kind: string, slug: string) => installed.some((i) => i['kind'] === kind && i['slug'] === slug);
-    for (const [k, s] of [['agent', 'code-reviewer'], ['skill', 'review-checklist'], ['skill', 'security-review'], ['app', 'github']] as const) {
+    for (const [k, s] of [
+      ['agent', 'code-reviewer'],
+      ['skill', 'review-checklist'],
+      ['skill', 'security-review'],
+      ['app', 'github'],
+    ] as const) {
       assert(has(k, s), `${k}:${s} not installed`);
     }
     // the agent itself is created by the agents module from the marketplace.installed event
@@ -379,9 +387,15 @@ async function main(): Promise<void> {
       const gate = (d['run']['steps'] as Json[]).find((s) => s['nodeId'] === 'gate_requirements');
       return gate && gate['status'] === 'blocked' && d['run']['status'] === 'blocked' ? d : null;
     });
-    assert((gated['artifacts'] as Json[]).some((a) => a['name'] === 'prd'), 'manual result was not saved as the prd artifact');
+    assert(
+      (gated['artifacts'] as Json[]).some((a) => a['name'] === 'prd'),
+      'manual result was not saved as the prd artifact',
+    );
     const pending = (await ala.get('/api/workflows/approvals/pending'))['approvals'] as Json[];
-    assert(pending.some((a) => a['runId'] === run.id), 'gate not in my pending approvals');
+    assert(
+      pending.some((a) => a['runId'] === run.id),
+      'gate not in my pending approvals',
+    );
     // 3) approve → next step (plan agent) starts (and fails without Claude)
     await ala.post(`/api/workflows/runs/${run.id}/approvals/gate_requirements`, { decision: 'approve', comment: 'OK' });
     const after = await waitUntil('plan step started', async () => {
@@ -404,14 +418,23 @@ async function main(): Promise<void> {
     );
     const search = await bartek.get(`/api/knowledge/search?q=${encodeURIComponent(word)}`);
     const hits = (search['hits'] ?? search['results'] ?? []) as Json[];
-    assert(hits.some((h) => (h['doc']?.id ?? h['id']) === doc.id), `search did not find the doc: ${JSON.stringify(search).slice(0, 200)}`);
+    assert(
+      hits.some((h) => (h['doc']?.id ?? h['id']) === doc.id),
+      `search did not find the doc: ${JSON.stringify(search).slice(0, 200)}`,
+    );
     const { token } = await bartek.post('/api/me/tokens', { name: `smoke ${RUN}` });
     const init = await mcp(token, bartek.orgId, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'hive-smoke', version: '1' } });
     assert(init['serverInfo'], 'MCP initialize without serverInfo');
     const tools = await mcp(token, bartek.orgId, 'tools/list', {}, 2);
-    assert((tools['tools'] as Json[]).some((t) => t['name'] === 'search_knowledge'), 'MCP has no search_knowledge');
+    assert(
+      (tools['tools'] as Json[]).some((t) => t['name'] === 'search_knowledge'),
+      'MCP has no search_knowledge',
+    );
     const found = await mcp(token, bartek.orgId, 'tools/call', { name: 'search_knowledge', arguments: { query: word } }, 3);
-    assert(JSON.stringify(found).includes(doc.id) || JSON.stringify(found).includes(word) || JSON.stringify(found).includes('ADR'), `MCP search did not return the doc: ${JSON.stringify(found).slice(0, 300)}`);
+    assert(
+      JSON.stringify(found).includes(doc.id) || JSON.stringify(found).includes(word) || JSON.stringify(found).includes('ADR'),
+      `MCP search did not return the doc: ${JSON.stringify(found).slice(0, 300)}`,
+    );
     // the MCP endpoint never accepts the browser cookie / anonymous calls
     const anon = await fetch(`${BASE}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     assert(anon.status === 401, `anonymous /mcp should be 401 (is ${anon.status})`);
@@ -440,7 +463,10 @@ async function main(): Promise<void> {
     });
     assert(run['status'] === 'succeeded', `automation run ${run['status']}: ${run['error'] ?? ''}`);
     const { messages } = await ala.get(`/api/chat/channels/${channel.id}/messages`);
-    assert((messages as Json[]).some((m) => String(m['body']).startsWith('Dzień dobry!')), 'automation message not posted');
+    assert(
+      (messages as Json[]).some((m) => String(m['body']).startsWith('Dzień dobry!')),
+      'automation message not posted',
+    );
     return `następne uruchomienie ${automation['nextRunAt']}`;
   });
 
@@ -474,7 +500,9 @@ async function agentReply(client: Client, channelId: string, agentId: string, si
     'agent reply',
     async () => {
       const { messages } = await client.get(`/api/chat/channels/${channelId}/messages?limit=50`);
-      return (messages as Json[]).find((m) => m['author']?.kind === 'agent' && m['author']?.id === agentId && m['createdAt'] >= sinceIso && m['metadata']?.streaming !== true && String(m['body'] ?? '').length > 0);
+      return (messages as Json[]).find(
+        (m) => m['author']?.kind === 'agent' && m['author']?.id === agentId && m['createdAt'] >= sinceIso && m['metadata']?.streaming !== true && String(m['body'] ?? '').length > 0,
+      );
     },
     timeoutMs,
   );
@@ -554,7 +582,10 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     const before = bartek.events.length;
     const { message: reply } = await ala.post(`/api/chat/channels/${channel.id}/messages`, { body: 'Zamrażamy gałąź w piątek', threadId: root.id, alsoSendToChannel: true }, 201);
     const { messages } = await bartek.get(`/api/chat/channels/${channel.id}/messages?limit=20`);
-    assert((messages as Json[]).some((m) => m['id'] === reply.id), 'reply with „Wyślij też na kanał” is not in the channel');
+    assert(
+      (messages as Json[]).some((m) => m['id'] === reply.id),
+      'reply with „Wyślij też na kanał” is not in the channel',
+    );
     await waitUntil('thread notification for the follower', async () => bartek.events.slice(before).find((e) => e.type === 'notification' && e.payload['notification']?.kind === 'thread'));
     return 'obserwowany wątek + kanał';
   });
@@ -598,7 +629,13 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
     const graph = {
       nodes: [
         { id: 'start', kind: 'start', label: 'Start', position: { x: 0, y: 0 }, config: {} },
-        { id: 'gate', kind: 'approval', label: 'Akceptacja wydania', position: { x: 0, y: 100 }, config: { approvers: [ala.user['id'], bartek.user['id']], mode: 'all', criteria: '- Testy przechodzą\n- Changelog uzupełniony' } },
+        {
+          id: 'gate',
+          kind: 'approval',
+          label: 'Akceptacja wydania',
+          position: { x: 0, y: 100 },
+          config: { approvers: [ala.user['id'], bartek.user['id']], mode: 'all', criteria: '- Testy przechodzą\n- Changelog uzupełniony' },
+        },
         { id: 'end', kind: 'end', label: 'Koniec', position: { x: 0, y: 200 }, config: {} },
       ],
       edges: [
@@ -620,7 +657,10 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
       await ala.post(`/api/workflows/runs/${run.id}/approvals/gate/agent`, { agentId: agent['id'], decision: 'approve', comment: 'Agent: wygląda dobrze' });
       const s = await gateState();
       assert(s.d['run']['status'] === 'blocked', 'agent approval passed the gate');
-      assert((s.approval['agentOpinions'] as Json[]).some((o) => o['agentId'] === agent!['id']), 'agent opinion not recorded');
+      assert(
+        (s.approval['agentOpinions'] as Json[]).some((o) => o['agentId'] === agent!['id']),
+        'agent opinion not recorded',
+      );
       assert(s.req('no_agent_substitute')?.['state'] !== 'met' || s.approval['status'] === 'pending', 'agent opinion satisfied a requirement');
     }
     // Ala approves confirming only the first criterion → still blocked (Bartek + criterion 2 missing)
@@ -644,7 +684,10 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
   let tplChannel: Json | undefined;
   await check('v3 channel from template (Incydent): canvas, TTL, pins', async () => {
     const { templates } = await ala.get('/api/marketplace/channel-templates');
-    assert((templates as Json[]).some((t) => t['slug'] === 'incident'), 'built-in template „incident” missing');
+    assert(
+      (templates as Json[]).some((t) => t['slug'] === 'incident'),
+      'built-in template „incident” missing',
+    );
     const res = await ala.post('/api/marketplace/channels/from-template', { slug: 'incident', projectId: project['id'], variables: { name: `Płatności ${RUN}`, severity: 'SEV-1' } }, 201);
     tplChannel = res['channel'] as Json;
     assert(res['ttlDays'] === 7, `ttlDays ${res['ttlDays']}`);
@@ -659,11 +702,21 @@ async function v3Part(ala: Client, bartek: Client, project: Json): Promise<void>
   if (tplChannel) {
     await check('v3 canvas: concurrent edit → 409 canvas_conflict, history', async () => {
       const { canvas } = await ala.get(`/api/canvas/channels/${tplChannel!['id']}`);
-      const mine = await ala.put(`/api/canvas/channels/${tplChannel!['id']}`, { body: `${canvas.body}
-- 10:00 Ala: rollback`, expectedRevision: canvas.revision });
+      const mine = await ala.put(`/api/canvas/channels/${tplChannel!['id']}`, {
+        body: `${canvas.body}
+- 10:00 Ala: rollback`,
+        expectedRevision: canvas.revision,
+      });
       assert(mine['canvas'].revision === canvas.revision + 1, 'save did not bump the revision');
-      const conflict = await bartek.put(`/api/canvas/channels/${tplChannel!['id']}`, { body: `${canvas.body}
-- 10:01 Bartek: alert`, expectedRevision: canvas.revision }, 409);
+      const conflict = await bartek.put(
+        `/api/canvas/channels/${tplChannel!['id']}`,
+        {
+          body: `${canvas.body}
+- 10:01 Bartek: alert`,
+          expectedRevision: canvas.revision,
+        },
+        409,
+      );
       assert(JSON.stringify(conflict).includes('canvas_conflict'), `409 without canvas_conflict: ${JSON.stringify(conflict).slice(0, 200)}`);
       const { revisions } = await ala.get(`/api/canvas/channels/${tplChannel!['id']}/revisions`);
       return `${(revisions as Json[]).length} wersji`;
@@ -709,14 +762,24 @@ async function dashboardAndTeamPart(ala: Client, bartek: Client): Promise<void> 
   await check('team: shared limits, handoff request reaches the executor dashboard, rejected', async () => {
     await bartek.put('/api/team/settings', { visibility: 'org', acceptsRequests: true });
     const limits = await ala.get('/api/team/limits');
-    assert((limits['members'] as Json[]).some((m) => m['userId'] === bartek.user['id'] && m['acceptsRequests'] === true), 'Bartek not visible / not accepting');
+    assert(
+      (limits['members'] as Json[]).some((m) => m['userId'] === bartek.user['id'] && m['acceptsRequests'] === true),
+      'Bartek not visible / not accepting',
+    );
     const { agents } = await ala.get('/api/agents');
     let agent = (agents as Json[])[0];
     agent ??= (await ala.post('/api/agents', { name: `Smoke ${RUN}`, permissions: 'read_only' }, 201))['agent'];
-    const { handoff } = await ala.post('/api/team/handoffs', { executorId: bartek.user['id'], agentId: agent!['id'], prompt: 'Sprawdź coś (smoke)', source: { kind: 'manual', title: `Smoke ${RUN}` }, estimate: '1 tura' }, 201);
+    const { handoff } = await ala.post(
+      '/api/team/handoffs',
+      { executorId: bartek.user['id'], agentId: agent!['id'], prompt: 'Sprawdź coś (smoke)', source: { kind: 'manual', title: `Smoke ${RUN}` }, estimate: '1 tura' },
+      201,
+    );
     assert(handoff['status'] === 'pending', `status ${handoff['status']}`);
     const dash = await bartek.get('/api/dashboard');
-    assert((dash['decisions'] as Json[]).some((x) => x['kind'] === 'handoff' && x['ref']?.['handoffId'] === handoff['id']), 'handoff not on the executor dashboard');
+    assert(
+      (dash['decisions'] as Json[]).some((x) => x['kind'] === 'handoff' && x['ref']?.['handoffId'] === handoff['id']),
+      'handoff not on the executor dashboard',
+    );
     const { handoff: rejected } = await bartek.post(`/api/team/handoffs/${handoff['id']}/decide`, { decision: 'reject', comment: 'smoke' });
     assert(rejected['status'] === 'rejected', `status ${rejected['status']}`);
     return 'pending → rejected';
@@ -773,7 +836,13 @@ async function semanticPart(ala: Client, bartek: Client): Promise<void> {
     const { status } = await ala.get('/api/knowledge/semantic');
     const { doc } = await ala.post(
       '/api/knowledge/docs',
-      { scope: { kind: 'org' }, type: 'note', title: `Polityka urlopowa ${RUN}`, body: 'Każdy pracownik ma 26 dni wolnego od pracy w roku. Wniosek o urlop składa się w kadrach z tygodniowym wyprzedzeniem.', tags: ['hr'] },
+      {
+        scope: { kind: 'org' },
+        type: 'note',
+        title: `Polityka urlopowa ${RUN}`,
+        body: 'Każdy pracownik ma 26 dni wolnego od pracy w roku. Wniosek o urlop składa się w kadrach z tygodniowym wyprzedzeniem.',
+        tags: ['hr'],
+      },
       201,
     );
     if (!status['available']) {
@@ -845,7 +914,11 @@ async function startFakePeer(): Promise<{ url: string; texts: string[]; close():
       kind: 'task',
       id: t['id'],
       contextId: t['contextId'],
-      status: { state: 'completed', timestamp: new Date().toISOString(), message: { kind: 'message', role: 'agent', messageId: `${t['id']}-m`, parts: [{ kind: 'text', text: `Echo: ${t['text']}` }] } },
+      status: {
+        state: 'completed',
+        timestamp: new Date().toISOString(),
+        message: { kind: 'message', role: 'agent', messageId: `${t['id']}-m`, parts: [{ kind: 'text', text: `Echo: ${t['text']}` }] },
+      },
       artifacts: [{ artifactId: 'answer', name: 'Odpowiedź', parts: [{ kind: 'text', text: `Echo: ${t['text']}` }] }],
     });
     if (body.method === 'message/send') {
@@ -880,7 +953,10 @@ async function a2aPart(ala: Client, bartek: Client): Promise<void> {
       const { task } = await ala.post(`/api/a2a/remote-agents/${remoteAgent.id}/test`, { text: `Ping ${RUN}` });
       assert(task?.['state'] === 'completed' && String(task['output']).includes(`Echo: Ping ${RUN}`), `test message: ${JSON.stringify(task).slice(0, 300)}`);
       const { remoteAgents } = await bartek.get('/api/a2a/mentionables');
-      assert((remoteAgents as Json[]).some((r) => r['slug'] === slug), 'remote agent missing in mentionables');
+      assert(
+        (remoteAgents as Json[]).some((r) => r['slug'] === slug),
+        'remote agent missing in mentionables',
+      );
       return `${remoteAgent['card']?.name} (${remoteAgent['card']?.protocolVersion})`;
     });
     if (remote) {
@@ -974,10 +1050,14 @@ async function devicePart(ala: Client): Promise<void> {
     await check('device: agent turn on the device', async () => {
       const prompt = real ? 'Odpowiedz dokładnie jednym słowem: OK' : 'cześć z testu e2e';
       const { run } = await ala.post(`/api/agents/${agent.id}/runs`, { prompt }, 201);
-      const done = await waitUntil('device run finished', async () => {
-        const d = await runOf(run.id);
-        return d['run']['finishedAt'] ? d : null;
-      }, 180_000);
+      const done = await waitUntil(
+        'device run finished',
+        async () => {
+          const d = await runOf(run.id);
+          return d['run']['finishedAt'] ? d : null;
+        },
+        180_000,
+      );
       assert(done['run']['status'] === 'succeeded', `run ${done['run']['status']}: ${done['run']['error']}`);
       assert(done['run']['runtime'] === 'device' && String(done['run']['runner']).startsWith('device:'), `run executed on ${done['run']['runner']} (${done['run']['runtime']})`);
       const result = String(done['run']['result'] ?? '');
@@ -990,18 +1070,26 @@ async function devicePart(ala: Client): Promise<void> {
     await check('device: ask-first tool approval round trip', async () => {
       const prompt = real ? 'Użyj narzędzia Write, aby utworzyć plik hive-smoke.txt z treścią OK. Potem odpowiedz jednym słowem: Zapisane' : 'tool:Bash:echo smoke';
       const { run } = await ala.post(`/api/agents/${agent.id}/runs`, { prompt }, 201);
-      const blocked = await waitUntil('approval requested', async () => {
-        const d = await runOf(run.id);
-        if (d['run']['finishedAt']) throw new Error(`run finished without asking: ${d['run']['status']} ${d['run']['error'] ?? ''}`);
-        return (d['approvals'] as Json[]).find((a) => a['status'] === 'pending') ? d : null;
-      }, 180_000);
+      const blocked = await waitUntil(
+        'approval requested',
+        async () => {
+          const d = await runOf(run.id);
+          if (d['run']['finishedAt']) throw new Error(`run finished without asking: ${d['run']['status']} ${d['run']['error'] ?? ''}`);
+          return (d['approvals'] as Json[]).find((a) => a['status'] === 'pending') ? d : null;
+        },
+        180_000,
+      );
       assert(blocked['run']['status'] === 'blocked', `run should be blocked (is ${blocked['run']['status']})`);
       const approval = (blocked['approvals'] as Json[]).find((a) => a['status'] === 'pending')!;
       await ala.post(`/api/agents/approvals/${approval['id']}`, { decision: 'approve' });
-      const done = await waitUntil('approved run finished', async () => {
-        const d = await runOf(run.id);
-        return d['run']['finishedAt'] ? d : null;
-      }, 180_000);
+      const done = await waitUntil(
+        'approved run finished',
+        async () => {
+          const d = await runOf(run.id);
+          return d['run']['finishedAt'] ? d : null;
+        },
+        180_000,
+      );
       assert(done['run']['status'] === 'succeeded', `run ${done['run']['status']}: ${done['run']['error']}`);
       // run details list open approvals only: the decided one is gone, the transcript has the tool call
       assert(!(done['approvals'] as Json[]).some((a) => a['id'] === approval['id'] && a['status'] === 'pending'), 'approval still pending');
@@ -1038,7 +1126,10 @@ async function screenshots(dir: string, email: string, project: Json): Promise<v
   const errors: string[] = [];
   try {
     for (const scheme of ['light', 'dark'] as const) {
-      for (const viewport of [{ width: 1440, height: 900, tag: 'desktop' }, { width: 390, height: 844, tag: 'phone' }]) {
+      for (const viewport of [
+        { width: 1440, height: 900, tag: 'desktop' },
+        { width: 390, height: 844, tag: 'phone' },
+      ]) {
         const context = await browser.newContext({ colorScheme: scheme, viewport, deviceScaleFactor: 1 });
         const page = await context.newPage();
         page.on('pageerror', (e) => errors.push(`${scheme}/${viewport.tag}: ${e.message}`));

@@ -52,10 +52,7 @@ export interface WorkerBackendOptions {
 }
 
 type WorkerReply =
-  | { type: 'ready'; dimensions: number }
-  | { type: 'load-error'; message: string }
-  | { type: 'result'; id: number; dims: number[]; data: Float32Array }
-  | { type: 'error'; id: number; message: string };
+  { type: 'ready'; dimensions: number } | { type: 'load-error'; message: string } | { type: 'result'; id: number; dims: number[]; data: Float32Array } | { type: 'error'; id: number; message: string };
 
 /** Runs the model in a worker thread (embed-worker.ts). The worker is respawned after a crash. */
 export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBackend {
@@ -121,11 +118,14 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
       const w = (worker ??= spawn());
       loaded = false;
       loading = new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          w.off('message', onMessage);
-          reject(new Error('Przekroczono czas ładowania modelu'));
-          void terminate();
-        }, opts.loadTimeoutMs ?? 15 * 60_000);
+        const timer = setTimeout(
+          () => {
+            w.off('message', onMessage);
+            reject(new Error('Przekroczono czas ładowania modelu'));
+            void terminate();
+          },
+          opts.loadTimeoutMs ?? 15 * 60_000,
+        );
         function onMessage(msg: WorkerReply) {
           if (msg.type !== 'ready' && msg.type !== 'load-error') return;
           clearTimeout(timer);

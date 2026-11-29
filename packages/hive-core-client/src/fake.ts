@@ -412,7 +412,9 @@ export class FakeCore {
         const pa = s.agent?.approvals.get(requestId);
         if (!pa) {
           const decided = this.#journal.some((e) => e.type === 'approval.resolved' && e.sessionId === s.session.id && (e.data as CoreEventMap['approval.resolved']).requestId === requestId);
-          throw decided ? new RpcFailure(CORE_ERROR.invalidState, 'already_decided', 'Ta prośba została już rozstrzygnięta') : new RpcFailure(CORE_ERROR.notFound, 'approval_not_found', 'Nie ma takiej prośby o zgodę');
+          throw decided
+            ? new RpcFailure(CORE_ERROR.invalidState, 'already_decided', 'Ta prośba została już rozstrzygnięta')
+            : new RpcFailure(CORE_ERROR.notFound, 'approval_not_found', 'Nie ma takiej prośby o zgodę');
         }
         const decision = p['decision'] === 'allow' ? 'allow' : 'deny';
         const message = typeof p['message'] === 'string' ? p['message'] : null;
@@ -486,7 +488,14 @@ export class FakeCore {
           if (v === null) delete projects[k];
           else projects[k] = v;
         }
-        this.#runner = { ...this.#runner, server: String(p['server'] ?? ''), projects, state: p['enable'] === false ? 'disabled' : 'online', connectedAt: p['enable'] === false ? null : now(), lastError: null };
+        this.#runner = {
+          ...this.#runner,
+          server: String(p['server'] ?? ''),
+          projects,
+          state: p['enable'] === false ? 'disabled' : 'online',
+          connectedAt: p['enable'] === false ? null : now(),
+          lastError: null,
+        };
         return r('runner.configure', { runner: clone(this.#runner) });
       }
       case 'runner.disable': {
@@ -528,7 +537,8 @@ export class FakeCore {
     if (typeof p.cwd !== 'string' || !p.cwd.startsWith('/')) throw new RpcFailure(CORE_ERROR.invalidParams, 'invalid_cwd', 'cwd musi być ścieżką bezwzględną');
     if (this.#opts.workspaceRoots.length && !this.#opts.workspaceRoots.some((root) => p.cwd === root || p.cwd.startsWith(`${root.replace(/\/$/, '')}/`)))
       throw new RpcFailure(CORE_ERROR.forbiddenPath, 'cwd_forbidden', 'Katalog roboczy jest poza dozwolonymi katalogami');
-    for (const key of Object.keys(p.env ?? {})) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || DENIED_ENV.has(key)) throw new RpcFailure(CORE_ERROR.invalidParams, 'invalid_env', `Zmienna środowiska niedozwolona: ${key}`);
+    for (const key of Object.keys(p.env ?? {}))
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || DENIED_ENV.has(key)) throw new RpcFailure(CORE_ERROR.invalidParams, 'invalid_env', `Zmienna środowiska niedozwolona: ${key}`);
     const alive = [...this.#sessions.values()].filter((s) => s.session.lifecycle !== 'exited').length;
     if (alive >= this.#opts.maxSessions) throw new RpcFailure(CORE_ERROR.limit, 'max_sessions', 'Osiągnięto limit sesji');
     if (p.kind !== 'agent' && p.kind !== 'terminal') throw new RpcFailure(CORE_ERROR.invalidParams, 'invalid_kind', 'kind musi być agent albo terminal');
@@ -706,9 +716,16 @@ export class FakeCore {
       for (const pa of a.approvals.values()) this.#resolveApproval(s, pa, 'deny', 'Tura przerwana', null, 'cancelled');
       const aborted = signal.aborted;
       const reason = aborted ? String((signal.reason as Error | undefined)?.message ?? 'interrupted') : null;
-      const status: CoreEventMap['agent.turn.finished']['status'] = aborted ? (reason === 'daemon restart' ? 'interrupted' : 'cancelled') : failure || outcome?.status === 'failed' ? 'failed' : 'succeeded';
+      const status: CoreEventMap['agent.turn.finished']['status'] = aborted
+        ? reason === 'daemon restart'
+          ? 'interrupted'
+          : 'cancelled'
+        : failure || outcome?.status === 'failed'
+          ? 'failed'
+          : 'succeeded';
       const result = status === 'succeeded' ? (outcome?.result ?? null) : null;
-      const error = status === 'failed' ? (failure ?? outcome?.error ?? 'Tura nie powiodła się') : status === 'cancelled' ? 'Przerwano' : status === 'interrupted' ? 'Przerwane przez restart hive-core' : null;
+      const error =
+        status === 'failed' ? (failure ?? outcome?.error ?? 'Tura nie powiodła się') : status === 'cancelled' ? 'Przerwano' : status === 'interrupted' ? 'Przerwane przez restart hive-core' : null;
       const usage = outcome?.usage ?? null;
       info.turnInProgress = false;
       info.lastResult = result;
@@ -795,7 +812,8 @@ export class FakeCore {
     t.outputSeq += 1;
     const dataBase64 = Buffer.from(out, 'utf8').toString('base64');
     for (const conn of this.#connections)
-      for (const [attachmentId, a] of conn.attachments) if (a.sessionId === s.session.id) this.#notify(conn, 'terminal.output', { attachmentId, sessionId: s.session.id, outputSeq: t.outputSeq, dataBase64 });
+      for (const [attachmentId, a] of conn.attachments)
+        if (a.sessionId === s.session.id) this.#notify(conn, 'terminal.output', { attachmentId, sessionId: s.session.id, outputSeq: t.outputSeq, dataBase64 });
     if (s.session.status !== 'working') this.#setStatus(s, 'working', null);
     clearTimeout(this.#idleTimers.get(s.session.id));
     this.#idleTimers.set(
@@ -893,8 +911,7 @@ export class FakeCore {
   #append(event: CoreEvent, labels: Record<string, string>): void {
     this.#journal.push(event);
     if (this.#journal.length > this.#opts.journalLimit) this.#journal.splice(0, this.#journal.length - this.#opts.journalLimit);
-    for (const conn of this.#connections)
-      for (const [subscriptionId, filter] of conn.subscriptions) if (this.#matches(filter, event, labels)) this.#notify(conn, 'event', { subscriptionId, event });
+    for (const conn of this.#connections) for (const [subscriptionId, filter] of conn.subscriptions) if (this.#matches(filter, event, labels)) this.#notify(conn, 'event', { subscriptionId, event });
     for (const w of [...this.#waiters]) w(event);
   }
 
@@ -916,4 +933,15 @@ function matchLabels(have: Record<string, string>, want: Record<string, string>)
 /** env names the daemon never passes to a session (HIVE-CORE.md §7.2) */
 const DENIED_ENV = new Set(['DATABASE_URL', 'SESSION_SECRET', 'GOOGLE_CLIENT_SECRET', 'HIVE_SECRETS_FILE', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES', 'NODE_OPTIONS']);
 
-const KEYS: Record<string, string> = { Enter: '\r', 'C-c': '\u0003', 'C-d': '\u0004', Tab: '\t', Esc: '\u001b', Up: '\u001b[A', Down: '\u001b[B', Right: '\u001b[C', Left: '\u001b[D', Backspace: '\u007f' };
+const KEYS: Record<string, string> = {
+  Enter: '\r',
+  'C-c': '\u0003',
+  'C-d': '\u0004',
+  Tab: '\t',
+  Esc: '\u001b',
+  Up: '\u001b[A',
+  Down: '\u001b[B',
+  Right: '\u001b[C',
+  Left: '\u001b[D',
+  Backspace: '\u007f',
+};

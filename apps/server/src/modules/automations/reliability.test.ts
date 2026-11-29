@@ -27,9 +27,24 @@ const startedWorkflows: StartWorkflowRunInput[] = [];
 function newTask(input: CreateTaskInput): Task {
   const now = new Date().toISOString();
   return {
-    id: randomUUID(), orgId: input.orgId, projectId: input.projectId, number: tasks.size + 1, title: input.title, description: input.description ?? '', status: 'todo',
-    priority: input.priority ?? 'none', assignee: null, labels: input.labels ?? [], source: input.source ?? { kind: 'hive' }, context: input.context ?? {}, links: input.links ?? [],
-    position: 0, createdBy: { kind: 'system' }, createdAt: now, updatedAt: now, dueAt: null,
+    id: randomUUID(),
+    orgId: input.orgId,
+    projectId: input.projectId,
+    number: tasks.size + 1,
+    title: input.title,
+    description: input.description ?? '',
+    status: 'todo',
+    priority: input.priority ?? 'none',
+    assignee: null,
+    labels: input.labels ?? [],
+    source: input.source ?? { kind: 'hive' },
+    context: input.context ?? {},
+    links: input.links ?? [],
+    position: 0,
+    createdBy: { kind: 'system' },
+    createdAt: now,
+    updatedAt: now,
+    dueAt: null,
   };
 }
 
@@ -59,13 +74,40 @@ function installFakes(app: TestApp): void {
   const workflows = {
     async startRun(input: StartWorkflowRunInput) {
       startedWorkflows.push(input);
-      return { id: randomUUID(), workflowId: input.workflowId, workflowVersion: 1, orgId: input.orgId, projectId: null, taskId: input.taskId ?? null, status: 'running', context: {}, startedBy: input.startedBy, startedAt: new Date().toISOString(), finishedAt: null, steps: [] } satisfies WorkflowRun;
+      return {
+        id: randomUUID(),
+        workflowId: input.workflowId,
+        workflowVersion: 1,
+        orgId: input.orgId,
+        projectId: null,
+        taskId: input.taskId ?? null,
+        status: 'running',
+        context: {},
+        startedBy: input.startedBy,
+        startedAt: new Date().toISOString(),
+        finishedAt: null,
+        steps: [],
+      } satisfies WorkflowRun;
     },
   };
   const chat = {
     async postMessage(input: PostMessageInput) {
       posted.push({ channelId: input.channelId, body: input.body });
-      return { id: randomUUID(), channelId: input.channelId, threadId: null, author: input.author, body: input.body, mentions: [], reactions: [], attachments: [], replyCount: 0, metadata: {}, editedAt: null, deletedAt: null, createdAt: new Date().toISOString() } satisfies Message;
+      return {
+        id: randomUUID(),
+        channelId: input.channelId,
+        threadId: null,
+        author: input.author,
+        body: input.body,
+        mentions: [],
+        reactions: [],
+        attachments: [],
+        replyCount: 0,
+        metadata: {},
+        editedAt: null,
+        deletedAt: null,
+        createdAt: new Date().toISOString(),
+      } satisfies Message;
     },
     async getChannel(id: string) {
       return id === channelId ? { id, orgId, kind: 'public' } : null;
@@ -212,7 +254,7 @@ describe('schedule catch-up', () => {
 
   it('skips missed ticks when asked to', async () => {
     const a = await scheduled('skip');
-    expect((await engine().catchUp(a.id, now))).toEqual({ missed: 3, runIds: [] });
+    expect(await engine().catchUp(a.id, now)).toEqual({ missed: 3, runIds: [] });
     expect(await runsOf(a.id)).toEqual([]);
     expect((await engine().catchUp(a.id, now)).missed).toBe(0);
   });
@@ -228,7 +270,11 @@ describe('schedule catch-up', () => {
   });
 
   it('validates the policy', async () => {
-    const res = await api('POST', '/api/automations', owner.token, { name: 'x', trigger: { kind: 'schedule', preset: { type: 'daily', time: '09:00' }, catchUp: 'twice' }, actions: [{ kind: 'post_message', channelId, body: 'x' }] });
+    const res = await api('POST', '/api/automations', owner.token, {
+      name: 'x',
+      trigger: { kind: 'schedule', preset: { type: 'daily', time: '09:00' }, catchUp: 'twice' },
+      actions: [{ kind: 'post_message', channelId, body: 'x' }],
+    });
     expect(res.status).toBe(400);
   });
 });
@@ -247,7 +293,13 @@ describe('create_task reuses an open task', () => {
       ],
     });
     const fire = (action: string) =>
-      t.services.automations.emitTrigger({ orgId, kind: 'webhook', source: 'sentry', event: `issue.${action}`, payload: { issue: { id: '42', title: 'NPE' }, dedupeKey: `sentry:issue:42:${action}`, external: { kind: 'sentry', id: '42', url: 'https://sentry.io/i/42' } } });
+      t.services.automations.emitTrigger({
+        orgId,
+        kind: 'webhook',
+        source: 'sentry',
+        event: `issue.${action}`,
+        payload: { issue: { id: '42', title: 'NPE' }, dedupeKey: `sentry:issue:42:${action}`, external: { kind: 'sentry', id: '42', url: 'https://sentry.io/i/42' } },
+      });
     await fire('created');
     await fire('unresolved'); // regression while the fix is in progress
     let runs = await runsOf(a.id);
@@ -274,8 +326,17 @@ describe('create_task reuses an open task', () => {
 // ---------------------------------------------------------------------------------------------
 
 const pr = (n: number, created: string, sha = `sha${n}`) => ({
-  number: n, title: `PR ${n}`, body: '', html_url: `https://github.com/acme/web/pull/${n}`, state: 'open', user: { login: 'ala' },
-  head: { ref: `b${n}`, sha }, base: { ref: 'main' }, created_at: created, updated_at: created, closed_at: null,
+  number: n,
+  title: `PR ${n}`,
+  body: '',
+  html_url: `https://github.com/acme/web/pull/${n}`,
+  state: 'open',
+  user: { login: 'ala' },
+  head: { ref: `b${n}`, sha },
+  base: { ref: 'main' },
+  created_at: created,
+  updated_at: created,
+  closed_at: null,
 });
 
 describe('polling without a public webhook URL', () => {
@@ -334,7 +395,12 @@ describe('polling without a public webhook URL', () => {
   function deliverWebhook(pull: unknown) {
     const body = JSON.stringify({ action: 'opened', pull_request: pull, repository: { full_name: 'acme/web' }, sender: { login: 'ala' } });
     const sig = `sha256=${createHmac('sha256', 'whsec').update(body).digest('hex')}`;
-    return t.app.inject({ method: 'POST', url: `/api/plugins/github/webhook?org=${orgId}`, headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-hub-signature-256': sig }, payload: body });
+    return t.app.inject({
+      method: 'POST',
+      url: `/api/plugins/github/webhook?org=${orgId}`,
+      headers: { 'content-type': 'application/json', 'x-github-event': 'pull_request', 'x-hub-signature-256': sig },
+      payload: body,
+    });
   }
 
   it('drops a webhook delivery of an event polling already delivered, and vice versa', async () => {
@@ -366,7 +432,11 @@ describe('polling without a public webhook URL', () => {
   });
 
   it('a poll trigger fires its own automation (cursor per automation)', async () => {
-    const bad = await api('POST', '/api/automations', owner.token, { name: 'x', trigger: { kind: 'poll', source: 'github', event: 'pull_request.opened', intervalSeconds: 30 }, actions: [{ kind: 'post_message', channelId, body: 'x' }] });
+    const bad = await api('POST', '/api/automations', owner.token, {
+      name: 'x',
+      trigger: { kind: 'poll', source: 'github', event: 'pull_request.opened', intervalSeconds: 30 },
+      actions: [{ kind: 'post_message', channelId, body: 'x' }],
+    });
     expect(bad.status).toBe(400);
     const a = await createAutomation({
       name: 'Odpytywanie PR',
@@ -383,7 +453,12 @@ describe('polling without a public webhook URL', () => {
     expect(fired.body.fired).toBe(2);
     const runs = await runsOf(a.id);
     expect(runs.map((r) => r.triggerKind)).toEqual(['poll', 'poll']);
-    expect(posted.filter((p) => p.body.startsWith('Polled')).map((p) => p.body).sort()).toEqual(['Polled #4', 'Polled #5']);
+    expect(
+      posted
+        .filter((p) => p.body.startsWith('Polled'))
+        .map((p) => p.body)
+        .sort(),
+    ).toEqual(['Polled #4', 'Polled #5']);
     detail = await api('GET', `/api/automations/${a.id}`);
     expect(detail.body.poll.cursor).toBeTruthy();
     // disabling the automation disables its poller

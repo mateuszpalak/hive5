@@ -71,12 +71,7 @@ export function AppearancePreview({ appearance, className }: { appearance: ChatA
   }, [user.id]);
   const frame = chatFrameProps(appearance);
   return (
-    <div
-      {...frame}
-      inert
-      aria-hidden
-      className={cn(frame.className, 'overflow-hidden rounded-xl border border-border bg-surface py-3 select-none', className)}
-    >
+    <div {...frame} inert aria-hidden className={cn(frame.className, 'overflow-hidden rounded-xl border border-border bg-surface py-3 select-none', className)}>
       {rows.map((row) =>
         row.type === 'message' ? (
           <MessageItem key={row.key} message={row.message} compact={row.compact} lookup={lookup} directory={directory} actions={NO_ACTIONS} canWrite={false} canModerate={false} preview />

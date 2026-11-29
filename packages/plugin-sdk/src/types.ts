@@ -1,14 +1,5 @@
 import type { z } from 'zod';
-import type {
-  AgentPermissionMode,
-  AgentRunEvent,
-  Id,
-  JsonObject,
-  ProviderAccountStatus,
-  ProviderLimits,
-  ProviderLoginStart,
-  RunGuardSpec,
-} from '@hive/contracts';
+import type { AgentPermissionMode, AgentRunEvent, Id, JsonObject, ProviderAccountStatus, ProviderLimits, ProviderLoginStart, RunGuardSpec } from '@hive/contracts';
 import type { Manifest, SettingsField } from './manifest.ts';
 
 /** Minimal logger (pino compatible). */
@@ -47,9 +38,7 @@ export interface ToolCallContext {
   signal?: AbortSignal;
 }
 
-export type ToolResult =
-  | { content: string; isError?: boolean }
-  | { content: JsonObject | unknown[]; isError?: boolean };
+export type ToolResult = { content: string; isError?: boolean } | { content: JsonObject | unknown[]; isError?: boolean };
 
 export interface ToolDefinition<I extends z.ZodType = z.ZodType> {
   /** snake_case, unique within the provider session (apps prefix with their slug: github_get_pr) */
@@ -83,9 +72,7 @@ export interface ProviderModel {
 }
 
 /** External MCP server attached to a session in addition to `tools`. */
-export type McpServerSpec =
-  | { type: 'http'; url: string; headers?: Record<string, string> }
-  | { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> };
+export type McpServerSpec = { type: 'http'; url: string; headers?: Record<string, string> } | { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> };
 
 export interface ProviderSessionOptions {
   /** v3 (PLAN §15.1 p.4): guard hooks (plugins/claude ≥ 1.4.0; older plugins ignore it) */
@@ -255,8 +242,7 @@ export interface AppPlugin<S = JsonObject> {
 type ErasedAppPlugin = AppPlugin<any>;
 
 export type PluginModule =
-  | { kind: 'provider'; create(host: PluginHost): ProviderPlugin | Promise<ProviderPlugin> }
-  | { kind: 'app'; create(host: PluginHost): ErasedAppPlugin | Promise<ErasedAppPlugin> };
+  { kind: 'provider'; create(host: PluginHost): ProviderPlugin | Promise<ProviderPlugin> } | { kind: 'app'; create(host: PluginHost): ErasedAppPlugin | Promise<ErasedAppPlugin> };
 
 export function defineProviderPlugin(create: (host: PluginHost) => ProviderPlugin | Promise<ProviderPlugin>): PluginModule {
   return { kind: 'provider', create };

@@ -122,4 +122,3 @@ export type StepOutcome =
  * safe to repeat) → run it again, `unknown` → a person decides (`needs_review`).
  */
 export type { ActionCheckResult } from '@hive/plugin-sdk';
-

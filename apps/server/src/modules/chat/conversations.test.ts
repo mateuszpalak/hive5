@@ -1,15 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type {
-  Agent,
-  AgentRunEvent,
-  AgentRunHandle,
-  AgentRunResult,
-  AgentsService,
-  ChatConversationSummary,
-  HiveEventMap,
-  Message,
-  RunAgentOptions,
-} from '@hive/contracts';
+import type { Agent, AgentRunEvent, AgentRunHandle, AgentRunResult, AgentsService, ChatConversationSummary, HiveEventMap, Message, RunAgentOptions } from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import type { EventMeta } from '../../sdk.ts';
 import { chatConversationKey } from './agent-runner.ts';

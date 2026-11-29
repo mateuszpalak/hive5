@@ -45,13 +45,20 @@ export function TeamPage() {
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
         {settings.data && settings.data.visibility === 'nobody' && (
           <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-muted">
-            Nie udostępniasz swoich limitów. Włącz to w <a className="text-accent underline" href="/settings?tab=team">Ustawienia → Limity zespołu</a>, żeby inni mogli zlecać Ci pracę.
+            Nie udostępniasz swoich limitów. Włącz to w{' '}
+            <a className="text-accent underline" href="/settings?tab=team">
+              Ustawienia → Limity zespołu
+            </a>
+            , żeby inni mogli zlecać Ci pracę.
           </p>
         )}
 
         {pendingIn.length > 0 && (
           <Card>
-            <CardHeader title={`Prośby do Ciebie (${pendingIn.length})`} description="Przyjęta praca wykona się na Twoim koncie Claude (i opcjonalnie urządzeniu). Możesz ją przerwać w każdej chwili." />
+            <CardHeader
+              title={`Prośby do Ciebie (${pendingIn.length})`}
+              description="Przyjęta praca wykona się na Twoim koncie Claude (i opcjonalnie urządzeniu). Możesz ją przerwać w każdej chwili."
+            />
             <ul className="divide-y divide-border">
               {pendingIn.map((h) => (
                 <HandoffRow key={h.id} h={h} incoming onOpen={() => setOpenId(h.id)} />
@@ -136,9 +143,7 @@ export function TeamPage() {
           </Card>
         )}
       </div>
-      {askingFor && (
-        <HandoffDialog target={{ kind: 'manual', title: `Zlecenie dla ${askingFor.name}` }} needsPrompt executorId={askingFor.userId} onClose={() => setAskingFor(null)} />
-      )}
+      {askingFor && <HandoffDialog target={{ kind: 'manual', title: `Zlecenie dla ${askingFor.name}` }} needsPrompt executorId={askingFor.userId} onClose={() => setAskingFor(null)} />}
       {openId && <HandoffDetailDialog id={openId} onClose={() => setOpenId(null)} />}
     </div>
   );
@@ -160,7 +165,11 @@ function Window({ label, w }: { label: string; w: { usedPercent: number | null; 
 
 function usageText(h: Handoff): string | null {
   if (!h.usage) return null;
-  const parts = [h.usage.inputTokens != null ? `${h.usage.inputTokens} wej.` : null, h.usage.outputTokens != null ? `${h.usage.outputTokens} wyj.` : null, h.usage.costUsd != null ? `$${h.usage.costUsd.toFixed(2)}` : null].filter(Boolean);
+  const parts = [
+    h.usage.inputTokens != null ? `${h.usage.inputTokens} wej.` : null,
+    h.usage.outputTokens != null ? `${h.usage.outputTokens} wyj.` : null,
+    h.usage.costUsd != null ? `$${h.usage.costUsd.toFixed(2)}` : null,
+  ].filter(Boolean);
   return parts.length ? `zużycie: ${parts.join(', ')}` : null;
 }
 
@@ -240,7 +249,11 @@ function HandoffDetailDialog({ id, onClose }: { id: string; onClose: () => void 
             </Button>
           </>
         ) : h && ((pending && h.requesterId === user.id) || h.status === 'running') ? (
-          <Button variant="ghost" loading={cancel.isPending} onClick={() => cancel.mutate(id, { onSuccess: close, onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }) })}>
+          <Button
+            variant="ghost"
+            loading={cancel.isPending}
+            onClick={() => cancel.mutate(id, { onSuccess: close, onError: (err) => toast.error('Nie udało się', { description: (err as Error).message }) })}
+          >
             {h.status === 'running' ? 'Przerwij pracę' : 'Anuluj prośbę'}
           </Button>
         ) : (

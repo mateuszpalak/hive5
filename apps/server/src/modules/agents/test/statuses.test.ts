@@ -118,7 +118,11 @@ describe('F11: agent status line (set_status)', () => {
     await runAndWait(ala.token, helper.id, 'cześć');
     const prompt = fakeState().sessions.at(-1)!.systemPrompt!;
     expect(prompt).toContain('`set_status`');
-    expect(fakeState().sessions.at(-1)!.tools.map((x) => x.name)).toEqual(expect.arrayContaining(['set_status', 'list_open_questions']));
+    expect(
+      fakeState()
+        .sessions.at(-1)!
+        .tools.map((x) => x.name),
+    ).toEqual(expect.arrayContaining(['set_status', 'list_open_questions']));
   });
 });
 
@@ -126,19 +130,56 @@ describe('U5: questions other agents already asked a person', () => {
   it('lists choice cards, messages and approvals — never from DMs the acting user cannot read', async () => {
     const channels = (await api<{ channels: { id: string; kind: string; isDefault: boolean }[] }>('GET', '/api/chat/channels', ala.token)).body.channels;
     const general = channels.find((c) => c.isDefault)!.id;
-    const alaDm = (await chat().ensureDirectChannel({ orgId, members: [{ kind: 'user', id: ala.user.id }, { kind: 'agent', id: helper.id }], createdBy: ala.user.id })).channelId;
-    const bobDm = (await chat().ensureDirectChannel({ orgId, members: [{ kind: 'user', id: bob.user.id }, { kind: 'agent', id: helper.id }], createdBy: bob.user.id })).channelId;
+    const alaDm = (
+      await chat().ensureDirectChannel({
+        orgId,
+        members: [
+          { kind: 'user', id: ala.user.id },
+          { kind: 'agent', id: helper.id },
+        ],
+        createdBy: ala.user.id,
+      })
+    ).channelId;
+    const bobDm = (
+      await chat().ensureDirectChannel({
+        orgId,
+        members: [
+          { kind: 'user', id: bob.user.id },
+          { kind: 'agent', id: helper.id },
+        ],
+        createdBy: bob.user.id,
+      })
+    ).channelId;
     const hour = 60 * 60_000;
 
     // public: a question to Ala (mention), answered by her
-    const q1 = await message({ channelId: general, author: { kind: 'agent', id: reviewer.id }, body: 'Gotowe. Czy mogę wdrożyć wersję 2.1 na produkcję?', mentions: [{ kind: 'user', id: ala.user.id }], at: new Date(Date.now() - 3 * hour) });
+    const q1 = await message({
+      channelId: general,
+      author: { kind: 'agent', id: reviewer.id },
+      body: 'Gotowe. Czy mogę wdrożyć wersję 2.1 na produkcję?',
+      mentions: [{ kind: 'user', id: ala.user.id }],
+      at: new Date(Date.now() - 3 * hour),
+    });
     await message({ channelId: general, author: { kind: 'user', id: ala.user.id }, body: 'Tak, ale po 16:00', at: new Date(Date.now() - 2 * hour) });
     // Ala's DM with Pomocnik: an open choice card and an open approval
     await message({
       channelId: alaDm,
       author: { kind: 'agent', id: helper.id },
       body: 'Którą bazę wybieramy?',
-      metadata: { choices: { question: 'Którą bazę wybieramy?', options: [{ key: 'A', label: 'SQLite' }, { key: 'B', label: 'Postgres' }], allowOther: true, multiple: false, agentId: helper.id, addressedTo: ala.user.id, expiresAt: null } },
+      metadata: {
+        choices: {
+          question: 'Którą bazę wybieramy?',
+          options: [
+            { key: 'A', label: 'SQLite' },
+            { key: 'B', label: 'Postgres' },
+          ],
+          allowOther: true,
+          multiple: false,
+          agentId: helper.id,
+          addressedTo: ala.user.id,
+          expiresAt: null,
+        },
+      },
       at: new Date(Date.now() - hour),
     });
     const [run] = await t.db<{ id: Id }[]>`
@@ -150,7 +191,13 @@ describe('U5: questions other agents already asked a person', () => {
     // Bob's DM: a question about Ala's budget — Ala's runs must never see it (and its text is not hers)
     await message({ channelId: bobDm, author: { kind: 'agent', id: helper.id }, body: 'Ala pyta o budżet — czy mam jej podać kwotę?', metadata: { actingUserId: ala.user.id } });
     // old (8 days) and not addressed to Ala: out
-    await message({ channelId: general, author: { kind: 'agent', id: reviewer.id }, body: 'Czy ktoś zna hasło do stagingu?', mentions: [{ kind: 'user', id: ala.user.id }], at: new Date(Date.now() - 8 * 24 * hour) });
+    await message({
+      channelId: general,
+      author: { kind: 'agent', id: reviewer.id },
+      body: 'Czy ktoś zna hasło do stagingu?',
+      mentions: [{ kind: 'user', id: ala.user.id }],
+      at: new Date(Date.now() - 8 * 24 * hour),
+    });
     await message({ channelId: general, author: { kind: 'agent', id: reviewer.id }, body: 'Bob, czy przejrzysz PR?', mentions: [{ kind: 'user', id: bob.user.id }] });
 
     // Ala herself, in her own DM with the agent: everything she can read

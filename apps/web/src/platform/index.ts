@@ -10,7 +10,20 @@ import { PlatformCore } from './core';
 import { installMacWindowChrome, isMacUserAgent } from './macos';
 
 export { PlatformCore, CoreCallError, CoreUnavailableError, runnerStateLabel } from './core';
-export type { AttachMode, CoreAttachment, CoreInfo, CoreScreen, CoreSettings, LocalClaudeStatus, LocalCoreSession, LocalDeviceInfo, LocalHerdrProbe, LocalHerdrStatus, RunnerConfigureInput, TerminalOutput } from './core';
+export type {
+  AttachMode,
+  CoreAttachment,
+  CoreInfo,
+  CoreScreen,
+  CoreSettings,
+  LocalClaudeStatus,
+  LocalCoreSession,
+  LocalDeviceInfo,
+  LocalHerdrProbe,
+  LocalHerdrStatus,
+  RunnerConfigureInput,
+  TerminalOutput,
+} from './core';
 
 export type PlatformKind = 'web' | 'desktop' | 'mobile';
 

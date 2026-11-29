@@ -23,10 +23,7 @@ import type { Chat } from './service.ts';
 const uuid = z.string().uuid();
 const idParam = z.object({ id: uuid });
 const isoDate = z.string().datetime({ offset: true });
-const timeZone = z
-  .string()
-  .max(64)
-  .refine(isValidTimeZone, { message: 'Nieznana strefa czasowa' });
+const timeZone = z.string().max(64).refine(isValidTimeZone, { message: 'Nieznana strefa czasowa' });
 
 /** a time given explicitly (`remindAt`) or as a preset resolved in the person's zone */
 const whenSchema = z.object({

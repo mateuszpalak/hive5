@@ -159,7 +159,13 @@ interface Person {
 function people(ctx: ChipContext): Person[] {
   const out: Person[] = [];
   for (const a of ctx.directory?.agents ?? []) {
-    out.push({ ref: { kind: 'agent', id: a.id }, name: a.name, hint: `@${a.slug}`, handles: [normalizeHandle(a.slug), normalizeHandle(a.name)], avatar: { name: a.name, src: a.avatar, kind: 'agent', slug: a.slug } });
+    out.push({
+      ref: { kind: 'agent', id: a.id },
+      name: a.name,
+      hint: `@${a.slug}`,
+      handles: [normalizeHandle(a.slug), normalizeHandle(a.name)],
+      avatar: { name: a.name, src: a.avatar, kind: 'agent', slug: a.slug },
+    });
   }
   for (const u of ctx.directory?.users ?? []) {
     const local = u.email.split('@')[0] ?? '';
@@ -250,7 +256,12 @@ export function resolveToken(token: Pick<ChatSearchToken, 'op' | 'value'>, ctx: 
  * Moves every operator of `text` that resolves into chips; what does not resolve stays as typed
  * (shown as „nierozpoznany filtr”). `keepActive` leaves the piece under the caret alone while typing.
  */
-export function absorbOperators(text: string, chips: readonly SearchChip[], ctx: ChipContext, opts: { keepActive?: boolean } = {}): { text: string; chips: SearchChip[]; unresolved: ChatSearchToken[] } {
+export function absorbOperators(
+  text: string,
+  chips: readonly SearchChip[],
+  ctx: ChipContext,
+  opts: { keepActive?: boolean } = {},
+): { text: string; chips: SearchChip[]; unresolved: ChatSearchToken[] } {
   const parsed = parseChatSearch(text);
   const active = opts.keepActive ? activeOperator(text) : null;
   let next = [...chips];
@@ -307,7 +318,14 @@ export function chipSuggestions(text: string, ctx: ChipContext, caret: number = 
   if (op === 'from') {
     const m = matchPeople(ctx, value);
     for (const p of [...m.exact, ...m.prefix.filter((x) => !m.exact.includes(x))]) {
-      out.push({ type: 'chip', key: `from:${p.ref.kind}:${p.ref.id}`, chip: { op, ref: p.ref, label: p.avatar.name, avatar: p.avatar }, label: p.name, hint: p.ref.kind === 'agent' ? `Agent · ${p.hint}` : p.hint, avatar: p.avatar });
+      out.push({
+        type: 'chip',
+        key: `from:${p.ref.kind}:${p.ref.id}`,
+        chip: { op, ref: p.ref, label: p.avatar.name, avatar: p.avatar },
+        label: p.name,
+        hint: p.ref.kind === 'agent' ? `Agent · ${p.hint}` : p.hint,
+        avatar: p.avatar,
+      });
     }
   } else if (op === 'in') {
     const m = matchPlaces(ctx, value);
@@ -317,12 +335,16 @@ export function chipSuggestions(text: string, ctx: ChipContext, caret: number = 
     }
   } else if (op === 'has') {
     const v = value.toLowerCase();
-    for (const h of CHAT_SEARCH_HAS) if (!v || h.startsWith(v) || parseHasValue(v) === h) out.push({ type: 'chip', key: `has:${h}`, chip: { op, value: h }, label: `has:${h}`, hint: `Wiadomości ${CHAT_SEARCH_HAS_LABEL[h]}` });
+    for (const h of CHAT_SEARCH_HAS)
+      if (!v || h.startsWith(v) || parseHasValue(v) === h) out.push({ type: 'chip', key: `has:${h}`, chip: { op, value: h }, label: `has:${h}`, hint: `Wiadomości ${CHAT_SEARCH_HAS_LABEL[h]}` });
   } else if (op === 'is') {
     const v = value.toLowerCase();
-    for (const i of CHAT_SEARCH_IS) if (!v || i.startsWith(v) || normalizeHandle(i).startsWith(normalizeHandle(v)) || parseIsValue(v) === i) out.push({ type: 'chip', key: `is:${i}`, chip: { op, value: i }, label: `is:${i}`, hint: `Tylko ${CHAT_SEARCH_IS_LABEL[i]}` });
+    for (const i of CHAT_SEARCH_IS)
+      if (!v || i.startsWith(v) || normalizeHandle(i).startsWith(normalizeHandle(v)) || parseIsValue(v) === i)
+        out.push({ type: 'chip', key: `is:${i}`, chip: { op, value: i }, label: `is:${i}`, hint: `Tylko ${CHAT_SEARCH_IS_LABEL[i]}` });
   } else {
-    for (const d of dateSuggestions(value, ctx.now)) out.push({ type: 'chip', key: `${op}:${d.value}`, chip: { op, value: d.value, label: d.label }, label: `${op}:${d.value}`, hint: `${CHAT_SEARCH_DATE_LABEL[op]} ${d.label}` });
+    for (const d of dateSuggestions(value, ctx.now))
+      out.push({ type: 'chip', key: `${op}:${d.value}`, chip: { op, value: d.value, label: d.label }, label: `${op}:${d.value}`, hint: `${CHAT_SEARCH_DATE_LABEL[op]} ${d.label}` });
   }
   return { suggestions: out.slice(0, limit), start, end };
 }

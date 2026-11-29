@@ -117,8 +117,7 @@ export function LocalSessionsSection() {
 function LocalSessionDialog({ device, session, onClose }: { device: DeviceLocalSessions; session: LocalSession; onClose: () => void }) {
   const screen = useQuery({
     queryKey: ['runners', 'local-sessions', 'screen', device.deviceId, session.id],
-    queryFn: async () =>
-      (await api.get<LocalSessionScreenResponse>(`/api/runners/local-sessions/${device.deviceId}/screen?sessionId=${encodeURIComponent(session.id)}&lines=200`)).text,
+    queryFn: async () => (await api.get<LocalSessionScreenResponse>(`/api/runners/local-sessions/${device.deviceId}/screen?sessionId=${encodeURIComponent(session.id)}&lines=200`)).text,
     retry: false,
     refetchInterval: session.status === 'working' ? 5000 : false,
   });

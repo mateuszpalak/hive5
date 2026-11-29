@@ -17,20 +17,14 @@ export interface TaskCardProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 /** Kanban card. The whole card is the drag handle; click/Enter opens the task. */
-export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskCard(
-  { task, taskKey, columns, onOpen, onMove, dragging, overlay, className, ...rest },
-  ref,
-) {
+export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskCard({ task, taskKey, columns, onOpen, onMove, dragging, overlay, className, ...rest }, ref) {
   const lookup = useActorLookup();
   const runs = (task.context['agentRuns'] as TaskAgentRun[] | undefined) ?? [];
   const agentWorking = runs.some((r) => r.status === 'running' || r.status === 'queued');
   const hasConversation = !!task.context.conversation;
   const workflowRuns = task.links.filter((l) => l.kind === 'workflow_run').length;
   const column = columns.find((c) => c.key === task.status);
-  const moveItems: MenuItem[] = [
-    { type: 'label', label: 'Przenieś do' },
-    ...columns.filter((c) => c.key !== task.status).map((c) => ({ label: c.name, onSelect: () => onMove?.(c.key) })),
-  ];
+  const moveItems: MenuItem[] = [{ type: 'label', label: 'Przenieś do' }, ...columns.filter((c) => c.key !== task.status).map((c) => ({ label: c.name, onSelect: () => onMove?.(c.key) }))];
 
   return (
     <div
@@ -56,7 +50,9 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
         <p className={cn('min-w-0 flex-1 text-sm leading-snug font-medium break-words', column?.isDone && 'text-muted line-through decoration-subtle/60')}>{task.title}</p>
         {onMove && (
           // events from the menu (also from its portal) must neither open the card nor start a drag
-          <span className="-mt-1 -mr-1 shrink-0" onClick={(e) => e.stopPropagation()}
+          <span
+            className="-mt-1 -mr-1 shrink-0"
+            onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}

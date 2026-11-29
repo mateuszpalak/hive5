@@ -19,7 +19,10 @@ describe('automationToCatalogFile', () => {
         { kind: 'post_message', channelId: C, body: 'Hej' },
       ],
     } as unknown as AutomationDef;
-    const file = automationToCatalogFile(a, { agents: [{ id: A, name: 'Triager', slug: 'bug-triager', avatar: null, role: '' }], workflows: [{ id: W, name: 'Bugfix', slug: 'bugfix-sentry', projectId: null }] });
+    const file = automationToCatalogFile(a, {
+      agents: [{ id: A, name: 'Triager', slug: 'bug-triager', avatar: null, role: '' }],
+      workflows: [{ id: W, name: 'Bugfix', slug: 'bugfix-sentry', projectId: null }],
+    });
     expect(file.settings).toEqual([
       { key: 'projectId', label: 'Projekt', type: 'project', required: true },
       { key: 'channelId', label: 'Kanał', type: 'channel', required: true },

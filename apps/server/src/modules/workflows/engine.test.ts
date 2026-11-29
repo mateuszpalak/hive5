@@ -3,7 +3,20 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AgentsService, ChatService, HiveEventMap, Id, KnowledgeService, MarketplaceService, TasksService, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind, WorkflowRun } from '@hive/contracts';
+import type {
+  AgentsService,
+  ChatService,
+  HiveEventMap,
+  Id,
+  KnowledgeService,
+  MarketplaceService,
+  TasksService,
+  WorkflowEdge,
+  WorkflowGraph,
+  WorkflowNode,
+  WorkflowNodeKind,
+  WorkflowRun,
+} from '@hive/contracts';
 import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { WorkflowEngine } from './engine.ts';
 import { normalizeGraph, validateGraph } from './graph.ts';
@@ -201,7 +214,12 @@ describe('engine', () => {
     // task linked to the run and to the artifact
     await engine().idle();
     const links = tasks.tasks.get(task.id)!.links;
-    expect(links).toEqual(expect.arrayContaining([{ kind: 'workflow_run', runId: run.id }, { kind: 'knowledge', docId: doc!.id }]));
+    expect(links).toEqual(
+      expect.arrayContaining([
+        { kind: 'workflow_run', runId: run.id },
+        { kind: 'knowledge', docId: doc!.id },
+      ]),
+    );
     // bus events per step
     const stepEvents = events.filter((ev) => ev.type === 'workflow.step.updated') as { payload: HiveEventMap['workflow.step.updated'] }[];
     expect(stepEvents.some((ev) => ev.payload.step.nodeId === 'prd' && ev.payload.step.status === 'running')).toBe(true);
@@ -255,12 +273,7 @@ describe('engine', () => {
 
   it('routes a rejection back to the agent, feeding the comment into the next attempt', async () => {
     const id = await createWorkflow({
-      nodes: [
-        n('start', 'start'),
-        n('work', 'agent', { agentSlug: 'writer', instruction: 'Napisz tekst' }),
-        n('gate', 'approval', { approvers: 'starter', criteria: 'ok' }),
-        n('end', 'end'),
-      ],
+      nodes: [n('start', 'start'), n('work', 'agent', { agentSlug: 'writer', instruction: 'Napisz tekst' }), n('gate', 'approval', { approvers: 'starter', criteria: 'ok' }), n('end', 'end')],
       edges: [e('start', 'work'), e('work', 'gate'), e('gate', 'end', 'approve'), e('gate', 'work', 'reject')],
     });
     const before = agents.callsFor('writer').length;
@@ -269,7 +282,10 @@ describe('engine', () => {
     expect(run.status).toBe('blocked');
     // the approver started the run → DM goes to the conversation with the agent that did the work
     const writer = agents.agents.find((a) => a.slug === 'writer')!;
-    expect(chat.dms.at(-1)?.members).toEqual([{ kind: 'user', id: owner.id }, { kind: 'agent', id: writer.id }]);
+    expect(chat.dms.at(-1)?.members).toEqual([
+      { kind: 'user', id: owner.id },
+      { kind: 'agent', id: writer.id },
+    ]);
     expect((await decide(run.id, 'gate', 'reject', 'Za krótko, dodaj przykłady')).statusCode).toBe(200);
     run = await waitFor(run.id, (x) => settled(x) && current(x)['gate']!.attempt === 2);
     expect(run.status).toBe('blocked');
@@ -281,7 +297,12 @@ describe('engine', () => {
     expect(calls).toHaveLength(2);
     expect(calls[1]!.options.prompt).toContain('Za krótko, dodaj przykłady');
     // history keeps the first attempts
-    expect(run.steps.filter((s) => s.nodeId === 'gate').map((s) => s.attempt).sort()).toEqual([1, 2]);
+    expect(
+      run.steps
+        .filter((s) => s.nodeId === 'gate')
+        .map((s) => s.attempt)
+        .sort(),
+    ).toEqual([1, 2]);
     // a member who is not an approver cannot decide; admin override is allowed for owners
     expect((await decide(run.id, 'gate', 'approve', undefined, member.token)).statusCode).toBe(403);
     expect((await decide(run.id, 'gate', 'approve')).statusCode).toBe(200);
@@ -313,7 +334,16 @@ describe('engine', () => {
     const dm = chat.messages.find((m) => m.metadata?.['workflowRunId'] === r.id);
     expect(dm?.body).toContain('Prośba o akceptację');
     expect(dm?.author).toEqual({ kind: 'system' });
-    expect(chat.dms.some((d) => JSON.stringify(d.members) === JSON.stringify([{ kind: 'user', id: member.id }, { kind: 'user', id: owner.id }]))).toBe(true);
+    expect(
+      chat.dms.some(
+        (d) =>
+          JSON.stringify(d.members) ===
+          JSON.stringify([
+            { kind: 'user', id: member.id },
+            { kind: 'user', id: owner.id },
+          ]),
+      ),
+    ).toBe(true);
     expect((await decide(r.id, 'gate', 'approve', undefined, member.token)).statusCode).toBe(200);
     let run = await getRun(r.id);
     expect(run.status).toBe('blocked');
@@ -474,7 +504,13 @@ describe('engine', () => {
     expect(agents.callsFor('author-pays').at(-1)!.options.actingUserId).toBe(member.id);
 
     // the org owner's automation on a schedule: the author still pays, without anyone's owner authority
-    const bySchedule = await t.services.workflows.startRun({ workflowId, orgId, startedBy: { kind: 'user', id: owner.id }, provenance: { kind: 'schedule', sourceId: 'automation-1', onBehalfOfOwner: true }, context: {} });
+    const bySchedule = await t.services.workflows.startRun({
+      workflowId,
+      orgId,
+      startedBy: { kind: 'user', id: owner.id },
+      provenance: { kind: 'schedule', sourceId: 'automation-1', onBehalfOfOwner: true },
+      context: {},
+    });
     const run = await waitFor(bySchedule.id, settled);
     expect(run.status).toBe('succeeded');
     expect(run.provenance?.onBehalfOfOwner).toBe(false);
@@ -486,7 +522,9 @@ describe('engine', () => {
   });
 
   it('rejects an invalid step runner', () => {
-    const issues = validateGraph(normalizeGraph({ nodes: [n('start', 'start'), n('a', 'agent', { agentSlug: 'x', instruction: 'y', runner: 'gdzieś' }), n('end', 'end')], edges: [e('start', 'a'), e('a', 'end')] }));
+    const issues = validateGraph(
+      normalizeGraph({ nodes: [n('start', 'start'), n('a', 'agent', { agentSlug: 'x', instruction: 'y', runner: 'gdzieś' }), n('end', 'end')], edges: [e('start', 'a'), e('a', 'end')] }),
+    );
     expect(issues.some((i) => i.level === 'error' && /runner/.test(i.message))).toBe(true);
   });
 
@@ -553,12 +591,7 @@ describe('engine', () => {
 
   it('stops endless loops after maxIterations', async () => {
     const id = await createWorkflow({
-      nodes: [
-        n('start', 'start'),
-        n('work', 'action', { action: 'hive.set', params: { values: { x: 1 } } }),
-        n('check', 'condition', { expression: 'false', maxIterations: 3 }),
-        n('end', 'end'),
-      ],
+      nodes: [n('start', 'start'), n('work', 'action', { action: 'hive.set', params: { values: { x: 1 } } }), n('check', 'condition', { expression: 'false', maxIterations: 3 }), n('end', 'end')],
       edges: [e('start', 'work'), e('work', 'check'), e('check', 'end', 'true'), e('check', 'work', 'false')],
     });
     const run = await waitFor((await start(id)).id, settled);
@@ -581,10 +614,27 @@ describe('engine', () => {
 describe('marketplace', () => {
   it('imports installed catalog workflows as versioned definitions', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hive-wf-'));
-    const graph = { nodes: [{ id: 's', type: 'start', data: { label: 'Start' } }, { id: 'e', type: 'end', data: { label: 'Koniec' } }], edges: [{ source: 's', target: 'e' }] };
+    const graph = {
+      nodes: [
+        { id: 's', type: 'start', data: { label: 'Start' } },
+        { id: 'e', type: 'end', data: { label: 'Koniec' } },
+      ],
+      edges: [{ source: 's', target: 'e' }],
+    };
     await writeFile(join(dir, 'workflow.json'), JSON.stringify(graph));
     const now = new Date().toISOString();
-    const installation = { id: crypto.randomUUID(), orgId, kind: 'workflow' as const, slug: 'pr-review', version: '1.0.0', enabled: true, settings: {}, installedBy: owner.id, installedAt: now, updatedAt: now };
+    const installation = {
+      id: crypto.randomUUID(),
+      orgId,
+      kind: 'workflow' as const,
+      slug: 'pr-review',
+      version: '1.0.0',
+      enabled: true,
+      settings: {},
+      installedBy: owner.id,
+      installedAt: now,
+      updatedAt: now,
+    };
     marketplace.items.set('workflow:pr-review', { installation, manifest: { name: 'Code review PR', description: 'Opis', workflow: { entry: 'workflow.json' } }, dir });
     await t.bus.emit('marketplace.installed', { installation });
     await t.bus.idle();
@@ -593,7 +643,10 @@ describe('marketplace', () => {
     expect(def!.graph.nodes.map((x) => x.kind)).toEqual(['start', 'end']);
     // update to a new version with a changed graph → new definition version
     graph.nodes.splice(1, 0, { id: 'a', type: 'action', data: { label: 'Akcja', action: 'hive.set' } } as never);
-    graph.edges = [{ source: 's', target: 'a' }, { source: 'a', target: 'e' }];
+    graph.edges = [
+      { source: 's', target: 'a' },
+      { source: 'a', target: 'e' },
+    ];
     await writeFile(join(dir, 'workflow.json'), JSON.stringify(graph));
     const updated = { ...installation, version: '1.1.0' };
     marketplace.items.set('workflow:pr-review', { installation: updated, manifest: { name: 'Code review PR' }, dir });
@@ -715,7 +768,20 @@ describe('remote A2A agents in agent steps', () => {
   let reply: { state: 'completed' | 'input-required' | 'failed'; output: string | null; error?: string | null } = { state: 'completed', output: 'Hello world' };
 
   beforeAll(() => {
-    const remoteAgent = (o: string) => ({ ...remote, orgId: o, cardUrl: 'https://peer.example/.well-known/agent-card.json', card: null, auth: { kind: 'none' }, enabled: true, status: 'ok', statusMessage: null, createdBy: owner.id, createdAt: '', updatedAt: '', lastCheckedAt: null });
+    const remoteAgent = (o: string) => ({
+      ...remote,
+      orgId: o,
+      cardUrl: 'https://peer.example/.well-known/agent-card.json',
+      card: null,
+      auth: { kind: 'none' },
+      enabled: true,
+      status: 'ok',
+      statusMessage: null,
+      createdBy: owner.id,
+      createdAt: '',
+      updatedAt: '',
+      lastCheckedAt: null,
+    });
     t.services.provide('a2a', {
       listRemoteAgents: async (o: Id) => [remoteAgent(o)],
       getRemoteAgent: async (id: Id) => (id === remote.id ? remoteAgent(orgId) : null),
@@ -728,7 +794,22 @@ describe('remote A2A agents in agent steps', () => {
       send: async (input: { text: string; actingUserId: string; context?: unknown; onUpdate?: (u: { state: string; text?: string }) => void }) => {
         sent.push({ text: input.text, actingUserId: input.actingUserId, context: input.context });
         input.onUpdate?.({ state: 'working', text: 'Tłumaczę…' });
-        return { id: `task-${sent.length}`, remoteAgentId: remote.id, orgId, actingUserId: input.actingUserId, taskId: 'r1', contextId: 'ctx-1', state: reply.state, input: input.text, output: reply.output, artifacts: [], error: reply.error ?? null, context: {}, createdAt: '', updatedAt: '' };
+        return {
+          id: `task-${sent.length}`,
+          remoteAgentId: remote.id,
+          orgId,
+          actingUserId: input.actingUserId,
+          taskId: 'r1',
+          contextId: 'ctx-1',
+          state: reply.state,
+          input: input.text,
+          output: reply.output,
+          artifacts: [],
+          error: reply.error ?? null,
+          context: {},
+          createdAt: '',
+          updatedAt: '',
+        };
       },
     } as never);
   });
@@ -740,7 +821,10 @@ describe('remote A2A agents in agent steps', () => {
 
   it('a remote agent step completes with the peer answer as output', async () => {
     reply = { state: 'completed', output: 'Hello world\n\n```json\n{"lang":"en"}\n```' };
-    const id = await createWorkflow({ nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'tlumacz', instruction: 'Przetłumacz: Witaj świecie' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] }, 'A2A krok');
+    const id = await createWorkflow(
+      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'tlumacz', instruction: 'Przetłumacz: Witaj świecie' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
+      'A2A krok',
+    );
     const r = await start(id);
     const run = await waitFor(r.id, settled);
     expect(run.status).toBe('succeeded');
@@ -752,18 +836,27 @@ describe('remote A2A agents in agent steps', () => {
 
   it('input-required sends the step to manual review, failures fail it', async () => {
     reply = { state: 'input-required', output: 'Na jaki język?' };
-    const id = await createWorkflow({ nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgentId: remote.id, instruction: 'Przetłumacz' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] }, 'A2A pytanie');
+    const id = await createWorkflow(
+      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgentId: remote.id, instruction: 'Przetłumacz' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
+      'A2A pytanie',
+    );
     const r = await start(id);
     const run = await waitFor(r.id, (x) => current(x)['tr']?.status === 'needs_review');
     expect(run.status).toBe('blocked');
     reply = { state: 'failed', output: null, error: 'Peer padł' };
-    const id2 = await createWorkflow({ nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'tlumacz', instruction: 'x' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] }, 'A2A błąd');
+    const id2 = await createWorkflow(
+      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'tlumacz', instruction: 'x' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
+      'A2A błąd',
+    );
     const r2 = await start(id2);
     const run2 = await waitFor(r2.id, settled);
     expect(run2.status).toBe('failed');
     expect(current(run2)['tr']!.error).toBe('Peer padł');
     // unknown remote agents fail validation-free at run time
-    const id3 = await createWorkflow({ nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'nie-ma', instruction: 'x' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] }, 'A2A brak');
+    const id3 = await createWorkflow(
+      { nodes: [n('start', 'start'), n('tr', 'agent', { remoteAgent: 'nie-ma', instruction: 'x' }), n('end', 'end')], edges: [e('start', 'tr'), e('tr', 'end')] },
+      'A2A brak',
+    );
     const run3 = await waitFor((await start(id3)).id, settled);
     expect(current(run3)['tr']!.error).toContain('Nie znaleziono zdalnego agenta');
   });

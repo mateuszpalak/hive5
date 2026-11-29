@@ -15,7 +15,18 @@ vi.mock('./api', () => ({
   chatApi: {
     updateChannel: (...args: unknown[]) => updateChannel(...(args as [])),
     routerLog: async () => [
-      { id: 'd1', channelId: CH, messageId: 'm1', authorId: 'u-me', outcome: 'passed', agentId: AGENT, score: 0.8, reason: 'pytanie o testy', candidates: [{ agentId: AGENT, relevance: 3, signals: ['topic'], matched: ['testy'], score: 0.8 }], createdAt: '2026-11-28T10:00:00.000Z' },
+      {
+        id: 'd1',
+        channelId: CH,
+        messageId: 'm1',
+        authorId: 'u-me',
+        outcome: 'passed',
+        agentId: AGENT,
+        score: 0.8,
+        reason: 'pytanie o testy',
+        candidates: [{ agentId: AGENT, relevance: 3, signals: ['topic'], matched: ['testy'], score: 0.8 }],
+        createdAt: '2026-11-28T10:00:00.000Z',
+      },
     ],
   },
 }));

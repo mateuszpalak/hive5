@@ -161,7 +161,9 @@ export function actionRequest(d: Pick<DashboardDecision, 'kind' | 'ref'>, action
   const r = d.ref;
   switch (d.kind) {
     case 'workflow_gate':
-      return r['runId'] && r['nodeId'] ? { path: `/api/workflows/runs/${r['runId']}/approvals/${encodeURIComponent(r['nodeId'])}`, body: { decision: action === 'approve' ? 'approve' : 'reject' } } : null;
+      return r['runId'] && r['nodeId']
+        ? { path: `/api/workflows/runs/${r['runId']}/approvals/${encodeURIComponent(r['nodeId'])}`, body: { decision: action === 'approve' ? 'approve' : 'reject' } }
+        : null;
     case 'tool_approval':
       return r['approvalId'] ? { path: `/api/agents/approvals/${r['approvalId']}`, body: { decision: action === 'approve' ? 'approve' : 'reject' } } : null;
     case 'handoff':
@@ -237,10 +239,14 @@ export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { 
   const issues: HealthIssue[] = [];
   const n = (v: number, one: string, few: string, many: string) => `${v} ${plural(v, one, few, many)}`;
   if (c.errors?.open) issues.push({ key: 'errors', label: n(c.errors.open, 'błąd do naprawy', 'błędy do naprawy', 'błędów do naprawy'), to: '/tasks', tone: 'danger' });
-  if (c.automations?.failing) issues.push({ key: 'automations', label: n(c.automations.failing, 'automatyzacja z błędem', 'automatyzacje z błędami', 'automatyzacji z błędami'), to: '/automations', tone: 'danger' });
-  if (c.workflows?.blocked && !shownElsewhere.workflowDecisions) issues.push({ key: 'wf-blocked', label: n(c.workflows.blocked, 'zablokowany workflow', 'zablokowane workflow', 'zablokowanych workflow'), to: '/workflows', tone: 'warning' });
-  if (c.workflows?.failed && !shownElsewhere.failedRuns) issues.push({ key: 'wf-failed', label: n(c.workflows.failed, 'nieudany workflow (7 dni)', 'nieudane workflow (7 dni)', 'nieudanych workflow (7 dni)'), to: '/workflows', tone: 'warning' });
-  if (c.agents?.blocked) issues.push({ key: 'agents', label: n(c.agents.blocked, 'agent czeka na człowieka', 'agenci czekają na człowieka', 'agentów czeka na człowieka'), to: '/agents', tone: 'warning' });
+  if (c.automations?.failing)
+    issues.push({ key: 'automations', label: n(c.automations.failing, 'automatyzacja z błędem', 'automatyzacje z błędami', 'automatyzacji z błędami'), to: '/automations', tone: 'danger' });
+  if (c.workflows?.blocked && !shownElsewhere.workflowDecisions)
+    issues.push({ key: 'wf-blocked', label: n(c.workflows.blocked, 'zablokowany workflow', 'zablokowane workflow', 'zablokowanych workflow'), to: '/workflows', tone: 'warning' });
+  if (c.workflows?.failed && !shownElsewhere.failedRuns)
+    issues.push({ key: 'wf-failed', label: n(c.workflows.failed, 'nieudany workflow (7 dni)', 'nieudane workflow (7 dni)', 'nieudanych workflow (7 dni)'), to: '/workflows', tone: 'warning' });
+  if (c.agents?.blocked)
+    issues.push({ key: 'agents', label: n(c.agents.blocked, 'agent czeka na człowieka', 'agenci czekają na człowieka', 'agentów czeka na człowieka'), to: '/agents', tone: 'warning' });
   const tone: HealthTone = issues.some((i) => i.tone === 'danger') ? 'danger' : issues.length ? 'warning' : 'ok';
   return { tone, issues };
 }

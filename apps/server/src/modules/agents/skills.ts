@@ -84,10 +84,7 @@ async function catalogSkillDir(catalogDir: string, slug: string): Promise<string
 }
 
 /** Find skill files: the org's marketplace installation first, then the built-in catalog. */
-export async function resolveSkills(
-  slugs: string[],
-  opts: { orgId: Id; marketplace?: MarketplaceService | undefined; catalogDir: string },
-): Promise<{ found: SkillSource[]; missing: string[] }> {
+export async function resolveSkills(slugs: string[], opts: { orgId: Id; marketplace?: MarketplaceService | undefined; catalogDir: string }): Promise<{ found: SkillSource[]; missing: string[] }> {
   const found: SkillSource[] = [];
   const missing: string[] = [];
   for (const slug of [...new Set(slugs)]) {

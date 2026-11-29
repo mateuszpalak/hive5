@@ -28,7 +28,20 @@ const base: MessageChoices = {
   expiresAt: null,
 };
 const msg = (choices: MessageChoices): ChatMessage =>
-  ({ id: 'card', channelId: 'c1', threadId: null, conversationId: null, author: { kind: 'agent', id: 'agent' }, body: '', metadata: { choices }, mentions: [], attachments: [], reactions: [], replyCount: 0, createdAt: new Date().toISOString() }) as unknown as ChatMessage;
+  ({
+    id: 'card',
+    channelId: 'c1',
+    threadId: null,
+    conversationId: null,
+    author: { kind: 'agent', id: 'agent' },
+    body: '',
+    metadata: { choices },
+    mentions: [],
+    attachments: [],
+    reactions: [],
+    replyCount: 0,
+    createdAt: new Date().toISOString(),
+  }) as unknown as ChatMessage;
 
 function render(ui: ReactElement) {
   const qc = new QueryClient();

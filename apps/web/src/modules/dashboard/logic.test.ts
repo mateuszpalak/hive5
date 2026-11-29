@@ -1,10 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardActivityItem, DashboardDecision } from '@hive/contracts';
-import { actionRequest, countersHealth, decisionActions, failedRuns, gateDecisionLink, moveVisibleWidget, moveWidget, plural, positionLabel, reorderWidget, resolveWidgets, splitDecisions, widgetSpans } from './logic';
+import {
+  actionRequest,
+  countersHealth,
+  decisionActions,
+  failedRuns,
+  gateDecisionLink,
+  moveVisibleWidget,
+  moveWidget,
+  plural,
+  positionLabel,
+  reorderWidget,
+  resolveWidgets,
+  splitDecisions,
+  widgetSpans,
+} from './logic';
 
 describe('dashboard widgets', () => {
   it('keeps saved order and visibility, places new widgets after their default predecessor', () => {
-    const w = resolveWidgets({ widgets: [{ id: 'activity', visible: false }, { id: 'decisions', visible: true }, { id: 'nope' as never, visible: true }] });
+    const w = resolveWidgets({
+      widgets: [
+        { id: 'activity', visible: false },
+        { id: 'decisions', visible: true },
+        { id: 'nope' as never, visible: true },
+      ],
+    });
     expect(w.map((x) => x.id)).toEqual(['ask', 'activity', 'reminders', 'usage', 'decisions', 'counters', 'recap', 'agents', 'limits']);
     expect(w.find((x) => x.id === 'activity')!.visible).toBe(false);
     // a layout saved before „Poproś agenta” / „Od ostatniej wizyty”: the first goes on top, the second after the counters

@@ -125,7 +125,10 @@ export function ProseDiff({ before, after, className }: { before: string; after:
               role="radio"
               aria-checked={mode === m}
               onClick={() => setMode(m)}
-              className={cn('h-control-sm rounded px-2.5 font-medium transition-colors pointer-coarse:h-control-md', mode === m ? 'bg-accent-soft text-fg dark:bg-accent/20' : 'text-muted hover:text-fg')}
+              className={cn(
+                'h-control-sm rounded px-2.5 font-medium transition-colors pointer-coarse:h-control-md',
+                mode === m ? 'bg-accent-soft text-fg dark:bg-accent/20' : 'text-muted hover:text-fg',
+              )}
             >
               {m === 'words' ? 'Słowa' : 'Linie'}
             </button>
@@ -136,15 +139,7 @@ export function ProseDiff({ before, after, className }: { before: string; after:
         <p className="px-3 py-2 text-sm text-muted">Brak zmian w treści.</p>
       ) : mode === 'words' ? (
         <div className="max-h-[50vh] overflow-auto px-3 py-2 text-sm leading-6 break-words whitespace-pre-wrap scrollbar-thin" aria-label="Różnice w instrukcjach">
-          {pieces.map((p, i) =>
-            p.kind === 'fold' ? (
-              <Fold key={i} piece={p} />
-            ) : p.kind === 'add' || p.kind === 'del' ? (
-              <Mark key={i} kind={p.kind} text={p.text} />
-            ) : (
-              <span key={i}>{p.text}</span>
-            ),
-          )}
+          {pieces.map((p, i) => (p.kind === 'fold' ? <Fold key={i} piece={p} /> : p.kind === 'add' || p.kind === 'del' ? <Mark key={i} kind={p.kind} text={p.text} /> : <span key={i}>{p.text}</span>))}
         </div>
       ) : (
         <div className="max-h-[50vh] overflow-auto py-1 text-sm leading-6 scrollbar-thin" aria-label="Różnice w instrukcjach (linie)">
@@ -159,7 +154,11 @@ export function ProseDiff({ before, after, className }: { before: string; after:
             return lines.map((line, j) => (
               <div
                 key={`${i}:${j}`}
-                className={cn('flex gap-2 px-3 whitespace-pre-wrap break-words', p.kind === 'add' && 'bg-success-soft text-success', p.kind === 'del' && 'bg-danger-soft text-danger line-through decoration-danger/50')}
+                className={cn(
+                  'flex gap-2 px-3 whitespace-pre-wrap break-words',
+                  p.kind === 'add' && 'bg-success-soft text-success',
+                  p.kind === 'del' && 'bg-danger-soft text-danger line-through decoration-danger/50',
+                )}
               >
                 <span className="w-3 shrink-0 select-none" aria-hidden>
                   {p.kind === 'add' ? '+' : p.kind === 'del' ? '−' : ''}

@@ -195,7 +195,6 @@ export class ChatNotificationPrefs {
   }
 
   async emitSubscriptions(subs: ThreadSubscription[]): Promise<void> {
-    for (const subscription of subs)
-      await this.#ctx.bus.emit('chat.thread.subscription.changed', { subscription }, { audience: { users: [subscription.userId] } });
+    for (const subscription of subs) await this.#ctx.bus.emit('chat.thread.subscription.changed', { subscription }, { audience: { users: [subscription.userId] } });
   }
 }

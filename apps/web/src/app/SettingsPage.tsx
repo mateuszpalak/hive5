@@ -1,7 +1,25 @@
 import { Component, createContext, useContext, useEffect, useId, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Building2, ChevronRight, Download, FlaskConical, FolderKanban, KeyRound, Monitor, MonitorSmartphone, Moon, Palette, Pencil, Plus, Sun, Trash2, User as UserIcon, type LucideIcon } from 'lucide-react';
+import {
+  Bell,
+  Building2,
+  ChevronRight,
+  Download,
+  FlaskConical,
+  FolderKanban,
+  KeyRound,
+  Monitor,
+  MonitorSmartphone,
+  Moon,
+  Palette,
+  Pencil,
+  Plus,
+  Sun,
+  Trash2,
+  User as UserIcon,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ApiTokenInfo, OrgMembersResponse, OrgRole, Project, ProjectsResponse, ThemePreference } from '@hive/contracts';
 import { api } from '@/lib/api';
 import { usePresence } from '@/lib/hooks';
@@ -176,7 +194,9 @@ function OrgPanel() {
     <Card>
       <CardHeader title={org.name} description="Członkowie organizacji. Nowe osoby dołączają po pierwszym zalogowaniu (lista dozwolonych na serwerze)." />
       <ul className="divide-y divide-border">
-        {members.data?.members.map((m) => <MemberRow key={m.userId} m={m} canEdit={hasRole('admin')} isOwner={hasRole('owner')} />)}
+        {members.data?.members.map((m) => (
+          <MemberRow key={m.userId} m={m} canEdit={hasRole('admin')} isOwner={hasRole('owner')} />
+        ))}
       </ul>
     </Card>
   );
@@ -226,8 +246,9 @@ function ProjectsPanel() {
                     {p.archivedAt && <Badge>Zarchiwizowany</Badge>}
                   </p>
                   <p className="truncate text-xs text-muted">
-                    {[p.settings.githubRepo ? `GitHub: ${p.settings.githubRepo}` : null, p.settings.sentryProject ? `Sentry: ${p.settings.sentryProject}` : null, p.description || null].filter(Boolean).join(' · ') ||
-                      'Brak repozytorium'}
+                    {[p.settings.githubRepo ? `GitHub: ${p.settings.githubRepo}` : null, p.settings.sentryProject ? `Sentry: ${p.settings.sentryProject}` : null, p.description || null]
+                      .filter(Boolean)
+                      .join(' · ') || 'Brak repozytorium'}
                   </p>
                 </div>
                 <code className="hidden text-xs text-subtle sm:block">{p.slug}</code>

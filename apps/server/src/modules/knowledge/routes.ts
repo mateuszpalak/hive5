@@ -12,7 +12,13 @@ const docType = z.enum(ALL_DOC_TYPES);
 const scopeKind = z.enum(SCOPE_KINDS);
 const csv = <T extends z.ZodType>(item: T) =>
   z.preprocess(
-    (v) => (typeof v === 'string' && v ? v.split(',').map((s) => s.trim()).filter(Boolean) : undefined),
+    (v) =>
+      typeof v === 'string' && v
+        ? v
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : undefined,
     z.array(item).optional(),
   );
 
@@ -181,7 +187,10 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
    */
   async function agentOwnerSees(owner: { kind: 'user' | 'agent'; id: string }, userId: string): Promise<boolean> {
     if (owner.kind !== 'agent') return true;
-    const agent = await ctx.services.optional('agents')?.getAgent(owner.id).catch(() => null);
+    const agent = await ctx.services
+      .optional('agents')
+      ?.getAgent(owner.id)
+      .catch(() => null);
     return Boolean(agent && (agent.ownerId ?? agent.authorId) === userId);
   }
 
@@ -220,9 +229,7 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
 
   app.patch('/memories/:id', member, async (req) => {
     const id = idParam(req);
-    const body = z
-      .object({ content: z.string().trim().min(1).max(MAX_MEMORY).optional(), tags: tagsSchema.optional(), visibility: z.literal('team').optional() })
-      .parse(req.body);
+    const body = z.object({ content: z.string().trim().min(1).max(MAX_MEMORY).optional(), tags: tagsSchema.optional(), visibility: z.literal('team').optional() }).parse(req.body);
     const { agentId } = memoryOwnerQuery.parse(req.query);
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
@@ -388,4 +395,3 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
 function strip<T extends Record<string, unknown>>(obj: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as never;
 }
-

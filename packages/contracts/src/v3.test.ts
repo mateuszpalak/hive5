@@ -54,7 +54,12 @@ describe('reminders', () => {
     const at = '2026-11-26T09:00:00.000Z';
     expect(() => createReminderBodySchema.parse({ target: { kind: 'note' }, remindAt: at })).toThrow();
     expect(createReminderBodySchema.parse({ target: { kind: 'note' }, note: ' kupić mleko ', remindAt: at })).toMatchObject({ note: 'kupić mleko' });
-    expect(createReminderBodySchema.parse({ target: { kind: 'message', channelId: U1, messageId: U2 }, remindAt: at }).target).toEqual({ kind: 'message', channelId: U1, messageId: U2, threadId: null });
+    expect(createReminderBodySchema.parse({ target: { kind: 'message', channelId: U1, messageId: U2 }, remindAt: at }).target).toEqual({
+      kind: 'message',
+      channelId: U1,
+      messageId: U2,
+      threadId: null,
+    });
   });
 });
 
@@ -118,7 +123,13 @@ describe('agent safeguards', () => {
 
   it('sums usage with unknown costs', () => {
     const row = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 1, cacheWriteTokens: 0 };
-    expect(sumUsage([{ ...row, costUsd: 0.1 }, { ...row, costUsd: 0.2 }, { ...row, costUsd: null }])).toEqual({
+    expect(
+      sumUsage([
+        { ...row, costUsd: 0.1 },
+        { ...row, costUsd: 0.2 },
+        { ...row, costUsd: null },
+      ]),
+    ).toEqual({
       turns: 3,
       inputTokens: 30,
       outputTokens: 15,

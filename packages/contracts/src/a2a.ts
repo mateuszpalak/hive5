@@ -15,17 +15,7 @@ import type { Id, IsoDate, JsonObject } from './domain.ts';
  */
 
 /** A2A task states (protocol `TaskState`, kebab-case as on the wire). */
-export const A2A_TASK_STATES = [
-  'submitted',
-  'working',
-  'input-required',
-  'auth-required',
-  'completed',
-  'canceled',
-  'failed',
-  'rejected',
-  'unknown',
-] as const;
+export const A2A_TASK_STATES = ['submitted', 'working', 'input-required', 'auth-required', 'completed', 'canceled', 'failed', 'rejected', 'unknown'] as const;
 export type A2ATaskState = (typeof A2A_TASK_STATES)[number];
 
 export const A2A_TERMINAL_STATES: readonly A2ATaskState[] = ['completed', 'canceled', 'failed', 'rejected'];

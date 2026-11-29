@@ -51,9 +51,7 @@ export interface JsonRpcErrorObject {
   data?: CoreErrorData;
 }
 
-export type JsonRpcResponse<R = unknown> =
-  | { jsonrpc: '2.0'; id: JsonRpcId; result: R }
-  | { jsonrpc: '2.0'; id: JsonRpcId | null; error: JsonRpcErrorObject };
+export type JsonRpcResponse<R = unknown> = { jsonrpc: '2.0'; id: JsonRpcId; result: R } | { jsonrpc: '2.0'; id: JsonRpcId | null; error: JsonRpcErrorObject };
 
 /** Error codes (JSON-RPC standard + Hive5 Core application range -32000…-32099). */
 export const CORE_ERROR = {
@@ -279,9 +277,7 @@ interface SessionStartCommon {
   idempotencyKey?: string;
 }
 
-export type SessionStartParams =
-  | (SessionStartCommon & { kind: 'agent'; agent: AgentSessionSpec })
-  | (SessionStartCommon & { kind: 'terminal'; terminal?: TerminalSessionSpec });
+export type SessionStartParams = (SessionStartCommon & { kind: 'agent'; agent: AgentSessionSpec }) | (SessionStartCommon & { kind: 'terminal'; terminal?: TerminalSessionSpec });
 
 export interface SessionListParams {
   kind?: CoreSessionKind;
@@ -331,10 +327,7 @@ export interface CoreScreen {
   outputSeq: number;
 }
 
-export type SessionReadResult =
-  | { format: 'events'; events: CoreEvent[]; nextSeq: number; more: boolean }
-  | { format: 'transcript'; text: string }
-  | { format: 'screen'; screen: CoreScreen };
+export type SessionReadResult = { format: 'events'; events: CoreEvent[]; nextSeq: number; more: boolean } | { format: 'transcript'; text: string } | { format: 'screen'; screen: CoreScreen };
 
 export interface SessionAttachParams {
   sessionId: CoreSessionId;

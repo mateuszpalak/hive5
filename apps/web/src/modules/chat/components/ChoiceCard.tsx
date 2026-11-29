@@ -259,8 +259,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
 
       {answer && (
         <p className="mt-2.5 text-xs text-muted">
-          {answer.userId === user.id ? 'Twoja odpowiedź' : `Odpowiedź: ${lookup.userName(answer.userId)}`} ·{' '}
-          <time dateTime={answer.answeredAt}>{timeLabel(answer.answeredAt)}</time>
+          {answer.userId === user.id ? 'Twoja odpowiedź' : `Odpowiedź: ${lookup.userName(answer.userId)}`} · <time dateTime={answer.answeredAt}>{timeLabel(answer.answeredAt)}</time>
         </p>
       )}
     </section>

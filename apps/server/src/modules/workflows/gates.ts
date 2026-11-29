@@ -81,7 +81,10 @@ export async function memberMaps(ctx: ModuleContext, orgId: Id): Promise<MemberM
 }
 
 async function agentOwner(ctx: ModuleContext, agentId: Id): Promise<{ ownerId: Id | null; name: string } | null> {
-  const agent = await ctx.services.optional('agents')?.getAgent(agentId).catch(() => null);
+  const agent = await ctx.services
+    .optional('agents')
+    ?.getAgent(agentId)
+    .catch(() => null);
   if (!agent) return null;
   return { ownerId: agent.ownerId ?? agent.authorId ?? null, name: agent.name };
 }
@@ -103,7 +106,10 @@ export async function gateAuthors(ctx: ModuleContext, run: RunRow): Promise<Gate
 
   let assignee: Actor | null = null;
   if (run.taskId) {
-    const task = await ctx.services.optional('tasks')?.getTask(run.taskId).catch(() => null);
+    const task = await ctx.services
+      .optional('tasks')
+      ?.getTask(run.taskId)
+      .catch(() => null);
     assignee = task?.assignee ?? null;
   }
   if (!assignee) {
@@ -301,10 +307,15 @@ export function extraDeciders(approverIds: Id[], levels: GateRuleLevels, roles: 
   const rules = mergeRuleLevels(levels);
   const approvers = new Set(approverIds);
   // admins can always decide (override) but are not listed as deciders unless a rule names them
-  return [...all].filter((id) => !approvers.has(id) && (rules.users.some((u) => u.value === id) || rules.roles.some((r) => {
-    const role = roles.get(id);
-    return role ? roleAtLeast(role, r.value) : false;
-  })));
+  return [...all].filter(
+    (id) =>
+      !approvers.has(id) &&
+      (rules.users.some((u) => u.value === id) ||
+        rules.roles.some((r) => {
+          const role = roles.get(id);
+          return role ? roleAtLeast(role, r.value) : false;
+        })),
+  );
 }
 
 export type { GateRuleSet };

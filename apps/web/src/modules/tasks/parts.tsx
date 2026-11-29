@@ -60,10 +60,7 @@ export function useActorLookup() {
     return m;
   }, [data]);
   const find = useCallback((actor: Actor | null | undefined): AssigneeOption | null => (actor && actor.kind !== 'system' ? (map.get(`${actor.kind}:${actor.id}`) ?? null) : null), [map]);
-  const name = useCallback(
-    (kind: 'user' | 'agent', id: Id) => map.get(`${kind}:${id}`)?.name ?? (kind === 'agent' ? 'Agent' : 'Użytkownik'),
-    [map],
-  );
+  const name = useCallback((kind: 'user' | 'agent', id: Id) => map.get(`${kind}:${id}`)?.name ?? (kind === 'agent' ? 'Agent' : 'Użytkownik'), [map]);
   return { find, name, options: data };
 }
 

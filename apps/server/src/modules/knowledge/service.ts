@@ -275,7 +275,10 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
   /** PLQ-414: an owner-only agent memory goes only to the agent's owner (not the whole org) */
   async function memoryAudienceOf(m: MemoryItem): Promise<Audience> {
     if (m.owner.kind !== 'agent' || m.visibility !== 'owner') return memoryAudience(m);
-    const agent = await ctx.services.optional('agents')?.getAgent(m.owner.id).catch(() => null);
+    const agent = await ctx.services
+      .optional('agents')
+      ?.getAgent(m.owner.id)
+      .catch(() => null);
     const ownerId = agent ? (agent.ownerId ?? agent.authorId) : null;
     return { users: ownerId ? [ownerId] : [] };
   }
@@ -579,7 +582,11 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
             ), best AS (
               SELECT c.memory_id, min(c.dist) AS dist FROM c GROUP BY c.memory_id
             )
-            SELECT ${tx.unsafe(MEMORY_COLS.split(', ').map((c) => `m.${c}`).join(', '))}
+            SELECT ${tx.unsafe(
+              MEMORY_COLS.split(', ')
+                .map((c) => `m.${c}`)
+                .join(', '),
+            )}
             FROM best JOIN knowledge_memories m ON m.id = best.memory_id
             WHERE 1 - best.dist >= ${floor}
             ORDER BY best.dist, m.created_at DESC

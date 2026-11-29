@@ -81,10 +81,7 @@ export function replyLabel(n: number): string {
 
 const GROUP_MS = 5 * 60 * 1000;
 
-export type ListRow =
-  | { type: 'day'; key: string; label: string }
-  | { type: 'unread'; key: string }
-  | { type: 'message'; key: string; message: ChatMessage; compact: boolean };
+export type ListRow = { type: 'day'; key: string; label: string } | { type: 'unread'; key: string } | { type: 'message'; key: string; message: ChatMessage; compact: boolean };
 
 /** First message from someone else after `lastReadAt` — where the "Nowe" divider goes. */
 export function firstUnreadId(messages: ChatMessage[], me: Id, lastReadAt: string | null | undefined): Id | null {

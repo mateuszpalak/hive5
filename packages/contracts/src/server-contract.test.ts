@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  API_CONTRACT_REVISION,
-  SERVER_CAPABILITIES,
-  contractCompatibility,
-  missingCapabilities,
-  readServerContract,
-  serverContractInfo,
-  serverHas,
-  serverHealthSchema,
-} from './index.ts';
+import { API_CONTRACT_REVISION, SERVER_CAPABILITIES, contractCompatibility, missingCapabilities, readServerContract, serverContractInfo, serverHas, serverHealthSchema } from './index.ts';
 
 describe('server contract (PLQ-421)', () => {
   it('announces this build’s revision and every capability once', () => {

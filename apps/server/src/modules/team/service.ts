@@ -74,7 +74,14 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
 
   async function agentName(agentId: Id | null): Promise<string | null> {
     if (!agentId) return null;
-    return (await ctx.services.optional('agents')?.getAgent(agentId).catch(() => null))?.name ?? null;
+    return (
+      (
+        await ctx.services
+          .optional('agents')
+          ?.getAgent(agentId)
+          .catch(() => null)
+      )?.name ?? null
+    );
   }
 
   async function view(row: repo.HandoffRow): Promise<Handoff> {
@@ -94,7 +101,14 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     const chat = ctx.services.optional('chat');
     if (!chat) return;
     try {
-      const { channelId } = await chat.ensureDirectChannel({ orgId, members: [{ kind: 'user', id: from }, { kind: 'user', id: to }], createdBy: from });
+      const { channelId } = await chat.ensureDirectChannel({
+        orgId,
+        members: [
+          { kind: 'user', id: from },
+          { kind: 'user', id: to },
+        ],
+        createdBy: from,
+      });
       await chat.postMessage({ channelId, author: { kind: 'system' }, body, orgId, onBehalfOf: from, metadata: { team: 'handoff' } });
     } catch (err) {
       ctx.log.warn({ err }, 'handoff DM failed');
@@ -114,7 +128,11 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
   }
 
   /** the source → agent, prompt and run context (checked against what the requester may do) */
-  async function resolveSource(orgId: Id, requesterId: Id, body: ReturnType<typeof createHandoffBodySchema.parse>): Promise<{ agentId: Id | null; prompt: string; context: JsonObject; source: HandoffSource }> {
+  async function resolveSource(
+    orgId: Id,
+    requesterId: Id,
+    body: ReturnType<typeof createHandoffBodySchema.parse>,
+  ): Promise<{ agentId: Id | null; prompt: string; context: JsonObject; source: HandoffSource }> {
     const src = body.source;
     const agents = ctx.services.optional('agents');
     switch (src.kind) {
@@ -157,14 +175,24 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         const agentId = body.agentId ?? (task.assignee?.kind === 'agent' ? task.assignee.id : null);
         if (!agentId) throw badRequest('Wybierz agenta, który ma wykonać zadanie');
         const prompt = body.prompt?.trim() || `Wykonaj zadanie #${task.number}: ${task.title}\n\n${task.description}`.trim();
-        return { agentId, prompt, context: { taskId: task.id, projectId: task.projectId, trigger: 'handoff' }, source: { kind: 'task', id: task.id, title: src.title || `#${task.number} ${task.title}`, link: `/tasks/${task.id}` } };
+        return {
+          agentId,
+          prompt,
+          context: { taskId: task.id, projectId: task.projectId, trigger: 'handoff' },
+          source: { kind: 'task', id: task.id, title: src.title || `#${task.number} ${task.title}`, link: `/tasks/${task.id}` },
+        };
       }
       case 'workflow_step': {
         const workflows = ctx.services.optional('workflows');
         if (!src.id || !src.nodeId || !workflows?.handoffStep) throw badRequest('Brak kroku workflow do przekazania');
         const run = await workflows.getRun(src.id);
         if (!run || run.orgId !== orgId) throw notFound('Nie znaleziono przebiegu workflow');
-        return { agentId: null, prompt: body.prompt?.trim() ?? '', context: {}, source: { kind: 'workflow_step', id: run.id, nodeId: src.nodeId, title: src.title || `Krok ${src.nodeId}`, link: `/workflows/runs/${run.id}` } };
+        return {
+          agentId: null,
+          prompt: body.prompt?.trim() ?? '',
+          context: {},
+          source: { kind: 'workflow_step', id: run.id, nodeId: src.nodeId, title: src.title || `Krok ${src.nodeId}`, link: `/workflows/runs/${run.id}` },
+        };
       }
       case 'chat': {
         const chat = ctx.services.optional('chat');
@@ -180,8 +208,21 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         return {
           agentId: body.agentId,
           prompt: body.prompt.trim(),
-          context: { channelId: src.channelId, ...(threadId ? { threadId } : {}), ...(conversationId ? { conversationId } : {}), ...(channel.projectId ? { projectId: channel.projectId } : {}), trigger: 'handoff' },
-          source: { kind: 'chat', channelId: src.channelId, threadId, ...(conversationId ? { conversationId } : {}), title: src.title || 'Rozmowa z agentem', link: chatLink(src.channelId, conversationId) },
+          context: {
+            channelId: src.channelId,
+            ...(threadId ? { threadId } : {}),
+            ...(conversationId ? { conversationId } : {}),
+            ...(channel.projectId ? { projectId: channel.projectId } : {}),
+            trigger: 'handoff',
+          },
+          source: {
+            kind: 'chat',
+            channelId: src.channelId,
+            threadId,
+            ...(conversationId ? { conversationId } : {}),
+            title: src.title || 'Rozmowa z agentem',
+            link: chatLink(src.channelId, conversationId),
+          },
         };
       }
       case 'manual': {
@@ -264,7 +305,13 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         if (!runners || !(await runners.resolveDevice(userId, orgId, patch.defaultRunner))) throw badRequest('Nie masz dostępu do wybranego urządzenia');
       }
       const settings = await repo.saveSettings(db, orgId, userId, patch);
-      await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'team.settings.updated', target: userId, data: { visibility: settings.visibility, acceptsRequests: settings.acceptsRequests, autoAcceptFrom: settings.autoAcceptFrom.length } });
+      await ctx.audit({
+        orgId,
+        actor: { kind: 'user', id: userId },
+        action: 'team.settings.updated',
+        target: userId,
+        data: { visibility: settings.visibility, acceptsRequests: settings.acceptsRequests, autoAcceptFrom: settings.autoAcceptFrom.length },
+      });
       await ctx.bus.emit('team.settings.changed', { userId, orgId, settings }, { audience: { users: [userId] } });
       return settings;
     },
@@ -275,7 +322,11 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
 
     async limits(orgId, viewerId) {
       const members = await ctx.identity.listMembers(orgId);
-      const settings = await repo.settingsOf(db, orgId, members.map((m) => m.userId));
+      const settings = await repo.settingsOf(
+        db,
+        orgId,
+        members.map((m) => m.userId),
+      );
       const visible = members.filter((m) => limitsVisible(settings.get(m.userId) ?? { ...DEFAULT_TEAM_SETTINGS }, viewerId, m.userId));
       const limits = await latest(visible.map((m) => m.userId));
       const runners = ctx.services.optional('runners');
@@ -345,7 +396,13 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         maxTurns: body.maxTurns ?? null,
         maxMinutes: body.maxMinutes ?? null,
       });
-      await ctx.audit({ orgId, actor: { kind: 'user', id: requesterId }, action: 'team.handoff.requested', target: row.id, data: { executorId: body.executorId, source: resolved.source.kind, agentId: resolved.agentId } });
+      await ctx.audit({
+        orgId,
+        actor: { kind: 'user', id: requesterId },
+        action: 'team.handoff.requested',
+        target: row.id,
+        data: { executorId: body.executorId, source: resolved.source.kind, agentId: resolved.agentId },
+      });
       const executorLimits = (await latest([body.executorId])).get(body.executorId) ?? null;
       if (autoAccepts(executorSettings, requesterId, executorLimits)) {
         const maxTurns = [row.maxTurns, executorSettings.autoAcceptMaxTurns].filter((x): x is number => typeof x === 'number');
@@ -357,7 +414,12 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         }
       }
       const h = await emit(row);
-      await notify(body.executorId, { kind: 'approval', title: `${h.requesterName} prosi o wykonanie pracy na Twoim koncie`, body: [h.source.title, h.estimate].filter(Boolean).join(' · '), link: `/team?handoff=${h.id}` });
+      await notify(body.executorId, {
+        kind: 'approval',
+        title: `${h.requesterName} prosi o wykonanie pracy na Twoim koncie`,
+        body: [h.source.title, h.estimate].filter(Boolean).join(' · '),
+        link: `/team?handoff=${h.id}`,
+      });
       await dm(
         orgId,
         requesterId,
@@ -404,7 +466,10 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
     async onRunFinished(input) {
       const row = await repo.handoffByRun(db, input.runId);
       if (row) {
-        const run = await ctx.services.optional('agents')?.getRun(input.runId).catch(() => null);
+        const run = await ctx.services
+          .optional('agents')
+          ?.getRun(input.runId)
+          .catch(() => null);
         const usage = run?.usage ? { inputTokens: run.usage.inputTokens, outputTokens: run.usage.outputTokens, ...(run.usage.costUsd !== undefined ? { costUsd: run.usage.costUsd } : {}) } : null;
         const ok = input.status === 'succeeded';
         const done = await repo.transition(db, row.id, ['running', 'accepted'], ok ? 'done' : 'failed', { usage, comment: ok ? null : (input.error ?? input.status), finished: true });
@@ -417,7 +482,11 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
           data: { status: input.status, runId: input.runId, requesterId: row.requesterId, executorId: row.executorId, usage: usage as JsonObject | null },
         });
         const h = await emit(done);
-        await notify(row.requesterId, { title: ok ? `Zlecona praca gotowa (${h.executorName})` : `Zlecona praca nie powiodła się (${h.executorName})`, body: (ok ? input.result : input.error)?.slice(0, 200) ?? '', link: `/agents/runs/${input.runId}` });
+        await notify(row.requesterId, {
+          title: ok ? `Zlecona praca gotowa (${h.executorName})` : `Zlecona praca nie powiodła się (${h.executorName})`,
+          body: (ok ? input.result : input.error)?.slice(0, 200) ?? '',
+          link: `/agents/runs/${input.runId}`,
+        });
         // a handed-off chat turn answers in the conversation it came from
         const chat = ctx.services.optional('chat');
         const { channelId, threadId, conversationId } = row.source;
@@ -443,7 +512,10 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
       // payer → propose handing it off; never run it on someone else's account unasked (PLQ-414)
       const blocked = input.status === 'failed' ? payerBlockReason(input.error) : null;
       if (!blocked) return;
-      const run = await ctx.services.optional('agents')?.getRun(input.runId).catch(() => null);
+      const run = await ctx.services
+        .optional('agents')
+        ?.getRun(input.runId)
+        .catch(() => null);
       if (!run || run.executorUserId) return;
       const { suggestedUserId, members } = await service.limits(run.orgId, run.actingUserId);
       const best = members.find((m) => m.userId === suggestedUserId);
@@ -461,7 +533,11 @@ export function createTeamService(ctx: ModuleContext): TeamServiceImpl {
         await notify(row.requesterId, { title: 'Prośba o wykonanie wygasła', body: row.source.title, link: `/team?handoff=${row.id}` });
       }
       for (const row of await repo.pastDeadline(db)) {
-        if (row.runId) await ctx.services.optional('agents')?.cancelRun?.(row.runId, `Przekroczono limit czasu zlecenia (${row.maxMinutes} min)`).catch(() => {});
+        if (row.runId)
+          await ctx.services
+            .optional('agents')
+            ?.cancelRun?.(row.runId, `Przekroczono limit czasu zlecenia (${row.maxMinutes} min)`)
+            .catch(() => {});
       }
     },
   };

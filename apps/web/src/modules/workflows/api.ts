@@ -173,9 +173,7 @@ export function useStartRun() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { workflowId: Id; projectId?: Id | null; taskId?: Id | null; context?: JsonObject }) =>
-      api
-        .post<{ run: RunView }>(`${BASE}/${input.workflowId}/runs`, { projectId: input.projectId ?? null, taskId: input.taskId ?? null, context: input.context ?? {} })
-        .then((r) => r.run),
+      api.post<{ run: RunView }>(`${BASE}/${input.workflowId}/runs`, { projectId: input.projectId ?? null, taskId: input.taskId ?? null, context: input.context ?? {} }).then((r) => r.run),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: wfKeys.runsAll });
       void qc.invalidateQueries({ queryKey: ['workflows', 'list'] });

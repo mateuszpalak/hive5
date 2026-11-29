@@ -43,10 +43,11 @@ function collector() {
     events,
     onEvent: (e: CoreEvent) => {
       events.push(e);
-      for (const w of [...waiters]) if (w.pred(e)) {
-        waiters.splice(waiters.indexOf(w), 1);
-        w.resolve(e);
-      }
+      for (const w of [...waiters])
+        if (w.pred(e)) {
+          waiters.splice(waiters.indexOf(w), 1);
+          w.resolve(e);
+        }
     },
     until(pred: (e: CoreEvent) => boolean, timeoutMs = 3000): Promise<CoreEvent> {
       const hit = events.find(pred);
@@ -61,8 +62,7 @@ function collector() {
 
 const turnFinished = (e: CoreEvent): e is CoreEvent<'agent.turn.finished'> => e.type === 'agent.turn.finished';
 const isStatus = (status: string) => (e: CoreEvent) => e.type === 'session.status' && (e.data as CoreEventMap['session.status']).status === status;
-const statusOf = (events: CoreEvent[], sessionId: string) =>
-  events.filter((e): e is CoreEvent<'session.status'> => e.type === 'session.status' && e.sessionId === sessionId).map((e) => e.data.status);
+const statusOf = (events: CoreEvent[], sessionId: string) => events.filter((e): e is CoreEvent<'session.status'> => e.type === 'session.status' && e.sessionId === sessionId).map((e) => e.data.status);
 
 describe('HiveCoreClient + FakeCore', () => {
   it('connects over a unix socket and performs the hello handshake', async () => {
@@ -265,7 +265,7 @@ describe('HiveCoreClient + FakeCore', () => {
     let detachedReason: string | null = null;
     const att = await a.attach(session.id, { mode: 'control', onOutput: (d) => output.push(d.toString('utf8')), onDetached: (r) => (detachedReason = r) });
     expect(att.screen?.lines.at(-1)).toBe('$');
-    await a.terminalInput({ sessionId: session.id, data: 'echo hej' , keys: ['Enter'] });
+    await a.terminalInput({ sessionId: session.id, data: 'echo hej', keys: ['Enter'] });
     const screen = await a.read({ sessionId: session.id, format: 'screen' });
     expect(screen.format === 'screen' && screen.screen.lines).toContain('echo hej');
     expect(output.join('')).toContain('echo hej');

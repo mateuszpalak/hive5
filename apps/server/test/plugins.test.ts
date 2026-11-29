@@ -10,10 +10,7 @@ const sdk = join(import.meta.dirname, '../../../packages/plugin-sdk/src/index.ts
 async function writeProvider(root: string, version: string, label: string) {
   const dir = join(root, 'plugins', 'fake', version);
   await mkdir(dir, { recursive: true });
-  await writeFile(
-    join(dir, 'manifest.json'),
-    JSON.stringify({ kind: 'provider', slug: 'fake', name: 'Fake', version, provider: { models: [{ id: 'm', label }] } }),
-  );
+  await writeFile(join(dir, 'manifest.json'), JSON.stringify({ kind: 'provider', slug: 'fake', name: 'Fake', version, provider: { models: [{ id: 'm', label }] } }));
   await writeFile(
     join(dir, 'index.ts'),
     `import { defineProviderPlugin } from ${JSON.stringify(sdk)};
