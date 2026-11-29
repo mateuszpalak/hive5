@@ -34,6 +34,8 @@ export const CORE_CAPABILITIES = [
   'plugin-dirs',
   /** `herdr.*` methods */
   'herdr',
+  /** `claude.sessions` / `claude.read` (PLQ-436) */
+  'claude-sessions',
 ] as const;
 export type CoreCapability = (typeof CORE_CAPABILITIES)[number];
 

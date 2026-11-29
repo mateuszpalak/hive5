@@ -61,7 +61,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   // ends in the conversation: its streaming placeholder gets the result
   // F7: the reply of a paused run shows the pause, not „Pisze odpowiedź…”
   ctx.bus.on('agent.limit_pause.changed', async ({ pause }) => {
-    if (pause.chat) await runner.markPaused(pause.runId, pause.status === 'pending' || pause.status === 'scheduled');
+    if (pause.chat) await runner.markPaused(pause.runId, pause.status === 'pending' || pause.status === 'scheduled', pause.reason);
   });
   ctx.bus.on('agent.run.finished', async ({ runId, status, result, error }) => {
     await runner.finishOrphanReply(runId, { status, result, error });

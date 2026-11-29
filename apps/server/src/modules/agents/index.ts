@@ -120,8 +120,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
     }
     // F7: runs paused near their payer's limit have no session — they keep waiting for their decision
     const paused = await pausedRunIds(ctx.db).catch(() => [] as string[]);
-    const recovered = await repo.recoverInterruptedRuns(ctx.db, [...kept, ...keptDevice, ...paused]);
-    if (recovered) ctx.log.warn({ recovered }, 'marked runs interrupted by a restart as failed');
+    // PLQ-436: runs the restart interrupted wait for „Kontynuuj” (workflow steps and queued runs fail)
+    const recovered = await repo.recoverRestartedRuns(ctx.db, [...kept, ...keptDevice, ...paused]);
+    if (recovered.failed) ctx.log.warn({ failed: recovered.failed }, 'marked runs interrupted by a restart as failed');
+    if (recovered.pauseIds.length) {
+      ctx.log.warn({ paused: recovered.pauseIds.length }, 'runs interrupted by a restart wait for „Kontynuuj”');
+      await runs.announceRestartPauses(recovered.pauseIds).catch((err: unknown) => ctx.log.warn({ err }, 'announcing restart pauses failed'));
+    }
     await tokens.cleanup().catch(() => 0);
     // F7: „Wznów po odnowieniu” — continue the paused runs whose window has reset
     if (process.env['HIVE_LIMIT_PAUSE_SWEEP'] !== '0') {

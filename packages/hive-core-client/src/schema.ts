@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { claudeCliSessionSchema, claudeCliTranscriptSchema } from '@hive/contracts';
 import type { AgentRunEvent, CoreDaemonInfo, CoreRunnerInfo, LocalSession, ProviderLimits, TokenUsage } from '@hive/contracts';
 import type {
   CoreAgentInfo,
@@ -348,6 +349,8 @@ export const CORE_RESULT_SCHEMAS = {
   'herdr.configure': herdrResult,
   'herdr.sessions': herdrSessionsSchema,
   'herdr.read': z.looseObject({ text: str }),
+  'claude.sessions': z.looseObject({ sessions: z.array(claudeCliSessionSchema) }),
+  'claude.read': z.looseObject({ transcript: claudeCliTranscriptSchema }),
 } as const satisfies { [M in Exclude<CoreMethod, 'session.read'>]: z.ZodType<CoreResult<M>> } & { 'session.read': z.ZodType };
 
 const isCoreMethod = (m: string): m is CoreMethod => Object.hasOwn(CORE_RESULT_SCHEMAS, m);
