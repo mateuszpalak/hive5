@@ -137,6 +137,10 @@ jobs:
         run: |
           mkdir -p apps/web/dist
           cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+      # unit tests, including `bindings_are_up_to_date`: apps/web/src/platform/bindings.ts must match
+      # the Tauri command signatures (PLQ-423; regenerate with `npm run desktop:bindings`)
+      - name: cargo test (src-tauri)
+        run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 
   cargo-deny:
     name: cargo deny (${{ matrix.crate }})
