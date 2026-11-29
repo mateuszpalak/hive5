@@ -160,10 +160,7 @@ async fn core_call(app: AppHandle, method: String, params: Option<serde_json::Va
             return Err(serde_json::json!({ "code": -32601, "message": format!("Metoda {method} jest niedostępna z aplikacji") }));
         }
         let mgr = app.state::<core::CoreManager>();
-        return mgr
-            .call(&app, &method, params.unwrap_or(serde_json::Value::Null))
-            .await
-            .map_err(|e| serde_json::to_value(e).unwrap_or_default());
+        return mgr.call(&app, &method, params.unwrap_or(serde_json::Value::Null)).await.map_err(|e| serde_json::to_value(e).unwrap_or_default());
     }
     #[cfg(mobile)]
     {
