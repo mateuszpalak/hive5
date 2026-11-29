@@ -1,18 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 
 const get = vi.fn();
+const setPanelOpen = vi.fn();
 const PROJECT = { id: 'p1', name: 'Płatności' };
 // the app's project context (top bar); null = all projects
 let currentProject: typeof PROJECT | null = null;
 // an older UserSettings.dashboard may still carry its own project (pre-PLQ-441)
-const settings = { dashboard: { projectId: 'p-old', widgets: [] } };
+let settings: Record<string, unknown> = { dashboard: { projectId: 'p-old', widgets: [] } };
 vi.mock('@/shell', () => ({
   api: { get: (...a: unknown[]) => get(...a) },
   useSectionSidebarOpen: () => false,
   useRightSidebarOpen: () => false,
-  useRightPanel: () => ({ open: false, desktop: true, setOpen: () => {}, toggle: () => {} }),
+  useRightPanel: () => ({ open: false, desktop: true, setOpen: setPanelOpen, toggle: () => {} }),
   useSession: () => ({
     user: { name: 'Ala Smoke', email: 'ala@smoke.test' },
     org: { id: 'org-1' },
@@ -31,9 +33,10 @@ vi.mock('@/shell', () => ({
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => ({ history: { push: vi.fn() } }) }));
 // the widgets have their own tests; here only the page's project scope matters
 vi.mock('./OnboardingBar', () => ({ OnboardingBar: () => null }));
-vi.mock('./DashboardGrid', () => ({ DashboardGrid: () => <div data-testid="grid" /> }));
+vi.mock('./DashboardGrid', () => ({ DashboardGrid: ({ after }: { after?: ReactNode }) => <div data-testid="grid">{after}</div> }));
 
 import { DashboardPage } from './DashboardPage';
+import { WIDGETS } from './logic';
 
 const data = { decisions: [], activity: [], counters: {}, agents: [], limits: [], teamLimits: [], unavailable: [] };
 
@@ -48,17 +51,18 @@ function renderPage() {
 afterEach(() => {
   cleanup();
   get.mockReset();
+  setPanelOpen.mockReset();
   currentProject = null;
+  settings = { dashboard: { projectId: 'p-old', widgets: [] } };
 });
 
 describe('DashboardPage project scope (PLQ-441)', () => {
-  it('has no project select of its own; „Dostosuj” stays', async () => {
+  it('has no project select of its own', async () => {
     get.mockResolvedValue(data);
     renderPage();
     await screen.findByTestId('grid');
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByLabelText('Projekt')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Dostosuj' })).toBeTruthy();
   });
 
   it('shows the org-wide view when the top bar says all projects, ignoring an old saved dashboard project', async () => {
@@ -73,5 +77,23 @@ describe('DashboardPage project scope (PLQ-441)', () => {
     get.mockResolvedValue(data);
     renderPage();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/api/dashboard', { query: { projectId: 'p1' } }));
+  });
+});
+
+describe('DashboardPage customisation entry points (PLQ-461)', () => {
+  it('has no „Dostosuj” button in the page header: customisation lives in the right sidebar', async () => {
+    get.mockResolvedValue(data);
+    renderPage();
+    await screen.findByTestId('grid');
+    expect(screen.queryByRole('button', { name: /^Dostosuj/ })).toBeNull();
+  });
+
+  it('the all-hidden empty state still opens the right sidebar', async () => {
+    settings = { dashboard: { widgets: WIDGETS.map((w) => ({ id: w.id, visible: false })) } };
+    get.mockResolvedValue(data);
+    renderPage();
+    await screen.findByText(/Wszystkie widżety są ukryte/);
+    fireEvent.click(screen.getByRole('button', { name: 'Dostosuj pulpit' }));
+    expect(setPanelOpen).toHaveBeenCalledWith(true);
   });
 });
