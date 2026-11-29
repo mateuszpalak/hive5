@@ -54,6 +54,8 @@ export const SERVER_CAPABILITIES = [
   'chat-appearance',
   /** text statuses for people and agents */
   'text-statuses',
+  /** PLQ-428: „Zawsze pozwalaj na…” permission rules (`/api/agents/permission-rules`, `rule` on approval decisions) */
+  'permission-rules',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
