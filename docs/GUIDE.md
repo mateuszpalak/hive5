@@ -162,6 +162,18 @@ Update: `git pull && sg docker -c 'docker compose -p hive up -d --build'`. Logs:
    lists = nobody can log in. The first person to log in becomes the organization
    owner; you change roles in Settings → Organization.
 
+**Inviting people without editing `.env` (PLQ-477).** An owner or an admin invites people in
+Settings, Members ("Członkowie"), with the "Zaproś" (Invite) button: an e-mail address and a role
+(member or admin). The invited person signs in with Google even without an `HIVE_ALLOWED_*` entry
+and joins the inviting organization with that role. An invite is valid for 14 days; in the list of
+pending invites you can copy it, resend it (which renews it) or cancel it. The invite text contains
+the server address and a `hive5://join?server=...` link that fills in the server address in the
+desktop app. No e-mail is sent: you copy the text and send it yourself. Note: while the OAuth client
+is in *Testing* mode, the invited address must also be added as a **Test user** in the Google Cloud
+Console. A person removed from the organization (Members, the remove icon) loses their sessions
+and does not come back through the allowlist, only through a new invite. The `HIVE_ALLOWED_*` lists
+still work as an option for the server administrator.
+
 ## Desktop app
 
 The app (`apps/desktop`, Tauri 2) loads the same UI as the browser and connects to the team's
