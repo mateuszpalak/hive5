@@ -702,7 +702,16 @@ export default defineWebModule({
   bearer + `x-hive-org`, throws `ApiError` with Polish message), `ws`, hooks `useWsEvent(type, fn)`,
   `useWsTopic(topic)`, `useWsStatus()`, `usePresence(userId)`, `useOnlineUsers()`,
   `useTyping(channelId, threadId?)`, `queryClient`, `coreKeys`, `platform`, `ComingSoon`,
-  sidebar building blocks `SidebarHeading`, `SidebarItem`, `SidebarAddButton`.
+  sidebar building blocks `SidebarHeading`, `SidebarItem`, `SidebarAddButton`, and `PickProjectState`.
+- **Project context (D36, PLQ-460):** the top bar's project (`useSession().project`, stored as
+  `UserSettings.currentProjectId`) is the only project context. Screens that show one project's data
+  (Pulpit, Skrzynka, „Poproś agenta”, Zadania, Wiedza › Zasady) read it and have no project select of
+  their own; a screen that needs one project shows `PickProjectState` while the top bar says
+  „Wszystkie projekty”. Forms that assign an entity to a project (new channel, task from a message,
+  „Zleć zadanie”, workflow and run, automation, knowledge scope, rules, device paths) keep their own
+  field; it starts from the top bar's project, except the org-or-project scope pickers of stop rules
+  and gate rules, which start at the organization. The board is chosen only on Zadania. The old `UserSettings.dashboard.projectId` is gone:
+  core migration 025 removes it and `PATCH /api/me/settings` drops it from every write.
   Nothing reachable from `@/shell` may import `src/app/modules.ts` (would create an import cycle).
 - Data: TanStack Query with keys prefixed by the module (`['tasks', projectId]`); invalidate on WS events:
 

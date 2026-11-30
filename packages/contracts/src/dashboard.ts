@@ -141,14 +141,13 @@ export const DASHBOARD_WIDGETS: { id: DashboardWidgetId; label: string }[] = [
   { id: 'usage', label: 'Koszt agentów' },
 ];
 
-/** `UserSettings.dashboard` (stored with PATCH /api/me/settings) */
+/**
+ * `UserSettings.dashboard` (stored with PATCH /api/me/settings). The dashboard follows the app's
+ * project context (`currentProjectId`, D36); the old `dashboard.projectId` filter is gone and the
+ * server drops it from stored settings (PLQ-460).
+ */
 export interface DashboardSettings {
   widgets?: { id: DashboardWidgetId; visible: boolean }[];
-  /**
-   * @deprecated PLQ-441: the dashboard follows the app's project context (`currentProjectId`).
-   * Older settings may still carry it; nothing reads or writes it any more.
-   */
-  projectId?: Id | null;
   /** „Oznacz jako przejrzane” of „Od ostatniej wizyty”, per org (server time of the dashboard data) */
   recapSeenAt?: Record<Id, IsoDate>;
   /** the agent last asked from „Poproś agenta”, per org (the picker's default) */

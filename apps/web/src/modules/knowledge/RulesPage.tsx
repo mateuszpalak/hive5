@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Bot, Building2, ChevronDown, FolderKanban, Plus, ScrollText, Store } from 'lucide-react';
-import { useSession, useWsEvent, queryClient } from '@/shell';
-import { Badge, Button, Card, CardHeader, EmptyState, Markdown, Select, Spinner, Switch, cn, toast } from '@/ui';
+import { PickProjectState, useSession, useWsEvent, queryClient } from '@/shell';
+import { Badge, Button, Card, CardHeader, EmptyState, Markdown, Spinner, Switch, cn, toast } from '@/ui';
 import { kKeys, useRules, useSetDisabledGuidelines } from './api';
 import { KnowledgeHeader } from './components';
 import { timeAgo } from './labels';
@@ -11,8 +11,8 @@ import type { DocSummary } from './types';
 /** /knowledge/rules — org guidelines (incl. marketplace) + project rules, merged preview for agents. */
 export function RulesPage() {
   const { projects, project: current, org } = useSession();
-  const [projectId, setProjectId] = useState<string | null>(current?.id ?? projects[0]?.id ?? null);
-  const effective = projectId && projects.some((p) => p.id === projectId) ? projectId : (projects[0]?.id ?? null);
+  // D36 / PLQ-460: the rules of the top bar's project; the page has no project select of its own
+  const effective = current && projects.some((p) => p.id === current.id) ? current.id : null;
   const rules = useRules(effective);
   const navigate = useNavigate();
   useWsEvent('knowledge.rules.changed', () => void queryClient.invalidateQueries({ queryKey: [...kKeys.org(org.id), 'rules'] }));
@@ -21,18 +21,7 @@ export function RulesPage() {
     <KnowledgeHeader
       section="rules"
       title="Zasady projektu"
-      description="Zasady organizacji i projektu są dołączane do instrukcji każdego agenta."
-      actions={
-        projects.length > 0 && (
-          <Select value={effective ?? ''} onChange={(e) => setProjectId(e.target.value)} aria-label="Projekt" className="w-44 sm:w-56">
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        )
-      }
+      description={current ? `Zasady organizacji i projektu ${current.name} są dołączane do instrukcji każdego agenta.` : 'Zasady organizacji i projektu są dołączane do instrukcji każdego agenta.'}
     />
   );
 
@@ -40,7 +29,15 @@ export function RulesPage() {
     return (
       <div className="flex h-full flex-col">
         {header}
-        <EmptyState className="flex-1" icon={<FolderKanban />} title="Brak projektów" description="Utwórz projekt w Ustawieniach, aby ustalić jego zasady." />
+        {projects.length === 0 ? (
+          <EmptyState className="flex-1" icon={<FolderKanban />} title="Brak projektów" description="Utwórz projekt w Ustawieniach, aby ustalić jego zasady." />
+        ) : (
+          <PickProjectState
+            className="flex-1"
+            title="Wybierz projekt"
+            description="Zasady ustala się dla projektu. Wybierz projekt w górnym pasku, a tutaj zobaczysz jego zasady razem z zasadami organizacji."
+          />
+        )}
       </div>
     );
   }
