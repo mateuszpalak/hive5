@@ -67,6 +67,7 @@ function attempts(run: WorkflowRun, nodeId: string) {
   return run.steps.filter((s) => s.nodeId === nodeId).sort((a, b) => a.attempt - b.attempt);
 }
 const latest = (run: WorkflowRun, nodeId: string) => attempts(run, nodeId).at(-1)!;
+const metaOf = (step: WorkflowRun['steps'][number]) => (step as { meta?: Record<string, unknown> }).meta ?? {};
 
 const actionGraph = (action = 'github.comment'): WorkflowGraph => ({
   nodes: [n('start', 'start'), n('comment', 'action', { action, params: { repo: 'acme/hive', number: 7, body: 'Review' } }), n('end', 'end')],
@@ -78,7 +79,7 @@ async function crashDuringAction(workflowId: Id): Promise<WorkflowRunView> {
   marketplace.hangNext = 1;
   const before = marketplace.actions.length;
   const r = await start(workflowId);
-  await waitFor(r.id, (x) => marketplace.actions.length > before && typeof (latest(x, 'comment') as { meta?: Record<string, unknown> }).meta?.['actionStartedAt'] === 'string');
+  await waitFor(r.id, (x) => marketplace.actions.length > before && typeof metaOf(latest(x, 'comment'))['actionStartedAt'] === 'string');
   return r;
 }
 
@@ -252,12 +253,21 @@ describe('idempotent workflow actions', () => {
     const slow = agents.add(agentFixture(orgId, 'survivor'), () => ({ hang: true }));
     const id = await createWorkflow({ nodes: [n('start', 'start'), n('work', 'agent', { agentId: slow.id, instruction: 'x' }), n('end', 'end')], edges: [e('start', 'work'), e('work', 'end')] });
     const r = await start(id);
-    await waitFor(r.id, (x) => latest(x, 'work').status === 'running' && agents.callsFor('survivor').length === 1);
+    // The "crash" may only happen once the step has stored the agent run id: recovery finds the
+    // surviving agent run through `meta.agentRunId`. The executor writes it after `runAgent`
+    // returns, and `engine.idle()` does not wait for that write, so a recorded agent call alone
+    // is not enough (PLQ-489).
+    const crashed = await waitFor(r.id, (x) => typeof metaOf(latest(x, 'work'))['agentRunId'] === 'string');
+    expect(latest(crashed, 'work').status).toBe('running');
+    expect(agents.callsFor('survivor')).toHaveLength(1);
     const agentRunId = agents.callsFor('survivor')[0]!.runId;
+    expect(metaOf(latest(crashed, 'work'))['agentRunId']).toBe(agentRunId);
     expect(agents.callsFor('survivor')[0]!.options.idempotencyKey).toBe(`${r.id}:work:1`);
     const fresh = restarted();
     await fresh.recover();
-    await waitFor(r.id, (x) => attempts(x, 'work').length === 2, fresh);
+    // attempt 2 exists as soon as recover() returns, but its executor calls `runAgent` later:
+    // wait until attempt 2 has stored the agent run it joined
+    await waitFor(r.id, (x) => attempts(x, 'work').length === 2 && metaOf(latest(x, 'work'))['agentRunId'] === agentRunId, fresh);
     expect(agents.reattached).toContain(agentRunId);
     expect(agents.callsFor('survivor')).toHaveLength(1); // no second agent run
     agents.finish(agentRunId, 'finished on the device');
