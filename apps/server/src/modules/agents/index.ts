@@ -26,6 +26,7 @@ import { RunManager } from './runner.ts';
 import { registerRunMcp, RunTokens } from './run-mcp.ts';
 import { createAgentsService } from './service.ts';
 import { WorkspaceManager } from './workspace.ts';
+import { createWorktreeCleanups, registerWorktreeCleanupRoutes } from './worktree-cleanup.ts';
 import './types.ts';
 
 /**
@@ -112,6 +113,13 @@ export async function register(ctx: ModuleContext): Promise<void> {
   registerLimitRoutes(ctx, { runs, chains });
   registerPlanRoutes(ctx, { runs });
   registerReviewRoutes(ctx, reviews, comments);
+
+  // PLQ-437: a merged PR (GitHub webhook) → remove / offer to remove its task worktree; the branch stays
+  const worktreeCleanups = createWorktreeCleanups(ctx, { workspaces });
+  ctx.bus.on('integration.event', async (ev) => {
+    await worktreeCleanups.onIntegrationEvent(ev).catch((err: unknown) => ctx.log.warn({ err, app: ev.app, event: ev.event }, 'worktree cleanup after a merged PR failed'));
+  });
+  registerWorktreeCleanupRoutes(ctx, worktreeCleanups);
 
   ctx.onReady(async () => {
     ctx.services.optional('dashboard')?.register(

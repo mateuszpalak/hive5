@@ -43,3 +43,4 @@ export * from './stop-rules.ts';
 export * from './result-review.ts';
 export * from './diff-comments.ts';
 export * from './plan-first.ts';
+export * from './worktree-cleanup.ts';

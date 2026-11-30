@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { appendFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import type { Id, Project, ProjectRepo } from '@hive/contracts';
 
@@ -283,6 +283,74 @@ export class WorkspaceManager {
       await this.#excludeHiveFiles(cwd);
       return { cwd, kind: 'worktree', branch, ...(env ? { env } : {}) };
     });
+  }
+
+  /**
+   * PLQ-437: is `cwd` an agent worktree this manager creates for a task or a repository run
+   * (`workspaces/<taskId>`, `workspaces/runs/<runId>`, `workspaces/users/<userId>/<taskId>`,
+   * `workspaces/users/<userId>/runs/<runId>`)? Anything else (scratch dirs, custom cwds, device
+   * paths) is never cleaned up.
+   */
+  isAgentWorktree(cwd: string): boolean {
+    const rel = relative(this.root, resolve(cwd));
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) return false;
+    let parts = rel.split(sep);
+    if (parts[0] === 'users') {
+      if (parts.length < 3 || !SAFE_ID.test(parts[1]!)) return false;
+      parts = parts.slice(2);
+    }
+    if (parts.length === 2) return parts[0] === 'runs' && SAFE_ID.test(parts[1]!);
+    return parts.length === 1 && SAFE_ID.test(parts[0]!) && !['agents', 'users', 'runs'].includes(parts[0]!);
+  }
+
+  /**
+   * Base repository a checkout was made from, as `forTask` / `forRun` use it (no clone, no
+   * fetch): also its lock key. With a D36 repository: its path, else repos/<repoId> (or the
+   * reused pre-D36 clone repos/<projectId>); without one: the project's legacy settings.
+   */
+  baseRepoPath(project: Pick<Project, 'id' | 'settings'>, repo?: Pick<ProjectRepo, 'id' | 'sourceKind' | 'source'> | null): string | null {
+    if (repo) {
+      const src = projectRepoSource(repo);
+      if (src?.kind === 'path') return src.path;
+      if (!SAFE_ID.test(repo.id)) return null;
+      const own = join(this.reposRoot, repo.id);
+      const legacy = SAFE_ID.test(project.id) ? join(this.reposRoot, project.id) : null;
+      return !existsSync(join(own, '.git')) && legacy && existsSync(join(legacy, '.git')) ? legacy : own;
+    }
+    const src = repoSource(project);
+    if (src?.kind === 'path') return src.path;
+    return SAFE_ID.test(project.id) ? join(this.reposRoot, project.id) : null;
+  }
+
+  /**
+   * PLQ-437: remove an agent worktree after its PR was merged. The branch stays: a worktree's
+   * branch lives in the base repository already; a standalone clone's branch (isolated runs) is
+   * first fetched into the base repository under the same name (fast-forward only; when that
+   * fails, nothing is removed). Runs under the same lock as `forTask`.
+   */
+  async removeAgentWorktree(input: { cwd: string; project: Pick<Project, 'id' | 'settings'>; repo?: Pick<ProjectRepo, 'id' | 'sourceKind' | 'source'> | null; branch: string | null }): Promise<void> {
+    if (!this.isAgentWorktree(input.cwd)) throw new Error('Not an agent worktree');
+    const repo = this.baseRepoPath(input.project, input.repo);
+    const cwd = resolve(input.cwd);
+    const work = async () => {
+      if (!existsSync(cwd)) return;
+      const dotGit = await stat(join(cwd, '.git')).catch(() => null);
+      if (dotGit?.isFile()) {
+        const common = resolve(cwd, await this.#git(['rev-parse', '--git-common-dir'], cwd));
+        await this.#git(['worktree', 'remove', '--force', cwd], common);
+        await this.#git(['worktree', 'prune'], common).catch(() => '');
+        return;
+      }
+      if (!dotGit?.isDirectory()) throw new Error('The worktree directory is not a git repository');
+      if (input.branch) {
+        if (!repo || !existsSync(repo)) throw new Error('Cannot keep the branch: the base repository is missing');
+        await this.#git(['fetch', '--no-tags', cwd, `refs/heads/${input.branch}:refs/heads/${input.branch}`], repo).catch((err: unknown) => {
+          throw new Error(`Cannot keep branch ${input.branch} in the base repository: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`);
+        });
+      }
+      await rm(cwd, { recursive: true, force: true });
+    };
+    return repo ? this.#locked(repo, work) : work();
   }
 
   /**
