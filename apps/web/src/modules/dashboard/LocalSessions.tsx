@@ -15,7 +15,7 @@ export const localSessionsKey = (orgId: string) => ['runners', 'local-sessions',
 
 /**
  * herdr sessions of the user's own devices (only devices with "Show sessions from herdr" on).
- * Nothing is asked for, and nothing is returned, while the experimental herdr feature is off (D45).
+ * Nothing is asked for, and nothing is returned, while the experimental herdr feature is off (D46).
  */
 export function useLocalSessions() {
   const { org } = useSession();

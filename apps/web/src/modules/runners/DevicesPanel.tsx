@@ -18,7 +18,7 @@ const ago = (iso: string | null) => (iso ? formatDateParts(iso, { dateStyle: 'sh
 export function DevicesPanel() {
   const { user } = useSession();
   const devices = useDevices();
-  // D45: herdr is an experimental feature (Settings → Experimental), off by default
+  // D46: herdr is an experimental feature (Settings → Experimental), off by default
   const herdr = useFeature(PREVIEW_FEATURE_IDS.herdr);
   const members = useMembers();
   const [registering, setRegistering] = useState(false);

@@ -85,7 +85,7 @@ export interface FeaturesService {
 export const PREVIEW_FEATURE_IDS = {
   inbox: 'inbox',
   canvas: 'channel-canvas',
-  /** PLQ-494 (D45): the herdr integration (D12) is experimental, opt-in, default off */
+  /** PLQ-494 (D46): the herdr integration (D12) is experimental, opt-in, default off */
   herdr: 'herdr',
 } as const;
 export type PreviewFeatureId = (typeof PREVIEW_FEATURE_IDS)[keyof typeof PREVIEW_FEATURE_IDS];

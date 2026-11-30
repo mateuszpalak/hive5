@@ -237,13 +237,13 @@ export const settingsMessages = defineMessages(
     'exp.toggleOrg': '{name}: {action} w organizacji',
     'exp.feature.herdr.name': 'Integracja z herdr',
     'exp.feature.herdr.description':
-      'Sesje agentów z herdr w Hive5 i sesje Hive5 w herdr: lista na pulpicie, podgląd na żywo i powiadomienia oraz przełączniki w Ustawienia → Urządzenia. Gdy wyłączona, Hive5 nie łączy się z herdr.',
+      'Sesje agentów z herdr w Hive5 i sesje Hive5 w herdr: lista na Pulpicie, podgląd na żywo i powiadomienia oraz przełączniki w Ustawienia → Urządzenia. Gdy wyłączona, Hive5 nie łączy się z herdr.',
     'exp.feature.inbox.name': 'Skrzynka',
     'exp.feature.inbox.description':
-      'Zakładka pulpitu, która zbiera wzmianki, wątki, decyzje, aktywność agentów, przypomnienia i szkice. Na każdą pozycję odpowiadasz na miejscu, bez przechodzenia do kanału.',
+      'Zakładka na Pulpicie, która zbiera wzmianki, wątki, decyzje, aktywność agentów, przypomnienia i szkice. Na każdą pozycję odpowiadasz na miejscu, bez przechodzenia do kanału.',
     'exp.feature.channel-canvas.name': 'Dokument kanału',
     'exp.feature.channel-canvas.description':
-      'Wspólny dokument markdown w każdym kanale, z historią wersji i przywracaniem. Agenci mogą go edytować, a gotowy dokument można opublikować w bazie wiedzy.',
+      'Wspólny dokument markdown w każdym kanale, z historią wersji i przywracaniem. Agenty mogą go edytować, a gotowy dokument można opublikować w bazie wiedzy.',
     'notif.perm.granted': 'Włączone',
     'notif.perm.default': 'Nie zapytano',
     'notif.perm.denied': 'Zablokowane',

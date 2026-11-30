@@ -4,7 +4,7 @@ import type { AuthTokenResponse, FeaturesResponse, LocalSession, LocalSessionsRe
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 
 /**
- * PLQ-494 (D45): the herdr integration is an experimental feature, off by default. While it is off
+ * PLQ-494 (D46): the herdr integration is an experimental feature, off by default. While it is off
  * for the device owner the device is told to leave herdr alone, the switches cannot be changed and
  * no herdr route answers; turning it on brings back the stored per-device switches (D12).
  */
@@ -93,7 +93,7 @@ afterAll(async () => {
   await t?.close();
 });
 
-describe('herdr as an experimental feature (D45)', () => {
+describe('herdr as an experimental feature (D46)', () => {
   it('is off by default: the device leaves herdr alone and no herdr route answers', async () => {
     const features = (await api<FeaturesResponse>('GET', '/api/features')).body.features;
     expect(features.find((f) => f.id === 'herdr')).toMatchObject({ default: false, enabled: false });
