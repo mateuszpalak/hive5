@@ -40,7 +40,7 @@ import type { CoreSessionSummary } from './core.ts';
 import type { Handoff, TeamSettings } from './team.ts';
 import type { CodeRepoInfo, EmbeddingIndexStatus } from './search.ts';
 import type { AutomationPollState } from './domain.ts';
-import type { AgentApproval, IntegrationEventPayload, TaskActivity, TaskBoard, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
+import type { AgentApproval, ChannelBoard, IntegrationEventPayload, TaskActivity, TaskBoard, TaskColumn, TaskComment, WorkflowArtifact } from './modules.ts';
 import type { Reminder } from './reminders.ts';
 import type { Decision } from './decisions.ts';
 import type { ThreadSubscription } from './chat-v3.ts';
@@ -175,6 +175,8 @@ export interface HiveEventMap {
   'task.columns.updated': { projectId: Id; boardId: Id; columns: TaskColumn[] };
   /** D36: a board was created, renamed, reordered, made the default or deleted */
   'task.boards.updated': { orgId: Id; projectId: Id; boards: TaskBoard[] };
+  /** PLQ-459 (D36): a channel's default board was set or cleared (`board: null`); audience: the channel */
+  'task.channel_board.updated': { orgId: Id; channelId: Id; board: ChannelBoard | null };
   'task.linear.synced': { orgId: Id; created: number; updated: number; at: IsoDate; error: string | null };
 
   // workflows

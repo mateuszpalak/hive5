@@ -84,6 +84,8 @@ export const SERVER_CAPABILITIES = [
   'repo-webhooks',
   /** PLQ-458 (D36): file „Zawsze pozwalaj” rules belong to one repository (`repoId` on rules and on rule options) */
   'permission-rules-repo',
+  /** PLQ-459 (D36): a channel's default board (`/api/tasks/channels/:id/board`, `boardId` on „Utwórz zadanie z rozmowy”) */
+  'channel-boards',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
