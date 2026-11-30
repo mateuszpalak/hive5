@@ -1,8 +1,8 @@
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SquareTerminal } from 'lucide-react';
-import type { DeviceLocalSessions, LocalSession, LocalSessionsResponse } from '@hive/contracts';
-import { api, lazyRecord, useServerCapability, useSession, useWsEvent } from '@/shell';
+import { PREVIEW_FEATURE_IDS, type DeviceLocalSessions, type LocalSession, type LocalSessionsResponse } from '@hive/contracts';
+import { api, lazyRecord, useFeature, useServerCapability, useSession, useWsEvent } from '@/shell';
 import { Badge, type BadgeTone } from '@/ui';
 import { dashboardMessages } from './messages';
 
@@ -13,18 +13,24 @@ const STATUS_TONE: Record<LocalSession['status'], BadgeTone> = { working: 'info'
 
 export const localSessionsKey = (orgId: string) => ['runners', 'local-sessions', orgId] as const;
 
-/** herdr sessions of the user's own devices (only devices with "Show sessions from herdr" on) */
+/**
+ * herdr sessions of the user's own devices (only devices with "Show sessions from herdr" on).
+ * Nothing is asked for, and nothing is returned, while the experimental herdr feature is off (D44).
+ */
 export function useLocalSessions() {
   const { org } = useSession();
+  const herdr = useFeature(PREVIEW_FEATURE_IDS.herdr);
   const qc = useQueryClient();
   useWsEvent('runner.local_sessions.changed', () => void qc.invalidateQueries({ queryKey: localSessionsKey(org.id) }));
   useWsEvent('runner.device.changed', () => void qc.invalidateQueries({ queryKey: localSessionsKey(org.id) }));
-  return useQuery({
+  const query = useQuery({
     queryKey: localSessionsKey(org.id),
     queryFn: async () => (await api.get<LocalSessionsResponse>('/api/runners/local-sessions')).devices,
     staleTime: 10_000,
     refetchInterval: 30_000,
+    enabled: herdr,
   });
+  return { ...query, data: herdr ? query.data : undefined };
 }
 
 /** last path segment of a working directory, for a compact second line */

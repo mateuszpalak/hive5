@@ -22,7 +22,8 @@ vi.mock('./session', () => ({
   }),
 }));
 
-import { ExperimentalPanel } from './ExperimentalPanel';
+import { setLocalePreference } from '@/lib/i18n';
+import { ExperimentalPanel, featureText } from './ExperimentalPanel';
 
 const feature = (id: string, name: string, over: Partial<PreviewFeatureState> = {}): PreviewFeatureState => ({
   id,
@@ -108,5 +109,25 @@ describe('Settings → Experimental', () => {
     fireEvent.click(sw(/^Skrzynka: wyłącz w organizacji/));
     await waitFor(() => expect(h.put).toHaveBeenCalledWith('/api/orgs/org-1/features/inbox', { enabled: false }));
     await screen.findByText(/Udostępnisz ją przełącznikiem poniżej/);
+  });
+
+  it('lists the herdr integration (D44) off by default, in the app language', async () => {
+    h.features = [feature('herdr', 'herdr integration')];
+    renderPanel();
+    await screen.findByText('Integracja z herdr');
+    expect(screen.getByText(/Gdy wyłączona, Hive5 nie łączy się z herdr/)).toBeTruthy();
+    expect(sw(/^Integracja z herdr: włącz dla siebie/).getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+describe('featureText', () => {
+  afterEach(() => setLocalePreference('pl'));
+
+  it('translates known features and falls back to the server text', () => {
+    setLocalePreference('en');
+    expect(featureText({ id: 'herdr', name: 'x', description: 'y' }, 'name')).toBe('herdr integration');
+    setLocalePreference('pl');
+    expect(featureText({ id: 'herdr', name: 'x', description: 'y' }, 'name')).toBe('Integracja z herdr');
+    expect(featureText({ id: 'something-new', name: 'Something new', description: 'From the server' }, 'description')).toBe('From the server');
   });
 });

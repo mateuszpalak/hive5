@@ -25,6 +25,15 @@ export const settingsMessages = defineMessages(
     'exp.toggleMine': '{name}: {action} for yourself',
     'exp.orgAvailable': 'Available to organization members',
     'exp.toggleOrg': '{name}: {action} in the organization',
+    // PLQ-494: names and descriptions of the features in preview-features.json (by id; the server's English text is the fallback)
+    'exp.feature.herdr.name': 'herdr integration',
+    'exp.feature.herdr.description':
+      'Agent sessions from herdr in Hive5 and Hive5 sessions in herdr: the dashboard list, live view and notices, plus the switches in Settings → Devices. While off, Hive5 does not connect to herdr.',
+    'exp.feature.inbox.name': 'Inbox',
+    'exp.feature.inbox.description': 'A dashboard tab that collects mentions, threads, decisions, agent activity, reminders and drafts. You answer every item in place, without going to the channel.',
+    'exp.feature.channel-canvas.name': 'Channel document',
+    'exp.feature.channel-canvas.description':
+      'A shared markdown document in every channel, with version history and restore. Agents can edit it, and a finished document can be published to the knowledge base.',
     'notif.perm.granted': 'On',
     'notif.perm.default': 'Not asked',
     'notif.perm.denied': 'Blocked',
@@ -226,6 +235,15 @@ export const settingsMessages = defineMessages(
     'exp.toggleMine': '{name}: {action} dla siebie',
     'exp.orgAvailable': 'Dostępna dla członków organizacji',
     'exp.toggleOrg': '{name}: {action} w organizacji',
+    'exp.feature.herdr.name': 'Integracja z herdr',
+    'exp.feature.herdr.description':
+      'Sesje agentów z herdr w Hive5 i sesje Hive5 w herdr: lista na pulpicie, podgląd na żywo i powiadomienia oraz przełączniki w Ustawienia → Urządzenia. Gdy wyłączona, Hive5 nie łączy się z herdr.',
+    'exp.feature.inbox.name': 'Skrzynka',
+    'exp.feature.inbox.description':
+      'Zakładka pulpitu, która zbiera wzmianki, wątki, decyzje, aktywność agentów, przypomnienia i szkice. Na każdą pozycję odpowiadasz na miejscu, bez przechodzenia do kanału.',
+    'exp.feature.channel-canvas.name': 'Dokument kanału',
+    'exp.feature.channel-canvas.description':
+      'Wspólny dokument markdown w każdym kanale, z historią wersji i przywracaniem. Agenci mogą go edytować, a gotowy dokument można opublikować w bazie wiedzy.',
     'notif.perm.granted': 'Włączone',
     'notif.perm.default': 'Nie zapytano',
     'notif.perm.denied': 'Zablokowane',
