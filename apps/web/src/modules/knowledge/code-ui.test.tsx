@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { CodeLines, CoverageList, embeddedProgress, formatBytes, plural, repoSentence, skippedSummary } from './code';
+import { codeRepoKey, withCodeRepo } from './api';
+import { CodeHitRow, CodeLines, CoverageList, embeddedProgress, formatBytes, plural, repoSentence, skippedSummary } from './code';
 import type { CodeIndexOverview, CodeRepoInfo } from './types';
 
 const repo = (over: Partial<CodeRepoInfo> = {}): CodeRepoInfo => ({
@@ -77,6 +78,58 @@ describe('CoverageList', () => {
     unmount();
     render(<CoverageList overview={overview([], { available: false, unavailableReason: 'HIVE_CODE_INDEX=off' })} />);
     expect(screen.getByText(/Wyłączone na tym serwerze \(HIVE_CODE_INDEX=off\)/)).toBeTruthy();
+  });
+});
+
+describe('per repository (PLQ-454)', () => {
+  const r1 = repo({ repoId: 'r1', repoName: 'Sklep', repoSlug: 'sklep', primary: true, enabled: true, status: 'ready', files: 2 });
+  const r2 = repo({ repoId: 'r2', repoName: 'Płatności', repoSlug: 'payments', primary: false });
+
+  it('counts repositories, not projects', () => {
+    render(<CoverageList overview={overview([r1, r2], { projects: [{ id: 'p1', name: 'Sklep' }] })} />);
+    expect(screen.getByText(/Indeksowane: 1 z 2 repozytoriów/)).toBeTruthy();
+    expect(screen.getByText(/nowe główne repozytorium projektu jest indeksowane od razu/)).toBeTruthy();
+  });
+
+  it('replaces a row by repository, and by project on servers before PLQ-454', () => {
+    expect(codeRepoKey(r2)).toBe('r2');
+    expect(codeRepoKey(repo())).toBe('p1');
+    const next = withCodeRepo(overview([r1, r2]), { ...r2, enabled: true, status: 'queued' })!;
+    expect(next.repos.map((r) => [r.repoId, r.enabled])).toEqual([
+      ['r1', true],
+      ['r2', true],
+    ]);
+    const legacy = withCodeRepo(overview([repo(), repo({ projectId: 'p2' })]), repo({ projectId: 'p2', enabled: true }))!;
+    expect(legacy.repos.map((r) => r.enabled)).toEqual([false, true]);
+    expect(withCodeRepo(undefined, r1)).toBeUndefined();
+  });
+
+  it('names an unusable repository source instead of a missing repository', () => {
+    expect(repoSentence({ ...r2, source: null })).toMatch(/Źródło repozytorium jest niepoprawne/);
+  });
+
+  it('shows the repository of a search hit', () => {
+    const hit = {
+      id: '1',
+      projectId: 'p1',
+      projectName: 'Sklep',
+      repoId: 'r2',
+      repoName: 'Płatności',
+      repoSlug: 'payments',
+      path: 'lib/pay.ts',
+      language: 'ts',
+      startLine: 1,
+      endLine: 3,
+      symbol: null,
+      snippet: 'x',
+      snippetStartLine: 1,
+      commit: null,
+      url: null,
+      rank: 1,
+    };
+    render(<CodeHitRow hit={hit} query="x" onOpen={() => {}} compact />);
+    expect(screen.getByText('Płatności')).toBeTruthy();
+    expect(screen.getByText('Sklep')).toBeTruthy();
   });
 });
 
