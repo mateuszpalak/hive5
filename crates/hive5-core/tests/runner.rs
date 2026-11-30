@@ -214,6 +214,56 @@ async fn v2_run_with_approval_and_ack() {
     assert_eq!(st["runner"]["state"], "disabled");
 }
 
+async fn session_cwd(c: &mut hive5_core::client::Client, run: &str) -> Value {
+    c.call("session.list", json!({"labels": {"hive.runId": run}, "includeExited": true})).await.unwrap()["sessions"][0]["cwd"].clone()
+}
+
+/// PLQ-455 (D36): a routed repository maps through `repos`; only the primary repository falls
+/// back to the old project key, any other one is rejected instead of borrowing the project path.
+#[tokio::test]
+async fn repository_paths_with_project_fallback() {
+    let d = TestDaemon::start().await;
+    let server = Server::new().await;
+    let payments = d.path("payments");
+    std::fs::create_dir_all(payments.join(".git")).unwrap();
+    let mut c = configure(&d, &server, json!({"repos": {"r2": payments}})).await;
+    let st = c.call("runner.status", json!({})).await.unwrap();
+    assert_eq!(st["runner"]["repos"]["r2"], json!(std::fs::canonicalize(&payments).unwrap()));
+    let (mut ws, hello) = handshake(&server, 2).await;
+    assert!(hello["features"].as_array().unwrap().contains(&json!("repo_paths")));
+    let with_repo = |run: &str, id: &str, primary: bool| {
+        let mut j = job(run, "x", Some("p1"), "full", server.port);
+        j["repo"] =
+            json!({"id": id, "projectId": "p1", "slug": id, "name": format!("Repo {id}"), "githubRepo": null, "defaultBranch": null, "primary": primary});
+        j
+    };
+
+    // a mapped repository
+    let r = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": with_repo(&r, "r2", false)})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == r.as_str()).await;
+    assert_eq!(session_cwd(&mut c, &r).await, json!(std::fs::canonicalize(&payments).unwrap()));
+
+    // the primary repository without its own path uses the project key
+    let r = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": with_repo(&r, "r1", true)})).await;
+    recv_until(&mut ws, |m| m["t"] == "run.done" && m["runId"] == r.as_str()).await;
+    assert_eq!(session_cwd(&mut c, &r).await, json!(std::fs::canonicalize(d.path("repo")).unwrap()));
+
+    // another repository without a path is rejected
+    let r = uuid();
+    send(&mut ws, json!({"t": "run.start", "job": with_repo(&r, "r3", false)})).await;
+    let m = recv_until(&mut ws, |m| m["t"] == "run.rejected").await;
+    let m = m.last().unwrap();
+    assert_eq!(m["code"], "no_project_mapping");
+    assert!(m["message"].as_str().unwrap().contains("Brak lokalnej ścieżki dla repozytorium Repo r3"), "{m}");
+
+    // a null path removes the mapping
+    let r = c.call("runner.configure", json!({"server": server.url(), "deviceToken": "hive_dev_test", "repos": {"r2": null}, "enable": false})).await.unwrap();
+    assert_eq!(r["runner"]["repos"], json!({}));
+    assert!(r["runner"]["projects"]["p1"].is_string(), "the project mapping stays");
+}
+
 #[tokio::test]
 async fn rejections_steer_and_interrupt() {
     let d = TestDaemon::start().await;

@@ -467,12 +467,24 @@ pub struct CoreRunnerInfo {
     pub last_error: Option<String>,
     pub connected_at: Option<String>,
     pub active_runs: u32,
+    /// project id → local path; since PLQ-455 the fallback for the project's primary repository
     pub projects: BTreeMap<String, String>,
+    /// PLQ-455 (D36): project repository id → local path
+    pub repos: BTreeMap<String, String>,
 }
 
 impl CoreRunnerInfo {
     pub fn disabled() -> Self {
-        Self { state: "disabled".into(), server: None, device_id: None, last_error: None, connected_at: None, active_runs: 0, projects: BTreeMap::new() }
+        Self {
+            state: "disabled".into(),
+            server: None,
+            device_id: None,
+            last_error: None,
+            connected_at: None,
+            active_runs: 0,
+            projects: BTreeMap::new(),
+            repos: BTreeMap::new(),
+        }
     }
 }
 

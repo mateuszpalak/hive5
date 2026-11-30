@@ -148,7 +148,7 @@ export class FakeCore {
   #daemonId = randomUUID();
   #startedAt = now();
   #servers: Server[] = [];
-  #runner: CoreRunnerInfo = { state: 'disabled', server: null, deviceId: null, lastError: null, connectedAt: null, activeRuns: 0, projects: {} };
+  #runner: CoreRunnerInfo = { state: 'disabled', server: null, deviceId: null, lastError: null, connectedAt: null, activeRuns: 0, projects: {}, repos: {} };
   /** every request received (method + params), for assertions */
   readonly calls: { method: string; params: unknown }[] = [];
 
@@ -490,15 +490,19 @@ export class FakeCore {
       case 'runner.status':
         return r('runner.status', { runner: clone(this.#runner) });
       case 'runner.configure': {
-        const projects = { ...this.#runner.projects };
-        for (const [k, v] of Object.entries((p['projects'] ?? {}) as Record<string, string | null>)) {
-          if (v === null) delete projects[k];
-          else projects[k] = v;
-        }
+        const merge = (current: Record<string, string>, patch: unknown) => {
+          const next = { ...current };
+          for (const [k, v] of Object.entries((patch ?? {}) as Record<string, string | null>)) {
+            if (v === null) delete next[k];
+            else next[k] = v;
+          }
+          return next;
+        };
         this.#runner = {
           ...this.#runner,
           server: String(p['server'] ?? ''),
-          projects,
+          projects: merge(this.#runner.projects, p['projects']),
+          repos: merge(this.#runner.repos ?? {}, p['repos']),
           state: p['enable'] === false ? 'disabled' : 'online',
           connectedAt: p['enable'] === false ? null : now(),
           lastError: null,
@@ -506,7 +510,7 @@ export class FakeCore {
         return r('runner.configure', { runner: clone(this.#runner) });
       }
       case 'runner.disable': {
-        this.#runner = { ...this.#runner, state: 'disabled', connectedAt: null, ...(p['forget'] === true ? { server: null, deviceId: null, projects: {} } : {}) };
+        this.#runner = { ...this.#runner, state: 'disabled', connectedAt: null, ...(p['forget'] === true ? { server: null, deviceId: null, projects: {}, repos: {} } : {}) };
         return r('runner.disable', { runner: clone(this.#runner) });
       }
       default:

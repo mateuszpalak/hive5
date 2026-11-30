@@ -76,6 +76,8 @@ export const SERVER_CAPABILITIES = [
   'task-repos',
   /** PLQ-454 (D36): the code index per repository (`/api/knowledge/code/repos/:repoId`, `repoId`/`repo` in code search and read) */
   'code-index-repos',
+  /** PLQ-455 (D36): device runs get the routed repository (`RunnerJob.repo`); devices map a local path per repository */
+  'device-repo-paths',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
