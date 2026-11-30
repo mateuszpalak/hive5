@@ -54,6 +54,7 @@ follows in code and product), **links**.
 | [D37](#d37) | 2026-11-29 | Hive5 Core is `hive5-core` everywhere, no backward compatibility |
 | [D38](#d38) | 2026-11-29 | herdr sessions are interactive in Hive5: live view and the owner's typing |
 | [D39](#d39) | 2026-11-29 | Hive5 is licensed under Apache-2.0 |
+| [D40](#d40) | 2026-11-29 | The chain brake's 15 % rule counts the window of the agent's provider |
 
 ---
 
@@ -830,3 +831,20 @@ follows in code and product), **links**.
   is reviewed first. Community files: `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability
   reporting on GitHub), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), issue and PR templates.
 - **Links:** PLQ-476.
+
+<a id="d40"></a>
+## D40 (2026-11-29) The chain brake's 15 % rule counts the window of the agent's provider
+
+- **Context:** D19's chain brake read only the payer's Claude 5-hour window, while the 95 % pause
+  and the payer check already used Codex's windows (D29, "follow-up"). A chain of Codex agents
+  could run without the percent rule ever applying.
+- **Decision:** the percent rule counts the payer's 5-hour window of the provider of the agent
+  that runs the turn (Claude or Codex). Each provider is measured from its own baseline: the
+  payer's reading when the chain first starts one of that provider's agents. The chain brakes when
+  any provider of the waiting agents used its allowance; "Continue (+N)" grants the same share of
+  every provider's window again. A provider without a reading has an unknown share ("unknown"),
+  never 0 %. The run count rule is unchanged (one count per chain and payer). Extends D19 and D29.
+- **Consequences:** migration 238 (`agent_chains.start_windows` / `extra_percents` per provider,
+  `agent_chain_brakes.provider`; existing Claude baselines move under `claude`); `ChainBrake`
+  carries `provider` and the card names the window ("5-hour Codex window").
+- **Links:** PLQ-440.

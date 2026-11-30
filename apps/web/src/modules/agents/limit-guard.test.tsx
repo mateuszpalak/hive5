@@ -52,6 +52,7 @@ const brake: ChainBrake = {
   payerName: 'Ala',
   status: 'pending',
   reason: 'runs',
+  provider: 'claude',
   runCount: 6,
   allowedRuns: 6,
   percentUsed: 9,
@@ -90,10 +91,13 @@ describe('limit guard helpers', () => {
   it('describes what is left of the window and when it renews', () => {
     expect(pauseLimitLine(pause, now)).toMatch(/^Sesja \(5 godzin\): zostało 4% · odnowi się dziś \d\d:\d\d \(za 2 h 10 min\)$/);
     expect(pauseLimitLine({ ...pause, resetsAt: null }, now)).toBe('Sesja (5 godzin): zostało 4% · czas odnowienia nieznany');
-    expect(chainCostLine(brake)).toBe('koszt dotąd $0,42 · 9% okna 5 h (próg 15%) · 6 z 6 przebiegów');
+    expect(chainCostLine(brake)).toBe('koszt dotąd $0,42 · 9% okna 5 h Claude (próg 15%) · 6 z 6 przebiegów');
     // no reading at the chain's start: the payer's window now, or a clear "no data"
-    expect(chainCostLine({ ...brake, percentUsed: null })).toBe('koszt dotąd $0,42 · okno 5 h: 38% użyte (udziału łańcucha nie zmierzono) · 6 z 6 przebiegów');
-    expect(chainCostLine({ ...brake, percentUsed: null, payerFiveHourPercent: null })).toBe('koszt dotąd $0,42 · limit: nieznane · 6 z 6 przebiegów');
+    expect(chainCostLine({ ...brake, percentUsed: null })).toBe('koszt dotąd $0,42 · okno 5 h Claude: 38% użyte (udziału łańcucha nie zmierzono) · 6 z 6 przebiegów');
+    expect(chainCostLine({ ...brake, percentUsed: null, payerFiveHourPercent: null })).toBe('koszt dotąd $0,42 · limit Claude: nieznane · 6 z 6 przebiegów');
+    // PLQ-440: a Codex agent's turn reports the payer's Codex window; an unknown one stays unknown
+    expect(chainCostLine({ ...brake, provider: 'codex', percentUsed: 17 })).toBe('koszt dotąd $0,42 · 17% okna 5 h Codex (próg 15%) · 6 z 6 przebiegów');
+    expect(chainCostLine({ ...brake, provider: 'codex', percentUsed: null, payerFiveHourPercent: null })).toBe('koszt dotąd $0,42 · limit Codex: nieznane · 6 z 6 przebiegów');
   });
 
   it('recognises its own notices in the Notice Island', () => {
