@@ -279,9 +279,12 @@ is answered from the server state, not from the message.
 ## 9. Notifications
 
 - Source: the existing `notification` bus event with a `{ users }` audience. The module subscribes
-  and forwards selected kinds (approval, decision, plan, gate, limit pause, chain brake, mention)
+  and forwards selected items (approval, decision, plan, gate, limit pause, chain brake, mention)
   to linked users who switched Slack notifications on (per person, off by default; per-kind
-  toggles in Settings → Notifications).
+  toggles in Settings → Notifications). Today's `NotificationKind` is coarser (`approval`,
+  `workflow`, `agent`, `mention`, ...), so phase 2 either adds an item reference to
+  `HiveNotification` (shared contract, changed with every caller) or looks the item up from the
+  notification link; the module never parses titles.
 - If the notification says the person is active in the Hive5 app (`activeElsewhere`), Slack waits
   60 seconds and sends only if the item is still open.
 - Content is a title, a one-line summary and "Open in Hive5". For items that belong to a **private
@@ -361,8 +364,9 @@ Migrations: numbers inside the chosen module range, picked per phase PR (none in
    allow "Approve plan" from Slack (needs a new decision superseding part of D35)?
 8. **Q8. Language of bot messages.** Follow the linked person's Hive5 language setting
    (`UserSettings.locale`, English by default, Polish as a translation; recommended, so bot texts
-   use the same `en` / `pl` strings as the app), or always English? Messages that several people
-   see (thread status in a channel) use the org's default language.
+   use `en` / `pl` strings, like the app once its translation files exist), or always English?
+   Messages that several people see (thread status in a channel) are in English, the default UI
+   language; Hive5 has no org-level language setting today.
 9. **Q9. One workspace per org.** Enough for v1, or do you need several Slack workspaces for one
    Hive5 org (or one workspace for several orgs)?
 10. **Q10. Thread follow-ups.** Is a new `@Hive5` mention for every follow-up acceptable in v1, or
