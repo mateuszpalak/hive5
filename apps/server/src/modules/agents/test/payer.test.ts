@@ -93,7 +93,7 @@ function channel(kind: Channel['kind'], members: string[]): Channel & { members:
     id: crypto.randomUUID(),
     orgId,
     kind,
-    name: 'ogolny',
+    name: 'general',
     topic: '',
     projectId: null,
     createdBy: members[0],

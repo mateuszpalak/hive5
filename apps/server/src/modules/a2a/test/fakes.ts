@@ -115,7 +115,7 @@ export function createFakeChat(t: TestApp, channels: Map<Id, { orgId: Id }>) {
     posted,
     async getChannel(id: Id) {
       const c = channels.get(id);
-      return c ? { id, orgId: c.orgId, projectId: null, kind: 'public', name: 'ogolny', topic: '', createdBy: randomUUID(), createdAt: new Date().toISOString(), archivedAt: null } : null;
+      return c ? { id, orgId: c.orgId, projectId: null, kind: 'public', name: 'general', topic: '', createdBy: randomUUID(), createdAt: new Date().toISOString(), archivedAt: null } : null;
     },
     canWrite: async () => true,
     canRead: async () => true,

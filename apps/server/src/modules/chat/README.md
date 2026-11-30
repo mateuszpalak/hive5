@@ -8,7 +8,9 @@ knowledge"), `routes.ts` (HTTP), `attachments.ts` + `attachment-routes.ts` (atta
 ## Data model (`migrations/100_chat_init.sql`)
 - `chat_channels`: `public | private | dm | group_dm`; DMs are unique per set of participants
   (`dm_key`), channel names are unique in the org (excluding archived ones). `is_default` = the channel every
-  organization member lands in (`#ogólny`, `DEFAULT_CHANNEL_NAME`, created lazily on `GET /channels`).
+  organization member lands in (`#general`, `DEFAULT_CHANNEL_NAME`, created lazily on `GET /channels`). Lookups go by
+  `is_default`, so orgs created before PLQ-487 keep their `#ogólny`; an org without a default channel adopts an existing
+  `#general` (or legacy `#ogólny`) channel instead of creating a second one.
 - `chat_channel_members`: members, people and agents, `role owner|member`, `last_read_at` (unread).
 - `chat_messages`: threads (`thread_id` = root), `reply_count`, `mentions` jsonb (GIN), soft delete,
   `search tsvector` (`to_tsvector('hive', body)`, GIN).
