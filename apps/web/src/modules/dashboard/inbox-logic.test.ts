@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { customSnoozeTime, decisionOf, dueLabel, formatCost, formatTokens, inboxKeyAction, moveSelection, relativeTime, snoozeTime, tabLabel, turnsLabel } from './inbox-logic';
 import { WIDGETS } from './logic';
 
-const key = (k: string, extra: Partial<KeyboardEvent> = {}, target: unknown = document.body) => ({ key: k, metaKey: false, ctrlKey: false, altKey: false, target: target as EventTarget, ...extra });
+const key = (k: string, extra: Partial<KeyboardEvent> = {}, target: unknown = document.body) => ({
+  key: k,
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  isComposing: false,
+  keyCode: 0,
+  target: target as EventTarget,
+  ...extra,
+});
 
 describe('inbox logic', () => {
   it('moves the selection with j/k and stays at the ends', () => {
@@ -25,6 +34,12 @@ describe('inbox logic', () => {
     expect(inboxKeyAction(key('j', { metaKey: true }))).toBeNull();
     expect(inboxKeyAction(key('j', {}, document.createElement('textarea')))).toBeNull();
     expect(inboxKeyAction(key('j', {}, document.createElement('input')))).toBeNull();
+    // PLQ-496: ARIA text boxes and IME composition count as typing too
+    const box = document.createElement('div');
+    box.setAttribute('role', 'textbox');
+    expect(inboxKeyAction(key('j', {}, box))).toBeNull();
+    expect(inboxKeyAction(key('j', { isComposing: true }))).toBeNull();
+    expect(inboxKeyAction(key('j', { keyCode: 229 }))).toBeNull();
   });
 
   it('reads the decision behind an item', () => {

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, PenLine, SendHorizontal } from 'lucide-react';
 import type { ChoiceKey, MessageChoices } from '@hive/contracts';
-import { useSession, isEditableTarget, isModalOpen } from '@/shell';
+import { useSession, isEditableTarget, isModalOpen, isTypingEvent } from '@/shell';
 import { Badge, Button, cn, Markdown, toast } from '@/ui';
 import { chatApi } from '../api';
 import { applyMessage } from '../cache';
@@ -97,7 +97,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || isEditableTarget(e.target) || isModalOpen()) return;
+      if (e.defaultPrevented || isTypingEvent(e) || isModalOpen()) return;
       if (ref.current?.contains(document.activeElement)) return; // handled by the card itself
       if (!isLastInTimeline(ref.current?.closest('[data-message-id]') ?? null)) return;
       const key = choiceKeyFromEvent(e, choices);

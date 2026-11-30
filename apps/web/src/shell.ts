@@ -66,7 +66,7 @@ export type { PublishPayload } from './lib/publish';
 export { RunnerSelect, runnerLabel, useRunnerDeviceList } from './app/RunnerSelect';
 export { HandoffButton, HandoffDialog, availableLabel, teamKeys, useTeamLimits, type HandoffTarget } from './app/HandoffDialog';
 export type { AttachMode, CoreScreen, LocalCoreSession, LocalHerdrStatus } from './platform';
-export { detectMac, formatShortcut, isEditableTarget, isModalOpen, matchesShortcut, shortcutKeys } from './lib/shortcuts';
+export { detectMac, formatShortcut, isEditableTarget, isModalOpen, isTypingEvent, matchesShortcut, shortcutKeys } from './lib/shortcuts';
 export { isLinkOnScreen } from './lib/links';
 export { markdownToPlain } from './lib/plain-text';
 export { chipAriaLabel, chipKey, hasSearchInput, OPERATOR_HELP, type ChipContext, type SearchChip } from './lib/search-chips';
