@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ShieldCheck, Trash2 } from 'lucide-react';
-import { PERMISSION_RULE_KIND_LABEL, type AgentApproval, type AgentPermissionRule, type Id, type PermissionRuleOptions, type PermissionRuleScope } from '@hive/contracts';
+import { isRepoScopedRuleKind, PERMISSION_RULE_KIND_LABEL, type AgentApproval, type AgentPermissionRule, type Id, type PermissionRuleOptions, type PermissionRuleScope } from '@hive/contracts';
 import { api, useServerCapability, useSession } from '@/shell';
-import { Badge, Button, Card, CardHeader, cn, Spinner, toast } from '@/ui';
+import { Badge, Button, Card, CardHeader, cn, Select, Spinner, toast } from '@/ui';
 import { agentKeys } from './api';
 import { relativeTime } from './format';
 
@@ -151,6 +151,13 @@ export function AlwaysAllowPanel({ approval, onCancel, onDone }: { approval: Age
           </label>
         ))}
       </fieldset>
+      {isRepoScopedRuleKind(chosen.kind) && data.repo !== undefined && (
+        <p className="text-xs text-muted">
+          {data.repo
+            ? `Reguła na pliki działa tylko w repozytorium ${data.repo.name}. W innych repozytoriach projektu agent nadal zapyta.`
+            : 'Ten przebieg pracuje bez repozytorium, więc reguła na pliki zadziała tylko w katalogu roboczym agenta, nie w repozytoriach projektu.'}
+        </p>
+      )}
       <fieldset className="space-y-1.5">
         <legend className="mb-1 text-sm font-medium">Dla kogo</legend>
         {(['agent', 'project'] as const).map((s) => {
@@ -188,6 +195,16 @@ export function AlwaysAllowPanel({ approval, onCancel, onDone }: { approval: Age
   );
 }
 
+/**
+ * PLQ-458 (D36): where a file rule applies. Null for other kinds and for servers before PLQ-458
+ * (no `repoId` on the rule).
+ */
+export function repoScopeText(rule: Pick<AgentPermissionRule, 'kind' | 'repoId' | 'repoName' | 'projectId'>): string | null {
+  if (!isRepoScopedRuleKind(rule.kind) || rule.repoId === undefined || !rule.projectId) return null;
+  if (rule.repoId === null) return 'bez repozytorium';
+  return `repozytorium: ${rule.repoName ?? 'nieznane'}`;
+}
+
 function scopeText(rule: AgentPermissionRule): string {
   const where = rule.projectName ? `w projekcie ${rule.projectName}` : rule.projectId ? 'w projekcie' : 'poza projektami';
   return rule.agentId ? `${rule.agentName ?? 'ten agent'} · ${where}` : `wszyscy agenci · ${where}`;
@@ -196,6 +213,7 @@ function scopeText(rule: AgentPermissionRule): string {
 /** One rule: what it allows, for whom, who created it and when, how often it was used; revoke. */
 export function PermissionRuleRow({ rule, showAgent }: { rule: AgentPermissionRule; showAgent: boolean }) {
   const revoke = useRevokeRule();
+  const repoText = repoScopeText(rule);
   const used = rule.useCount === 0 ? 'jeszcze nie użyta' : `użyta ${rule.useCount}×${rule.lastUsedAt ? `, ostatnio ${relativeTime(rule.lastUsedAt)}` : ''}`;
   return (
     <li className="flex min-w-0 items-start gap-3 py-2.5">
@@ -205,6 +223,7 @@ export function PermissionRuleRow({ rule, showAgent }: { rule: AgentPermissionRu
         <div className="flex flex-wrap gap-1">
           <Badge tone="neutral">{PERMISSION_RULE_KIND_LABEL[rule.kind]}</Badge>
           {(showAgent || !rule.agentId) && <Badge tone="neutral">{scopeText(rule)}</Badge>}
+          {repoText && <Badge tone="neutral">{repoText}</Badge>}
           <Badge tone="neutral">{rule.appliesToUserId ? `dla: ${rule.appliesToName ?? 'jednej osoby'}` : 'dla wszystkich osób'}</Badge>
         </div>
         <p className="text-xs text-muted">
@@ -256,11 +275,38 @@ export function AgentPermissionRulesCard({ agentId }: { agentId: Id }) {
   );
 }
 
+/** a value of the repository filter: every rule, one repository's file rules, file rules without a repository */
+type RepoFilter = 'all' | 'none' | `repo:${string}`;
+
+/** PLQ-458: the repositories the listed file rules belong to (for the Settings filter), sorted by project and name */
+export function ruleRepoOptions(rules: readonly AgentPermissionRule[]): { value: RepoFilter; label: string }[] {
+  const repos = new Map<string, string>();
+  let none = false;
+  for (const r of rules) {
+    if (!isRepoScopedRuleKind(r.kind) || r.repoId === undefined || !r.projectId) continue;
+    if (r.repoId === null) none = true;
+    else repos.set(r.repoId, `${r.projectName ? `${r.projectName} / ` : ''}${r.repoName ?? 'nieznane'}`);
+  }
+  const out: { value: RepoFilter; label: string }[] = [...repos].sort((a, b) => a[1].localeCompare(b[1], 'pl')).map(([id, label]) => ({ value: `repo:${id}`, label }));
+  if (none) out.push({ value: 'none', label: 'Pliki bez repozytorium' });
+  return out;
+}
+
+/** PLQ-458: rules shown for a repository filter (a repository: its file rules only) */
+export function filterRulesByRepo(rules: readonly AgentPermissionRule[], filter: RepoFilter): AgentPermissionRule[] {
+  if (filter === 'all') return [...rules];
+  return rules.filter((r) => isRepoScopedRuleKind(r.kind) && r.repoId !== undefined && (filter === 'none' ? r.repoId === null : `repo:${r.repoId ?? ''}` === filter));
+}
+
 /** Settings › Reguły zgód: every rule I may see (admins: all of the organisation). */
 export function PermissionRulesPanel() {
   const supported = useServerCapability('permission-rules') !== false;
   const { hasRole } = useSession();
   const query = usePermissionRules();
+  const [repoFilter, setRepoFilter] = useState<RepoFilter>('all');
+  const repoOptions = ruleRepoOptions(query.data ?? []);
+  const activeFilter: RepoFilter = repoFilter === 'all' || repoOptions.some((o) => o.value === repoFilter) ? repoFilter : 'all';
+  const shown = { ...query, data: query.data ? filterRulesByRepo(query.data, activeFilter) : query.data } as ReturnType<typeof usePermissionRules>;
   if (!supported)
     return (
       <Card>
@@ -277,8 +323,24 @@ export function PermissionRulesPanel() {
             : 'Reguły „Zawsze pozwalaj na…”, które działają w Twoich przebiegach albo które utworzyłeś. Operacje wysokiego ryzyka zawsze wymagają zgody.'
         }
       />
+      {repoOptions.length > 0 && (
+        <div className="px-4 pb-1">
+          <label className="flex max-w-sm flex-col gap-1 text-sm">
+            <span className="text-muted">Repozytorium</span>
+            <Select value={activeFilter} onChange={(e) => setRepoFilter(e.target.value as RepoFilter)} aria-label="Filtruj reguły na pliki według repozytorium">
+              <option value="all">Wszystkie reguły</option>
+              {repoOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <p className="mt-1 text-xs text-muted">Reguły na pliki działają tylko w repozytorium, w którym powstały. Polecenia, narzędzia i domeny obowiązują w całym projekcie.</p>
+        </div>
+      )}
       <div className="px-4 pb-2">
-        <RulesBody query={query} showAgent empty="Brak reguł. Utworzysz je na karcie zgody: „Zawsze pozwalaj na…”." />
+        <RulesBody query={shown} showAgent empty={activeFilter === 'all' ? 'Brak reguł. Utworzysz je na karcie zgody: „Zawsze pozwalaj na…”.' : 'Brak reguł na pliki dla tego repozytorium.'} />
       </div>
     </Card>
   );

@@ -1511,7 +1511,8 @@ export class RunManager {
 
       const workspace = await this.#workspace(agent, options, { live, io });
       if (workspace.note) emit({ type: 'thinking', text: `Workspace: ${workspace.note}` });
-      await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd });
+      // PLQ-458: file permission rules match only in the run's repository
+      await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd, repoId: workspace.repoId ?? null });
       this.#activity.get(runId)?.tracker.setCwd(workspace.cwd);
       await this.#d.reviews?.beginRun(runId, workspace);
       const caps = this.#caps(options);
@@ -1755,7 +1756,8 @@ export class RunManager {
 
       const workspace = await this.#workspace(agent, options, { perUser: true, live, io });
       if (workspace.note) io.emit({ type: 'thinking', text: `Workspace: ${workspace.note}` });
-      await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd });
+      // PLQ-458: file permission rules match only in the run's repository
+      await repo.updateRun(ctx.db, runId, { cwd: workspace.cwd, repoId: workspace.repoId ?? null });
       this.#activity.get(runId)?.tracker.setCwd(workspace.cwd);
       await this.#d.reviews?.beginRun(runId, workspace);
       // repository-provided Claude Code settings (hooks, permission rules, env) never run
@@ -2094,7 +2096,7 @@ export class RunManager {
         guards: await this.#guards(agent, options),
         ...(claudeImport ? { cwdSource: 'claude_session' as const } : {}),
       };
-      await repo.updateRun(ctx.db, live.runId, { runnerJob: job, runtime: 'device' });
+      await repo.updateRun(ctx.db, live.runId, { runnerJob: job, runtime: 'device', repoId: route.repo?.id ?? null });
       await this.#dispatch(live, agent, io, job, run.runner, options);
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);

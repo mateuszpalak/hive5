@@ -315,6 +315,8 @@ export async function updateRun(
   patch: Partial<{
     status: RunStatus;
     cwd: string;
+    /** PLQ-458: the project repository the run works in (null = none) */
+    repoId: Id | null;
     providerSessionId: string | null;
     result: string | null;
     error: string | null;
@@ -336,6 +338,7 @@ export async function updateRun(
   if (patch.runnerJob !== undefined) values['runnerJob'] = patch.runnerJob === null ? null : db.json(patch.runnerJob as never);
   if (patch.status) values['status'] = patch.status;
   if (patch.cwd !== undefined) values['cwd'] = patch.cwd;
+  if (patch.repoId !== undefined) values['repoId'] = patch.repoId;
   if (patch.providerSessionId !== undefined) values['providerSessionId'] = patch.providerSessionId;
   if (patch.result !== undefined) values['result'] = patch.result;
   if (patch.error !== undefined) values['error'] = patch.error;
