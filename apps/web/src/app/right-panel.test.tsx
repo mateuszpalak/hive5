@@ -19,7 +19,7 @@ import { resetRightPanelState, RIGHT_PANEL_SHORTCUT, RightPanel, toggleRightSide
 import { rightBlocks, RightSidebar, RightSidebarPhoneButton, RightSidebarToggle } from './RightSidebar';
 
 const section = (to: string, label: string): NavItem => ({ to, label, icon: MessageSquare, order: 0 });
-const AGENTS = section('/agents', 'Agenci');
+const AGENTS = section('/agents', 'Agenty');
 
 function mockViewport(desktop: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: desktop, media: query, addEventListener: () => {}, removeEventListener: () => {} }));

@@ -130,9 +130,9 @@ export const herdrMessages = defineMessages(
     saveFailed: 'Nie udało się zapisać',
     'settings.label': 'Integracja z herdr',
     'settings.export': 'Pokaż sesje w herdr',
-    'settings.exportHint': 'Agenci Hive5 z tego urządzenia jako karty w herdr',
+    'settings.exportHint': 'Agenty Hive5 z tego urządzenia jako karty w herdr',
     'settings.import': 'Pokaż sesje z herdr',
-    'settings.importHint': 'Agenci uruchomieni w herdr widoczni na Pulpicie (tylko dla Ciebie)',
+    'settings.importHint': 'Agenty uruchomione w herdr widoczne na Pulpicie (tylko dla Ciebie)',
     'settings.serverOldLocal':
       'Serwer Hive5 nie obsługuje jeszcze integracji z herdr: zaktualizuj serwer. Do tego czasu przełączniki działają tylko na tym komputerze: sesje Hive5 pojawią się w herdr, ale sesje z herdr nie trafią na Pulpit.',
     'settings.serverOld': 'Serwer Hive5 nie obsługuje jeszcze integracji z herdr: zaktualizuj serwer, aby ją włączyć.',

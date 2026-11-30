@@ -58,7 +58,7 @@ describe('RoutedNote (idea F3)', () => {
 describe('RouterSettings', () => {
   it('is off by default, warns who pays, and saves the switch with topics', async () => {
     wrap(<RouterSettings channel={channel} canManage members={members} />);
-    const sw = screen.getByRole('switch', { name: 'Agenci mogą odpowiadać bez @wzmianki' });
+    const sw = screen.getByRole('switch', { name: 'Agenty mogą odpowiadać bez @wzmianki' });
     expect(sw.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('Płaci osoba, która napisała wiadomość.')).toBeTruthy();
     expect(await screen.findByText('pominął')).toBeTruthy();

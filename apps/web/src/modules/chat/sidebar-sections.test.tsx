@@ -233,7 +233,7 @@ describe('chat sidebar sections', () => {
       expect(screen.queryByText(/więcej/)).toBeNull();
     });
 
-    it('„Agenci” narrows the messages to conversations with agents', () => {
+    it('„Agenty” narrows the messages to conversations with agents', () => {
       filter = 'agents';
       channels = [ch('Bartek', { kind: 'dm' }), agentDm('Pszczoła')];
       render(<DirectMessagesSection />);
