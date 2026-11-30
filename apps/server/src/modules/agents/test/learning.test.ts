@@ -274,6 +274,23 @@ describe('reply style per person (F10)', () => {
   });
 });
 
+describe('reply language per person (PLQ-486)', () => {
+  it('runs reply in the app language of the person behind them, English by default', async () => {
+    expect((await api('PATCH', '/api/me/settings', bartek.token, { locale: 'pl' })).status).toBe(200);
+    expect((await api('PATCH', '/api/me/settings', cezary.token, { locale: 'en' })).status).toBe(200);
+    expect((await api('PATCH', '/api/me/settings', ala.token, { locale: 'system' })).status).toBe(200);
+    fakeState().sessions.length = 0;
+    for (const user of [bartek, cezary, ala]) await (await agents().runAgent(agentId, { prompt: 'hey', actingUserId: user.user.id })).done;
+    const [b, c, a] = fakeState()
+      .sessions.slice(-3)
+      .map((s) => s.systemPrompt ?? '');
+    expect(b).toContain('Reply in Polish, unless the person writes to you in another language');
+    expect(c).toContain('Reply in English, unless the person writes to you in another language');
+    expect(a).toContain('Reply in English, unless the person writes to you in another language');
+    for (const p of [c, a]) expect(p).not.toContain('Reply in Polish');
+  });
+});
+
 describe('instruction proposals (F8)', () => {
   const propose = async (instructions: string, actingUserId = bartek.user.id) => {
     const h = await agents().runAgent(agentId, { prompt: `tool:propose_instructions_change ${JSON.stringify({ instructions, rationale: 'Bartek asked for shorter replies' })}`, actingUserId });

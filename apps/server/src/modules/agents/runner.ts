@@ -80,7 +80,7 @@ import { activeCoreRuns, pendingExternalApprovals, setCoreLastSeq, type CoreRunR
 async function cancelPendingApprovals(ctx: ModuleContext, runId: Id): Promise<void> {
   await ctx.db`UPDATE agent_approvals SET status = 'cancelled', decided_at = now() WHERE run_id = ${runId} AND status = 'pending'`;
 }
-import { buildSystemPrompt, type PromptInput } from './prompt.ts';
+import { buildSystemPrompt, replyLanguageOf, type PromptInput } from './prompt.ts';
 import type { ProvidersServiceImpl } from './providers.ts';
 import * as repo from './repo.ts';
 import { materializeSkills, prepareSkillsPlugin, resolveSkills } from './skills.ts';
@@ -2543,7 +2543,7 @@ export class RunManager {
     };
     const caps = this.#caps(options);
     const stylePerson = replyStylePerson(options.context.provenance, options.actingUserId);
-    const [user, orgs, project, task, guidelines, userMemories, agentMemories, replyStyle] = await Promise.all([
+    const [user, orgs, project, task, guidelines, userMemories, agentMemories, personSettings] = await Promise.all([
       ctx.identity.getUser(options.actingUserId),
       safe(() => ctx.identity.listOrgs(options.actingUserId), []),
       projectId ? safe(() => ctx.identity.getProject(projectId), null) : Promise.resolve(null),
@@ -2561,8 +2561,8 @@ export class RunManager {
             return items.filter((m) => !isPendingSuggestion(m)).slice(0, 20);
           }, [] as MemoryItem[])
         : Promise.resolve([] as MemoryItem[]),
-      // F10: "Simple / Technical" of the person behind the run
-      stylePerson ? safe(async () => agentReplyStyleOf(await ctx.identity.getSettings(stylePerson)), null) : Promise.resolve(null),
+      // F10 + PLQ-486: settings of the person behind the run ("Simple / Technical", app language)
+      stylePerson ? safe(() => ctx.identity.getSettings(stylePerson), null) : Promise.resolve(null),
     ]);
     // U5: what agents already asked the person this run works for (only what the acting user may read)
     const openQuestions = stylePerson
@@ -2596,7 +2596,9 @@ export class RunManager {
       skills,
       tools: tools.map((t) => ({ name: t.name, description: t.description })),
       workspace,
-      replyStyle,
+      replyStyle: agentReplyStyleOf(personSettings),
+      // PLQ-486 (D42): the person's language, English when there is no person (webhook, event)
+      replyLanguage: replyLanguageOf(personSettings),
       openQuestions: openQuestions.length ? { personName: person?.name || 'this person', text: openQuestionsText(openQuestions, { selfAgentId: agent.id }) } : null,
     };
   }
