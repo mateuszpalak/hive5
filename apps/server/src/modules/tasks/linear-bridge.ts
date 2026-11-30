@@ -286,8 +286,11 @@ export function createLinearBridge(ctx: ModuleContext, service: TasksServiceImpl
         const columns = await service.listColumns(existing.projectId, boardId);
         patch.status = resolveStatus(columns, fields);
       }
-      // PLQ-456: a label mapped to a repository fills an empty task repository, never replaces one
-      if (!existing.repoId) {
+      // PLQ-456: a label mapped to a repository fills an empty task repository, never replaces one.
+      // Only when the labels changed in Linear, so a repository a person cleared is not refilled by
+      // every later update of the issue.
+      const labelsChanged = existing.labels.length !== fields.labels.length || existing.labels.some((l, i) => l !== fields.labels[i]);
+      if (!existing.repoId && labelsChanged) {
         const repoId = await mappedRepo(existing.projectId, fields);
         if (repoId) patch.repoId = repoId;
       }

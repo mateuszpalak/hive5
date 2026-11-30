@@ -395,6 +395,11 @@ describe('Linear team → board (PLQ-456, D36)', () => {
       await api('POST', '/linear/sync');
       const task = await taskOf(issue.id);
       expect(task).toMatchObject({ projectId: webId, boardId: payBoard.id, repoId });
+      // a repository a person cleared is not refilled while the labels stay the same
+      expect((await api('PATCH', `/${task!.id}`, { repoId: null })).statusCode).toBe(200);
+      issues.set(issue.id, { ...issue, title: 'Zmieniony tytuł', updatedAt: '2027-01-04T00:00:00.000Z' });
+      await api('POST', '/linear/sync');
+      expect(await taskOf(issue.id)).toMatchObject({ title: 'Zmieniony tytuł', repoId: null });
     } finally {
       settings = prev;
       pluginVersion = '1.0.0';
