@@ -78,6 +78,7 @@ export const chatReminderMessages = defineMessages(
     'row.moreActions': 'More actions',
     'row.snoozeMore': 'Snooze and more',
     'row.more': 'More',
+    'preview.code': '[code]',
   },
   {
     'preset.20m': 'Za 20 minut',
@@ -152,5 +153,6 @@ export const chatReminderMessages = defineMessages(
     'row.moreActions': 'Więcej akcji',
     'row.snoozeMore': 'Odłóż i więcej',
     'row.more': 'Więcej',
+    'preview.code': '[kod]',
   },
 );

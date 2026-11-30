@@ -485,7 +485,7 @@ function ThreadSummary({ m, onOpen }: { m: ChatMessage; onOpen: () => void }) {
     <button type="button" onClick={onOpen} className="mt-1 inline-flex items-center gap-2 rounded-md px-1 py-0.5 text-sm font-medium text-accent-hover hover:bg-accent-soft dark:text-accent">
       <MessageSquareReply className="size-3.5" />
       {replyLabel(m.replyCount)}
-      {m.lastReplyAt && <span className="font-normal text-subtle">· ostatnia {timeLabel(m.lastReplyAt)}</span>}
+      {m.lastReplyAt && <span className="font-normal text-subtle">{tr('thread.lastReply', { time: timeLabel(m.lastReplyAt) })}</span>}
     </button>
   );
 }

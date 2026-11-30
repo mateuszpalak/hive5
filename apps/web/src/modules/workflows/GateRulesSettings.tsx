@@ -6,6 +6,9 @@ import { Badge, Button, Card, Field, Input, Select, Spinner, Switch, toast } fro
 import { useCatalog, useDeleteProjectGateRules, useGateRules, useSaveGateRules } from './api';
 import { formFromRules, ROLE_OPTIONS, rulesFromForm, rulesSummary, type RuleForm } from './gate-logic';
 import type { GateRulesRow } from './types';
+import { workflowsMessages } from './messages';
+
+const { t } = workflowsMessages;
 
 /**
  * Settings → Gate rules (PLAN §15.1 p.12): organization and project defaults of the gate
@@ -24,7 +27,7 @@ export function GateRulesSettings() {
       </div>
     );
   }
-  if (!q.data) return <p className="text-sm text-danger">Nie udało się wczytać reguł bramek.</p>;
+  if (!q.data) return <p className="text-sm text-danger">{t('couldNotLoadTheGate')}</p>;
   const { org, projects: projectRules, canEdit } = q.data;
   const selected = projectRules.find((r) => r.projectId === projectId) ?? null;
   return (
@@ -32,34 +35,31 @@ export function GateRulesSettings() {
       <div>
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <ShieldCheck className="size-4 text-accent" />
-          Reguły bramek akceptacji
+          {t('approvalGateRules')}
         </h2>
-        <p className="mt-1 text-sm text-muted">
-          Domyślne wymagania każdej bramki w workflow. Reguły organizacji, projektu i samej bramki się sumują: obowiązuje najwyższa minimalna liczba akceptacji, a role, osoby i checki CI dochodzą do
-          siebie. Agent nigdy nie zastępuje akceptacji człowieka — tej reguły nie da się wyłączyć.
-        </p>
-        {!canEdit && <p className="mt-2 text-sm text-muted">Reguły może zmieniać administrator organizacji.</p>}
+        <p className="mt-1 text-sm text-muted">{t('defaultRequirementsOfEveryGate')}</p>
+        {!canEdit && <p className="mt-2 text-sm text-muted">{t('anOrganizationAdminCanChange')}</p>}
       </div>
 
-      <RuleSetEditor key={`org:${org?.updatedAt ?? ''}`} title="Organizacja" description="Obowiązują we wszystkich projektach." row={org} projectId={null} canEdit={canEdit} />
+      <RuleSetEditor key={`org:${org?.updatedAt ?? ''}`} title={t('organization')} description={t('theyApplyInEveryProject')} row={org} projectId={null} canEdit={canEdit} />
 
       <Card className="space-y-4 p-4">
         <div className="space-y-1">
-          <h3 className="text-sm font-semibold">Projekt</h3>
-          <p className="text-xs text-muted">Dodatkowe wymagania dla bramek w workflow wybranego projektu.</p>
+          <h3 className="text-sm font-semibold">{t('project')}</h3>
+          <p className="text-xs text-muted">{t('extraRequirementsForGatesIn')}</p>
         </div>
         {projectRules.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5" aria-label="Projekty z własnymi regułami">
+          <ul className="flex flex-wrap gap-1.5" aria-label={t('projectsWithTheirOwnRules')}>
             {projectRules.map((r) => (
               <li key={r.projectId}>
                 <button type="button" onClick={() => setProjectId(r.projectId!)} className="rounded-md bg-surface-2 px-2 py-0.5 text-xs font-medium ring-1 ring-border hover:ring-accent">
-                  {projects.find((p) => p.id === r.projectId)?.name ?? 'Projekt'}
+                  {projects.find((p) => p.id === r.projectId)?.name ?? t('project')}
                 </button>
               </li>
             ))}
           </ul>
         )}
-        <Field label="Wybierz projekt">
+        <Field label={t('pickAProject')}>
           {(p) => (
             <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
               <option value="">—</option>
@@ -74,7 +74,7 @@ export function GateRulesSettings() {
         {projectId && (
           <RuleSetEditor
             key={`${projectId}:${selected?.updatedAt ?? ''}`}
-            title={projects.find((p) => p.id === projectId)?.name ?? 'Projekt'}
+            title={projects.find((p) => p.id === projectId)?.name ?? t('project')}
             row={selected}
             projectId={projectId}
             canEdit={canEdit}
@@ -107,7 +107,7 @@ function RuleSetEditor({
   const [form, setForm] = useState<RuleForm>(() => formFromRules(row?.rules));
   useEffect(() => setForm(formFromRules(row?.rules)), [row?.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const members = catalog.data?.members ?? [];
-  const memberName = (id: string) => members.find((m) => m.id === id)?.name ?? 'Użytkownik';
+  const memberName = (id: string) => members.find((m) => m.id === id)?.name ?? t('user');
   const { rules, error } = useMemo(() => rulesFromForm(form), [form]);
   const summary = rulesSummary(row?.rules, memberName);
   const patch = (p: Partial<RuleForm>) => setForm((f) => ({ ...f, ...p }));
@@ -117,9 +117,9 @@ function RuleSetEditor({
     if (error) return;
     try {
       await save.mutateAsync({ projectId, rules });
-      toast.success('Zapisano reguły bramek', { description: title });
+      toast.success(t('gateRulesSaved'), { description: title });
     } catch (err) {
-      toast.error('Nie udało się zapisać reguł', { description: (err as Error).message });
+      toast.error(t('couldNotSaveTheRules'), { description: (err as Error).message });
     }
   };
   const body = (
@@ -130,17 +130,17 @@ function RuleSetEditor({
           {description && <p className="text-xs text-muted">{description}</p>}
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5" aria-label="Obecne reguły">
-        {summary.length ? summary.map((line) => <Badge key={line}>{line}</Badge>) : <span className="text-xs text-muted">Brak dodatkowych reguł.</span>}
+      <div className="flex flex-wrap gap-1.5" aria-label={t('currentRules')}>
+        {summary.length ? summary.map((line) => <Badge key={line}>{line}</Badge>) : <span className="text-xs text-muted">{t('noExtraRules')}</span>}
       </div>
       <fieldset disabled={!canEdit} className="space-y-4">
-        <Field label="Minimalna liczba akceptacji ludzi" help="Pusta wartość — decydują ustawienia bramki." error={error ?? undefined}>
+        <Field label={t('minimumNumberOfHumanApprovals')} help={t('emptyTheGateSettingsDecide')} error={error ?? undefined}>
           {(p) => (
-            <Input {...p} inputMode="numeric" className="max-w-32" value={form.minApprovals} placeholder="np. 2" onChange={(e) => patch({ minApprovals: e.target.value.replace(/[^\d]/g, '') })} />
+            <Input {...p} inputMode="numeric" className="max-w-32" value={form.minApprovals} placeholder={t('eG2')} onChange={(e) => patch({ minApprovals: e.target.value.replace(/[^\d]/g, '') })} />
           )}
         </Field>
         <div className="space-y-1">
-          <div className="text-sm font-medium">Wymagana akceptacja osoby z rolą</div>
+          <div className="text-sm font-medium">{t('approvalRequiredFromAPerson')}</div>
           {ROLE_OPTIONS.filter((r) => r.value !== 'member').map((r) => (
             <label key={r.value} className="flex items-center gap-2 text-sm">
               <input type="checkbox" className="size-4 accent-accent" checked={form.requiredRoles.includes(r.value)} onChange={(e) => toggleRole(r.value, e.target.checked)} />
@@ -149,7 +149,10 @@ function RuleSetEditor({
           ))}
         </div>
         <details className="rounded-lg border border-border p-2" open={form.requiredUserIds.length > 0}>
-          <summary className="cursor-pointer text-sm font-medium">Wymagane osoby{form.requiredUserIds.length ? ` (${form.requiredUserIds.length})` : ''}</summary>
+          <summary className="cursor-pointer text-sm font-medium">
+            {t('requiredPeople')}
+            {form.requiredUserIds.length ? ` (${form.requiredUserIds.length})` : ''}
+          </summary>
           <div className="mt-1.5 max-h-48 space-y-1 overflow-y-auto">
             {members.map((m) => (
               <label key={m.id} className="flex items-center gap-2 rounded-md px-1 py-1 text-sm">
@@ -160,21 +163,18 @@ function RuleSetEditor({
             ))}
           </div>
         </details>
-        <Field
-          label="Wymagane checki CI"
-          help="Nazwy checków GitHub (oddzielone przecinkami). Dotyczą przebiegów z commitem lub pull requestem, gdy integracja GitHub jest skonfigurowana. Check tylko dla jednego repozytorium: nazwa@repozytorium, np. test@payments (identyfikator repozytorium albo owner/nazwa)."
-        >
-          {(p) => <Input {...p} value={form.requiredChecks} placeholder="build, test@payments" onChange={(e) => patch({ requiredChecks: e.target.value })} />}
+        <Field label={t('requiredCiChecks')} help={t('namesOfGithubChecksComma')}>
+          {(p) => <Input {...p} value={form.requiredChecks} placeholder={t('buildTestPayments')} onChange={(e) => patch({ requiredChecks: e.target.value })} />}
         </Field>
-        <Field label="Wymagane artefakty" help="Nazwy artefaktów, które muszą powstać przed zatwierdzeniem.">
-          {(p) => <Input {...p} value={form.requiredArtifacts} placeholder="plan, test-report" onChange={(e) => patch({ requiredArtifacts: e.target.value })} />}
+        <Field label={t('requiredArtifacts')} help={t('namesOfArtifactsThatMust')}>
+          {(p) => <Input {...p} value={form.requiredArtifacts} placeholder={t('planTestReport')} onChange={(e) => patch({ requiredArtifacts: e.target.value })} />}
         </Field>
         <div className="flex items-center justify-between gap-3">
           <span className="text-sm">
-            Niezależne review
-            <span className="block text-xs text-muted">Autor pracy (osoba, która uruchomiła przebieg, albo przypisana do zadania) nie może jej zatwierdzić.</span>
+            {t('independentReview')}
+            <span className="block text-xs text-muted">{t('theAuthorOfTheWork')}</span>
           </span>
-          <Switch checked={form.independentReview} label="Niezależne review" onChange={(v) => patch({ independentReview: v })} />
+          <Switch checked={form.independentReview} label={t('independentReview')} onChange={(v) => patch({ independentReview: v })} />
         </div>
       </fieldset>
       {canEdit && (
@@ -187,16 +187,16 @@ function RuleSetEditor({
               loading={remove.isPending}
               onClick={() =>
                 void remove.mutateAsync(projectId).then(
-                  () => toast.success('Usunięto reguły projektu'),
-                  (err: Error) => toast.error('Nie udało się usunąć reguł', { description: err.message }),
+                  () => toast.success(t('projectRulesDeleted')),
+                  (err: Error) => toast.error(t('couldNotDeleteTheRules'), { description: err.message }),
                 )
               }
             >
-              Usuń reguły projektu
+              {t('deleteProjectRules')}
             </Button>
           )}
           <Button size="sm" variant="primary" disabled={!!error} loading={save.isPending} onClick={() => void onSave()}>
-            Zapisz
+            {t('save')}
           </Button>
         </div>
       )}

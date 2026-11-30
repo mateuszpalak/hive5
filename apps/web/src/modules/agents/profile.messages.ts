@@ -178,6 +178,7 @@ export const profileMessages = defineMessages(
     'accounts.noneMember': 'An organization admin has not installed any provider yet. You can browse the available ones in the Marketplace.',
     'accounts.title': 'AI accounts',
     'accounts.description': 'Agents you start (in the chat, in workflows and automations you own) work on your account and use your limits.',
+    'publish.traits': 'Traits: {traits}',
   },
   {
     'runner.device': 'urządzenie',
@@ -363,5 +364,6 @@ export const profileMessages = defineMessages(
     'accounts.noneMember': 'Administrator organizacji nie zainstalował jeszcze żadnego dostawcy. Możesz przejrzeć dostępnych w Marketplace.',
     'accounts.title': 'Konta AI',
     'accounts.description': 'Agenci uruchamiani przez Ciebie (na czacie, w workflow i automatyzacjach, których jesteś właścicielem) działają na Twoim koncie i zużywają Twoje limity.',
+    'publish.traits': 'Cechy: {traits}',
   },
 );

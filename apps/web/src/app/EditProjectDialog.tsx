@@ -123,7 +123,7 @@ export function EditProjectDialog({ project, onClose }: { project: Project | nul
             {!reposSupported && (
               <>
                 <Field label={t('edit.githubRepo')} help={t('edit.githubRepoHelp')} error={repoInvalid ? t('edit.githubRepoFormat') : undefined}>
-                  {(p) => <Input {...p} value={draft.githubRepo} onChange={set('githubRepo')} placeholder="acme/sklep" autoComplete="off" />}
+                  {(p) => <Input {...p} value={draft.githubRepo} onChange={set('githubRepo')} placeholder={t('edit.githubRepoPlaceholder')} autoComplete="off" />}
                 </Field>
                 <Field label={t('edit.defaultBranch')} help={t('edit.defaultBranchHelp')}>
                   {(p) => <Input {...p} value={draft.defaultBranch} onChange={set('defaultBranch')} placeholder="main" autoComplete="off" />}

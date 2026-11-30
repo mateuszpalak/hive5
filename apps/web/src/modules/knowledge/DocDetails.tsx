@@ -4,6 +4,9 @@ import { useDoc } from './api';
 import { DocMiniList, SectionTitle } from './components';
 import { formatDateTime, TYPE_LABEL } from './labels';
 import type { DocDetail } from './types';
+import { knowledgeMessages } from './messages';
+
+const { t } = knowledgeMessages;
 
 /** A document's links, backlinks and metadata — the doc page's details (right sidebar or in place). */
 export function DocDetails({ detail }: { detail: DocDetail }) {
@@ -13,18 +16,18 @@ export function DocDetails({ detail }: { detail: DocDetail }) {
   return (
     <>
       <div>
-        <SectionTitle>Linki ({detail.links.length})</SectionTitle>
-        <DocMiniList docs={detail.links} empty="Ten dokument nie linkuje do innych." onOpen={open} />
+        <SectionTitle>{t('links', { count: detail.links.length })}</SectionTitle>
+        <DocMiniList docs={detail.links} empty={t('thisDocumentDoesNotLink')} onOpen={open} />
       </div>
       <div>
-        <SectionTitle>Powiązania zwrotne ({detail.backlinks.length})</SectionTitle>
-        <DocMiniList docs={detail.backlinks} empty="Żaden dokument nie wskazuje na ten." onOpen={open} />
+        <SectionTitle>{t('backlinks', { length: detail.backlinks.length })}</SectionTitle>
+        <DocMiniList docs={detail.backlinks} empty={t('noDocumentPointsToThis')} onOpen={open} />
       </div>
       <div className="rounded-xl border border-border bg-surface p-3 text-xs text-muted">
         <p>
-          <span className="font-medium text-fg">{TYPE_LABEL[doc.type]}</span> · utworzono {formatDateTime(doc.createdAt)}
+          <span className="font-medium text-fg">{TYPE_LABEL[doc.type]}</span> · {t('createdAt', { date: formatDateTime(doc.createdAt) })}
         </p>
-        {detail.source === 'marketplace' && <p className="mt-1">Zasady zainstalowane z marketplace są tylko do odczytu — aktualizuj je w marketplace.</p>}
+        {detail.source === 'marketplace' && <p className="mt-1">{t('rulesInstalledFromTheMarketplace')}</p>}
       </div>
     </>
   );

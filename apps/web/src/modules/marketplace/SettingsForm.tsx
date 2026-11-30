@@ -6,6 +6,9 @@ import { api, useSession } from '@/shell';
 import { Button, Field, Input, Select, Spinner, Switch, toast } from '@/ui';
 import { useInstallationSettings, usePatchInstallation, useTestConnection } from './api';
 import type { SettingsFieldView, CatalogKind } from './types';
+import { marketplaceMessages } from './messages';
+
+const { t, rich } = marketplaceMessages;
 
 type Value = string | number | boolean | null;
 
@@ -46,7 +49,7 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
 
   const changes = useMemo(() => (q.data ? settingsPatch(q.data.fields, q.data.settings, draft) : {}), [q.data, draft]);
   if (q.isLoading) return <Spinner />;
-  if (q.error || !q.data) return <p className="text-sm text-danger">{(q.error as Error | null)?.message ?? 'Nie udało się wczytać ustawień.'}</p>;
+  if (q.error || !q.data) return <p className="text-sm text-danger">{(q.error as Error | null)?.message ?? t('couldNotLoadTheSettings')}</p>;
   const { fields, settings, secretsSet, webhookUrl } = q.data;
 
   const value = (f: SettingsFieldView): Value => {
@@ -61,8 +64,8 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
     patch.mutate(
       { kind, slug, settings: changes },
       {
-        onSuccess: () => toast.success('Zapisano ustawienia'),
-        onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),
+        onSuccess: () => toast.success(t('settingsSaved')),
+        onError: (err) => toast.error(t('couldNotSave'), { description: (err as Error).message }),
       },
     );
 
@@ -70,11 +73,9 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
 
   return (
     <div className="space-y-4">
-      {fields.length === 0 && <p className="text-sm text-muted">Ten element nie ma ustawień.</p>}
+      {fields.length === 0 && <p className="text-sm text-muted">{t('thisItemHasNoSettings')}</p>}
       {kind === 'automation' && missing.length > 0 && (
-        <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          Automatyzacja jest wyłączona, dopóki nie uzupełnisz: <strong>{missing.map((f) => f.label).join(', ')}</strong>. Po zapisaniu włączy się sama.
-        </p>
+        <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{rich('automationOffUntil', { fields: <strong>{missing.map((f) => f.label).join(', ')}</strong> })}</p>
       )}
       {fields.map((f) => (
         <Field
@@ -92,7 +93,7 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
             if (f.type === 'project')
               return (
                 <Select {...p} value={String(value(f) ?? '')} onChange={(e) => set(f.key, e.target.value)}>
-                  <option value="">{f.required ? 'Wybierz projekt…' : '— brak —'}</option>
+                  <option value="">{f.required ? t('pickAProject') : t('none')}</option>
                   {projects.map((pr) => (
                     <option key={pr.id} value={pr.id}>
                       {pr.name}
@@ -103,7 +104,7 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
             if (f.type === 'channel')
               return (
                 <Select {...p} value={String(value(f) ?? '')} onChange={(e) => set(f.key, e.target.value)} disabled={channels.isLoading}>
-                  <option value="">{f.required ? 'Wybierz kanał…' : '— brak —'}</option>
+                  <option value="">{f.required ? t('pickAChannel') : t('none')}</option>
                   {(channels.data ?? []).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.kind === 'private' ? '🔒 ' : '#'}
@@ -134,14 +135,14 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
                       type="password"
                       autoComplete="off"
                       className="pl-8"
-                      placeholder={isSet ? '•••••••• (ustawiony — wpisz, aby zmienić)' : (f.placeholder ?? 'Nie ustawiono')}
+                      placeholder={isSet ? t('setTypeToChange') : (f.placeholder ?? t('notSet'))}
                       value={typeof draft[f.key] === 'string' ? (draft[f.key] as string) : ''}
                       onChange={(e) => set(f.key, e.target.value)}
                     />
                   </div>
                   {isSet && (
                     <Button variant="ghost" onClick={() => set(f.key, null)}>
-                      Wyczyść
+                      {t('clear')}
                     </Button>
                   )}
                 </div>
@@ -162,19 +163,19 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
 
       {kind === 'app' && (
         <div className="rounded-lg border border-border bg-surface-2 p-3 text-sm">
-          <p className="font-medium">Adres webhooka</p>
-          <p className="mt-0.5 text-xs text-muted">Skonfiguruj go w serwisie zewnętrznym (typ treści: application/json).</p>
+          <p className="font-medium">{t('webhookAddress')}</p>
+          <p className="mt-0.5 text-xs text-muted">{t('setItUpInThe')}</p>
           <div className="mt-2 flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded bg-surface px-2 py-1 font-mono text-xs">{webhookUrl}</code>
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label="Kopiuj adres webhooka"
+              aria-label={t('copyTheWebhookAddress')}
               onClick={() =>
                 void navigator.clipboard
                   .writeText(webhookUrl)
-                  .then(() => toast.success('Skopiowano adres'))
-                  .catch(() => toast.error('Nie udało się skopiować'))
+                  .then(() => toast.success(t('addressCopied')))
+                  .catch(() => toast.error(t('couldNotCopy')))
               }
             >
               <Copy className="size-4" />
@@ -185,7 +186,7 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
 
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" icon={<Save className="size-4" />} onClick={save} loading={patch.isPending} disabled={Object.keys(changes).length === 0}>
-          Zapisz ustawienia
+          {t('saveSettings')}
         </Button>
         {canTest && (
           <Button
@@ -194,12 +195,12 @@ export function SettingsForm({ kind, slug, canTest }: { kind: CatalogKind; slug:
             loading={test.isPending}
             onClick={() =>
               test.mutate(slug, {
-                onSuccess: (r) => (r.ok ? toast.success('Połączenie działa', { description: r.message }) : toast.error('Połączenie nie działa', { description: r.message })),
-                onError: (err) => toast.error('Test nie powiódł się', { description: (err as Error).message }),
+                onSuccess: (r) => (r.ok ? toast.success(t('theConnectionWorks'), { description: r.message }) : toast.error(t('theConnectionDoesNotWork'), { description: r.message })),
+                onError: (err) => toast.error(t('theTestFailed'), { description: (err as Error).message }),
               })
             }
           >
-            Testuj połączenie
+            {t('testTheConnection')}
           </Button>
         )}
       </div>

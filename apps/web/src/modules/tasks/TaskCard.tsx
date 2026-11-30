@@ -5,6 +5,9 @@ import { Button, cn, Menu, type MenuItem } from '@/ui';
 import { formatDate, isOverdue } from './format';
 import { ActorAvatar, LabelChip, PriorityIcon, SourceBadge, actorDisplayName, useActorLookup } from './parts';
 import type { TaskAgentRun, TaskColumn } from './types';
+import { tasksMessages } from './messages';
+
+const { t } = tasksMessages;
 
 export interface TaskCardProps extends HTMLAttributes<HTMLDivElement> {
   task: Task;
@@ -26,7 +29,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
   const hasConversation = !!task.context.conversation;
   const workflowRuns = task.links.filter((l) => l.kind === 'workflow_run').length;
   const column = columns.find((c) => c.key === task.status);
-  const moveItems: MenuItem[] = [{ type: 'label', label: 'Przenieś do' }, ...columns.filter((c) => c.key !== task.status).map((c) => ({ label: c.name, onSelect: () => onMove?.(c.key) }))];
+  const moveItems: MenuItem[] = [{ type: 'label', label: t('moveTo') }, ...columns.filter((c) => c.key !== task.status).map((c) => ({ label: c.name, onSelect: () => onMove?.(c.key) }))];
 
   return (
     <div
@@ -68,7 +71,7 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
                   ref={p.ref as never}
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Akcje zadania"
+                  aria-label={t('taskActions')}
                   className="opacity-100 aria-expanded:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
                 >
                   <MoreHorizontal className="size-4" />
@@ -92,20 +95,20 @@ export const TaskCard = forwardRef<HTMLDivElement, TaskCardProps>(function TaskC
         <span className="shrink-0 font-mono text-[11px] whitespace-nowrap">{taskKey}</span>
         <SourceBadge kind={task.source.kind} className="px-1 py-0 text-[10px]" />
         {boardName && (
-          <span className="inline-flex min-w-0 items-center gap-1 truncate" title={`Tablica: ${boardName}`}>
+          <span className="inline-flex min-w-0 items-center gap-1 truncate" title={t('board', { boardName })}>
             <SquareKanban className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate">{boardName}</span>
           </span>
         )}
-        {hasConversation && <MessageSquareText className="size-3.5" aria-label="Z rozmowy" />}
+        {hasConversation && <MessageSquareText className="size-3.5" aria-label={t('fromAConversation')} />}
         {workflowRuns > 0 && <Workflow className="size-3.5" aria-label="Workflow" />}
         {agentWorking && (
-          <span className="inline-flex items-center gap-1 text-status-working" title="Agent pracuje">
+          <span className="inline-flex items-center gap-1 text-status-working" title={t('anAgentIsWorking')}>
             <Bot className="size-3.5 animate-pulse" />
           </span>
         )}
         {task.dueAt && (
-          <span className={cn('inline-flex items-center gap-1', isOverdue(task.dueAt) && !column?.isDone && 'text-danger')} title="Termin">
+          <span className={cn('inline-flex items-center gap-1', isOverdue(task.dueAt) && !column?.isDone && 'text-danger')} title={t('dueDate')}>
             <CalendarDays className="size-3.5" />
             {formatDate(task.dueAt)}
           </span>

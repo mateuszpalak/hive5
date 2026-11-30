@@ -164,7 +164,7 @@ export function ChoiceCard({ message: m, choices, lookup, canWrite, bare = false
         <p id={hintId} className="mt-1 text-xs text-muted">
           {hint}
           {/* touch screens have no letter keys to press */}
-          {open && <span className="pointer-coarse:hidden"> · klawisze A–{choices.options.at(-1)!.key}</span>}
+          {open && <span className="pointer-coarse:hidden">{tr('choice.keys', { last: choices.options.at(-1)!.key })}</span>}
         </p>
       )}
 

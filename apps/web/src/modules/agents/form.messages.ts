@@ -223,6 +223,9 @@ export const formMessages = defineMessages(
     'dialog.created': 'Created',
     'dialog.teamNote': 'Each agent gets a list of things to finish in its conversation: instructions, skills, permissions, project.',
     'dialog.startWith': ' You start with the conversation with {name}.',
+    'setup.count': '{done} of {total}',
+    avatarOption: 'Avatar {emoji}',
+    'setup.saved': 'Saved: {what}',
   },
   {
     traitSuggestions: 'dokładny, zwięzły, dociekliwy, pragmatyczny, życzliwy, krytyczny, systematyczny, kreatywny',
@@ -454,5 +457,8 @@ export const formMessages = defineMessages(
     'dialog.created': 'Utworzony',
     'dialog.teamNote': 'Każdy agent dostanie w swojej rozmowie listę rzeczy do dokończenia: instrukcje, skille, uprawnienia, projekt.',
     'dialog.startWith': ' Zaczniesz od rozmowy z {name}.',
+    'setup.count': '{done} z {total}',
+    avatarOption: 'Awatar {emoji}',
+    'setup.saved': 'Zapisano: {what}',
   },
 );

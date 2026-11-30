@@ -149,7 +149,7 @@ function LimitsItem({ limits, loading }: { limits: ReturnType<typeof barLimits>;
           <span key={l.id} data-limit-level={l.level} className="inline-flex items-center gap-1">
             <span className={cn('inline-flex', LIMIT_INK[l.level])}>{LIMIT_ICON[l.level]}</span>
             <span>{l.short}</span>
-            <span className={cn('font-medium tabular-nums', LIMIT_INK[l.level])}>{l.left === null ? 'nieznane' : `${l.left}%`}</span>
+            <span className={cn('font-medium tabular-nums', LIMIT_INK[l.level])}>{l.left === null ? statusBarMessages.t('limits.leftUnknown') : `${l.left}%`}</span>
           </span>
         ))
       )}

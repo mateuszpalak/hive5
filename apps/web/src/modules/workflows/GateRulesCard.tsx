@@ -3,6 +3,9 @@ import type { GateRequirementState } from '@hive/contracts';
 import { Badge, Button, cn } from '@/ui';
 import { cardHeadline, orderedRequirements, SOURCE_LABEL, STATE_LABEL, STATE_TONE } from './gate-logic';
 import type { AgentOpinion, Approval, ChecklistItem, GateCard, GateCardRequirement } from './types';
+import { workflowsMessages } from './messages';
+
+const { t } = workflowsMessages;
 
 /**
  * Rules card of a gate (PLAN §15.1 p.12): every requirement with its state and where the rule
@@ -33,20 +36,12 @@ export function GateRulesCard({
   const green = card.satisfied || status === 'approved';
   const requirements = orderedRequirements(card);
   return (
-    <section aria-label="Karta reguł bramki" className="rounded-lg border border-border bg-surface">
+    <section aria-label={t('gateRulesCard')} className="rounded-lg border border-border bg-surface">
       <header className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
         {green ? <ShieldCheck className="size-4 shrink-0 text-success" /> : <ShieldAlert className="size-4 shrink-0 text-waiting-ink" />}
         <span className="min-w-0 flex-1 text-sm font-medium">{cardHeadline(card, status)}</span>
         {onRefresh && status === 'pending' && (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Sprawdź ponownie"
-            title="Sprawdź ponownie (np. stan CI)"
-            loading={refreshing}
-            onClick={onRefresh}
-            icon={<RefreshCw className="size-3.5" />}
-          />
+          <Button size="icon-sm" variant="ghost" aria-label={t('checkAgain')} title={t('checkAgainEGCi')} loading={refreshing} onClick={onRefresh} icon={<RefreshCw className="size-3.5" />} />
         )}
       </header>
       <ul className="divide-y divide-border/60">
@@ -79,20 +74,20 @@ function RequirementRow({ req, compact, checkbox }: { req: GateCardRequirement; 
           checked={checkbox.checked}
           disabled={checkbox.disabled}
           onChange={(e) => checkbox.onChange(e.target.checked)}
-          aria-label={`Potwierdź kryterium: ${req.label}`}
+          aria-label={t('confirmCriterion', { label: req.label })}
         />
       ) : (
         <Icon className={cn('mt-0.5 size-4 shrink-0', ICON_CLASS[req.state])} aria-hidden />
       )}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm">{req.kind === 'criteria' ? `Kryterium: ${req.label}` : req.label}</span>
+          <span className="text-sm">{req.kind === 'criteria' ? t('criterion', { label: req.label }) : req.label}</span>
           <span className="sr-only">— {STATE_LABEL[req.state]}</span>
         </div>
         {!compact && req.detail && <p className="mt-0.5 text-xs break-words text-muted">{req.detail}</p>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
-        <Badge tone="neutral" title="Źródło reguły">
+        <Badge tone="neutral" title={t('ruleSource')}>
           {SOURCE_LABEL[req.source]}
         </Badge>
         {!compact && <Badge tone={STATE_TONE[req.state]}>{STATE_LABEL[req.state]}</Badge>}
@@ -108,21 +103,19 @@ export function AgentOpinions({ opinions, memberName }: { opinions: AgentOpinion
     <div className="rounded-lg border border-dashed border-border p-2.5">
       <div className="flex items-center gap-1.5 text-xs font-semibold text-subtle">
         <Bot className="size-3.5" />
-        Opinie agentów (nie zastępują akceptacji człowieka)
+        {t('agentOpinionsTheyDoNot')}
       </div>
       <ul className="mt-1.5 space-y-1.5">
         {opinions.map((o) => (
           <li key={o.agentId} className="text-sm">
             <span className="font-medium">{o.agentName}</span>{' '}
-            <span className={o.decision === 'approve' ? 'text-success' : 'text-danger'}>{o.decision === 'approve' ? 'zatwierdził' : 'odrzucił'}</span>
-            {o.ownerId && <span className="text-xs text-muted"> · w imieniu właściciela: {memberName(o.ownerId)}</span>}
-            {o.comment && <p className="mt-0.5 whitespace-pre-wrap text-muted">„{o.comment}”</p>}
+            <span className={o.decision === 'approve' ? 'text-success' : 'text-danger'}>{o.decision === 'approve' ? t('approved3') : t('rejected3')}</span>
+            {o.ownerId && <span className="text-xs text-muted"> {t('onBehalfOfTheOwner', { memberName: memberName(o.ownerId) })}</span>}
+            {o.comment && <p className="mt-0.5 whitespace-pre-wrap text-muted">{t('text', { comment: o.comment })}</p>}
           </li>
         ))}
       </ul>
-      <p className="mt-1.5 text-xs text-muted">
-        To tylko opinia, zapisana w imieniu właściciela agenta — nie jest jego głosem, nigdy nie spełnia wymaganej akceptacji człowieka i nie jest niezależnym review jego pracy.
-      </p>
+      <p className="mt-1.5 text-xs text-muted">{t('thisIsOnlyAnOpinion')}</p>
     </div>
   );
 }

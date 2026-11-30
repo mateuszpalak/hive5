@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Check, Copy, KeyRound, Plug, Trash2 } from 'lucide-react';
 import type { ApiTokenInfo } from '@hive/contracts';
-import { useSession } from '@/shell';
+import { formatDate, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Input, Spinner, Tabs, toast } from '@/ui';
 import { useApiTokens, useMcpInfo, useTokenMutations } from './api';
 import { KnowledgeHeader } from './components';
 import { formatDateTime } from './labels';
+import { knowledgeMessages } from './messages';
 
-const TOKEN_PLACEHOLDER = '<TWÓJ_TOKEN>';
+const { t: tr, rich } = knowledgeMessages;
+
+const tokenPlaceholder = () => tr('tokenPlaceholder');
 
 export function claudeCodeCommand(url: string, token: string, orgId: string | null): string {
   const org = orgId ? ` \\\n  --header "x-hive-org: ${orgId}"` : '';
@@ -31,11 +34,11 @@ function CopyBlock({ text, label }: { text: string; label: string }) {
         size="icon-sm"
         variant="ghost"
         className="absolute top-2 right-2"
-        aria-label={`Kopiuj: ${label}`}
+        aria-label={tr('copy', { label })}
         onClick={() =>
           void navigator.clipboard.writeText(text).then(() => {
             setCopied(true);
-            toast.success('Skopiowano');
+            toast.success(tr('copied'));
             setTimeout(() => setCopied(false), 1500);
           })
         }
@@ -58,16 +61,16 @@ export function McpPage() {
   const [format, setFormat] = useState<'cli' | 'json'>('cli');
 
   const url = info.data?.url ?? `${window.location.origin}/mcp`;
-  const token = fresh ?? TOKEN_PLACEHOLDER;
+  const token = fresh ?? tokenPlaceholder();
   const orgId = orgs.length > 1 ? org.id : null;
 
   return (
     <div className="flex h-full flex-col">
-      <KnowledgeHeader section="mcp" title="Serwer MCP" description="Podłącz zewnętrznych agentów (np. Claude Code) do wspólnej wiedzy organizacji." />
+      <KnowledgeHeader section="mcp" title={tr('mcpServer')} description={tr('connectExternalAgentsEG')} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
           <Card>
-            <CardHeader title="1. Utwórz osobisty token" description="Token działa w Twoim imieniu: agent widzi to, co Ty (w tym Twoje prywatne dokumenty i pamięć)." />
+            <CardHeader title={tr('1CreateAPersonalToken')} description={tr('theTokenActsOnYour')} />
             <form
               className="flex flex-col gap-2 p-4 sm:flex-row"
               onSubmit={(e) => {
@@ -76,53 +79,53 @@ export function McpPage() {
                 create.mutate(name.trim(), {
                   onSuccess: ({ token: t }) => {
                     setFresh(t);
-                    toast.success('Token utworzony', { description: 'Skopiuj konfigurację poniżej — token nie będzie już widoczny.' });
+                    toast.success(tr('tokenCreated'), { description: tr('copyTheConfigurationBelowThe') });
                   },
-                  onError: (err) => toast.error('Nie udało się utworzyć tokenu', { description: (err as Error).message }),
+                  onError: (err) => toast.error(tr('couldNotCreateTheToken'), { description: (err as Error).message }),
                 });
               }}
             >
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nazwa tokenu" maxLength={80} aria-label="Nazwa tokenu" className="flex-1" />
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('tokenName')} maxLength={80} aria-label={tr('tokenName')} className="flex-1" />
               <Button type="submit" variant="primary" icon={<KeyRound className="size-4" />} loading={create.isPending} disabled={!name.trim()}>
-                Utwórz token
+                {tr('createToken')}
               </Button>
             </form>
             {fresh && (
               <div className="space-y-2 border-t border-border bg-accent-soft/50 p-4">
-                <p className="text-sm font-medium">Nowy token (widoczny tylko teraz):</p>
-                <CopyBlock text={fresh} label="Token" />
+                <p className="text-sm font-medium">{tr('newTokenVisibleOnlyNow')}</p>
+                <CopyBlock text={fresh} label={tr('token')} />
               </div>
             )}
           </Card>
 
           <Card>
-            <CardHeader title="2. Dodaj serwer do Claude Code" description={fresh ? 'Konfiguracja zawiera Twój nowy token.' : `Wstaw swój token w miejsce ${TOKEN_PLACEHOLDER}.`} />
+            <CardHeader title={tr('2AddTheServerTo')} description={fresh ? tr('theConfigurationContainsYourNew') : tr('putYourTokenInPlace', { placeholder: tokenPlaceholder() })} />
             <div className="space-y-3 p-4">
               <Tabs
                 variant="pill"
                 items={[
-                  { id: 'cli', label: 'Terminal (claude mcp add)' },
+                  { id: 'cli', label: tr('terminalClaudeMcpAdd') },
                   { id: 'json', label: '.mcp.json' },
                 ]}
                 value={format}
                 onChange={setFormat}
               />
               {format === 'cli' ? (
-                <CopyBlock text={claudeCodeCommand(url, token, orgId)} label="Polecenie Claude Code" />
+                <CopyBlock text={claudeCodeCommand(url, token, orgId)} label={tr('claudeCodeCommand')} />
               ) : (
                 <>
-                  <CopyBlock text={mcpJson(url, token, orgId)} label="Plik .mcp.json" />
-                  <p className="text-xs text-muted">Plik w katalogu projektu (zakres projektu) albo wpis w ~/.claude.json. Nie commituj tokenu do repozytorium.</p>
+                  <CopyBlock text={mcpJson(url, token, orgId)} label={tr('mcpJsonFile')} />
+                  <p className="text-xs text-muted">{tr('aFileInTheProject')}</p>
                 </>
               )}
               <p className="text-xs text-muted">
-                Adres serwera: <code className="rounded bg-surface-2 px-1">{url}</code> (streamable HTTP, nagłówek <code className="rounded bg-surface-2 px-1">Authorization: Bearer</code>).
+                {rich('serverAddress', { url: <code className="rounded bg-surface-2 px-1">{url}</code>, header: <code className="rounded bg-surface-2 px-1">Authorization: Bearer</code> })}
               </p>
             </div>
           </Card>
 
           <Card>
-            <CardHeader title="Dostępne narzędzia" />
+            <CardHeader title={tr('availableTools')} />
             {info.isLoading ? (
               <Spinner className="mx-auto my-6 size-5" />
             ) : (
@@ -138,11 +141,11 @@ export function McpPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Twoje tokeny" description="Unieważnij token, gdy nie jest już potrzebny lub urządzenie zginęło." />
+            <CardHeader title={tr('yourTokens')} description={tr('revokeATokenWhenIt')} />
             {tokens.isLoading ? (
               <Spinner className="mx-auto my-6 size-5" />
             ) : (tokens.data?.length ?? 0) === 0 ? (
-              <p className="px-4 py-6 text-center text-sm text-muted">Brak tokenów.</p>
+              <p className="px-4 py-6 text-center text-sm text-muted">{tr('noTokens')}</p>
             ) : (
               <ul className="divide-y divide-border">
                 {tokens.data!.map((t) => (
@@ -151,13 +154,13 @@ export function McpPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{t.name}</p>
                       <p className="text-xs text-muted">
-                        utworzono {formatDateTime(t.createdAt)} · {t.lastUsedAt ? `ostatnio ${formatDateTime(t.lastUsedAt)}` : 'nieużywany'}
+                        {tr('createdAt', { date: formatDateTime(t.createdAt) })} · {t.lastUsedAt ? tr('lastUsedAt', { date: formatDateTime(t.lastUsedAt) }) : tr('unused')}
                       </p>
                     </div>
                     <Badge tone="neutral" className="hidden sm:inline-flex">
-                      do {new Date(t.expiresAt).toLocaleDateString('pl-PL')}
+                      {tr('expiresAt', { date: formatDate(t.expiresAt) })}
                     </Badge>
-                    <Button variant="ghost" size="icon-sm" aria-label={`Unieważnij ${t.name}`} onClick={() => setRevoking(t)}>
+                    <Button variant="ghost" size="icon-sm" aria-label={tr('revoke', { name: t.name })} onClick={() => setRevoking(t)}>
                       <Trash2 className="size-4" />
                     </Button>
                   </li>
@@ -171,18 +174,18 @@ export function McpPage() {
         open={revoking !== null}
         onClose={() => setRevoking(null)}
         danger
-        title="Unieważnić token?"
-        description={`Agenci używający tokenu „${revoking?.name}” stracą dostęp do Hive5.`}
-        confirmLabel="Unieważnij"
+        title={tr('revokeTheToken')}
+        description={tr('agentsUsingTheTokenWill', { name: revoking?.name ?? '' })}
+        confirmLabel={tr('revoke2')}
         loading={revoke.isPending}
         onConfirm={() =>
           revoking &&
           revoke.mutate(revoking.id, {
             onSuccess: () => {
               setRevoking(null);
-              toast.success('Token unieważniony');
+              toast.success(tr('tokenRevoked'));
             },
-            onError: (err) => toast.error('Nie udało się unieważnić', { description: (err as Error).message }),
+            onError: (err) => toast.error(tr('couldNotRevoke'), { description: (err as Error).message }),
           })
         }
       />

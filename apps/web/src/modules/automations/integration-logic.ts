@@ -1,5 +1,9 @@
 import type { Json, JsonObject, Project, ProjectRepo } from '@hive/contracts';
+import { compareText } from '@/shell';
+import { automationsMessages } from './messages';
 import type { IntegrationSummary } from './types';
+
+const { t } = automationsMessages;
 
 /**
  * Project ↔ external resource mappings stored as extra integration settings. GitHub has none since
@@ -9,10 +13,18 @@ export const MAPPINGS: Record<string, { key: string; valueKey: string; title: st
   sentry: {
     key: 'projects',
     valueKey: 'sentryProject',
-    title: 'Projekty Sentry',
-    help: 'Błędy z projektu Sentry (slug) tworzą zadania w wybranym projekcie Hive5.',
-    placeholder: 'slug-projektu',
-    valueLabel: 'Projekt Sentry',
+    get title() {
+      return t('sentry.title');
+    },
+    get help() {
+      return t('sentry.help');
+    },
+    get placeholder() {
+      return t('sentry.placeholder');
+    },
+    get valueLabel() {
+      return t('sentry.valueLabel');
+    },
   },
 };
 
@@ -71,5 +83,5 @@ export function githubRepoRows(repos: ProjectRepo[], projects: Pick<Project, 'id
   return repos
     .filter((r) => r.githubRepo && names.has(r.projectId))
     .map((r) => ({ repo: r.githubRepo!, projectId: r.projectId, projectName: names.get(r.projectId)!, repoName: r.name, primary: r.primary }))
-    .sort((a, b) => a.projectName.localeCompare(b.projectName, 'pl') || Number(b.primary) - Number(a.primary) || a.repo.localeCompare(b.repo));
+    .sort((a, b) => compareText(a.projectName, b.projectName) || Number(b.primary) - Number(a.primary) || a.repo.localeCompare(b.repo));
 }

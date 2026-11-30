@@ -8,15 +8,29 @@ import { useSearch } from './api';
 import { highlightSegments, parseTags } from './diff';
 import { SCOPE_LABEL, TYPE_ICON, TYPE_LABEL, TYPE_SHORT } from './labels';
 import type { DocSummary } from './types';
+import { knowledgeMessages } from './messages';
+
+const { t: tr } = knowledgeMessages;
 
 type Section = 'docs' | 'code' | 'memory' | 'rules' | 'mcp';
 
+function section(id: Section, to: string, icon: ReactNode): { id: Section; to: string; label: string; icon: ReactNode } {
+  return {
+    id,
+    to,
+    get label() {
+      return tr(`section.${id}`);
+    },
+    icon,
+  };
+}
+
 export const SECTIONS: { id: Section; to: string; label: string; icon: ReactNode }[] = [
-  { id: 'docs', to: '/knowledge', label: 'Dokumenty', icon: <BookOpen /> },
-  { id: 'code', to: '/knowledge/code', label: 'Kod', icon: <Code2 /> },
-  { id: 'memory', to: '/knowledge/memory', label: 'Moja pamięć', icon: <Brain /> },
-  { id: 'rules', to: '/knowledge/rules', label: 'Zasady projektu', icon: <ScrollText /> },
-  { id: 'mcp', to: '/knowledge/mcp', label: 'MCP', icon: <Plug /> },
+  section('docs', '/knowledge', <BookOpen />),
+  section('code', '/knowledge/code', <Code2 />),
+  section('memory', '/knowledge/memory', <Brain />),
+  section('rules', '/knowledge/rules', <ScrollText />),
+  section('mcp', '/knowledge/mcp', <Plug />),
 ];
 
 /**
@@ -29,7 +43,7 @@ export function KnowledgeHeader({ section, title, description, actions }: { sect
   const items: TabItem<Section>[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, icon: s.icon }));
   return (
     <div className="shrink-0">
-      <PageHeader title={title ?? 'Wiedza'} description={description} icon={<BookOpen />} actions={actions} />
+      <PageHeader title={title ?? tr('knowledge')} description={description} icon={<BookOpen />} actions={actions} />
       <div className={cn('border-b border-border bg-surface px-2 sm:px-4', sidebarOpen && 'md:hidden')}>
         <Tabs items={items} value={section} onChange={(id) => void navigate({ to: SECTIONS.find((s) => s.id === id)!.to })} className="border-b-0" />
       </div>
@@ -123,7 +137,7 @@ export function TagsInput({ value, onChange, id }: { value: string[]; onChange: 
       {value.map((t) => (
         <span key={t} className="inline-flex items-center gap-1 rounded-md bg-surface-2 py-0.5 pr-1 pl-1.5 text-xs">
           #{t}
-          <button type="button" aria-label={`Usuń tag ${t}`} onClick={() => onChange(value.filter((x) => x !== t))} className="rounded text-muted hover:text-fg">
+          <button type="button" aria-label={tr('removeTag', { t })} onClick={() => onChange(value.filter((x) => x !== t))} className="rounded text-muted hover:text-fg">
             <X className="size-3" />
           </button>
         </span>
@@ -134,7 +148,7 @@ export function TagsInput({ value, onChange, id }: { value: string[]; onChange: 
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={onKey}
         onBlur={commit}
-        placeholder={value.length ? '' : 'np. backend, płatności'}
+        placeholder={value.length ? '' : tr('eGBackendPayments')}
         className="min-w-24 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-subtle"
       />
     </div>
@@ -147,7 +161,7 @@ export function DocPickerDialog({
   onClose,
   onPick,
   excludeId,
-  title = 'Wstaw link do dokumentu',
+  title,
 }: {
   open: boolean;
   onClose: () => void;
@@ -167,11 +181,11 @@ export function DocPickerDialog({
   const search = useSearch({ q: debounced, limit: 15 }, open);
   const hits = (search.data?.hits ?? []).filter((h) => h.doc.id !== excludeId);
   return (
-    <Dialog open={open} onClose={onClose} title={title}>
+    <Dialog open={open} onClose={onClose} title={title ?? tr('insertDocLink')}>
       <div className="space-y-3">
         <div className="relative">
           <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-subtle" />
-          <Input autoFocus data-autofocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Szukaj po tytule lub treści…" className="pl-8" />
+          <Input autoFocus data-autofocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('searchByTitleOrContent')} className="pl-8" />
         </div>
         {search.isFetching && <Spinner className="mx-auto size-4" />}
         <ul className="divide-y divide-border rounded-lg border border-border">
@@ -193,8 +207,8 @@ export function DocPickerDialog({
               </button>
             </li>
           ))}
-          {debounced && !search.isFetching && hits.length === 0 && <li className="px-3 py-4 text-center text-sm text-muted">Brak wyników.</li>}
-          {!debounced && <li className="px-3 py-4 text-center text-sm text-muted">Zacznij pisać, aby wyszukać dokument.</li>}
+          {debounced && !search.isFetching && hits.length === 0 && <li className="px-3 py-4 text-center text-sm text-muted">{tr('noResults')}</li>}
+          {!debounced && <li className="px-3 py-4 text-center text-sm text-muted">{tr('startTypingToFindA')}</li>}
         </ul>
       </div>
     </Dialog>

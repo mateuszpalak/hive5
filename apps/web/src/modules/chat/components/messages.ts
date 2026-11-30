@@ -226,6 +226,10 @@ export const chatComponentMessages = defineMessages(
     'batching.two': '{a} and {b} are waiting for the rest…',
     'batching.many': 'Agents are waiting for the rest…',
     'batching.title': 'The agent will answer all the messages at once when you stop typing for a moment',
+    'tabs.unread': { one: '{count} unread', other: '{count} unread' },
+    profileOf: 'Profile: {name}',
+    'thread.lastReply': '· last {time}',
+    'choice.keys': ' · keys A–{last}',
   },
   {
     'feedback.saveFailed': 'Nie udało się zapisać oceny',
@@ -432,5 +436,9 @@ export const chatComponentMessages = defineMessages(
     'batching.two': '{a} i {b} czekają na resztę…',
     'batching.many': 'Agenci czekają na resztę…',
     'batching.title': 'Agent odpowie na wszystkie wiadomości naraz, gdy na chwilę przestaniesz pisać',
+    'tabs.unread': { one: '{count} nieprzeczytana', few: '{count} nieprzeczytane', many: '{count} nieprzeczytanych', other: '{count} nieprzeczytanej' },
+    profileOf: 'Profil: {name}',
+    'thread.lastReply': '· ostatnia {time}',
+    'choice.keys': ' · klawisze A–{last}',
   },
 );

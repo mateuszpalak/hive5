@@ -4,6 +4,9 @@ import { useInstall, usePlan, useUpdate } from './api';
 import { ItemIcon } from './components';
 import { KIND_META, planSummary, pluralElements } from './lib';
 import type { PlanStepView, CatalogKind } from './types';
+import { marketplaceMessages } from './messages';
+
+const { t } = marketplaceMessages;
 
 export function PlanList({ steps }: { steps: PlanStepView[] }) {
   const { install, update, keep } = planSummary(steps);
@@ -14,7 +17,7 @@ export function PlanList({ steps }: { steps: PlanStepView[] }) {
         <p className="truncate text-sm font-medium">{s.name}</p>
         <p className="truncate text-xs text-muted">
           {KIND_META[s.kind].label}
-          {s.requiredBy ? ` · wymagany przez ${s.requiredBy.slug}` : ''}
+          {s.requiredBy ? t('requiredBy', { slug: s.requiredBy.slug }) : ''}
         </p>
       </div>
       {s.action === 'update' ? (
@@ -32,20 +35,20 @@ export function PlanList({ steps }: { steps: PlanStepView[] }) {
     <div className="space-y-3">
       {install.length > 0 && (
         <section>
-          <h4 className="mb-1 text-xs font-semibold text-muted uppercase">Zostanie zainstalowane ({install.length})</h4>
+          <h4 className="mb-1 text-xs font-semibold text-muted uppercase">{t('willInstall', { count: install.length })}</h4>
           <ul className="divide-y divide-border rounded-lg border border-border">{install.map(row)}</ul>
         </section>
       )}
       {update.length > 0 && (
         <section>
-          <h4 className="mb-1 text-xs font-semibold text-muted uppercase">Zostanie zaktualizowane ({update.length})</h4>
+          <h4 className="mb-1 text-xs font-semibold text-muted uppercase">{t('willUpdate', { count: update.length })}</h4>
           <ul className="divide-y divide-border rounded-lg border border-border">{update.map(row)}</ul>
         </section>
       )}
       {keep.length > 0 && (
         <p className="flex items-center gap-1.5 text-xs text-muted">
           <Check className="size-3.5 text-success" />
-          Już zainstalowane: {keep.map((s) => s.name).join(', ')}
+          {t('alreadyInstalled')} {keep.map((s) => s.name).join(', ')}
         </p>
       )}
     </div>
@@ -86,18 +89,14 @@ export function InstallDialog({
     mutation.mutate(input, {
       onSuccess: (res) => {
         const changed = res.steps.filter((s) => s.action !== 'keep').length;
-        toast.success(mode === 'install' ? `Zainstalowano „${name}”` : `Zaktualizowano „${name}” do ${res.installation.version}`, {
+        toast.success(mode === 'install' ? t('installed', { name }) : t('updatedTo', { name, version: res.installation.version }), {
           description:
-            kind === 'automation' && mode === 'install'
-              ? 'Uzupełnij ustawienia (projekt, kanał) — automatyzacja włączy się po ich zapisaniu.'
-              : changed > 1
-                ? `Razem z zależnościami: ${pluralElements(changed)}.`
-                : undefined,
+            kind === 'automation' && mode === 'install' ? t('fillInTheSettingsProject') : changed > 1 ? t('togetherWithDependencies', { pluralElements: pluralElements(changed) }) : undefined,
         });
         onClose();
         onDone?.();
       },
-      onError: (err) => toast.error(mode === 'install' ? 'Nie udało się zainstalować' : 'Nie udało się zaktualizować', { description: (err as Error).message }),
+      onError: (err) => toast.error(mode === 'install' ? t('couldNotInstall') : t('couldNotUpdate'), { description: (err as Error).message }),
     });
   };
 
@@ -105,23 +104,23 @@ export function InstallDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={mode === 'install' ? `Zainstaluj „${name}”` : `Aktualizuj „${name}”`}
+      title={mode === 'install' ? t('install', { name }) : t('update2', { name })}
       description={
         deps > 0 ? (
           <span className="inline-flex items-center gap-1">
-            <Link2 className="size-3.5" /> Element wymaga {pluralElements(deps)} — zostaną zainstalowane automatycznie.
+            <Link2 className="size-3.5" /> {t('requiresDeps', { elements: pluralElements(deps) })}
           </span>
         ) : (
-          'Instalacja dotyczy całej organizacji.'
+          t('installationAppliesToTheWhole')
         )
       }
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {t('cancel')}
           </Button>
           <Button variant="primary" icon={<Download className="size-4" />} onClick={confirm} loading={pending} disabled={plan.isLoading || !!plan.error} data-autofocus>
-            {mode === 'install' ? 'Zainstaluj' : 'Aktualizuj'}
+            {mode === 'install' ? t('install2') : t('updateAction')}
           </Button>
         </>
       }
@@ -135,7 +134,7 @@ export function InstallDialog({
       ) : (
         <PlanList steps={steps} />
       )}
-      {mode === 'update' && <Badge className="mt-3">Ustawienia i włączenie zostają zachowane.</Badge>}
+      {mode === 'update' && <Badge className="mt-3">{t('settingsAndTheOnOff')}</Badge>}
     </Dialog>
   );
 }

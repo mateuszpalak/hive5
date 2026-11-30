@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { approvalsMissing, celebrationFor, gateDecisionState, gateSummary, plural, voteFeedback, waitingOn } from './gate-decision';
+import { approvalsMissing, celebrationFor, gateDecisionState, gateSummary, voteFeedback, waitingOn } from './gate-decision';
+import { workflowsMessages } from './messages';
 import { edgeLabel } from './graph-utils';
 import { localizeLog } from './meta';
 import type { Approval, GateCard, PendingApproval, RunDetail } from './types';
@@ -11,7 +12,11 @@ vi.mock('./api', () => ({
   useSetGateCriterion: () => ({ mutateAsync: vi.fn(async () => ({})), isPending: false }),
   useRefreshGate: () => ({ mutateAsync: vi.fn(async () => ({})), isPending: false }),
 }));
-vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')), useSession: () => ({ user: { id: 'ala' }, hasRole: () => false }) }));
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')),
+  useSession: () => ({ user: { id: 'ala' }, hasRole: () => false }),
+}));
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children, className }: { children: unknown; className?: string }) => <a className={className}>{children as never}</a> }));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
 vi.mock('@/ui', async (orig) => ({ ...(await orig<typeof import('@/ui')>()), toast: toastMock }));
@@ -120,10 +125,7 @@ describe('gate decision logic', () => {
     );
     expect(reqs.description).toContain('brakuje jeszcze: 1 wymaganie na karcie');
     expect(voteFeedback('reject', gate({ status: 'rejected' })).title).toBe('Bramka odrzucona');
-    expect(plural(1, 'osobę', 'osoby', 'osób')).toBe('osobę');
-    expect(plural(3, 'osobę', 'osoby', 'osób')).toBe('osoby');
-    expect(plural(12, 'osobę', 'osoby', 'osób')).toBe('osób');
-    expect(plural(22, 'osobę', 'osoby', 'osób')).toBe('osoby');
+    expect([1, 3, 12, 22].map((count) => workflowsMessages.t('gate.people', { count }))).toEqual(['1 osobę', '3 osoby', '12 osób', '22 osoby']);
   });
 
   it('celebrates only a gate that opens or a run that finishes', () => {

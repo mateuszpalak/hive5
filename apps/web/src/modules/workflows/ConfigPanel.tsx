@@ -7,6 +7,9 @@ import { edgeKind, type HiveFlowEdge, type HiveFlowNode } from './graph-utils';
 import { NODE_KIND_META } from './meta';
 import type { Catalog, CatalogAction } from './types';
 import { ROLE_OPTIONS } from './gate-logic';
+import { workflowsMessages } from './messages';
+
+const { t: tr, rich } = workflowsMessages;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' ? String(v) : typeof v === 'string' ? v : '');
@@ -22,11 +25,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /** Clickable list of template variables (inserted at the end of the focused field by the caller). */
 function VariablesHelp({ nodeIds, onInsert }: { nodeIds: string[]; onInsert?: (v: string) => void }) {
-  const vars = ['task.title', 'task.description', 'context.<klucz>', 'prev.result', ...nodeIds.slice(0, 8).map((id) => `steps.${id}.result`), 'artifacts.<nazwa>.title', 'lastRejection.comment'];
+  const vars = ['task.title', 'task.description', tr('var.contextKey'), 'prev.result', ...nodeIds.slice(0, 8).map((id) => `steps.${id}.result`), tr('var.artifactTitle'), 'lastRejection.comment'];
   return (
     <div className="rounded-lg bg-surface-2 p-2.5 text-xs text-muted">
       <p className="mb-1.5">
-        Zmienne w <code className="font-mono">{'{{…}}'}</code> — np. filtry <code className="font-mono">| default: "…"</code>, <code className="font-mono">| json</code>:
+        {rich('variablesHelp', {
+          braces: <code className="font-mono">{'{{…}}'}</code>,
+          defaultFilter: <code className="font-mono">| default: "…"</code>,
+          jsonFilter: <code className="font-mono">| json</code>,
+        })}
       </p>
       <div className="flex flex-wrap gap-1">
         {vars.map((v) => (
@@ -75,15 +82,15 @@ function ArtifactFields({ config, set }: { config: JsonObject; set: (k: string, 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm">Zapisz wynik jako artefakt (dokument w wiedzy)</span>
-        <Switch checked={enabled} label="Zapisz artefakt" onChange={(v) => set('artifact', v ? { name: name || 'wynik', title } : undefined)} />
+        <span className="text-sm">{tr('saveTheResultAsAn')}</span>
+        <Switch checked={enabled} label={tr('saveArtifact')} onChange={(v) => set('artifact', v ? { name: name || tr('result'), title } : undefined)} />
       </div>
       {enabled && (
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Nazwa" help="np. prd — do wymagań bramki">
+          <Field label={tr('name')} help={tr('eGPrdForThe')}>
             {(p) => <Input {...p} value={name} onChange={(e) => set('artifact', { name: e.target.value, title })} />}
           </Field>
-          <Field label="Tytuł dokumentu">{(p) => <Input {...p} value={title} placeholder="{{task.title}}" onChange={(e) => set('artifact', { name, title: e.target.value })} />}</Field>
+          <Field label={tr('documentTitle')}>{(p) => <Input {...p} value={title} placeholder="{{task.title}}" onChange={(e) => set('artifact', { name, title: e.target.value })} />}</Field>
         </div>
       )}
     </div>
@@ -123,22 +130,13 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
   return (
     <>
       <Section title="Agent">
-        <Field
-          label="Agent"
-          help={
-            agents.length === 0 && remoteAgents.length === 0
-              ? 'Brak agentów w organizacji — wpisz slug agenta (np. z marketplace).'
-              : remote
-                ? 'Zdalny agent A2A: dostaje instrukcję i zwraca wynik; gdy poprosi o więcej informacji, krok trafia do „Sprawdź ręcznie”.'
-                : undefined
-          }
-        >
+        <Field label="Agent" help={agents.length === 0 && remoteAgents.length === 0 ? tr('noAgentsInTheOrganization') : remote ? tr('remoteA2aAgentItGets') : undefined}>
           {(p) =>
             agents.length || remoteAgents.length ? (
               <Select {...p} value={known ? agentChoiceValue(config, catalog) : ''} onChange={(e) => choose(e.target.value)}>
-                <option value="">— wybierz agenta —</option>
+                <option value="">{tr('pickAnAgent')}</option>
                 {agents.length > 0 && (
-                  <optgroup label="Agenci Hive5">
+                  <optgroup label={tr('hive5Agents')}>
                     {agents.map((a) => (
                       <option key={a.id} value={a.slug}>
                         {a.name}
@@ -148,7 +146,7 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
                   </optgroup>
                 )}
                 {remoteAgents.length > 0 && (
-                  <optgroup label="Zdalni agenci (A2A)">
+                  <optgroup label={tr('remoteAgentsA2a')}>
                     {remoteAgents.map((r) => (
                       <option key={r.id} value={`a2a:${r.slug}`}>
                         {r.name} · A2A
@@ -163,33 +161,33 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
           }
         </Field>
         {!known && current && (agents.length > 0 || remoteAgents.length > 0) && (
-          <p className="text-xs text-warning">{remote ? `Zdalny agent „${current}” nie jest zarejestrowany w organizacji.` : `Agent „${current}” nie jest zainstalowany w organizacji.`}</p>
+          <p className="text-xs text-warning">{remote ? tr('theRemoteAgentIsNot', { current }) : tr('theAgentIsNotInstalled', { current })}</p>
         )}
         <TemplateArea
-          label="Instrukcja"
+          label={tr('instruction')}
           value={str(config['instruction'])}
           onChange={(v) => set('instruction', v)}
           nodeIds={nodeIds}
           rows={7}
-          placeholder="Przygotuj plan techniczny dla {{task.title}}…"
+          placeholder={tr('prepareATechnicalPlanFor', { variable: '{{task.title}}' })}
         />
       </Section>
-      <Section title="Wynik">
+      <Section title={tr('result2')}>
         <ArtifactFields config={config} set={set} />
       </Section>
-      <Section title="Zaawansowane">
+      <Section title={tr('advanced')}>
         <div className="grid grid-cols-3 gap-2">
-          <Field label="Model">{(p) => <Input {...p} value={str(config['model'])} placeholder="domyślny" onChange={(e) => set('model', e.target.value || undefined)} />}</Field>
-          <Field label="Ponowienia">
+          <Field label="Model">{(p) => <Input {...p} value={str(config['model'])} placeholder={tr('default')} onChange={(e) => set('model', e.target.value || undefined)} />}</Field>
+          <Field label={tr('retries')}>
             {(p) => <Input {...p} type="number" min={0} max={5} value={num(config['retries'])} onChange={(e) => set('retries', e.target.value === '' ? undefined : Number(e.target.value))} />}
           </Field>
-          <Field label="Limit (min)">
+          <Field label={tr('limitMin')}>
             {(p) => <Input {...p} type="number" min={0} value={num(config['timeoutMinutes'])} onChange={(e) => set('timeoutMinutes', e.target.value === '' ? undefined : Number(e.target.value))} />}
           </Field>
         </div>
         {!remote && (
-          <Field label="Gdzie działa agent" help="Nadpisuje domyślny runner agenta dla tego kroku. „Moje urządzenie” = urządzenie osoby uruchamiającej przebieg.">
-            {(p) => <RunnerSelect {...p} value={str(config['runner']) || null} defaultLabel="Domyślnie (ustawienie agenta)" onChange={(v) => set('runner', v ?? undefined)} />}
+          <Field label={tr('whereTheAgentRuns')} help={tr('overridesTheAgentSDefault')}>
+            {(p) => <RunnerSelect {...p} value={str(config['runner']) || null} defaultLabel={tr('defaultAgentSetting')} onChange={(v) => set('runner', v ?? undefined)} />}
           </Field>
         )}
       </Section>
@@ -198,7 +196,7 @@ function AgentForm({ config, set, catalog, nodeIds }: FormProps) {
 }
 
 /** Shown on gates a member cannot change (server: PUT /api/workflows/:id → 403). */
-export const APPROVAL_LOCK_MESSAGE = 'Zatwierdzających, kryteria i ścieżki decyzji tej bramki może zmienić tylko administrator.';
+export const approvalLockMessage = () => tr('approvalLock');
 
 function LockNote({ children }: { children: ReactNode }) {
   return (
@@ -218,12 +216,12 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
   useEffect(() => setRequiredText(required.join(', ')), [required.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <fieldset disabled={locked} className="space-y-4">
-      {locked && <LockNote>{APPROVAL_LOCK_MESSAGE}</LockNote>}
-      <Section title="Kto zatwierdza">
-        <Select aria-label="Zatwierdzający" value={mode} onChange={(e) => set('approvers', e.target.value === 'specific' ? [] : e.target.value === 'admins' ? 'project_admins' : 'starter')}>
-          <option value="starter">Osoba uruchamiająca przebieg</option>
-          <option value="admins">Administratorzy organizacji</option>
-          <option value="specific">Wybrane osoby…</option>
+      {locked && <LockNote>{approvalLockMessage()}</LockNote>}
+      <Section title={tr('whoApproves')}>
+        <Select aria-label={tr('approvers')} value={mode} onChange={(e) => set('approvers', e.target.value === 'specific' ? [] : e.target.value === 'admins' ? 'project_admins' : 'starter')}>
+          <option value="starter">{tr('thePersonWhoStartsThe')}</option>
+          <option value="admins">{tr('organizationAdmins')}</option>
+          <option value="specific">{tr('selectedPeople')}</option>
         </Select>
         {mode === 'specific' && (
           <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border p-1.5">
@@ -247,19 +245,19 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
           </div>
         )}
         <div className="flex items-center justify-between gap-3">
-          <span className="text-sm">Wymagana zgoda wszystkich</span>
-          <Switch checked={config['mode'] === 'all'} label="Wszyscy muszą zatwierdzić" onChange={(v) => set('mode', v ? 'all' : undefined)} />
+          <span className="text-sm">{tr('everyoneMustAgree')}</span>
+          <Switch checked={config['mode'] === 'all'} label={tr('everyoneMustApprove')} onChange={(v) => set('mode', v ? 'all' : undefined)} />
         </div>
       </Section>
-      <Section title="Kryteria">
-        <Field label="Tytuł prośby">{(p) => <Input {...p} value={str(config['title'])} placeholder="np. Akceptacja planu" onChange={(e) => set('title', e.target.value || undefined)} />}</Field>
-        <TemplateArea label="Kryteria akceptacji" value={str(config['criteria'])} onChange={(v) => set('criteria', v)} nodeIds={nodeIds} rows={4} placeholder="Plan zawiera ryzyka i plan testów…" />
-        <Field label="Wymagane artefakty" help="Nazwy artefaktów (oddzielone przecinkami), które muszą istnieć przed zatwierdzeniem.">
+      <Section title={tr('criteria')}>
+        <Field label={tr('requestTitle')}>{(p) => <Input {...p} value={str(config['title'])} placeholder={tr('eGPlanApproval')} onChange={(e) => set('title', e.target.value || undefined)} />}</Field>
+        <TemplateArea label={tr('acceptanceCriteria')} value={str(config['criteria'])} onChange={(v) => set('criteria', v)} nodeIds={nodeIds} rows={4} placeholder={tr('thePlanCoversRisksAnd')} />
+        <Field label={tr('requiredArtifacts')} help={tr('artifactNamesCommaSeparatedThat')}>
           {(p) => (
             <Input
               {...p}
               value={requiredText}
-              placeholder="prd, plan"
+              placeholder={tr('prdPlan')}
               onChange={(e) => setRequiredText(e.target.value)}
               onBlur={() =>
                 set(
@@ -275,12 +273,12 @@ function ApprovalForm({ config, set, catalog, nodeIds, locked }: FormProps) {
         </Field>
       </Section>
       <GateRulesSection config={config} set={set} catalog={catalog} />
-      <Section title="Po odrzuceniu">
-        <Select aria-label="Po odrzuceniu" value={config['onReject'] === 'fail' ? 'fail' : 'route'} onChange={(e) => set('onReject', e.target.value)}>
-          <option value="route">Idź ścieżką „Odrzucono” (np. z powrotem do poprawki)</option>
-          <option value="fail">Zakończ przebieg błędem</option>
+      <Section title={tr('afterRejection')}>
+        <Select aria-label={tr('afterRejection')} value={config['onReject'] === 'fail' ? 'fail' : 'route'} onChange={(e) => set('onReject', e.target.value)}>
+          <option value="route">{tr('takeTheRejectedPathE')}</option>
+          <option value="fail">{tr('endTheRunWithAn')}</option>
         </Select>
-        <p className="text-xs text-muted">Połącz bramkę z poprzednim krokiem i ustaw warunek krawędzi na „Odrzucono”, aby wrócić do poprawki. Komentarz trafi do agenta.</p>
+        <p className="text-xs text-muted">{tr('connectTheGateToThe')}</p>
       </Section>
     </fieldset>
   );
@@ -312,10 +310,10 @@ function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | '
     set(key, next.size ? [...next] : undefined);
   };
   return (
-    <Section title="Reguły bramki">
-      <p className="text-xs text-muted">Agent nigdy nie zastępuje akceptacji człowieka. Reguły organizacji i projektu dochodzą do tych poniżej.</p>
+    <Section title={tr('gateRules')}>
+      <p className="text-xs text-muted">{tr('anAgentNeverReplacesHuman')}</p>
       <div className="space-y-1">
-        <div className="text-sm font-medium">Wymagana akceptacja osoby z rolą</div>
+        <div className="text-sm font-medium">{tr('approvalRequiredFromAPerson')}</div>
         {ROLE_OPTIONS.filter((r) => r.value !== 'member').map((r) => (
           <label key={r.value} className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-accent" checked={roles.has(r.value)} onChange={(e) => toggle('requiredRoles', roles, r.value, e.target.checked)} />
@@ -324,7 +322,10 @@ function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | '
         ))}
       </div>
       <details className="rounded-lg border border-border p-2" open={users.size > 0}>
-        <summary className="cursor-pointer text-sm font-medium">Wymagane osoby{users.size ? ` (${users.size})` : ''}</summary>
+        <summary className="cursor-pointer text-sm font-medium">
+          {tr('requiredPeople')}
+          {users.size ? ` (${users.size})` : ''}
+        </summary>
         <div className="mt-1.5 max-h-40 space-y-1 overflow-y-auto">
           {(catalog?.members ?? []).map((m) => (
             <label key={m.id} className="flex items-center gap-2 rounded-md px-1 py-1 text-sm">
@@ -334,15 +335,12 @@ function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | '
           ))}
         </div>
       </details>
-      <Field
-        label="Wymagane checki CI"
-        help="Nazwy checków GitHub (np. build, test), które muszą przejść na commicie lub pull requeście przebiegu. Check tylko dla jednego repozytorium: nazwa@repozytorium, np. test@payments."
-      >
+      <Field label={tr('requiredCiChecks')} help={tr('namesOfGithubChecksE')}>
         {(p) => (
           <Input
             {...p}
             value={checksText}
-            placeholder="build, test"
+            placeholder={tr('buildTest')}
             onChange={(e) => setChecksText(e.target.value)}
             onBlur={() => {
               const next = [
@@ -360,10 +358,10 @@ function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | '
       </Field>
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm">
-          Niezależne review
-          <span className="block text-xs text-muted">Osoba, która uruchomiła przebieg albo jest przypisana do zadania, nie może zatwierdzić własnej pracy.</span>
+          {tr('independentReview')}
+          <span className="block text-xs text-muted">{tr('thePersonWhoStartedThe')}</span>
         </span>
-        <Switch checked={config['independentReview'] === true} label="Niezależne review" onChange={(v) => set('independentReview', v ? true : undefined)} />
+        <Switch checked={config['independentReview'] === true} label={tr('independentReview')} onChange={(v) => set('independentReview', v ? true : undefined)} />
       </div>
     </Section>
   );
@@ -371,13 +369,17 @@ function GateRulesSection({ config, set, catalog }: Pick<FormProps, 'config' | '
 
 function ConditionForm({ config, set }: FormProps) {
   return (
-    <Section title="Wyrażenie">
-      <Field label="Warunek" help="Np. task.priority in ['high', 'urgent'] && len(steps.review.result) > 0">
+    <Section title={tr('expression')}>
+      <Field label={tr('condition')} help="Np. task.priority in ['high', 'urgent'] && len(steps.review.result) > 0">
         {(p) => <Textarea {...p} rows={3} className="font-mono text-[13px]" value={str(config['expression'])} onChange={(e) => set('expression', e.target.value)} />}
       </Field>
       <div className="rounded-lg bg-surface-2 p-2.5 text-xs leading-relaxed text-muted">
-        Operatory: <code>== != &lt; &gt; &amp;&amp; || not in contains startsWith matches</code>. Funkcje: <code>len lower upper exists empty</code>. Krawędzie wychodzące oznacz warunkiem <b>Tak</b> /{' '}
-        <b>Nie</b>.
+        {rich('operatorsHelp', {
+          operators: <code>== != &lt; &gt; &amp;&amp; || not in contains startsWith matches</code>,
+          functions: <code>len lower upper exists empty</code>,
+          yes: <b>{tr('yes')}</b>,
+          no: <b>{tr('no')}</b>,
+        })}
       </div>
     </Section>
   );
@@ -413,7 +415,7 @@ function ParamsEditor({ action, value, onChange, nodeIds }: { action: CatalogAct
           }
         </Field>
       ))}
-      <Field label="Parametry (JSON)" error={error ?? undefined} help={keys.length ? 'Zaawansowane — wszystkie parametry naraz.' : 'Obiekt JSON; wartości mogą używać {{zmiennych}}.'}>
+      <Field label={tr('parametersJson')} error={error ?? undefined} help={keys.length ? tr('advancedAllParametersAtOnce') : tr('aJsonObjectValuesMay', { example: '{{…}}' })}>
         {(p) => (
           <Textarea
             {...p}
@@ -424,11 +426,11 @@ function ParamsEditor({ action, value, onChange, nodeIds }: { action: CatalogAct
               setRaw(e.target.value);
               try {
                 const v = JSON.parse(e.target.value || '{}') as unknown;
-                if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('Oczekiwano obiektu');
+                if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(tr('expectedObject'));
                 setError(null);
                 onChange(v as JsonObject);
               } catch (err) {
-                setError(`Niepoprawny JSON: ${(err as Error).message}`);
+                setError(tr('invalidJson', { message: (err as Error).message }));
               }
             }}
           />
@@ -450,11 +452,11 @@ function ActionForm({ config, set, catalog, nodeIds }: FormProps) {
   }, [actions]);
   return (
     <>
-      <Section title="Akcja">
-        <Field label="Akcja" {...(action ? { help: action.description } : {})}>
+      <Section title={tr('action')}>
+        <Field label={tr('action')} {...(action ? { help: action.description } : {})}>
           {(p) => (
             <Select {...p} value={current} onChange={(e) => set('action', e.target.value)}>
-              <option value="">— wybierz akcję —</option>
+              <option value="">{tr('pickAnAction')}</option>
               {!action && current && <option value={current}>{current}</option>}
               {byApp.map(([app, list]) => (
                 <optgroup key={app} label={app === 'hive' ? 'Hive5' : app}>
@@ -469,9 +471,9 @@ function ActionForm({ config, set, catalog, nodeIds }: FormProps) {
             </Select>
           )}
         </Field>
-        {action && !action.installed && <Badge tone="warning">Aplikacja {action.app} nie jest zainstalowana — zainstaluj ją w Marketplace</Badge>}
+        {action && !action.installed && <Badge tone="warning">{tr('theAppIsNotInstalled', { app: action.app })}</Badge>}
       </Section>
-      <Section title="Parametry">
+      <Section title={tr('parameters')}>
         <ParamsEditor
           action={action}
           value={(config['params'] && typeof config['params'] === 'object' && !Array.isArray(config['params']) ? config['params'] : {}) as JsonObject}
@@ -479,8 +481,8 @@ function ActionForm({ config, set, catalog, nodeIds }: FormProps) {
           nodeIds={nodeIds}
         />
       </Section>
-      <Section title="Zaawansowane">
-        <Field label="Ponowienia przy błędzie">
+      <Section title={tr('advanced')}>
+        <Field label={tr('retriesOnError')}>
           {(p) => <Input {...p} type="number" min={0} max={5} value={num(config['retries'])} onChange={(e) => set('retries', e.target.value === '' ? undefined : Number(e.target.value))} />}
         </Field>
         <ArtifactFields config={config} set={set} />
@@ -494,14 +496,16 @@ function HumanTaskForm({ config, set, catalog, nodeIds }: FormProps) {
   const value =
     assignee === 'starter' ? 'starter' : assignee && typeof assignee === 'object' && !Array.isArray(assignee) ? str((assignee as JsonObject)['id']) : typeof assignee === 'string' ? assignee : '';
   return (
-    <Section title="Zadanie">
-      <Field label="Tytuł zadania">{(p) => <Input {...p} value={str(config['title'])} placeholder="Wdróż {{task.title}}" onChange={(e) => set('title', e.target.value)} />}</Field>
-      <TemplateArea label="Instrukcja" value={str(config['instruction'])} onChange={(v) => set('instruction', v)} nodeIds={nodeIds} rows={4} />
-      <Field label="Przypisz do">
+    <Section title={tr('task')}>
+      <Field label={tr('taskTitle')}>
+        {(p) => <Input {...p} value={str(config['title'])} placeholder={tr('ship', { variable: '{{task.title}}' })} onChange={(e) => set('title', e.target.value)} />}
+      </Field>
+      <TemplateArea label={tr('instruction')} value={str(config['instruction'])} onChange={(v) => set('instruction', v)} nodeIds={nodeIds} rows={4} />
+      <Field label={tr('assignTo')}>
         {(p) => (
           <Select {...p} value={value} onChange={(e) => set('assignee', e.target.value === '' ? undefined : e.target.value === 'starter' ? 'starter' : { kind: 'user', id: e.target.value })}>
-            <option value="">— nikt —</option>
-            <option value="starter">Osoba uruchamiająca</option>
+            <option value="">{tr('nobody')}</option>
+            <option value="starter">{tr('thePersonWhoStartsThe2')}</option>
             {(catalog?.members ?? []).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -510,23 +514,23 @@ function HumanTaskForm({ config, set, catalog, nodeIds }: FormProps) {
           </Select>
         )}
       </Field>
-      <p className="text-xs text-muted">Krok czeka, aż zadanie trafi do kolumny „Done” (albo ktoś oznaczy krok jako wykonany w podglądzie przebiegu).</p>
+      <p className="text-xs text-muted">{tr('theStepWaitsUntilThe')}</p>
     </Section>
   );
 }
 
 function EndForm({ config, set }: FormProps) {
   return (
-    <Section title="Zakończenie">
-      <Field label="Wynik przebiegu">
+    <Section title={tr('end')}>
+      <Field label={tr('runResult')}>
         {(p) => (
           <Select {...p} value={config['outcome'] === 'failed' ? 'failed' : 'succeeded'} onChange={(e) => set('outcome', e.target.value === 'failed' ? 'failed' : undefined)}>
-            <option value="succeeded">Sukces</option>
-            <option value="failed">Błąd</option>
+            <option value="succeeded">{tr('success')}</option>
+            <option value="failed">{tr('error')}</option>
           </Select>
         )}
       </Field>
-      <Field label="Komunikat">{(p) => <Input {...p} value={str(config['message'])} onChange={(e) => set('message', e.target.value || undefined)} />}</Field>
+      <Field label={tr('message')}>{(p) => <Input {...p} value={str(config['message'])} onChange={(e) => set('message', e.target.value || undefined)} />}</Field>
     </Section>
   );
 }
@@ -595,11 +599,11 @@ export function NodeConfigPanel({
           <div className="truncate font-mono text-[11px] text-subtle">{node.id}</div>
         </div>
         {!readOnly && !locked && (
-          <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label="Usuń węzeł" title="Usuń węzeł">
+          <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label={tr('deleteNode')} title={tr('deleteNode')}>
             <Trash2 className="size-4" />
           </Button>
         )}
-        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Zamknij panel">
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={tr('closePanel')}>
           <X className="size-4" />
         </Button>
       </header>
@@ -613,19 +617,19 @@ export function NodeConfigPanel({
             ))}
           </ul>
         ) : null}
-        <Section title="Ogólne">
-          <Field label="Nazwa">{(p) => <Input {...p} value={node.data.label} onChange={(e) => onChange({ label: e.target.value })} />}</Field>
+        <Section title={tr('general')}>
+          <Field label={tr('name')}>{(p) => <Input {...p} value={node.data.label} onChange={(e) => onChange({ label: e.target.value })} />}</Field>
         </Section>
         {Form ? (
           <Form config={config} set={set} catalog={catalog} nodeIds={nodeIds.filter((id) => id !== node.id)} locked={!!locked} />
         ) : (
-          <p className="text-sm text-muted">{meta.description}. Ten węzeł nie ma ustawień.</p>
+          <p className="text-sm text-muted">{tr('thisNodeHasNoSettings', { description: meta.description })}</p>
         )}
         {incomingCount > 1 && (
-          <Section title="Łączenie ścieżek">
-            <Select aria-label="Łączenie ścieżek" value={config['join'] === 'any' ? 'any' : 'all'} onChange={(e) => set('join', e.target.value === 'any' ? 'any' : undefined)}>
-              <option value="all">Czekaj na wszystkie aktywne ścieżki</option>
-              <option value="any">Startuj po pierwszej ścieżce</option>
+          <Section title={tr('joiningPaths')}>
+            <Select aria-label={tr('joiningPaths')} value={config['join'] === 'any' ? 'any' : 'all'} onChange={(e) => set('join', e.target.value === 'any' ? 'any' : undefined)}>
+              <option value="all">{tr('waitForAllActivePaths')}</option>
+              <option value="any">{tr('startAfterTheFirstPath')}</option>
             </Select>
           </Section>
         )}
@@ -657,38 +661,38 @@ export function EdgeConfigPanel({
   const presets: { value: string; label: string }[] =
     sourceKind === 'approval'
       ? [
-          { value: 'approve', label: 'Zatwierdzono' },
-          { value: 'reject', label: 'Odrzucono' },
+          { value: 'approve', label: tr('approved') },
+          { value: 'reject', label: tr('rejected') },
         ]
       : sourceKind === 'condition'
         ? [
-            { value: 'true', label: 'Tak' },
-            { value: 'false', label: 'Nie' },
+            { value: 'true', label: tr('yes') },
+            { value: 'false', label: tr('no') },
           ]
-        : [{ value: '', label: 'Zawsze' }];
-  presets.push({ value: 'else', label: 'Inaczej (gdy żadna inna)' });
+        : [{ value: '', label: tr('always') }];
+  presets.push({ value: 'else', label: tr('otherwiseWhenNoOtherMatches') });
   const isPreset = presets.some((p) => p.value === condition) || (condition === '' && sourceKind !== 'condition');
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-2 border-b border-border px-4 py-3">
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold">Połączenie</div>
+          <div className="text-sm font-semibold">{tr('connection')}</div>
           <div className="truncate font-mono text-[11px] text-subtle">
             {edge.source} → {edge.target}
           </div>
         </div>
         {!readOnly && !locked && (
-          <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label="Usuń połączenie">
+          <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label={tr('deleteConnection')}>
             <Trash2 className="size-4" />
           </Button>
         )}
-        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Zamknij panel">
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={tr('closePanel')}>
           <X className="size-4" />
         </Button>
       </header>
       <fieldset disabled={readOnly || locked} className="space-y-4 overflow-y-auto p-4">
-        {locked && <LockNote>{APPROVAL_LOCK_MESSAGE}</LockNote>}
-        <Section title="Kiedy przejść">
+        {locked && <LockNote>{approvalLockMessage()}</LockNote>}
+        <Section title={tr('whenToGoOn')}>
           <div className="flex flex-wrap gap-1.5">
             {presets.map((p) => (
               <Button
@@ -701,17 +705,17 @@ export function EdgeConfigPanel({
               </Button>
             ))}
             <Button size="sm" variant={!isPreset ? 'primary' : 'outline'} onClick={() => onChange({ condition: isPreset ? 'context.x == 1' : condition })}>
-              Wyrażenie…
+              {tr('expression2')}
             </Button>
           </div>
           {!isPreset && (
-            <Field label="Wyrażenie" help="Dostępne: output, decision, result, comment, steps, context, task…">
+            <Field label={tr('expression')} help={tr('availableOutputDecisionResultComment')}>
               {(p) => <Input {...p} className="font-mono text-[13px]" value={condition} onChange={(e) => onChange({ condition: e.target.value })} />}
             </Field>
           )}
         </Section>
-        <Section title="Etykieta">
-          <Field label="Własna etykieta" help="Domyślnie wynika z warunku.">
+        <Section title={tr('label')}>
+          <Field label={tr('customLabel')} help={tr('byDefaultItFollowsFrom')}>
             {(p) => <Input {...p} value={edge.data?.customLabel ?? ''} onChange={(e) => onChange({ customLabel: e.target.value })} />}
           </Field>
         </Section>

@@ -1,6 +1,7 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { LayoutTemplate, Store } from 'lucide-react';
 import { defineWebModule, type CatalogIconSlotProps, type ChannelSlotProps } from '@/shell';
+import { marketplaceMessages } from './messages';
 import { ChannelPins } from './templates/ChannelPins';
 import { useUpdatesCount } from './api';
 import { ItemIcon } from './components';
@@ -50,9 +51,32 @@ export default defineWebModule({
     'catalog.icon': [{ id: 'marketplace.item-icon', order: 0, component: CatalogIcon }],
   },
   paletteCommands: [
-    { id: 'marketplace.channel-from-template', label: 'Nowy kanał z szablonu', group: 'Czat', icon: LayoutTemplate, keywords: ['szablon', 'incydent', 'sprint', 'template'], to: '/channels/new' },
+    {
+      id: 'marketplace.channel-from-template',
+      get label() {
+        return marketplaceMessages.t('newChannelFromATemplate');
+      },
+      get group() {
+        return marketplaceMessages.t('paletteGroup');
+      },
+      icon: LayoutTemplate,
+      keywords: ['template', 'szablon', 'incident', 'incydent', 'sprint'],
+      to: '/channels/new',
+    },
   ],
-  menuItems: { 'channel.create': [{ id: 'marketplace.channel-from-template', label: 'Nowy kanał z szablonu', icon: LayoutTemplate, order: 10, to: '/channels/new' }] },
+  menuItems: {
+    'channel.create': [
+      {
+        id: 'marketplace.channel-from-template',
+        get label() {
+          return marketplaceMessages.t('newChannelFromATemplate');
+        },
+        icon: LayoutTemplate,
+        order: 10,
+        to: '/channels/new',
+      },
+    ],
+  },
   // app settings live in Settings → "Integrations" (automations module) and on the item page (tab Settings)
   Background: MarketplaceRealtime,
 });

@@ -14,13 +14,13 @@ export function DiffView({ before, after, className, emptyLabel = t('diff.none')
   return (
     <div className={cn('overflow-hidden rounded-lg border border-border', className)}>
       <p className="border-b border-border bg-surface-2 px-3 py-1.5 text-xs text-muted">
-        <span className="text-success">+{counts.added}</span> <span className="text-danger">−{counts.removed}</span> {counts.added + counts.removed === 1 ? 'linia' : 'linii'}
+        <span className="text-success">+{counts.added}</span> <span className="text-danger">−{counts.removed}</span> {t('diff.lines', { count: counts.added + counts.removed })}
       </p>
       <pre className="max-h-[50vh] overflow-auto font-mono text-xs leading-5 scrollbar-thin" aria-label={t('diff.label')}>
         {shown.map((r, i) =>
           r.kind === 'gap' ? (
             <div key={i} className="bg-surface-2/60 px-3 text-subtle select-none">
-              ⋯ {r.count} bez zmian
+              {t('diff.unchanged', { count: r.count })}
             </div>
           ) : (
             <div

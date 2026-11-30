@@ -136,6 +136,7 @@ export const agentsMessages = defineMessages(
     'sidebar.createFirst': 'Create the first agent',
     'sidebar.listAll': 'List of all agents',
     loading: 'Loading…',
+    'sidebar.workingCount': { one: '{count} working', other: '{count} working' },
   },
   {
     nav: 'Agenci',
@@ -270,5 +271,6 @@ export const agentsMessages = defineMessages(
     'sidebar.createFirst': 'Utwórz pierwszego agenta',
     'sidebar.listAll': 'Lista wszystkich agentów',
     loading: 'Wczytywanie…',
+    'sidebar.workingCount': { one: '{count} w pracy', few: '{count} w pracy', many: '{count} w pracy', other: '{count} w pracy' },
   },
 );

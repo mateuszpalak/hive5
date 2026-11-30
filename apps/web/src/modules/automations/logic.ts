@@ -1,4 +1,6 @@
 import type { Json, JsonObject } from '@hive/contracts';
+import { formatDate, formatDateParts, formatNumber, formatRelative, lazyRecord } from '@/shell';
+import { automationsMessages } from './messages';
 import type {
   ActionKind,
   AutomationActionDef,
@@ -17,59 +19,68 @@ import type {
 // Labels
 // ---------------------------------------------------------------------------------------------
 
-export const TRIGGER_LABEL: Record<TriggerKind, string> = { schedule: 'Harmonogram', webhook: 'Webhook integracji', poll: 'Odpytywanie integracji', event: 'Zdarzenie w Hive5' };
+const { t } = automationsMessages;
 
-export const CATCH_UP_OPTIONS: { value: CatchUpPolicy; label: string; help: string }[] = [
-  { value: 'once', label: 'Uruchom raz', help: 'Po przestoju serwera pominięte uruchomienia są nadrabiane jednym przebiegiem.' },
-  { value: 'all', label: 'Uruchom wszystkie pominięte', help: 'Każde pominięte uruchomienie po kolei (najwyżej 24).' },
-  { value: 'skip', label: 'Pomiń', help: 'Pominięte uruchomienia przepadają; następne o zwykłej porze.' },
-];
+export const TRIGGER_LABEL: Readonly<Record<TriggerKind, string>> = lazyRecord(['schedule', 'webhook', 'poll', 'event'], (k) => t(`triggerKind.${k}`));
 
-export const DELIVERY_LABEL: Record<DeliveryMode, string> = {
-  webhook: 'Webhook',
-  polling: 'Odpytywanie',
-  'webhook+polling': 'Webhook + odpytywanie',
-  none: 'Brak dostarczania zdarzeń',
-};
+const CATCH_UP = ['once', 'all', 'skip'] as const satisfies readonly CatchUpPolicy[];
+export const CATCH_UP_OPTIONS: readonly { readonly value: CatchUpPolicy; readonly label: string; readonly help: string }[] = CATCH_UP.map((value) => ({
+  value,
+  get label() {
+    return t(`catchUp.${value}`);
+  },
+  get help() {
+    return t(`catchUp.${value}.help`);
+  },
+}));
 
-/** "co 5 min" for poll intervals given in seconds. */
+export const DELIVERY_LABEL: Readonly<Record<DeliveryMode, string>> = lazyRecord(['webhook', 'polling', 'webhook+polling', 'none'], (k) => t(`delivery.${k}`));
+
+/** "every 5 min" for poll intervals given in seconds. */
 export function describeIntervalSeconds(seconds: number): string {
-  return seconds % 60 === 0 ? describeInterval(seconds / 60) : `co ${seconds} s`;
+  return seconds % 60 === 0 ? describeInterval(seconds / 60) : t('interval.seconds', { count: seconds });
 }
-export const ACTION_LABEL: Record<ActionKind, string> = {
-  run_agent: 'Uruchom agenta',
-  run_workflow: 'Uruchom workflow',
-  create_task: 'Utwórz zadanie',
-  post_message: 'Wyślij wiadomość',
+export const ACTION_LABEL: Readonly<Record<ActionKind, string>> = lazyRecord(['run_agent', 'run_workflow', 'create_task', 'post_message'], (k) => t(`action.${k}`));
+const RUN_TONE = { running: 'info', succeeded: 'success', failed: 'danger', no_changes: 'neutral' } as const;
+export const RUN_STATUS: Readonly<Record<RunStatus, { readonly label: string; readonly tone: 'info' | 'success' | 'danger' | 'neutral' }>> = {
+  running: {
+    get label() {
+      return t('runStatus.running');
+    },
+    tone: RUN_TONE.running,
+  },
+  succeeded: {
+    get label() {
+      return t('runStatus.succeeded');
+    },
+    tone: RUN_TONE.succeeded,
+  },
+  failed: {
+    get label() {
+      return t('runStatus.failed');
+    },
+    tone: RUN_TONE.failed,
+  },
+  no_changes: {
+    get label() {
+      return t('runStatus.no_changes');
+    },
+    tone: RUN_TONE.no_changes,
+  },
 };
-export const RUN_STATUS: Record<RunStatus, { label: string; tone: 'info' | 'success' | 'danger' | 'neutral' }> = {
-  running: { label: 'W toku', tone: 'info' },
-  succeeded: { label: 'Sukces', tone: 'success' },
-  failed: { label: 'Błąd', tone: 'danger' },
-  no_changes: { label: 'Brak zmian', tone: 'neutral' },
-};
-export const RUN_TRIGGER_LABEL = { schedule: 'harmonogram', webhook: 'webhook', event: 'zdarzenie', manual: 'ręcznie', poll: 'odpytywanie' } as const;
-export const PRIORITY_LABEL = { none: 'Brak', low: 'Niski', medium: 'Średni', high: 'Wysoki', urgent: 'Pilny' } as const;
-
-const EVERY_DAY = ['każdą niedzielę', 'każdy poniedziałek', 'każdy wtorek', 'każdą środę', 'każdy czwartek', 'każdy piątek', 'każdą sobotę'];
-
-function plural(n: number, one: string, few: string, many: string): string {
-  if (n === 1) return one;
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  return mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
-}
+export const RUN_TRIGGER_LABEL = lazyRecord(['schedule', 'webhook', 'event', 'manual', 'poll'], (k) => t(`runTrigger.${k}`));
+export const PRIORITY_LABEL = lazyRecord(['none', 'low', 'medium', 'high', 'urgent'], (k) => t(`priority.${k}`));
 
 export function describeInterval(minutes: number): string {
   if (minutes % 1440 === 0) {
     const d = minutes / 1440;
-    return d === 1 ? 'codziennie' : `co ${d} ${plural(d, 'dzień', 'dni', 'dni')}`;
+    return d === 1 ? t('interval.daily') : t('interval.days', { count: d });
   }
   if (minutes % 60 === 0) {
     const h = minutes / 60;
-    return h === 1 ? 'co godzinę' : `co ${h} ${plural(h, 'godzinę', 'godziny', 'godzin')}`;
+    return h === 1 ? t('interval.hourly') : t('interval.hours', { count: h });
   }
-  return minutes === 1 ? 'co minutę' : `co ${minutes} ${plural(minutes, 'minutę', 'minuty', 'minut')}`;
+  return minutes === 1 ? t('interval.everyMinute') : t('interval.minutes', { count: minutes });
 }
 
 /** Human description of a cron pattern for the simple cases, else the raw pattern. */
@@ -80,13 +91,13 @@ export function describeCron(cron: string): string {
   const fixedTime = /^\d+$/.test(min) && /^\d+$/.test(hour);
   const time = fixedTime ? `${hour.padStart(2, '0')}:${min.padStart(2, '0')}` : '';
   if (fixedTime && dom === '*' && month === '*') {
-    if (dow === '*') return `codziennie o ${time}`;
-    if (dow === '1-5') return `w dni robocze o ${time}`;
-    if (/^[0-6]$/.test(dow)) return `w ${EVERY_DAY[Number(dow)]} o ${time}`;
+    if (dow === '*') return t('cron.daily', { time });
+    if (dow === '1-5') return t('cron.weekdays', { time });
+    if (/^[0-6]$/.test(dow)) return t(`cron.weekday.${dow as '0' | '1' | '2' | '3' | '4' | '5' | '6'}`, { time });
   }
   const every = /^\*\/(\d+)$/.exec(min);
   if (every && hour === '*' && dom === '*' && month === '*' && dow === '*') return describeInterval(Number(every[1]));
-  if (min === '0' && hour === '*' && dom === '*' && month === '*' && dow === '*') return 'co godzinę';
+  if (min === '0' && hour === '*' && dom === '*' && month === '*' && dow === '*') return t('interval.hourly');
   return `cron: ${cron}`;
 }
 
@@ -94,8 +105,8 @@ export function describeTrigger(trigger: AutomationTriggerDef, options?: Pick<Au
   switch (trigger.kind) {
     case 'schedule': {
       const p = trigger.preset;
-      if (p?.type === 'daily') return `Codziennie o ${p.time}`;
-      if (p?.type === 'weekdays') return `W dni robocze o ${p.time}`;
+      if (p?.type === 'daily') return capitalize(t('cron.daily', { time: p.time }));
+      if (p?.type === 'weekdays') return capitalize(t('cron.weekdays', { time: p.time }));
       if (p?.type === 'interval') return capitalize(describeInterval(p.minutes));
       return capitalize(describeCron(trigger.cron));
     }
@@ -111,7 +122,7 @@ export function describeTrigger(trigger: AutomationTriggerDef, options?: Pick<Au
     case 'poll': {
       const app = options?.apps.find((a) => a.slug === trigger.source);
       const label = app?.events.find((e) => e.event === trigger.event)?.label ?? trigger.event;
-      return `${app?.name ?? capitalize(trigger.source)}: ${label} (odpytywanie ${describeIntervalSeconds(trigger.intervalSeconds)})`;
+      return t('pollTrigger', { app: app?.name ?? capitalize(trigger.source), event: label, interval: describeIntervalSeconds(trigger.intervalSeconds) });
     }
   }
 }
@@ -131,13 +142,18 @@ export function describeAction(
 ): string {
   switch (action.kind) {
     case 'run_agent':
-      return `Agent ${lookup.agent?.(action.agentId) ?? action.agentSlug ?? 'nieznany'}${action.postToChannelId ? ` → #${lookup.channel?.(action.postToChannelId) ?? 'kanał'}` : ''}`;
+      return (
+        t('describe.agent', { name: lookup.agent?.(action.agentId) ?? action.agentSlug ?? t('describe.unknown') }) +
+        (action.postToChannelId ? ` → #${lookup.channel?.(action.postToChannelId) ?? t('describe.channel')}` : '')
+      );
     case 'run_workflow':
-      return `Workflow ${lookup.workflow?.(action.workflowId) ?? action.workflowSlug ?? 'nieznany'}`;
+      return t('describe.workflow', { name: lookup.workflow?.(action.workflowId) ?? action.workflowSlug ?? t('describe.unknown') });
     case 'create_task':
-      return `Zadanie „${action.title}”${action.projectId && !action.projectId.includes('{{') ? ` w ${lookup.project?.(action.projectId) ?? 'projekcie'}` : ''}`;
+      return action.projectId && !action.projectId.includes('{{')
+        ? t('describe.taskIn', { title: action.title, project: lookup.project?.(action.projectId) ?? t('describe.project') })
+        : t('describe.task', { title: action.title });
     case 'post_message':
-      return `Wiadomość na #${lookup.channel?.(action.channelId) ?? 'kanał'}`;
+      return t('describe.message', { channel: lookup.channel?.(action.channelId) ?? t('describe.channel') });
   }
 }
 
@@ -145,29 +161,27 @@ export function describeAction(
 // Time
 // ---------------------------------------------------------------------------------------------
 
-const rtf = new Intl.RelativeTimeFormat('pl', { numeric: 'auto' });
-
 export function timeAgo(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return '—';
   const diff = (new Date(iso).getTime() - now) / 1000;
   const abs = Math.abs(diff);
-  if (abs < 45) return diff < 0 ? 'przed chwilą' : 'za chwilę';
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute');
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
-  if (abs < 86400 * 30) return rtf.format(Math.round(diff / 86400), 'day');
-  return new Date(iso).toLocaleDateString('pl-PL');
+  if (abs < 45) return diff < 0 ? t('time.justNow') : t('time.inAMoment');
+  if (abs < 3600) return formatRelative(Math.round(diff / 60), 'minute');
+  if (abs < 86400) return formatRelative(Math.round(diff / 3600), 'hour');
+  if (abs < 86400 * 30) return formatRelative(Math.round(diff / 86400), 'day');
+  return formatDate(iso);
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return formatDateParts(iso, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 export function duration(start: string, end: string | null): string {
   if (!end) return '';
   const ms = new Date(end).getTime() - new Date(start).getTime();
   if (ms < 1000) return `${ms} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+  if (ms < 60_000) return `${formatNumber(ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
   return `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`;
 }
 
@@ -175,17 +189,14 @@ export function duration(start: string, end: string | null): string {
 // Filters (editor rows ↔ JSON filter)
 // ---------------------------------------------------------------------------------------------
 
-export const FILTER_OPS = [
-  { op: 'eq', label: 'równa się' },
-  { op: 'ne', label: 'różne od' },
-  { op: 'in', label: 'jedno z (po przecinku)' },
-  { op: 'contains', label: 'zawiera' },
-  { op: 'regex', label: 'pasuje do wyrażenia' },
-  { op: 'gt', label: 'większe niż' },
-  { op: 'lt', label: 'mniejsze niż' },
-  { op: 'exists', label: 'jest ustawione' },
-] as const;
-export type FilterOp = (typeof FILTER_OPS)[number]['op'];
+const FILTER_OP_IDS = ['eq', 'ne', 'in', 'contains', 'regex', 'gt', 'lt', 'exists'] as const;
+export const FILTER_OPS: readonly { readonly op: (typeof FILTER_OP_IDS)[number]; readonly label: string }[] = FILTER_OP_IDS.map((op) => ({
+  op,
+  get label() {
+    return t(`filterOp.${op}`);
+  },
+}));
+export type FilterOp = (typeof FILTER_OP_IDS)[number];
 
 export interface FilterRow {
   path: string;
@@ -436,42 +447,42 @@ export function draftToInput(d: Draft): AutomationInput {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isRef = (v: string | undefined) => !!v && (UUID_RE.test(v) || v.includes('{{'));
 
-/** Client-side validation (Polish messages keyed by field). The server validates again. */
+/** Client-side validation (messages keyed by field). The server validates again. */
 export function validateDraft(d: Draft): Record<string, string> {
   const e: Record<string, string> = {};
-  if (!d.name.trim()) e['name'] = 'Podaj nazwę automatyzacji';
+  if (!d.name.trim()) e['name'] = t('validate.name');
   if (d.triggerKind === 'schedule') {
-    if ((d.schedule.preset === 'daily' || d.schedule.preset === 'weekdays') && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.schedule.time)) e['schedule'] = 'Godzina w formacie HH:MM';
-    if (d.schedule.preset === 'interval' && (!Number.isInteger(d.schedule.minutes) || d.schedule.minutes < 1)) e['schedule'] = 'Interwał to co najmniej 1 minuta';
-    if (d.schedule.preset === 'cron' && d.schedule.cron.trim().split(/\s+/).length < 5) e['schedule'] = 'Wyrażenie cron ma 5 pól, np. 0 9 * * 1-5';
+    if ((d.schedule.preset === 'daily' || d.schedule.preset === 'weekdays') && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.schedule.time)) e['schedule'] = t('validate.time');
+    if (d.schedule.preset === 'interval' && (!Number.isInteger(d.schedule.minutes) || d.schedule.minutes < 1)) e['schedule'] = t('validate.interval');
+    if (d.schedule.preset === 'cron' && d.schedule.cron.trim().split(/\s+/).length < 5) e['schedule'] = t('validate.cron');
   } else {
-    if ((d.triggerKind === 'webhook' || d.triggerKind === 'poll') && (!d.webhook.source || !d.webhook.event.trim())) e['trigger'] = 'Wybierz integrację i zdarzenie';
-    if (d.triggerKind === 'poll' && (!Number.isFinite(d.poll.intervalMinutes) || d.poll.intervalMinutes < 1 || d.poll.intervalMinutes > 7 * 24 * 60)) e['poll'] = 'Odpytuj co 1 minutę – 7 dni';
-    if (d.triggerKind === 'event' && !d.event.event.trim()) e['trigger'] = 'Wybierz zdarzenie';
+    if ((d.triggerKind === 'webhook' || d.triggerKind === 'poll') && (!d.webhook.source || !d.webhook.event.trim())) e['trigger'] = t('validate.integrationEvent');
+    if (d.triggerKind === 'poll' && (!Number.isFinite(d.poll.intervalMinutes) || d.poll.intervalMinutes < 1 || d.poll.intervalMinutes > 7 * 24 * 60)) e['poll'] = t('validate.pollRange');
+    if (d.triggerKind === 'event' && !d.event.event.trim()) e['trigger'] = t('validate.event');
     if (d.filterJson !== null && d.filterJson.trim()) {
       try {
         const v = JSON.parse(d.filterJson) as unknown;
-        if (!v || typeof v !== 'object' || Array.isArray(v)) e['filter'] = 'Filtr musi być obiektem JSON';
+        if (!v || typeof v !== 'object' || Array.isArray(v)) e['filter'] = t('validate.filterObject');
       } catch {
-        e['filter'] = 'Niepoprawny JSON filtra';
+        e['filter'] = t('validate.filterJson');
       }
     }
   }
-  if (d.actions.length === 0) e['actions'] = 'Dodaj co najmniej jedną akcję';
+  if (d.actions.length === 0) e['actions'] = t('validate.actions');
   d.actions.forEach((a, i) => {
     const k = `action.${i}`;
     if (a.kind === 'run_agent') {
-      if (!a.agentId && !a.agentSlug) e[k] = 'Wybierz agenta';
-      else if (!a.instruction.trim()) e[k] = 'Podaj instrukcję dla agenta';
+      if (!a.agentId && !a.agentSlug) e[k] = t('validate.agent');
+      else if (!a.instruction.trim()) e[k] = t('validate.instruction');
     } else if (a.kind === 'run_workflow') {
-      if (!a.workflowId && !a.workflowSlug) e[k] = 'Wybierz workflow';
+      if (!a.workflowId && !a.workflowSlug) e[k] = t('validate.workflow');
     } else if (a.kind === 'create_task') {
-      if (!a.title.trim()) e[k] = 'Podaj tytuł zadania';
-      else if (a.projectId && !isRef(a.projectId)) e[k] = 'Niepoprawny projekt';
-      else if (!a.projectId && !d.projectId && d.triggerKind === 'schedule') e[k] = 'Wybierz projekt zadania';
+      if (!a.title.trim()) e[k] = t('validate.taskTitle');
+      else if (a.projectId && !isRef(a.projectId)) e[k] = t('validate.project');
+      else if (!a.projectId && !d.projectId && d.triggerKind === 'schedule') e[k] = t('validate.taskProject');
     } else if (a.kind === 'post_message') {
-      if (!isRef(a.channelId)) e[k] = 'Wybierz kanał';
-      else if (!a.body.trim()) e[k] = 'Podaj treść wiadomości';
+      if (!isRef(a.channelId)) e[k] = t('validate.channel');
+      else if (!a.body.trim()) e[k] = t('validate.messageBody');
     }
   });
   return e;
@@ -483,27 +494,33 @@ export function validateDraft(d: Draft): Record<string, string> {
 
 export const TEMPLATES = {
   digest: {
-    title: 'Codzienny digest',
-    description: 'Agent podsumowuje dzień o 9:00 i publikuje na kanale — bez wpisu, gdy nic się nie działo.',
+    get title() {
+      return t('template.digest.title');
+    },
+    get description() {
+      return t('template.digest.description');
+    },
     apply(d: Draft): Draft {
       return {
         ...d,
-        name: 'Codzienny digest o 9:00',
+        name: t('template.digest.name'),
         triggerKind: 'schedule',
         schedule: { ...d.schedule, preset: 'weekdays', time: '09:00' },
-        actions: [
-          { kind: 'run_agent', agentId: '', instruction: 'Przygotuj krótki digest zespołu z ostatniej doby: nowe i zamknięte zadania, otwarte PR, nowe błędy. Podaj linki.', postToChannelId: '' },
-        ],
+        actions: [{ kind: 'run_agent', agentId: '', instruction: t('template.digest.instruction'), postToChannelId: '' }],
       };
     },
   },
   sentry: {
-    title: 'Nowy błąd w Sentry → zadanie + bugfix',
-    description: 'Każdy nowy błąd tworzy zadanie „Weryfikacja przyczyny i poprawka” i uruchamia workflow bugfix.',
+    get title() {
+      return t('template.sentry.title');
+    },
+    get description() {
+      return t('template.sentry.description');
+    },
     apply(d: Draft): Draft {
       return {
         ...d,
-        name: 'Nowy błąd w Sentry → zadanie + workflow bugfix',
+        name: t('template.sentry.name'),
         triggerKind: 'webhook',
         webhook: { source: 'sentry', event: 'issue.created' },
         filters: [{ path: 'issue.level', op: 'in', value: 'error, fatal' }],
@@ -513,8 +530,8 @@ export const TEMPLATES = {
           {
             kind: 'create_task',
             projectId: '',
-            title: 'Weryfikacja przyczyny i poprawka: {{issue.title}}',
-            description: 'Błąd w Sentry: [{{issue.shortId}}]({{issue.url}})\n\n- Poziom: {{issue.level}}\n- Wystąpienia: {{issue.count}}\n- Miejsce: {{issue.culprit}}',
+            title: t('template.sentry.taskTitle', { title: '{{issue.title}}' }),
+            description: t('template.sentry.taskDescription', { issue: '[{{issue.shortId}}]({{issue.url}})', level: '{{issue.level}}', count: '{{issue.count}}', culprit: '{{issue.culprit}}' }),
             priority: 'high',
             labels: ['bug', 'sentry'],
           },
@@ -524,12 +541,16 @@ export const TEMPLATES = {
     },
   },
   review: {
-    title: 'Nowy PR → Code Reviewer',
-    description: 'Agent robi review każdego nowego pull requesta i publikuje komentarz w GitHub.',
+    get title() {
+      return t('template.review.title');
+    },
+    get description() {
+      return t('template.review.description');
+    },
     apply(d: Draft): Draft {
       return {
         ...d,
-        name: 'Nowy PR → Code Reviewer',
+        name: t('template.review.title'),
         triggerKind: 'webhook',
         webhook: { source: 'github', event: 'pull_request.opened' },
         filters: [{ path: 'pr.draft', op: 'ne', value: 'true' }],
@@ -539,7 +560,7 @@ export const TEMPLATES = {
           {
             kind: 'run_agent',
             agentId: '',
-            instruction: 'Zrób code review PR #{{pr.number}} „{{pr.title}}” w {{repo}} ({{pr.url}}). Pobierz diff narzędziem github_get_pr_diff i opublikuj review narzędziem github_create_review.',
+            instruction: t('template.review.instruction', { number: '{{pr.number}}', title: '{{pr.title}}', repo: '{{repo}}', url: '{{pr.url}}' }),
             postToChannelId: '',
           },
         ],
@@ -571,22 +592,22 @@ export function automationToCatalogFile(
   const settings = new Map<string, { key: string; label: string; type: 'project' | 'channel'; required: boolean }>();
   const project = (v: string | undefined | null) => {
     if (!v || !UUID_RE.test(v)) return v ?? '';
-    settings.set('projectId', { key: 'projectId', label: 'Projekt', type: 'project', required: true });
+    settings.set('projectId', { key: 'projectId', label: t('setting.project'), type: 'project', required: true });
     return '{{settings.projectId}}';
   };
   const channel = (v: string | undefined | null) => {
     if (!v || !UUID_RE.test(v)) return v ?? '';
-    settings.set('channelId', { key: 'channelId', label: 'Kanał', type: 'channel', required: true });
+    settings.set('channelId', { key: 'channelId', label: t('setting.channel'), type: 'channel', required: true });
     return '{{settings.channelId}}';
   };
   const agentSlug = (id: string, slug?: string) => {
     const s = slug || opts.agents?.find((x) => x.id === id)?.slug;
-    if (!s) throw new Error('Akcja „Uruchom agenta” wskazuje agenta, którego nie można opublikować (brak slugu)');
+    if (!s) throw new Error(t('publish.agentNoSlug'));
     return s;
   };
   const workflowSlug = (id: string, slug?: string) => {
     const s = slug || opts.workflows?.find((x) => x.id === id)?.slug;
-    if (!s) throw new Error('Akcja „Uruchom workflow” wskazuje workflow bez slugu');
+    if (!s) throw new Error(t('publish.workflowNoSlug'));
     return s;
   };
   const trigger =
@@ -634,14 +655,12 @@ export function automationToCatalogFile(
 // Delivery (webhook / polling)
 // ---------------------------------------------------------------------------------------------
 
-export const POLL_INTERVALS: { seconds: number; label: string }[] = [
-  { seconds: 60, label: 'co minutę' },
-  { seconds: 120, label: 'co 2 minuty' },
-  { seconds: 300, label: 'co 5 minut' },
-  { seconds: 900, label: 'co 15 minut' },
-  { seconds: 1800, label: 'co 30 minut' },
-  { seconds: 3600, label: 'co godzinę' },
-];
+export const POLL_INTERVALS: readonly { readonly seconds: number; readonly label: string }[] = [60, 120, 300, 900, 1800, 3600].map((seconds) => ({
+  seconds,
+  get label() {
+    return describeIntervalSeconds(seconds);
+  },
+}));
 
 export function deliveryTone(mode: DeliveryMode): 'success' | 'info' | 'warning' {
   return mode === 'none' ? 'warning' : mode === 'polling' ? 'info' : 'success';
@@ -652,9 +671,9 @@ export function describePoller(
   p: { enabled: boolean; lastPolledAt: string | null; lastError: string | null; failures: number; lastEventCount: number; nextPollAt: string | null },
   now: number = Date.now(),
 ): string {
-  if (!p.enabled) return 'Wyłączone';
-  if (p.lastError) return `Błąd${p.failures > 1 ? ` (${p.failures}×)` : ''}: ${p.lastError}`;
-  if (!p.lastPolledAt) return 'Czeka na pierwsze odpytanie (zapamięta stan początkowy)';
-  const events = p.lastEventCount === 1 ? '1 nowe zdarzenie' : `${p.lastEventCount} nowych zdarzeń`;
-  return `Ostatnio ${timeAgo(p.lastPolledAt, now)} · ${events}${p.nextPollAt ? ` · następne ${timeAgo(p.nextPollAt, now)}` : ''}`;
+  if (!p.enabled) return t('poller.off');
+  if (p.lastError) return p.failures > 1 ? t('poller.errorTimes', { times: p.failures, error: p.lastError }) : t('poller.error', { error: p.lastError });
+  if (!p.lastPolledAt) return t('poller.waiting');
+  const last = t('poller.last', { ago: timeAgo(p.lastPolledAt, now), events: t('poller.events', { count: p.lastEventCount }) });
+  return p.nextPollAt ? t('poller.lastNext', { last, next: timeAgo(p.nextPollAt, now) }) : last;
 }

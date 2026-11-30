@@ -1,6 +1,9 @@
 import type { CelebrationKind } from '@/ui/celebrate';
 import { approveBlockReason, cardProgress } from './gate-logic';
+import { workflowsMessages } from './messages';
 import type { Approval, GateAccess, RunDetail } from './types';
+
+const { t } = workflowsMessages;
 
 /**
  * One source of truth for deciding on a gate (PLAN §15.1 p.12): who may decide, why approving is
@@ -60,14 +63,7 @@ export function waitingOn(approval: Approval): string[] {
   return approval.approverIds.filter((id) => !counted.has(id) && !approval.decisions.some((d) => d.userId === id));
 }
 
-export function plural(n: number, one: string, few: string, many: string): string {
-  if (n === 1) return one;
-  const d = n % 10;
-  const t = n % 100;
-  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
-}
-
-const people = (n: number) => `${n} ${plural(n, 'osobę', 'osoby', 'osób')}`;
+const people = (n: number) => t('gate.people', { count: n });
 const firstName = (name: string) => name.split(/\s+/)[0] ?? name;
 
 /** Requirements of the card that are not met yet, except the approvals rule itself. */
@@ -80,7 +76,7 @@ export function gateSummary(approval: Approval, memberName: (id: string) => stri
   const progress = approval.card
     ? (() => {
         const { met, total } = cardProgress(approval.card);
-        return `${met} z ${total} ${plural(total, 'wymagania', 'wymagań', 'wymagań')} ${plural(met, 'spełnione', 'spełnione', 'spełnionych')}`;
+        return t('gate.progress', { met, total, requirements: t('gate.requirementsWord', { count: total }), metWord: t('gate.metWord', { count: met }) });
       })()
     : null;
   const all = waitingOn(approval);
@@ -88,9 +84,11 @@ export function gateSummary(approval: Approval, memberName: (id: string) => stri
   const ids = all.filter((id) => id !== viewerId);
   const shown = ids.slice(0, 3).map((id) => firstName(memberName(id)));
   const others = ids.length
-    ? `${shown.join(', ')}${ids.length > shown.length ? ` i ${ids.length - shown.length} ${plural(ids.length - shown.length, 'inna osoba', 'inne osoby', 'innych osób')}` : ''}`
+    ? ids.length > shown.length
+      ? t('gate.namesAndOthers', { names: shown.join(', '), others: t('gate.otherPeople', { count: ids.length - shown.length }) })
+      : shown.join(', ')
     : '';
-  const waiting = mine ? `potrzebny Twój głos${others ? ` · czekają też: ${others}` : ''}` : others ? `czeka na: ${others}` : null;
+  const waiting = mine ? (others ? t('gate.yourVoteAlsoWaiting', { others }) : t('gate.yourVoteNeeded')) : others ? t('gate.waitingFor', { others }) : null;
   return { progress, waiting };
 }
 
@@ -104,19 +102,20 @@ export interface VoteFeedback {
  * What the vote really did, read from the gate after the server recorded it. Never says
  * "Approved" when the gate still waits for other people or requirements.
  */
-export function voteFeedback(decision: 'approve' | 'reject', after: Approval | undefined, memberName: (id: string) => string = () => 'osoba'): VoteFeedback {
-  const title = after?.title ?? 'Bramka';
-  if (!after) return { tone: 'info', title: 'Twój głos zapisany', description: title };
-  if (after.status === 'approved') return { tone: 'success', title: 'Bramka przepuszczona', description: `${title} — przebieg idzie dalej.` };
-  if (after.status === 'rejected') return { tone: 'info', title: 'Bramka odrzucona', description: `${title} — przebieg wraca do poprawek.` };
-  if (decision === 'reject') return { tone: 'info', title: 'Twój sprzeciw zapisany', description: `${title} — czeka na decyzję pozostałych osób.` };
+export function voteFeedback(decision: 'approve' | 'reject', after: Approval | undefined, memberName: (id: string) => string = () => t('gate.someone')): VoteFeedback {
+  const title = after?.title ?? t('gate.gate');
+  if (!after) return { tone: 'info', title: t('gate.voteSaved'), description: title };
+  if (after.status === 'approved') return { tone: 'success', title: t('gate.passed'), description: t('gate.passedDescription', { title }) };
+  if (after.status === 'rejected') return { tone: 'info', title: t('gate.rejected'), description: t('gate.rejectedDescription', { title }) };
+  if (decision === 'reject') return { tone: 'info', title: t('gate.objectionSaved'), description: t('gate.objectionDescription', { title }) };
   const missing = approvalsMissing(after);
   const waiting = waitingOn(after).map((id) => firstName(memberName(id)));
   const parts: string[] = [];
-  if (missing > 0) parts.push(`czeka jeszcze na ${people(missing)}${waiting.length && waiting.length <= 3 ? ` (${waiting.join(', ')})` : ''}`);
+  if (missing > 0)
+    parts.push(waiting.length && waiting.length <= 3 ? t('gate.stillWaitingNamed', { people: people(missing), names: waiting.join(', ') }) : t('gate.stillWaiting', { people: people(missing) }));
   const other = otherOpenRequirements(after);
-  if (other > 0) parts.push(`${missing > 0 ? 'i ' : 'brakuje jeszcze: '}${other} ${plural(other, 'wymaganie', 'wymagania', 'wymagań')} na karcie`);
-  return { tone: 'info', title: 'Twój głos zapisany', description: parts.length ? `${title} — ${parts.join(' ')}.` : `${title} — bramka sprawdza pozostałe wymagania.` };
+  if (other > 0) parts.push(missing > 0 ? t('gate.andRequirements', { count: other }) : t('gate.missingRequirements', { count: other }));
+  return { tone: 'info', title: t('gate.voteSaved'), description: parts.length ? t('gate.voteDescription', { title, parts: parts.join(' ') }) : t('gate.checkingRest', { title }) };
 }
 
 export interface CelebrationSnapshot {

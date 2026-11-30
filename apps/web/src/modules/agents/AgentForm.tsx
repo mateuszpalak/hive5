@@ -376,7 +376,7 @@ export function AgentForm({
                 <button
                   key={e}
                   type="button"
-                  aria-label={`Awatar ${e}`}
+                  aria-label={tr('avatarOption', { emoji: e })}
                   onClick={() => set('avatar', e)}
                   className={cn('grid size-9 place-items-center rounded-lg text-lg hover:bg-surface-2', v.avatar === e && 'bg-accent-soft ring-1 ring-accent')}
                 >

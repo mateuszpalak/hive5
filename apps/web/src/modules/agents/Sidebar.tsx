@@ -211,7 +211,7 @@ export function AgentsSection() {
               collapsed={b.collapsed}
               onCollapsedChange={(v) => sg.setCollapsed(b.id, v)}
               badge={b.kind === 'auto' ? b.members.length : b.waiting}
-              badgeLabel={b.kind === 'auto' ? `${b.members.length} w pracy` : waitingAgentsLabel(b.waiting)}
+              badgeLabel={b.kind === 'auto' ? t('sidebar.workingCount', { count: b.members.length }) : waitingAgentsLabel(b.waiting)}
               ids={ids}
               dragging={!!dragging}
               emptyHint={GROUP_COPY.emptyHint}

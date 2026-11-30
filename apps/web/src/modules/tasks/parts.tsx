@@ -5,6 +5,9 @@ import { Avatar, Badge, cn } from '@/ui';
 import { useAssignees } from './api';
 import { PRIORITY_LABEL, PRIORITY_TONE, SOURCE_LABEL } from './format';
 import type { AssigneeOption } from './types';
+import { tasksMessages } from './messages';
+
+const { t } = tasksMessages;
 
 const PRIORITY_ICON: Record<TaskPriority, LucideIcon> = {
   urgent: TriangleAlert,
@@ -16,7 +19,7 @@ const PRIORITY_ICON: Record<TaskPriority, LucideIcon> = {
 
 export function PriorityIcon({ priority, className }: { priority: TaskPriority; className?: string }) {
   const Icon = PRIORITY_ICON[priority];
-  return <Icon aria-label={`Priorytet: ${PRIORITY_LABEL[priority]}`} className={cn('size-4 shrink-0', PRIORITY_TONE[priority], className)} />;
+  return <Icon aria-label={t('priority2', { value: PRIORITY_LABEL[priority] })} className={cn('size-4 shrink-0', PRIORITY_TONE[priority], className)} />;
 }
 
 /** Linear logomark-ish glyph (simple, theme aware). */
@@ -31,7 +34,7 @@ export function LinearGlyph({ className }: { className?: string }) {
 export function SourceBadge({ kind, className }: { kind: TaskSourceKind; className?: string }) {
   if (kind === 'hive') return null;
   return (
-    <Badge className={cn('gap-1', className)} title={`Źródło: ${SOURCE_LABEL[kind]}`}>
+    <Badge className={cn('gap-1', className)} title={t('source', { value: SOURCE_LABEL[kind] })}>
       {kind === 'linear' && <LinearGlyph />}
       {SOURCE_LABEL[kind]}
     </Badge>
@@ -43,7 +46,7 @@ export function LabelChip({ label, onRemove }: { label: string; onRemove?: () =>
     <span className="inline-flex max-w-40 items-center gap-1 rounded-md border border-border bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted">
       <span className="truncate">{label}</span>
       {onRemove && (
-        <button type="button" onClick={onRemove} className="-mr-0.5 rounded px-0.5 text-subtle hover:text-danger" aria-label={`Usuń etykietę ${label}`}>
+        <button type="button" onClick={onRemove} className="-mr-0.5 rounded px-0.5 text-subtle hover:text-danger" aria-label={t('removeLabel', { label })}>
           ×
         </button>
       )}
@@ -60,7 +63,7 @@ export function useActorLookup() {
     return m;
   }, [data]);
   const find = useCallback((actor: Actor | null | undefined): AssigneeOption | null => (actor && actor.kind !== 'system' ? (map.get(`${actor.kind}:${actor.id}`) ?? null) : null), [map]);
-  const name = useCallback((kind: 'user' | 'agent', id: Id) => map.get(`${kind}:${id}`)?.name ?? (kind === 'agent' ? 'Agent' : 'Użytkownik'), [map]);
+  const name = useCallback((kind: 'user' | 'agent', id: Id) => map.get(`${kind}:${id}`)?.name ?? (kind === 'agent' ? 'Agent' : t('user')), [map]);
   return { find, name, options: data };
 }
 
@@ -82,7 +85,7 @@ export function ActorAvatar({ actor, size = 'xs', className }: { actor: Actor | 
 }
 
 export function actorDisplayName(actor: Actor | null, lookup: ReturnType<typeof useActorLookup>): string {
-  if (!actor) return 'Nieprzypisane';
+  if (!actor) return t('unassigned');
   if (actor.kind === 'system') return 'Hive5';
-  return lookup.find(actor)?.name ?? (actor.kind === 'agent' ? 'Agent' : 'Użytkownik');
+  return lookup.find(actor)?.name ?? (actor.kind === 'agent' ? 'Agent' : t('user'));
 }

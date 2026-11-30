@@ -47,7 +47,18 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
           </div>
         </div>
         <Field label={t('firstRun.address')} error={error} help={t('firstRun.addressHelp')}>
-          {(p) => <Input {...p} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={DEFAULT_SERVER_URL || 'https://hive.example.com'} autoFocus inputMode="url" autoCapitalize="off" autoCorrect="off" />}
+          {(p) => (
+            <Input
+              {...p}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={DEFAULT_SERVER_URL || 'https://hive.example.com'}
+              autoFocus
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+            />
+          )}
         </Field>
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy} icon={<Server className="size-4" />}>
           {t('firstRun.connect')}

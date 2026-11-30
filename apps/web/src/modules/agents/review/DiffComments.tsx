@@ -20,7 +20,7 @@ const { t, rich } = reviewMessages;
  * its tokens together with the person's text as one message.
  */
 
-const lineLabel = (r: Pick<DiffLineRange, 'start' | 'end'>) => (r.start === r.end ? `linia ${r.start}` : `linie ${r.start}–${r.end}`);
+const lineLabel = (r: Pick<DiffLineRange, 'start' | 'end'>) => (r.start === r.end ? t('lineOne', { line: r.start }) : t('lineRange', { start: r.start, end: r.end }));
 const baseName = (path: string) => path.split('/').at(-1) ?? path;
 /** the chip: `pay.ts:10–12` */
 export const chipLabel = (c: Pick<DiffComment, 'path' | 'start' | 'end'>) => commentLocation({ ...c, path: baseName(c.path) });

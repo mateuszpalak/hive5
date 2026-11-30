@@ -1,14 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { WorkflowGraph, WorkflowNode } from '@hive/contracts';
-import { NodeConfigPanel, APPROVAL_LOCK_MESSAGE } from './ConfigPanel';
+import { NodeConfigPanel, approvalLockMessage } from './ConfigPanel';
 import { bezierPoint, edgeLabel, graphToFlow, labelPosition, labelSize, layoutEdgeLabels, lockedApprovalIds, nodeSize, rectsOverlap, type HiveFlowNode, type Rect } from './graph-utils';
 import type { RunStep, RunView } from './types';
 
 const mutateAsync = vi.fn(async () => ({}));
 vi.mock('./api', () => ({ useReviewStep: () => ({ mutateAsync, isPending: false }) }));
 const admin = false;
-vi.mock('@/shell', async () => ({ ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')), useSession: () => ({ user: { id: 'u1' }, hasRole: () => admin }) }));
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
+  ...(await vi.importActual<typeof import('@/lib/shortcuts')>('@/lib/shortcuts')),
+  useSession: () => ({ user: { id: 'u1' }, hasRole: () => admin }),
+}));
 
 const { Legend, ReviewBox } = await import('./RunPage');
 
@@ -104,7 +108,7 @@ describe('approval gate lock', () => {
     const n: HiveFlowNode = { id: 'gate', type: 'hive', position: { x: 0, y: 0 }, data: { kind: 'approval', label: 'Bramka', config: { approvers: 'starter', criteria: 'Testy' } } };
     const onChange = vi.fn();
     render(<NodeConfigPanel node={n} catalog={undefined} nodeIds={['gate']} incomingCount={1} onChange={onChange} onDelete={vi.fn()} onClose={vi.fn()} locked />);
-    expect(screen.getByRole('note').textContent).toBe(APPROVAL_LOCK_MESSAGE);
+    expect(screen.getByRole('note').textContent).toBe(approvalLockMessage());
     expect((screen.getByLabelText('Zatwierdzający') as HTMLSelectElement).closest('fieldset')!.disabled).toBe(true);
     expect(screen.queryByLabelText('Usuń węzeł')).toBeNull();
     cleanup();

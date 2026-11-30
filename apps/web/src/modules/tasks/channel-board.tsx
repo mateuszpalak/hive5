@@ -4,6 +4,9 @@ import { KanbanSquare } from 'lucide-react';
 import type { ChannelBoard, Id, Project, TaskBoard } from '@hive/contracts';
 import { api, useServerCapability, useSession, useWsEvent, type ChannelSlotProps } from '@/shell';
 import { Badge, Disclosure, Field, Select, toast } from '@/ui';
+import { tasksMessages } from './messages';
+
+const { t: tr } = tasksMessages;
 
 export interface ChannelBoardResponse {
   channelBoard: ChannelBoard | null;
@@ -64,9 +67,9 @@ export function ChannelBoardOptions({ channelId, archived, projectId: channelPro
     mutationFn: (boardId: Id | null) => api.put<ChannelBoardResponse>(`/api/tasks/channels/${channelId}/board`, { boardId }),
     onSuccess: (res) => {
       qc.setQueryData(key, res);
-      toast.success(res.channelBoard ? `Nowe zadania z kanału trafią na tablicę „${res.channelBoard.boardName}”` : 'Kanał nie ma już domyślnej tablicy');
+      toast.success(res.channelBoard ? tr('newTasksFromTheChannel', { boardName: res.channelBoard.boardName }) : tr('theChannelNoLongerHas'));
     },
-    onError: (err) => toast.error('Nie udało się zapisać domyślnej tablicy', { description: (err as Error).message }),
+    onError: (err) => toast.error(tr('couldNotSaveTheDefault'), { description: (err as Error).message }),
   });
 
   if (!enabled || query.isError) return null;
@@ -77,18 +80,18 @@ export function ChannelBoardOptions({ channelId, archived, projectId: channelPro
       {channelBoard.boardName}
     </Badge>
   ) : (
-    'Domyślnie'
+    tr('default2')
   );
   return (
-    <Disclosure title="Domyślna tablica" trailing={trailing} storageKey="chat.options.board">
+    <Disclosure title={tr('defaultBoard')} trailing={trailing} storageKey="chat.options.board">
       <div className="space-y-3">
-        <p className="text-xs text-muted">Zadanie utworzone z wiadomości w tym kanale trafi na tę tablicę bez wybierania. Bez ustawienia trafia na tablicę domyślną projektu.</p>
+        <p className="text-xs text-muted">{tr('aTaskCreatedFromA')}</p>
         {!canManage ? (
-          <p className="text-sm">{channelBoard ? `${channelBoard.boardName}${projectName ? ` (${projectName})` : ''}` : 'Tablica domyślna projektu'}</p>
+          <p className="text-sm">{channelBoard ? `${channelBoard.boardName}${projectName ? ` (${projectName})` : ''}` : tr('projectSDefaultBoard')}</p>
         ) : (
           <>
             {!channelProjectId && active.length > 1 && (
-              <Field label="Projekt">
+              <Field label={tr('project')}>
                 {(p) => (
                   <Select {...p} controlSize="sm" value={pickedProject ?? ''} onChange={(e) => setPickedProject(e.target.value || null)}>
                     {active.map((pr) => (
@@ -100,7 +103,7 @@ export function ChannelBoardOptions({ channelId, archived, projectId: channelPro
                 )}
               </Field>
             )}
-            <Field label="Tablica">
+            <Field label={tr('board2')}>
               {(p) => (
                 <Select
                   {...p}
@@ -109,7 +112,7 @@ export function ChannelBoardOptions({ channelId, archived, projectId: channelPro
                   disabled={save.isPending || boards.isLoading || !boardsProject}
                   onChange={(e) => save.mutate(e.target.value || null)}
                 >
-                  <option value="">Tablica domyślna projektu</option>
+                  <option value="">{tr('projectSDefaultBoard')}</option>
                   {(boards.data?.boards ?? []).map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -119,10 +122,7 @@ export function ChannelBoardOptions({ channelId, archived, projectId: channelPro
               )}
             </Field>
             {channelBoard && channelBoard.projectId !== boardsProject && (
-              <p className="text-xs text-muted">
-                Teraz: {channelBoard.boardName}
-                {projectName ? ` (${projectName})` : ''}.
-              </p>
+              <p className="text-xs text-muted">{projectName ? tr('currentlyIn', { board: channelBoard.boardName, project: projectName }) : tr('currently', { board: channelBoard.boardName })}</p>
             )}
           </>
         )}
