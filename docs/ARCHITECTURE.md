@@ -610,6 +610,11 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
 - Google OAuth (authorization code + PKCE + nonce, id_token verified against Google JWKS),
   allowlist `HIVE_ALLOWED_EMAILS` / `HIVE_ALLOWED_DOMAINS` (empty = nobody), first user → owner of
   a new org (`HIVE_ORG_NAME`), next users → members of the oldest org.
+- Org invites (PLQ-477, D41, table `org_invites`): an e-mail with a valid pending invite, or one
+  that already belongs to an org, signs in without the allowlist; on login every valid invite is
+  accepted and the person joins that org with the invited role (`Identity.ensureMembership`). The
+  allowlist fallback to the oldest org skips people an admin removed (`org_member_removals`); a new
+  accepted invite clears that. Removing someone from their last org revokes their sessions.
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
   Settings → API tokens) authenticate MCP and scripts.
@@ -620,7 +625,8 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
 
 Core REST: `GET /api/health`, `GET /api/me`, `PATCH /api/me/settings`, `GET|POST|DELETE /api/me/tokens`,
 `GET /api/orgs`, `PATCH /api/orgs/:orgId`, `GET /api/orgs/:orgId/members`,
-`PATCH /api/orgs/:orgId/members/:userId`, `GET|POST /api/projects`, `GET|PATCH /api/projects/:id`, `GET /api/audit`.
+`PATCH|DELETE /api/orgs/:orgId/members/:userId`, `GET|POST /api/orgs/:orgId/invites`,
+`POST /api/orgs/:orgId/invites/:id/resend`, `DELETE /api/orgs/:orgId/invites/:id`, `GET|POST /api/projects`, `GET|PATCH /api/projects/:id`, `GET /api/audit`.
 
 ### Plugins (provider / app code)
 

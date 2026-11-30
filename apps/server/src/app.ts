@@ -19,6 +19,7 @@ import { createAuthApi, extractToken, toAuthUser, type AuthApi } from './core/au
 import { createGoogleOAuth, type GoogleOAuth } from './core/auth/google.ts';
 import { registerAuthRoutes } from './core/auth/routes.ts';
 import { registerCoreRoutes } from './core/core-routes.ts';
+import { OrgInvites } from './core/invites.ts';
 import { WsHub } from './core/ws.ts';
 import { PluginRegistry } from './core/plugins.ts';
 import { loadModules, type LoadedModules } from './core/modules.ts';
@@ -145,8 +146,9 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
   });
 
   // ---- core routes -----------------------------------------------------------------------------
-  await registerAuthRoutes(app, { config, db, sessions, identity, google, log, version: VERSION });
-  await registerCoreRoutes(app, { db, auth, identity, sessions, bus, hub, version: VERSION, support: config.support });
+  const invites = new OrgInvites(db);
+  await registerAuthRoutes(app, { config, db, sessions, identity, invites, bus, google, log, version: VERSION });
+  await registerCoreRoutes(app, { db, auth, identity, invites, sessions, bus, hub, version: VERSION, serverUrl: config.baseUrl, support: config.support });
   await registerFeatureRoutes(app, { db, auth, identity, bus, service: features });
   await registerSidebarLayoutRoutes(app, { db, auth, bus });
   hub.register(app, (token) => auth.verifyToken(token), { isSessionActive: (id) => sessions.isActive(id) });

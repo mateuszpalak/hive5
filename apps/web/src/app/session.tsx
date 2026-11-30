@@ -73,6 +73,16 @@ export function SessionProvider({ me, children }: { me: Me; children: ReactNode 
   useWsEvent('project.created', () => void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) }));
   useWsEvent('project.updated', () => void qc.invalidateQueries({ queryKey: coreKeys.projects(org.id) }));
   useWsEvent('org.member.updated', () => void qc.invalidateQueries({ queryKey: coreKeys.me }));
+  // PLQ-477: people joining (accepted invite), leaving, and invite changes
+  useWsEvent('org.member.added', ({ member }) => {
+    if (member.orgId === org.id) void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) });
+  });
+  useWsEvent('org.member.removed', ({ orgId }) => {
+    if (orgId === org.id) void qc.invalidateQueries({ queryKey: coreKeys.members(org.id) });
+  });
+  useWsEvent('org.invites.changed', ({ orgId }) => {
+    if (orgId === org.id) void qc.invalidateQueries({ queryKey: coreKeys.invites(org.id) });
+  });
   // settings changed in another tab / on another device (e.g. the notification sound)
   useWsEvent('user.settings.changed', ({ userId, settings }) => {
     if (userId === me.user.id) qc.setQueryData<Me | null>(coreKeys.me, (prev) => (prev ? { ...prev, settings } : prev));

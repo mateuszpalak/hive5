@@ -103,6 +103,22 @@ export function parseAuthUrl(raw: string): AuthCallback | null {
   return null;
 }
 
+/**
+ * PLQ-477: `hive5://join?server=…` (the link in an org invite) → the normalized server address,
+ * null for other URLs. It only pre-fills the first-run form; the person still presses „Połącz”.
+ */
+export function parseJoinUrl(raw: string): string | null {
+  if (!raw.startsWith('hive5://join')) return null;
+  try {
+    const server = new URL(raw).searchParams.get('server');
+    if (!server) return null;
+    const normalized = normalizeServerUrl(server);
+    return /^https?:\/\//.test(normalized) ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
 /** this desktop app's device registration on a server (paired with `platform.core`) */
 export interface LocalDeviceBinding {
   serverUrl: string;
@@ -135,6 +151,8 @@ class Platform {
   /** active prepareAuthCallback() handler (deep links outside it are "late") */
   #authHandler: ((url: string) => void) | null = null;
   readonly #lateAuth = new Set<(cb: AuthCallback) => void>();
+  readonly #joinListeners = new Set<(serverUrl: string) => void>();
+  #joinQueue: string | null = null;
   #lateAuthQueue: AuthCallback[] = [];
 
   get isNative(): boolean {
@@ -162,6 +180,12 @@ class Platform {
     try {
       const dl = await import('@tauri-apps/plugin-deep-link');
       const route = (raw: string) => {
+        const join = parseJoinUrl(raw);
+        if (join) {
+          if (this.#joinListeners.size) for (const l of this.#joinListeners) l(join);
+          else this.#joinQueue = join;
+          return;
+        }
         if (this.#authHandler) return this.#authHandler(raw);
         const cb = parseAuthUrl(raw);
         if (!cb || !raw.startsWith('hive5://auth')) return;
@@ -183,6 +207,16 @@ class Platform {
     this.#lateAuthQueue = [];
     for (const cb of queued) listener(cb);
     return () => this.#lateAuth.delete(listener);
+  }
+
+  /** PLQ-477: subscribe to invite links (`hive5://join?server=…`); one that opened the app is replayed. */
+  onJoinLink(listener: (serverUrl: string) => void): () => void {
+    this.#joinListeners.add(listener);
+    if (this.#joinQueue) {
+      listener(this.#joinQueue);
+      this.#joinQueue = null;
+    }
+    return () => this.#joinListeners.delete(listener);
   }
 
   /** Remember the PKCE verifier of a native login so a late/cold-start code can still be exchanged. */

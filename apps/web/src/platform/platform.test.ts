@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { isTauri, normalizeServerUrl, platform } from './index';
+import { isTauri, normalizeServerUrl, parseJoinUrl, platform } from './index';
 
 describe('platform adapter (browser)', () => {
   it('detects the browser and uses same-origin URLs', () => {
@@ -101,5 +101,17 @@ describe('platform.core', () => {
     const unavailable = new CoreUnavailableError();
     expect(unavailable).toBeInstanceOf(PlatformCommandError);
     expect(unavailable.kind).toBe('CoreUnavailable');
+  });
+});
+
+describe('parseJoinUrl (PLQ-477 invite links)', () => {
+  it('reads the server address from hive5://join', () => {
+    expect(parseJoinUrl(`hive5://join?server=${encodeURIComponent('https://hive.example.com:10000/')}`)).toBe('https://hive.example.com:10000');
+    expect(parseJoinUrl(`hive5://join?server=${encodeURIComponent('hive.example.com')}`)).toBe('https://hive.example.com');
+  });
+  it('ignores other links and missing or odd servers', () => {
+    expect(parseJoinUrl('hive5://auth?code=x')).toBeNull();
+    expect(parseJoinUrl('hive5://join')).toBeNull();
+    expect(parseJoinUrl('https://evil.example/join?server=x')).toBeNull();
   });
 });

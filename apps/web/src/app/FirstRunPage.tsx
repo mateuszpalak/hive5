@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Server } from 'lucide-react';
 import { DEFAULT_SERVER_URL, normalizeServerUrl, platform } from '@/platform';
 import { Button, Field, Input } from '@/ui';
@@ -9,6 +9,8 @@ export function FirstRunPage({ onDone, initial }: { onDone: () => void; initial?
   const [url, setUrl] = useState(initial || DEFAULT_SERVER_URL);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // PLQ-477: an invite link (hive5://join?server=…) fills in the team's server
+  useEffect(() => platform.onJoinLink(setUrl), []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
