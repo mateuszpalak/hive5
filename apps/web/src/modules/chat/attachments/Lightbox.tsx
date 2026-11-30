@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, X } from 'lucide-react';
 import type { Attachment } from '@hive/contracts';
@@ -24,6 +24,12 @@ export function Lightbox({ images, index, onIndex, onClose }: LightboxProps) {
   const touch = useRef<{ x: number; y: number } | null>(null);
   const count = images.length;
   const go = useCallback((d: number) => count > 1 && onIndex((index + d + count) % count), [count, index, onIndex]);
+  // `go` changes with the index and `onClose` is passed inline: the mount effect reads them from a
+  // ref so it doesn't re-run (and move focus back to Close) on every render (PLQ-497)
+  const latest = useRef({ go, onClose });
+  useLayoutEffect(() => {
+    latest.current = { go, onClose };
+  });
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -31,9 +37,9 @@ export function Lightbox({ images, index, onIndex, onClose }: LightboxProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
-      } else if (e.key === 'ArrowRight') go(1);
-      else if (e.key === 'ArrowLeft') go(-1);
+        latest.current.onClose();
+      } else if (e.key === 'ArrowRight') latest.current.go(1);
+      else if (e.key === 'ArrowLeft') latest.current.go(-1);
     };
     document.addEventListener('keydown', onKey, true);
     const overflow = document.body.style.overflow;
@@ -43,7 +49,7 @@ export function Lightbox({ images, index, onIndex, onClose }: LightboxProps) {
       document.body.style.overflow = overflow;
       previous?.focus?.();
     };
-  }, [go, onClose]);
+  }, []);
 
   if (!current) return null;
   return createPortal(
