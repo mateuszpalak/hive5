@@ -388,7 +388,7 @@ export async function userNames(db: Queryable, ids: Id[]): Promise<Map<Id, strin
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
-/** PLQ-414: runs with their payer („na limicie: …”) — see `resolveRunPayer` */
+/** PLQ-414: runs with their payer ("on the limit of: …"); see `resolveRunPayer` */
 export async function withPayers<T extends Pick<AgentRunDetails, 'actingUserId' | 'executorUserId' | 'context'>>(db: Queryable, runs: T[]): Promise<(T & { payer: RunPayer })[]> {
   const payers = runs.map((r) => resolveRunPayer(r));
   const names = await userNames(
@@ -495,7 +495,7 @@ export async function recoverInterruptedRuns(db: Db, keep: Id[] = []): Promise<n
 /**
  * PLQ-436: runs a server restart interrupted while they worked (`running` / `blocked`, not part of
  * a workflow — workflow steps have their own retry) wait in `blocked` with a `restart` pause for
- * „Kontynuuj” instead of failing; queued runs and workflow steps fail as before. Returns the ids of
+ * "Continue" instead of failing; queued runs and workflow steps fail as before. Returns the ids of
  * the new pauses (announced by the caller) and how many runs failed.
  */
 export async function recoverRestartedRuns(db: Db, keep: Id[] = []): Promise<{ failed: number; pauseIds: Id[] }> {
@@ -510,11 +510,11 @@ export async function recoverRestartedRuns(db: Db, keep: Id[] = []): Promise<{ f
       SELECT id, org_id, agent_id, coalesce(executor_user_id, acting_user_id), acting_user_id, 'restart', 'Restart', 0, NULL, 'restart' FROM paused
       ON CONFLICT DO NOTHING
       RETURNING id, run_id`;
-    // approvals of the paused runs died with the process: they are asked again after „Kontynuuj”
+    // approvals of the paused runs died with the process: they are asked again after "Continue"
     await tx`UPDATE agent_approvals SET status = 'cancelled', decided_at = now() WHERE status = 'pending' AND NOT (run_id = ANY(${keep}::uuid[]))`;
     keep = [...keep, ...pauses.map((p) => p.runId)];
     const runs = await tx<{ id: Id; agentId: Id }[]>`
-      UPDATE agent_runs SET status = 'failed', error = 'Przebieg przerwany przez restart serwera', finished_at = now()
+      UPDATE agent_runs SET status = 'failed', error = 'Run interrupted by a server restart', finished_at = now()
       WHERE status IN ('queued', 'running', 'blocked') AND NOT (id = ANY(${keep}::uuid[])) RETURNING id, agent_id`;
     await tx`
       UPDATE agents a SET status = 'done', status_reason = 'interrupted', turn = turn + 1

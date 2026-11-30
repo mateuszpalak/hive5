@@ -209,7 +209,7 @@ export async function lastThreadTask(db: Queryable, remoteAgentId: Id, threadId:
  */
 export async function markInterruptedTasks(db: Queryable): Promise<{ remote: number; served: number }> {
   const remote = await db`
-    UPDATE a2a_remote_tasks SET state = 'unknown', error = 'Przerwane przez restart serwera Hive5'
+    UPDATE a2a_remote_tasks SET state = 'unknown', error = 'Interrupted by a Hive5 server restart'
     WHERE state IN ('submitted', 'working')
     RETURNING id`;
   const served = await db`
@@ -220,7 +220,7 @@ export async function markInterruptedTasks(db: Queryable): Promise<{ remote: num
         'timestamp', to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'message', jsonb_build_object(
           'messageId', gen_random_uuid()::text, 'contextId', context_id, 'taskId', id, 'role', 'ROLE_AGENT',
-          'parts', jsonb_build_array(jsonb_build_object('text', 'Przerwane przez restart serwera Hive5', 'mediaType', 'text/plain')))))
+          'parts', jsonb_build_array(jsonb_build_object('text', 'Interrupted by a Hive5 server restart', 'mediaType', 'text/plain')))))
     WHERE state IN ('submitted', 'working')
     RETURNING id`;
   return { remote: remote.length, served: served.length };

@@ -45,7 +45,7 @@ export interface DmImportOptions {
   onContinue(): void;
 }
 
-/** F10: „Prosto / Technicznie” — the person's own setting for every agent (Ustawienia → profil) */
+/** F10: "Simple / Technical": the person's own setting for every agent (Settings → profile) */
 function ReplyStyleField() {
   const { settings, updateSettings } = useSession();
   const value = agentReplyStyleOf(settings);
@@ -190,7 +190,7 @@ function TabsSection({ list, current, canWrite, creating, onNew, onSelect, onClo
 
 /**
  * The options of a private conversation (1:1 or group DM) in the right sidebar (PLQ-465) — what used
- * to hide under the header's „⋯” menu and the „Szczegóły rozmowy” dialog. DM membership is identity
+ * to hide under the header's "⋯" menu and the "Conversation details" dialog. DM membership is identity
  * (D14): nobody is added to a DM, a mentioned agent answers as a guest for that one message; the
  * content stays with the members (D11).
  */
@@ -211,7 +211,7 @@ export function DmOptions({
   showRunner: boolean;
   tabs: DmTabsOptions | null;
   imported: DmImportOptions | null;
-  /** „Zleć wykonanie…” to the agent (null: not offered) */
+  /** "Hand off…" to the agent (null: not offered) */
   onHandoff: (() => void) | null;
 }) {
   const { org, user } = useSession();

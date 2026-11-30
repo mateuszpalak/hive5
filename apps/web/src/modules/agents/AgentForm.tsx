@@ -52,7 +52,7 @@ const INVOCATION_HELP: Record<AgentInvocationMode, string> = {
   nobody: 'Wzmianki i DM nie uruchamiają agenta. Twoje workflow i automatyzacje nadal działają.',
 };
 
-/** PLAN §15.1 p.3c — „kto może mnie wołać” with the allowlist picker. */
+/** PLAN §15.1 p.3c: "who may call me" with the allowlist picker. */
 export function InvocationPolicyField({ value, onChange, ownerId }: { value: AgentInvocationPolicy; onChange: (v: AgentInvocationPolicy) => void; ownerId: string | null }) {
   const { org } = useSession();
   const members = useQuery({
@@ -251,7 +251,7 @@ export function Picker({
   );
 }
 
-/** „Uprawnienia”: what the agent may change without asking (shared by the form and the setup checklist). */
+/** "Permissions": what the agent may change without asking (shared by the form and the setup checklist). */
 export function PermissionsField({ value, onChange }: { value: AgentFormValues['permissions']; onChange: (v: AgentFormValues['permissions']) => void }) {
   return (
     <fieldset className="space-y-2">
@@ -274,7 +274,7 @@ export function PermissionsField({ value, onChange }: { value: AgentFormValues['
   );
 }
 
-/** „Zakres wiedzy” + „Gdzie działa” (shared by the form and the setup checklist). */
+/** "Knowledge scope" + "Where it runs" (shared by the form and the setup checklist). */
 export function WhereFields({
   knowledgeScope,
   runnerTarget,
@@ -356,7 +356,7 @@ export function AgentForm({
       setNameError('Podaj nazwę agenta');
       return;
     }
-    // PLQ-433: a provider without a plan mode never gets „Najpierw plan” (the switch shows why)
+    // PLQ-433: a provider without a plan mode never gets "Plan first" (the switch shows why)
     const values = v.planFirst && providerPlanSupport(providers, v.provider).status === 'unsupported' ? { ...v, planFirst: false } : v;
     save.mutate(values, {
       onSuccess: (saved) => {

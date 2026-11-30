@@ -23,7 +23,7 @@ import { activityVerbLabel, type AgentActivityRow, type AgentActivityVerb } from
 import { cn, Spinner } from '@/ui';
 import { foldActivity, type ActivityItem } from './activity';
 
-/** PLAN §15.1 p.13 — the run as readable rows „czynność · obiekt · wynik”. */
+/** PLAN §15.1 p.13: the run as readable rows "action · object · result". */
 
 export const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
   read: BookOpen,
@@ -44,9 +44,9 @@ export const ICONS: Record<AgentActivityVerb, typeof Wrench> = {
   failed: AlertTriangle,
 };
 
-/** „Edytował” + „src/pay.ts” + „+12 −3” */
+/** "Edited" + "src/pay.ts" + "+12 −3" */
 function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: boolean }) {
-  const Icon = row.object === 'lista zadań' ? ListChecks : (ICONS[row.verb] ?? Wrench);
+  const Icon = row.object === 'task list' ? ListChecks : (ICONS[row.verb] ?? Wrench);
   const error = row.status === 'error';
   const diff = row.detail && typeof row.detail.added === 'number' && (row.verb === 'edited' || row.verb === 'created');
   return (
@@ -73,7 +73,7 @@ function RowLine({ row, nested = false }: { row: AgentActivityRow; nested?: bool
         )}
         {row.outcome && (
           <>
-            {/* „Uruchomił echo smoke · OK”; without an object: „Odpowiedział: treść” */}
+            {/* "Ran echo smoke · OK"; without an object: "Replied: text" */}
             {row.object ? <span className="text-subtle"> · </span> : <span className="text-subtle">: </span>}
             {diff ? (
               <span className="font-mono text-[13px]">

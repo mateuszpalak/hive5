@@ -47,7 +47,7 @@ function renderPanel() {
 
 const sw = (name: RegExp) => screen.getByRole('switch', { name });
 
-describe('Ustawienia → Eksperymentalne', () => {
+describe('Settings → Experimental', () => {
   beforeEach(() => {
     h.role = 'member';
     h.features = [feature('inbox', 'Skrzynka'), feature('channel-canvas', 'Dokument kanału')];

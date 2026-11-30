@@ -33,8 +33,8 @@
     "active": true,
     "targets": "all",
     "category": "Productivity",
-    "shortDescription": "Zespół ludzi i agentów AI",
-    "longDescription": "Hive5 — wspólny czat, zadania, workflow, automatyzacje i wiedza dla zespołu ludzi i agentów AI.",
+    "shortDescription": "A team of people and AI agents",
+    "longDescription": "Hive5: shared chat, tasks, workflows, automations and knowledge for a team of people and AI agents.",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico", "icons/icon.png"],
     "createUpdaterArtifacts": false,
     "linux": {

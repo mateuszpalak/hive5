@@ -7,7 +7,7 @@ import type { Chat } from './service.ts';
 import type { ChatRemindersService } from './types.ts';
 
 /**
- * PLAN §15.1 p.2 — „Przypomnij mi później”. Reminders belong to one person (every query is scoped
+ * PLAN §15.1 p.2: "Remind me later". Reminders belong to one person (every query is scoped
  * to the owner; others get 404). A reminder points at a chat message or is a plain note. The
  * sweeper (`fireDue`) turns due reminders into `fired` and notifies the owner; they stay due in
  * the reminders panel, the inbox and on the dashboard until snoozed, done or deleted.
@@ -16,7 +16,7 @@ import type { ChatRemindersService } from './types.ts';
 export const MAX_ACTIVE_REMINDERS = 500;
 /** how far ahead a reminder may be set */
 export const MAX_REMINDER_AHEAD_MS = 2 * 366 * 86_400_000;
-/** tolerance for clocks / slow requests when the time is „now” */
+/** tolerance for clocks / slow requests when the time is "now" */
 const PAST_TOLERANCE_MS = 60_000;
 
 interface ReminderRow {
@@ -70,7 +70,7 @@ function toReminder(r: ReminderRow): Reminder & { projectId: Id | null; timeZone
   const target: ReminderTarget =
     r.targetKind === 'message' && r.channelId && r.messageId ? { kind: 'message', channelId: r.channelId, messageId: r.messageId, threadId: r.threadId } : { kind: 'note' };
   const readable = target.kind === 'message' && r.pReadable === true && r.pBody !== null;
-  const channelName = r.pChannelKind === 'dm' || r.pChannelKind === 'group_dm' ? 'Wiadomość prywatna' : `#${r.pChannelName ?? ''}`;
+  const channelName = r.pChannelKind === 'dm' || r.pChannelKind === 'group_dm' ? 'Direct message' : `#${r.pChannelName ?? ''}`;
   return {
     id: r.id,
     orgId: r.orgId,
@@ -88,7 +88,7 @@ function toReminder(r: ReminderRow): Reminder & { projectId: Id | null; timeZone
     projectId: readable ? r.pProjectId : null,
     preview:
       readable && target.kind === 'message'
-        ? { channelName, authorName: r.pAuthorName ?? 'Użytkownik', excerpt: previewText(r.pBody ?? '', 200), link: messageLink(target.channelId, target.messageId, target.threadId) }
+        ? { channelName, authorName: r.pAuthorName ?? 'User', excerpt: previewText(r.pBody ?? '', 200), link: messageLink(target.channelId, target.messageId, target.threadId) }
         : null,
   };
 }
@@ -97,7 +97,7 @@ export type ChatReminder = ReturnType<typeof toReminder>;
 
 function toDate(v: IsoDate | Date): Date {
   const d = v instanceof Date ? v : new Date(v);
-  if (Number.isNaN(d.getTime())) throw badRequest('Nieprawidłowa data przypomnienia');
+  if (Number.isNaN(d.getTime())) throw badRequest('Invalid reminder date');
   return d;
 }
 
@@ -129,8 +129,8 @@ export class ChatReminders implements ChatRemindersService {
 
   #checkTime(at: Date): void {
     const now = this.now().getTime();
-    if (at.getTime() < now - PAST_TOLERANCE_MS) throw badRequest('Wybierz termin w przyszłości');
-    if (at.getTime() > now + MAX_REMINDER_AHEAD_MS) throw badRequest('Przypomnienie można ustawić najwyżej na dwa lata naprzód');
+    if (at.getTime() < now - PAST_TOLERANCE_MS) throw badRequest('Choose a time in the future');
+    if (at.getTime() > now + MAX_REMINDER_AHEAD_MS) throw badRequest('A reminder can be set at most two years ahead');
   }
 
   async get(userId: Id, reminderId: Id): Promise<ChatReminder | null> {
@@ -140,7 +140,7 @@ export class ChatReminders implements ChatRemindersService {
 
   async #own(userId: Id, reminderId: Id): Promise<ChatReminder> {
     const r = await this.get(userId, reminderId);
-    if (!r) throw notFound('Nie znaleziono przypomnienia');
+    if (!r) throw notFound('Reminder not found');
     return r;
   }
 
@@ -183,19 +183,19 @@ export class ChatReminders implements ChatRemindersService {
     let threadId: Id | null = null;
     if (input.target.kind === 'message') {
       const message = await this.#chat.getMessage(input.target.messageId);
-      if (!message || message.deletedAt || message.channelId !== input.target.channelId) throw notFound('Nie znaleziono wiadomości');
+      if (!message || message.deletedAt || message.channelId !== input.target.channelId) throw notFound('Message not found');
       const access = await this.#chat.requireRead(input.userId, message.channelId);
-      if (access.channel.orgId !== input.orgId) throw notFound('Nie znaleziono wiadomości');
+      if (access.channel.orgId !== input.orgId) throw notFound('Message not found');
       channelId = message.channelId;
       messageId = message.id;
       threadId = message.threadId;
-    } else if (!note) throw badRequest('Notatka nie może być pusta');
+    } else if (!note) throw badRequest('The note cannot be empty');
 
     const id = await this.#db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`chat-reminders:${input.userId}`}))`;
       const [count] = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM chat_reminders WHERE user_id = ${input.userId} AND status IN ('pending', 'fired')`;
-      if ((count?.n ?? 0) >= MAX_ACTIVE_REMINDERS) throw badRequest(`Masz już ${MAX_ACTIVE_REMINDERS} aktywnych przypomnień — zakończ lub usuń niektóre`);
+      if ((count?.n ?? 0) >= MAX_ACTIVE_REMINDERS) throw badRequest(`You already have ${MAX_ACTIVE_REMINDERS} active reminders; finish or remove some`);
       const [row] = await tx<{ id: Id }[]>`
         INSERT INTO chat_reminders (org_id, user_id, target_kind, channel_id, message_id, thread_id, note, remind_at, time_zone)
         VALUES (${input.orgId}, ${input.userId}, ${input.target.kind}, ${channelId}, ${messageId}, ${threadId}, ${note}, ${at.toISOString()}, ${tz})
@@ -211,11 +211,11 @@ export class ChatReminders implements ChatRemindersService {
 
   async update(userId: Id, reminderId: Id, patch: { note?: string; remindAt?: IsoDate; status?: 'pending' | 'done' }): Promise<ChatReminder> {
     const existing = await this.#own(userId, reminderId);
-    if (existing.status === 'cancelled') throw badRequest('Przypomnienie zostało anulowane');
+    if (existing.status === 'cancelled') throw badRequest('The reminder was cancelled');
     const sets: Record<string, unknown> = {};
     if (patch.note !== undefined) {
       const note = patch.note.trim().slice(0, 2000);
-      if (!note && existing.target.kind === 'note') throw badRequest('Notatka nie może być pusta');
+      if (!note && existing.target.kind === 'note') throw badRequest('The note cannot be empty');
       sets['note'] = note;
     }
     if (patch.remindAt !== undefined) {
@@ -226,7 +226,7 @@ export class ChatReminders implements ChatRemindersService {
     }
     if (patch.status === 'done') Object.assign(sets, { status: 'done', completedAt: this.now().toISOString() });
     else if (patch.status === 'pending' && patch.remindAt === undefined) {
-      if (new Date(existing.remindAt).getTime() <= this.now().getTime()) throw badRequest('Podaj nowy termin przypomnienia');
+      if (new Date(existing.remindAt).getTime() <= this.now().getTime()) throw badRequest('Give a new reminder time');
       Object.assign(sets, { status: 'pending', firedAt: null, completedAt: null });
     }
     if (!Object.keys(sets).length) return existing;
@@ -238,7 +238,7 @@ export class ChatReminders implements ChatRemindersService {
 
   async snooze(userId: Id, reminderId: Id, remindAt: IsoDate | Date): Promise<ChatReminder> {
     const existing = await this.#own(userId, reminderId);
-    if (existing.status === 'cancelled') throw badRequest('Przypomnienie zostało anulowane');
+    if (existing.status === 'cancelled') throw badRequest('The reminder was cancelled');
     const at = toDate(remindAt);
     this.#checkTime(at);
     await this.#db`
@@ -308,14 +308,14 @@ export class ChatReminders implements ChatRemindersService {
     await this.#ctx.bus.emit('reminder.fired', { reminder }, { audience });
     await this.#emit(reminder, 'updated');
     const p = reminder.preview;
-    const body = reminder.note ? previewText(reminder.note) : p ? `${p.authorName} (${p.channelName}): ${p.excerpt}` : 'Wiadomość nie jest już dostępna';
+    const body = reminder.note ? previewText(reminder.note) : p ? `${p.authorName} (${p.channelName}): ${p.excerpt}` : 'The message is no longer available';
     await this.#ctx.bus.emit(
       'notification',
       {
         notification: {
           id: crypto.randomUUID(),
           kind: 'reminder',
-          title: p ? `Przypomnienie: wiadomość od ${p.authorName}` : 'Przypomnienie',
+          title: p ? `Reminder: message from ${p.authorName}` : 'Reminder',
           body,
           link: p?.link ?? REMINDERS_PAGE,
           createdAt: reminder.firedAt ?? this.now().toISOString(),
@@ -342,7 +342,7 @@ export class ChatReminders implements ChatRemindersService {
       id: 'chat.reminders',
       collect: async (q) => {
         if (!['all', 'reminders', 'project'].includes(q.filter)) return [];
-        // due ones everywhere; upcoming ones only in the „Przypomnienia” tab
+        // due ones everywhere; upcoming ones only in the "Reminders" tab
         const status: ReminderStatus[] = q.filter === 'reminders' ? ['fired', 'pending'] : ['fired'];
         const list = await this.list({ userId: q.userId, orgId: q.orgId, status, limit: q.limit, before: q.before ?? null });
         return list.filter((r) => q.projectId === null || r.projectId === null || r.projectId === q.projectId).map(toInboxItem);
@@ -360,7 +360,7 @@ export function toInboxItem(r: ChatReminder): InboxItem {
     conversationId: inboxConversationId.reminder(r.id),
     kind: 'reminder',
     tags: ['reminders'],
-    title: p ? `Przypomnienie: wiadomość od ${p.authorName} (${p.channelName})` : 'Przypomnienie',
+    title: p ? `Reminder: message from ${p.authorName} (${p.channelName})` : 'Reminder',
     preview: r.note || p?.excerpt || '',
     link: p?.link ?? REMINDERS_PAGE,
     at: due ? (r.firedAt ?? r.remindAt) : r.remindAt,

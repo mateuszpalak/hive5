@@ -42,7 +42,7 @@ function ItemDetail({ item, onVersion }: { item: CatalogItemDetail; onVersion: (
   const { hasRole } = useSession();
   const navigate = useNavigate();
   const isAdmin = hasRole('admin');
-  // ?tab=settings (link from the "wymaga konfiguracji" banner of an automation)
+  // ?tab=settings (link from the "needs configuration" banner of an automation)
   const [tab, setTab] = useState<Tab>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'settings' ? 'settings' : 'overview'));
   const [dialog, setDialog] = useState<null | 'install' | 'update' | 'uninstall' | 'channel'>(null);
   const uninstall = useUninstall();

@@ -4,14 +4,14 @@ import type { Id, IsoDate } from './domain.ts';
 import { matchStopRule, type CustomStopRuleSpec, type StopRuleRef } from './stop-rules.ts';
 
 /**
- * PLQ-428 „Zawsze pozwalaj na…” — persistent permission rules created by a person from a tool
+ * PLQ-428 "Always allow…": persistent permission rules created by a person from a tool
  * approval they are deciding. A rule auto-allows later calls of the same narrow shape (a Bash
  * command or command prefix, a file or directory inside the workspace, one MCP tool, one web
  * domain) for one agent or all agents of a project, and only for the runs the creator could
  * approve themselves. High-risk calls never match (`BUILTIN_PERMISSION_STOPS`).
  *
  * Everything here is pure: the server decides with `decideToolPermission`, the card shows the
- * proposals of `proposePermissionRules`. See agents/README.md „Reguły zgód”.
+ * proposals of `proposePermissionRules`. See agents/README.md "Permission rules".
  */
 
 export type PermissionRuleKind = 'bash_exact' | 'bash_prefix' | 'edit_path' | 'write_path' | 'mcp_tool' | 'web_domain';
@@ -69,7 +69,7 @@ export interface AgentPermissionRule extends PermissionRuleSpec {
 export interface PermissionRuleProposal extends PermissionRuleSpec {
   /** stable id of the proposal inside one approval (`kind:pattern`) */
   key: string;
-  /** short form of the rule: „npm test …”, „src/**”, „github/create_issue” */
+  /** short form of the rule: "npm test …", "src/**", "github/create_issue" */
   label: string;
   /** exactly what will be allowed without asking (Polish, one sentence) */
   allows: string;
@@ -544,31 +544,31 @@ const SHELL_PRIVILEGE = /(^|[\s;&|(])(sudo|su|doas|chroot)\s/;
 export function stopRulesCheck(custom: readonly CustomStopRuleSpec[] = []): PermissionStopCheck {
   return (call, env) => {
     const rule = matchStopRule(call, env, custom);
-    return rule ? { reason: `Reguła zatrzymania: ${rule.label} — zawsze wymaga zgody człowieka.`, stopRule: rule } : null;
+    return rule ? { reason: `Stop rule: ${rule.label}; always needs a person's approval.`, stopRule: rule } : null;
   };
 }
 
-const REQUEST_STOP: PermissionStopCheck = (call) => (call.kind !== 'tool' || !call.tool ? 'Prośba agenta o decyzję zawsze czeka na człowieka.' : null);
+const REQUEST_STOP: PermissionStopCheck = (call) => (call.kind !== 'tool' || !call.tool ? "An agent's request for a decision always waits for a person." : null);
 
 const OTHER_STOPS: readonly PermissionStopCheck[] = [
-  (call) => (approvalRisk(call).level === 'high' ? 'Operacje wysokiego ryzyka (produkcja, nieodwracalne, kilka cech ryzyka naraz) zawsze wymagają zgody.' : null),
+  (call) => (approvalRisk(call).level === 'high' ? 'High-risk operations (production, irreversible, several risk traits at once) always need approval.' : null),
   (call) => {
     if (call.tool !== 'Bash') return null;
     const cmd = str(record(call.input)['command']);
-    if (SHELL_PRIVILEGE.test(cmd)) return 'Polecenia z podniesionymi uprawnieniami zawsze wymagają zgody.';
-    if (SHELL_NETWORK.test(cmd) && SHELL_SECRETS.test(cmd)) return 'Polecenie łączy sieć z sekretami — zawsze wymaga zgody.';
+    if (SHELL_PRIVILEGE.test(cmd)) return 'Commands with elevated privileges always need approval.';
+    if (SHELL_NETWORK.test(cmd) && SHELL_SECRETS.test(cmd)) return 'The command combines network access with secrets; it always needs approval.';
     return null;
   },
   (call, env) => {
     if (!writeKind(call.tool)) return null;
     const rel = workspaceRelativePath(callPath(call), env);
-    if (rel === null) return 'Plik jest poza katalogiem roboczym przebiegu — zawsze wymaga zgody.';
-    if (SENSITIVE_PATH.test(rel)) return 'Pliki z sekretami i konfiguracją narzędzi zawsze wymagają zgody.';
+    if (rel === null) return "The file is outside the run's working directory; it always needs approval.";
+    if (SENSITIVE_PATH.test(rel)) return 'Files with secrets and tool configuration always need approval.';
     return null;
   },
   (call) => {
     if (call.tool !== 'WebFetch') return null;
-    return webHost(str(record(call.input)['url'])) ? null : 'Adresy lokalne, adresy IP i inne niż http(s) zawsze wymagają zgody.';
+    return webHost(str(record(call.input)['url'])) ? null : 'Local addresses, IP addresses and anything other than http(s) always need approval.';
   },
 ];
 
@@ -645,12 +645,12 @@ export type ToolPermissionDecision<R extends PermissionRuleSpec = PermissionRule
   | { action: 'allow'; via: 'autonomy'; level: Exclude<AutonomyLevel, 'ask'> }
   | { action: 'ask'; reason: 'stop'; stop: string; stopRule?: StopRuleRef }
   | { action: 'ask'; reason: 'no_rule' }
-  /** PLQ-433 „Najpierw plan”: the run's plan is not approved yet — nothing with side effects runs */
+  /** PLQ-433 "Plan first": the run's plan is not approved yet; nothing with side effects runs */
   | { action: 'deny'; reason: 'planning' };
 
 /**
  * The single decision point for a tool call that would ask: stops (always ask a person) →
- * plan-first planning (refused: read-only until the plan is approved, D35) → „Zawsze pozwalaj”
+ * plan-first planning (refused: read-only until the plan is approved, D35) → "Always allow"
  * rules → the autonomy level.
  */
 export function decideToolPermission<R extends PermissionRuleSpec>(
@@ -675,7 +675,7 @@ function proposal(kind: PermissionRuleKind, pattern: string, label: string, allo
   return { key: `${kind}:${pattern}`, kind, pattern, label, allows };
 }
 
-const PATH_VERB: Record<'edit_path' | 'write_path', string> = { edit_path: 'edytować', write_path: 'zapisywać i edytować' };
+const PATH_VERB: Record<'edit_path' | 'write_path', string> = { edit_path: 'edit', write_path: 'write and edit' };
 
 /**
  * The rules a person may create from this call, narrowest first (at most one notch wider than the
@@ -694,42 +694,47 @@ export function proposePermissionRules(
 
   if (tool === 'Bash') {
     const command = str(input['command']).trim();
-    if (!command || command.length > MAX_RULE_PATTERN) return { ok: false, reason: 'Tego polecenia nie da się zapisać jako reguły.' };
-    out.push(proposal('bash_exact', command, command, `Agent uruchomi bez pytania dokładnie to polecenie: ${command}`));
+    if (!command || command.length > MAX_RULE_PATTERN) return { ok: false, reason: 'This command cannot be saved as a rule.' };
+    out.push(proposal('bash_exact', command, command, `The agent will run exactly this command without asking: ${command}`));
     const parsed = parseShellWords(command);
     const prefix = parsed.ok ? bashPrefixFor(parsed.argv) : null;
     if (prefix) {
       const label = shellLabel(prefix);
-      out.push(
-        proposal('bash_prefix', label, `${label} …`, `Agent uruchomi bez pytania „${label}” z dowolnymi argumentami — ale nie w połączeniu z innymi poleceniami (;, &&, |, $(…), przekierowania).`),
-      );
+      out.push(proposal('bash_prefix', label, `${label} …`, `The agent will run "${label}" with any arguments without asking, but not combined with other commands (;, &&, |, $(…), redirections).`));
     }
   } else if (writeKind(tool)) {
     const kind = writeKind(tool)!;
     const rel = workspaceRelativePath(callPath(call), env)!;
-    if (rel.length > MAX_RULE_PATTERN || !PATH_PATTERN.test(rel)) return { ok: false, reason: 'Tej ścieżki nie da się zapisać jako reguły.' };
+    if (rel.length > MAX_RULE_PATTERN || !PATH_PATTERN.test(rel)) return { ok: false, reason: 'This path cannot be saved as a rule.' };
     // PLQ-458 (D36): a file rule is bound to the run's repository
-    const where = env.repoName ? `w repozytorium ${env.repoName}` : 'w katalogu roboczym';
-    const only = env.repoName ? ` Tylko w repozytorium ${env.repoName}.` : '';
-    out.push(proposal(kind, rel, rel, `Agent będzie mógł bez pytania ${PATH_VERB[kind]} plik ${rel} ${where}.`));
+    const where = env.repoName ? `in repository ${env.repoName}` : 'in the working directory';
+    const only = env.repoName ? ` Only in repository ${env.repoName}.` : '';
+    out.push(proposal(kind, rel, rel, `The agent will be able to ${PATH_VERB[kind]} the file ${rel} ${where} without asking.`));
     const dir = rel.split('/').slice(0, -1).join('/');
     if (dir)
-      out.push(proposal(kind, `${dir}/**`, `${dir}/**`, `Agent będzie mógł bez pytania ${PATH_VERB[kind]} każdy plik w katalogu ${dir}/ (także w podkatalogach), poza plikami z sekretami.${only}`));
+      out.push(
+        proposal(
+          kind,
+          `${dir}/**`,
+          `${dir}/**`,
+          `The agent will be able to ${PATH_VERB[kind]} any file in the directory ${dir}/ (subdirectories included) without asking, except files with secrets.${only}`,
+        ),
+      );
   } else if (tool === 'WebFetch') {
     const host = webHost(str(input['url']))!;
-    out.push(proposal('web_domain', host, host, `Agent pobierze bez pytania strony z ${host} (tylko ta domena).`));
+    out.push(proposal('web_domain', host, host, `The agent will fetch pages from ${host} without asking (this domain only).`));
     const wide = widenDomain(host);
-    if (wide) out.push(proposal('web_domain', `*.${wide}`, `*.${wide}`, `Agent pobierze bez pytania strony z ${wide} i wszystkich jej subdomen.`));
+    if (wide) out.push(proposal('web_domain', `*.${wide}`, `*.${wide}`, `The agent will fetch pages from ${wide} and all its subdomains without asking.`));
   } else {
     const m = MCP_TOOL.exec(tool);
-    if (!m) return { ok: false, reason: 'Dla tego narzędzia nie da się zapisać reguły — zgoda tylko jednorazowa.' };
+    if (!m) return { ok: false, reason: 'No rule can be saved for this tool; approval is one-time only.' };
     const label = `${m[1]}/${m[2]}`;
-    out.push(proposal('mcp_tool', tool, label, `Agent użyje bez pytania narzędzia ${label} (z dowolnymi argumentami).`));
+    out.push(proposal('mcp_tool', tool, label, `The agent will use the tool ${label} (with any arguments) without asking.`));
   }
   return { ok: true, proposals: out };
 }
 
-/** The short label of a stored rule (lists, the „dozwolone regułą …” audit line). */
+/** The short label of a stored rule (lists, the "allowed by a rule …" audit line). */
 export function permissionRuleLabel(rule: PermissionRuleSpec): string {
   switch (rule.kind) {
     case 'bash_exact':
@@ -753,10 +758,10 @@ export function permissionRuleLabel(rule: PermissionRuleSpec): string {
 }
 
 export const PERMISSION_RULE_KIND_LABEL = {
-  bash_exact: 'Polecenie (dokładnie)',
-  bash_prefix: 'Polecenie z argumentami',
-  edit_path: 'Edycja plików',
-  write_path: 'Zapis i edycja plików',
-  mcp_tool: 'Narzędzie',
-  web_domain: 'Strony z domeny',
+  bash_exact: 'Command (exact)',
+  bash_prefix: 'Command with arguments',
+  edit_path: 'Editing files',
+  write_path: 'Writing and editing files',
+  mcp_tool: 'Tool',
+  web_domain: 'Pages from a domain',
 } as const satisfies Record<PermissionRuleKind, string>;

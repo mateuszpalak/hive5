@@ -23,7 +23,7 @@ interface ChoiceCardProps {
 
 /**
  * A question with lettered options from an agent (hive tool `ask_choices`) or a decision request
- * (PLQ-432 `request_decision`, `hive ask`: a „Czeka na decyzję” chip, the asker's context, polecane
+ * (PLQ-432 `request_decision`, `hive ask`: a "Waiting for a decision" chip, the asker's context, recommended
  * options, no reply message — the answer resolves the decision). Click, or press the
  * letter while the card has focus — or while it is the last message and nobody is typing. The
  * answer is posted as the person's reply; the card then shows it and stays read-only.

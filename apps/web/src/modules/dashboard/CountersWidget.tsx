@@ -6,9 +6,9 @@ import { Badge, cn, type BadgeTone } from '@/ui';
 import { countersHealth, plural, type HealthIssue } from './logic';
 
 /**
- * „Liczniki i stan”: one chip per problem, tiles only for metrics that have something (big, tabular
+ * "Counters and status": one chip per problem, tiles only for metrics that have something (big, tabular
  * numerals) and a quieter strip with the rest (+ tasks per column). When no tile has anything to say
- * the section is a single calm „Wszystko w porządku” line. What the decision hero already lists
+ * the section is a single calm "All good" line. What the decision hero already lists
  * (failed runs, workflow gates) is not repeated here.
  */
 
@@ -63,7 +63,7 @@ function ErrorTrend({ values }: { values: number[] }) {
   );
 }
 
-/** One chip per problem (no extra „Wymaga uwagi” pill — the chips already say it). Amber only when a person is awaited. */
+/** One chip per problem (no extra "Needs attention" pill: the chips already say it). Amber only when a person is awaited. */
 const WAITING_ISSUES = new Set(['agents', 'wf-blocked']);
 
 function HealthIssues({ issues }: { issues: HealthIssue[] }) {
@@ -105,7 +105,7 @@ export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardD
   const c = data.counters;
   const [more, setMore] = useState(false);
   const health = countersHealth(c, shownElsewhere);
-  // only tiles that have something to say; „nothing here” tiles collapse into one calm line
+  // only tiles that have something to say; "nothing here" tiles collapse into one calm line
   const tiles: ReactNode[] = [];
   const calm: string[] = [];
 
@@ -190,7 +190,7 @@ export function CountersWidget({ data, shownElsewhere = {} }: { data: DashboardD
     else calm.push('nic do przejrzenia');
   }
 
-  // PLQ-430: tool calls Hive5 allowed without asking me today (autonomy levels + „Zawsze pozwalaj” rules)
+  // PLQ-430: tool calls Hive5 allowed without asking me today (autonomy levels + "Always allow" rules)
   if (c.autoDecided?.today)
     tiles.push(
       <PrimaryTile

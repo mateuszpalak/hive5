@@ -1,6 +1,6 @@
 /**
  * Server-wide limits of the code index (environment). Projects opt in individually
- * (Wiedza → Kod, admins); these bound what one repository may cost.
+ * (Knowledge → Code, admins); these bound what one repository may cost.
  *
  * - `HIVE_CODE_INDEX`                 `on` (default) | `off` — server switch
  * - `HIVE_CODE_INDEX_MAX_FILE_KB`     larger files are skipped (default 256)
@@ -31,7 +31,7 @@ export function codeIndexConfig(env: NodeJS.ProcessEnv = process.env): CodeIndex
   const off = ['off', '0', 'false', 'no', 'disabled'].includes(mode);
   return {
     enabled: !off,
-    reason: off ? 'Wyłączone przez administratora serwera (HIVE_CODE_INDEX=off)' : '',
+    reason: off ? 'Turned off by the server admin (HIVE_CODE_INDEX=off)' : '',
     maxFileBytes: int(env, 'HIVE_CODE_INDEX_MAX_FILE_KB', 256, 1, 10_240) * 1024,
     maxFiles: int(env, 'HIVE_CODE_INDEX_MAX_FILES', 5000, 1, 200_000),
     maxTotalBytes: int(env, 'HIVE_CODE_INDEX_MAX_TOTAL_MB', 40, 1, 2000) * 1024 * 1024,

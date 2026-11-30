@@ -7,7 +7,7 @@ export const WIDGETS: { id: WidgetId; label: string }[] = DASHBOARD_WIDGETS;
 /**
  * Widget order + visibility from UserSettings.dashboard. A widget the saved layout doesn't know yet appears
  * (visible) right after the widget that precedes it in the default order, or first when nothing does — so
- * „Poproś agenta” lands on top and „Od ostatniej wizyty” next to the counters, not at the bottom.
+ * "Ask an agent" lands on top and "Since your last visit" next to the counters, not at the bottom.
  */
 export function resolveWidgets(settings: DashboardSettings | undefined): ResolvedWidget[] {
   const saved = (settings?.widgets ?? []) as { id: WidgetId; visible: boolean }[];
@@ -98,7 +98,7 @@ export function reorderWidget<T extends { id: string }>(list: T[], activeId: str
   return copy;
 }
 
-/** Screen-reader text after a move: „Agenci: pozycja 3 z 5.” (counts visible widgets only). */
+/** Screen-reader text after a move: "Agents: position 3 of 5." (counts visible widgets only). */
 export function positionLabel(list: { id: string; label: string; visible: boolean }[], id: string): string {
   const visible = list.filter((w) => w.visible);
   const i = visible.findIndex((w) => w.id === id);
@@ -108,7 +108,7 @@ export function positionLabel(list: { id: string; label: string; visible: boolea
 
 export type DecisionAction = { id: 'approve' | 'reject' | 'accept' | 'decline' | 'complete' | 'continue' | 'after_reset' | 'stop'; label: string; tone: 'primary' | 'ghost' };
 
-/** buttons offered right on the dashboard for a decision (the rest: „Otwórz”) */
+/** buttons offered right on the dashboard for a decision (the rest: "Open") */
 export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: DashboardDecision['ref'] }): DecisionAction[] {
   switch (d.kind) {
     // a gate is decided only on its run page, where its rules, checklist and other approvers are visible
@@ -126,7 +126,7 @@ export function decisionActions(d: Pick<DashboardDecision, 'kind'> & { ref?: Das
       ];
     case 'human_task':
       return [{ id: 'complete', label: 'Oznacz jako wykonane', tone: 'primary' }];
-    // F7: a run paused at 95 % of the limit („Zleć wykonanie…” and „Anuluj” are on its card)
+    // F7: a run paused at 95 % of the limit ("Hand off…" and "Cancel" are on its card)
     case 'limit_pause':
       return [
         { id: 'continue', label: 'Kontynuuj teraz', tone: 'primary' },
@@ -225,7 +225,7 @@ export const DASHBOARD_EVENTS = [
   'agent.usage.recorded',
 ] as const;
 
-/** Polish plural: 1 błąd · 2–4 błędy · 5+ (and 12–14) błędów. */
+/** Polish plural of "error": 1 błąd · 2–4 błędy · 5+ (and 12–14) błędów. */
 export function plural(n: number, one: string, few: string, many: string): string {
   if (n === 1) return one;
   const d = n % 10;
@@ -258,7 +258,7 @@ export function countersHealth(c: Partial<DashboardCounters>, shownElsewhere: { 
 
 // ---- the decision hero ----------------------------------------------------------------------------
 
-/** Messages are worth reading, not deciding — they go to „Do przeczytania”, never to the hero. */
+/** Messages are worth reading, not deciding: they go to "To read", never to the hero. */
 export const MESSAGE_KINDS: readonly DashboardDecision['kind'][] = ['mention', 'dm'];
 export const WORKFLOW_DECISION_KINDS: readonly DashboardDecision['kind'][] = ['workflow_gate', 'workflow_review', 'human_task'];
 

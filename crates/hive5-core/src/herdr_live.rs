@@ -164,7 +164,7 @@ fn resolve_error(e: ResolveError) -> RpcError {
 }
 
 fn unknown_attachment() -> RpcError {
-    RpcError::not_found(ErrorReason::AttachmentNotFound, "Nie ma takiego podglądu sesji herdr (mógł się zakończyć)")
+    RpcError::not_found(ErrorReason::AttachmentNotFound, "No such herdr session view (it may have ended)")
 }
 
 impl LiveHub {
@@ -193,7 +193,7 @@ impl LiveHub {
         let LiveRequest { mode, cols, rows, keep_size } = req;
         let (ep, pane) = herdr.resolve(env, session_id).map_err(resolve_error)?;
         if self.count() >= MAX_LIVE {
-            return Err(RpcError::limit(ErrorReason::MaxSessions, "Za dużo otwartych podglądów sesji herdr — zamknij któryś"));
+            return Err(RpcError::limit(ErrorReason::MaxSessions, "Too many open herdr session views: close one"));
         }
         let cols = cols.clamp(10, 1000);
         let rows = rows.clamp(4, 500);
@@ -212,7 +212,7 @@ impl LiveHub {
                 };
                 let mut stream = tokio::time::timeout(OPEN_TIMEOUT, hc::open(&ep.socket, &pane, mode, c, r))
                     .await
-                    .map_err(|_| unavailable("herdr nie odpowiedział na terminal.attach".into()))?
+                    .map_err(|_| unavailable("herdr did not answer terminal.attach".into()))?
                     .map_err(unavailable)?;
                 if !keep {
                     stream.restore = before.filter(|b| *b != (stream.cols, stream.rows));
@@ -291,14 +291,14 @@ impl LiveHub {
             return Ok(());
         }
         if data.len() > MAX_INPUT_BYTES {
-            return Err(RpcError::invalid_params(format!("Za dużo znaków naraz (najwyżej {MAX_INPUT_BYTES} bajtów)")));
+            return Err(RpcError::invalid_params(format!("Too many characters at once (at most {MAX_INPUT_BYTES} bytes)")));
         }
         self.with_entry(owner, id, |e| {
             if e.mode != LiveMode::Control {
-                return Err(RpcError::invalid_state(ErrorReason::NotController, "Ten podgląd jest tylko do oglądania — przejmij sterowanie, żeby pisać"));
+                return Err(RpcError::invalid_state(ErrorReason::NotController, "This view is watch-only: take control to type"));
             }
             if !e.limiter.allow(data.len(), Instant::now()) {
-                return Err(RpcError::limit(ErrorReason::RateLimited, "Za szybko — zwolnij pisanie"));
+                return Err(RpcError::limit(ErrorReason::RateLimited, "Too fast: slow down your typing"));
             }
             e.tx.send(Cmd::Input(data)).map_err(|_| unknown_attachment())
         })
@@ -398,7 +398,7 @@ pub(crate) mod hc {
         let channel = u32::from_le_bytes([h[0], h[1], h[2], h[3]]);
         let len = u32::from_le_bytes([h[5], h[6], h[7], h[8]]) as usize;
         if len > MAX_FRAME {
-            return Err(std::io::Error::other(format!("ramka herdr za duża ({len} B)")));
+            return Err(std::io::Error::other(format!("herdr frame too large ({len} B)")));
         }
         let mut payload = vec![0; len];
         r.read_exact(&mut payload).await?;
@@ -437,14 +437,14 @@ pub(crate) mod hc {
 
     #[cfg(unix)]
     pub async fn open(socket: &std::path::Path, terminal: &str, mode: LiveMode, cols: u16, rows: u16) -> Result<Stream, String> {
-        let s = tokio::net::UnixStream::connect(socket).await.map_err(|e| format!("herdr niedostępny ({}): {e}", socket.display()))?;
+        let s = tokio::net::UnixStream::connect(socket).await.map_err(|e| format!("herdr unavailable ({}): {e}", socket.display()))?;
         let (r, w) = s.into_split();
         handshake(Box::new(r), Box::new(w), terminal, mode, cols, rows).await
     }
 
     #[cfg(not(unix))]
     pub async fn open(_socket: &std::path::Path, _terminal: &str, _mode: LiveMode, _cols: u16, _rows: u16) -> Result<Stream, String> {
-        Err("integracja z herdr działa na macOS i Linuksie".into())
+        Err("the herdr integration works on macOS and Linux".into())
     }
 
     /// `hello {framed: true}` (a JSON line), then `terminal.attach` on channel 0.
@@ -464,14 +464,14 @@ pub(crate) mod hc {
         let mut reply = Vec::new();
         let n = (&mut reader).take(1 << 20).read_until(b'\n', &mut reply).await.map_err(|e| e.to_string())?;
         if n == 0 {
-            return Err("herdr zamknął połączenie (hello)".into());
+            return Err("herdr closed the connection (hello)".into());
         }
-        let v: Value = serde_json::from_slice(&reply).map_err(|_| "herdr odpowiedział niezrozumiale na hello".to_string())?;
+        let v: Value = serde_json::from_slice(&reply).map_err(|_| "herdr gave an unintelligible answer to hello".to_string())?;
         if let Some(e) = v.get("error") {
             return Err(crate::herdr::error_text("hello", e));
         }
         if v.pointer("/result/framed").and_then(Value::as_bool) == Some(false) {
-            return Err("Ta wersja herdr-core nie obsługuje podglądu na żywo (brak trybu framed) — zaktualizuj Herdr".into());
+            return Err("This herdr-core version does not support the live view (no framed mode): update Herdr".into());
         }
         let observe = mode == LiveMode::Observe;
         let req = json!({"jsonrpc": "2.0", "id": 1, "method": "terminal.attach", "params": {
@@ -481,7 +481,7 @@ pub(crate) mod hc {
         let mut early = Vec::new();
         loop {
             let Some((ch, k, payload)) = read_frame(&mut reader).await.map_err(|e| e.to_string())? else {
-                return Err("herdr zamknął połączenie (terminal.attach)".into());
+                return Err("herdr closed the connection (terminal.attach)".into());
             };
             if ch != 0 || k != kind::DATA {
                 early.push((ch, k, payload));
@@ -495,8 +495,12 @@ pub(crate) mod hc {
                 return Err(crate::herdr::error_text("terminal.attach", e));
             }
             let res = v.get("result").cloned().unwrap_or(Value::Null);
-            let channel =
-                res.get("channel").and_then(Value::as_u64).and_then(|c| u32::try_from(c).ok()).filter(|c| *c > 0).ok_or("herdr nie podał kanału strumienia")?;
+            let channel = res
+                .get("channel")
+                .and_then(Value::as_u64)
+                .and_then(|c| u32::try_from(c).ok())
+                .filter(|c| *c > 0)
+                .ok_or("herdr did not give a stream channel")?;
             let size = |k: &str, fallback: u16| {
                 res.pointer(&format!("/terminal/{k}")).and_then(Value::as_u64).and_then(|v| u16::try_from(v).ok()).filter(|v| *v > 0).unwrap_or(fallback)
             };
@@ -869,13 +873,13 @@ mod tests {
         let (out_tx, mut out_rx) = mpsc::unbounded_channel();
         let task = tokio::spawn(legacy::run(fake.clone(), "w1:p1".into(), Some(first), cmd_rx, out_tx, Duration::from_millis(10)));
         assert_eq!(out_rx.recv().await, Some(LiveEvent::Output(paint("> "))));
-        cmd_tx.send(Cmd::Input(b"tak\r".to_vec())).unwrap();
-        assert_eq!(out_rx.recv().await, Some(LiveEvent::Output(paint("> tak\r"))));
+        cmd_tx.send(Cmd::Input(b"yes\r".to_vec())).unwrap();
+        assert_eq!(out_rx.recv().await, Some(LiveEvent::Output(paint("> yes\r"))));
         // nothing changed: no repaint
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(out_rx.try_recv().is_err());
         cmd_tx.send(Cmd::Close).unwrap();
         assert_eq!(task.await.unwrap(), None);
-        assert_eq!(fake.sent.lock().unwrap().as_slice(), ["tak\r"]);
+        assert_eq!(fake.sent.lock().unwrap().as_slice(), ["yes\r"]);
     }
 }

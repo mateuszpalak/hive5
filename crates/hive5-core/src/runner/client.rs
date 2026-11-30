@@ -140,14 +140,14 @@ fn mapped_path(
                     if let (Some(expected), Some(actual)) = (expected, actual) {
                         if expected != actual {
                             return Err(format!(
-                                "Ścieżka projektu {path} to inne repozytorium ({actual}) niż {name} ({expected}). Ustaw ścieżkę repozytorium {name} w aplikacji Hive5 (Urządzenie → Projekty)"
+                                "The project path {path} is a different repository ({actual}) than {name} ({expected}). Set the path of repository {name} in the Hive5 app (Device → Projects)"
                             ));
                         }
                     }
                     return Ok(Some(path));
                 }
             }
-            Err(format!("Brak lokalnej ścieżki dla repozytorium {name}. Ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"))
+            Err(format!("No local path for repository {name}. Set it in the Hive5 app (Device → Projects)"))
         }
         None => Ok(project_key(project_id)),
     }
@@ -194,7 +194,7 @@ struct Job {
     system_prompt_mode: Option<SystemPromptMode>,
     idempotency_key: Option<String>,
     /// server-provided message for resuming a turn a daemon restart interrupted; without it the
-    /// run ends `interrupted` and waits for the person's „Kontynuuj" on the server (PLQ-436)
+    /// run ends `interrupted` and waits for the person's "Continue" on the server (PLQ-436)
     recovery_prompt: Option<String>,
     /// `claude_session`: work in the directory the resumed Claude Code conversation was started
     /// in (an imported CLI conversation, §18) instead of a project mapping
@@ -244,7 +244,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
     let outbox = match Outbox::open(&d.paths.runner_dir().join("outbox")) {
         Ok(o) => o,
         Err(e) => {
-            shared.set_state("offline", Some(format!("Nie można otworzyć kolejki runnera: {e}")));
+            shared.set_state("offline", Some(format!("Cannot open the runner queue: {e}")));
             return;
         }
     };
@@ -301,7 +301,7 @@ pub async fn run(d: Arc<Daemon>, shared: Arc<RunnerShared>, mut stop: watch::Rec
                 backoff = Duration::from_secs(1);
                 r.session(ws, &mut bus_rx, &mut start_rx, &mut stop).await
             }
-            Err(ConnectError::Unauthorized) => Outcome::Stop("unauthorized", Some("Serwer odrzucił token urządzenia".into())),
+            Err(ConnectError::Unauthorized) => Outcome::Stop("unauthorized", Some("The server rejected the device token".into())),
             Err(ConnectError::Other(e)) => Outcome::Reconnect(Some(e)),
         };
         r.ws_tx = None;
@@ -343,13 +343,13 @@ type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<t
 
 async fn connect(c: &Connection) -> Result<Ws, ConnectError> {
     let mut req = c.url.as_str().into_client_request().map_err(|e| ConnectError::Other(e.to_string()))?;
-    let auth = HeaderValue::from_str(&format!("Bearer {}", c.token)).map_err(|_| ConnectError::Other("niepoprawny token".into()))?;
+    let auth = HeaderValue::from_str(&format!("Bearer {}", c.token)).map_err(|_| ConnectError::Other("invalid token".into()))?;
     req.headers_mut().insert("Authorization", auth);
     req.headers_mut().insert("User-Agent", HeaderValue::from_static(concat!("hive5-core/", env!("CARGO_PKG_VERSION"))));
     match tokio::time::timeout(Duration::from_secs(20), tokio_tungstenite::connect_async(req)).await {
-        Err(_) => Err(ConnectError::Other("Przekroczono czas połączenia z serwerem".into())),
+        Err(_) => Err(ConnectError::Other("Timed out connecting to the server".into())),
         Ok(Err(tokio_tungstenite::tungstenite::Error::Http(resp))) if resp.status() == 401 || resp.status() == 403 => Err(ConnectError::Unauthorized),
-        Ok(Err(e)) => Err(ConnectError::Other(format!("Brak połączenia z serwerem: {e}"))),
+        Ok(Err(e)) => Err(ConnectError::Other(format!("No connection to the server: {e}"))),
         Ok(Ok((ws, _))) => Ok(ws),
     }
 }
@@ -400,7 +400,7 @@ impl Runner {
             }
             _ => {
                 writer.abort();
-                return Outcome::Reconnect(Some("Serwer nie przywitał się".into()));
+                return Outcome::Reconnect(Some("The server did not say hello".into()));
             }
         };
         log_server_contract(&hello);
@@ -457,7 +457,7 @@ impl Runner {
                         };
                     }
                     Some(Ok(_)) => {}
-                    Some(Err(e)) => break Outcome::Reconnect(Some(format!("Połączenie zerwane: {e}"))),
+                    Some(Err(e)) => break Outcome::Reconnect(Some(format!("Connection lost: {e}"))),
                     None => break Outcome::Reconnect(None),
                 },
                 Some(ev) = bus_rx.recv() => self.on_event(&ev).await,
@@ -572,7 +572,7 @@ impl Runner {
                     let mut msg = json!({
                         "t": "run.approval.request", "runId": run_id, "requestId": request_id,
                         "tool": a.get("tool").cloned().unwrap_or(json!("")), "input": a.get("input").cloned().unwrap_or(json!({})),
-                        "title": a.get("title").cloned().unwrap_or(json!("Prośba o zgodę")),
+                        "title": a.get("title").cloned().unwrap_or(json!("Approval request")),
                     });
                     if let Some(detail) = a.get("detail").and_then(Value::as_str) {
                         msg["detail"] = json!(crate::util::truncate_chars(detail, 20_000));
@@ -583,7 +583,7 @@ impl Runner {
                         session_id: sid,
                         request_id,
                         decision: "deny".into(),
-                        message: Some("Serwer nie obsługuje zgód z urządzenia".into()),
+                        message: Some("The server does not support approvals from the device".into()),
                         updated_input: None,
                         decided_by: Some("hive5-core-runner".into()),
                     });
@@ -609,14 +609,14 @@ impl Runner {
                     "usage": ev.data.get("usage").cloned().unwrap_or(Value::Null),
                 });
                 if interrupted {
-                    // PLQ-436: no recovery turn — the server parks the run until „Kontynuuj"
+                    // PLQ-436: no recovery turn; the server parks the run until "Continue"
                     msg["reason"] = json!("restart");
                 }
                 self.finish_run(&run_id, msg, ev.session_id.clone());
             }
             "session.exited" => {
                 self.flush_text(&run_id);
-                let msg = json!({"t": "run.done", "runId": run_id, "status": "failed", "result": null, "error": "Sesja agenta zakończyła się przed końcem przebiegu", "providerSessionId": null, "usage": null});
+                let msg = json!({"t": "run.done", "runId": run_id, "status": "failed", "result": null, "error": "The agent session ended before the end of the run", "providerSessionId": null, "usage": null});
                 self.finish_run(&run_id, msg, None);
             }
             _ => {}
@@ -674,7 +674,7 @@ impl Runner {
                 Err(e) => {
                     let rid = v.pointer("/job/runId").and_then(Value::as_str).unwrap_or("");
                     if !rid.is_empty() {
-                        self.send(json!({"t": "run.rejected", "runId": rid, "code": "invalid_job", "message": format!("Niepoprawne zadanie: {e}")}));
+                        self.send(json!({"t": "run.rejected", "runId": rid, "code": "invalid_job", "message": format!("Invalid job: {e}")}));
                     }
                 }
             },
@@ -905,7 +905,7 @@ impl Runner {
         tokio::spawn(async move {
             let answer = tokio::task::spawn_blocking(move || {
                 let Some(root) = root else {
-                    return Err("Nie znaleziono katalogu Claude Code (~/.claude) na urządzeniu".to_string());
+                    return Err("The Claude Code directory (~/.claude) was not found on the device".to_string());
                 };
                 if list {
                     Ok(json!({"sessions": crate::claude_history::list(&root, limit)}))
@@ -914,7 +914,7 @@ impl Runner {
                 }
             })
             .await
-            .unwrap_or_else(|e| Err(format!("Odczyt rozmów Claude Code nie powiódł się: {e}")));
+            .unwrap_or_else(|e| Err(format!("Reading Claude Code conversations failed: {e}")));
             let mut msg = match answer {
                 Ok(v) => v,
                 Err(e) => json!({"error": e}),
@@ -950,7 +950,7 @@ impl Runner {
         let run_id = job.run_id.clone();
         if let Some(existing) = self.runs.runs.get(&run_id) {
             if existing.finished {
-                self.reject(&run_id, "duplicate", "Ten przebieg został już wykonany na urządzeniu".into());
+                self.reject(&run_id, "duplicate", "This run has already been executed on the device".into());
             } else {
                 self.send(json!({"t": "run.accepted", "runId": run_id}));
             }
@@ -958,17 +958,17 @@ impl Runner {
         }
         if let Some(key) = job.idempotency_key.as_deref().filter(|k| !k.is_empty()) {
             if self.runs.runs.values().any(|r| r.idempotency_key.as_deref() == Some(key)) {
-                self.reject(&run_id, "duplicate", "Zadanie z tym kluczem zostało już przyjęte".into());
+                self.reject(&run_id, "duplicate", "A job with this key has already been accepted".into());
                 return;
             }
         }
         if job.provider.as_deref().is_some_and(|p| p != "claude" && p != crate::agent::PROVIDER_CODEX) {
-            self.reject(&run_id, "unsupported", format!("Dostawca {} nie jest obsługiwany przez Hive5 Core", job.provider.as_deref().unwrap_or("")));
+            self.reject(&run_id, "unsupported", format!("Provider {} is not supported by Hive5 Core", job.provider.as_deref().unwrap_or("")));
             return;
         }
         let active = self.runs.runs.values().filter(|r| !r.finished).count() as u32;
         if active >= self.cfg.max_runs() {
-            self.reject(&run_id, "busy", "Urządzenie wykonuje już maksymalną liczbę przebiegów".into());
+            self.reject(&run_id, "busy", "The device is already running the maximum number of runs".into());
             return;
         }
         let project_id = job.project.as_ref().map(|p| p.id.clone()).or(job.project_id.clone());
@@ -977,7 +977,7 @@ impl Runner {
         let claude_cwd = if from_claude {
             let resume = job.resume_session_id.clone().unwrap_or_default();
             let found = crate::claude_history::projects_dir(&self.d.daemon_env)
-                .ok_or_else(|| "Nie znaleziono katalogu Claude Code (~/.claude) na urządzeniu".to_string())
+                .ok_or_else(|| "The Claude Code directory (~/.claude) was not found on the device".to_string())
                 .and_then(|root| crate::claude_history::session_cwd(&root, &resume));
             match found {
                 Ok(dir) => Some(dir),
@@ -1004,7 +1004,11 @@ impl Runner {
             // the conversation lives in its folder: `--resume` finds it only there (never a worktree)
             let path = dir.to_string_lossy().into_owned();
             if self.runs.runs.values().any(|r| !r.finished && r.project_path.as_deref() == Some(path.as_str())) {
-                self.reject(&run_id, "busy", "W folderze tej rozmowy Claude Code trwa już inny przebieg — spróbuj ponownie po jego zakończeniu".into());
+                self.reject(
+                    &run_id,
+                    "busy",
+                    "Another run is already in progress in the folder of this Claude Code conversation: try again after it ends".into(),
+                );
                 return;
             }
             project_path = Some(path);
@@ -1019,9 +1023,9 @@ impl Runner {
                             &run_id,
                             "no_project_mapping",
                             if job.repo.is_some() {
-                                format!("Lokalna ścieżka repozytorium nie istnieje: {path}. Popraw ją w aplikacji Hive5 (Urządzenie → Projekty)")
+                                format!("The local repository path does not exist: {path}. Fix it in the Hive5 app (Device → Projects)")
                             } else {
-                                format!("Lokalna ścieżka projektu nie istnieje: {path} — popraw ją w aplikacji Hive5 (Urządzenie → Projekty)")
+                                format!("The local project path does not exist: {path}. Fix it in the Hive5 app (Device → Projects)")
                             },
                         );
                         return;
@@ -1031,18 +1035,14 @@ impl Runner {
                 None if job.workspace.as_deref() == Some("none") || project_id.is_none() => {
                     let dir = self.d.paths.scratch().join(sanitize_name(&job.agent_id));
                     if let Err(e) = std::fs::create_dir_all(&dir) {
-                        self.reject(&run_id, "internal", format!("Nie można utworzyć katalogu roboczego: {e}"));
+                        self.reject(&run_id, "internal", format!("Cannot create the working directory: {e}"));
                         return;
                     }
                     dir
                 }
                 None => {
                     let name = job.project.as_ref().and_then(|p| p.name.clone()).unwrap_or_else(|| project_id.clone().unwrap_or_default());
-                    self.reject(
-                        &run_id,
-                        "no_project_mapping",
-                        format!("Brak lokalnej ścieżki dla projektu {name} — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"),
-                    );
+                    self.reject(&run_id, "no_project_mapping", format!("No local path for project {name}: set it in the Hive5 app (Device → Projects)"));
                     return;
                 }
             }
@@ -1056,7 +1056,7 @@ impl Runner {
                 self.reject(
                     &run_id,
                     "busy",
-                    "Na tym projekcie trwa już inny przebieg, a katalog nie jest repozytorium git — spróbuj ponownie po jego zakończeniu".into(),
+                    "Another run is already in progress on this project and the directory is not a git repository: try again after it ends".into(),
                 );
                 return;
             }
@@ -1088,7 +1088,7 @@ impl Runner {
                     Err(e) => {
                         let _ = tx.send(StartDone {
                             run_id: job.run_id.clone(),
-                            result: Err(("internal", format!("Nie można utworzyć git worktree dla równoległego przebiegu: {e}"))),
+                            result: Err(("internal", format!("Cannot create a git worktree for a parallel run: {e}"))),
                         });
                         return;
                     }
@@ -1139,10 +1139,10 @@ impl Runner {
 
 fn close_outcome(code: u16, reason: &str) -> Outcome {
     match code {
-        4401 => Outcome::Stop("unauthorized", Some("Serwer odrzucił token urządzenia".into())),
-        4403 => Outcome::Stop("revoked", Some("Urządzenie zostało odłączone od Hive5".into())),
-        4409 => Outcome::Stop("offline", Some("Inna instancja używa tego tokenu urządzenia".into())),
-        c if c == u16::from(CloseCode::Away) => Outcome::Reconnect(Some("Serwer jest restartowany".into())),
+        4401 => Outcome::Stop("unauthorized", Some("The server rejected the device token".into())),
+        4403 => Outcome::Stop("revoked", Some("The device was disconnected from Hive5".into())),
+        4409 => Outcome::Stop("offline", Some("Another instance uses this device token".into())),
+        c if c == u16::from(CloseCode::Away) => Outcome::Reconnect(Some("The server is restarting".into())),
         _ => Outcome::Reconnect(if reason.is_empty() { None } else { Some(reason.to_string()) }),
     }
 }
@@ -1161,7 +1161,7 @@ async fn start_session_for_job(d: &Arc<Daemon>, job: &Job, cwd: PathBuf, server:
         crate::store::ensure_private_dir(&dir).map_err(|e| ("internal", e.to_string()))?;
         let client = download_client().map_err(|e| ("internal", e.to_string()))?;
         for a in list {
-            let path = download(&client, server, token, a, &dir).await.map_err(|e| ("invalid_job", format!("Nie można pobrać załącznika {}: {e}", a.name)))?;
+            let path = download(&client, server, token, a, &dir).await.map_err(|e| ("invalid_job", format!("Cannot download attachment {}: {e}", a.name)))?;
             attachments.push(AttachmentInput {
                 name: a.name.clone(),
                 mime_type: a.mime_type.clone(),
@@ -1230,18 +1230,18 @@ fn download_client() -> anyhow::Result<reqwest::Client> {
 /// Resolve an attachment URL against the configured server: relative paths, or absolute URLs
 /// with exactly the server's scheme, host and port. Returns (url, needs the device token).
 pub(crate) fn attachment_url(server: &str, raw: &str) -> anyhow::Result<(reqwest::Url, bool)> {
-    let base = reqwest::Url::parse(server).map_err(|e| anyhow::anyhow!("niepoprawny adres serwera: {e}"))?;
+    let base = reqwest::Url::parse(server).map_err(|e| anyhow::anyhow!("invalid server address: {e}"))?;
     let url = if raw.starts_with('/') && !raw.starts_with("//") {
         base.join(raw)?
     } else {
-        let u = reqwest::Url::parse(raw).map_err(|_| anyhow::anyhow!("niepoprawny adres załącznika"))?;
+        let u = reqwest::Url::parse(raw).map_err(|_| anyhow::anyhow!("invalid attachment address"))?;
         if u.scheme() != base.scheme() || u.host_str() != base.host_str() || u.port_or_known_default() != base.port_or_known_default() {
-            anyhow::bail!("adres spoza serwera Hive5");
+            anyhow::bail!("address outside the Hive5 server");
         }
         u
     };
     if url.scheme() != base.scheme() || url.host_str() != base.host_str() || url.port_or_known_default() != base.port_or_known_default() {
-        anyhow::bail!("adres spoza serwera Hive5");
+        anyhow::bail!("address outside the Hive5 server");
     }
     // signed attachment links authorize themselves — the long-lived device token is not sent
     let signed = url.path().starts_with("/api/chat/attachments/") && url.query_pairs().any(|(k, _)| k == "sig");
@@ -1254,19 +1254,19 @@ async fn download(client: &reqwest::Client, server: &str, token: &str, a: &JobAt
     let req = if with_token { req.bearer_auth(token) } else { req };
     let mut resp = req.send().await?.error_for_status()?;
     if resp.status().is_redirection() {
-        anyhow::bail!("serwer przekierował pobieranie załącznika");
+        anyhow::bail!("the server redirected the attachment download");
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = resp.chunk().await? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() > MAX_DOWNLOAD {
-            anyhow::bail!("plik jest za duży (maks. 25 MiB)");
+            anyhow::bail!("the file is too large (max. 25 MiB)");
         }
     }
     if let Some(want) = a.sha256.as_deref().filter(|s| !s.is_empty()) {
         let got = hex(&Sha256::digest(&bytes));
         if !got.eq_ignore_ascii_case(want) {
-            anyhow::bail!("suma kontrolna się nie zgadza");
+            anyhow::bail!("the checksum does not match");
         }
     }
     let mut path = dir.join(sanitize_name(&a.name));

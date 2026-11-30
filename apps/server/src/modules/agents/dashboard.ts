@@ -33,7 +33,7 @@ export function agentsDashboard(
         link: `/agents/runs/${a.runId}`,
         createdAt: a.createdAt,
         projectId: a.projectId,
-        // risk chips + hold-to-confirm on Pulpit / Skrzynka, the same as the chat card (idea F2)
+        // risk chips + hold-to-confirm on the Dashboard / Inbox, the same as the chat card (idea F2)
         ref: { approvalId: a.id, runId: a.runId, ...riskToRef(approvalRisk(a)) },
         from: a.agentName,
       }));
@@ -59,7 +59,7 @@ export function agentsDashboard(
       const activity: DashboardActivityItem[] = finished.map((r) => ({
         key: `agent_run:${r.id}`,
         kind: 'agent_finished',
-        title: `${r.agentName}: ${r.status === 'succeeded' ? 'zakończył pracę' : r.status === 'cancelled' ? 'przerwano' : 'błąd'}`,
+        title: `${r.agentName}: ${r.status === 'succeeded' ? 'finished the work' : r.status === 'cancelled' ? 'stopped' : 'error'}`,
         ...((r.status === 'succeeded' ? r.result : r.error) ? { detail: (r.status === 'succeeded' ? r.result : r.error)! } : {}),
         link: `/agents/runs/${r.id}`,
         at: r.finishedAt,

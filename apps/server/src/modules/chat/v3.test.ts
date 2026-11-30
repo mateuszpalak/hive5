@@ -76,7 +76,7 @@ describe('reminder presets (time zones)', () => {
     expect(resolveReminderPreset('custom', now)).toBeNull();
   });
 
-  it('„jutro 9:00” and „przyszły tydzień” are 9:00 in the person’s zone', () => {
+  it('"tomorrow 9:00" and "next week" are 9:00 in the person’s zone', () => {
     // Thursday 26 Nov 2026, 23:30 in Warsaw (UTC+1) = 22:30 UTC
     const now = new Date('2026-11-26T22:30:00Z');
     expect(resolveReminderPreset('tomorrow', now, 'Europe/Warsaw')!.toISOString()).toBe('2026-11-27T08:00:00.000Z');
@@ -105,7 +105,7 @@ describe('reminders', () => {
   let message: Message;
   beforeAll(async () => {
     channelId = (await newChannel('przypomnienia')).id;
-    message = await post(bob.token, channelId, `Przejrzyj proszę PR ${mentionMarkup('user', ala.id, 'Ala')}`);
+    message = await post(bob.token, channelId, `Please review the PR ${mentionMarkup('user', ala.id, 'Ala')}`);
   });
 
   it('creates a reminder on a message from a preset in the person’s zone, private to the owner', async () => {
@@ -119,7 +119,7 @@ describe('reminders', () => {
     expect(r).toMatchObject({ userId: ala.id, status: 'pending', target: { kind: 'message', channelId, messageId: message.id, threadId: null } });
     expect(new Date(r.remindAt).getUTCHours()).toBe(14); // 9:00 EST
     expect(r.preview).toMatchObject({ channelName: '#przypomnienia', authorName: 'Bob Nowak' });
-    expect(r.preview!.excerpt).toContain('Przejrzyj proszę PR @Ala');
+    expect(r.preview!.excerpt).toContain('Please review the PR @Ala');
     expect(r.preview!.link).toBe(`/chat/${channelId}?message=${message.id}`);
 
     const mine = await api<{ reminders: Reminder[]; summary: { due: number; next: string | null } }>('GET', '/reminders', ala.token);
@@ -138,7 +138,7 @@ describe('reminders', () => {
     expect((await api('POST', '/reminders', ala.token, { target: { kind: 'note' }, note: '  ', remindAt: soon })).status).toBe(400);
     expect((await api('POST', '/reminders', ala.token, { target: { kind: 'note' }, note: 'x', remindAt: '2020-01-01T00:00:00Z' })).status).toBe(400);
     expect((await api('POST', '/reminders', ala.token, { target: { kind: 'note' }, note: 'x' })).status).toBe(400);
-    expect((await api('POST', '/reminders', ala.token, { target: { kind: 'note' }, note: 'x', preset: '1h', timeZone: 'Nie/Strefa' })).status).toBe(400);
+    expect((await api('POST', '/reminders', ala.token, { target: { kind: 'note' }, note: 'x', preset: '1h', timeZone: 'No/Zone' })).status).toBe(400);
     // a private channel Ala is not in
     const secret = (await api<{ channel: ChannelSummary }>('POST', '/channels', bob.token, { name: 'sekret-rem', kind: 'private' })).body.channel.id;
     const hidden = await post(bob.token, secret, 'tajne');
@@ -146,7 +146,7 @@ describe('reminders', () => {
   });
 
   it('fires when due, notifies only the owner and stays due until handled', async () => {
-    const note = await api<{ reminder: Reminder }>('POST', '/reminders', ala.token, { target: { kind: 'note' }, note: 'Zadzwonić do klienta', preset: '20m', timeZone: 'Europe/Warsaw' });
+    const note = await api<{ reminder: Reminder }>('POST', '/reminders', ala.token, { target: { kind: 'note' }, note: 'Call the customer', preset: '20m', timeZone: 'Europe/Warsaw' });
     expect(note.status).toBe(201);
     const id = note.body.reminder.id;
     const fired = t.bus.waitFor('reminder.fired', (p) => p.reminder.id === id);
@@ -161,8 +161,8 @@ describe('reminders', () => {
       chat.reminders.now = () => new Date();
     }
     await settle();
-    const n = notifsFor(ala.id).find((x) => x.kind === 'reminder' && x.body === 'Zadzwonić do klienta');
-    expect(n).toMatchObject({ title: 'Przypomnienie', link: '/chat/reminders' });
+    const n = notifsFor(ala.id).find((x) => x.kind === 'reminder' && x.body === 'Call the customer');
+    expect(n).toMatchObject({ title: 'Reminder', link: '/chat/reminders' });
     expect(notifsFor(bob.id).some((x) => x.kind === 'reminder')).toBe(false);
 
     const due = await api<{ reminders: Reminder[]; summary: { due: number } }>('GET', '/reminders?status=due', ala.token);
@@ -183,8 +183,8 @@ describe('reminders', () => {
     expect(done.body.reminder.completedAt).not.toBeNull();
     expect((await api<{ reminders: Reminder[] }>('GET', '/reminders?status=done', ala.token)).body.reminders.map((r) => r.id)).toContain(id);
     // reopen with a new time via PATCH, then delete
-    const reopened = await api<{ reminder: Reminder }>('PATCH', `/reminders/${id}`, ala.token, { remindAt: new Date(Date.now() + 7200_000).toISOString(), note: 'Zadzwonić jutro' });
-    expect(reopened.body.reminder).toMatchObject({ status: 'pending', note: 'Zadzwonić jutro' });
+    const reopened = await api<{ reminder: Reminder }>('PATCH', `/reminders/${id}`, ala.token, { remindAt: new Date(Date.now() + 7200_000).toISOString(), note: 'Call tomorrow' });
+    expect(reopened.body.reminder).toMatchObject({ status: 'pending', note: 'Call tomorrow' });
     const deleted = t.bus.waitFor('reminder.changed', (p) => p.reminder.id === id && p.change === 'deleted');
     expect((await api('DELETE', `/reminders/${id}`, ala.token)).status).toBe(204);
     await deleted;
@@ -195,7 +195,7 @@ describe('reminders', () => {
     const r = (
       await api<{ reminder: Reminder }>('POST', '/reminders', ala.token, {
         target: { kind: 'message', channelId, messageId: message.id },
-        note: 'odpisać',
+        note: 'reply',
         remindAt: new Date(Date.now() + 1000).toISOString(),
       })
     ).body.reminder;
@@ -213,7 +213,7 @@ describe('reminders', () => {
       conversationId: `reminder:${r.id}`,
       unread: true,
       tags: ['reminders'],
-      preview: 'odpisać',
+      preview: 'reply',
       reply: { kind: 'message', channelId, threadId: message.id },
     });
     expect(await chat.reminders.inbox().collect({ ...q, filter: 'mentions' })).toEqual([]);
@@ -224,15 +224,15 @@ describe('reminders', () => {
   });
 
   it('cancels reminders of a deleted message and hides previews when access is lost', async () => {
-    const m = await post(bob.token, channelId, 'do usunięcia');
+    const m = await post(bob.token, channelId, 'to delete');
     const r = (await api<{ reminder: Reminder }>('POST', '/reminders', ala.token, { target: { kind: 'message', channelId, messageId: m.id }, preset: '3h' })).body.reminder;
     expect((await api('DELETE', `/messages/${m.id}`, bob.token)).status).toBe(204);
     expect((await api<{ reminder: Reminder }>('GET', `/reminders/${r.id}`, ala.token)).body.reminder.status).toBe('cancelled');
 
     const priv = (await api<{ channel: ChannelSummary }>('POST', '/channels', bob.token, { name: 'prywatny-rem', kind: 'private', members: [{ kind: 'user', id: ala.id }] })).body.channel.id;
-    const pm = await post(bob.token, priv, 'tylko dla członków');
+    const pm = await post(bob.token, priv, 'members only');
     const pr = (await api<{ reminder: Reminder }>('POST', '/reminders', ala.token, { target: { kind: 'message', channelId: priv, messageId: pm.id }, preset: '3h' })).body.reminder;
-    expect(pr.preview?.excerpt).toBe('tylko dla członków');
+    expect(pr.preview?.excerpt).toBe('members only');
     expect((await api('DELETE', `/channels/${priv}/members/user/${ala.id}`, bob.token)).status).toBe(204);
     expect((await api<{ reminder: Reminder }>('GET', `/reminders/${pr.id}`, ala.token)).body.reminder.preview).toBeNull();
   });
@@ -248,16 +248,16 @@ describe('temporary channels', () => {
     expect(left).toBeGreaterThan(3 * 86_400_000 - 60_000);
     expect(left).toBeLessThanOrEqual(3 * 86_400_000 + 1000);
     expect((await api('POST', '/channels', ala.token, { name: 'zly-ttl', ttlDays: 0 })).status).toBe(400);
-    const perm = await newChannel('stały');
+    const perm = await newChannel('permanent');
     expect(perm).toMatchObject({ ephemeral: false, ttlDays: null, expiresAt: null });
     expect((await api('POST', `/channels/${perm.id}/extend`, ala.token)).status).toBe(400);
   });
 
-  it('activity and „Przedłuż” restart the countdown; only managers change the length', async () => {
+  it('activity and "Extend" restart the countdown; only managers change the length', async () => {
     const c = await newChannel('pr-17', { ttlDays: 2 });
     const before = c.lastActivityAt!;
     await new Promise((r) => setTimeout(r, 15));
-    await post(bob.token, c.id, 'ruch na kanale');
+    await post(bob.token, c.id, 'activity in the channel');
     const after = (await api<{ channel: ChannelSummary }>('GET', `/channels/${c.id}`, ala.token)).body.channel;
     expect(after.lastActivityAt! > before).toBe(true);
 
@@ -277,7 +277,7 @@ describe('temporary channels', () => {
 
   it('the sweeper archives expired channels: read-only, searchable, with a notice; owner/admin restores', async () => {
     const c = await newChannel('sprint-tymczasowy', { ttlDays: 1 });
-    await post(ala.token, c.id, 'unikalnefrazaarchiwum w kanale');
+    await post(ala.token, c.id, 'uniquearchivephrase in the channel');
     const fresh = await newChannel('wciaz-aktywny', { ttlDays: 7 });
 
     const expired = t.bus.waitFor('chat.channel.expired', (p) => p.channelId === c.id);
@@ -297,16 +297,16 @@ describe('temporary channels', () => {
     expect(view.channel.archiveReason).toBe('ttl');
     expect(view.channel.archivedAt).not.toBeNull();
     expect(view.canWrite).toBe(false);
-    expect((await api('POST', `/channels/${c.id}/messages`, bob.token, { body: 'za późno' })).status).toBe(403);
+    expect((await api('POST', `/channels/${c.id}/messages`, bob.token, { body: 'too late' })).status).toBe(403);
     expect((await api('POST', `/channels/${c.id}/extend`, ala.token)).status).toBe(400);
 
     const msgs = (await api<{ messages: Message[] }>('GET', `/channels/${c.id}/messages`, bob.token)).body.messages;
     const notice = msgs.at(-1)!;
     expect(notice.author.kind).toBe('system');
-    expect(notice.body).toContain('automatycznie zarchiwizowany po 1 dniu bez aktywności');
+    expect(notice.body).toContain('archived automatically after 1 day without activity');
     expect(notice.metadata).toMatchObject({ kind: 'channel_archived', reason: 'ttl' });
 
-    const hits = (await api<{ results: { message: Message }[] }>('GET', '/search?q=unikalnefrazaarchiwum', bob.token)).body.results;
+    const hits = (await api<{ results: { message: Message }[] }>('GET', '/search?q=uniquearchivephrase', bob.token)).body.results;
     expect(hits.some((h) => h.message.channelId === c.id)).toBe(true);
 
     // Bob is a plain member: cannot restore; Ala (owner) can — with a fresh countdown
@@ -315,7 +315,7 @@ describe('temporary channels', () => {
     expect(restored.body.channel).toMatchObject({ archivedAt: null, archiveReason: null, ttlDays: 1 });
     expect(new Date(restored.body.channel.expiresAt!).getTime()).toBeGreaterThan(Date.now() + 86_400_000 - 60_000);
     const last = (await api<{ messages: Message[] }>('GET', `/channels/${c.id}/messages`, ala.token)).body.messages.at(-1)!;
-    expect(last.body).toBe('Ala Kowalska przywraca kanał z archiwum.');
+    expect(last.body).toBe('Ala Kowalska restored the channel from the archive.');
   });
 });
 
@@ -326,20 +326,20 @@ describe('quiet notifications', () => {
     const c = await newChannel('ciche');
     expect(c.notificationLevel).toBe('mentions');
     notifications.length = 0;
-    await post(ala.token, c.id, 'zwykła wiadomość');
+    await post(ala.token, c.id, 'ordinary message');
     await settle();
     expect(notifsFor(bob.id)).toEqual([]);
 
     const set = await api<{ channel: ChannelSummary }>('PUT', `/channels/${c.id}/notifications`, bob.token, { level: 'all' });
     expect(set.body.channel).toMatchObject({ notificationLevel: 'all', notificationLevelExplicit: true });
-    await post(ala.token, c.id, 'druga wiadomość');
+    await post(ala.token, c.id, 'second message');
     await settle();
-    expect(notifsFor(bob.id).map((n) => n.title)).toEqual(['Ala Kowalska pisze na #ciche']);
+    expect(notifsFor(bob.id).map((n) => n.title)).toEqual(['Ala Kowalska wrote in #ciche']);
     expect(notifsFor(cid.id)).toEqual([]);
 
     await api('PUT', `/channels/${c.id}/notifications`, bob.token, { level: 'none' });
     notifications.length = 0;
-    await post(ala.token, c.id, `hej ${mentionMarkup('user', bob.id, 'Bob')}`);
+    await post(ala.token, c.id, `hey ${mentionMarkup('user', bob.id, 'Bob')}`);
     await settle();
     expect(notifsFor(bob.id)).toEqual([]);
     // back to the default
@@ -348,7 +348,7 @@ describe('quiet notifications', () => {
       notificationLevelExplicit: false,
     });
     // non-members cannot set a level
-    const other = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'bez-boba' })).body.channel;
+    const other = (await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, { name: 'no-bob' })).body.channel;
     expect((await api('PUT', `/channels/${other.id}/notifications`, bob.token, { level: 'all' })).status).toBe(400);
   });
 
@@ -356,27 +356,27 @@ describe('quiet notifications', () => {
     const dm = (await api<{ channel: ChannelSummary }>('POST', '/dms', ala.token, { members: [{ kind: 'user', id: bob.id }] })).body.channel;
     expect(dm.notificationLevel).toBe('all');
     notifications.length = 0;
-    await post(ala.token, dm.id, 'cześć');
+    await post(ala.token, dm.id, 'hi');
     await settle();
     expect(notifsFor(bob.id).map((n) => n.kind)).toEqual(['dm']);
   });
 
   it('auto-follows threads (starter, repliers, mentioned) and respects mute', async () => {
     const c = await newChannel('watki-v3');
-    const root = await post(ala.token, c.id, 'Pytanie do zespołu');
+    const root = await post(ala.token, c.id, 'Question for the team');
     notifications.length = 0;
-    await post(bob.token, c.id, 'odpowiedź Boba', { threadId: root.id });
+    await post(bob.token, c.id, 'Bob reply', { threadId: root.id });
     await settle();
     // Ala started the thread → follows → notified
     expect(notifsFor(ala.id).map((n) => n.kind)).toEqual(['thread']);
-    expect(notifsFor(ala.id)[0]!.title).toBe('Bob Nowak odpowiada w wątku w #watki-v3');
+    expect(notifsFor(ala.id)[0]!.title).toBe('Bob Nowak replied in a thread in #watki-v3');
     expect(notifsFor(cid.id)).toEqual([]);
     const sub = await api<{ state: string; explicit: boolean }>('GET', `/messages/${root.id}/subscription`, bob.token);
     expect(sub.body).toMatchObject({ state: 'following', explicit: false });
     expect((await api<{ subscription: { state: string } }>('GET', `/messages/${root.id}/thread`, bob.token)).body.subscription).toMatchObject({ state: 'following' });
 
     notifications.length = 0;
-    await post(cid.token, c.id, 'Cyprian też', { threadId: root.id });
+    await post(cid.token, c.id, 'Cyprian too', { threadId: root.id });
     await settle();
     expect(notifsFor(ala.id).map((n) => n.kind)).toEqual(['thread']);
     expect(notifsFor(bob.id).map((n) => n.kind)).toEqual(['thread']);
@@ -387,11 +387,11 @@ describe('quiet notifications', () => {
     await post(cid.token, c.id, 'kolejna', { threadId: root.id });
     await settle();
     expect(notifsFor(bob.id)).toEqual([]);
-    await post(cid.token, c.id, `${mentionMarkup('user', bob.id, 'Bob')} spójrz`, { threadId: root.id });
+    await post(cid.token, c.id, `${mentionMarkup('user', bob.id, 'Bob')} look`, { threadId: root.id });
     await settle();
     expect(notifsFor(bob.id).map((n) => n.kind)).toEqual(['mention']);
     // posting does not override an explicit choice
-    await post(bob.token, c.id, 'piszę mimo wyciszenia', { threadId: root.id });
+    await post(bob.token, c.id, 'writing despite the mute', { threadId: root.id });
     expect((await api<{ state: string; explicit: boolean }>('GET', `/messages/${root.id}/subscription`, bob.token)).body).toMatchObject({ state: 'muted', explicit: true });
 
     // explicit follow of a thread you never posted in (any message of the thread addresses it)
@@ -400,27 +400,27 @@ describe('quiet notifications', () => {
     await api('PUT', `/messages/${reply.id}/subscription`, ala.token, { state: 'none' });
     await followed;
     notifications.length = 0;
-    await post(cid.token, c.id, 'już bez Ali', { threadId: root.id });
+    await post(cid.token, c.id, 'without Ala now', { threadId: root.id });
     await settle();
     expect(notifsFor(ala.id)).toEqual([]);
   });
 
-  it('„Wyślij też na kanał”: the reply shows in the channel and counts as unread', async () => {
-    const c = await newChannel('takze-na-kanal');
+  it('"Also send to the channel": the reply shows in the channel and counts as unread', async () => {
+    const c = await newChannel('also-to-channel');
     const root = await post(ala.token, c.id, 'Root');
     await api('POST', `/channels/${c.id}/read`, bob.token, {});
-    const reply = await post(ala.token, c.id, 'Ważna odpowiedź', { threadId: root.id, alsoSendToChannel: true });
+    const reply = await post(ala.token, c.id, 'Important reply', { threadId: root.id, alsoSendToChannel: true });
     expect(reply).toMatchObject({ threadId: root.id, alsoSentToChannel: true });
-    const quiet = await post(ala.token, c.id, 'zwykła odpowiedź', { threadId: root.id });
+    const quiet = await post(ala.token, c.id, 'ordinary reply', { threadId: root.id });
     expect(quiet.alsoSentToChannel).toBeUndefined();
     const list = (await api<{ messages: Message[] }>('GET', `/channels/${c.id}/messages`, bob.token)).body.messages;
-    expect(list.map((m) => m.body)).toEqual(['Root', 'Ważna odpowiedź']);
+    expect(list.map((m) => m.body)).toEqual(['Root', 'Important reply']);
     const summary = (await api<{ channel: ChannelSummary }>('GET', `/channels/${c.id}`, bob.token)).body.channel;
     expect(summary.unread).toBe(1);
     // thread followers hear about an also-sent reply too (channel default = mentions)
     expect((await api('PUT', `/messages/${root.id}/subscription`, bob.token, { state: 'following' })).status).toBe(200);
     notifications.length = 0;
-    await post(ala.token, c.id, 'Druga ważna', { threadId: root.id, alsoSendToChannel: true });
+    await post(ala.token, c.id, 'Second important', { threadId: root.id, alsoSendToChannel: true });
     await settle();
     expect(notifsFor(bob.id).map((n) => n.kind)).toEqual(['thread']);
     // …but not when they muted the thread
@@ -430,7 +430,7 @@ describe('quiet notifications', () => {
     await settle();
     expect(notifsFor(bob.id)).toEqual([]);
     // ignored outside threads
-    const top = await post(ala.token, c.id, 'na kanale', { alsoSendToChannel: true });
+    const top = await post(ala.token, c.id, 'in the channel', { alsoSendToChannel: true });
     expect(top.alsoSentToChannel).toBeUndefined();
   });
 
@@ -441,7 +441,7 @@ describe('quiet notifications', () => {
     const auto = await chat.postMessage({
       channelId: c.id,
       author: { kind: 'system' },
-      body: `Przebieg uruchomiony przez ${mentionMarkup('user', ala.id, 'Ala')} — ${mentionMarkup('user', bob.id, 'Bob')} zatwierdź`,
+      body: `Run started by ${mentionMarkup('user', ala.id, 'Ala')}: ${mentionMarkup('user', bob.id, 'Bob')} approve`,
       orgId,
       onBehalfOf: ala.id,
       metadata: { workflowRunId: crypto.randomUUID() },
@@ -472,7 +472,7 @@ describe('quiet notifications', () => {
     expect((await api('POST', '/activity', cid.token, { clientId: 'desktop-tab-1234' })).status).toBe(204);
     expect((await api('POST', '/activity', cid.token, { clientId: 'x' })).status).toBe(400);
     notifications.length = 0;
-    await post(ala.token, c.id, `${mentionMarkup('user', cid.id, 'Cyprian')} druga`);
+    await post(ala.token, c.id, `${mentionMarkup('user', cid.id, 'Cyprian')} second`);
     await settle();
     expect(notifsFor(cid.id)[0]).toMatchObject({ activeElsewhere: true, activeClientIds: ['desktop-tab-1234'] });
 

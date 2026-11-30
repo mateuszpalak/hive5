@@ -75,27 +75,27 @@ const defaultLookup = async (host: string): Promise<string[]> => (await dnsLooku
 /** Throws BlockedRequestError when the URL may not be fetched. */
 export async function assertPublicUrl(raw: string | URL, opts: Pick<NetGuardOptions, 'allowedPrivateHosts' | 'lookup'> = {}): Promise<URL> {
   const url = new URL(raw);
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new BlockedRequestError('Dozwolone są tylko adresy http(s)');
-  if (url.username || url.password) throw new BlockedRequestError('Adres nie może zawierać danych logowania');
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new BlockedRequestError('Only http(s) addresses are allowed');
+  if (url.username || url.password) throw new BlockedRequestError('The address cannot contain login data');
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if ((opts.allowedPrivateHosts ?? []).includes(host)) return url;
   const addresses = isIP(host) ? [host] : await (opts.lookup ?? defaultLookup)(host).catch(() => [] as string[]);
-  if (!addresses.length) throw new BlockedRequestError(`Nie można rozwiązać adresu ${host}`);
-  if (addresses.some(isPrivateAddress)) throw new BlockedRequestError(`Adres ${host} wskazuje na sieć prywatną lub lokalną — połączenie zablokowane`);
+  if (!addresses.length) throw new BlockedRequestError(`Cannot resolve the address ${host}`);
+  if (addresses.some(isPrivateAddress)) throw new BlockedRequestError(`The address ${host} points to a private or local network; the connection is blocked`);
   return url;
 }
 
 /** Response whose body errors once more than `max` bytes were read. */
 export function limitResponse(res: Response, max: number): Response {
   const declared = Number(res.headers.get('content-length') ?? '');
-  if (Number.isFinite(declared) && declared > max) throw new BlockedRequestError(`Odpowiedź zdalnego agenta jest za duża (${declared} B)`);
+  if (Number.isFinite(declared) && declared > max) throw new BlockedRequestError(`The remote agent response is too large (${declared} B)`);
   if (!res.body) return res;
   let seen = 0;
   const limited = res.body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         seen += chunk.byteLength;
-        if (seen > max) controller.error(new BlockedRequestError(`Odpowiedź zdalnego agenta przekracza ${max} B`));
+        if (seen > max) controller.error(new BlockedRequestError(`The remote agent response exceeds ${max} B`));
         else controller.enqueue(chunk);
       },
     }),
@@ -123,9 +123,9 @@ export function guardedFetch(base: typeof fetch, opts: NetGuardOptions = {}): ty
       if (!REDIRECTS.has(res.status)) return limitResponse(res, maxBytes);
       const location = res.headers.get('location');
       if (!location) return limitResponse(res, maxBytes);
-      if (hop >= maxRedirects) throw new BlockedRequestError('Za dużo przekierowań');
+      if (hop >= maxRedirects) throw new BlockedRequestError('Too many redirects');
       const next = new URL(location, url);
-      if (next.origin !== origin) throw new BlockedRequestError(`Zdalny agent przekierowuje na inny host (${next.host}) — połączenie zablokowane`);
+      if (next.origin !== origin) throw new BlockedRequestError(`The remote agent redirects to another host (${next.host}); the connection is blocked`);
       url = await assertPublicUrl(next, opts);
       if (res.status === 303) req = { ...req, method: 'GET', body: null };
     }

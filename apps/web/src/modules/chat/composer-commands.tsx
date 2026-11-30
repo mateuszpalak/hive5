@@ -17,7 +17,7 @@ export function stopTitle(runs: ChatMessage[], lookup: NameLookup): string {
   return `Zatrzymaj odpowiedź: ${names.join(', ')} (Esc)`;
 }
 
-/** The skill request inserted by the „/” menu — the agent sees its skills by name in its instructions. */
+/** The skill request inserted by the "/" menu: the agent sees its skills by name in its instructions. */
 export function skillRequest(slug: string): string {
   return `użyj skilla „${slug}”: `;
 }
@@ -37,7 +37,7 @@ interface Options {
   onStop: (() => void) | null;
 }
 
-/** „/” commands of a conversation: existing actions (task, handoff, reminder, stop) + skills of its agents. */
+/** "/" commands of a conversation: existing actions (task, handoff, reminder, stop) + skills of its agents. */
 export function useComposerCommands(o: Options): SlashCommand[] {
   const { channel, directory, memberAgentIds, dmAgentId, messages, post, openTask, openHandoff, onStop } = o;
   const memberKey = memberAgentIds.join(',');

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    { "id": "start", "type": "start", "position": { "x": 300, "y": 0 }, "data": { "label": "Start", "inputs": [] } },
+    {
+      "id": "requirements",
+      "type": "agent",
+      "position": { "x": 300, "y": 110 },
+      "data": {
+        "label": "Requirements (PRD)",
+        "agentSlug": "product-discovery",
+        "instruction": "Prepare a PRD for the task \"{{task.title}}\" in the project {{project.name}}.\n\nTask description:\n{{task.description}}\n\nConversation context (if any):\n{{task.context.conversation.transcript}}\n\nRemarks from the previous gate (if rejected): {{approvals.gate_requirements.comment}}\n\nUse the product-discovery and prd-writing skills. Every MUST requirement must have a Given/When/Then acceptance criterion.",
+        "artifact": { "key": "prd", "type": "prd", "title": "PRD: {{task.title}}" },
+        "workspace": "none"
+      }
+    },
+    {
+      "id": "gate_requirements",
+      "type": "approval",
+      "position": { "x": 300, "y": 220 },
+      "data": {
+        "label": "Requirements approval",
+        "approvers": "project_admins",
+        "minApprovals": 1,
+        "criteria": "The PRD describes the problem and the users, has success metrics and a scope (MVP / out of scope), and every MUST requirement has a testable acceptance criterion. Open questions have answers or an owner.",
+        "requiredArtifacts": ["prd"]
+      }
+    },
+    {
+      "id": "plan",
+      "type": "agent",
+      "position": { "x": 300, "y": 330 },
+      "data": {
+        "label": "Technical plan",
+        "agentSlug": "tech-planner",
+        "instruction": "Based on the approved PRD, prepare a technical plan for \"{{task.title}}\".\n\nPRD:\n{{artifacts.prd}}\n\nRemarks from the previous gate (if rejected): {{approvals.gate_plan.comment}}\n\nUse the technical-planning skill. Map every requirement to a step and a test; record significant decisions as ADRs.",
+        "artifact": { "key": "plan", "type": "adr", "title": "Plan: {{task.title}}" },
+        "workspace": "task_worktree"
+      }
+    },
+    {
+      "id": "gate_plan",
+      "type": "approval",
+      "position": { "x": 300, "y": 440 },
+      "data": {
+        "label": "Plan approval",
+        "approvers": "project_admins",
+        "minApprovals": 1,
+        "criteria": "The plan covers all MUST requirements, has vertical steps with verification, safe migrations/contract changes, a test strategy and a rollout and rollback plan. Risks are named and have mitigations.",
+        "requiredArtifacts": ["plan"]
+      }
+    },
+    {
+      "id": "implement",
+      "type": "agent",
+      "position": { "x": 300, "y": 550 },
+      "data": {
+        "label": "Implementation",
+        "agentSlug": "implementer",
+        "instruction": "Implement \"{{task.title}}\" according to the plan and open a pull request.\n\nPlan:\n{{artifacts.plan}}\n\nAcceptance criteria (from the PRD):\n{{artifacts.prd}}\n\nIf this is another iteration, address the remarks:\n- review: {{nodes.review.output.result}}\n- QA tests: {{nodes.tests.output.result}}\n- release gate: {{approvals.gate_release.comment}}\n\nUse the incremental-implementation skill.",
+        "workspace": "task_worktree",
+        "timeoutMinutes": 240
+      }
+    },
+    {
+      "id": "review",
+      "type": "agent",
+      "position": { "x": 300, "y": 660 },
+      "data": {
+        "label": "Code review",
+        "agentSlug": "code-reviewer",
+        "instruction": "Review the pull request {{nodes.implement.output.prUrl}} for the task \"{{task.title}}\". Acceptance criteria:\n{{artifacts.prd}}\n\nPublish the review in the PR and end with a JSON block with the verdict.",
+        "workspace": "none"
+      }
+    },
+    { "id": "review_ok", "type": "condition", "position": { "x": 300, "y": 770 }, "data": { "label": "Review approved?", "expression": "nodes.review.output.verdict == \"approve\"" } },
+    {
+      "id": "tests",
+      "type": "agent",
+      "position": { "x": 300, "y": 880 },
+      "data": {
+        "label": "QA tests",
+        "agentSlug": "qa-tester",
+        "instruction": "Verify the change from the PR {{nodes.implement.output.prUrl}} for \"{{task.title}}\" following the test-strategy skill.\n\nAcceptance criteria:\n{{artifacts.prd}}\n\nPlan (test strategy):\n{{artifacts.plan}}",
+        "artifact": { "key": "qa_report", "type": "artifact", "title": "QA report: {{task.title}}" },
+        "workspace": "task_worktree",
+        "timeoutMinutes": 120
+      }
+    },
+    { "id": "tests_ok", "type": "condition", "position": { "x": 300, "y": 990 }, "data": { "label": "Tests passed?", "expression": "nodes.tests.output.passed == true" } },
+    {
+      "id": "gate_release",
+      "type": "approval",
+      "position": { "x": 300, "y": 1100 },
+      "data": {
+        "label": "Release approval",
+        "approvers": "project_admins",
+        "minApprovals": 1,
+        "criteria": "The PR has an approved review and green CI, the QA report confirms the acceptance criteria are met, the rollout and rollback plan is up to date.",
+        "requiredArtifacts": ["qa_report"]
+      }
+    },
+    {
+      "id": "deploy",
+      "type": "human_task",
+      "position": { "x": 300, "y": 1210 },
+      "data": {
+        "label": "Deploy",
+        "assignee": "task_assignee",
+        "instruction": "Merge the PR {{nodes.implement.output.prUrl}} (squash) and deploy following the project procedure. After the deploy watch the metrics and Sentry for 30 minutes, then mark the step as done (with a link to the release)."
+      }
+    },
+    { "id": "end", "type": "end", "position": { "x": 300, "y": 1320 }, "data": { "label": "Delivered", "outcome": "succeeded" } }
+  ],
+  "edges": [
+    { "id": "e-start-requirements", "source": "start", "target": "requirements" },
+    { "id": "e-requirements-gate", "source": "requirements", "target": "gate_requirements" },
+    { "id": "e-gate-req-ok", "source": "gate_requirements", "target": "plan", "condition": "approved", "label": "Approved" },
+    { "id": "e-gate-req-rejected", "source": "gate_requirements", "target": "requirements", "condition": "rejected", "label": "Needs changes" },
+    { "id": "e-plan-gate", "source": "plan", "target": "gate_plan" },
+    { "id": "e-gate-plan-ok", "source": "gate_plan", "target": "implement", "condition": "approved", "label": "Approved" },
+    { "id": "e-gate-plan-rejected", "source": "gate_plan", "target": "plan", "condition": "rejected", "label": "Needs changes" },
+    { "id": "e-implement-review", "source": "implement", "target": "review" },
+    { "id": "e-review-check", "source": "review", "target": "review_ok" },
+    { "id": "e-review-ok", "source": "review_ok", "target": "tests", "condition": "true", "label": "approve" },
+    { "id": "e-review-changes", "source": "review_ok", "target": "implement", "condition": "false", "label": "request changes" },
+    { "id": "e-tests-check", "source": "tests", "target": "tests_ok" },
+    { "id": "e-tests-ok", "source": "tests_ok", "target": "gate_release", "condition": "true", "label": "passed" },
+    { "id": "e-tests-failed", "source": "tests_ok", "target": "implement", "condition": "false", "label": "failed" },
+    { "id": "e-release-ok", "source": "gate_release", "target": "deploy", "condition": "approved", "label": "Approved" },
+    { "id": "e-release-rejected", "source": "gate_release", "target": "implement", "condition": "rejected", "label": "Needs changes" },
+    { "id": "e-deploy-end", "source": "deploy", "target": "end" }
+  ]
+}

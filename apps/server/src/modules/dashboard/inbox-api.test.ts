@@ -41,12 +41,12 @@ beforeAll(async () => {
   orgId = (await t.identity.listOrgs(ala.id))[0]!.id;
   t.bus.on('inbox.changed', (p) => void inboxEvents.push(p));
   const ch = await api('POST', '/api/chat/channels', ala.token, {
-    name: 'zespół',
+    name: 'team',
     kind: 'public',
   });
   channelId = ch.body.channel.id;
   await api('POST', `/api/chat/channels/${channelId}/join`, bob.token);
-  const [p] = await t.db<{ id: Id }[]>`INSERT INTO projects (org_id, name, slug) VALUES (${orgId}, 'Płatności', 'platnosci') RETURNING id`;
+  const [p] = await t.db<{ id: Id }[]>`INSERT INTO projects (org_id, name, slug) VALUES (${orgId}, 'Payments', 'payments') RETURNING id`;
   projectId = p!.id;
   const pc = await api('POST', '/api/chat/channels', ala.token, {
     name: 'platnosci',
@@ -84,14 +84,14 @@ describe('feature flag', () => {
 describe('mentions, threads, state', () => {
   let mentionId: Id;
   it('a mention is a conversation answered in its thread', async () => {
-    mentionId = (await post(bob.token, channelId, `${mention(ala, 'Ala')} rzucisz okiem na PR?`)).body.message.id;
+    mentionId = (await post(bob.token, channelId, `${mention(ala, 'Ala')} can you take a look at the PR?`)).body.message.id;
     const res = await inbox(ala.token, '?filter=mentions');
     expect(res.body.items).toHaveLength(1);
     expect(res.body.items[0]).toMatchObject({
       id: `thread:${channelId}:${mentionId}`,
       kind: 'mention',
       unread: true,
-      preview: expect.stringContaining('rzucisz okiem'),
+      preview: expect.stringContaining('can you take a look'),
       reply: { kind: 'message', channelId, threadId: mentionId },
     });
     expect(res.body.counts).toMatchObject({ all: 1, mentions: 1 });
@@ -100,7 +100,7 @@ describe('mentions, threads, state', () => {
   });
 
   it('replying in place collapses the mention into the thread and clears it', async () => {
-    await post(ala.token, channelId, 'Jasne, za chwilę', mentionId);
+    await post(ala.token, channelId, 'Sure, in a moment', mentionId);
     const ala1 = await inbox(ala.token);
     // the mention is answered (chat drops it) and nobody else replied since → no thread item
     expect(ala1.body.items.find((i) => i.conversationId === `thread:${channelId}:${mentionId}`)).toBeUndefined();
@@ -110,7 +110,7 @@ describe('mentions, threads, state', () => {
       id: `thread:${channelId}:${mentionId}`,
       kind: 'thread_reply',
       unread: true,
-      preview: 'Ala: Jasne, za chwilę',
+      preview: 'Ala: Sure, in a moment',
     });
   });
 
@@ -137,8 +137,8 @@ describe('mentions, threads, state', () => {
     });
     expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toBeUndefined();
     await new Promise((r) => setTimeout(r, 5));
-    await post(ala.token, channelId, 'Gotowe, zatwierdzone', mentionId);
-    expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toMatchObject({ unread: true, preview: 'Ala: Gotowe, zatwierdzone' });
+    await post(ala.token, channelId, 'Done, approved', mentionId);
+    expect((await inbox(bob.token)).body.items.find((i) => i.id === conv)).toMatchObject({ unread: true, preview: 'Ala: Done, approved' });
 
     const until = new Date(Date.now() + 3600_000).toISOString();
     expect(
@@ -169,7 +169,7 @@ describe('mentions, threads, state', () => {
   });
 
   it('marks everything in a filter as read', async () => {
-    await post(bob.token, channelId, `${mention(ala, 'Ala')} druga sprawa`);
+    await post(bob.token, channelId, `${mention(ala, 'Ala')} another thing`);
     const before = await inbox(ala.token);
     expect(before.body.counts.all).toBeGreaterThan(0);
     const res = await api<{ marked: number }>('POST', '/api/dashboard/inbox/read-all', ala.token, { filter: 'all' });
@@ -182,7 +182,7 @@ describe('mentions, threads, state', () => {
       members: [{ kind: 'user', id: ala.id }],
     });
     const dmId = dm.body.channel.id as Id;
-    await post(bob.token, dmId, 'Masz chwilę?');
+    await post(bob.token, dmId, 'Got a minute?');
     const item = (await inbox(ala.token, '?filter=mentions')).body.items.find((i) => i.kind === 'dm');
     expect(item).toMatchObject({
       id: `channel:${dmId}`,
@@ -191,7 +191,7 @@ describe('mentions, threads, state', () => {
   });
 
   it('filters by project', async () => {
-    await post(bob.token, projectChannelId, `${mention(ala, 'Ala')} w projekcie`);
+    await post(bob.token, projectChannelId, `${mention(ala, 'Ala')} in the project`);
     const res = await inbox(ala.token, `?filter=project&projectId=${projectId}`);
     expect(res.body.items.length).toBe(1);
     expect(res.body.items[0]!.projectId).toBe(projectId);
@@ -203,19 +203,19 @@ describe('mentions, threads, state', () => {
 
 describe('conversation and drafts', () => {
   it('returns thread messages with author names; hides channels the person cannot read', async () => {
-    const root = (await post(ala.token, channelId, 'Plan wdrożenia')).body.message.id;
-    await post(bob.token, channelId, `Dzięki ${mention(ala, 'Ala')}`, root);
+    const root = (await post(ala.token, channelId, 'Rollout plan')).body.message.id;
+    await post(bob.token, channelId, `Thanks ${mention(ala, 'Ala')}`, root);
     const res = await api<ConversationResponse>('GET', `/api/dashboard/inbox/conversation?channelId=${channelId}&threadId=${root}`, bob.token);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       canWrite: true,
       threadId: root,
       draft: '',
-      channel: { id: channelId, name: 'zespół' },
+      channel: { id: channelId, name: 'team' },
     });
     expect(res.body.messages.map((m) => [m.author.name, m.body])).toEqual([
-      ['Ala', 'Plan wdrożenia'],
-      ['Bob', 'Dzięki @Ala'],
+      ['Ala', 'Rollout plan'],
+      ['Bob', 'Thanks @Ala'],
     ]);
     const top = await api<ConversationResponse>('GET', `/api/dashboard/inbox/conversation?channelId=${channelId}`, bob.token);
     expect(top.body.messages.every((m) => m.threadId === null)).toBe(true);
@@ -228,12 +228,12 @@ describe('conversation and drafts', () => {
     expect((await api('GET', `/api/dashboard/inbox/conversation?channelId=${channelId}&threadId=${crypto.randomUUID()}`, bob.token)).status).toBe(404);
   });
 
-  it('saves drafts per conversation and lists them under „Szkice”', async () => {
-    const root = (await post(ala.token, channelId, 'Szkicowy wątek')).body.message.id;
+  it('saves drafts per conversation and lists them under "Drafts"', async () => {
+    const root = (await post(ala.token, channelId, 'Draft thread')).body.message.id;
     const saved = await api('PUT', '/api/dashboard/inbox/drafts', bob.token, {
       channelId,
       threadId: root,
-      body: 'Odpowiem jutro',
+      body: 'I will reply tomorrow',
     });
     expect(saved.status).toBe(200);
     const drafts = await inbox(bob.token, '?filter=drafts');
@@ -242,12 +242,12 @@ describe('conversation and drafts', () => {
       id: `draft:${channelId}:${root}`,
       kind: 'draft',
       unread: false,
-      preview: 'Odpowiem jutro',
+      preview: 'I will reply tomorrow',
       reply: { kind: 'message', channelId, threadId: root },
     });
     expect(drafts.body.counts.drafts).toBe(0);
     const conv = await api<ConversationResponse>('GET', `/api/dashboard/inbox/conversation?channelId=${channelId}&threadId=${root}`, bob.token);
-    expect(conv.body.draft).toBe('Odpowiem jutro');
+    expect(conv.body.draft).toBe('I will reply tomorrow');
     // drafts are private
     expect((await inbox(ala.token, '?filter=drafts')).body.items).toHaveLength(0);
     await api('PUT', '/api/dashboard/inbox/drafts', bob.token, {
@@ -262,7 +262,7 @@ describe('conversation and drafts', () => {
 describe('agent activity and usage', () => {
   let agentId: Id;
   beforeAll(async () => {
-    const [a] = await t.db<{ id: Id }[]>`INSERT INTO agents (org_id, slug, name) VALUES (${orgId}, 'recenzent', 'Recenzent') RETURNING id`;
+    const [a] = await t.db<{ id: Id }[]>`INSERT INTO agents (org_id, slug, name) VALUES (${orgId}, 'reviewer', 'Reviewer') RETURNING id`;
     agentId = a!.id;
     const usage = (cost: number | null) =>
       t.db.json({
@@ -272,16 +272,16 @@ describe('agent activity and usage', () => {
       });
     await t.db`
       INSERT INTO agent_runs (agent_id, org_id, acting_user_id, status, prompt, provider, result, usage, started_at, finished_at, context) VALUES
-        (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Przejrzyj PR', 'claude', 'Wszystko gra', ${usage(0.25)}, now(), now(), ${t.db.json({ channelId })}),
-        (${agentId}, ${orgId}, ${ala.id}, 'blocked', 'Wdróż', 'claude', null, null, now(), null, '{}'::jsonb),
+        (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Review the PR', 'claude', 'All good', ${usage(0.25)}, now(), now(), ${t.db.json({ channelId })}),
+        (${agentId}, ${orgId}, ${ala.id}, 'blocked', 'Deploy', 'claude', null, null, now(), null, '{}'::jsonb),
         (${agentId}, ${orgId}, ${ala.id}, 'succeeded', 'Stare', 'claude', 'ok', ${usage(1)}, now() - interval '3 days', now() - interval '3 days', '{}'::jsonb),
         (${agentId}, ${orgId}, ${bob.id}, 'failed', 'Bob', 'claude', null, ${usage(null)}, now(), now(), '{}'::jsonb)`;
   });
 
   it('lists the person’s runs; blocked ones need action', async () => {
     const res = await inbox(ala.token, '?filter=agent_activity');
-    expect(res.body.items.map((i) => i.title).sort()).toEqual(['Recenzent czeka na Twoją decyzję', 'Recenzent zakończył pracę', 'Recenzent zakończył pracę']);
-    const done = res.body.items.find((i) => i.preview === 'Wszystko gra')!;
+    expect(res.body.items.map((i) => i.title).sort()).toEqual(['Reviewer finished the work', 'Reviewer finished the work', 'Reviewer is waiting for your decision']);
+    const done = res.body.items.find((i) => i.preview === 'All good')!;
     expect(done.reply).toEqual({ kind: 'message', channelId, threadId: null });
     const blocked = res.body.items.find((i) => i.ref?.['status'] === 'blocked')!;
     expect(blocked).toMatchObject({
@@ -296,7 +296,7 @@ describe('agent activity and usage', () => {
     const [{ hasTurns } = { hasTurns: false }] = await t.db<{ hasTurns: boolean }[]>`SELECT to_regclass('agent_turn_usage') IS NOT NULL AS has_turns`;
     if (hasTurns) {
       // per-turn rows win over the run's own usage; runs without turn rows (before v3) still count
-      const [run] = await t.db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE prompt = 'Przejrzyj PR'`;
+      const [run] = await t.db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE prompt = 'Review the PR'`;
       await t.db`
         INSERT INTO agent_turn_usage (run_id, agent_id, org_id, user_id, turn, provider, input_tokens, output_tokens, cost_usd) VALUES
           (${run!.id}, ${agentId}, ${orgId}, ${ala.id}, 1, 'claude', 500, 100, 0.1),
@@ -313,7 +313,7 @@ describe('agent activity and usage', () => {
       expect(own.body.today.totals).toMatchObject({ turns: 2, costUsd: 0.25, costPartial: true });
       expect(own.body.last7Days.totals).toMatchObject({ turns: 3, costUsd: 1.25, inputTokens: 3000 });
     }
-    expect(own.body.last7Days.perAgent).toEqual([{ agentId, name: 'Recenzent', totals: expect.objectContaining({ costUsd: hasTurns ? 1.1 : 1.25 }) }]);
+    expect(own.body.last7Days.perAgent).toEqual([{ agentId, name: 'Reviewer', totals: expect.objectContaining({ costUsd: hasTurns ? 1.1 : 1.25 }) }]);
     const mine = await api<DashboardUsageResponse>('GET', '/api/dashboard/usage', bob.token);
     expect(mine.body).toMatchObject({ scope: 'mine', today: { totals: { turns: 1, costUsd: 0, costPartial: true } } });
     expect((await api('GET', '/api/dashboard/usage?tzOffset=5000', ala.token)).status).toBe(400);
@@ -324,7 +324,7 @@ describe('reminders (chat module service)', () => {
   it('shows fired reminders of the owner; snooze and done go to the chat module', async () => {
     const created = await api<{ reminder: Reminder }>('POST', '/api/chat/reminders', ala.token, {
       target: { kind: 'note' },
-      note: 'Wyślij raport',
+      note: 'Send the report',
       remindAt: new Date(Date.now() + 3600_000).toISOString(),
     });
     expect(created.status).toBe(201);
@@ -380,7 +380,7 @@ describe('reminders (event mirror without the chat module)', () => {
     orgId: org2,
     userId: owner.id,
     target: { kind: 'note' },
-    note: 'Zadzwoń do klienta',
+    note: 'Call the customer',
     remindAt: new Date(Date.now() - 60_000).toISOString(),
     status: 'fired',
     snoozeCount: 0,
@@ -393,7 +393,7 @@ describe('reminders (event mirror without the chat module)', () => {
 
   it('builds the list from reminder events; snooze / done update the mirror', async () => {
     const r = reminder();
-    const later = reminder({ status: 'pending', remindAt: new Date(Date.now() + 3600_000).toISOString(), firedAt: null, note: 'Później' });
+    const later = reminder({ status: 'pending', remindAt: new Date(Date.now() + 3600_000).toISOString(), firedAt: null, note: 'Later' });
     await t2.bus.emit('reminder.fired', { reminder: r });
     await t2.bus.emit('reminder.changed', { reminder: later, change: 'created' });
     await t2.bus.idle();
@@ -401,7 +401,7 @@ describe('reminders (event mirror without the chat module)', () => {
     expect(widget.body).toMatchObject({ source: 'mirror' });
     expect(widget.body.due.map((x) => x.id)).toEqual([r.id]);
     expect(widget.body.upcoming.map((x) => x.id)).toEqual([later.id]);
-    expect((await call<InboxResponse>('GET', '/api/dashboard/inbox?filter=reminders')).body.items).toEqual([expect.objectContaining({ id: `reminder:${r.id}`, title: 'Zadzwoń do klienta' })]);
+    expect((await call<InboxResponse>('GET', '/api/dashboard/inbox?filter=reminders')).body.items).toEqual([expect.objectContaining({ id: `reminder:${r.id}`, title: 'Call the customer' })]);
 
     const sn = await call('POST', `/api/dashboard/inbox/reminders/${r.id}/snooze`, { remindAt: new Date(Date.now() + 3600_000).toISOString() });
     expect(sn.body).toMatchObject({ propagated: false, reminder: { status: 'pending', snoozeCount: 1 } });
@@ -444,7 +444,7 @@ describe('contributors', () => {
           {
             key: 'workflow_gate:r1:g',
             kind: 'workflow_gate',
-            title: 'Zatwierdź wdrożenie',
+            title: 'Approve the rollout',
             link: '/workflows/runs/r1',
             createdAt: new Date().toISOString(),
             ref: { runId: 'r1', nodeId: 'g' },

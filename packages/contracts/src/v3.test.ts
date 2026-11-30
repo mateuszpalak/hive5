@@ -53,7 +53,7 @@ describe('reminders', () => {
   it('validates bodies', () => {
     const at = '2026-11-26T09:00:00.000Z';
     expect(() => createReminderBodySchema.parse({ target: { kind: 'note' }, remindAt: at })).toThrow();
-    expect(createReminderBodySchema.parse({ target: { kind: 'note' }, note: ' kupić mleko ', remindAt: at })).toMatchObject({ note: 'kupić mleko' });
+    expect(createReminderBodySchema.parse({ target: { kind: 'note' }, note: ' buy milk ', remindAt: at })).toMatchObject({ note: 'buy milk' });
     expect(createReminderBodySchema.parse({ target: { kind: 'message', channelId: U1, messageId: U2 }, remindAt: at }).target).toEqual({
       kind: 'message',
       channelId: U1,
@@ -89,8 +89,8 @@ describe('channels: TTL and notifications', () => {
     expect(parseOwnerCommand('!stop')).toBe('stop');
     expect(parseOwnerCommand('  !RESET ')).toBe('reset');
     expect(parseOwnerCommand(`@[Code Reviewer](agent:${A1}) !off`)).toBe('off');
-    expect(parseOwnerCommand('!stop proszę')).toBeNull();
-    expect(parseOwnerCommand('zrób !stop')).toBeNull();
+    expect(parseOwnerCommand('!stop please')).toBeNull();
+    expect(parseOwnerCommand('do !stop')).toBeNull();
     expect(parseOwnerCommand('!start')).toBeNull();
   });
 });
@@ -168,9 +168,9 @@ describe('canvas and channel templates', () => {
   });
 
   it('parses a channel template with defaults', () => {
-    const spec = channelTemplateSpecSchema.parse({ type: 'incident', namePattern: 'inc-{{date}}-{{title}}', variables: [{ key: 'title', label: 'Tytuł', required: true }] });
+    const spec = channelTemplateSpecSchema.parse({ type: 'incident', namePattern: 'inc-{{date}}-{{title}}', variables: [{ key: 'title', label: 'Title', required: true }] });
     expect(spec).toMatchObject({ visibility: 'public', agents: [], ttlDays: null, canvas: null });
-    expect(() => channelTemplateSpecSchema.parse({ namePattern: 'x', variables: [{ key: 'zła nazwa', label: 'x' }] })).toThrow();
+    expect(() => channelTemplateSpecSchema.parse({ namePattern: 'x', variables: [{ key: 'bad name', label: 'x' }] })).toThrow();
     expect(MARKETPLACE_KINDS).toContain('channel-template');
     expect(MARKETPLACE_KINDS_V3).toEqual(MARKETPLACE_KINDS);
   });
@@ -194,10 +194,10 @@ describe('inbox', () => {
   });
   it('merges by id and filters', () => {
     const a = item({ id: inboxConversationId.thread(U1, U2), at: '2026-11-26T10:00:00.000Z' });
-    const a2 = { ...a, at: '2026-11-26T11:00:00.000Z', preview: 'nowsza' };
+    const a2 = { ...a, at: '2026-11-26T11:00:00.000Z', preview: 'newer' };
     const b = item({ id: 'b', kind: 'decision', tags: ['needs_action'], needsAction: true, projectId: U3, at: '2026-11-26T09:00:00.000Z' });
     const merged = mergeInboxItems([[a], [b, a2]]);
-    expect(merged.map((i) => i.preview)).toEqual(['nowsza', '']);
+    expect(merged.map((i) => i.preview)).toEqual(['newer', '']);
     expect(inboxItemMatches(b, 'needs_action', null)).toBe(true);
     expect(inboxItemMatches(a, 'needs_action', null)).toBe(false);
     expect(inboxItemMatches(b, 'project', U3)).toBe(true);
@@ -207,7 +207,7 @@ describe('inbox', () => {
 });
 
 describe('preview features', () => {
-  const d = { id: 'inbox', name: 'Skrzynka', description: '', platforms: ['web' as const, 'desktop' as const], default: false };
+  const d = { id: 'inbox', name: 'Inbox', description: '', platforms: ['web' as const, 'desktop' as const], default: false };
   it('resolves org flag, user toggle and platform', () => {
     expect(resolveFeature(d, {}).enabled).toBe(false);
     expect(resolveFeature(d, { userEnabled: true }).enabled).toBe(true);

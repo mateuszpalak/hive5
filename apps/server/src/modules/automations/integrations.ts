@@ -273,13 +273,13 @@ export class Integrations {
 
   /** Turn integration-wide polling on/off (every poller of the app) and set its interval. */
   async setPolling(orgId: Id, slug: string, input: { enabled: boolean; intervalSeconds?: number | undefined }, userId: Id): Promise<IntegrationSummary> {
-    if (!this.#pollers) throw badRequest('Odpytywanie jest niedostępne');
+    if (!this.#pollers) throw badRequest('Polling is unavailable');
     const raw = await this.rawSettings(orgId, slug);
     const plugin = await this.#plugin(slug, raw?.version ?? undefined);
-    if (!plugin) throw notFound(`Integracja „${slug}” nie jest dostępna`);
+    if (!plugin) throw notFound(`Integration "${slug}" is not available`);
     const pollers = pollersOf(plugin);
     if (input.enabled && Object.keys(pollers).length === 0) {
-      throw badRequest(`Zainstalowana wersja aplikacji „${plugin.name}” nie obsługuje odpytywania — zaktualizuj ją w Marketplace`);
+      throw badRequest(`The installed version of the app "${plugin.name}" does not support polling; update it in the Marketplace`);
     }
     const current = await this.#pollers.listForIntegration(orgId, slug);
     for (const [id, def] of Object.entries(pollers)) {
@@ -300,7 +300,7 @@ export class Integrations {
   }
 
   /**
-   * Integrations of the org (Ustawienia → Integracje): apps installed from the Marketplace, plus
+   * Integrations of the org (Settings → Integrations): apps installed from the Marketplace, plus
    * settings saved without it (no marketplace module, or legacy rows holding their own secrets).
    * Apps that merely exist in plugins/ are not listed — they are installed from the Marketplace.
    * An installed app whose plugin is missing stays listed (`available: false`) so its config is
@@ -340,7 +340,7 @@ export class Integrations {
    */
   async save(orgId: Id, slug: string, input: { enabled?: boolean | undefined; settings?: Record<string, unknown> | undefined }, userId: Id): Promise<IntegrationSummary> {
     const plugin = await this.#plugin(slug);
-    if (!plugin) throw notFound(`Integracja „${slug}” nie jest dostępna`);
+    if (!plugin) throw notFound(`Integration "${slug}" is not available`);
     const fields = plugin.settingsFields;
     const fieldKeys = new Set(fields.map((f) => f.key));
     const secretKeys = new Set(fields.filter((f) => f.type === 'secret').map((f) => f.key));
@@ -353,7 +353,7 @@ export class Integrations {
     const extras: Record<string, unknown> = { ...(row?.settings ?? {}) };
     for (const [key, value] of Object.entries(input.settings ?? {})) {
       if (value === undefined) continue;
-      if (secretKeys.has(key) && value !== null && typeof value !== 'string') throw badRequest(`Pole „${key}” musi być tekstem`);
+      if (secretKeys.has(key) && value !== null && typeof value !== 'string') throw badRequest(`The field "${key}" must be text`);
       const clean = typeof value === 'string' ? value.trim() : value;
       if (clean === null || clean === '') delete next[key];
       else next[key] = clean;
@@ -363,7 +363,7 @@ export class Integrations {
     }
     const enabled = input.enabled ?? (await this.rawSettings(orgId, slug))?.enabled ?? true;
     const parsed = plugin.settingsSchema.safeParse(await this.#withMapping(orgId, slug, next as JsonObject));
-    if (!parsed.success && enabled) throw badRequest('Niepoprawne ustawienia integracji', zodIssues(parsed.error));
+    if (!parsed.success && enabled) throw badRequest('Invalid integration settings', zodIssues(parsed.error));
 
     const marketplace = this.#marketplace();
     const db = this.#ctx.db;
@@ -373,7 +373,7 @@ export class Integrations {
         try {
           await marketplace.install({ orgId, kind: 'app', slug, actingUserId: userId });
         } catch (err) {
-          throw badRequest(`Nie udało się zainstalować aplikacji „${plugin.name}”: ${(err as Error).message}`);
+          throw badRequest(`Could not install the app "${plugin.name}": ${(err as Error).message}`);
         }
       }
       if (Object.keys(fieldPatch).length) await marketplace.updateSettings({ orgId, kind: 'app', slug, patch: fieldPatch, actingUserId: userId });
@@ -445,18 +445,18 @@ export class Integrations {
   /** Test the connection with the stored settings, or with unsaved `draft` values merged on top. */
   async test(orgId: Id, slug: string, draft?: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
     const plugin = await this.#plugin(slug);
-    if (!plugin) throw notFound(`Integracja „${slug}” nie jest dostępna`);
+    if (!plugin) throw notFound(`Integration "${slug}" is not available`);
     const merged: Record<string, unknown> = { ...((await this.rawSettings(orgId, slug))?.settings ?? {}) };
     for (const [k, v] of Object.entries(draft ?? {})) if (isSet(v)) merged[k] = typeof v === 'string' ? v.trim() : v;
     const parsed = plugin.settingsSchema.safeParse(await this.#withMapping(orgId, slug, merged as JsonObject));
     if (!parsed.success)
       return {
         ok: false,
-        message: `Uzupełnij ustawienia: ${zodIssues(parsed.error)
+        message: `Complete the settings: ${zodIssues(parsed.error)
           .map((i) => i.path || i.message)
           .join(', ')}`,
       };
-    if (!plugin.testConnection) return { ok: true, message: 'Ustawienia poprawne (integracja nie udostępnia testu połączenia)' };
+    if (!plugin.testConnection) return { ok: true, message: 'The settings are valid (the integration has no connection test)' };
     try {
       return await plugin.testConnection(this.#appContext(orgId, slug, parsed.data as JsonObject));
     } catch (err) {
@@ -483,7 +483,7 @@ export class Integrations {
               return await tool.handler(input, callCtx);
             } catch (err) {
               ctx.log.warn({ err, tool: tool.name }, 'tool failed');
-              return { content: `Błąd narzędzia ${tool.name} (${slug}): ${(err as Error).message}`, isError: true };
+              return { content: `Error of the tool ${tool.name} (${slug}): ${(err as Error).message}`, isError: true };
             }
           },
         });
@@ -504,25 +504,25 @@ export class Integrations {
   async checkAction(orgId: Id, action: string, input: JsonObject, idempotencyKey: string): Promise<ActionCheckResult> {
     const slug = action.split('.')[0] ?? '';
     const loaded = await this.load(orgId, slug);
-    if (!loaded) return { status: 'unknown', reason: `Integracja „${slug}” nie jest skonfigurowana` };
+    if (!loaded) return { status: 'unknown', reason: `Integration "${slug}" is not configured` };
     const checks = (loaded.plugin as AppPlugin & { actionChecks?: Record<string, { check(ctx: AppContext, input: Record<string, unknown>, key: string): Promise<ActionCheckResult> }> }).actionChecks;
     const check = checks?.[action];
-    if (!check) return { status: 'unknown', reason: `Zainstalowana wersja aplikacji „${slug}” nie potrafi sprawdzić, czy akcja ${action} została wykonana (zaktualizuj ją w Marketplace)` };
+    if (!check) return { status: 'unknown', reason: `The installed version of the app "${slug}" cannot check whether the action ${action} was done (update it in the Marketplace)` };
     try {
       return await check.check(loaded.ctx, input, idempotencyKey);
     } catch (err) {
-      return { status: 'unknown', reason: `Nie udało się sprawdzić efektu akcji ${action}: ${(err as Error).message}` };
+      return { status: 'unknown', reason: `Could not check the effect of the action ${action}: ${(err as Error).message}` };
     }
   }
 
   async runAction(orgId: Id, action: string, input: JsonObject): Promise<JsonObject> {
     const slug = action.split('.')[0] ?? '';
     const loaded = await this.load(orgId, slug);
-    if (!loaded) throw badRequest(`Integracja „${slug}” nie jest skonfigurowana`);
+    if (!loaded) throw badRequest(`Integration "${slug}" is not configured`);
     const def = loaded.plugin.actions?.[action];
-    if (!def) throw notFound(`Nieznana akcja „${action}”`);
+    if (!def) throw notFound(`Unknown action "${action}"`);
     const parsed = def.inputSchema.safeParse(input);
-    if (!parsed.success) throw badRequest(`Niepoprawne parametry akcji ${action}`, zodIssues(parsed.error));
+    if (!parsed.success) throw badRequest(`Invalid parameters of the action ${action}`, zodIssues(parsed.error));
     return def.run(loaded.ctx, parsed.data);
   }
 

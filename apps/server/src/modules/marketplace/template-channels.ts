@@ -23,7 +23,7 @@ import { channelTemplateManifestSchema, type ChannelTemplateManifest } from './c
 import type { MarketplaceServiceImpl } from './service.ts';
 
 /**
- * PLAN §15.1 p.10 — „Nowy kanał z szablonu”: template picker data, preview and the creation flow
+ * PLAN §15.1 p.10: "New channel from a template": template picker data, preview and the creation flow
  * (channel + canvas + agents + pins + TTL). Templates must be installed in the org (admins can
  * install one right from the picker; installing also installs the template's agents, workflows
  * and automations as dependencies).
@@ -139,17 +139,17 @@ export function localDate(now: Date, timeZone?: string): string {
 }
 
 /** Placeholder of an empty optional variable inside the channel document. */
-export const EMPTY_VALUE_TEXT = 'do ustalenia';
+export const EMPTY_VALUE_TEXT = 'to be decided';
 
 /**
- * A one-line text with empty variables left out: `Sprint 4 (2026-11-30 – ): ` → `Sprint 4 (od
+ * A one-line text with empty variables left out: `Sprint 4 (2026-11-30 – ): ` → `Sprint 4 (from
  * 2026-11-30)`; empty brackets, dangling separators and a trailing colon go away.
  */
 export function tidyLine(text: string): string {
   let s = text.replace(/\s+/g, ' ');
   s = s.replace(/\(\s*[–-]?\s*\)/g, '');
-  s = s.replace(/\(\s*([^()]*?\S)\s*[–-]\s*\)/g, '(od $1)');
-  s = s.replace(/\(\s*[–-]\s*([^()]*?\S)\s*\)/g, '(do $1)');
+  s = s.replace(/\(\s*([^()]*?\S)\s*[–-]\s*\)/g, '(from $1)');
+  s = s.replace(/\(\s*[–-]\s*([^()]*?\S)\s*\)/g, '(until $1)');
   s = s.replace(/\s+([:,)])/g, '$1').replace(/\(\s+/g, '(');
   s = s.replace(/(?:\s*[:·,–-])+\s*$/u, '').replace(/^\s*(?:[:·,–-]\s*)+/u, '');
   s = s.replace(/\s*·\s*(?=·|$)/g, '');
@@ -172,12 +172,12 @@ export function renderTemplate(
   const vars: Record<string, string> = {};
   for (const f of fields) {
     const given = input.variables[f.key]?.trim();
-    // defaults may use the built-ins („{{date}}” = today of the creator)
+    // defaults may use the built-ins ("{{date}}" = today of the creator)
     vars[f.key] = given || (f.default ? renderTemplateVariables(f.default, builtins).trim() : '');
   }
   const missing = fields.filter((f) => f.required && !vars[f.key]).map((f) => f.key);
   const base: Record<string, string> = { ...builtins, ...vars };
-  // empty variables: left out of the name and the topic, „do ustalenia” in the document
+  // empty variables: left out of the name and the topic, "to be decided" in the document
   const channelName = input.nameOverride?.trim() ? channelNameFrom(input.nameOverride) : channelNameFrom(renderTemplateVariables(spec.namePattern, base));
   const all = { ...base, channel: channelName };
   const topic = tidyLine(renderTemplateVariables(spec.topic, all)).slice(0, 250);
@@ -257,10 +257,10 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
 
   async function channelFor(userId: Id, orgId: Id, channelId: Id, write: boolean): Promise<Channel> {
     const chat = ctx.services.optional('chat');
-    if (!chat) throw new HttpError(503, 'chat_unavailable', 'Moduł czatu nie jest dostępny');
+    if (!chat) throw new HttpError(503, 'chat_unavailable', 'The chat module is not available');
     const channel = await chat.getChannel(channelId).catch(() => null);
-    if (!channel || channel.orgId !== orgId || !(await chat.canRead(userId, channelId))) throw notFound('Kanał nie istnieje');
-    if (write && !(await chat.canWrite(userId, channelId))) throw forbidden('Nie możesz zmieniać tego kanału');
+    if (!channel || channel.orgId !== orgId || !(await chat.canRead(userId, channelId))) throw notFound('The channel does not exist');
+    if (write && !(await chat.canWrite(userId, channelId))) throw forbidden('You cannot change this channel');
     return channel;
   }
 
@@ -303,7 +303,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     async preview(orgId: Id, user: { name: string }, body: unknown): Promise<RenderedTemplate> {
       const input = createChannelFromTemplateBodySchema.parse(body);
       const entry = await templateEntry(orgId, input.slug);
-      if (!entry) throw notFound(`Nie znaleziono szablonu „${input.slug}”`);
+      if (!entry) throw notFound(`Template "${input.slug}" not found`);
       const project = input.projectId ? await ctx.identity.getProject(input.projectId).catch(() => null) : null;
       return renderTemplate(entry.manifest.channelTemplate, await canvasTextOf(entry.manifest, entry.dir), {
         variables: input.variables,
@@ -317,30 +317,30 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     async create(orgId: Id, user: { id: Id; name: string; role: OrgRole }, body: unknown): Promise<CreateFromTemplateResult> {
       const input = createChannelFromTemplateBodySchema.parse(body);
       const chat = ctx.services.optional('chat');
-      if (!chat?.createChannel) throw new HttpError(503, 'chat_unavailable', 'Moduł czatu nie jest dostępny');
+      if (!chat?.createChannel) throw new HttpError(503, 'chat_unavailable', 'The chat module is not available');
       const warnings: string[] = [];
 
       // 1. the template must be installed (admins install it on the fly, with its dependencies)
       let installed = await marketplace.getInstalledItem({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug });
       let justInstalled = false;
       if (!installed) {
-        if (!roleAtLeast(user.role, 'admin')) throw forbidden('Ten szablon nie jest zainstalowany w organizacji — poproś administratora o instalację');
-        if (!(await marketplace.orgIndex(orgId)).has(CHANNEL_TEMPLATE_KIND, input.slug)) throw notFound(`Nie znaleziono szablonu „${input.slug}”`);
+        if (!roleAtLeast(user.role, 'admin')) throw forbidden('This template is not installed in the organization; ask an admin to install it');
+        if (!(await marketplace.orgIndex(orgId)).has(CHANNEL_TEMPLATE_KIND, input.slug)) throw notFound(`Template "${input.slug}" not found`);
         await marketplace.installWithPlan({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug, actingUserId: user.id, ...(input.version ? { version: input.version } : {}) });
         installed = await marketplace.getInstalledItem({ orgId, kind: CHANNEL_TEMPLATE_KIND, slug: input.slug });
         justInstalled = true;
       }
-      if (!installed) throw notFound(`Nie znaleziono szablonu „${input.slug}”`);
-      if (!installed.installation.enabled) throw new HttpError(409, 'disabled', 'Ten szablon jest wyłączony w organizacji');
+      if (!installed) throw notFound(`Template "${input.slug}" not found`);
+      if (!installed.installation.enabled) throw new HttpError(409, 'disabled', 'This template is turned off in the organization');
       if (input.version && input.version !== installed.installation.version) {
-        throw badRequest(`Zainstalowana jest wersja ${installed.installation.version} szablonu — zaktualizuj go w marketplace, aby użyć wersji ${input.version}`);
+        throw badRequest(`Version ${installed.installation.version} of the template is installed; update it in the marketplace to use version ${input.version}`);
       }
       const manifest = channelTemplateManifestSchema.parse(installed.manifest);
       const spec = manifest.channelTemplate;
 
       // 2. render
       const project = input.projectId ? await ctx.identity.getProject(input.projectId).catch(() => null) : null;
-      if (input.projectId && project?.orgId !== orgId) throw badRequest('Nieznany projekt');
+      if (input.projectId && project?.orgId !== orgId) throw badRequest('Unknown project');
       const canvasText = await canvasTextOf(manifest, installed.dir);
       const tz = input.timeZone ? { timeZone: input.timeZone } : {};
       const rendered = renderTemplate(spec, canvasText, { variables: input.variables, creator: user.name, project: project?.name ?? null, ...tz, ...(input.name ? { nameOverride: input.name } : {}) });
@@ -348,14 +348,14 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
         const labels = formVariables(spec, canvasText)
           .filter((v) => rendered.missing.includes(v.key))
           .map((v) => v.label);
-        throw badRequest(`Uzupełnij: ${labels.join(', ')}`, { missing: rendered.missing });
+        throw badRequest(`Fill in: ${labels.join(', ')}`, { missing: rendered.missing });
       }
       // 3. agents (members of the new channel)
       const agents: { slug: string; id: Id | null }[] = [];
       for (const slug of spec.agents) {
         const id = await agentBySlug(orgId, slug, justInstalled ? 3000 : 0);
         agents.push({ slug, id });
-        if (!id) warnings.push(`Agent „${slug}” nie jest dostępny w organizacji — nie został dodany do kanału`);
+        if (!id) warnings.push(`Agent "${slug}" is not available in the organization; it was not added to the channel`);
       }
 
       // 4. channel (+ TTL); a taken generated name gets a numeric suffix (archived channels keep theirs)
@@ -379,7 +379,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
             templateSlug: input.slug,
           });
         } catch (err) {
-          const taken = err instanceof HttpError && err.status === 400 && /już istnieje/.test(err.message);
+          const taken = err instanceof HttpError && err.status === 400 && /already exists/.test(err.message);
           if (!taken || input.name || attempt >= 8) throw err;
           const suffix = `-${attempt + 2}`;
           name = `${rendered.channelName.slice(0, 80 - suffix.length)}${suffix}`;
@@ -390,24 +390,24 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       if (spec.ttlDays !== null) {
         const ch = await chat.getChannel(channelId).catch(() => null);
         ttlDays = ch?.ttlDays ?? null;
-        if (ttlDays !== spec.ttlDays) warnings.push(`Nie udało się ustawić czasu życia kanału (${spec.ttlDays} dni) — serwer czatu tego nie obsługuje`);
+        if (ttlDays !== spec.ttlDays) warnings.push(`Could not set the channel lifetime (${spec.ttlDays} days); the chat server does not support it`);
       }
 
       // 5. canvas
       let canvas: CanvasDocument | null = null;
       if (final.canvas) {
         const canvasSvc = ctx.services.optional('canvas');
-        if (!canvasSvc) warnings.push('Dokument kanału nie jest dostępny na tym serwerze — pominięto dokument startowy');
+        if (!canvasSvc) warnings.push('The channel document is not available on this server; the starting document was skipped');
         else if (!(await (ctx.services.optional('features')?.isOrgEnabled(PREVIEW_FEATURE_IDS.canvas, orgId) ?? Promise.resolve(true)).catch(() => false))) {
           // the preview feature is switched off for the org: REST, agent and MCP tools refuse it too
-          warnings.push('Dokument kanału jest wyłączony w tej organizacji — pominięto dokument startowy');
+          warnings.push('The channel document is turned off in this organization; the starting document was skipped');
         } else {
           const res = await canvasSvc.set(channelId, { body: final.canvas.body, title: final.canvas.title || `#${name}`, expectedRevision: 0 }, { kind: 'user', id: user.id }).catch((err: unknown) => {
             ctx.log.warn({ err, channelId }, 'template canvas failed');
             return null;
           });
           if (res?.ok) canvas = res.canvas;
-          else warnings.push('Nie udało się utworzyć dokumentu kanału');
+          else warnings.push('Could not create the channel document');
         }
       }
 
@@ -416,7 +416,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       let position = 0;
       for (const slug of spec.workflows) {
         const def = await workflowsSvc?.getDefinitionBySlug(orgId, slug).catch(() => null);
-        if (!def) warnings.push(`Workflow „${slug}” nie jest dostępny w organizacji — przypięto odnośnik do marketplace`);
+        if (!def) warnings.push(`Workflow "${slug}" is not available in the organization; a link to the marketplace was pinned`);
         await db`
           INSERT INTO channel_pins (org_id, channel_id, kind, slug, ref_id, label, position, created_by)
           VALUES (${orgId}, ${channelId}, 'workflow', ${slug}, ${def?.id ?? null}, ${def?.name ?? slug}, ${position++}, ${user.id})
@@ -431,7 +431,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
       for (const slug of spec.automations) {
         // the automation installed from the catalog (oldest first)
         const auto = (orgAutomations ?? []).filter((a) => a.catalogSlug === slug).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-        if (!auto) warnings.push(`Automatyzacja „${slug}” nie jest dostępna w organizacji — przypięto odnośnik do marketplace`);
+        if (!auto) warnings.push(`Automation "${slug}" is not available in the organization; a link to the marketplace was pinned`);
         await db`
           INSERT INTO channel_pins (org_id, channel_id, kind, slug, ref_id, label, position, created_by)
           VALUES (${orgId}, ${channelId}, 'automation', ${slug}, ${auto?.id ?? null}, ${auto?.name ?? slug}, ${position++}, ${user.id})
@@ -468,7 +468,7 @@ export function createTemplateChannels(ctx: ModuleContext, marketplace: Marketpl
     async unpin(userId: Id, orgId: Id, channelId: Id, pinId: Id): Promise<ChannelPinView[]> {
       await channelFor(userId, orgId, channelId, true);
       const removed = await db`DELETE FROM channel_pins WHERE id = ${pinId} AND channel_id = ${channelId} RETURNING id`;
-      if (!removed.length) throw notFound('Nie znaleziono przypięcia');
+      if (!removed.length) throw notFound('Pin not found');
       const pins = await pinsOf(channelId);
       await bus.emit('marketplace.channel.pins.changed', { channelId, pins }, { audience: [{ channel: channelId }, { topic: `channel:${channelId}` }] });
       return pins;

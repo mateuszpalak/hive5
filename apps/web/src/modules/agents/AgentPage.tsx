@@ -89,7 +89,7 @@ function RunRow({ run }: { run: AgentRunDetails }) {
   );
 }
 
-function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped to put the cursor in the prompt (setup checklist „Pierwsze zadanie”) */ focusSignal?: number }) {
+function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped to put the cursor in the prompt (setup checklist "First task") */ focusSignal?: number }) {
   const { project, projects } = useSession();
   const navigate = useNavigate();
   const start = useStartRun(agent.id);
@@ -101,7 +101,7 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const { repos } = useProjectRepos(repoServer && projectId ? projectId : null);
   const [repoId, setRepoId] = useState('');
   const repoValue = repos.some((r) => r.id === repoId) ? repoId : '';
-  // PLQ-433: „Najpierw plan” for this run (an agent that always plans first cannot be switched off here)
+  // PLQ-433: "Plan first" for this run (an agent that always plans first cannot be switched off here)
   const [planFirst, setPlanFirst] = useState(false);
   const providers = useAgentOptions().data?.providers;
   const planSupport = providerPlanSupport(providers, agent.provider);
@@ -109,9 +109,9 @@ function StartRun({ agent, focusSignal = 0 }: { agent: AgentDetails; /** bumped 
   const providerName = providers?.find((p) => p.id === agent.provider)?.name ?? null;
   const planFirstOn = Boolean(agent.planFirst) || planFirst;
   const planServer = useServerCapability('plan-first') !== false;
-  // PLQ-430: the level of this one run (empty = inherited); Full asks for press-and-hold on „Uruchom”
+  // PLQ-430: the level of this one run (empty = inherited); Full asks for press-and-hold on "Run"
   const [autonomy, setAutonomy] = useState<RunAutonomyChoice>('');
-  // „Zleć zadanie” on a profile card opens the agent with ?task=1: start typing right away
+  // "Assign a task" on a profile card opens the agent with ?task=1: start typing right away
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const wantsTask = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)['task'] !== undefined });
   useEffect(() => {
@@ -336,7 +336,7 @@ function Details({ agent }: { agent: AgentDetails }) {
 }
 
 /**
- * The „Profil agenta” block: the agent page's right sidebar, and the agent profile other screens
+ * The "Agent profile" block: the agent page's right sidebar, and the agent profile other screens
  * show through the `profile.agent` slot (the chat's right sidebar, PLQ-463).
  */
 export function AgentProfileBlock({ agent, canManage }: { agent: AgentDetails; canManage: boolean }) {

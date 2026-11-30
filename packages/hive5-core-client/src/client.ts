@@ -66,8 +66,8 @@ export const CLIENT_ERROR = {
 
 /**
  * The daemon cannot be used by this client: another protocol, or a contract revision outside what
- * the client supports. `message` is the Polish sentence for the UI („Hive5 Core wymaga
- * aktualizacji…”); `compatibility` says which side must be updated.
+ * the client supports. `message` is the sentence for the UI ("Hive5 Core needs an
+ * update…"); `compatibility` says which side must be updated.
  */
 export class CoreIncompatibleError extends CoreRpcError {
   override name = 'CoreIncompatibleError';
@@ -279,7 +279,7 @@ export class Hive5CoreClient extends EventEmitter<Hive5CoreClientEvents> {
     return this.#contract;
   }
 
-  /** set while the last (re)connect found an incompatible daemon (UI: „Hive5 Core wymaga aktualizacji”) */
+  /** set while the last (re)connect found an incompatible daemon (UI: "Hive5 Core needs an update") */
   get incompatibility(): CoreIncompatibleError | null {
     return this.#incompatible;
   }

@@ -29,7 +29,7 @@ new art; without one the mascot still breathes, tilts and hops, but doesn't blin
 | `implementer.webp` | in place (256×256) | Implementer 🛠️ | a yellow felt hard hat and a plush wrench / screwdriver |
 | `product-discovery.webp` | in place (256×256) | Product Discovery 🧭 | an explorer hat and a felt compass, a tiny rolled map |
 | `qa-tester.webp` | in place (256×256) | QA Tester 🧪 | lab goggles on the forehead and a felt test tube with a glowing drop |
-| `team-digest.webp` | in place (256×256) | Kronikarz (team-digest) ☀️ | a newsboy cap and a small felt newspaper / scroll, a morning sun badge |
+| `team-digest.webp` | in place (256×256) | team digest agent (`team-digest`) ☀️ | a newsboy cap and a small felt newspaper / scroll, a morning sun badge |
 | `tech-planner.webp` | in place (256×256) | Tech Planner 🗺️ | a blueprint roll under the arm and a pencil behind an antenna |
 
 ## Art brief (every file)

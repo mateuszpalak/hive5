@@ -24,7 +24,7 @@ import type { AgentDetails } from './types';
  * Agents learn from people — the agent-side UI:
  *  - proposals of the agent to change its own instructions (diff, accept / edit / reject),
  *  - ratings of its replies for the owner (👍 / 👎, reasons, comments),
- *  - „Prosto / Technicznie” reply style of the signed-in person (Ustawienia → profil).
+ *  - "Simple / Technical" reply style of the signed-in person (Settings → profile).
  */
 
 const learningKeys = {
@@ -340,7 +340,7 @@ const STYLE_OPTIONS: { id: AgentReplyStyle | null; label: string; hint: string }
   ...AGENT_REPLY_STYLES.map((s) => ({ id: s, label: AGENT_REPLY_STYLE_LABELS[s], hint: AGENT_REPLY_STYLE_HINTS[s] })),
 ];
 
-/** Ustawienia → Przegląd i profil: how agents answer me */
+/** Settings → Overview and profile: how agents answer me */
 export function ReplyStyleSettingsCard() {
   const [style, setStyle] = useReplyStyle();
   const options = useMemo(() => STYLE_OPTIONS, []);

@@ -103,8 +103,8 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
 
   it('runs a server turn through the daemon', async () => {
     expect((await api<{ server: string }>('GET', '/api/agents/runtime')).body.server).toBe('core');
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Binarny', permissions: 'full' })).body.agent;
-    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'cześć' })).body.run.id;
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Binary', permissions: 'full' })).body.agent;
+    const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'hi' })).body.run.id;
     const done = await waitFor(async () => {
       const r = await runOf(runId);
       return ['succeeded', 'failed'].includes(r.run.status) ? r : null;
@@ -112,11 +112,11 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
     expect(done.run.error).toBeNull();
     expect(done.run.status).toBe('succeeded');
     expect(done.run.runtime).toBe('core');
-    expect(done.run.result).toContain('cześć');
+    expect(done.run.result).toContain('hi');
   });
 
   it('relays an ask-first tool permission', async () => {
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Pytający', permissions: 'ask_first' })).body.agent;
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Asking', permissions: 'ask_first' })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'tool:Bash:ls' })).body.run.id;
     const blocked = await waitFor(async () => {
       const r = await runOf(runId);
@@ -132,7 +132,7 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
   });
 
   it('survives a hive-server restart in the middle of a turn', async () => {
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Wytrwały', permissions: 'full' })).body.agent;
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Persistent', permissions: 'full' })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'slow:2' })).body.run.id;
     // wait until the session exists in the daemon (a run still being prepared is cancelled by a shutdown)
     await waitFor(async () => {
@@ -156,7 +156,7 @@ describe.skipIf(!enabled)('hive5-core binary conformance', () => {
     const client = await Hive5CoreClient.connect({ socketPath: socket, clientName: 'test', clientVersion: '0' });
     await client.call('runner.configure', { server: url, deviceToken: reg.token, enable: true });
     await waitFor(async () => (await api<{ devices: Device[] }>('GET', '/api/runners/devices')).body.devices.find((d) => d.id === reg.device.id)?.online);
-    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Lokalny', permissions: 'ask_first', runnerTarget: `device:${reg.device.id}` })).body.agent;
+    const agent = (await api<{ agent: AgentDetails }>('POST', '/api/agents', { name: 'Local', permissions: 'ask_first', runnerTarget: `device:${reg.device.id}` })).body.agent;
     const runId = (await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'tool:Bash:ls' })).body.run.id;
     const blocked = await waitFor(async () => {
       const r = await runOf(runId);

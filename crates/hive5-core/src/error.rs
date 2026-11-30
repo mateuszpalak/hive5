@@ -239,7 +239,7 @@ impl RpcError {
         Self::new(code::NOT_FOUND, reason, message)
     }
     pub fn session_not_found(id: &str) -> Self {
-        Self::not_found(ErrorReason::SessionNotFound, format!("Nie ma sesji {id}"))
+        Self::not_found(ErrorReason::SessionNotFound, format!("No session {id}"))
     }
     pub fn invalid_state(reason: ErrorReason, message: impl Into<String>) -> Self {
         Self::new(code::INVALID_STATE, reason, message)
@@ -254,7 +254,7 @@ impl RpcError {
         Self::new(code::SPAWN_FAILED, reason, message)
     }
     pub fn replay_gap(oldest_seq: u64) -> Self {
-        Self::new(code::REPLAY_GAP, ErrorReason::ReplayGap, "Zdarzenia po tym numerze nie są już dostępne").with("oldestSeq", json!(oldest_seq))
+        Self::new(code::REPLAY_GAP, ErrorReason::ReplayGap, "Events after this number are no longer available").with("oldestSeq", json!(oldest_seq))
     }
     pub fn unsupported(message: impl Into<String>) -> Self {
         Self::new(code::UNSUPPORTED, ErrorReason::UnsupportedPlatform, message)

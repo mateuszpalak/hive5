@@ -29,7 +29,7 @@ import { noticeFromNotification, pushNotice } from './notice-island/store';
 
 function NotificationBridge() {
   const navigate = useNavigate();
-  // path + query: another tab of the open DM (`?c=`) is not „on screen”
+  // path + query: another tab of the open DM (`?c=`) is not "on screen"
   const here = useRouterState({ select: (s) => s.location.pathname + s.location.searchStr });
   const { settings } = useSession();
   useEffect(() => installAudioUnlock(), []);

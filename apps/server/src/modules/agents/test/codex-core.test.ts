@@ -68,13 +68,13 @@ describe('Codex in hive5-core (PLQ-427)', () => {
     await mkdir(home, { recursive: true });
     await writeFile(join(home, 'fake-env.json'), JSON.stringify({ FAKE_CODEX_SCENARIO: 'text' }));
     const agent = (
-      await t.app.inject({ method: 'POST', url: '/api/agents', headers: t.bearer(member.token), payload: { name: 'Kodeks', provider: 'codex', model: 'default', permissions: 'ask_first' } })
+      await t.app.inject({ method: 'POST', url: '/api/agents', headers: t.bearer(member.token), payload: { name: 'Codex', provider: 'codex', model: 'default', permissions: 'ask_first' } })
     ).json() as { agent: AgentDetails };
-    const started = (await t.app.inject({ method: 'POST', url: `/api/agents/${agent.agent.id}/runs`, headers: t.bearer(member.token), payload: { prompt: 'Cześć' } })).json() as {
+    const started = (await t.app.inject({ method: 'POST', url: `/api/agents/${agent.agent.id}/runs`, headers: t.bearer(member.token), payload: { prompt: 'Hi' } })).json() as {
       run: AgentRunDetails;
     };
     const handle = (t.services.agents as unknown as { getHandle(id: string): { done: Promise<{ status: string; result: string | null }> } }).getHandle(started.run.id);
-    expect(await handle.done).toMatchObject({ status: 'succeeded', result: 'Echo: Cześć' });
+    expect(await handle.done).toMatchObject({ status: 'succeeded', result: 'Echo: Hi' });
     const start = core.calls.filter((c) => c.method === 'session.start').map((c) => c.params as SessionStartParams & { kind: 'agent' })[0]!;
     expect(start.agent).toMatchObject({ provider: 'codex', codexHome: home, model: 'default', permissionMode: 'ask_first' });
     expect(start.agent).not.toHaveProperty('claudeConfigDir');

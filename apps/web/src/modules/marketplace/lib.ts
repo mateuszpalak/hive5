@@ -80,7 +80,7 @@ export function planSummary(steps: PlanStepView[]): { install: PlanStepView[]; u
   };
 }
 
-/** "1 element" / "2 elementy" / "5 elementów" */
+/** Polish plural of "item": "1 element" / "2 elementy" / "5 elementów" */
 export function pluralElements(n: number): string {
   if (n === 1) return '1 element';
   const mod10 = n % 10;

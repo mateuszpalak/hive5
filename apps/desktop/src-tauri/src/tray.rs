@@ -7,9 +7,9 @@ use tauri::AppHandle;
 const TRAY_ID: &str = "main";
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "Pokaż Hive5", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "Show Hive5", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Zakończ", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &separator, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
@@ -36,8 +36,8 @@ pub fn set_unread(app: &AppHandle, count: u32) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let tooltip = match count {
             0 => "Hive5".to_string(),
-            1 => "Hive5 — 1 nieprzeczytana".to_string(),
-            n => format!("Hive5 — {n} nieprzeczytanych"),
+            1 => "Hive5: 1 unread".to_string(),
+            n => format!("Hive5: {n} unread"),
         };
         let _ = tray.set_tooltip(Some(tooltip));
         #[cfg(target_os = "macos")]

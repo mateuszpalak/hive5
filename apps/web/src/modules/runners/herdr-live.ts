@@ -12,10 +12,10 @@ export function herdrLiveLink(deviceId: string, sessionId: string): string {
   return `/herdr/${deviceId}/${encodeURIComponent(sessionId)}`;
 }
 
-/** same query key as the dashboard's „W herdr” list, so both share one cache entry */
+/** same query key as the dashboard's "In herdr" list, so both share one cache entry */
 export const localSessionsKey = (orgId: string) => ['runners', 'local-sessions', orgId] as const;
 
-/** herdr sessions of the user's own devices (only devices with „Pokaż sesje z herdr” on) */
+/** herdr sessions of the user's own devices (only devices with "Show sessions from herdr" on) */
 export function useLocalSessions(opts: { enabled?: boolean } = {}) {
   const { org } = useSession();
   const qc = useQueryClient();
@@ -63,7 +63,7 @@ export function statusTone(s: LocalSession['status']): 'waiting' | 'info' | 'suc
   }
 }
 
-// ---- Notice Island: „herdr: <agent> czeka” ----------------------------------------------------
+// ---- Notice Island: "herdr: <agent> is waiting" ----------------------------------------------------
 
 export const herdrNoticeKey = (deviceId: string, sessionId: string) => `herdr:${deviceId}:${sessionId}`;
 
@@ -226,7 +226,7 @@ export const herdrLiveApi = {
 /** a phone or a narrow window: the pane is not resized to the view unless the person opts in */
 export const PHONE_QUERY = '(pointer: coarse), (max-width: 767px)';
 
-/** „Dopasuj terminal do ekranu” — remembered on this device (default off) */
+/** "Fit the terminal to the screen": remembered on this device (default off) */
 const RESIZE_ON_PHONE_KEY = 'hive.herdr.resizeOnPhone';
 
 export function readResizeOnPhone(): boolean {
@@ -255,7 +255,7 @@ export interface LiveSizing {
 
 /**
  * Desktop: taking control sizes the pane to the view (it gets its own size back afterwards).
- * Phone: the pane keeps its size and the view scales to fit, unless „Dopasuj terminal do ekranu”.
+ * Phone: the pane keeps its size and the view scales to fit, unless "Fit the terminal to the screen".
  */
 export function liveSizing(phone: boolean, resizeOnPhone: boolean): LiveSizing {
   return phone && !resizeOnPhone ? { keepSize: true, fitWidth: true } : { keepSize: false, fitWidth: false };

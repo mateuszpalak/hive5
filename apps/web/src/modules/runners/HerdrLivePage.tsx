@@ -26,7 +26,7 @@ export function attachCommand(s: Pick<LocalSession, 'herdrSession' | 'paneId'>):
 
 /**
  * /herdr/<device>/<session> (PLQ-470): one herdr session of my own device — live, with
- * „Przejmij sterowanie”. Servers or devices without the live relay keep today's preview.
+ * "Take control". Servers or devices without the live relay keep today's preview.
  */
 export function HerdrLivePage() {
   const { deviceId, sessionId: raw } = useParams({ strict: false }) as { deviceId: string; sessionId: string };

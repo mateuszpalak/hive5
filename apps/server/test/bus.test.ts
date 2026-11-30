@@ -84,7 +84,7 @@ describe('ServiceRegistry', () => {
     services.provide('tasks', impl);
     expect(services.tasks).toBe(impl);
     expect(services.has('tasks')).toBe(true);
-    expect(() => services.provide('tasks', impl)).toThrow(/już zarejestrowany/);
+    expect(() => services.provide('tasks', impl)).toThrow(/already registered/);
   });
 });
 
@@ -209,7 +209,7 @@ describe('WebSocket hub', () => {
     expect(sub.topics).toEqual([`user:${ala.id}`, `org:${orgId}`]);
     expect(sub.denied).toEqual([`user:${jan.id}`, 'nope:1']);
 
-    await t.bus.emit('notification', { notification: { id: 'n1', kind: 'system', title: 'Hej', body: '', createdAt: '' } }, { audience: { topic: `org:${orgId}` } });
+    await t.bus.emit('notification', { notification: { id: 'n1', kind: 'system', title: 'Hey', body: '', createdAt: '' } }, { audience: { topic: `org:${orgId}` } });
     await expect(a.next('event', (m) => m.type === 'notification')).resolves.toBeTruthy();
   });
 

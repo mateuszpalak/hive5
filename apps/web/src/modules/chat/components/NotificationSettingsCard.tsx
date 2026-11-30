@@ -38,7 +38,7 @@ function ChannelRow({ channel }: { channel: ChannelSummary }) {
 }
 
 /**
- * Ustawienia → Powiadomienia (slot `notifications`, PLAN §15.1 p.6): notification level of every
+ * Settings → Notifications (slot `notifications`, PLAN §15.1 p.6): notification level of every
  * channel I am a member of. Channels with a changed level come first. Threads are followed or
  * muted from the thread panel.
  */

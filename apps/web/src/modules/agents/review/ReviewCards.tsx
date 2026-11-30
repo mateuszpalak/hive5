@@ -24,7 +24,7 @@ function Summary({ review }: { review: ResultReview }) {
 
 /**
  * Under an agent's chat reply (slot `chat.agent-reply`): the result of the turn as one line with its
- * state and „Otwórz przegląd”. The decision itself is taken on the run page, next to the diff.
+ * state and "Open review". The decision itself is taken on the run page, next to the diff.
  */
 export function ChatReviewCard({ runId }: AgentReplySlotProps) {
   const review = useRunReviewBatched(runId ?? null).data ?? null;

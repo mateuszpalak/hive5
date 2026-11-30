@@ -4,7 +4,7 @@ import type { Queryable } from '../../sdk.ts';
 /**
  * F7 — runs paused at 95 % of their payer's Claude limit (`agent_run_pauses`). The run manager
  * creates a pause when it stops a run at a step boundary; people decide it from the card in the
- * conversation, the run page or Pulpit (routes in limit-routes.ts).
+ * conversation, the run page or the Dashboard (routes in limit-routes.ts).
  */
 
 export interface PauseRow {
@@ -127,7 +127,7 @@ export async function settlePause(
   return row ? getPause(db, row.id) : null;
 }
 
-/** „Wznów po odnowieniu” pauses whose window has reset. */
+/** "Resume after reset" pauses whose window has reset. */
 export async function duePauses(db: Queryable, now = new Date()): Promise<{ id: Id; runId: Id }[]> {
   return db<{ id: Id; runId: Id }[]>`
     SELECT id, run_id FROM agent_run_pauses WHERE status = 'scheduled' AND resume_at <= ${now.toISOString()} ORDER BY resume_at LIMIT 20`;
@@ -149,7 +149,7 @@ export function pauseNoticeLink(p: Pick<LimitPause, 'chat' | 'runId' | 'id'>): s
   return `${base}${base.includes('?') ? '&' : '?'}limitPause=${p.id}`;
 }
 
-/** Pulpit / Skrzynka: open pauses of runs the person started or pays for. */
+/** Dashboard / Inbox: open pauses of runs the person started or pays for. */
 export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id): Promise<DashboardDecision[]> {
   const rows = await db<PauseRow[]>`
     ${SELECT(db)} WHERE p.org_id = ${orgId} AND p.status = 'pending' AND (p.acting_user_id = ${userId} OR p.payer_id = ${userId})
@@ -170,7 +170,7 @@ export async function pauseDecisions(db: Queryable, orgId: Id, userId: Id): Prom
   });
 }
 
-/** title of the pause card / notification / Pulpit row */
+/** title of the pause card / notification / Dashboard row */
 export function pauseTitle(p: Pick<LimitPause, 'agentName' | 'reason' | 'usedPercent'>): string {
-  return p.reason === 'restart' ? `${p.agentName}: przerwane przez restart` : `${p.agentName}: wstrzymano przy ${p.usedPercent}% limitu`;
+  return p.reason === 'restart' ? `${p.agentName}: interrupted by a restart` : `${p.agentName}: paused at ${p.usedPercent}% of the limit`;
 }

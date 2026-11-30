@@ -7,7 +7,7 @@
  * 3. the app renders behind the splash and, once it has painted, announces `hive:app-ready`; the
  *    splash fades out when both its animation and the app are done.
  *
- * Without a splash (browser, or a reload after „Zmień serwer”) the app reveals the window itself
+ * Without a splash (browser, or a reload after "Change server") the app reveals the window itself
  * after its own first frame.
  */
 

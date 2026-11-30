@@ -47,11 +47,11 @@ export async function readVerifiedCatalogManifest(dir: string): Promise<{ manife
 
 /**
  * Variables every template can use without declaring them:
- * - name    — what the person typed as the channel's subject („Awaria płatności”)
- * - date    — today, YYYY-MM-DD
- * - owner / creator — who creates the channel
- * - project — the selected project's name
- * - channel — the final channel name (available in the canvas and topic, not in the name pattern)
+ * - name: what the person typed as the channel's subject ("Payments outage")
+ * - date: today, YYYY-MM-DD
+ * - owner / creator: who creates the channel
+ * - project: the selected project's name
+ * - channel: the final channel name (available in the canvas and topic, not in the name pattern)
  */
 export const BUILTIN_TEMPLATE_VARIABLES = ['name', 'date', 'owner', 'creator', 'project', 'channel'] as const;
 
@@ -60,17 +60,17 @@ export function channelTemplateProblems(spec: ChannelTemplateSpec, canvasText: s
   const problems: string[] = [];
   const declared = new Set<string>([...BUILTIN_TEMPLATE_VARIABLES, ...spec.variables.map((v) => v.key)]);
   const keys = spec.variables.map((v) => v.key);
-  if (new Set(keys).size !== keys.length) problems.push('Zduplikowane zmienne szablonu');
+  if (new Set(keys).size !== keys.length) problems.push('Duplicate template variables');
   for (const v of templateVariables(spec.namePattern)) {
-    if (v === 'channel') problems.push('Wzorzec nazwy nie może używać {{channel}}');
-    else if (!declared.has(v)) problems.push(`Nieznana zmienna {{${v}}} we wzorcu nazwy`);
+    if (v === 'channel') problems.push('The name pattern cannot use {{channel}}');
+    else if (!declared.has(v)) problems.push(`Unknown variable {{${v}}} in the name pattern`);
   }
-  for (const v of templateVariables(spec.topic)) if (!declared.has(v)) problems.push(`Nieznana zmienna {{${v}}} w temacie kanału`);
+  for (const v of templateVariables(spec.topic)) if (!declared.has(v)) problems.push(`Unknown variable {{${v}}} in the channel topic`);
   if (spec.canvas) {
-    if (spec.canvas.entry && spec.canvas.body !== undefined) problems.push('Dokument startowy: podaj body albo entry, nie oba');
-    if (spec.canvas.entry && canvasText === null) problems.push(`Brak pliku ${spec.canvas.entry}`);
+    if (spec.canvas.entry && spec.canvas.body !== undefined) problems.push('Starting document: give body or entry, not both');
+    if (spec.canvas.entry && canvasText === null) problems.push(`Missing file ${spec.canvas.entry}`);
     const text = `${spec.canvas.title}\n${canvasText ?? spec.canvas.body ?? ''}`;
-    for (const v of templateVariables(text)) if (!declared.has(v)) problems.push(`Nieznana zmienna {{${v}}} w dokumencie startowym`);
+    for (const v of templateVariables(text)) if (!declared.has(v)) problems.push(`Unknown variable {{${v}}} in the starting document`);
   }
   return [...new Set(problems)];
 }

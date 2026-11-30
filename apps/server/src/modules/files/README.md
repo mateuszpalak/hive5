@@ -1,38 +1,38 @@
 # Server module: `files`
 
-Przechowywanie plików przesyłanych do Hive5 (na razie załączniki czatu). Serwis `files`
+Storage of files uploaded to Hive5 (for now chat attachments). The `files` service
 (`types.ts`, declaration merging `HiveServices.files`), endpoint `GET /api/files/limits`.
 
-- **BlobStore** (`store.ts`): `<HIVE_DATA_DIR>/files/blobs/<przestrzeń>/<aa>/<sha256>` — zapis
-  strumieniowy z liczeniem SHA-256 i limitem rozmiaru (413 `file_too_large`, częściowy plik usuwany),
-  atomowy `rename` z `tmp/`, deduplikacja treści per przestrzeń (ponowny zapis odświeża mtime),
-  `remove(…, { minAgeMs })` chroni świeżo zdeduplikowane pliki, `list()` do GC, `cleanTmp()` co godzinę.
-  Ścieżki budowane wyłącznie z walidowanej przestrzeni (`^[a-z][a-z0-9-]{0,31}$`) i skrótu hex —
-  nazwy plików nigdy nie trafiają do systemu plików (brak path traversal).
-- **Wykrywanie typu** (`sniff.ts`): sygnatury (PNG/JPEG/GIF/WEBP/AVIF/HEIC/PDF/ZIP→DOCX/XLSX/PPTX/ODF,
-  archiwa, audio/wideo, ELF/EXE …), tekst rozpoznawany po UTF-8 (typ z rozszerzenia, nigdy `text/html`
-  z `.txt`), wymiary obrazów z nagłówków. Typ zadeklarowany przez klienta jest ignorowany.
-- **Miniatury**: `sharp` (opcjonalny, ładowany dynamicznie) — WEBP ≤ 480 px, obrót wg EXIF, limit
-  100 Mpx (bomby dekompresyjne); wymiary z uwzględnieniem orientacji. Bez `sharp` upload działa,
-  tylko bez podglądów.
-- **Podpisane URL-e** (`signing.ts`): `?exp&sig`, HMAC-SHA256 z kluczem wyprowadzonym z
-  `SESSION_SECRET` (separacja domen), TTL 10 s – 24 h (`HIVE_ATTACHMENT_URL_TTL_S`, domyślnie 300 s).
-- **Wejście runów agentów** (`run-input.ts`, `prepareRunInput`): pliki tekstowe wklejane do promptu
-  (≤ 100 KB/plik, 256 KB łącznie, bezpieczne płotki ```), obrazy (`isInlineImage`) jako bloki obrazowe
-  gdy provider je obsługuje, pozostałe zapisywane do `<workspace>/.hive/attachments/<runId>/<nazwa>`
-  (nazwy sanityzowane, unikalne) i wypisywane w prompcie; `textOnly` (czat) zostawia resztę w
-  `deferred`. Bajty czytane przez `chat.readAttachment`. `toRunAttachments()` daje
-  `RunnerJob.attachments` z podpisanymi URL-ami (1 h) dla runnerów urządzeń.
+- **BlobStore** (`store.ts`): `<HIVE_DATA_DIR>/files/blobs/<space>/<aa>/<sha256>`: streaming
+  writes with SHA-256 hashing and a size limit (413 `file_too_large`, the partial file is removed),
+  atomic `rename` from `tmp/`, content deduplication per space (writing again refreshes the mtime),
+  `remove(…, { minAgeMs })` protects freshly deduplicated files, `list()` for GC, `cleanTmp()` every hour.
+  Paths are built only from a validated space (`^[a-z][a-z0-9-]{0,31}$`) and a hex hash:
+  file names never reach the file system (no path traversal).
+- **Type detection** (`sniff.ts`): signatures (PNG/JPEG/GIF/WEBP/AVIF/HEIC/PDF/ZIP→DOCX/XLSX/PPTX/ODF,
+  archives, audio/video, ELF/EXE …), text recognized by UTF-8 (type from the extension, never `text/html`
+  from `.txt`), image dimensions from the headers. The type declared by the client is ignored.
+- **Thumbnails**: `sharp` (optional, loaded dynamically): WEBP ≤ 480 px, rotation by EXIF, a limit of
+  100 Mpx (decompression bombs); dimensions take the orientation into account. Without `sharp` uploads work,
+  just without previews.
+- **Signed URLs** (`signing.ts`): `?exp&sig`, HMAC-SHA256 with a key derived from
+  `SESSION_SECRET` (domain separation), TTL 10 s – 24 h (`HIVE_ATTACHMENT_URL_TTL_S`, default 300 s).
+- **Agent run input** (`run-input.ts`, `prepareRunInput`): text files pasted into the prompt
+  (≤ 100 KB/file, 256 KB in total, safe ``` fences), images (`isInlineImage`) as image blocks
+  when the provider supports them, the rest written to `<workspace>/.hive/attachments/<runId>/<name>`
+  (sanitized, unique names) and listed in the prompt; `textOnly` (chat) leaves the rest in
+  `deferred`. Bytes are read through `chat.readAttachment`. `toRunAttachments()` gives
+  `RunnerJob.attachments` with signed URLs (1 h) for device runners.
 
-Konfiguracja: `HIVE_ATTACHMENT_MAX_BYTES` (domyślnie 25 MiB, maks. 1 GiB),
+Configuration: `HIVE_ATTACHMENT_MAX_BYTES` (default 25 MiB, max. 1 GiB),
 `HIVE_ATTACHMENT_URL_TTL_S`.
 
-Testy: `sniff.test.ts`, `files.test.ts` (store, podpisy, limity, wejście runów).
+Tests: `sniff.test.ts`, `files.test.ts` (store, signatures, limits, run input).
 
-## Do zrobienia poza modułem
-- `FilesService` → `packages/contracts/src/services.ts`; `files` w `HiveConfig`.
-- `sharp` jest dostępny tylko jako zależność przechodnia `@huggingface/transformers` — dopisać do
+## To do outside the module
+- `FilesService` → `packages/contracts/src/services.ts`; `files` in `HiveConfig`.
+- `sharp` is available only as a transitive dependency of `@huggingface/transformers`: add it to
   `apps/server/package.json`.
-- Moduł agentów: wywołać `files.prepareRunInput({ attachments, workspaceDir, runId, supportsImages: true,
-  skipIds: context.inlinedAttachmentIds })` w `ServerRunner`/`CoreRunner` i
-  `files.toRunAttachments()` przy wysyłce `RunnerJob` do urządzeń.
+- Agents module: call `files.prepareRunInput({ attachments, workspaceDir, runId, supportsImages: true,
+  skipIds: context.inlinedAttachmentIds })` in `ServerRunner`/`CoreRunner` and
+  `files.toRunAttachments()` when sending a `RunnerJob` to devices.

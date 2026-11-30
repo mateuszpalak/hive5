@@ -56,7 +56,7 @@ function useInboxState() {
 }
 
 /**
- * The project comes only from the app's context (top bar). „Projekt” narrows the list to that
+ * The project comes only from the app's context (top bar). "Project" narrows the list to that
  * project's own items and is offered only while a project is chosen there.
  */
 export function InboxView() {
@@ -64,7 +64,7 @@ export function InboxView() {
   const projectId = project?.id ?? null;
   const qc = useQueryClient();
   const [filterChoice, setFilter] = useState<InboxFilter>('all');
-  // „Projekt” without a project in the context falls back to „Wszystko” (e.g. after switching to all projects)
+  // "Project" without a project in the context falls back to "All" (e.g. after switching to all projects)
   const filter: InboxFilter = filterChoice === 'project' && !projectId ? 'all' : filterChoice;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);

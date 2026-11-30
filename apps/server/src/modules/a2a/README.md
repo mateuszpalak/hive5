@@ -3,7 +3,7 @@
 A2A **v1.0** (Linux Foundation spec, https://a2a-protocol.org/v1.0.0/specification/) with **v0.3
 compatibility**, built on the official `@a2a-js/sdk` 1.3 (framework-agnostic handlers mounted on
 Fastify — no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `apps/web/src/modules/a2a`
-(Ustawienia → Agenci A2A).
+(Settings → A2A agents).
 
 ## 1. Hive5 agents as A2A servers
 
@@ -20,22 +20,22 @@ Fastify — no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `app
   no header or `0.3` → v0.3 card (with `supportedInterfaces` embedded) and v0.3 methods
   (`message/send`, `message/stream`, `tasks/get`, `tasks/cancel`, `tasks/resubscribe`).
   Streaming = SSE. Push notifications: not supported (`capabilities.pushNotifications: false`).
-- Auth: `Authorization: Bearer <personal API token>` (Ustawienia → Tokeny API, session client `api`)
+- Auth: `Authorization: Bearer <personal API token>` (Settings → API tokens, session client `api`)
   of a member of the agent's org; 401 → JSON-RPC code `-32040`, 403 → `-32043`. The card is public
   unless `cardPublic = false` (then it needs the same token).
 - Execution: `ctx.services.agents.runAgent(agentId, { actingUserId: <token owner>, context:
   { workspace: 'none', conversationKey: 'a2a:<contextId>', a2a: {...} }, idempotencyKey })` —
   one A2A context = one resumable Hive5 conversation. Status mapping: run start → `working`
   (`hiveRunId` in metadata), agent text messages / approval requests / waiting for a device →
-  `working` status messages, `succeeded` → artifact „Odpowiedź” (markdown) + `completed`,
+  `working` status messages, `succeeded` → artifact "Answer" (markdown) + `completed`,
   `failed` → `failed`, `cancelled` → `canceled`, empty input → `rejected`. Hive5 approvals
   (`blocked`) stay `working` for the client: they are answered in Hive5 by the token owner.
 - Tasks: `a2a_server_tasks` = the SDK `TaskStore`, scoped to (agent, token owner); other users get
   "task not found". Event buses are in-process (DefaultExecutionEventBusManager), so `CancelTask`
   / resubscribe of a running task work on the same server process. At boot, running tasks are
-  marked failed („Przerwane przez restart serwera Hive5”).
+  marked failed ("Interrupted by a Hive5 server restart").
 
-## 2. Remote A2A agents („zdalni agenci”) — client
+## 2. Remote A2A agents ("remote agents"): client
 
 - `a2a_remote_agents`: card URL (base URL → `/.well-known/agent-card.json`, falls back to the
   legacy `/.well-known/agent.json`), card summary + normalised v1.0 card JSON, auth
@@ -68,7 +68,7 @@ Fastify — no Express). Migrations 850–869 (`850_a2a_init.sql`). Web UI: `app
   `A2AService.agentTools(orgId)` and `mentionables(orgId)`.
 - **agents**: include `ctx.services.optional('a2a')?.agentTools(orgId)` in the run's tool set;
   show remote agents in the agents list (provider `a2a`); `agent.a2a` exposure on agent details
-  (currently in Ustawienia → Agenci A2A).
+  (currently in Settings → A2A agents).
 - **workflows**: agent node config `remoteAgentId` (or `remoteAgent: <slug>`) → call
   `ctx.services.a2a.send({ remoteAgentId, actingUserId: <run starter>, text: <rendered instruction>,
   context: { workflowRunId, workflowNodeId }, signal })`; map `completed` → step output

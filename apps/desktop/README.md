@@ -26,8 +26,8 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
   `cargo check` / `cargo test` of `src-tauri` never needs the binary. CI builds it per target before
   `tauri-action` (`.github/workflows/release.yml`) and also attaches `hive5-core-<triple>.tar.gz|zip`.
 - On start the app reuses a running daemon (same or newer version) or spawns `hive5-core daemon
-  --runner` (it detaches and keeps running after the app quits unless „Działaj w tle po zamknięciu
-  aplikacji” is off → `server.stop {drain}` on quit). PATH for the daemon includes `~/.local/bin`,
+  --runner` (it detaches and keeps running after the app quits unless "Keep running in the background after closing
+  the app" is off → `server.stop {drain}` on quit). PATH for the daemon includes `~/.local/bin`,
   `~/.claude/local`, `/opt/homebrew/bin` … so GUI launches find `claude`.
 - Tauri commands (`src/commands.rs`, PLQ-423) are typed with `tauri-specta`: one command per
   intent (`core_info`, `core_start`, `core_stop`, one `core_session_*` / `core_terminal_*` /
@@ -42,9 +42,9 @@ through `apps/web/src/platform` (see docs/ARCHITECTURE.md).
 - **TypeScript bindings**: `apps/web/src/platform/bindings.ts` is generated from the command
   signatures and committed. After changing a command or an `ipc.rs` type run
   `npm run desktop:bindings`; `cargo test` (and CI) fails while the file is stale.
-- Ustawienia → Urządzenia → **To urządzenie**: „Sparuj to urządzenie” (the app requests a pairing,
-  you confirm the code in the app, the token goes to the keychain and the daemon), „Udostępniaj to
-  urządzenie”, local Claude Code login, project → local repository mapping, background mode.
+- Settings → Devices → **This device**: "Pair this device" (the app requests a pairing,
+  you confirm the code in the app, the token goes to the keychain and the daemon), "Share this
+  device", local Claude Code login, project → local repository mapping, background mode.
 
 ## Requirements
 
@@ -87,9 +87,9 @@ macOS builds must be made on a Mac (`npm ci && npm run desktop:build`).
   e.g. from the `HIVE_UPDATER_ENDPOINT` repository variable, wins — D23); the
   server answers 204 (no update) or the Tauri manifest built from `HIVE_DESKTOP_UPDATE_MANIFEST_URL`
   (default in docker compose: the GitHub Releases `latest.json`) or `<HIVE_DATA_DIR>/desktop/latest.json`.
-- Settings → Aplikacja → „Sprawdź aktualizacje” shows an error when the check fails (it never claims
-  „najnowsza wersja” without an answer).
-- **Update channel** (PLQ-436): Settings → Aplikacja → „Kanał aktualizacji: Stabilny / Podgląd” (per
+- Settings → App → "Check for updates" shows an error when the check fails (it never claims
+  "latest version" without an answer).
+- **Update channel** (PLQ-436): Settings → App → "Update channel: Stable / Preview" (per
   device, `localStorage` `hive.update.channel`). `app_update_check` takes `channel` (closed enum
   `stable | preview`); preview adds `?channel=preview` to the server endpoint. The server then also
   reads the preview manifest — `HIVE_DESKTOP_UPDATE_PREVIEW_MANIFEST_URL`, else `latest-preview.json`

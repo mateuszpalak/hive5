@@ -20,8 +20,8 @@ import { z } from 'zod';
 /**
  * Gate rules card (PLAN §15.1 p.12) and agent safeguards on gates (p.3a) — pure evaluation.
  *
- * Rules come from three levels: organization and project defaults (admins, Ustawienia → Reguły
- * bramek) and the approval node itself (workflow). Levels only ADD requirements: the strictest
+ * Rules come from three levels: organization and project defaults (admins, Settings → Gate
+ * rules) and the approval node itself (workflow). Levels only ADD requirements: the strictest
  * minimum wins, role/person/check/artifact lists are unions, independent review is on when any
  * level asks for it. A requirement's `source` is the most general level that imposes it (that is
  * where it has to be changed).
@@ -169,7 +169,7 @@ const strList = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === '
 /**
  * Workflow-level rules from an approval node's (rendered) config:
  * `requiredRoles`, `requiredUsers` (user ids), `requiredChecks`, `independentReview`.
- * Approvers / mode / minApprovals / requiredArtifacts stay node fields (the „approvers” requirement).
+ * Approvers / mode / minApprovals / requiredArtifacts stay node fields (the "approvers" requirement).
  */
 export function workflowRulesFromConfig(config: Record<string, unknown>): GateRuleSet {
   const roles = strList(config['requiredRoles']).filter((r): r is OrgRole => (ORG_ROLE_VALUES as readonly string[]).includes(r));
@@ -232,7 +232,7 @@ export function mergeRuleLevels(levels: GateRuleLevels, nodeArtifacts: readonly 
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?(.+?)\s*$/;
 
 /**
- * Acceptance criteria written as a list („- Testy przechodzą”, „1. …”, „- [ ] …”) become a
+ * Acceptance criteria written as a list ("- Tests pass", "1. …", "- [ ] …") become a
  * checklist the approvers tick. Free text stays plain text (no checklist requirement).
  */
 export function parseCriteriaChecklist(criteria: string): ChecklistItem[] {
@@ -249,16 +249,13 @@ export function parseCriteriaChecklist(criteria: string): ChecklistItem[] {
 // evaluation
 // ---------------------------------------------------------------------------------------------
 
-/** „1 akceptacja”, „2 akceptacje”, „5 akceptacji” */
+/** "1 approval", "2 approvals" */
 export function approvalsWord(n: number): string {
-  if (n === 1) return 'akceptacja';
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  return mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'akceptacje' : 'akceptacji';
+  return n === 1 ? 'approval' : 'approvals';
 }
 
-const ROLE_GENITIVE: Record<OrgRole, string> = { owner: 'właściciela organizacji', admin: 'administratora', member: 'członka zespołu' };
-const AUTHOR_REASON: Record<GateAuthorReason, string> = { starter: 'uruchomił(a) przebieg', assignee: 'przypisana osoba w zadaniu' };
+const ROLE_GENITIVE: Record<OrgRole, string> = { owner: 'an organization owner', admin: 'an admin', member: 'a team member' };
+const AUTHOR_REASON: Record<GateAuthorReason, string> = { starter: 'started the run', assignee: 'assigned to the task' };
 
 const isAdminRole = (r: OrgRole | undefined) => r === 'admin' || r === 'owner';
 
@@ -285,7 +282,7 @@ export function approversNeeded(input: Pick<GateEvalInput, 'approverIds' | 'mode
 
 export function evaluateGate(input: GateEvalInput): GateCard {
   const rules = mergeRuleLevels(input.levels, input.requiredArtifacts);
-  const name = (id: Id | null | undefined) => (id ? (input.names.get(id) ?? 'Użytkownik') : 'nieznana osoba');
+  const name = (id: Id | null | undefined) => (id ? (input.names.get(id) ?? 'User') : 'unknown person');
   const authors = rules.independentReview ? input.authors : [];
   const authorIds = new Set(authors.map((a) => a.userId));
   const records: GateApprovalRecord[] = input.decisions.map((d) => ({ actor: { kind: 'user', id: d.userId }, decision: d.decision, at: d.at }));
@@ -301,17 +298,17 @@ export function evaluateGate(input: GateEvalInput): GateCard {
 
   // 1. agents never replace a human (always enforced — shown for transparency)
   {
-    const agents = agentApprovals.map((o) => `${o.agentName}${o.ownerId ? ` (w imieniu: ${name(o.ownerId)})` : ''}`);
+    const agents = agentApprovals.map((o) => `${o.agentName}${o.ownerId ? ` (on behalf of: ${name(o.ownerId)})` : ''}`);
     const onlyAgents = agentApprovals.length > 0 && counted.length === 0;
     push({
       id: 'no_agent_substitute',
       kind: 'no_agent_substitute',
-      label: 'Brak akceptacji agenta zamiast człowieka',
+      label: 'No agent approval instead of a human',
       source: 'org',
       state: onlyAgents ? 'pending' : 'met',
       detail: agents.length
-        ? `Akceptacja agenta ${agents.join(', ')} nie liczy się jako akceptacja człowieka${onlyAgents ? ' — potrzebna decyzja osoby' : ''}`
-        : 'Bramkę zatwierdzają tylko ludzie; decyzja agenta jest jedynie opinią',
+        ? `The approval of the agent ${agents.join(', ')} does not count as human approval${onlyAgents ? '; a person decision is needed' : ''}`
+        : 'Only people approve the gate; an agent decision is only an opinion',
     });
   }
 
@@ -323,21 +320,21 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     const override = counted.find((id) => !approverSet.has(id) && isAdminRole(input.roles.get(id)));
     const label =
       input.mode === 'all' && input.approverIds.length > 1
-        ? `Akceptacja wszystkich wyznaczonych osób (${input.approverIds.length})`
+        ? `Approval of all designated people (${input.approverIds.length})`
         : needed > 1
-          ? `Min. ${needed} ${approvalsWord(needed)} wyznaczonych osób`
-          : 'Akceptacja wyznaczonej osoby';
+          ? `At least ${needed} ${approvalsWord(needed)} of designated people`
+          : 'Approval of the designated person';
     const blockedAuthors = input.approverIds.filter((id) => authorIds.has(id));
     const possible = input.approverIds.length - blockedAuthors.length >= needed;
-    const parts = [`${Math.min(fromApprovers.length, needed)} z ${needed}`, `zatwierdzają: ${input.approverIds.map(name).join(', ') || '—'}`];
-    if (!possible && !override) parts.push(`autor pracy (${blockedAuthors.map(name).join(', ')}) nie może zatwierdzić — potrzebny administrator`);
+    const parts = [`${Math.min(fromApprovers.length, needed)} of ${needed}`, `approvers: ${input.approverIds.map(name).join(', ') || 'none'}`];
+    if (!possible && !override) parts.push(`the author of the work (${blockedAuthors.map(name).join(', ')}) cannot approve; an admin is needed`);
     push({
       id: 'approvers',
       kind: 'min_approvals',
       label,
       source: 'workflow',
       state: override || fromApprovers.length >= needed ? 'met' : 'pending',
-      detail: override ? `Zatwierdzone przez administratora: ${name(override)}` : parts.join(' · '),
+      detail: override ? `Approved by an admin: ${name(override)}` : parts.join(' · '),
     });
   }
 
@@ -347,10 +344,10 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     push({
       id: 'min_approvals',
       kind: 'min_approvals',
-      label: `Co najmniej ${n} ${approvalsWord(n)} ludzi`,
+      label: `At least ${n} human ${approvalsWord(n)}`,
       source: rules.minApprovals.source,
       state: counted.length >= n ? 'met' : 'pending',
-      detail: `${Math.min(counted.length, n)} z ${n}${counted.length ? ` · ${counted.map(name).join(', ')}` : ''}`,
+      detail: `${Math.min(counted.length, n)} of ${n}${counted.length ? ` · ${counted.map(name).join(', ')}` : ''}`,
     });
   }
 
@@ -363,16 +360,16 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     push({
       id: `role:${r.value}`,
       kind: 'required_role',
-      label: `Akceptacja ${ROLE_GENITIVE[r.value]}`,
+      label: `Approval of ${ROLE_GENITIVE[r.value]}`,
       source: r.source,
       state: by ? 'met' : 'pending',
       detail: by
-        ? `Zatwierdził(a): ${name(by)}`
+        ? `Approved by: ${name(by)}`
         : r.value === 'owner'
-          ? 'Czeka na właściciela organizacji'
+          ? 'Waiting for an organization owner'
           : r.value === 'admin'
-            ? 'Czeka na administratora lub właściciela organizacji'
-            : 'Czeka na dowolnego członka zespołu',
+            ? 'Waiting for an admin or an organization owner'
+            : 'Waiting for any team member',
     });
   }
 
@@ -383,32 +380,32 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     push({
       id: `user:${u.value}`,
       kind: 'required_user',
-      label: `Akceptacja: ${name(u.value)}`,
+      label: `Approval: ${name(u.value)}`,
       source: u.source,
       state: countedSet.has(u.value) ? 'met' : isAuthor || !member ? 'failed' : 'pending',
       detail: countedSet.has(u.value)
-        ? 'Zatwierdzone'
+        ? 'Approved'
         : isAuthor
-          ? `${name(u.value)} jest autorem pracy — przy niezależnym review nie może jej zatwierdzić`
+          ? `${name(u.value)} is the author of the work; with an independent review they cannot approve it`
           : !member
-            ? 'Ta osoba nie należy już do organizacji — administrator musi zmienić regułę'
-            : `Czeka na: ${name(u.value)}`,
+            ? 'This person is no longer a member of the organization; an admin has to change the rule'
+            : `Waiting for: ${name(u.value)}`,
     });
   }
 
   // 6. independent review
   if (rules.independentReview) {
-    const who = authors.map((a) => `${name(a.userId)} (${a.viaAgentName ? `przez agenta ${a.viaAgentName}` : AUTHOR_REASON[a.reason]})`);
+    const who = authors.map((a) => `${name(a.userId)} (${a.viaAgentName ? `through the agent ${a.viaAgentName}` : AUTHOR_REASON[a.reason]})`);
     const ownAgents = agentApprovals.filter((o) => o.ownerId && authorIds.has(o.ownerId)).map((o) => o.agentName);
     const notes = [
-      who.length ? `Autor pracy: ${uniq(who).join(', ')} — jego akceptacja się nie liczy` : 'Autor pracy nieznany',
-      approvedByAuthor.length ? `pominięto akceptację: ${approvedByAuthor.map(name).join(', ')}` : '',
-      ownAgents.length ? `agent ${ownAgents.join(', ')} działa w imieniu autora, więc nie zapewnia niezależnego review` : '',
+      who.length ? `Author of the work: ${uniq(who).join(', ')}; their approval does not count` : 'Author of the work unknown',
+      approvedByAuthor.length ? `skipped approval: ${approvedByAuthor.map(name).join(', ')}` : '',
+      ownAgents.length ? `the agent ${ownAgents.join(', ')} acts for the author, so it does not give an independent review` : '',
     ].filter(Boolean);
     push({
       id: 'independent_review',
       kind: 'independent_review',
-      label: 'Niezależne review (zatwierdza ktoś inny niż autor)',
+      label: 'Independent review (approved by someone other than the author)',
       source: rules.independentReview,
       state: counted.length > 0 ? 'met' : 'pending',
       detail: notes.join(' · '),
@@ -423,7 +420,7 @@ export function evaluateGate(input: GateEvalInput): GateCard {
       label: item.label,
       source: 'workflow',
       state: item.checkedBy ? 'met' : 'pending',
-      detail: item.checkedBy ? `Potwierdził(a): ${name(item.checkedBy)}` : 'Do potwierdzenia przez zatwierdzającego',
+      detail: item.checkedBy ? `Confirmed by: ${name(item.checkedBy)}` : 'To be confirmed by an approver',
     });
   }
 
@@ -432,10 +429,10 @@ export function evaluateGate(input: GateEvalInput): GateCard {
     push({
       id: `artifact:${a.value}`,
       kind: 'required_artifact',
-      label: `Artefakt: ${a.value}`,
+      label: `Artifact: ${a.value}`,
       source: a.source,
       state: input.artifacts.has(a.value) ? 'met' : 'pending',
-      detail: input.artifacts.has(a.value) ? 'Dodany' : 'Jeszcze nie powstał',
+      detail: input.artifacts.has(a.value) ? 'Added' : 'Not created yet',
     });
   }
 
@@ -457,8 +454,8 @@ export function evaluateGate(input: GateEvalInput): GateCard {
         source: c.source,
         state: adminWaiver ? 'met' : 'pending',
         detail: adminWaiver
-          ? `Brak commita lub pull requesta do sprawdzenia — wymóg uchylił administrator: ${name(adminWaiver)}`
-          : 'Brak commita lub pull requesta do sprawdzenia (powiąż zadanie z PR-em albo uruchom z integracji GitHub) — administrator może uchylić ten wymóg, zatwierdzając bramkę',
+          ? `No commit or pull request to check; the requirement was waived by an admin: ${name(adminWaiver)}`
+          : 'No commit or pull request to check (link the task to a PR or run it from the GitHub integration); an admin can waive this requirement by approving the gate',
       });
       continue;
     }
@@ -470,16 +467,16 @@ export function evaluateGate(input: GateEvalInput): GateCard {
 }
 
 function ciState(ci: CiStatus | null, check: string): { state: GateRequirementState; detail?: string } {
-  if (!ci) return { state: 'pending', detail: 'Sprawdzam stan CI…' };
-  if (!ci.configured) return { state: 'pending', detail: 'Integracja GitHub nie jest skonfigurowana — nie można sprawdzić CI' };
-  if (!ci.repo || !ci.ref) return { state: 'pending', detail: 'Brak commita lub pull requesta do sprawdzenia' };
-  if (ci.error) return { state: 'pending', detail: `Nie udało się pobrać stanu CI: ${ci.error}` };
+  if (!ci) return { state: 'pending', detail: 'Checking the CI state…' };
+  if (!ci.configured) return { state: 'pending', detail: 'The GitHub integration is not configured; CI cannot be checked' };
+  if (!ci.repo || !ci.ref) return { state: 'pending', detail: 'No commit or pull request to check' };
+  if (ci.error) return { state: 'pending', detail: `Could not get the CI state: ${ci.error}` };
   const found = ci.checks.find((c) => c.name.toLowerCase() === check.toLowerCase());
   const where = `${ci.repo}@${ci.ref.slice(0, 7)}`;
-  if (!found) return { state: 'pending', detail: `Check nie został jeszcze zgłoszony (${where})` };
-  if (found.state === 'success') return { state: 'met', detail: `Zakończony sukcesem (${where})` };
-  if (found.state === 'failure') return { state: 'failed', detail: `Nie przeszedł (${where}) — bramka czeka, aż check będzie zielony` };
-  return { state: 'pending', detail: `W toku (${where})` };
+  if (!found) return { state: 'pending', detail: `The check was not reported yet (${where})` };
+  if (found.state === 'success') return { state: 'met', detail: `Succeeded (${where})` };
+  if (found.state === 'failure') return { state: 'failed', detail: `Failed (${where}); the gate waits until the check is green` };
+  return { state: 'pending', detail: `In progress (${where})` };
 }
 
 /** Labels of what the gate still waits for (log lines, notifications). */
@@ -487,7 +484,7 @@ export function waitingFor(card: GateCard): string[] {
   return card.requirements.filter((r) => r.state !== 'met').map((r) => r.label);
 }
 
-/** Short summary for lists („3 z 5 wymagań spełnione”). */
+/** Short summary for lists ("3 of 5 requirements met"). */
 export function cardSummary(card: Pick<GateCard, 'requirements'>): { met: number; total: number } {
   return { met: card.requirements.filter((r) => r.state === 'met').length, total: card.requirements.length };
 }

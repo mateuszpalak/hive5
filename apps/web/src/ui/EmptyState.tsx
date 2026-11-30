@@ -23,7 +23,7 @@ export function PlushArt({ src, alt = '', size = 'md', still = false, className 
   );
 }
 
-/** The hive with a bee buzzing around it — the „nothing here yet” scene of a board. */
+/** The hive with a bee buzzing around it: the "nothing here yet" scene of a board. */
 export function HiveScene({ size = 'md', className }: { size?: Size; className?: string }) {
   return (
     <div className={cn('relative', className)} aria-hidden>

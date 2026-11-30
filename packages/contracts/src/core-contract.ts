@@ -75,7 +75,7 @@ export function coreHas(contract: CoreContract | null, capability: CoreCapabilit
 }
 
 /**
- * Can this client talk to the daemon? `core-outdated` → „Hive5 Core wymaga aktualizacji”;
+ * Can this client talk to the daemon? `core-outdated` → "Hive5 Core needs an update";
  * `client-outdated` → the app (or server) must be updated.
  */
 export type CoreCompatibility =
@@ -99,15 +99,15 @@ export function coreCompatibility(contract: Pick<CoreContract, 'protocol' | 'rev
   return { status: 'ok' };
 }
 
-/** One Polish sentence for the UI (desktop: Ustawienia → Urządzenie, the core status chip). */
+/** One sentence for the UI (desktop: Settings → Device, the core status chip). */
 export function coreCompatibilityMessage(c: CoreCompatibility, coreVersion?: string): string | null {
   const version = coreVersion ? ` ${coreVersion}` : '';
   switch (c.status) {
     case 'ok':
       return null;
     case 'core-outdated':
-      return `Hive5 Core wymaga aktualizacji — zainstalowana wersja${version} jest starsza, niż potrzebuje ta aplikacja.`;
+      return `Hive5 Core needs an update: the installed version${version} is older than this app needs.`;
     case 'client-outdated':
-      return `Aplikacja Hive5 wymaga aktualizacji — Hive5 Core${version} jest nowszy, niż ta wersja obsługuje.`;
+      return `The Hive5 app needs an update: Hive5 Core${version} is newer than this version supports.`;
   }
 }

@@ -10,26 +10,26 @@ describe('normalizeBody', () => {
 });
 
 describe('appendToSection', () => {
-  const doc = '# Incydent\n\n## Oś czasu\n\n- 10:00 start\n\n## Wpływ\n\nKlienci EU\n';
+  const doc = '# Incident\n\n## Café log\n\n- 10:00 start\n\n## Impact\n\nEU customers\n';
 
   it('appends at the end without a section', () => {
-    expect(appendToSection(doc, 'Notatka')).toBe(`${doc}\nNotatka\n`);
-    expect(appendToSection('', 'Pierwsza linia')).toBe('Pierwsza linia\n');
+    expect(appendToSection(doc, 'Note')).toBe(`${doc}\nNote\n`);
+    expect(appendToSection('', 'First line')).toBe('First line\n');
     expect(appendToSection(doc, '   ')).toBe(doc);
   });
 
   it('continues a list at the end of the matching section (case and diacritics insensitive)', () => {
-    expect(appendToSection(doc, '- 10:05 rollback', 'os CZASU')).toBe('# Incydent\n\n## Oś czasu\n\n- 10:00 start\n- 10:05 rollback\n\n## Wpływ\n\nKlienci EU\n');
-    expect(appendToSection(doc, '- 10:05 rollback', '## Oś czasu')).toContain('- 10:00 start\n- 10:05 rollback\n');
+    expect(appendToSection(doc, '- 10:05 rollback', 'cafe LOG')).toBe('# Incident\n\n## Café log\n\n- 10:00 start\n- 10:05 rollback\n\n## Impact\n\nEU customers\n');
+    expect(appendToSection(doc, '- 10:05 rollback', '## Café log')).toContain('- 10:00 start\n- 10:05 rollback\n');
   });
 
   it('separates paragraphs with a blank line and keeps subsections inside the section', () => {
-    const nested = '## Plan\n\nTekst\n\n### Szczegóły\n\nx\n\n## Inne\n';
-    expect(appendToSection(nested, 'Dopisek', 'Plan')).toBe('## Plan\n\nTekst\n\n### Szczegóły\n\nx\n\nDopisek\n\n## Inne\n');
+    const nested = '## Plan\n\nText\n\n### Details\n\nx\n\n## Other\n';
+    expect(appendToSection(nested, 'Addendum', 'Plan')).toBe('## Plan\n\nText\n\n### Details\n\nx\n\nAddendum\n\n## Other\n');
   });
 
   it('fills an empty section right after its heading', () => {
-    expect(appendToSection('## Akcje\n## Inne\n', '- [ ] a', 'Akcje')).toBe('## Akcje\n\n- [ ] a\n\n## Inne\n');
+    expect(appendToSection('## Actions\n## Other\n', '- [ ] a', 'Actions')).toBe('## Actions\n\n- [ ] a\n\n## Other\n');
   });
 
   it('creates a missing section at the end', () => {
@@ -38,9 +38,9 @@ describe('appendToSection', () => {
   });
 
   it('ignores headings inside code fences', () => {
-    const fenced = '## Kod\n\n```sh\n# komentarz\n```\n\n## Koniec\n';
-    expect(appendToSection(fenced, 'po kodzie', 'Kod')).toBe('## Kod\n\n```sh\n# komentarz\n```\n\npo kodzie\n\n## Koniec\n');
-    expect(appendToSection(fenced, 'x', 'komentarz')).toBe(`${fenced}\n## komentarz\n\nx\n`);
+    const fenced = '## Code\n\n```sh\n# comment\n```\n\n## End\n';
+    expect(appendToSection(fenced, 'after the code', 'Code')).toBe('## Code\n\n```sh\n# comment\n```\n\nafter the code\n\n## End\n');
+    expect(appendToSection(fenced, 'x', 'comment')).toBe(`${fenced}\n## comment\n\nx\n`);
   });
 });
 

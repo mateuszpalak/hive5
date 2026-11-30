@@ -31,7 +31,7 @@ const ICON = 'grid size-9 shrink-0 place-items-center rounded-xl [&>svg]:size-[1
 /**
  * The heart of the page. The hero holds only what needs the viewer's decision (gates, reviews,
  * workflow tasks, tool approvals for agents, handoffs) plus failed workflow runs with their next
- * step. Mentions and DMs are worth reading, not deciding — they sit below in a quiet „Do przeczytania”.
+ * step. Mentions and DMs are worth reading, not deciding: they sit below in a quiet "To read".
  */
 export function DecisionsWidget({ decisions, activity, onOpenInbox }: { decisions: DashboardDecision[]; activity: DashboardActivityItem[]; onOpenInbox?: () => void }) {
   const { decide, read } = splitDecisions(decisions);

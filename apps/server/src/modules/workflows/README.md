@@ -3,7 +3,7 @@
 **Owner:** the `workflows` module agent. Work only inside `apps/server/src/modules/workflows/` (and
 `apps/web/src/modules/workflows/` for the UI). Shared files are read-only — see `docs/ARCHITECTURE.md`.
 
-Workflow z bramkami akceptacji (PLAN §8): versioned graph definitions, a durable engine (state in
+Workflows with approval gates (PLAN §8): versioned graph definitions, a durable engine (state in
 Postgres, resumed after restart), nodes `start | end | agent | approval | condition | action | human_task`,
 `{{variable}}` templating, live run diagram via WS topic `workflow.run:<id>`.
 
@@ -11,7 +11,7 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 
 | file | what |
 |---|---|
-| `graph.ts` | graph schema/normalization (`type`/`data` aliases accepted), validation (Polish messages), back-edge (loop) detection, edge shorthands |
+| `graph.ts` | graph schema/normalization (`type`/`data` aliases accepted), validation (readable messages), back-edge (loop) detection, edge shorthands |
 | `expression.ts` | safe expression language for conditions (tokenizer + Pratt parser, no `eval`, no prototype access) |
 | `template.ts` | `{{expr | filter}}` rendering (`default`, `json`, `upper`, `lower`, `trim`, `join`, `truncate`), `renderDeep` keeps raw types for whole-value placeholders |
 | `planner.ts` | pure scheduling: readiness/joins, dead-path elimination (skips), edge evaluation, loop bodies |
@@ -20,13 +20,13 @@ Postgres, resumed after restart), nodes `start | end | agent | approval | condit
 | `store.ts` | SQL (tables `workflows`, `workflow_versions`, `workflow_runs`, `workflow_steps`, `workflow_approvals`, `workflow_artifacts`) |
 | `service.ts` | `WorkflowsService` + definitions CRUD + marketplace import |
 | `routes.ts` | REST under `/api/workflows` |
-| `templates.ts` | built-in starting templates (Pusty, Agent + akceptacja, Feature delivery, Bugfix z Sentry, Code review PR) |
+| `templates.ts` | built-in starting templates (Empty, Agent + approval, Feature delivery, Bugfix from Sentry, Code review PR) |
 
 ## Graph format (`WorkflowGraph` from contracts)
 
 ```jsonc
 { "nodes": [{ "id": "plan", "kind": "agent", "label": "Plan", "position": {"x":0,"y":130},
-              "config": { "agentSlug": "tech-planner", "instruction": "Plan dla {{task.title}}", "artifact": {"name":"plan"} } }],
+              "config": { "agentSlug": "tech-planner", "instruction": "Plan for {{task.title}}", "artifact": {"name":"plan"} } }],
   "edges": [{ "id": "e1", "source": "gate", "target": "plan", "condition": "reject" }] }
 ```
 
@@ -73,11 +73,11 @@ step that led here), `artifacts.<name>` (content) + `artifactDocs.<name>.{title,
   `plugins/*/1.1.0/extensions.ts`); built-ins: `hive.create_task` (task dedupe key), `hive.save_artifact`
   (artifact of a step with the key), `hive.set|update_task|notify` (safe to repeat), `hive.post_message`
   (unknown → review). Reached through `marketplace.getAppContext`, fallback `automations.checkAppAction`.
-- **`needs_review`** („Sprawdź ręcznie”): run is `blocked`; `step.review = { reason, requestedAt, decision… }`;
+- **`needs_review`** ("Review manually"): run is `blocked`; `step.review = { reason, requestedAt, decision… }`;
   `workflow.review.requested` + notification to the run principal and admins.
   `POST /runs/:runId/steps/:nodeId/review {decision: accept|retry|reject, comment}` (run principal or
-  admin; reject needs a comment): accept = „Oznacz jako wykonane” (succeeded, `output.manual`), retry =
-  „Ponów” (new attempt, same key), reject = step + run fail. Service: `WorkflowsService.reviewStep`.
+  admin; reject needs a comment): accept = "Mark as done" (succeeded, `output.manual`), retry =
+  "Retry" (new attempt, same key), reject = step + run fail. Service: `WorkflowsService.reviewStep`.
 - **Idempotent starts**: `startRun({ idempotencyKey })` (`workflow_runs.idempotency_key`, unique per
   org) returns the existing run; automations pass `automation:<runId>:<action>:<workflowId>`,
   the REST start accepts a client key (`user:<id>:<key>`).
@@ -132,7 +132,7 @@ Migrations `503_workflows_gate_rules.sql` (table `workflow_gate_rules`; on `work
 
 **Rule levels.** Org and project defaults (`workflow_gate_rules`, admins only:
 `GET /gate-rules`, `PUT /gate-rules/org`, `PUT|DELETE /gate-rules/projects/:projectId`, web:
-Ustawienia → Reguły bramek) plus the approval node (`requiredRoles`, `requiredUsers`,
+Settings → Gate rules) plus the approval node (`requiredRoles`, `requiredUsers`,
 `requiredChecks`, `independentReview`, `ciRepo`/`ciRef`/`ciPullNumber`; protected like the other
 gate fields — a member cannot change them on a saved workflow). Levels only add requirements: the
 highest `minApprovals` wins, lists are unions, independent review is on if any level enables it; a
@@ -144,12 +144,12 @@ it opens (`rule_levels`), so a running gate keeps its rules.
 is not an approver may override this one only), `min_approvals` (org/project), `role:<role>`,
 `user:<id>`, `independent_review`, `criteria:<cN>` (acceptance criteria written as a list become a
 checklist; free text stays text), `artifact:<name>`, `ci:<check>`. Each has `state` (met / pending /
-failed), `source` and a Polish `detail`. **The gate passes only when every requirement is met**;
+failed), `source` and a readable `detail`. **The gate passes only when every requirement is met**;
 any eligible person's rejection closes it (reject path or failure, as before).
 
 **Decisions.** Deciders = node approvers ∪ required people ∪ holders of required roles ∪ admins
 (`decider_ids` stores the extra people; they get the request too). Every human decision is recorded;
-when the card is not green yet the gate stays blocked (`Zatwierdzenie (1/2) — czeka na: …`) and
+when the card is not green yet the gate stays blocked (`Approval (1/2), waiting for: …`) and
 passes later when the missing piece arrives (criteria ticked — `POST /runs/:runId/approvals/:nodeId/criteria
 {itemId, checked}`, CI green — `POST …/rules/refresh` or the 60 s re-check `pollCiGates`
 (`HIVE_WORKFLOW_GATE_POLL_MS`, 0 = off), artifact saved). The approve body may carry
@@ -159,7 +159,7 @@ explains why the viewer cannot approve.
 
 **Agents (p.3a).** `WorkflowsService.decideGateAsAgent({ runId, nodeId, agentId, decision, onBehalfOfOwner? })`
 records the decision as an *opinion* attributed to the agent's owner (`agent_opinions`); from a run
-without the owner's authority (`onBehalfOfOwner: false`) it is the agent's alone (no „w imieniu”).
+without the owner's authority (`onBehalfOfOwner: false`) it is the agent's alone (no "on behalf of").
 The agent tool `workflow_gate_decide` only reaches the gate of the run the agent works in, other
 gates need the owner's authority. It never
 counts toward any human requirement, so it never passes or rejects a gate. With independent review
@@ -173,8 +173,8 @@ webhook payload (`provenance.kind = webhook`, passed by automations: `trigger.pr
 linked to (`task.source.url` = `https://github.com/<owner>/<repo>/pull/<n>`). Free-form start
 context (a manual start, a manual automation run) never points the checks, and a `ciTarget` in it
 is dropped. Status from `automations.ciChecks` (GitHub check runs + commit statuses with the org
-token; 30 s cache). An org/project-level check without a trusted target stays **pending** („Brak
-commita lub pull requesta…”) — an admin's approval waives it; workflow-level ones are pending too.
+token; 30 s cache). An org/project-level check without a trusted target stays **pending** ("No
+commit or pull request…"): an admin's approval waives it; workflow-level ones are pending too.
 Not configured → pending with an explanation.
 
 **CI checks per repository (PLQ-457, D36).** A required check may name a repository:
@@ -193,7 +193,7 @@ only in its project (400 otherwise).
 **Task / PR context.** `GET /gates?taskId=` → cards of open gates of the task's runs and, for a task
 linked to a GitHub PR, of every open gate checking that PR (`pullRequest: { repo, number }`);
 `GET /gates?repo=owner/name&number=N` → gates checking a PR. The web shows them in the task panel
-(„Bramki akceptacji”, with a link to the PR). The card is not posted to GitHub (no check run or PR
+("Approval gates", with a link to the PR). The card is not posted to GitHub (no check run or PR
 comment yet). The dashboard decision carries `ref.rulesMet|rulesTotal|rulesSatisfied` and a short
 summary in `detail`.
 

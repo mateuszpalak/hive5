@@ -5,7 +5,7 @@ const base: Decision = {
   id: 'd1',
   orgId: 'o1',
   status: 'pending',
-  question: 'Puścić?',
+  question: 'Ship it?',
   options: decisionChoiceOptions([]),
   allowFreeText: false,
   context: null,
@@ -31,7 +31,7 @@ describe('decisions (PLQ-432)', () => {
   });
 
   it('letters the options; no options is a yes / no question', () => {
-    expect(decisionChoiceOptions([]).map((o) => `${o.key}:${o.label}`)).toEqual(['A:Tak', 'B:Nie']);
+    expect(decisionChoiceOptions([]).map((o) => `${o.key}:${o.label}`)).toEqual(['A:Yes', 'B:No']);
     expect(
       decisionChoiceOptions([
         { label: 'X', recommended: true },
@@ -47,13 +47,13 @@ describe('decisions (PLQ-432)', () => {
     expect(decisionOutcome(base)).toEqual({ status: 'pending', decision_id: 'd1', expires_at: base.expiresAt, link: base.link });
     expect(decisionOutcome({ ...base, status: 'expired' })).toEqual({ status: 'timed_out', decision_id: 'd1', expires_at: base.expiresAt });
     expect(decisionOutcome({ ...base, status: 'cancelled' })).toEqual({ status: 'cancelled', decision_id: 'd1' });
-    const answer = { key: 'B' as const, label: 'Nie', text: 'jutro', answeredBy: { id: 'u2', name: 'Bob' }, answeredAt: '2026-11-29T09:30:00.000Z' };
+    const answer = { key: 'B' as const, label: 'No', text: 'tomorrow', answeredBy: { id: 'u2', name: 'Bob' }, answeredAt: '2026-11-29T09:30:00.000Z' };
     expect(decisionOutcome({ ...base, status: 'answered', answer })).toEqual({
       status: 'answered',
       decision_id: 'd1',
-      choice: 'Nie',
+      choice: 'No',
       key: 'B',
-      text: 'jutro',
+      text: 'tomorrow',
       answered_by: { id: 'u2', name: 'Bob' },
       answered_at: answer.answeredAt,
     });

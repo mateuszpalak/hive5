@@ -1,7 +1,7 @@
-# catalog/workflows — format `workflow.json`
+# catalog/workflows: the `workflow.json` format
 
-Workflow to graf węzłów z bramkami akceptacji (PLAN §8). Plik `workflow.json` używa formatu
-w stylu React Flow (`type` + `data`), żeby edytor i podgląd live mogły go wczytać bez konwersji.
+A workflow is a graph of nodes with approval gates (PLAN §8). The `workflow.json` file uses a
+React Flow style format (`type` + `data`), so the editor and the live view can load it without conversion.
 
 ```jsonc
 {
@@ -9,80 +9,80 @@ w stylu React Flow (`type` + `data`), żeby edytor i podgląd live mogły go wcz
   "nodes": [
     { "id": "start", "type": "start", "position": { "x": 300, "y": 0 }, "data": { "label": "Start" } },
     { "id": "plan", "type": "agent", "position": { "x": 300, "y": 110 },
-      "data": { "label": "Plan", "agentSlug": "tech-planner", "instruction": "Zaplanuj {{task.title}}" } },
+      "data": { "label": "Plan", "agentSlug": "tech-planner", "instruction": "Plan {{task.title}}" } },
     { "id": "gate", "type": "approval", "position": { "x": 300, "y": 220 },
-      "data": { "label": "Akceptacja planu", "approvers": "project_admins", "criteria": "…" } },
-    { "id": "end", "type": "end", "position": { "x": 300, "y": 330 }, "data": { "label": "Koniec" } }
+      "data": { "label": "Plan approval", "approvers": "project_admins", "criteria": "…" } },
+    { "id": "end", "type": "end", "position": { "x": 300, "y": 330 }, "data": { "label": "End" } }
   ],
   "edges": [
     { "id": "e1", "source": "start", "target": "plan" },
     { "id": "e2", "source": "plan", "target": "gate" },
     { "id": "e3", "source": "gate", "target": "end", "condition": "approved" },
-    { "id": "e4", "source": "gate", "target": "plan", "condition": "rejected", "label": "Do poprawy" }
+    { "id": "e4", "source": "gate", "target": "plan", "condition": "rejected", "label": "Needs changes" }
   ]
 }
 ```
 
-Walidacja: `workflowFileSchema` w `apps/server/src/modules/marketplace/formats.ts` (dokładnie jeden
-`start`, co najmniej jeden `end`, unikalne id, krawędzie do istniejących węzłów, każdy węzeł
-osiągalny ze startu, każdy węzeł poza `end` ma krawędź wyjściową).
+Validation: `workflowFileSchema` in `apps/server/src/modules/marketplace/formats.ts` (exactly one
+`start`, at least one `end`, unique ids, edges to existing nodes, every node
+reachable from the start, every node except `end` has an outgoing edge).
 
-## Węzły (`type` → `data`)
+## Nodes (`type` → `data`)
 
-Każdy węzeł ma `data.label` (nazwa na diagramie). Pozostałe pola:
+Every node has `data.label` (the name on the diagram). The other fields:
 
-| type | data | znaczenie |
+| type | data | meaning |
 |---|---|---|
-| `start` | `inputs?: [{ key, label, required }]` | wejścia przebiegu, dostępne jako `{{inputs.<key>}}` |
-| `end` | `outcome?: "succeeded" \| "failed" \| "cancelled"` (domyślnie succeeded) | koniec przebiegu |
-| `agent` | `agentSlug`, `instruction` (z `{{zmiennymi}}`), `artifact?: { key, type, title }`, `workspace?: "none" \| "task_worktree"`, `timeoutMinutes?` | tura agenta; wynik zapisany jako artefakt wiedzy `{{artifacts.<key>}}` |
-| `approval` | `approvers: "project_admins" \| "org_admins" \| "task_assignee" \| "workflow_starter" \| userId[]`, `minApprovals?` (1), `criteria`, `requiredArtifacts?: string[]` | bramka: przebieg czeka (status blocked) na Zatwierdź/Odrzuć z komentarzem |
-| `condition` | `expression` | rozgałęzienie true/false |
-| `action` | `action: "<app>.<akcja>"` (np. `github.comment`, `linear.update`, `sentry.resolve`), `params` (z `{{zmiennymi}}`) | akcja zainstalowanej aplikacji (`services.marketplace.runAppAction`) |
-| `human_task` | `assignee: "task_assignee" \| "workflow_starter" \| "project_admins" \| userId`, `instruction` | zadanie dla człowieka; przebieg czeka na oznaczenie jako wykonane |
+| `start` | `inputs?: [{ key, label, required }]` | run inputs, available as `{{inputs.<key>}}` |
+| `end` | `outcome?: "succeeded" \| "failed" \| "cancelled"` (default succeeded) | end of the run |
+| `agent` | `agentSlug`, `instruction` (with `{{variables}}`), `artifact?: { key, type, title }`, `workspace?: "none" \| "task_worktree"`, `timeoutMinutes?` | an agent turn; the result saved as a knowledge artifact `{{artifacts.<key>}}` |
+| `approval` | `approvers: "project_admins" \| "org_admins" \| "task_assignee" \| "workflow_starter" \| userId[]`, `minApprovals?` (1), `criteria`, `requiredArtifacts?: string[]` | gate: the run waits (status blocked) for Approve/Reject with a comment |
+| `condition` | `expression` | a true/false branch |
+| `action` | `action: "<app>.<action>"` (e.g. `github.comment`, `linear.update`, `sentry.resolve`), `params` (with `{{variables}}`) | an action of an installed app (`services.marketplace.runAppAction`) |
+| `human_task` | `assignee: "task_assignee" \| "workflow_starter" \| "project_admins" \| userId`, `instruction` | a task for a person; the run waits until it is marked as done |
 
-Pola `data` są tymi samymi polami co `config` w `WorkflowNode` z `@hive/contracts`
-(`type` → `kind`, `data.label` → `label`, reszta `data` → `config`). Konwersja:
-`toWorkflowGraph()` w `formats.ts`, dostępna dla innych modułów jako
+The `data` fields are the same fields as `config` in `WorkflowNode` from `@hive/contracts`
+(`type` → `kind`, `data.label` → `label`, the rest of `data` → `config`). Conversion:
+`toWorkflowGraph()` in `formats.ts`, available to other modules as
 `services.marketplace.getWorkflowGraph({ orgId, slug })`.
 
-## Krawędzie
+## Edges
 
 `{ id, source, target, condition?, label? }`:
 
-- z węzła `condition`: `condition` **musi** być `"true"` albo `"false"`;
-- z węzła `approval`: `"approved"` (domyślnie, gdy brak) albo `"rejected"` — odrzucenie zwykle
-  wraca do węzła, który ma poprawić artefakt;
-- z pozostałych węzłów: opcjonalne wyrażenie nad kontekstem przebiegu (puste = zawsze).
+- from a `condition` node: `condition` **must** be `"true"` or `"false"`;
+- from an `approval` node: `"approved"` (the default when missing) or `"rejected"`: a rejection usually
+  goes back to the node that has to fix the artifact;
+- from other nodes: an optional expression over the run context (empty = always).
 
-## Zmienne i wyrażenia
+## Variables and expressions
 
-Szablony `{{ścieżka}}` w `instruction`, `params`, `title`:
+`{{path}}` templates in `instruction`, `params`, `title`:
 
-| zmienna | znaczenie |
+| variable | meaning |
 |---|---|
-| `task.*` | zadanie przebiegu (`title`, `description`, `number`, `context.conversation.transcript`, …) |
-| `project.*` | projekt (`name`, `slug`, `settings.githubRepo`, …) |
-| `inputs.<key>` | wejścia z węzła `start` / kontekstu uruchomienia |
-| `artifacts.<key>` | treść artefaktu zapisanego przez węzeł agenta |
-| `nodes.<id>.output.result` | pełna odpowiedź (tekst) węzła |
-| `nodes.<id>.output.<pole>` | pola z bloku ```json, którym agent kończy odpowiedź (np. `verdict`, `passed`, `prUrl`, `actionable`) |
-| `approvals.<id>.comment` / `.decision` | ostatnia decyzja na bramce (np. powód odrzucenia) |
-| `context.*` | dowolny kontekst przekazany przy starcie przebiegu |
+| `task.*` | the run's task (`title`, `description`, `number`, `context.conversation.transcript`, …) |
+| `project.*` | the project (`name`, `slug`, `settings.githubRepo`, …) |
+| `inputs.<key>` | inputs from the `start` node / the start context |
+| `artifacts.<key>` | the content of an artifact saved by an agent node |
+| `nodes.<id>.output.result` | the node's full reply (text) |
+| `nodes.<id>.output.<field>` | fields from the ```json block the agent ends its reply with (e.g. `verdict`, `passed`, `prUrl`, `actionable`) |
+| `approvals.<id>.comment` / `.decision` | the last decision on the gate (e.g. the rejection reason) |
+| `context.*` | any context passed when the run was started |
 
-Brakująca zmienna renderuje się jako pusty tekst. Wyrażenia w `condition`/krawędziach:
-`<ścieżka> <op> <literał>` z operatorami `== != > < >= <=`, łączone `&&`, `||`, negacja `!`;
-literały: liczby, `true`/`false`/`null`, napisy w cudzysłowach. Przykład:
+A missing variable renders as empty text. Expressions in `condition`/edges:
+`<path> <op> <literal>` with the operators `== != > < >= <=`, joined with `&&`, `||`, negation `!`;
+literals: numbers, `true`/`false`/`null`, quoted strings. Example:
 `nodes.review.output.verdict == "approve" && nodes.tests.output.passed == true`.
 
-## Konwencje agentów w workflow
+## Agent conventions in workflows
 
-Skille startowe kończą odpowiedź blokiem JSON, z którego silnik czyta pola:
+Starter skills end their reply with a JSON block the engine reads fields from:
 `review-checklist` → `verdict`, `securityRisk`; `test-strategy` → `passed`;
 `incremental-implementation` → `prUrl`, `testsPassed`; `bug-triage` → `severity`, `actionable`.
 
-## Workflow w katalogu
+## Workflows in the catalog
 
-- **feature-delivery** — wymagania (PRD) → [bramka] → plan → [bramka] → implementacja → code review → testy → [bramka] → deploy.
-- **bugfix-sentry** — triaż i RCA → (szum = koniec) → poprawka z testem regresyjnym → review → QA → [bramka] → deploy.
-- **code-review-pr** — review → (ryzyko bezpieczeństwa → [bramka]) → `github.comment`.
+- **feature-delivery**: requirements (PRD) → [gate] → plan → [gate] → implementation → code review → tests → [gate] → deploy.
+- **bugfix-sentry**: triage and RCA → (noise = end) → fix with a regression test → review → QA → [gate] → deploy.
+- **code-review-pr**: review → (security risk → [gate]) → `github.comment`.

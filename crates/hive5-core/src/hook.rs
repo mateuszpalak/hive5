@@ -72,24 +72,26 @@ fn is_post_message(tool: &str) -> bool {
 pub fn render_todos(todos: &[TodoItem]) -> String {
     todos
         .iter()
-        .map(|t| format!("- [{}] {}{}", if t.status == "completed" { "x" } else { " " }, t.content, if t.status == "in_progress" { " (w toku)" } else { "" }))
+        .map(|t| {
+            format!("- [{}] {}{}", if t.status == "completed" { "x" } else { " " }, t.content, if t.status == "in_progress" { " (in progress)" } else { "" })
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 pub fn todo_message(open: &[TodoItem]) -> String {
     format!(
-        "Na Twojej liście TODO są niedokończone pozycje:\n{}\n\nDokończ je, zanim zakończysz. Jeśli któraś jest już zrobiona albo nie da się jej zrobić, zaktualizuj listę (oznacz jako ukończoną lub usuń) i krótko wyjaśnij dlaczego.",
+        "Your TODO list has unfinished items:\n{}\n\nFinish them before you end. If one is already done or cannot be done, update the list (mark it completed or remove it) and briefly explain why.",
         render_todos(open)
     )
 }
 
-pub const REPLY_MESSAGE: &str = "Wywołano Cię z czatu zespołu, a tura kończy się bez odpowiedzi. Napisz teraz krótką odpowiedź dla osoby, która Cię wywołała: co zrobiłeś, jaki jest wynik i czy czegoś od niej potrzebujesz.";
+pub const REPLY_MESSAGE: &str = "You were called from the team chat, and the turn is ending without a reply. Write a short reply now for the person who called you: what you did, what the result is and whether you need anything from them.";
 
 pub fn reinject_message(context: &str, todos: &[TodoItem]) -> String {
-    let mut out = format!("Kontekst rozmowy został skompaktowany. Przypomnienie stanu pracy (Hive5):\n\n{}", context.trim());
+    let mut out = format!("The conversation context was compacted. A reminder of the work state (Hive5):\n\n{}", context.trim());
     if !todos.is_empty() {
-        out.push_str("\n\n## Lista TODO\n");
+        out.push_str("\n\n## TODO list\n");
         out.push_str(&render_todos(todos));
     }
     out.trim().to_string()
@@ -117,7 +119,7 @@ pub fn handle(spec: &GuardSpec, state: &mut GuardState, input: &Value) -> Option
                             .map(|t| {
                                 let content = s(t.get("content"));
                                 TodoItem {
-                                    content: if content.is_empty() { s(t.get("activeForm")).if_empty("(bez opisu)") } else { content },
+                                    content: if content.is_empty() { s(t.get("activeForm")).if_empty("(no description)") } else { content },
                                     status: s(t.get("status")).if_empty("pending"),
                                 }
                             })
@@ -130,7 +132,7 @@ pub fn handle(spec: &GuardSpec, state: &mut GuardState, input: &Value) -> Option
                     let id = s(task.get("id")).if_empty(&s(resp.get("taskId")));
                     if !id.is_empty() {
                         let subject = s(ti.get("subject")).if_empty(&s(task.get("subject")));
-                        state.tasks.insert(id, TodoItem { content: subject.if_empty("(bez opisu)"), status: "pending".into() });
+                        state.tasks.insert(id, TodoItem { content: subject.if_empty("(no description)"), status: "pending".into() });
                     }
                 }
                 "TaskUpdate" => {
@@ -138,7 +140,7 @@ pub fn handle(spec: &GuardSpec, state: &mut GuardState, input: &Value) -> Option
                     let status = s(ti.get("status"));
                     if !id.is_empty() && !status.is_empty() {
                         let content =
-                            s(ti.get("subject")).if_empty(&state.tasks.get(&id).map(|t| t.content.clone()).unwrap_or_default()).if_empty("(bez opisu)");
+                            s(ti.get("subject")).if_empty(&state.tasks.get(&id).map(|t| t.content.clone()).unwrap_or_default()).if_empty("(no description)");
                         state.tasks.insert(id, TodoItem { content, status });
                     }
                 }
@@ -150,7 +152,7 @@ pub fn handle(spec: &GuardSpec, state: &mut GuardState, input: &Value) -> Option
         "TaskCreated" => {
             let id = s(input.get("task_id"));
             if !id.is_empty() && !state.tasks.contains_key(&id) {
-                state.tasks.insert(id, TodoItem { content: s(input.get("task_subject")).if_empty("(bez opisu)"), status: "pending".into() });
+                state.tasks.insert(id, TodoItem { content: s(input.get("task_subject")).if_empty("(no description)"), status: "pending".into() });
             }
             None
         }
@@ -211,7 +213,7 @@ impl IfEmpty for String {
 fn with_state<T>(path: &Path, f: impl FnOnce(&mut GuardState) -> T) -> anyhow::Result<T> {
     let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
     #[cfg(unix)]
-    let mut file = nix::fcntl::Flock::lock(file, nix::fcntl::FlockArg::LockExclusive).map_err(|(_, e)| anyhow::anyhow!("blokada stanu: {e}"))?;
+    let mut file = nix::fcntl::Flock::lock(file, nix::fcntl::FlockArg::LockExclusive).map_err(|(_, e)| anyhow::anyhow!("state lock: {e}"))?;
     #[cfg(not(unix))]
     let mut file = file;
     let mut raw = String::new();
@@ -297,7 +299,7 @@ mod tests {
         GuardSpec {
             todo_continuation: Some(GuardTodo { enabled: true, max_per_prompt: 3 }),
             reply_guard: Some(true),
-            reinject: Some(GuardReinject { enabled: true, context: Some("## Polecenie\nNapraw płatności".into()) }),
+            reinject: Some(GuardReinject { enabled: true, context: Some("## Task\nFix the payments".into()) }),
         }
     }
 
@@ -313,7 +315,7 @@ mod tests {
         for _ in 0..3 {
             let out = handle(&sp, &mut st, &json!({"hook_event_name": "Stop", "last_assistant_message": "ok"})).expect("block");
             assert_eq!(out["decision"], "block");
-            assert!(out["reason"].as_str().unwrap().contains("- [ ] B (w toku)"));
+            assert!(out["reason"].as_str().unwrap().contains("- [ ] B (in progress)"));
         }
         assert!(handle(&sp, &mut st, &json!({"hook_event_name": "Stop", "last_assistant_message": "ok"})).is_none());
         handle(&sp, &mut st, &json!({"hook_event_name": "UserPromptSubmit"}));
@@ -341,7 +343,7 @@ mod tests {
     fn tasks_and_reinjection() {
         let sp = spec();
         let mut st = GuardState::default();
-        handle(&sp, &mut st, &json!({"hook_event_name": "TaskCreated", "task_id": "1", "task_subject": "Migracja"}));
+        handle(&sp, &mut st, &json!({"hook_event_name": "TaskCreated", "task_id": "1", "task_subject": "Migration"}));
         handle(
             &sp,
             &mut st,
@@ -351,7 +353,7 @@ mod tests {
         assert!(handle(&sp, &mut st, &json!({"hook_event_name": "SessionStart", "source": "startup"})).is_none());
         let out = handle(&sp, &mut st, &json!({"hook_event_name": "SessionStart", "source": "compact"})).unwrap();
         let text = out["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
-        assert!(text.contains("Napraw płatności") && text.contains("- [ ] Migracja") && text.contains("- [ ] Deploy"));
+        assert!(text.contains("Fix the payments") && text.contains("- [ ] Migration") && text.contains("- [ ] Deploy"));
         handle(&sp, &mut st, &json!({"hook_event_name": "TaskCompleted", "task_id": "1"}));
         handle(&sp, &mut st, &json!({"hook_event_name": "PostToolUse", "tool_name": "TaskUpdate", "tool_input": {"taskId": "2", "status": "completed"}}));
         assert!(st.open_todos().is_empty());

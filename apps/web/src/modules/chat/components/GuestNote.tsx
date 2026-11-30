@@ -18,7 +18,7 @@ export function isGuestReply(m: Pick<ChatMessage, 'author' | 'metadata'>): boole
   return m.author.kind === 'agent' && m.metadata?.['guest'] === true;
 }
 
-/** members of the group DM „this conversation + the guest”, without me (POST /dms adds me) */
+/** members of the group DM "this conversation + the guest", without me (POST /dms adds me) */
 export function groupWithGuest(members: Mention[] | undefined, guestId: Id, me: Id): Mention[] {
   const out: Mention[] = [];
   const seen = new Set<string>();

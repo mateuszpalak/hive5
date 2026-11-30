@@ -27,8 +27,8 @@ const A = '11111111-1111-4111-8111-111111111111';
 describe('learning (pure)', () => {
   it('builds a lesson only when there is something to learn', () => {
     expect(lessonFromFeedback({ reasons: [], comment: '  ' })).toBeNull();
-    expect(lessonFromFeedback({ reasons: ['too_long', 'tone'], comment: '' })).toBe('Lekcja z oceny odpowiedzi: odpowiedź była za długa — pisz krócej; ton odpowiedzi nie pasował.');
-    expect(lessonFromFeedback({ reasons: [], comment: 'Podawaj\nlinki do PR' })).toBe('Lekcja z oceny odpowiedzi. Co poprawić: Podawaj linki do PR');
+    expect(lessonFromFeedback({ reasons: ['too_long', 'tone'], comment: '' })).toBe('Lesson from a reply rating: the reply was too long: write shorter; the tone of the reply did not fit.');
+    expect(lessonFromFeedback({ reasons: [], comment: 'Give\nlinks to the PR' })).toBe('Lesson from a reply rating. What to improve: Give links to the PR');
   });
 
   it('a suggestion of someone else stays out of runs until the owner shares it', () => {
@@ -45,13 +45,13 @@ describe('learning (pure)', () => {
     const knowledge = { remember: async (i: unknown) => (calls.push(i), { id: 'm1' }) as never };
     const notified: string[] = [];
     const agent = { id: 'ag', orgId: 'o', name: 'X', ownerId: A, authorId: null };
-    expect(await saveLesson(knowledge, { agent, giverId: 'u2', content: ' Krócej ', tags: ['odmowa'], notifyOwner: async (o) => void notified.push(o) })).toEqual({
+    expect(await saveLesson(knowledge, { agent, giverId: 'u2', content: ' Shorter ', tags: ['odmowa'], notifyOwner: async (o) => void notified.push(o) })).toEqual({
       state: 'suggested',
       memoryId: 'm1',
     });
-    expect(calls[0]).toEqual({ orgId: 'o', owner: { kind: 'agent', id: 'ag' }, content: 'Krócej', tags: ['lekcja', 'odmowa', 'sugestia'], visibility: 'owner' });
+    expect(calls[0]).toEqual({ orgId: 'o', owner: { kind: 'agent', id: 'ag' }, content: 'Shorter', tags: ['lekcja', 'odmowa', 'sugestia'], visibility: 'owner' });
     expect(notified).toEqual([A]);
-    expect(await saveLesson(knowledge, { agent, giverId: A, content: 'Krócej' })).toEqual({ state: 'shared', memoryId: 'm1' });
+    expect(await saveLesson(knowledge, { agent, giverId: A, content: 'Shorter' })).toEqual({ state: 'shared', memoryId: 'm1' });
     expect(calls[1]).toMatchObject({ tags: ['lekcja'], visibility: 'team' });
     expect(await saveLesson(knowledge, { agent, giverId: A, content: '  ' })).toBeNull();
   });
@@ -66,7 +66,7 @@ describe('learning (pure)', () => {
 
   it('adds the style line to the system prompt', () => {
     const base = {
-      agent: { name: 'Pszczoła', role: '', description: '', persona: '', traits: [], instructions: 'Pomagaj.', permissions: 'full' as const },
+      agent: { name: 'Bee', role: '', description: '', persona: '', traits: [], instructions: 'Help.', permissions: 'full' as const },
       user: null,
       org: null,
       project: null,
@@ -78,9 +78,9 @@ describe('learning (pure)', () => {
       tools: [],
       workspace: { cwd: '/tmp/x', kind: 'scratch' as const },
     };
-    expect(buildSystemPrompt(base)).not.toContain('Ta osoba wybrała styl');
-    expect(buildSystemPrompt({ ...base, replyStyle: 'simple' })).toContain('Odpowiadaj prosto, bez żargonu');
-    expect(buildSystemPrompt({ ...base, replyStyle: 'technical' })).toContain('Odpowiadaj technicznie, ze szczegółami');
+    expect(buildSystemPrompt(base)).not.toContain('This person chose the reply style');
+    expect(buildSystemPrompt({ ...base, replyStyle: 'simple' })).toContain('Reply simply, without jargon');
+    expect(buildSystemPrompt({ ...base, replyStyle: 'technical' })).toContain('Reply technically, with details');
   });
 });
 
@@ -121,7 +121,7 @@ function agentMessage(ch: Channel, metadata: Record<string, unknown> = {}): Mess
     channelId: ch.id,
     threadId: null,
     author: { kind: 'agent', id: agentId },
-    body: 'Długa odpowiedź…',
+    body: 'Long reply…',
     mentions: [],
     attachments: [],
     reactions: [],
@@ -153,7 +153,7 @@ beforeAll(async () => {
   bartek = await t.login('bartek@learning.test', 'Bartek');
   cezary = await t.login('cezary@learning.test', 'Cezary');
   orgId = (await t.identity.listOrgs(ala.user.id))[0]!.id;
-  const res = await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Uczeń', permissions: 'full', instructions: 'Odpowiadaj po polsku.\nBądź uprzejmy.' });
+  const res = await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Learner', permissions: 'full', instructions: 'Reply in English.\nBe polite.' });
   agentId = res.body.agent.id;
 });
 
@@ -170,12 +170,17 @@ describe('feedback on agent replies (F9)', () => {
     expect(up.status).toBe(200);
     expect(up.body.feedback).toEqual({ rating: 'up', lesson: null, memoryId: null });
 
-    const down = await api<{ feedback: AgentFeedbackResult }>('PUT', '/api/agents/feedback', ala.token, { messageId: m.id, rating: 'down', reasons: ['too_long'], comment: 'Skracaj do 3 zdań' });
+    const down = await api<{ feedback: AgentFeedbackResult }>('PUT', '/api/agents/feedback', ala.token, {
+      messageId: m.id,
+      rating: 'down',
+      reasons: ['too_long'],
+      comment: 'Cut it down to 3 sentences',
+    });
     expect(down.body.feedback.lesson).toBe('shared');
     const mine = (await memories(ala.token)).find((x) => x.id === down.body.feedback.memoryId)!;
     expect(mine.visibility).toBe('team');
     expect(mine.tags).toEqual(['lekcja', 'ocena']);
-    expect(mine.content).toContain('Skracaj do 3 zdań');
+    expect(mine.content).toContain('Cut it down to 3 sentences');
     // everyone who calls the agent sees (and runs use) the shared lesson
     expect((await memories(bartek.token)).some((x) => x.id === mine.id)).toBe(true);
 
@@ -186,7 +191,7 @@ describe('feedback on agent replies (F9)', () => {
   it("someone else's 👎 is a suggestion for the owner, kept out of runs until shared", async () => {
     const ch = channel('public', [ala.user.id, bartek.user.id]);
     const m = agentMessage(ch);
-    const res = await api<{ feedback: AgentFeedbackResult }>('PUT', '/api/agents/feedback', bartek.token, { messageId: m.id, rating: 'down', reasons: ['wrong'], comment: 'Sprawdzaj daty' });
+    const res = await api<{ feedback: AgentFeedbackResult }>('PUT', '/api/agents/feedback', bartek.token, { messageId: m.id, rating: 'down', reasons: ['wrong'], comment: 'Check the dates' });
     expect(res.body.feedback.lesson).toBe('suggested');
     const id = res.body.feedback.memoryId!;
     // bartek does not see the pending suggestion; the owner does
@@ -198,16 +203,16 @@ describe('feedback on agent replies (F9)', () => {
     // a run of the owner does not use it yet
     fakeState().sessions.length = 0;
     await (
-      await agents().runAgent(agentId, { prompt: 'hej', actingUserId: ala.user.id })
+      await agents().runAgent(agentId, { prompt: 'hey', actingUserId: ala.user.id })
     ).done;
-    expect(fakeState().sessions.at(-1)!.systemPrompt).not.toContain('Sprawdzaj daty');
+    expect(fakeState().sessions.at(-1)!.systemPrompt).not.toContain('Check the dates');
 
-    // the owner accepts it („Udostępnij zespołowi”) → every run uses it
+    // the owner accepts it ("Share with the team") → every run uses it
     expect((await api('PATCH', `/api/knowledge/memories/${id}?agentId=${agentId}`, ala.token, { visibility: 'team' })).status).toBe(200);
     await (
-      await agents().runAgent(agentId, { prompt: 'hej', actingUserId: bartek.user.id })
+      await agents().runAgent(agentId, { prompt: 'hey', actingUserId: bartek.user.id })
     ).done;
-    expect(fakeState().sessions.at(-1)!.systemPrompt).toContain('Sprawdzaj daty');
+    expect(fakeState().sessions.at(-1)!.systemPrompt).toContain('Check the dates');
 
     // withdrawing a 👎 whose lesson the owner already accepted keeps the lesson
     await api('DELETE', `/api/agents/feedback/${m.id}`, bartek.token);
@@ -217,7 +222,7 @@ describe('feedback on agent replies (F9)', () => {
   it('withdrawing a pending suggestion removes it; a 👎 without reasons writes no lesson', async () => {
     const ch = channel('public', [ala.user.id, bartek.user.id]);
     const m = agentMessage(ch);
-    const res = await api<{ feedback: AgentFeedbackResult }>('PUT', '/api/agents/feedback', bartek.token, { messageId: m.id, rating: 'down', comment: 'Za mało przykładów' });
+    const res = await api<{ feedback: AgentFeedbackResult }>('PUT', '/api/agents/feedback', bartek.token, { messageId: m.id, rating: 'down', comment: 'Too few examples' });
     const id = res.body.feedback.memoryId!;
     const plain = await api<{ feedback: AgentFeedbackResult }>('PUT', '/api/agents/feedback', bartek.token, { messageId: m.id, rating: 'down' });
     expect(plain.body.feedback).toEqual({ rating: 'down', lesson: null, memoryId: null });
@@ -252,39 +257,39 @@ describe('reply style per person (F10)', () => {
     expect((await api('PATCH', '/api/me/settings', cezary.token, { agentReplyStyle: 'technical' })).status).toBe(200);
     fakeState().sessions.length = 0;
     await (
-      await agents().runAgent(agentId, { prompt: 'hej', actingUserId: bartek.user.id })
+      await agents().runAgent(agentId, { prompt: 'hey', actingUserId: bartek.user.id })
     ).done;
     await (
-      await agents().runAgent(agentId, { prompt: 'hej', actingUserId: cezary.user.id })
+      await agents().runAgent(agentId, { prompt: 'hey', actingUserId: cezary.user.id })
     ).done;
     await (
-      await agents().runAgent(agentId, { prompt: 'hej', actingUserId: ala.user.id })
+      await agents().runAgent(agentId, { prompt: 'hey', actingUserId: ala.user.id })
     ).done;
     const [b, c, a] = fakeState()
       .sessions.slice(-3)
       .map((s) => s.systemPrompt ?? '');
-    expect(b).toContain('Odpowiadaj prosto, bez żargonu');
-    expect(c).toContain('Odpowiadaj technicznie, ze szczegółami');
-    expect(a).not.toContain('Ta osoba wybrała styl');
+    expect(b).toContain('Reply simply, without jargon');
+    expect(c).toContain('Reply technically, with details');
+    expect(a).not.toContain('This person chose the reply style');
   });
 });
 
 describe('instruction proposals (F8)', () => {
   const propose = async (instructions: string, actingUserId = bartek.user.id) => {
-    const h = await agents().runAgent(agentId, { prompt: `tool:propose_instructions_change ${JSON.stringify({ instructions, rationale: 'Bartek prosił o krótsze odpowiedzi' })}`, actingUserId });
+    const h = await agents().runAgent(agentId, { prompt: `tool:propose_instructions_change ${JSON.stringify({ instructions, rationale: 'Bartek asked for shorter replies' })}`, actingUserId });
     return h.done;
   };
   const pending = async (token = ala.token) => (await api<{ proposals: AgentInstructionProposal[] }>('GET', `/api/agents/${agentId}/proposals?status=pending`, token)).body.proposals;
 
   it('the agent proposes, the owner sees it on the dashboard and accepts an edited text', async () => {
-    const done = await propose('Odpowiadaj po polsku.\nBądź uprzejmy.\nPisz najwyżej 5 zdań.');
+    const done = await propose('Reply in English.\nBe polite.\nWrite at most 5 sentences.');
     expect(done.status).toBe('succeeded');
-    expect(done.result).toContain('czeka na decyzję');
+    expect(done.result).toContain('is waiting for the decision');
     const [p] = await pending();
     expect(p).toMatchObject({
       status: 'pending',
-      proposedInstructions: expect.stringContaining('5 zdań'),
-      currentInstructions: 'Odpowiadaj po polsku.\nBądź uprzejmy.',
+      proposedInstructions: expect.stringContaining('5 sentences'),
+      currentInstructions: 'Reply in English.\nBe polite.',
       proposedBy: { id: bartek.user.id },
     });
     expect((await api('GET', `/api/agents/${agentId}/proposals`, bartek.token)).status).toBe(403);
@@ -295,12 +300,12 @@ describe('instruction proposals (F8)', () => {
 
     const accepted = await api<{ proposal: AgentInstructionProposal }>('POST', `/api/agents/proposals/${p!.id}/decide`, ala.token, {
       decision: 'accept',
-      instructions: 'Odpowiadaj po polsku.\nBądź uprzejmy.\nPisz najwyżej 4 zdania.',
+      instructions: 'Reply in English.\nBe polite.\nWrite at most 4 sentences.',
     });
     expect(accepted.status).toBe(200);
-    expect(accepted.body.proposal).toMatchObject({ status: 'accepted', appliedInstructions: expect.stringContaining('4 zdania'), decidedBy: { id: ala.user.id } });
+    expect(accepted.body.proposal).toMatchObject({ status: 'accepted', appliedInstructions: expect.stringContaining('4 sentences'), decidedBy: { id: ala.user.id } });
     const agent = await api<{ agent: { instructions: string } }>('GET', `/api/agents/${agentId}`, ala.token);
-    expect(agent.body.agent.instructions).toContain('4 zdania');
+    expect(agent.body.agent.instructions).toContain('4 sentences');
     const audit = await t.db<{ action: string }[]>`SELECT action FROM audit_log WHERE target = ${agentId} ORDER BY created_at`;
     expect(audit.map((r) => r.action)).toEqual(expect.arrayContaining(['agent.instructions.proposed', 'agent.instructions.proposal.accepted']));
     // decided once
@@ -314,10 +319,10 @@ describe('instruction proposals (F8)', () => {
     expect(list.map((p) => p.proposedInstructions)).toEqual(['B']);
     const res = await api<{ proposal: AgentInstructionProposal }>('POST', `/api/agents/proposals/${list[0]!.id}/decide`, ala.token, {
       decision: 'reject',
-      reason: 'Nie skracaj instrukcji do jednej litery',
+      reason: 'Do not cut the instructions down to one letter',
     });
     expect(res.body.proposal.status).toBe('rejected');
-    expect((await memories(bartek.token)).some((m) => m.content.includes('Nie skracaj instrukcji'))).toBe(true);
+    expect((await memories(bartek.token)).some((m) => m.content.includes('Do not cut the instructions'))).toBe(true);
   });
 
   it('a proposal that changes nothing is refused', async () => {

@@ -149,7 +149,7 @@ export class ChatNotificationPrefs {
     const res = await this.#db`
       UPDATE chat_channel_members SET notification_level = ${level}
       WHERE channel_id = ${channelId} AND member_kind = 'user' AND member_id = ${userId}`;
-    if (!res.count) throw badRequest('Dołącz do rozmowy, aby zmienić powiadomienia');
+    if (!res.count) throw badRequest('Join the conversation to change notifications');
     const effective = level ?? defaultNotificationLevel(kind);
     await this.#ctx.bus.emit('chat.channel.notifications.changed', { channelId, userId, level: effective }, { audience: { users: [userId] } });
     return effective;

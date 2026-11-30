@@ -83,17 +83,17 @@ pub fn disallowed_tools(mode: PermissionMode, extra: &[String]) -> Vec<String> {
     out
 }
 
-/// Short Polish description of a tool call (≤ 300 chars), same rules as `describeToolCall`.
+/// Short description of a tool call (≤ 300 chars), same rules as `describeToolCall`.
 pub fn describe_tool_call(tool: &str, input: &Value) -> String {
     let s = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let title = match tool {
-        "Bash" => format!("Uruchomienie polecenia: {}", truncate_chars(&s("command"), 300)),
-        "Write" => format!("Zapis pliku {}", s("file_path")),
-        "Edit" | "MultiEdit" => format!("Edycja pliku {}", s("file_path")),
-        "NotebookEdit" => format!("Edycja notatnika {}", s("notebook_path")),
+        "Bash" => format!("Run command: {}", truncate_chars(&s("command"), 300)),
+        "Write" => format!("Write file {}", s("file_path")),
+        "Edit" | "MultiEdit" => format!("Edit file {}", s("file_path")),
+        "NotebookEdit" => format!("Edit notebook {}", s("notebook_path")),
         _ => match parse_mcp_tool(tool) {
-            Some((server, name)) => format!("Narzędzie {name} ({server})"),
-            None => format!("Narzędzie {tool}"),
+            Some((server, name)) => format!("Tool {name} ({server})"),
+            None => format!("Tool {tool}"),
         },
     };
     truncate_chars(&title, 300)
@@ -147,11 +147,11 @@ mod tests {
 
     #[test]
     fn titles() {
-        assert_eq!(describe_tool_call("Bash", &json!({"command": "npm test"})), "Uruchomienie polecenia: npm test");
-        assert_eq!(describe_tool_call("Edit", &json!({"file_path": "src/a.ts"})), "Edycja pliku src/a.ts");
-        assert_eq!(describe_tool_call("Write", &json!({"file_path": "b"})), "Zapis pliku b");
-        assert_eq!(describe_tool_call("mcp__hive_apps__send_mail", &json!({})), "Narzędzie send_mail (hive_apps)");
-        assert_eq!(describe_tool_call("WebFetch", &json!({})), "Narzędzie WebFetch");
+        assert_eq!(describe_tool_call("Bash", &json!({"command": "npm test"})), "Run command: npm test");
+        assert_eq!(describe_tool_call("Edit", &json!({"file_path": "src/a.ts"})), "Edit file src/a.ts");
+        assert_eq!(describe_tool_call("Write", &json!({"file_path": "b"})), "Write file b");
+        assert_eq!(describe_tool_call("mcp__hive_apps__send_mail", &json!({})), "Tool send_mail (hive_apps)");
+        assert_eq!(describe_tool_call("WebFetch", &json!({})), "Tool WebFetch");
         let long = describe_tool_call("Bash", &json!({"command": "x".repeat(1000)}));
         assert!(long.chars().count() <= 300);
     }

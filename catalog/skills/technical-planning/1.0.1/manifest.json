@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "kind": "skill",
+  "slug": "technical-planning",
+  "name": "Technical planning and ADRs",
+  "version": "1.0.1",
+  "description": "A technical plan from the PRD: vertical steps with verification, requirements mapped to tests, expand→contract migrations, rollout with a rollback plan and ADR decisions.",
+  "author": "Hive5",
+  "icon": "🗺️",
+  "category": "engineering",
+  "tags": [
+    "planning",
+    "architecture",
+    "adr"
+  ],
+  "license": "Apache-2.0",
+  "changelog": [
+    {
+      "version": "1.0.1",
+      "date": "2026-11-30",
+      "notes": "Content translated into English (the repository language); behaviour unchanged."
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "notes": "First version."
+    }
+  ],
+  "dependencies": {
+    "skills": [],
+    "apps": [],
+    "agents": [],
+    "guidelines": []
+  },
+  "skill": {
+    "entry": "SKILL.md"
+  }
+}

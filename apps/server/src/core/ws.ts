@@ -186,7 +186,7 @@ export class WsHub implements PresenceApi {
     try {
       msg = wsClientMessageSchema.parse(JSON.parse(raw));
     } catch {
-      this.#send(conn, { t: 'error', code: 'bad_message', message: 'Niepoprawna wiadomość WS' });
+      this.#send(conn, { t: 'error', code: 'bad_message', message: 'Invalid WS message' });
       return;
     }
     switch (msg.t) {

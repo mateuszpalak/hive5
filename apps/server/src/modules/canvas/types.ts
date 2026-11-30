@@ -1,7 +1,7 @@
 import type { Actor, CanvasAgentToolsInput, CanvasDocument, Id, KnowledgeScope } from '@hive/contracts';
 import type { ToolDefinition } from '@hive/plugin-sdk';
 
-/** Result of „Opublikuj do wiedzy”. */
+/** Result of "Publish to knowledge". */
 export interface CanvasPublishResult {
   canvas: CanvasDocument;
   doc: { id: Id; title: string; version: number; scope: KnowledgeScope['kind']; url: string; created: boolean };

@@ -73,7 +73,7 @@ async function createRule(token: string, agentId: string, call: Call, pick: (o: 
   return res.body.rule!;
 }
 
-const bash = (command: string): Call => ({ tool: 'Bash', input: { command }, title: `Uruchomienie polecenia: ${command}` });
+const bash = (command: string): Call => ({ tool: 'Bash', input: { command }, title: `Run command: ${command}` });
 
 async function newAgent(token: string, name: string): Promise<AgentDetails> {
   const res = await api<{ agent: AgentDetails }>('POST', '/api/agents', token, { name, permissions: 'ask_first' });
@@ -87,7 +87,7 @@ beforeAll(async () => {
   admin = await t.login('owner@example.com', 'Ola Admin');
   ala = await t.login('ala@example.com', 'Ala');
   jan = await t.login('jan@example.com', 'Jan');
-  projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', admin.token, { name: 'Sklep' })).body.project.id;
+  projectId = (await api<{ project: { id: string } }>('POST', '/api/projects', admin.token, { name: 'Shop' })).body.project.id;
   otherProjectId = (await api<{ project: { id: string } }>('POST', '/api/projects', admin.token, { name: 'Blog' })).body.project.id;
 });
 
@@ -103,7 +103,7 @@ beforeEach(() => {
   s.prompts.length = 0;
 });
 
-describe('„Zawsze pozwalaj na…” (PLQ-428)', { timeout: 30_000 }, () => {
+describe('"Always allow…" (PLQ-428)', { timeout: 30_000 }, () => {
   it('proposes rules for a tool approval, only to the people who may decide it', async () => {
     const agent = await newAgent(ala.token, 'Tester');
     const runId = await start(ala.token, agent.id, [bash('npm test -- src/a.test.ts')]);
@@ -132,7 +132,7 @@ describe('„Zawsze pozwalaj na…” (PLQ-428)', { timeout: 30_000 }, () => {
   });
 
   it('auto-allows matching calls, records the audit trail and still asks for everything else', async () => {
-    const agent = await newAgent(ala.token, 'Budowniczy');
+    const agent = await newAgent(ala.token, 'Builder');
     const rule = await createRule(ala.token, agent.id, bash('npm test'), (o) => o.proposals.find((p) => p.kind === 'bash_prefix')!.key);
     expect(rule).toMatchObject({ kind: 'bash_prefix', pattern: 'npm test', agentId: agent.id, projectId, appliesToUserId: ala.user.id, createdBy: ala.user.id, label: 'npm test …' });
 
@@ -171,17 +171,17 @@ describe('„Zawsze pozwalaj na…” (PLQ-428)', { timeout: 30_000 }, () => {
       await finished(r);
     }
     // another agent is not covered by an agent-scoped rule
-    const other = await newAgent(ala.token, 'Inny');
+    const other = await newAgent(ala.token, 'Other');
     const r2 = await start(ala.token, other.id, [bash('npm test')]);
     await decide(ala.token, (await asked(r2)).id, { decision: 'reject' });
     await finished(r2);
 
     const listed = await api<{ rules: AgentPermissionRule[] }>('GET', `/api/agents/permission-rules?agentId=${agent.id}`, ala.token);
-    expect(listed.body.rules.find((x) => x.id === rule.id)).toMatchObject({ useCount: 1, agentName: 'Budowniczy', projectName: 'Sklep', createdByName: 'Ala', appliesToName: 'Ala' });
+    expect(listed.body.rules.find((x) => x.id === rule.id)).toMatchObject({ useCount: 1, agentName: 'Builder', projectName: 'Shop', createdByName: 'Ala', appliesToName: 'Ala' });
   });
 
   it('never auto-allows runs the person did not start themselves (webhooks, events)', async () => {
-    const agent = await newAgent(ala.token, 'Automat');
+    const agent = await newAgent(ala.token, 'Automaton');
     await createRule(ala.token, agent.id, bash('npm test'), (o) => o.proposals[1]!.key);
     const handle = await t.services.agents.runAgent(agent.id, {
       prompt: `calls:${JSON.stringify([bash('npm test')])}`,
@@ -195,7 +195,7 @@ describe('„Zawsze pozwalaj na…” (PLQ-428)', { timeout: 30_000 }, () => {
   });
 
   it('refuses rules for high-risk calls and files outside the workspace', async () => {
-    const agent = await newAgent(ala.token, 'Ryzykant');
+    const agent = await newAgent(ala.token, 'Risk taker');
     const runId = await start(ala.token, agent.id, [bash('git push --force origin main')]);
     const approval = await asked(runId);
     const res = await options(ala.token, approval.id);
@@ -206,13 +206,13 @@ describe('„Zawsze pozwalaj na…” (PLQ-428)', { timeout: 30_000 }, () => {
 
     const outside = await start(ala.token, agent.id, [{ tool: 'Edit', input: { file_path: '/etc/hosts' } }]);
     const oa = await asked(outside);
-    expect((await options(ala.token, oa.id)).body.options).toMatchObject({ eligible: false, reason: expect.stringMatching(/poza katalogiem/) });
+    expect((await options(ala.token, oa.id)).body.options).toMatchObject({ eligible: false, reason: expect.stringMatching(/outside the run's working directory/) });
     await decide(ala.token, oa.id, { decision: 'reject' });
     await finished(outside);
   });
 
   it('path, MCP and domain rules; project-wide rules from an admin for everyone', async () => {
-    const agent = await newAgent(ala.token, 'Redaktor');
+    const agent = await newAgent(ala.token, 'Editor');
     const editRule = await createRule(ala.token, agent.id, { tool: 'Edit', input: { file_path: '{cwd}/src/billing/pay.ts' } }, (o) => o.proposals.find((p) => p.pattern.endsWith('/**'))!.key);
     expect(editRule).toMatchObject({ kind: 'edit_path', pattern: 'src/billing/**' });
     const r = await start(ala.token, agent.id, [{ tool: 'Edit', input: { file_path: '{cwd}/src/billing/tax/vat.ts' } }]);
@@ -229,7 +229,7 @@ describe('„Zawsze pozwalaj na…” (PLQ-428)', { timeout: 30_000 }, () => {
     }
 
     // an admin's project-wide rule for everyone covers Jan with another agent
-    const admins = await newAgent(admin.token, 'Badacz');
+    const admins = await newAgent(admin.token, 'Researcher');
     const webRule = await createRule(admin.token, admins.id, { tool: 'WebFetch', input: { url: 'https://docs.example.com/a' } }, (o) => o.proposals.find((p) => p.pattern.startsWith('*.'))!.key);
     expect(webRule.scope).toBe('agent');
     const run = await start(admin.token, admins.id, [{ tool: 'mcp__linear__get_issue', input: { id: 'PLQ-1' } }]);
@@ -239,10 +239,10 @@ describe('„Zawsze pozwalaj na…” (PLQ-428)', { timeout: 30_000 }, () => {
     const created = await decide(admin.token, ap.id, { decision: 'approve', rule: { key: opts.proposals[0]!.key, scope: 'project', forEveryone: true } });
     expect(created.body.rule).toMatchObject({ scope: 'project', agentId: null, appliesToUserId: null, kind: 'mcp_tool' });
     await finished(run);
-    const janAgent = await newAgent(jan.token, 'Pomocnik Jana');
+    const janAgent = await newAgent(jan.token, 'Jan helper');
     const janRun = await start(jan.token, janAgent.id, [{ tool: 'mcp__linear__get_issue', input: { id: 'PLQ-2' } }]);
     expect(await finished(janRun)).toEqual([true]);
-    // the domain rule is the admin's own (no „for everyone”): Jan with that agent is asked
+    // the domain rule is the admin's own (no "for everyone"): Jan with that agent is asked
     const janWeb = await start(jan.token, admins.id, [{ tool: 'WebFetch', input: { url: 'https://api.example.com/x' } }]);
     await decide(jan.token, (await asked(janWeb)).id, { decision: 'reject' });
     await finished(janWeb);
@@ -261,7 +261,7 @@ describe('„Zawsze pozwalaj na…” (PLQ-428)', { timeout: 30_000 }, () => {
   });
 
   it('revokes rules (only the people concerned) and asks again afterwards', async () => {
-    const agent = await newAgent(ala.token, 'Do cofnięcia');
+    const agent = await newAgent(ala.token, 'To revoke');
     const rule = await createRule(ala.token, agent.id, bash('git status'), (o) => o.proposals[0]!.key);
     expect(rule).toMatchObject({ kind: 'bash_exact', pattern: 'git status' });
     expect((await api('DELETE', `/api/agents/permission-rules/${rule.id}`, jan.token)).status).toBe(403);
@@ -277,7 +277,7 @@ describe('„Zawsze pozwalaj na…” (PLQ-428)', { timeout: 30_000 }, () => {
   });
 
   it('creating the same rule twice keeps one active rule', async () => {
-    const agent = await newAgent(ala.token, 'Powtórka');
+    const agent = await newAgent(ala.token, 'Repeat');
     const first = await createRule(ala.token, agent.id, bash('make lint'), (o) => o.proposals[0]!.key);
     const runId = await start(ala.token, agent.id, [bash('make lint')]);
     // matched by the first rule — no second approval to turn into a rule

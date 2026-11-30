@@ -28,7 +28,7 @@ const parseTopics = (text: string) =>
     .filter(Boolean);
 
 /**
- * Idea F3: „Agenci mogą odpowiadać bez @wzmianki” — off by default, set by the channel's owners and
+ * Idea F3: "Agents may reply without an @mention": off by default, set by the channel's owners and
  * admins. Everyone sees whether it is on; managers also see the decision log.
  */
 export function RouterSettings(props: { channel: ChannelSummary; canManage: boolean; members: ChannelMemberInfo[] | undefined }) {

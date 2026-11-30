@@ -35,7 +35,7 @@ function ChipLead({ chip }: { chip: SearchChip }): ReactNode {
   return <Icon className="size-3.5 shrink-0 text-muted" aria-hidden />;
 }
 
-/** One active filter: lead (avatar / icon), „Autor” + value, remove button. */
+/** One active filter: lead (avatar / icon), "Author" + value, remove button. */
 export function SearchChipPill({ chip, onRemove, removeFocusable, className }: { chip: SearchChip; onRemove?: () => void; removeFocusable?: boolean; className?: string }) {
   const t = chipText(chip);
   return (
@@ -89,7 +89,7 @@ export function SuggestionContent({ s }: { s: ChipSuggestion }) {
 }
 
 /**
- * Items of the „Filtry” menu: operators that need a value are typed into the field (the
+ * Items of the "Filters" menu: operators that need a value are typed into the field (the
  * autocomplete takes over), the fixed ones become chips right away.
  */
 export function filterMenuItems(actions: { insert: (text: string) => void; add: (chip: SearchChip) => void }): MenuItem[] {

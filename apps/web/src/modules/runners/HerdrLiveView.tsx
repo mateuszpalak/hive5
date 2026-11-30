@@ -68,7 +68,7 @@ function unfit(t: Terminal, el: HTMLElement): void {
 
 /**
  * Live terminal of a herdr session (PLQ-470), through the owner's server and the device: herdr
- * core streams the pane, the herdr TUI is polled. Starts as „Tylko podgląd”; „Przejmij sterowanie”
+ * core streams the pane, the herdr TUI is polled. Starts as "View only"; "Take control"
  * sends what the person types (and the quick keys) to the agent's own TUI — Hive5 never answers
  * for them.
  */

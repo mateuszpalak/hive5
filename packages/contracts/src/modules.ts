@@ -91,7 +91,7 @@ export interface AgentApproval {
   ruleId?: Id | null;
   /** PLQ-430: approved automatically by the run's autonomy level (no person decided) */
   autonomyLevel?: 'auto' | 'full' | null;
-  /** PLQ-434: the call hit this stop rule — it always waits for a person (no „Zawsze pozwalaj”) */
+  /** PLQ-434: the call hit this stop rule; it always waits for a person (no "Always allow") */
   stopRule?: StopRuleRef | null;
 }
 
@@ -151,7 +151,7 @@ export interface TaskBoard {
   /** unique in the project, a-z0-9- */
   slug: string;
   description: string;
-  /** optional team label (e.g. „Płatności”); no visibility restriction */
+  /** optional team label (e.g. "Payments"); no visibility restriction */
   team: string | null;
   position: number;
   isDefault: boolean;
@@ -184,7 +184,7 @@ export interface ChannelBoard {
 }
 
 /** Name of the board every project gets first (migration 405 and new projects). */
-export const DEFAULT_TASK_BOARD_NAME = 'Główna';
+export const DEFAULT_TASK_BOARD_NAME = 'Main';
 
 /** A configurable kanban column (status) of a board. */
 export interface TaskColumn {

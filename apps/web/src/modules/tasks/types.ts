@@ -18,12 +18,12 @@ export interface AssigneesResponse {
   agentsAvailable: boolean;
 }
 
-/** What the board screen shows: one board's id or every board of the project („Wszystkie tablice”). */
+/** What the board screen shows: one board's id or every board of the project ("All boards"). */
 export type BoardView = Id | 'all';
 
 export interface BoardResponse {
   project: { id: Id; name: string; slug: string };
-  /** D36 (absent on servers without `task-boards`): the shown board, null for „Wszystkie tablice” */
+  /** D36 (absent on servers without `task-boards`): the shown board, null for "All boards" */
   board?: TaskBoard | null;
   boards?: TaskBoard[];
   /** lanes: the board's columns, or the union of every board's columns by key */

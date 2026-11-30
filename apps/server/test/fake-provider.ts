@@ -43,16 +43,16 @@ export default defineProviderPlugin((host) => ({
   name: 'Claude (fake)',
   models: [{ id: 'sonnet', label: 'Sonnet' }],
   login: {
-    start: async (ctx) => ({ loginId: 'login-' + ctx.userId, url: 'https://claude.ai/oauth/authorize?fake', instructions: 'Wklej kod', expiresAt: new Date(Date.now() + 600000).toISOString() }),
+    start: async (ctx) => ({ loginId: 'login-' + ctx.userId, url: 'https://claude.ai/oauth/authorize?fake', instructions: 'Paste the code', expiresAt: new Date(Date.now() + 600000).toISOString() }),
     complete: async (ctx, input) => {
-      if (input.code !== 'ok#state') throw Object.assign(new Error('Kod został odrzucony'), { code: 'refused', name: 'LoginError' });
+      if (input.code !== 'ok#state') throw Object.assign(new Error('The code was refused'), { code: 'refused', name: 'LoginError' });
       state().connected = true;
       return { provider: 'claude', connected: true, account: { email: 'ala@example.com', plan: 'Max' }, checkedAt: new Date().toISOString() };
     },
   },
   status: async (ctx) => ({ provider: 'claude', connected: state().connected, ...(state().connected ? { account: { email: 'ala@example.com' } } : {}), checkedAt: new Date().toISOString() }),
   logout: async (ctx) => { state().connected = false; state().loggedOut.push(ctx.userId); },
-  limits: async (ctx, opts) => ({ provider: 'claude', windows: [{ id: 'five_hour', label: 'Sesja (5 godzin)', usedPercent: 37, resetsAt: '2030-01-01T00:00:00.000Z' }], fetchedAt: new Date().toISOString(), stale: false }),
+  limits: async (ctx, opts) => ({ provider: 'claude', windows: [{ id: 'five_hour', label: 'Session (5 hours)', usedPercent: 37, resetsAt: '2030-01-01T00:00:00.000Z' }], fetchedAt: new Date().toISOString(), stale: false }),
   createSession: async (ctx, options) => {
     state().sessions.push({ ...options, configDir: ctx.configDir });
     let id = options.resumeSessionId ?? null;
@@ -63,7 +63,7 @@ export default defineProviderPlugin((host) => ({
         state().prompts.push(prompt);
         id = id ?? 'fake-session-' + Math.random().toString(36).slice(2);
         yield { type: 'status', status: 'running' };
-        yield { type: 'text_delta', text: 'Myślę' };
+        yield { type: 'text_delta', text: 'Thinking' };
         if (prompt.startsWith('tool:')) {
           const [, rest] = prompt.split('tool:');
           const space = rest.indexOf(' ');
@@ -89,8 +89,8 @@ export default defineProviderPlugin((host) => ({
             await writeFile(file, JSON.parse(content));
             yield { type: 'tool_result', id: 'w-' + path, output: 'ok', isError: false };
           }
-          yield { type: 'message', text: 'Zapisano pliki' };
-          yield { type: 'done', result: 'Zapisano pliki', status: 'succeeded' };
+          yield { type: 'message', text: 'Files saved' };
+          yield { type: 'done', result: 'Files saved', status: 'succeeded' };
           return;
         }
         if (prompt.startsWith('calls:')) {
@@ -108,28 +108,28 @@ export default defineProviderPlugin((host) => ({
           yield { type: 'done', result: JSON.stringify(results), status: 'succeeded' };
           return;
         }
-        if (prompt.startsWith('plan') || prompt.includes('poprawienie planu') || prompt.includes('został zatwierdzony')) {
+        if (prompt.startsWith('plan') || prompt.includes('revision of the plan') || prompt.includes('has been approved by a person')) {
           // PLQ-433: a plan-first turn tries side effects (Bash through the approval path, a
           // non-read-only Hive5 tool), then hands the plan over: "plan" through the provider's
           // submitPlan (Claude ExitPlanMode), "plan-tool" through the Hive5 tool submit_plan,
           // "plan-exit" as an ExitPlanMode tool approval (hive5-core / device path)
           const tried = [];
           const command = state().planBash ?? 'npm test';
-          const bash = await options.requestApproval({ tool: 'Bash', input: { command }, title: 'Uruchomienie polecenia: ' + command });
+          const bash = await options.requestApproval({ tool: 'Bash', input: { command }, title: 'Run command: ' + command });
           tried.push('bash:' + bash);
           const post = options.tools.find((t) => t.name === 'post_message');
           if (post) {
-            const out = await post.handler(post.inputSchema.parse({ body: 'zrobione' }), { ...options.toolContext, signal: runOpts.signal });
+            const out = await post.handler(post.inputSchema.parse({ body: 'done' }), { ...options.toolContext, signal: runOpts.signal });
             tried.push('post:' + (out.isError ? 'refused' : 'ok'));
           }
           state().tried = [...(state().tried ?? []), tried.join(',')];
-          if (prompt.includes('został zatwierdzony')) {
+          if (prompt.includes('has been approved by a person')) {
             yield { type: 'message', text: 'Wykonano plan: ' + tried.join(',') };
             yield { type: 'done', result: 'Wykonano plan: ' + tried.join(','), status: 'succeeded' };
             return;
           }
-          const version = prompt.includes('poprawienie planu') ? 2 : 1;
-          const plan = '# Plan v' + version + '\\n\\n1. Przeczytać kod\\n2. Poprawić walidację';
+          const version = prompt.includes('revision of the plan') ? 2 : 1;
+          const plan = '# Plan v' + version + '\\n\\n1. Read the code\\n2. Fix the validation';
           const via = (state().planVia ?? (prompt.startsWith('plan-tool') ? 'tool' : prompt.startsWith('plan-exit') ? 'exit' : 'callback'));
           if (via === 'tool') {
             const t = options.tools.find((x) => x.name === 'submit_plan');
@@ -139,12 +139,12 @@ export default defineProviderPlugin((host) => ({
           } else {
             await options.submitPlan(plan);
           }
-          yield { type: 'message', text: 'Czekam na akceptację planu.' };
-          yield { type: 'done', result: 'Czekam na akceptację planu.', status: 'succeeded' };
+          yield { type: 'message', text: 'Waiting for plan approval.' };
+          yield { type: 'done', result: 'Waiting for plan approval.', status: 'succeeded' };
           return;
         }
         if (prompt === 'approve') {
-          const ok = await options.requestApproval({ tool: 'Bash', input: { command: 'ls' }, title: 'Uruchomienie polecenia: ls' });
+          const ok = await options.requestApproval({ tool: 'Bash', input: { command: 'ls' }, title: 'Run command: ls' });
           yield { type: 'message', text: ok ? 'approved' : 'rejected' };
           yield { type: 'done', result: ok ? 'approved' : 'rejected', status: 'succeeded' };
           return;
@@ -159,7 +159,7 @@ export default defineProviderPlugin((host) => ({
           yield { type: 'usage', usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 5, cacheWriteTokens: 1, costUsd: 0.01 } };
           yield { type: 'message', text: 'pierwsza tura' };
           yield { type: 'usage', usage: { inputTokens: 50, outputTokens: 10, costUsd: 0.025 } };
-          yield { type: 'done', result: 'gotowe', status: 'succeeded' };
+          yield { type: 'done', result: 'done', status: 'succeeded' };
           return;
         }
         if (prompt === 'activity') {
@@ -171,9 +171,9 @@ export default defineProviderPlugin((host) => ({
           yield { type: 'tool_result', id: 'e1', output: 'ok', isError: false };
           yield { type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'npm test' } };
           yield { type: 'tool_result', id: 'b1', output: 'Tests  2 failed | 40 passed (42)', isError: true };
-          yield { type: 'guard', guard: 'todo_continuation', message: 'Niedokończone TODO (1)', count: 1 };
-          yield { type: 'message', text: 'Poprawione' };
-          yield { type: 'done', result: 'Poprawione', status: 'succeeded' };
+          yield { type: 'guard', guard: 'todo_continuation', message: 'Unfinished TODO (1)', count: 1 };
+          yield { type: 'message', text: 'Fixed' };
+          yield { type: 'done', result: 'Fixed', status: 'succeeded' };
           return;
         }
         if (prompt === 'long') {
@@ -187,18 +187,18 @@ export default defineProviderPlugin((host) => ({
               return;
             }
           }
-          yield { type: 'message', text: 'Długa praca skończona' };
-          yield { type: 'done', result: 'Długa praca skończona', status: 'succeeded' };
+          yield { type: 'message', text: 'Long work finished' };
+          yield { type: 'done', result: 'Long work finished', status: 'succeeded' };
           return;
         }
         if (prompt === 'fail') {
-          yield { type: 'error', message: 'Coś poszło nie tak' };
+          yield { type: 'error', message: 'Something went wrong' };
           yield { type: 'done', result: null, status: 'failed' };
           return;
         }
-        yield { type: 'message', text: 'Cześć! ' + prompt };
+        yield { type: 'message', text: 'Hi! ' + prompt };
         yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 3 } };
-        yield { type: 'done', result: 'Cześć! ' + prompt, status: 'succeeded' };
+        yield { type: 'done', result: 'Hi! ' + prompt, status: 'succeeded' };
       },
       interrupt: async () => { interrupted = true; },
       close: async () => {},

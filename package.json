@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Hive5 — wieloosobowa aplikacja dla zespołu ludzi i agentów AI",
+  "description": "Hive5: a multi-user app for a team of people and AI agents",
   "packageManager": "npm@11.20.0",
   "engines": {
     "node": ">=26.13.0 <27",

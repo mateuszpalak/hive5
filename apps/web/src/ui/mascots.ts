@@ -2,7 +2,7 @@
  * Plush bee mascots for agents (same felt world as the startup splash).
  *
  * Catalog agents resolve to `/mascots/<slug>.webp` once that art exists (list it in MASCOT_ART);
- * until then they show the shared placeholder bee with their emoji as a small „prop” badge.
+ * until then they show the shared placeholder bee with their emoji as a small "prop" badge.
  * The full list of files and the art brief live in `public/mascots/README.md`.
  */
 

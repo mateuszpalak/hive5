@@ -74,7 +74,7 @@ function tokenize(src: string): Token[] {
         out += c;
         i++;
       }
-      if (!closed) throw new ExpressionError('Niezamknięty tekst w cudzysłowie', start);
+      if (!closed) throw new ExpressionError('Unclosed quoted text', start);
       tokens.push({ t: 'str', v: out, pos: start });
       continue;
     }
@@ -88,7 +88,7 @@ function tokenize(src: string): Token[] {
       continue;
     }
     const op = OPERATORS.find((o) => src.startsWith(o, i));
-    if (!op) throw new ExpressionError(`Nieoczekiwany znak „${ch}”`, i);
+    if (!op) throw new ExpressionError(`Unexpected character "${ch}"`, i);
     tokens.push({ t: 'op', v: op, pos: i });
     i += op.length;
   }
@@ -171,13 +171,13 @@ class Parser {
 
   #expect(v: string): void {
     const t = this.#next();
-    if (t.t !== 'op' || t.v !== v) throw new ExpressionError(`Oczekiwano „${v}”`, t.pos);
+    if (t.t !== 'op' || t.v !== v) throw new ExpressionError(`Expected "${v}"`, t.pos);
   }
 
   parse(): Expr {
     const expr = this.#binary(0);
     const t = this.#peek;
-    if (t.t !== 'eof') throw new ExpressionError('Nieoczekiwany fragment wyrażenia', t.pos);
+    if (t.t !== 'eof') throw new ExpressionError('Unexpected part of the expression', t.pos);
     return expr;
   }
 
@@ -234,7 +234,7 @@ class Parser {
         if (t.v === 'undefined') return { k: 'lit', v: undefined };
         if (this.#isOp('(')) {
           const fn = FUNCTIONS[t.v];
-          if (!fn || !Object.hasOwn(FUNCTIONS, t.v)) throw new ExpressionError(`Nieznana funkcja „${t.v}”`, t.pos);
+          if (!fn || !Object.hasOwn(FUNCTIONS, t.v)) throw new ExpressionError(`Unknown function "${t.v}"`, t.pos);
           this.#next();
           const args: Expr[] = [];
           if (!this.#isOp(')')) {
@@ -266,10 +266,10 @@ class Parser {
           this.#expect(']');
           return { k: 'array', items };
         }
-        throw new ExpressionError(`Nieoczekiwany operator „${t.v}”`, t.pos);
+        throw new ExpressionError(`Unexpected operator "${t.v}"`, t.pos);
       }
       case 'eof':
-        throw new ExpressionError('Niekompletne wyrażenie', t.pos);
+        throw new ExpressionError('Incomplete expression', t.pos);
     }
   }
 
@@ -282,7 +282,7 @@ class Parser {
         if (name.t === 'ident') segments.push({ k: 'lit', v: name.v });
         else if (name.t === 'num' && Number.isInteger(name.v)) segments.push({ k: 'lit', v: name.v });
         else if (name.t === 'op' && WORD_OPERATORS.has(name.v)) segments.push({ k: 'lit', v: name.v });
-        else throw new ExpressionError('Oczekiwano nazwy po „.”', name.pos);
+        else throw new ExpressionError('Expected a name after "."', name.pos);
         continue;
       }
       if (this.#isOp('[')) {
@@ -318,7 +318,7 @@ const parseCache = new Map<string, Expr>();
 export function parseExpression(src: string): Expr {
   const cached = parseCache.get(src);
   if (cached) return cached;
-  if (!src.trim()) throw new ExpressionError('Puste wyrażenie', 0);
+  if (!src.trim()) throw new ExpressionError('Empty expression', 0);
   const expr = new Parser(tokenize(src)).parse();
   if (parseCache.size > 500) parseCache.clear();
   parseCache.set(src, expr);
@@ -488,7 +488,7 @@ function evalNode(e: Expr, scope: Record<string, unknown>): unknown {
         case '%':
           return num(r) === 0 ? 0 : num(l) % num(r);
         default:
-          throw new ExpressionError(`Nieznany operator ${e.op}`, 0);
+          throw new ExpressionError(`Unknown operator ${e.op}`, 0);
       }
     }
   }

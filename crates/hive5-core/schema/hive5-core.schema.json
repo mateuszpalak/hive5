@@ -2989,12 +2989,12 @@
       "properties": {
         "export": {
           "type": "boolean",
-          "description": "show Hive5 sessions in herdr („Pokaż sesje w herdr\")",
+          "description": "show Hive5 sessions in herdr (\"Show sessions in herdr\")",
           "default": false
         },
         "import": {
           "type": "boolean",
-          "description": "show herdr sessions in Hive5 („Pokaż sesje z herdr\")",
+          "description": "show herdr sessions in Hive5 (\"Show sessions from herdr\")",
           "default": false
         }
       },
@@ -3081,7 +3081,7 @@
         "version",
         "error"
       ],
-      "description": "What one endpoint answered to a handshake (`herdr.status`, Ustawienia → Urządzenia)."
+      "description": "What one endpoint answered to a handshake (`herdr.status`, Settings → Devices)."
     },
     "ImportSnapshot": {
       "type": "object",

@@ -57,7 +57,7 @@ describe('RouterSettings', () => {
     const sw = screen.getByRole('switch', { name: 'Agenci mogą odpowiadać bez @wzmianki' });
     expect(sw.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('Płaci osoba, która napisała wiadomość.')).toBeTruthy();
-    expect(await screen.findByText('pominął')).toBeTruthy();
+    expect(await screen.findByText('passed')).toBeTruthy();
     fireEvent.click(sw);
     fireEvent.change(screen.getByLabelText('Tester'), { target: { value: 'testy, release' } });
     fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }));

@@ -32,7 +32,7 @@ export function channelBoardProject(input: {
   return input.projects[0]?.id ?? null;
 }
 
-/** `channel.options`: „Domyślna tablica”, where tasks created from the channel's messages land (PLQ-459, D36). */
+/** `channel.options`: "Default board", where tasks created from the channel's messages land (PLQ-459, D36). */
 export function ChannelBoardOptions({ channelId, archived, projectId: channelProjectId }: ChannelSlotProps) {
   const supported = useServerCapability('channel-boards') === true;
   const { projects, project: current } = useSession();

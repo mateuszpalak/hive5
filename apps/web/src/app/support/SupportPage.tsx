@@ -15,8 +15,8 @@ import { SidebarItem, SidebarNavGroup } from '../sidebar-parts';
 import { buildReport } from './report';
 
 /**
- * PLQ-466: „Support” — how to get help: the server's support contact (HIVE_SUPPORT_URL /
- * HIVE_SUPPORT_EMAIL, hidden when unset), the keyboard shortcuts and „Zgłoś problem”, a report with
+ * PLQ-466: "Support": how to get help: the server's support contact (HIVE_SUPPORT_URL /
+ * HIVE_SUPPORT_EMAIL, hidden when unset), the keyboard shortcuts and "Report a problem", a report with
  * versions and platform only (no secrets, no message content) to copy into a bug report.
  */
 
@@ -135,7 +135,7 @@ function ReportCard({ serverVersion, email }: { serverVersion: string | null; em
   // the person writes the description into the text; until they edit it, it follows fresh data
   const [text, setText] = useState<string | null>(null);
   const value = text ?? generated;
-  // ⌘K „Zgłoś problem” opens /support#zglos-problem: bring the report into view
+  // ⌘K "Report a problem" opens /support#zglos-problem: bring the report into view
   const hash = useRouterState({ select: (s) => s.location.hash });
   useEffect(() => {
     if (hash === REPORT_ID) focusReport();

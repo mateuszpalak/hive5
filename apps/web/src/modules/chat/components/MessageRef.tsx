@@ -35,7 +35,7 @@ function Unavailable({ label }: { label: string }) {
 
 /**
  * U9: a pasted link to a Hive5 message (or DM tab) as a compact pill: author, snippet, where.
- * Content comes from the API with the viewer's permissions — no access means „Wiadomość niedostępna”.
+ * Content comes from the API with the viewer's permissions: no access means "Message unavailable".
  */
 export function MessageRef({ link }: { link: ChatPermalink }) {
   return link.messageId ? <MessagePill link={link} /> : <ConversationPill link={link} />;

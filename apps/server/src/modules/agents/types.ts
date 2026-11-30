@@ -34,11 +34,11 @@ export const permissionModeSchema = z.enum(['read_only', 'ask_first', 'full']);
 export const runnerTargetSchema = z
   .string()
   .trim()
-  .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>');
+  .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device or device:<id>');
 
 /** Agent fields without defaults — shared by create (defaults applied) and PATCH (no defaults). */
 const agentFields = {
-  name: trimmed(80).min(1, 'Podaj nazwę agenta'),
+  name: trimmed(80).min(1, 'Give the agent a name'),
   avatar: z.string().trim().max(2000).nullable(),
   role: trimmed(200),
   description: trimmed(2000),
@@ -56,7 +56,7 @@ const agentFields = {
 
 export const agentInputSchema = z.object({
   name: agentFields.name,
-  slug: z.string().trim().regex(SLUG_RE, 'slug: małe litery, cyfry i myślniki').optional(),
+  slug: z.string().trim().regex(SLUG_RE, 'slug: lowercase letters, digits and hyphens').optional(),
   avatar: agentFields.avatar.optional(),
   role: agentFields.role.default(''),
   description: agentFields.description.default(''),
@@ -93,13 +93,13 @@ export const agentPatchSchema = z
     guards: agentGuardSettingsSchema.optional(),
     /** false = `!on`, true = `!off` */
     disabled: z.boolean().optional(),
-    /** PLQ-433 „Najpierw plan” default of the agent's runs */
+    /** PLQ-433 "Plan first" default of the agent's runs */
     planFirst: z.boolean().optional(),
   });
 export type AgentPatch = z.input<typeof agentPatchSchema>;
 
 export const startRunBodySchema = z.object({
-  prompt: z.string().trim().min(1, 'Napisz polecenie dla agenta').max(100_000),
+  prompt: z.string().trim().min(1, 'Write an instruction for the agent').max(100_000),
   projectId: z.string().uuid().optional(),
   taskId: z.string().uuid().optional(),
   model: z.string().trim().max(80).optional(),
@@ -115,7 +115,7 @@ export const startRunBodySchema = z.object({
   repoId: z.string().uuid().optional(),
 });
 
-/** PLQ-428 „Zawsze pozwalaj na…”: the proposal picked on the card (recomputed and checked by the server) */
+/** PLQ-428 "Always allow…": the proposal picked on the card (recomputed and checked by the server) */
 export const ruleChoiceSchema = z.object({
   key: z.string().min(3).max(2100),
   scope: z.enum(['agent', 'project']),

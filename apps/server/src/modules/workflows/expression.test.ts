@@ -7,7 +7,7 @@ const scope = {
   decision: 'approve',
   result: true,
   count: 3,
-  task: { title: 'Logowanie Google', priority: 'high', labels: ['bug', 'auth'], number: 12 },
+  task: { title: 'Login Google', priority: 'high', labels: ['bug', 'auth'], number: 12 },
   steps: { review: { result: 'LGTM', status: 'succeeded', output: { score: 8 } }, 'code-review': { result: 'ok' } },
   empty: '',
   list: [],
@@ -47,7 +47,7 @@ describe('expression evaluator', () => {
     ['count * 2 - 1 == 5', true],
     ['10 / 0 == 0', true],
     ['{{task.priority}} == "high"', true],
-    ['lower(task.title) == "logowanie google"', true],
+    ['lower(task.title) == "login google"', true],
     ['upper("a") == "A"', true],
     ['true', true],
     ['null == undefined', true],
@@ -64,7 +64,7 @@ describe('expression evaluator', () => {
   });
 
   it('returns values, not only booleans', () => {
-    expect(evaluate('task.title', scope)).toBe('Logowanie Google');
+    expect(evaluate('task.title', scope)).toBe('Login Google');
     expect(evaluate('[1, "a", true]', scope)).toEqual([1, 'a', true]);
     expect(evaluate('"a" + count', scope)).toBe('a3');
   });
@@ -77,15 +77,15 @@ describe('expression evaluator', () => {
     expect(evaluate('task.labels.length', scope)).toBe(2);
   });
 
-  it('rejects unknown functions and bad syntax with Polish messages', () => {
+  it('rejects unknown functions and bad syntax with readable messages', () => {
     expect(() => evaluate('process.exit(1)', scope)).toThrow(ExpressionError);
-    expect(() => evaluate('eval("1")', scope)).toThrow(/Nieznana funkcja/);
-    expect(() => evaluate('a ==', scope)).toThrow(/Niekompletne/);
-    expect(() => evaluate('"abc', scope)).toThrow(/Niezamknięty/);
-    expect(() => evaluate('a # b', scope)).toThrow(/Nieoczekiwany znak/);
-    expect(() => evaluate('(a', scope)).toThrow(/Oczekiwano/);
-    expect(checkExpression('a b')).toMatch(/Nieoczekiwany/);
-    expect(checkExpression('')).toMatch(/Puste/);
+    expect(() => evaluate('eval("1")', scope)).toThrow(/Unknown function/);
+    expect(() => evaluate('a ==', scope)).toThrow(/Incomplete/);
+    expect(() => evaluate('"abc', scope)).toThrow(/Unclosed/);
+    expect(() => evaluate('a # b', scope)).toThrow(/Unexpected character/);
+    expect(() => evaluate('(a', scope)).toThrow(/Expected/);
+    expect(checkExpression('a b')).toMatch(/Unexpected/);
+    expect(checkExpression('')).toMatch(/Empty/);
     expect(checkExpression('a == 1')).toBeNull();
   });
 
@@ -102,17 +102,17 @@ describe('expression evaluator', () => {
 
 describe('templates', () => {
   it('renders variables, filters and reports missing ones', () => {
-    const r = renderTemplate('Zadanie {{ task.title }} (#{{task.number}}) — {{ task.labels | join: ", " }} {{missing}}', scope);
-    expect(r.text).toBe('Zadanie Logowanie Google (#12) — bug, auth ');
+    const r = renderTemplate('Task {{ task.title }} (#{{task.number}}) - {{ task.labels | join: ", " }} {{missing}}', scope);
+    expect(r.text).toBe('Task Login Google (#12) - bug, auth ');
     expect(r.missing).toEqual(['missing']);
     expect(r.errors).toEqual([]);
   });
 
   it('supports default/upper/lower/trim/json/truncate filters', () => {
-    expect(renderTemplate('{{ missing | default: "brak" }}', scope).text).toBe('brak');
+    expect(renderTemplate('{{ missing | default: "none" }}', scope).text).toBe('none');
     expect(renderTemplate('{{ task.priority | upper }}', scope).text).toBe('HIGH');
-    expect(renderTemplate('{{ task.title | lower }}', scope).text).toBe('logowanie google');
-    expect(renderTemplate('{{ task.title | truncate: 4 }}', scope).text).toBe('Logo…');
+    expect(renderTemplate('{{ task.title | lower }}', scope).text).toBe('login google');
+    expect(renderTemplate('{{ task.title | truncate: 4 }}', scope).text).toBe('Logi…');
     expect(renderTemplate('{{ nested.a | json }}', scope).text).toContain('"c": 42');
     expect(renderTemplate('{{ decision == "approve" || false }}', scope).text).toBe('true');
   });
@@ -138,12 +138,12 @@ describe('templates', () => {
 
 describe('agent output conventions', () => {
   it('extracts the trailing ```json block of an agent answer', () => {
-    expect(extractJsonBlock('Tekst\n```json\n{"verdict": "approve", "n": 2}\n```')).toEqual({ verdict: 'approve', n: 2 });
-    expect(extractJsonBlock('```json\n{"a": 1}\n```\nśrodek\n```json\n{"b": 2}\n```')).toEqual({ b: 2 });
+    expect(extractJsonBlock('Text\n```json\n{"verdict": "approve", "n": 2}\n```')).toEqual({ verdict: 'approve', n: 2 });
+    expect(extractJsonBlock('```json\n{"a": 1}\n```\nmiddle\n```json\n{"b": 2}\n```')).toEqual({ b: 2 });
     expect(extractJsonBlock('```json\n[1,2]\n```')).toBeNull();
-    expect(extractJsonBlock('Wynik:\n{"passed": true}')).toEqual({ passed: true });
-    expect(extractJsonBlock('bez json')).toBeNull();
-    expect(extractJsonBlock('```json\n{zepsuty\n```')).toBeNull();
+    expect(extractJsonBlock('Result:\n{"passed": true}')).toEqual({ passed: true });
+    expect(extractJsonBlock('no json')).toBeNull();
+    expect(extractJsonBlock('```json\n{broken\n```')).toBeNull();
   });
 
   it('reads artifact specs in both formats', () => {

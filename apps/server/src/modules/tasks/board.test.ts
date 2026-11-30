@@ -12,20 +12,20 @@ describe('board helpers', () => {
   });
 
   it('normalizes column lists', () => {
-    expect(normalizeColumns([{ name: 'Nowe' }, { name: 'Nowe' }, { key: 'done', name: ' Gotowe ', isDone: true }])).toEqual([
-      { key: 'nowe', name: 'Nowe', color: null, isDone: false },
-      { key: 'nowe_2', name: 'Nowe', color: null, isDone: false },
-      { key: 'done', name: 'Gotowe', color: null, isDone: true },
+    expect(normalizeColumns([{ name: 'New' }, { name: 'New' }, { key: 'done', name: ' Done ', isDone: true }])).toEqual([
+      { key: 'new', name: 'New', color: null, isDone: false },
+      { key: 'new_2', name: 'New', color: null, isDone: false },
+      { key: 'done', name: 'Done', color: null, isDone: true },
     ]);
-    expect(() => normalizeColumns([])).toThrow(/co najmniej jedną/);
+    expect(() => normalizeColumns([])).toThrow(/at least one column/);
     expect(() =>
       normalizeColumns([
         { key: 'a', name: 'A' },
         { key: 'a', name: 'B' },
       ]),
-    ).toThrow(/Zduplikowany/);
-    expect(() => normalizeColumns([{ key: 'Zły klucz', name: 'A' }])).toThrow(/Niepoprawny klucz/);
-    expect(() => normalizeColumns([{ name: '  ' }])).toThrow(/pusta/);
+    ).toThrow(/Duplicate/);
+    expect(() => normalizeColumns([{ key: 'Bad key', name: 'A' }])).toThrow(/Invalid column key/);
+    expect(() => normalizeColumns([{ name: '  ' }])).toThrow(/cannot be empty/);
   });
 
   it('computes positions for inserts', () => {
@@ -54,14 +54,14 @@ describe('agent prompt', () => {
       boardId: 'b',
       repoId: null,
       number: 7,
-      title: 'Napraw logowanie',
-      description: 'Błąd 500 po powrocie z Google',
+      title: 'Fix the login',
+      description: 'Error 500 after coming back from Google',
       status: 'todo',
       priority: 'high',
       assignee: null,
       labels: ['bug'],
       source: { kind: 'linear', externalId: 'x', url: 'https://linear.app/x' },
-      context: { conversation: { channelId: 'c', messageId: 'm', threadId: null, transcript: '**Ala**: nie działa' } },
+      context: { conversation: { channelId: 'c', messageId: 'm', threadId: null, transcript: '**Ala**: does not work' } },
       links: [{ kind: 'url', url: 'https://example.com', title: 'Log' }],
       position: 1,
       createdBy: { kind: 'system' },
@@ -72,15 +72,15 @@ describe('agent prompt', () => {
     const prompt = buildAgentPrompt({
       task,
       key: 'WEB-7',
-      columns: [{ id: '1', projectId: 'p', boardId: 'b', key: 'todo', name: 'Do zrobienia', color: null, position: 0, isDone: false }],
-      instruction: 'Dodaj test',
+      columns: [{ id: '1', projectId: 'p', boardId: 'b', key: 'todo', name: 'To do', color: null, position: 0, isDone: false }],
+      instruction: 'Add a test',
     });
-    expect(prompt).toContain('WEB-7: Napraw logowanie');
-    expect(prompt).toContain('Status: Do zrobienia');
-    expect(prompt).toContain('Priorytet: wysoki');
-    expect(prompt).toContain('Termin: 2026-12-01');
-    expect(prompt).toContain('**Ala**: nie działa');
+    expect(prompt).toContain('WEB-7: Fix the login');
+    expect(prompt).toContain('Status: To do');
+    expect(prompt).toContain('Priority: high');
+    expect(prompt).toContain('Due: 2026-12-01');
+    expect(prompt).toContain('**Ala**: does not work');
     expect(prompt).toContain('Log — https://example.com');
-    expect(prompt).toContain('## Instrukcja\nDodaj test');
+    expect(prompt).toContain('## Instruction\nAdd a test');
   });
 });

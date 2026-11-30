@@ -4,7 +4,7 @@ import { createTestApp, type TestApp } from '../../../test/helpers.ts';
 import { chainIdOf } from './agent-runner.ts';
 import type { ChannelSummary } from './types.ts';
 
-/** F12: the chat asks the agents module before agent-triggered runs, and restarts them on „Kontynuuj”. */
+/** F12: the chat asks the agents module before agent-triggered runs, and restarts them on "Continue". */
 
 let t: TestApp;
 let ala: { token: string; id: string };
@@ -79,7 +79,7 @@ function pausedHandle(agentId: string): AgentRunHandle {
     events: (async function* () {})(),
     // the text streams once the chat listens (never lost to a slow start)
     onEvent: (l) => {
-      setTimeout(() => l({ type: 'text_delta', text: 'Przejrzałem połowę modułów' }), 5);
+      setTimeout(() => l({ type: 'text_delta', text: 'I reviewed half of the modules' }), 5);
       return () => {};
     },
     done,
@@ -120,9 +120,9 @@ beforeAll(async () => {
     getAgentBySlug: async (_o, slug) => agents.find((x) => x.slug === slug) ?? null,
     // Ping and Pong keep calling each other
     runAgent: async (agentId, options) => {
-      if (String(options.prompt).includes('długa praca')) return pausedHandle(agentId);
+      if (String(options.prompt).includes('long work')) return pausedHandle(agentId);
       runs.push({ agentId, options });
-      return handle(agentId, agentId === PING ? 'Pytam @pong' : 'Odpowiadam @ping');
+      return handle(agentId, agentId === PING ? 'Asking @pong' : 'Answering @ping');
     },
     checkChain: async (input) => {
       checks.push(input);
@@ -136,7 +136,7 @@ beforeAll(async () => {
 afterAll(() => t.close());
 
 describe('a reply of a paused run (F7)', () => {
-  it('shows the pause instead of „Pisze odpowiedź…” and keeps the text streamed so far', async () => {
+  it('shows the pause instead of "Writing a reply…" and keeps the text streamed so far', async () => {
     const ch = (
       await api<{ channel: ChannelSummary }>('POST', '/channels', ala.token, {
         name: 'pauza',
@@ -145,7 +145,7 @@ describe('a reply of a paused run (F7)', () => {
     const started = t.bus.waitFor('chat.agent.activity', (p) => p.channelId === ch.id && Boolean(p.runId));
     const streamed = t.bus.waitFor('chat.message.streaming', (p) => p.channelId === ch.id && p.text.length > 0);
     await api('POST', `/channels/${ch.id}/messages`, ala.token, {
-      body: '@ping długa praca',
+      body: '@ping long work',
     });
     await Promise.all([started, streamed]);
     try {
@@ -167,7 +167,7 @@ describe('a reply of a paused run (F7)', () => {
         streaming: true,
         limitPaused: true,
       });
-      expect(message.body).toBe('Przejrzałem połowę modułów');
+      expect(message.body).toBe('I reviewed half of the modules');
       const resumed = t.bus.waitFor('chat.message.updated', (p) => p.message.metadata['runId'] === pausedRunId);
       await t.bus.emit('agent.limit_pause.changed', {
         pause: { ...pause, status: 'continued' },
@@ -177,7 +177,7 @@ describe('a reply of a paused run (F7)', () => {
       endPaused({
         runId: pausedRunId,
         status: 'succeeded',
-        result: 'Gotowe',
+        result: 'Done',
         error: null,
       });
       await settle();
@@ -228,7 +228,7 @@ describe('agent ↔ agent chain brake in the chat', () => {
       agentIds: [PONG],
     });
 
-    // the braked reply carries the chain; „Kontynuuj (+N)” restarts exactly the waiting run
+    // the braked reply carries the chain; "Continue (+N)" restarts exactly the waiting run
     const trigger = (await api<{ messages: Message[] }>('GET', `/channels/${ch.id}/messages`, ala.token)).body.messages.find((m) => m.id === last.triggerMessageId)!;
     expect(trigger.metadata['chainId']).toBe(human.id);
     allowance = 3;

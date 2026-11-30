@@ -5,7 +5,7 @@ import { toast } from '@/ui';
 import './appearance.css';
 
 /**
- * W5: the person's chat look (Ustawienia → Wygląd). Changes apply at once (the session updates
+ * W5: the person's chat look (Settings → Appearance). Changes apply at once (the session updates
  * optimistically) and sync to the person's other devices through `user.settings.changed`.
  */
 export function useChatAppearance(): [ChatAppearance, (patch: Partial<ChatAppearance>) => void] {

@@ -7,8 +7,8 @@ import { createTeamService } from './service.ts';
 const SWEEP_MS = 60_000;
 
 /**
- * Team (PLAN §5a): who may see whose Claude limits, „Limity zespołu”, and handing work off
- * ("Zleć wykonanie…") to a teammate with free limits — the run then executes on the executor's
+ * Team (PLAN §5a): who may see whose Claude limits, "Team limits", and handing work off
+ * ("Hand off…") to a teammate with free limits; the run then executes on the executor's
  * account / device (`agent_runs.executor_user_id`), results go back to the requester.
  *
  *   GET  /api/team/settings              my sharing / auto-accept settings
@@ -64,7 +64,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
           decisions: pending.map((h) => ({
             key: `handoff:${h.id}`,
             kind: 'handoff' as const,
-            title: `Prośba o wykonanie: ${h.source.title}`,
+            title: `Handoff request: ${h.source.title}`,
             detail: [h.agentName ? `agent ${h.agentName}` : null, h.estimate || null].filter(Boolean).join(' · ') || undefined,
             link: `/team?handoff=${h.id}`,
             createdAt: h.createdAt,

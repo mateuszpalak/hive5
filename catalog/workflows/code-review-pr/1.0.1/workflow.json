@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "position": { "x": 300, "y": 0 },
+      "data": {
+        "label": "Pull request",
+        "inputs": [
+          { "key": "repo", "label": "Repository (owner/repo)", "required": true },
+          { "key": "prNumber", "label": "PR number", "required": true },
+          { "key": "prUrl", "label": "PR link", "required": false }
+        ]
+      }
+    },
+    {
+      "id": "review",
+      "type": "agent",
+      "position": { "x": 300, "y": 110 },
+      "data": {
+        "label": "Code review",
+        "agentSlug": "code-reviewer",
+        "instruction": "Review the pull request #{{inputs.prNumber}} in {{inputs.repo}} ({{inputs.prUrl}}). Fetch the diff with the GitHub tools and apply the review-checklist and security-review skills. Do NOT publish a comment: return the review text in Markdown (it is published in the next step) and end with a JSON block.",
+        "artifact": { "key": "review", "type": "artifact", "title": "PR review #{{inputs.prNumber}}" },
+        "workspace": "none"
+      }
+    },
+    {
+      "id": "security_check",
+      "type": "condition",
+      "position": { "x": 300, "y": 220 },
+      "data": { "label": "Security risk?", "expression": "nodes.review.output.securityRisk == true" }
+    },
+    {
+      "id": "security_gate",
+      "type": "approval",
+      "position": { "x": 600, "y": 330 },
+      "data": {
+        "label": "Security sign-off",
+        "approvers": "project_admins",
+        "minApprovals": 1,
+        "criteria": "A human confirmed the security findings from the review (or judged them false alarms) before the comment is published in the PR.",
+        "requiredArtifacts": ["review"]
+      }
+    },
+    {
+      "id": "comment",
+      "type": "action",
+      "position": { "x": 300, "y": 440 },
+      "data": {
+        "label": "Comment in the PR",
+        "action": "github.comment",
+        "params": { "repo": "{{inputs.repo}}", "number": "{{inputs.prNumber}}", "body": "{{artifacts.review}}" }
+      }
+    },
+    { "id": "end", "type": "end", "position": { "x": 300, "y": 550 }, "data": { "label": "Reviewed", "outcome": "succeeded" } },
+    { "id": "end_rejected", "type": "end", "position": { "x": 600, "y": 440 }, "data": { "label": "Review held back", "outcome": "cancelled" } }
+  ],
+  "edges": [
+    { "id": "e-start-review", "source": "start", "target": "review" },
+    { "id": "e-review-check", "source": "review", "target": "security_check" },
+    { "id": "e-security-yes", "source": "security_check", "target": "security_gate", "condition": "true", "label": "yes" },
+    { "id": "e-security-no", "source": "security_check", "target": "comment", "condition": "false", "label": "no" },
+    { "id": "e-gate-ok", "source": "security_gate", "target": "comment", "condition": "approved", "label": "Approved" },
+    { "id": "e-gate-rejected", "source": "security_gate", "target": "end_rejected", "condition": "rejected", "label": "Hold back" },
+    { "id": "e-comment-end", "source": "comment", "target": "end" }
+  ]
+}

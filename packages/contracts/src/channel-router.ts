@@ -70,9 +70,9 @@ export function normalizeRouterTopics(list: unknown[]): string[] {
 export type RouterSignal = 'topic' | 'keyword' | 'thread';
 
 export const ROUTER_SIGNAL_LABELS: Record<RouterSignal, string> = {
-  topic: 'temat agenta w kanale',
-  keyword: 'pasuje do roli lub umiejętności',
-  thread: 'niedawno pisał w tej rozmowie',
+  topic: 'agent topic in the channel',
+  keyword: 'matches a role or skill',
+  thread: 'wrote in this conversation recently',
 };
 
 export interface RouterCandidate {
@@ -90,14 +90,14 @@ export interface RouterCandidate {
 export type RouterOutcome = 'invoked' | 'passed' | 'below_threshold' | 'no_candidates' | 'rate_limited' | 'payer_skipped' | 'judge_failed' | 'agent_failed';
 
 export const ROUTER_OUTCOME_LABELS: Record<RouterOutcome, string> = {
-  invoked: 'odpowiedział',
-  passed: 'pominął',
-  below_threshold: 'nikt nie pasował',
-  no_candidates: 'brak kandydatów',
-  rate_limited: 'limit na godzinę',
-  payer_skipped: 'autor bez konta lub limitu',
-  judge_failed: 'ocena nie powiodła się',
-  agent_failed: 'agent nie odpowiedział',
+  invoked: 'replied',
+  passed: 'passed',
+  below_threshold: 'nobody matched',
+  no_candidates: 'no candidates',
+  rate_limited: 'hourly limit',
+  payer_skipped: 'author without an account or limit',
+  judge_failed: 'judging failed',
+  agent_failed: 'the agent did not reply',
 };
 
 export interface RouterDecision {
@@ -114,7 +114,7 @@ export interface RouterDecision {
   createdAt: IsoDate;
 }
 
-/** `metadata.routed` of an agent reply started by the router (shown as „odpowiada, bo: …”). */
+/** `metadata.routed` of an agent reply started by the router (shown as "replying because: …"). */
 export interface MessageRouting {
   score: number;
   reason: string;

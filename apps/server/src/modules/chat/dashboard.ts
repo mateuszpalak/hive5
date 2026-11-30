@@ -48,7 +48,7 @@ export function chatDashboard(db: Queryable): DashboardContributor {
         decisions.push({
           key: `${r.mention ? 'mention' : 'dm'}:${r.id}`,
           kind: r.mention ? 'mention' : 'dm',
-          title: r.mention ? `${r.authorName ?? 'Ktoś'} wspomina Cię${dm ? '' : ` w #${r.channelName}`}` : `Wiadomość od ${r.authorName ?? 'kogoś'}`,
+          title: r.mention ? `${r.authorName ?? 'Someone'} mentioned you${dm ? '' : ` in #${r.channelName}`}` : `Message from ${r.authorName ?? 'someone'}`,
           detail: r.body,
           link: `/chat/${r.channelId}?message=${r.threadId ?? r.id}`,
           createdAt: r.createdAt,

@@ -58,12 +58,12 @@ const repoRow = (over: Partial<ProjectRepo>): ProjectRepo => ({
 });
 
 describe('decision card for the repository', () => {
-  const repos = ['gateway', 'payments', 'orders', 'web', 'libs', 'infra', 'docs'].map((slug) => repoRow({ slug, name: slug, description: `${slug} opis` }));
+  const repos = ['gateway', 'payments', 'orders', 'web', 'libs', 'infra', 'docs'].map((slug) => repoRow({ slug, name: slug, description: `${slug} description` }));
 
   it('offers at most six lettered repositories and free text for the rest', () => {
     const { options, allowFreeText } = repoChoiceOptions(repos);
     expect(options).toHaveLength(6);
-    expect(options[0]).toEqual({ label: 'gateway (gateway)', description: 'service: gateway opis' });
+    expect(options[0]).toEqual({ label: 'gateway (gateway)', description: 'service: gateway description' });
     expect(allowFreeText).toBe(true);
     expect(repoChoiceOptions(repos.slice(0, 2)).allowFreeText).toBe(false);
   });
@@ -75,7 +75,7 @@ describe('decision card for the repository', () => {
     });
     expect(repoFromAnswer(repos, answered('B', null))?.slug).toBe('payments');
     expect(repoFromAnswer(repos, answered(null, ' docs '))?.slug).toBe('docs');
-    expect(repoFromAnswer(repos, answered(null, 'nieznane'))).toBeNull();
+    expect(repoFromAnswer(repos, answered(null, 'unknown'))).toBeNull();
     expect(repoFromAnswer(repos, { status: 'expired', answer: null })).toBeNull();
   });
 });
@@ -112,7 +112,7 @@ describe('per-repository workspaces', () => {
     // the same repository: the worktree is reused
     expect((await ws.forTask({ task, project, repo: b })).cwd).toBe(info.cwd);
     // the task's repository changed: the old worktree is not silently reused
-    await expect(ws.forTask({ task, project, repo: a })).rejects.toThrow(/innego repozytorium/);
+    await expect(ws.forTask({ task, project, repo: a })).rejects.toThrow(/different repository/);
   });
 
   it('gives a run without a task its own worktree of the chosen repository', async () => {
@@ -141,7 +141,7 @@ describe('repository map in the system prompt', () => {
     agent: { name: 'Dev', role: '', description: '', persona: '', traits: [], instructions: '', permissions: 'full' },
     user: null,
     org: null,
-    project: { name: 'Platforma', githubRepo: 'acme/gateway' },
+    project: { name: 'Platform', githubRepo: 'acme/gateway' },
     guidelines: '',
     userMemories: [],
     agentMemories: [],
@@ -151,22 +151,22 @@ describe('repository map in the system prompt', () => {
     workspace: { cwd: '/w', kind: 'scratch' },
     ...over,
   });
-  const gw = repoRow({ slug: 'gateway', name: 'Gateway', githubRepo: 'acme/gateway', description: 'API dla klientów' });
+  const gw = repoRow({ slug: 'gateway', name: 'Gateway', githubRepo: 'acme/gateway', description: 'API for customers' });
   const pay = repoRow({ slug: 'payments', name: 'Payments', role: 'service', defaultBranch: 'develop' });
 
   it('lists every repository, marks the one the run works in and says one task = one repository', () => {
     const p = buildSystemPrompt(base({ repos: [gw, pay], workspace: { cwd: '/w', kind: 'worktree', branch: 'hive/task-1', repoId: pay.id } }));
-    expect(p).toContain('Projekt: **Platforma**\n');
-    expect(p).toContain('`gateway` (service) Gateway, GitHub acme/gateway: API dla klientów');
-    expect(p).toContain('`payments` (service) Payments, gałąź develop **(tu pracujesz)**');
-    expect(p).toContain('git worktree repozytorium **Payments** (`payments`)');
-    expect(p).toContain('Jedno zadanie = jedno repozytorium');
+    expect(p).toContain('Project: **Platform**\n');
+    expect(p).toContain('`gateway` (service) Gateway, GitHub acme/gateway: API for customers');
+    expect(p).toContain('`payments` (service) Payments, branch develop **(you work here)**');
+    expect(p).toContain('git worktree of the **Payments** (`payments`) repository');
+    expect(p).toContain('One task = one repository');
   });
 
   it('keeps the small project prompt as before', () => {
     const p = buildSystemPrompt(base({ repos: [gw], workspace: { cwd: '/w', kind: 'worktree', branch: 'b', repoId: gw.id } }));
-    expect(p).not.toContain('Repozytoria projektu');
-    expect(buildSystemPrompt(base({}))).toContain('Projekt: **Platforma** (repozytorium acme/gateway)');
+    expect(p).not.toContain('Project repositories');
+    expect(buildSystemPrompt(base({}))).toContain('Project: **Platform** (repository acme/gateway)');
   });
 });
 
@@ -234,7 +234,7 @@ describe('repository routing of server runs', () => {
       boardId: 'board',
       repoId: null,
       number: tasks.size + 1,
-      title: 'Napraw płatności',
+      title: 'Fix payments',
       description: '',
       status: 'todo',
       context: {},
@@ -243,7 +243,7 @@ describe('repository routing of server runs', () => {
     return tasks.get(task.id)!;
   };
   const run = async (body: Record<string, unknown>) => {
-    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Zrób to', ...body });
+    const started = await api<{ run: AgentRunDetails }>('POST', `/api/agents/${agent.id}/runs`, { prompt: 'Do it', ...body });
     expect(started.status, JSON.stringify(started.body)).toBe(201);
     const handle = (t.services.agents as unknown as { getHandle(id: string): { done: Promise<unknown> } | null }).getHandle(started.body.run.id);
     await handle?.done;
@@ -261,7 +261,7 @@ describe('repository routing of server runs', () => {
     t.services.provide('tasks', fakeTasks);
     t.services.provide('chat', { decisions } as never);
     owner = await t.login('owner@example.com', 'Ola');
-    const p = await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Platforma' });
+    const p = await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Platform' });
     projectId = p.body.project.id;
     for (const [slug, dir] of [
       ['gateway', gateway],
@@ -304,7 +304,7 @@ describe('repository routing of server runs', () => {
     expect(originOf(done.cwd!)).toContain('payments');
     expect(updates).toEqual([{ taskId: task.id, patch: { repoId: chosen.id }, actor: { kind: 'agent', id: agent.id } }]);
     const session = fakeState().sessions.at(-1) as { systemPrompt?: string };
-    expect(session.systemPrompt).toContain('**(tu pracujesz)**');
+    expect(session.systemPrompt).toContain('**(you work here)**');
 
     // the next run of the task does not ask again
     const again = await run({ taskId: task.id, projectId });
@@ -340,7 +340,7 @@ describe('repository routing of server runs', () => {
   });
 
   it('refuses a run repository of another project or organization', async () => {
-    const other = await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Inny' });
+    const other = await api<{ project: { id: string } }>('POST', '/api/projects', { name: 'Other' });
     expect((await api('POST', `/api/agents/${agent.id}/runs`, { prompt: 'x', repoId: repo('gateway').id, projectId: other.body.project.id })).status).toBe(400);
     expect((await api('POST', `/api/agents/${agent.id}/runs`, { prompt: 'x', repoId: crypto.randomUUID() })).status).toBe(400);
   });

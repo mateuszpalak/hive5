@@ -233,7 +233,7 @@ describe('path rules', () => {
     expect(allowed(editRule('src/**'), stored)).toBe(true);
     const r = proposePermissionRules(stored, env);
     expect(r.ok && r.proposals[0]!.pattern).toBe('src/a.ts');
-    expect(permissionStop({ kind: 'tool', tool: 'Edit', input: { filePath: '/etc/hosts' } }, env)).toMatch(/poza katalogiem/);
+    expect(permissionStop({ kind: 'tool', tool: 'Edit', input: { filePath: '/etc/hosts' } }, env)).toMatch(/outside the run's working directory/);
   });
 
   it('an edit rule does not allow overwriting with Write; a write rule allows both', () => {
@@ -324,13 +324,13 @@ describe('MCP and web rules', () => {
 
 describe('stops and the extension point', () => {
   it('requests from the agent are never rule material', () => {
-    expect(permissionStop({ kind: 'request', tool: null, input: null, title: 'Wyślij' }, env)).toMatch(/człowieka/);
-    expect(proposePermissionRules({ kind: 'request', tool: null, input: null, title: 'Wyślij' }, env)).toMatchObject({ ok: false });
+    expect(permissionStop({ kind: 'request', tool: null, input: null, title: 'Send' }, env)).toMatch(/person/);
+    expect(proposePermissionRules({ kind: 'request', tool: null, input: null, title: 'Send' }, env)).toMatchObject({ ok: false });
   });
 
   it('extra stops (PLQ-434) win over any rule', () => {
-    const noGit: PermissionStopCheck = (call) => (call.tool === 'Bash' && /\bgit\b/.test(String((call.input as { command?: string }).command)) ? 'git zablokowany' : null);
-    expect(decideToolPermission(bash('git status'), [prefix('git status')], env, { stops: [noGit] })).toEqual({ action: 'ask', reason: 'stop', stop: 'git zablokowany' });
+    const noGit: PermissionStopCheck = (call) => (call.tool === 'Bash' && /\bgit\b/.test(String((call.input as { command?: string }).command)) ? 'git blocked' : null);
+    expect(decideToolPermission(bash('git status'), [prefix('git status')], env, { stops: [noGit] })).toEqual({ action: 'ask', reason: 'stop', stop: 'git blocked' });
     expect(decideToolPermission(bash('npm test'), [prefix('npm test')], env, { stops: [noGit] })).toMatchObject({ action: 'allow', via: 'rule' });
     expect(decideToolPermission(bash('npm test'), [], env)).toEqual({ action: 'ask', reason: 'no_rule' });
   });
@@ -382,10 +382,10 @@ describe('file rules per repository (PLQ-458, D36)', () => {
     const res = proposePermissionRules(edit('/data/workspaces/t1/src/billing/pay.ts'), payments);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.proposals[0]!.allows).toContain('w repozytorium payments');
-    expect(res.proposals[1]!.allows).toContain('Tylko w repozytorium payments.');
+    expect(res.proposals[0]!.allows).toContain('in repository payments');
+    expect(res.proposals[1]!.allows).toContain('Only in repository payments.');
     const plain = proposePermissionRules(edit('/data/workspaces/t1/src/billing/pay.ts'), wt);
-    expect(plain.ok && plain.proposals[0]!.allows).toContain('w katalogu roboczym');
+    expect(plain.ok && plain.proposals[0]!.allows).toContain('in the working directory');
     expect(isRepoScopedRuleKind('edit_path')).toBe(true);
     expect(isRepoScopedRuleKind('bash_prefix')).toBe(false);
   });

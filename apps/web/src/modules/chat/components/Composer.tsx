@@ -31,9 +31,9 @@ export interface ComposerProps {
   compact?: boolean;
   /** imperative access (drop zone of the conversation adds files) */
   ref?: Ref<ComposerHandle>;
-  /** „/” menu: actions and skills of the agents here (none = no menu) */
+  /** "/" menu: actions and skills of the agents here (none = no menu) */
   commands?: SlashCommand[];
-  /** an agent is working on a turn I may stop: with an empty composer Send becomes „Zatrzymaj · Esc” */
+  /** an agent is working on a turn I may stop: with an empty composer Send becomes "Stop · Esc" */
   stop?: { title: string; onStop: () => void } | null;
 }
 

@@ -135,8 +135,8 @@ function Item({ item, pending, approvalsOnTop = false }: { item: TranscriptItem;
 }
 
 /**
- * PLQ-429: „Przegląd wyniku” is a third view when the run produced a result version; PLQ-431:
- * „Zmiany w plikach” (the live worktree) when the run works in a git worktree on the server.
+ * PLQ-429: "Result review" is a third view when the run produced a result version; PLQ-431:
+ * "File changes" (the live worktree) when the run works in a git worktree on the server.
  */
 type RunView = 'activity' | 'raw' | 'review' | 'changes';
 const REVIEW_HASH = '#przeglad';

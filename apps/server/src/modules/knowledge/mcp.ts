@@ -10,7 +10,7 @@ import { ALL_DOC_TYPES, SCOPE_KINDS } from './types.ts';
 
 /**
  * MCP server "hive" at POST /mcp (streamable HTTP, stateless: one McpServer per request).
- * Auth: `Authorization: Bearer <personal API token>` (Settings → Tokeny API or Wiedza → MCP).
+ * Auth: `Authorization: Bearer <personal API token>` (Settings → API tokens or Knowledge → MCP).
  * Org: header `x-hive-org` / query `orgId`, else the user's first org.
  */
 
@@ -61,7 +61,7 @@ function scopeLabel(scope: KnowledgeScope, projects: Map<Id, string>): string {
 
 async function assertProject(t: McpToolContext, projectId: Id): Promise<Project> {
   const project = await t.ctx.identity.getProject(projectId);
-  if (!project || project.orgId !== t.orgId) throw notFound('Projekt nie istnieje');
+  if (!project || project.orgId !== t.orgId) throw notFound('The project does not exist');
   return project;
 }
 
@@ -76,10 +76,10 @@ async function canvasAccess(t: McpToolContext, channelId: Id, mode: 'read' | 'wr
   const chat = t.ctx.services.optional('chat');
   if (!canvas || !chat) throw new ServiceUnavailableError('canvas');
   const features = t.ctx.services.optional('features');
-  if (features && !(await features.isOrgEnabled(PREVIEW_FEATURE_IDS.canvas, t.orgId))) throw forbidden('Dokument kanału jest wyłączony w tej organizacji.');
+  if (features && !(await features.isOrgEnabled(PREVIEW_FEATURE_IDS.canvas, t.orgId))) throw forbidden('The channel document is turned off in this organization.');
   const channel = await chat.getChannel(channelId);
-  if (!channel || channel.orgId !== t.orgId || channel.kind === 'dm' || !(await chat.canRead(t.user.id, channelId))) throw notFound('Kanał nie istnieje');
-  if (mode === 'write' && !(await chat.canWrite(t.user.id, channelId))) throw forbidden('Nie możesz edytować dokumentu tego kanału (kanał zarchiwizowany albo brak dostępu).');
+  if (!channel || channel.orgId !== t.orgId || channel.kind === 'dm' || !(await chat.canRead(t.user.id, channelId))) throw notFound('The channel does not exist');
+  if (mode === 'write' && !(await chat.canWrite(t.user.id, channelId))) throw forbidden('You cannot edit the document of this channel (the channel is archived or you have no access).');
   return canvas;
 }
 
@@ -106,7 +106,7 @@ export const MCP_TOOLS = [
       const canvas = await canvasAccess(t, args.channelId, 'write');
       const res = await canvas.set(args.channelId, { body: args.body, expectedRevision: args.expectedRevision, ...(args.title !== undefined ? { title: args.title } : {}) }, t.actor);
       if (!res.ok) {
-        return `Konflikt: dokument ma już wersję ${res.conflict.current.revision} (oczekiwano ${args.expectedRevision}). Aktualna treść:\n\n${res.conflict.current.body}`;
+        return `Conflict: the document already has version ${res.conflict.current.revision} (expected ${args.expectedRevision}). Current content:\n\n${res.conflict.current.body}`;
       }
       return json({ saved: true, revision: res.canvas.revision });
     },
@@ -150,7 +150,7 @@ export const MCP_TOOLS = [
         ...(args.mode ? { mode: args.mode } : {}),
         limit: args.limit ?? 10,
       });
-      if (hits.length === 0) return 'Brak wyników.';
+      if (hits.length === 0) return 'No results.';
       const projects = await projectNames(t);
       return json(
         hits.map((h) => ({
@@ -195,7 +195,7 @@ export const MCP_TOOLS = [
   defineTool({
     name: 'search_code',
     description:
-      'Search the source code of Hive5 project repositories (only repositories with code indexing switched on in Wiedza → Kod; a project may have several). ' +
+      'Search the source code of Hive5 project repositories (only repositories with code indexing switched on in Knowledge → Code; a project may have several). ' +
       'Keywords match identifiers (camelCase / snake_case parts too), paths and comments; hybrid mode adds meaning-based matches. ' +
       'Returns file path, line range, symbol and a snippet; use read_code to read more lines.',
     readOnly: true,
@@ -220,7 +220,7 @@ export const MCP_TOOLS = [
         ...(args.mode ? { mode: args.mode } : {}),
         limit: args.limit ?? 10,
       });
-      if (res.hits.length === 0) return 'Brak wyników w zaindeksowanym kodzie (indeksowanie kodu włącza administrator w Wiedza → Kod).';
+      if (res.hits.length === 0) return 'No results in the indexed code (an admin turns code indexing on in Knowledge → Code).';
       return json(
         res.hits.map((h) => ({
           project: h.projectName,
@@ -261,7 +261,7 @@ export const MCP_TOOLS = [
         ...(args.startLine ? { startLine: args.startLine } : {}),
         ...(args.endLine ? { endLine: args.endLine } : {}),
       });
-      if (!f) throw notFound('Pliku nie ma w indeksie kodu tego projektu');
+      if (!f) throw notFound('The file is not in the code index of this project');
       return `${f.path} (lines ${f.startLine}-${f.endLine} of ${f.totalLines}, commit ${f.commit.slice(0, 12)})${f.url ? `\n${f.url}` : ''}\n\n${f.content}`;
     },
   }),
@@ -288,13 +288,13 @@ export const MCP_TOOLS = [
       const toScope = (kind: z.output<typeof writableScope>): KnowledgeScope => {
         if (kind === 'org') return { kind: 'org', orgId: t.orgId };
         if (kind === 'user') return { kind: 'user', orgId: t.orgId, userId: t.user.id };
-        if (!args.projectId) throw badRequest('Zakres "project" wymaga projectId');
+        if (!args.projectId) throw badRequest('The "project" scope needs projectId');
         return { kind: 'project', orgId: t.orgId, projectId: args.projectId };
       };
       let doc;
       if (args.id) {
         const existing = await t.k.readDoc({ docId: args.id, viewer: t.actor });
-        if (!existing) throw notFound('Dokument nie istnieje');
+        if (!existing) throw notFound('The document does not exist');
         doc = await t.k.write({
           id: existing.id,
           scope: args.scope ? toScope(args.scope) : existing.scope,
@@ -308,8 +308,8 @@ export const MCP_TOOLS = [
           ...(args.message ? { message: args.message } : {}),
         });
       } else {
-        if (!args.scope) throw badRequest('Podaj zakres dokumentu (scope)');
-        if (!args.title) throw badRequest('Podaj tytuł dokumentu (title)');
+        if (!args.scope) throw badRequest('Give the document scope (scope)');
+        if (!args.title) throw badRequest('Give the document title (title)');
         doc = await t.k.write({
           scope: toScope(args.scope),
           type: args.type ?? 'note',
@@ -318,7 +318,7 @@ export const MCP_TOOLS = [
           tags: args.tags ?? [],
           links: args.links ?? [],
           author: t.actor,
-          message: args.message ?? 'Utworzono przez MCP',
+          message: args.message ?? 'Created through MCP',
         });
       }
       return json({ id: doc.id, title: doc.title, version: doc.version, url: docUrl(t, doc.id) });
@@ -341,7 +341,7 @@ export const MCP_TOOLS = [
     input: z.object({ query: z.string().max(500).optional(), limit: z.number().int().min(1).max(100).optional() }),
     async run(args, t) {
       const items = await t.k.recall({ orgId: t.orgId, owner: { kind: 'user', id: t.user.id }, ...(args.query ? { query: args.query } : {}), limit: args.limit ?? 20 });
-      if (items.length === 0) return 'Brak wpisów.';
+      if (items.length === 0) return 'No entries.';
       return json(items.map((m) => ({ id: m.id, content: m.content, tags: m.tags, createdAt: m.createdAt })));
     },
   }),
@@ -353,7 +353,7 @@ export const MCP_TOOLS = [
     async run(args, t) {
       if (args.projectId) await assertProject(t, args.projectId);
       const { text } = await t.k.guidelinesFor(args.projectId ?? null, t.orgId);
-      return text || 'Brak zasad.';
+      return text || 'No guidelines.';
     },
   }),
   defineTool({
@@ -366,7 +366,7 @@ export const MCP_TOOLS = [
         SELECT id, name, slug, description, archived_at FROM projects
         WHERE org_id = ${t.orgId} ${args.includeArchived ? t.ctx.db`` : t.ctx.db`AND archived_at IS NULL`}
         ORDER BY name`;
-      if (rows.length === 0) return 'Brak projektów.';
+      if (rows.length === 0) return 'No projects.';
       return json(rows);
     },
   }),
@@ -386,7 +386,7 @@ export const MCP_TOOLS = [
       const limit = args.limit ?? 50;
       const all = await tasks.listTasks({ projectId: args.projectId, orgId: t.orgId, ...(args.status ? { status: [args.status] } : {}), limit });
       const list = all.filter((x) => !args.status || x.status === args.status).slice(0, limit);
-      if (list.length === 0) return 'Brak zadań.';
+      if (list.length === 0) return 'No tasks.';
       return json(
         list.map((x) => ({
           id: x.id,
@@ -405,9 +405,9 @@ export const MCP_TOOLS = [
 
 export function errorText(err: unknown): string {
   if (err instanceof HttpError) return err.message;
-  if (err instanceof ServiceUnavailableError) return 'Ta funkcja jest chwilowo niedostępna (moduł nie jest uruchomiony).';
-  if (err instanceof z.ZodError) return `Niepoprawne dane: ${err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`;
-  return 'Błąd serwera';
+  if (err instanceof ServiceUnavailableError) return 'This feature is temporarily unavailable (the module is not running).';
+  if (err instanceof z.ZodError) return `Invalid data: ${err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`;
+  return 'Server error';
 }
 
 export function buildMcpServer(t: McpToolContext, version: string): McpServer {
@@ -464,11 +464,11 @@ export function registerMcp(ctx: ModuleContext, k: Knowledge, version: string): 
 
   ctx.rootApp.post('/mcp', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req, reply) => {
     const token = bearerToken(req);
-    if (!token) return rpcError(reply, 401, 'Brak tokenu: użyj nagłówka Authorization: Bearer <token API Hive5>');
+    if (!token) return rpcError(reply, 401, 'Missing token: use the header Authorization: Bearer <Hive5 API token>');
     const user = await ctx.auth.verifyToken(token);
-    if (!user) return rpcError(reply, 401, 'Token jest nieprawidłowy, wygasł albo został unieważniony');
+    if (!user) return rpcError(reply, 401, 'The token is invalid, expired or revoked');
     const orgId = await resolveOrg(req, user.id);
-    if (!orgId) return rpcError(reply, 403, 'Nie należysz do tej organizacji');
+    if (!orgId) return rpcError(reply, 403, 'You are not a member of this organization');
 
     const server = buildMcpServer({ ctx, k, user, orgId, actor: { kind: 'user', id: user.id } }, version);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
@@ -484,7 +484,7 @@ export function registerMcp(ctx: ModuleContext, k: Knowledge, version: string): 
       ctx.log.error({ err }, 'MCP request failed');
       if (!reply.raw.headersSent) {
         reply.raw.writeHead(500, { 'content-type': 'application/json' });
-        reply.raw.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32603, message: 'Błąd serwera' }, id: null }));
+        reply.raw.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32603, message: 'Server error' }, id: null }));
       }
     }
   });
@@ -492,7 +492,7 @@ export function registerMcp(ctx: ModuleContext, k: Knowledge, version: string): 
   // Stateless server: no SSE stream / sessions.
   const notAllowed = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('allow', 'POST');
-    return rpcError(reply, 405, 'Metoda niedozwolona — serwer MCP Hive5 działa bezstanowo (tylko POST)', -32000);
+    return rpcError(reply, 405, 'Method not allowed; the Hive5 MCP server is stateless (POST only)', -32000);
   };
   ctx.rootApp.get('/mcp', notAllowed);
   ctx.rootApp.delete('/mcp', notAllowed);

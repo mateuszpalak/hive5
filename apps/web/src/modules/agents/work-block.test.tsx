@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { activityTool, summarizeActivity, type AgentActivityRow, type AgentRunWorkSummary } from '@hive/contracts';
 
-/** Idea W1 — „N kroków · narzędzia · czas” under an agent's reply in chat. */
+/** Idea W1: "N steps · tools · time" under an agent's reply in chat. */
 
 const get = vi.fn();
 const handlers = new Map<string, (p: unknown) => void>();
@@ -99,11 +99,11 @@ describe('work summary (contracts)', () => {
     const s = summary('run1', doneRows);
     expect(s).toMatchObject({ steps: 3, errors: 0, current: null, single: null });
     expect(s.tools).toEqual([
-      { key: 'files', label: 'Pliki', count: 2 },
-      { key: 'tests', label: 'Testy', count: 1 },
+      { key: 'files', label: 'Files', count: 2 },
+      { key: 'tests', label: 'Tests', count: 1 },
     ]);
     expect(activityTool({ verb: 'called', object: 'github: create_issue' })).toEqual({ key: 'tool:github', label: 'github' });
-    expect(activityTool({ verb: 'searched', object: 'wiedza: zwroty' })).toEqual({ key: 'knowledge', label: 'Wiedza' });
+    expect(activityTool({ verb: 'searched', object: 'knowledge: refunds' })).toEqual({ key: 'knowledge', label: 'Knowledge' });
     expect(activityTool({ verb: 'thought', object: null })).toBeNull();
     // a pending approval is the current step even when a tool is still running
     const live = summarizeActivity([row({ verb: 'ran', status: 'running' }), row({ verb: 'asked', object: 'uruchomienie', status: 'blocked' })], {
@@ -130,8 +130,8 @@ describe('AgentWorkBlock', () => {
     const line = await screen.findByRole('button', { name: /3 kroki/ });
     expect(get).toHaveBeenCalledTimes(1);
     expect(get.mock.calls[0]![1]).toEqual({ query: { ids: 'run1,run2' } });
-    expect(line.textContent).toContain('Pliki');
-    expect(line.textContent).toContain('Testy');
+    expect(line.textContent).toContain('Files');
+    expect(line.textContent).toContain('Tests');
     expect(line.textContent).toContain('12 s');
     expect(line.getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByRole('button', { name: /2 kroki/ }).textContent).toContain('Internet');
@@ -147,13 +147,13 @@ describe('AgentWorkBlock', () => {
     expect(line.getAttribute('aria-expanded')).toBe('true');
     const list = await screen.findByRole('list', { name: 'Kroki agenta' });
     expect(line.getAttribute('aria-controls')).toBe(list.parentElement!.id);
-    expect(list.textContent).toContain('Edytował');
+    expect(list.textContent).toContain('Edited');
     expect(list.textContent).toContain('+12');
-    expect(list.textContent).not.toContain('Odpowiedział');
+    expect(list.textContent).not.toContain('Replied');
     expect(list.textContent).toContain('9 s');
     expect(screen.getByRole('link', { name: /Pełny przebieg/ }).getAttribute('href')).toBe('/agents/runs/run1');
 
-    fireEvent.click(screen.getByRole('button', { name: /Uruchomił testy/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Ran tests/ }));
     expect(await screen.findByText('Wejście')).toBeTruthy();
     expect(screen.getByText(/"command": "npm test"/)).toBeTruthy();
     const more = screen.getByRole('button', { name: /Pokaż całość \(905 znaków\)/ });
@@ -176,7 +176,7 @@ describe('AgentWorkBlock', () => {
         </>,
       ),
     );
-    const line = await screen.findByRole('button', { name: /Edytował README\.md/ });
+    const line = await screen.findByRole('button', { name: /Edited README\.md/ });
     expect(line.textContent).toContain('+2 −0');
     expect(line.textContent).not.toMatch(/1 krok/);
     expect(container.querySelectorAll('[data-testid="agent-work-block"]')).toHaveLength(1);

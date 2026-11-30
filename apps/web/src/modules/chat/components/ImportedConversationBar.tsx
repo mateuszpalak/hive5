@@ -2,14 +2,14 @@ import { Play, SquareTerminal } from 'lucide-react';
 import type { ChatConversationImport } from '@hive/contracts';
 import { Button } from '@/ui';
 
-/** „projekt · gałąź main · 120 z 340 wiadomości” */
+/** "project · branch main · 120 of 340 messages" */
 export function importDetails(meta: Pick<ChatConversationImport, 'projectPath' | 'gitBranch' | 'imported' | 'messageCount' | 'truncated'>): string {
   const count = meta.truncated || meta.imported < meta.messageCount ? `${meta.imported} z ${meta.messageCount} wiadomości (najnowsze)` : `${meta.imported} wiadomości`;
   return [meta.projectPath, meta.gitBranch ? `gałąź ${meta.gitBranch}` : null, count].filter(Boolean).join(' · ');
 }
 
 /**
- * PLQ-436: the composer place of a tab imported from Claude Code CLI. Until „Kontynuuj w Hive5”
+ * PLQ-436: the composer place of a tab imported from Claude Code CLI. Until "Continue in Hive5"
  * the history is read-only; afterwards a short line says where the agent continues it.
  */
 export function ImportedConversationBar({ meta, mine, busy, onContinue }: { meta: ChatConversationImport; mine: boolean; busy: boolean; onContinue: () => void }) {

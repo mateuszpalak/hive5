@@ -11,17 +11,17 @@ const uuid = z.string().uuid();
 const idOrTemplate = z
   .string()
   .max(200)
-  .refine((v) => v === '' || /^[0-9a-f-]{36}$/i.test(v) || /\{\{.+\}\}/.test(v), 'Wymagany identyfikator albo zmienna {{…}}');
+  .refine((v) => v === '' || /^[0-9a-f-]{36}$/i.test(v) || /\{\{.+\}\}/.test(v), 'An identifier or a {{…}} variable is required');
 const uniqueIds = (actions: { id?: string | undefined }[], ctx: z.RefinementCtx) => {
   const ids = actions.flatMap((a) => (a.id ? [a.id] : []));
-  if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'Zduplikowane id akcji' });
+  if (new Set(ids).size !== ids.length) ctx.addIssue({ code: 'custom', message: 'Duplicate action ids' });
 };
 const jsonObject = z.record(z.string(), z.json()) as unknown as z.ZodType<JsonObject>;
 const filterSchema = jsonObject.superRefine((f, ctx) => {
   for (const message of validateFilter(f)) ctx.addIssue({ code: 'custom', message });
 });
 
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Godzina w formacie HH:MM');
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time in the HH:MM format');
 
 export const schedulePresetSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('daily'), time }),
@@ -43,7 +43,7 @@ const eventName = z
   .trim()
   .min(1)
   .max(120)
-  .regex(/^[a-z0-9_.*-]+$/i, 'Niepoprawna nazwa zdarzenia');
+  .regex(/^[a-z0-9_.*-]+$/i, 'Invalid event name');
 
 export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
   .discriminatedUnion('kind', [
@@ -66,8 +66,8 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
       intervalSeconds: z
         .number()
         .int()
-        .min(AUTOMATION_POLL_MIN_INTERVAL_SECONDS, `Interwał odpytywania: co najmniej ${AUTOMATION_POLL_MIN_INTERVAL_SECONDS} s`)
-        .max(AUTOMATION_POLL_MAX_INTERVAL_SECONDS, 'Interwał odpytywania: najwyżej 7 dni'),
+        .min(AUTOMATION_POLL_MIN_INTERVAL_SECONDS, `Polling interval: at least ${AUTOMATION_POLL_MIN_INTERVAL_SECONDS} s`)
+        .max(AUTOMATION_POLL_MAX_INTERVAL_SECONDS, 'Polling interval: at most 7 days'),
       params: jsonObject.optional(),
       dedupeKey: z.string().max(500).optional(),
       filter: filterSchema.optional(),
@@ -89,7 +89,7 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
       event: z
         .string()
         .trim()
-        .refine((e) => INTERNAL_EVENT_NAMES.has(e), 'To zdarzenie nie może wyzwalać automatyzacji'),
+        .refine((e) => INTERNAL_EVENT_NAMES.has(e), 'This event cannot trigger automations'),
       filter: filterSchema.optional(),
     }),
   ])
@@ -103,7 +103,7 @@ export const triggerSchema: z.ZodType<AutomationTriggerDef> = z
 const text = (max: number) => z.string().max(max);
 const actionId = z
   .string()
-  .regex(/^[a-zA-Z][a-zA-Z0-9_]*$/, 'Id akcji: litery, cyfry i _')
+  .regex(/^[a-zA-Z][a-zA-Z0-9_]*$/, 'Action id: letters, digits and _')
   .max(40)
   .optional();
 
@@ -114,7 +114,7 @@ export const actionSchema: z.ZodType<AutomationActionDef> = z
       kind: z.literal('run_agent'),
       agentId: z.union([uuid, z.literal('')]).default(''),
       agentSlug: z.string().max(64).optional(),
-      instruction: text(20_000).trim().min(1, 'Podaj instrukcję dla agenta'),
+      instruction: text(20_000).trim().min(1, 'Give an instruction for the agent'),
       postToChannelId: idOrTemplate.optional(),
       wait: z.boolean().optional(),
       noChangesMarker: z.string().max(100).optional(),
@@ -122,7 +122,7 @@ export const actionSchema: z.ZodType<AutomationActionDef> = z
       runner: z
         .string()
         .trim()
-        .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device albo device:<id>')
+        .regex(/^(server|my-device|device:[A-Za-z0-9_-]{1,80})$/, 'runner: server, my-device or device:<id>')
         .optional(),
     }),
     z.object({
@@ -137,7 +137,7 @@ export const actionSchema: z.ZodType<AutomationActionDef> = z
       id: actionId,
       kind: z.literal('create_task'),
       projectId: idOrTemplate.default(''),
-      title: text(500).trim().min(1, 'Podaj tytuł zadania'),
+      title: text(500).trim().min(1, 'Give a task title'),
       description: text(50_000).optional(),
       priority: z.enum(['none', 'low', 'medium', 'high', 'urgent']).optional(),
       labels: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
@@ -148,22 +148,22 @@ export const actionSchema: z.ZodType<AutomationActionDef> = z
     z.object({
       id: actionId,
       kind: z.literal('post_message'),
-      channelId: idOrTemplate.refine((v) => v !== '', 'Wybierz kanał'),
-      body: text(20_000).trim().min(1, 'Podaj treść wiadomości'),
+      channelId: idOrTemplate.refine((v) => v !== '', 'Choose a channel'),
+      body: text(20_000).trim().min(1, 'Give the message content'),
     }),
   ])
   .superRefine((a, ctx) => {
-    if (a.kind === 'run_agent' && !a.agentId && !a.agentSlug) ctx.addIssue({ code: 'custom', path: ['agentId'], message: 'Wybierz agenta' });
-    if (a.kind === 'run_workflow' && !a.workflowId && !a.workflowSlug) ctx.addIssue({ code: 'custom', path: ['workflowId'], message: 'Wybierz workflow' });
+    if (a.kind === 'run_agent' && !a.agentId && !a.agentSlug) ctx.addIssue({ code: 'custom', path: ['agentId'], message: 'Choose an agent' });
+    if (a.kind === 'run_workflow' && !a.workflowId && !a.workflowSlug) ctx.addIssue({ code: 'custom', path: ['workflowId'], message: 'Choose a workflow' });
   }) as unknown as z.ZodType<AutomationActionDef>;
 
 export const automationInputSchema: z.ZodType<AutomationInput> = z.object({
-  name: z.string().trim().min(1, 'Podaj nazwę').max(200),
+  name: z.string().trim().min(1, 'Give a name').max(200),
   description: z.string().max(5000).optional(),
   projectId: uuid.nullable().optional(),
   enabled: z.boolean().optional(),
   trigger: triggerSchema,
-  actions: z.array(actionSchema).min(1, 'Dodaj co najmniej jedną akcję').max(10).superRefine(uniqueIds),
+  actions: z.array(actionSchema).min(1, 'Add at least one action').max(10).superRefine(uniqueIds),
   ownerId: uuid.optional(),
   dedupeKey: z.string().max(500).optional(),
   catalogSlug: z.string().max(64).nullable().optional(),

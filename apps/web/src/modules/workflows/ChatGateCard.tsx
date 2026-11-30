@@ -17,7 +17,7 @@ export function gateRefOf(m: Pick<ChatMessageSlotProps, 'author' | 'metadata'>):
 /**
  * Slot `chat.message.after`: a workflow gate posted into the chat gets a summary card only. Gates
  * are decided on their run page, where the rules, checklist and other approvers are visible
- * (same rule as Pulpit and Skrzynka) — hence „Otwórz i zdecyduj”, never buttons here.
+ * (same rule as the Dashboard and the Inbox), hence "Open and decide", never buttons here.
  */
 export function ChatGateCard(props: ChatMessageSlotProps) {
   const ref = gateRefOf(props);

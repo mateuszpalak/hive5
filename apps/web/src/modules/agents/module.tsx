@@ -27,7 +27,7 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/agents', component: lazyRouteComponent(() => import('./AgentsPage'), 'AgentsPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/new', component: lazyRouteComponent(() => import('./NewAgentPage'), 'NewAgentRoute'), validateSearch: validateNewAgentSearch }),
     createRoute({ getParentRoute: () => parent, path: '/agents/runs/$runId', component: lazyRouteComponent(() => import('./RunPage'), 'RunPage') }),
-    // PLQ-430 „Co Hive5 zdecydował za Ciebie”
+    // PLQ-430 "What Hive5 decided for you"
     createRoute({ getParentRoute: () => parent, path: '/agents/decided', component: lazyRouteComponent(() => import('./autonomy'), 'AutoDecisionsPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId', component: lazyRouteComponent(() => import('./AgentPage'), 'AgentPage') }),
     createRoute({ getParentRoute: () => parent, path: '/agents/$agentId/edit', component: lazyRouteComponent(() => import('./AgentForm'), 'AgentEditorPage') }),
@@ -41,12 +41,12 @@ export default defineWebModule({
     { id: 'ai-accounts', label: 'Konta AI', icon: Sparkles, order: 10, component: AiAccountsPanel },
     // F12 / F7: the chain brake (org default, channel overrides) and the limit pause — admins
     { id: 'agents-autonomy', label: 'Autonomia agentów', icon: Gauge, order: 15, minRole: 'admin', component: AgentAutonomyPanel },
-    // PLQ-428: „Zawsze pozwalaj na…” rules — everyone sees the ones that concern them, admins all
+    // PLQ-428: "Always allow…" rules: everyone sees the ones that concern them, admins all
     { id: 'agents-permission-rules', label: 'Reguły zgód', icon: ShieldCheck, order: 16, component: PermissionRulesPanel },
     // PLQ-434: always-ask commands — everyone sees them, admins add their own
     { id: 'agents-stop-rules', label: 'Reguły zatrzymania', icon: OctagonPause, order: 17, component: StopRulesPanel },
   ],
-  // „Prosto / Technicznie” — how agents answer this person (F10)
+  // "Simple / Technical": how agents answer this person (F10)
   settingsCards: [{ id: 'agents.reply-style', slot: 'profile', order: 500, component: ReplyStyleSettingsCard }],
   paletteCommands: [
     { id: 'agents.new', label: 'Nowy agent', group: 'Agenci', icon: Bot, keywords: ['agent', 'utwórz', 'dodaj', 'new agent', 'od zera'], run: () => openNewAgent() },
@@ -54,27 +54,27 @@ export default defineWebModule({
     { id: 'agents.decided', label: 'Co Hive5 zdecydował za Ciebie', group: 'Agenci', icon: Gauge, keywords: ['autonomia', 'decyzje', 'zgody', 'auto', 'full', 'dziennik'], to: '/agents/decided' },
     { id: 'agents.new-team', label: 'Nowy zespół agentów', group: 'Agenci', icon: Users, keywords: ['zespół', 'team', 'szablon', 'produktowy'], run: () => openNewAgent({ team: 'product' }) },
   ],
-  // idea W1: „N kroków · narzędzia · czas” under an agent's reply in chat
+  // idea W1: "N steps · tools · time" under an agent's reply in chat
   slots: {
     'chat.agent-reply': [
       { id: 'agents.work-block', order: 10, component: AgentWorkBlock },
-      // PLQ-429: the result version of this turn — „Otwórz przegląd” on the run page
+      // PLQ-429: the result version of this turn: "Open review" on the run page
       { id: 'agents.result-review', order: 20, component: ChatReviewCard },
     ],
     // idea F2: approval cards right in the chat conversation where the agent works
     'chat.message.after': [
       { id: 'agents.approvals', order: 10, component: ChatApprovals },
-      // F7 / F12: „Wstrzymano przy 95% limitu” and „Agenci rozmawiają ze sobą od N kroków”
+      // F7 / F12: "Paused at 95% of the limit" and "Agents have been talking to each other for N steps"
       { id: 'agents.limit-guard', order: 20, component: ChatLimitCards },
-      // PLQ-433: „Najpierw plan” — the plan card waits for the person under the agent's reply
+      // PLQ-433: "Plan first": the plan card waits for the person under the agent's reply
       { id: 'agents.plan', order: 15, component: ChatPlanCards },
     ],
     // U6: what is left to set up, pinned at the top of a new agent's DM
     'chat.dm.top': [{ id: 'agents.setup', order: 10, component: AgentSetupDmSlot }],
-    // PLQ-463: the agent page's „Profil agenta” block where a name opens a profile in place (chat's right sidebar)
+    // PLQ-463: the agent page's "Agent profile" block where a name opens a profile in place (chat's right sidebar)
     'profile.agent': [{ id: 'agents.profile', order: 10, component: AgentProfileSlot }],
     // PLQ-430: the autonomy level of a channel (chip in the header) and of a project (Settings → Projekty)
-    // PLQ-433: the conversation's „Najpierw plan” default, next to its autonomy level
+    // PLQ-433: the conversation's "Plan first" default, next to its autonomy level
     'channel.header': [
       { id: 'agents.plan-first', order: 85, component: ChannelPlanFirstToggle },
       { id: 'agents.autonomy', order: 90, component: ChannelAutonomySlot },

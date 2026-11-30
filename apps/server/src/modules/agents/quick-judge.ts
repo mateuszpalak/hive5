@@ -66,10 +66,10 @@ export function createQuickJudge(ctx: ModuleContext, providers: ProvidersService
           if (!text && event.result) text = event.result;
         }
       }
-      if (abort.signal.aborted) return { ok: false, reason: 'error', error: 'Przekroczono czas oceny' };
+      if (abort.signal.aborted) return { ok: false, reason: 'error', error: 'Judging timed out' };
       if (failed) {
         const blocked = payerBlockReason(error);
-        return blocked ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: error ?? 'Ocena nie powiodła się' };
+        return blocked ? { ok: false, reason: blocked } : { ok: false, reason: 'error', error: error ?? 'Judging failed' };
       }
       return { ok: true, text: text || deltas, model: model ?? null };
     } catch (err) {

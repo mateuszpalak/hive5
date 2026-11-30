@@ -15,7 +15,7 @@ import {
 import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
-/** PLQ-433 „Najpierw plan” (D35): read-only until a person approves the plan, on every path. */
+/** PLQ-433 "Plan first" (D35): read-only until a person approves the plan, on every path. */
 
 let t: TestApp;
 let pluginsDir: string;
@@ -100,7 +100,7 @@ const plansOf = async (runId: string) => (await api<{ plans: RunPlan[] }>('GET',
 const pendingPlan = (runId: string) => waitFor(async () => (await plansOf(runId)).find((p) => p.status === 'pending'));
 const approvalsOf = async (runId: string) => (await t.db<AgentApproval[]>`SELECT id, status, tool FROM agent_approvals WHERE run_id = ${runId}`).map((a) => ({ status: a.status, tool: a.tool }));
 const newAgent = async (body: Record<string, unknown>) =>
-  (await api<{ agent: { id: Id; planFirst?: boolean } }>('POST', '/api/agents', ala.token, { name: `Planista ${crypto.randomUUID().slice(0, 4)}`, ...body })).body.agent;
+  (await api<{ agent: { id: Id; planFirst?: boolean } }>('POST', '/api/agents', ala.token, { name: `Planner ${crypto.randomUUID().slice(0, 4)}`, ...body })).body.agent;
 
 const notices: { kind: string; link?: string; title: string }[] = [];
 
@@ -135,7 +135,7 @@ describe('plan-first runs', () => {
     const agent = await newAgent({ permissions: 'ask_first', planFirst: true });
     expect(agent.planFirst).toBe(true);
     const ch = channel([ala.user.id, bartek.user.id]);
-    const run = await chatTurn(ch, agent.id, ala.user.id, 'plan napraw walidację');
+    const run = await chatTurn(ch, agent.id, ala.user.id, 'plan fix the validation');
 
     const v1 = await pendingPlan(run.runId);
     // parked once the turn ended: blocked, and the decision notification points at the card (Notice Island: `plan=<id>`)
@@ -149,7 +149,7 @@ describe('plan-first runs', () => {
 
     // the first turn ran read-only in the provider's plan mode, with the instructions appended
     expect(fakeState().sessions[0]).toMatchObject({ permissionMode: 'read_only', planMode: true });
-    expect(fakeState().prompts[0]).toContain('Tryb „Najpierw plan”');
+    expect(fakeState().prompts[0]).toContain('"Plan first" mode');
     // nothing with side effects ran: Bash was refused without asking anybody, post_message refused itself
     expect(fakeState().tried).toEqual(['bash:false,post:refused']);
     expect(posted).toEqual([]);
@@ -157,27 +157,27 @@ describe('plan-first runs', () => {
 
     // a correction mid-wait is not steered in (the chat queues it); only the person behind the run or an admin decide
     await expect(
-      (t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'i jeszcze to', { id: ala.user.id, name: 'Ala' }),
+      (t.services.agents as unknown as { steerRun(id: string, text: string, a: { id: string; name: string }): Promise<void> }).steerRun(run.runId, 'and this too', { id: ala.user.id, name: 'Ala' }),
     ).rejects.toMatchObject({ code: 'run_paused' });
     expect((await api('POST', `/api/agents/plans/${v1.id}/decide`, bartek.token, { action: 'approve', version: 1 })).status).toBe(403);
     // an agent (personal API token: scripts, MCP, agents) can never approve a plan
     const apiToken = await t.auth.createApiToken(ala.user.id, 'agent');
     expect((await api('POST', `/api/agents/plans/${v1.id}/decide`, apiToken.token, { action: 'approve', version: 1 })).status).toBe(403);
 
-    // „Popraw plan”: the feedback goes to the same session, still read-only
-    const revise = await api<{ plan: RunPlan }>('POST', `/api/agents/plans/${v1.id}/decide`, ala.token, { action: 'revise', version: 1, feedback: 'Dodaj testy' });
+    // "Revise the plan": the feedback goes to the same session, still read-only
+    const revise = await api<{ plan: RunPlan }>('POST', `/api/agents/plans/${v1.id}/decide`, ala.token, { action: 'revise', version: 1, feedback: 'Add tests' });
     expect(revise.status).toBe(200);
-    expect(revise.body.plan).toMatchObject({ status: 'revision_requested', feedback: 'Dodaj testy', decidedBy: { id: ala.user.id, name: 'Ala' } });
+    expect(revise.body.plan).toMatchObject({ status: 'revision_requested', feedback: 'Add tests', decidedBy: { id: ala.user.id, name: 'Ala' } });
     const v2 = await pendingPlan(run.runId);
     expect(v2).toMatchObject({ version: 2, status: 'pending' });
     expect(fakeState().sessions[1]).toMatchObject({ permissionMode: 'read_only', planMode: true });
     expect(fakeState().sessions[1]!.resumeSessionId).toMatch(/^fake-session-/);
-    expect(fakeState().prompts[1]).toContain('Dodaj testy');
+    expect(fakeState().prompts[1]).toContain('Add tests');
     expect(fakeState().tried).toEqual(['bash:false,post:refused', 'bash:false,post:refused']);
     // a decision about an older version is refused
     expect((await api('POST', `/api/agents/plans/${v2.id}/decide`, ala.token, { action: 'approve', version: 1 })).status).toBe(409);
 
-    // „Zatwierdź plan”: the same session goes on with the agent's own permissions (ask_first here)
+    // "Approve the plan": the same session goes on with the agent's own permissions (ask_first here)
     const approve = await api<{ plan: RunPlan }>('POST', `/api/agents/plans/${v2.id}/decide`, ala.token, { action: 'approve', version: 2 });
     expect(approve.status).toBe(200);
     expect(approve.body.plan).toMatchObject({ status: 'approved', version: 2, decidedBy: { id: ala.user.id } });
@@ -191,7 +191,7 @@ describe('plan-first runs', () => {
     expect((await api('POST', `/api/agents/approvals/${pending!.id}`, ala.token, { decision: 'approve' })).status).toBe(200);
     const done = await run.done;
     expect(done).toMatchObject({ status: 'succeeded', result: 'Wykonano plan: bash:true,post:ok' });
-    expect(posted).toEqual(['zrobione']);
+    expect(posted).toEqual(['done']);
     expect((await runOf(run.runId)).planPhase).toBe('approved');
 
     // the approval stays on record: who, when, which version
@@ -208,16 +208,16 @@ describe('plan-first runs', () => {
     const agent = await newAgent({ permissions: 'full' });
     for (const via of ['tool', 'exit'] as const) {
       fakeState().planVia = via;
-      const run = await runAgent(agent.id, { prompt: 'plan sprawdź', actingUserId: ala.user.id, context: { planFirst: true } });
+      const run = await runAgent(agent.id, { prompt: 'plan check', actingUserId: ala.user.id, context: { planFirst: true } });
       const plan = await pendingPlan(run.runId);
       expect(plan.source).toBe(via === 'tool' ? 'submit_plan' : 'exit_plan_mode');
-      // a „full” agent: still nothing ran before the plan was approved
+      // a "full" agent: still nothing ran before the plan was approved
       expect(fakeState().tried?.at(-1)).toBe('bash:false,post:refused');
-      expect((await api<{ plan: RunPlan }>('POST', `/api/agents/plans/${plan.id}/decide`, ala.token, { action: 'reject', version: 1, reason: 'Nie teraz' })).body.plan).toMatchObject({
+      expect((await api<{ plan: RunPlan }>('POST', `/api/agents/plans/${plan.id}/decide`, ala.token, { action: 'reject', version: 1, reason: 'Not now' })).body.plan).toMatchObject({
         status: 'rejected',
-        feedback: 'Nie teraz',
+        feedback: 'Not now',
       });
-      expect(await run.done).toMatchObject({ status: 'cancelled', error: 'Plan odrzucony: Nie teraz' });
+      expect(await run.done).toMatchObject({ status: 'cancelled', error: 'Plan rejected: Not now' });
       expect(await approvalsOf(run.runId)).toEqual([]);
     }
     // a permission rule never lets anything through while planning either: no approval row, no rule use
@@ -264,7 +264,7 @@ describe('plan-first runs', () => {
     await run.done;
 
     await api('PUT', `/api/agents/plan-first/channels/${ch.id}`, ala.token, { planFirst: false });
-    const plain = await chatTurn(ch, agent.id, ala.user.id, 'cześć');
+    const plain = await chatTurn(ch, agent.id, ala.user.id, 'hi');
     expect((await plain.done).status).toBe('succeeded');
     expect((await runOf(plain.runId)).planPhase ?? null).toBeNull();
   });
@@ -281,11 +281,11 @@ describe('plan-first runs', () => {
     expect(providers.find((p) => p.id === 'claude')?.planMode).toBe(true);
     expect(providers.find((p) => p.id === 'nope')?.planMode).toBe(false);
 
-    const refused = await api<{ error: { code: string; message: string } }>('POST', '/api/agents', ala.token, { name: 'Bez planu', provider: 'nope', model: 'sonnet', planFirst: true });
+    const refused = await api<{ error: { code: string; message: string } }>('POST', '/api/agents', ala.token, { name: 'No plan', provider: 'nope', model: 'sonnet', planFirst: true });
     expect(refused.status).toBe(400);
     expect(refused.body.error).toMatchObject({ code: 'plan_first_unsupported' });
-    expect(refused.body.error.message).toContain('nie ma trybu planowania');
-    const other = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'Bez planu', provider: 'nope', model: 'sonnet' })).body.agent;
+    expect(refused.body.error.message).toContain('has no planning mode');
+    const other = (await api<{ agent: { id: Id } }>('POST', '/api/agents', ala.token, { name: 'No plan', provider: 'nope', model: 'sonnet' })).body.agent;
     expect((await api('PATCH', `/api/agents/${other.id}`, ala.token, { planFirst: true })).status).toBe(400);
     const run = await api<{ error: { code: string } }>('POST', `/api/agents/${other.id}/runs`, ala.token, { prompt: 'x', planFirst: true });
     expect(run.body.error.code).toBe('plan_first_unsupported');

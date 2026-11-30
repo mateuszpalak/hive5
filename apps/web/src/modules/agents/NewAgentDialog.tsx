@@ -15,7 +15,7 @@ import { availableTeams, teamTemplate, type NewAgentRequest, type TeamTemplate }
 import type { AgentFormValues } from './types';
 
 /**
- * U6 — „Nowy agent” in two steps: 1. pick a template, a whole team or „Od zera”; 2. only what matters
+ * U6: "New agent" in two steps: 1. pick a template, a whole team or "From scratch"; 2. only what matters
  * now (look, name, one sentence, model). Everything else becomes the checklist in the agent's DM.
  */
 type Pick = { kind: 'template'; slug: string } | { kind: 'team'; id: string } | { kind: 'blank' };
@@ -225,7 +225,7 @@ function CustomizeStep({
       setNameError('Podaj nazwę agenta');
       return;
     }
-    // „one sentence” doubles as the team-facing description of an agent made from scratch
+    // "one sentence" doubles as the team-facing description of an agent made from scratch
     onCreate(template ? v : { ...v, description: v.description || v.role });
   };
   const allSettings = () => {

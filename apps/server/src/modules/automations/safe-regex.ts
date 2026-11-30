@@ -18,15 +18,15 @@ export const DEFAULT_BUDGET_MS = 100;
 
 /** Returns a Polish error message when the pattern is not allowed, otherwise null. */
 export function checkPattern(pattern: string): string | null {
-  if (pattern.length > MAX_PATTERN_LENGTH) return `Wyrażenie regularne jest za długie (maks. ${MAX_PATTERN_LENGTH} znaków)`;
+  if (pattern.length > MAX_PATTERN_LENGTH) return `The regular expression is too long (max ${MAX_PATTERN_LENGTH} characters)`;
   try {
     new RegExp(pattern, 'iu');
   } catch {
-    return 'Niepoprawne wyrażenie regularne';
+    return 'Invalid regular expression';
   }
-  if (/\\[1-9]|\\k</.test(pattern)) return 'Odwołania wsteczne (\\1, \\k<…>) nie są dozwolone w filtrach';
-  if (/\(\?<[=!]/.test(pattern)) return 'Lookbehind nie jest dozwolony w filtrach';
-  if (hasNestedQuantifier(pattern)) return 'Zagnieżdżone kwantyfikatory (np. (a+)+) nie są dozwolone — mogą zablokować serwer';
+  if (/\\[1-9]|\\k</.test(pattern)) return 'Back references (\\1, \\k<…>) are not allowed in filters';
+  if (/\(\?<[=!]/.test(pattern)) return 'Lookbehind is not allowed in filters';
+  if (hasNestedQuantifier(pattern)) return 'Nested quantifiers (e.g. (a+)+) are not allowed; they can block the server';
   return null;
 }
 

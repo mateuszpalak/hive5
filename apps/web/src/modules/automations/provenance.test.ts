@@ -5,7 +5,7 @@ describe('automation run provenance (PLAN §15.1 p.3b)', () => {
   it('describes the trigger and the authority', () => {
     expect(runProvenanceText(null)).toBeNull();
     expect(runProvenanceText({ kind: 'schedule', sourceId: 'a', onBehalfOfOwner: true })).toEqual({
-      label: 'Harmonogram',
+      label: 'Schedule',
       trusted: true,
       authority: 'Działała z uprawnieniami właściciela automatyzacji',
     });
@@ -14,8 +14,8 @@ describe('automation run provenance (PLAN §15.1 p.3b)', () => {
     expect(hook.trusted).toBe(false);
     expect(hook.authority).toContain('bez uprawnień właściciela');
     const admin = runProvenanceText({ kind: 'user', actorId: 'x', onBehalfOfOwner: false })!;
-    expect(admin.label).toBe('Osoba');
+    expect(admin.label).toBe('Person');
     expect(admin.authority).toContain('inna osoba niż właściciel');
-    expect(runProvenanceText({ kind: 'user', actorId: 'x', onBehalfOfOwner: true }, { actor: 'Ty' })!.label).toBe('Osoba · Ty');
+    expect(runProvenanceText({ kind: 'user', actorId: 'x', onBehalfOfOwner: true }, { actor: 'Ty' })!.label).toBe('Person · Ty');
   });
 });

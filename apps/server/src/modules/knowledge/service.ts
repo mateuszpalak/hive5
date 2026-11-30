@@ -174,7 +174,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
   function nameOf(names: Map<string, string>, a: Actor): string {
     if (a.kind === 'system') return 'Hive5';
-    return names.get(`${a.kind}:${a.id}`) ?? (a.kind === 'agent' ? 'Agent' : 'Nieznany użytkownik');
+    return names.get(`${a.kind}:${a.id}`) ?? (a.kind === 'agent' ? 'Agent' : 'Unknown user');
   }
 
   async function summarize(rows: Row[]): Promise<DocSummary[]> {
@@ -187,14 +187,14 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
   }
 
   async function validateScope(scope: KnowledgeScope): Promise<void> {
-    if (!UUID_RE.test(scope.orgId)) throw badRequest('Niepoprawna organizacja');
+    if (!UUID_RE.test(scope.orgId)) throw badRequest('Invalid organization');
     if (scope.kind === 'project') {
       const project = UUID_RE.test(scope.projectId) ? await ctx.identity.getProject(scope.projectId) : null;
-      if (!project || project.orgId !== scope.orgId) throw badRequest('Projekt nie istnieje w tej organizacji');
+      if (!project || project.orgId !== scope.orgId) throw badRequest('The project does not exist in this organization');
     } else if (scope.kind === 'user') {
-      if (!UUID_RE.test(scope.userId) || !(await ctx.auth.getOrgRole(scope.userId, scope.orgId))) throw badRequest('Użytkownik nie należy do organizacji');
+      if (!UUID_RE.test(scope.userId) || !(await ctx.auth.getOrgRole(scope.userId, scope.orgId))) throw badRequest('The user is not a member of the organization');
     } else if (scope.kind === 'agent') {
-      if (!UUID_RE.test(scope.agentId)) throw badRequest('Niepoprawny agent');
+      if (!UUID_RE.test(scope.agentId)) throw badRequest('Invalid agent');
     }
   }
 
@@ -223,10 +223,10 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
   function validateContent(input: { title: string; body: string; type: KnowledgeDocType }) {
     const title = input.title.trim();
-    if (!title) throw badRequest('Tytuł jest wymagany');
-    if (title.length > MAX_TITLE) throw badRequest(`Tytuł może mieć najwyżej ${MAX_TITLE} znaków`);
-    if (input.body.length > MAX_BODY) throw badRequest('Dokument jest zbyt duży');
-    if (!(ALL_DOC_TYPES as readonly string[]).includes(input.type)) throw badRequest('Nieznany typ dokumentu');
+    if (!title) throw badRequest('The title is required');
+    if (title.length > MAX_TITLE) throw badRequest(`The title can have at most ${MAX_TITLE} characters`);
+    if (input.body.length > MAX_BODY) throw badRequest('The document is too large');
+    if (!(ALL_DOC_TYPES as readonly string[]).includes(input.type)) throw badRequest('Unknown document type');
     return title;
   }
 
@@ -299,7 +299,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     async searchDetailed(input: KnowledgeSearchInput): Promise<SearchResult> {
       const viewer = await resolveViewer(input.viewer, input.orgId, input.actingUserId);
       const vis = visibility(viewer);
-      if (!vis) throw forbidden('Nie należysz do tej organizacji');
+      if (!vis) throw forbidden('You are not a member of this organization');
       const limit = clampLimit(input.limit, 20, 100);
       const query = input.query.trim().slice(0, 500);
       const scopes = input.scopes?.length ? input.scopes : null;
@@ -414,7 +414,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       const tags = normalizeTags(input.tags);
       const scope = input.scope;
       const viewer = await resolveViewer(input.author, scope.orgId, input.actingUserId);
-      if (input.author.kind === 'user' && !viewer.role) throw forbidden('Nie należysz do tej organizacji');
+      if (input.author.kind === 'user' && !viewer.role) throw forbidden('You are not a member of this organization');
       await validateScope(scope);
       const cols = scopeColumns(scope);
       const author = input.author;
@@ -423,15 +423,15 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
       const result = await db.begin(async (tx) => {
         if (input.id) {
           const existing = await loadRow(tx, input.id, true);
-          if (!existing || !canRead(existing, viewer)) throw notFound('Dokument nie istnieje');
+          if (!existing || !canRead(existing, viewer)) throw notFound('The document does not exist');
           if (!canEdit(existing, viewer)) {
-            throw forbidden(existing.source === 'marketplace' ? 'Zasady z marketplace są tylko do odczytu' : 'Brak uprawnień do edycji dokumentu');
+            throw forbidden(existing.source === 'marketplace' ? 'Guidelines from the marketplace are read-only' : 'No permission to edit the document');
           }
           const target = { orgId: scope.orgId, ...cols };
-          if (scope.orgId !== existing.orgId) throw badRequest('Nie można przenieść dokumentu do innej organizacji');
-          if (!canWriteScope(target, input.type, viewer)) throw forbidden('Brak uprawnień do zapisu w tym zakresie');
+          if (scope.orgId !== existing.orgId) throw badRequest('A document cannot be moved to another organization');
+          if (!canWriteScope(target, input.type, viewer)) throw forbidden('No permission to write in this scope');
           if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
-            throw conflict(`Dokument został w międzyczasie zmieniony (aktualna wersja: ${existing.version}). Odśwież i spróbuj ponownie.`);
+            throw conflict(`The document was changed in the meantime (current version: ${existing.version}). Refresh and try again.`);
           }
           const links = await validLinks(tx, scope.orgId, mergeLinks(input.links ?? existing.links, input.body, existing.id));
           const same =
@@ -459,7 +459,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         }
 
         if (!canWriteScope({ orgId: scope.orgId, ...cols }, input.type, viewer)) {
-          throw forbidden(input.type === 'guideline' ? 'Zasady może tworzyć tylko administrator' : 'Brak uprawnień do zapisu w tym zakresie');
+          throw forbidden(input.type === 'guideline' ? 'Only an admin can create guidelines' : 'No permission to write in this scope');
         }
         const [created] = await tx<{ id: Id }[]>`
           INSERT INTO knowledge_docs (org_id, scope_kind, project_id, user_id, agent_id, type, title, body, tags, author_kind, author_id)
@@ -467,7 +467,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
                   ${input.body}, ${tags}::text[], ${author.kind}, ${author.id ?? null})
           RETURNING id`;
         const id = created!.id;
-        await insertVersion(tx, { id, version: 1, type: input.type, title, body: input.body, tags }, author, message || 'Utworzono dokument');
+        await insertVersion(tx, { id, version: 1, type: input.type, title, body: input.body, tags }, author, message || 'Document created');
         await replaceLinks(tx, id, await validLinks(tx, scope.orgId, mergeLinks(input.links, input.body, id)));
         const row = (await loadRow(tx, id))!;
         return { doc: toDoc(row), change: 'created' as const };
@@ -496,10 +496,10 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
     async deleteDoc(input: { docId: Id; actor: Actor; actingUserId?: Id }): Promise<KnowledgeDoc> {
       const row = await loadRow(db, input.docId);
-      if (!row) throw notFound('Dokument nie istnieje');
+      if (!row) throw notFound('The document does not exist');
       const viewer = await resolveViewer(input.actor, row.orgId, input.actingUserId);
-      if (!canRead(row, viewer)) throw notFound('Dokument nie istnieje');
-      if (!canDelete(row, viewer)) throw forbidden(row.source === 'marketplace' ? 'Odinstaluj zasady w marketplace, aby je usunąć' : 'Brak uprawnień do usunięcia dokumentu');
+      if (!canRead(row, viewer)) throw notFound('The document does not exist');
+      if (!canDelete(row, viewer)) throw forbidden(row.source === 'marketplace' ? 'Uninstall the guidelines in the marketplace to remove them' : 'No permission to delete the document');
       await db`DELETE FROM knowledge_docs WHERE id = ${row.id}`;
       const doc = toDoc(row);
       await emitDoc(doc, 'deleted');
@@ -511,9 +511,9 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
     async remember(input: { orgId: Id; owner: { kind: 'user' | 'agent'; id: Id }; content: string; tags?: string[]; visibility?: MemoryVisibility }): Promise<MemoryItem> {
       const content = input.content.trim();
-      if (!content) throw badRequest('Treść jest wymagana');
-      if (content.length > MAX_MEMORY) throw badRequest(`Wpis może mieć najwyżej ${MAX_MEMORY} znaków`);
-      if (!UUID_RE.test(input.owner.id)) throw badRequest('Niepoprawny właściciel pamięci');
+      if (!content) throw badRequest('The content is required');
+      if (content.length > MAX_MEMORY) throw badRequest(`An entry can have at most ${MAX_MEMORY} characters`);
+      if (!UUID_RE.test(input.owner.id)) throw badRequest('Invalid memory owner');
       const tags = normalizeTags(input.tags);
       // PLQ-414: a new agent memory is shared with the team; a person's memory stays theirs
       const visibility: MemoryVisibility = input.owner.kind === 'agent' ? (input.visibility ?? 'team') : 'owner';
@@ -629,8 +629,8 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     }): Promise<MemoryItem | null> {
       if (!UUID_RE.test(input.memoryId)) return null;
       const content = input.content?.trim();
-      if (content !== undefined && !content) throw badRequest('Treść jest wymagana');
-      if (content && content.length > MAX_MEMORY) throw badRequest(`Wpis może mieć najwyżej ${MAX_MEMORY} znaków`);
+      if (content !== undefined && !content) throw badRequest('The content is required');
+      if (content && content.length > MAX_MEMORY) throw badRequest(`An entry can have at most ${MAX_MEMORY} characters`);
       const tags = input.tags ? normalizeTags(input.tags) : null;
       const [row] = await db<MemoryRow[]>`
         UPDATE knowledge_memories SET
@@ -653,7 +653,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     async guidelinesFor(projectId: Id | null, orgId: Id): Promise<{ docs: KnowledgeDoc[]; text: string }> {
       await syncGuidelines(orgId);
       const project = projectId ? await ctx.identity.getProject(projectId) : null;
-      if (projectId && (!project || project.orgId !== orgId)) throw badRequest('Projekt nie istnieje w tej organizacji');
+      if (projectId && (!project || project.orgId !== orgId)) throw badRequest('The project does not exist in this organization');
       const disabled = projectId ? await disabledGuidelines(projectId) : [];
       const orgRows = await db<Row[]>`
         SELECT ${db.unsafe(DOC_COLS)} FROM knowledge_docs d
@@ -677,7 +677,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
     async rulesOverview(projectId: Id, viewer: Viewer): Promise<RulesOverview> {
       const project = await ctx.identity.getProject(projectId);
-      if (!project || project.orgId !== viewer.orgId) throw notFound('Projekt nie istnieje');
+      if (!project || project.orgId !== viewer.orgId) throw notFound('The project does not exist');
       await syncGuidelines(viewer.orgId);
       const disabled = new Set(await disabledGuidelines(projectId));
       const orgRows = await db<Row[]>`
@@ -700,9 +700,9 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
     async setDisabledGuidelines(projectId: Id, ids: Id[], viewer: Viewer): Promise<Id[]> {
       const project = await ctx.identity.getProject(projectId);
-      if (!project || project.orgId !== viewer.orgId) throw notFound('Projekt nie istnieje');
+      if (!project || project.orgId !== viewer.orgId) throw notFound('The project does not exist');
       if (!canWriteScope({ orgId: viewer.orgId, scopeKind: 'project', userId: null, agentId: null }, 'guideline', viewer)) {
-        throw forbidden('Zasady projektu może zmieniać tylko administrator');
+        throw forbidden('Only an admin can change the project guidelines');
       }
       const valid = ids.length
         ? (
@@ -724,7 +724,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     async listDocs(input: ListDocsInput): Promise<DocSummary[]> {
       const viewer = await resolveViewer(input.viewer, input.orgId, input.actingUserId);
       const vis = visibility(viewer);
-      if (!vis) throw forbidden('Nie należysz do tej organizacji');
+      if (!vis) throw forbidden('You are not a member of this organization');
       const limit = clampLimit(input.limit, 500, 1000);
       const owner = input.ownerId && UUID_RE.test(input.ownerId) ? input.ownerId : null;
       const rows = await db<Row[]>`
@@ -742,9 +742,9 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
     async docDetail(docId: Id, actor: Actor): Promise<DocDetail> {
       const row = await loadRow(db, docId);
-      if (!row) throw notFound('Dokument nie istnieje');
+      if (!row) throw notFound('The document does not exist');
       const viewer = await resolveViewer(actor, row.orgId);
-      if (!canRead(row, viewer)) throw notFound('Dokument nie istnieje');
+      if (!canRead(row, viewer)) throw notFound('The document does not exist');
       const vis = visibility(viewer)!;
       const linkRows = row.links.length
         ? await db<Row[]>`SELECT ${db.unsafe(SUMMARY_COLS)} FROM knowledge_docs d
@@ -772,9 +772,9 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
     async versions(docId: Id, actor: Actor): Promise<DocVersion[]> {
       const row = await loadRow(db, docId);
-      if (!row) throw notFound('Dokument nie istnieje');
+      if (!row) throw notFound('The document does not exist');
       const viewer = await resolveViewer(actor, row.orgId);
-      if (!canRead(row, viewer)) throw notFound('Dokument nie istnieje');
+      if (!canRead(row, viewer)) throw notFound('The document does not exist');
       const rows = await db<(Omit<DocVersion, 'author' | 'authorName'> & { authorKind: Actor['kind']; authorId: Id | null })[]>`
         SELECT doc_id, version, type, title, body, tags, author_kind, author_id, message, created_at
         FROM knowledge_doc_versions WHERE doc_id = ${row.id} ORDER BY version DESC`;
@@ -785,12 +785,12 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
 
     async restoreVersion(docId: Id, version: number, actor: Actor): Promise<KnowledgeDoc> {
       const row = await loadRow(db, docId);
-      if (!row) throw notFound('Dokument nie istnieje');
+      if (!row) throw notFound('The document does not exist');
       const viewer = await resolveViewer(actor, row.orgId);
-      if (!canRead(row, viewer)) throw notFound('Dokument nie istnieje');
+      if (!canRead(row, viewer)) throw notFound('The document does not exist');
       const [v] = await db<{ type: KnowledgeDocType; title: string; body: string; tags: string[] }[]>`
         SELECT type, title, body, tags FROM knowledge_doc_versions WHERE doc_id = ${row.id} AND version = ${version}`;
-      if (!v) throw notFound('Wersja nie istnieje');
+      if (!v) throw notFound('The version does not exist');
       return service.write({
         id: row.id,
         scope: toScope(row),
@@ -801,13 +801,13 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         links: row.links,
         author: actor,
         expectedVersion: row.version,
-        message: `Przywrócono wersję ${version}`,
+        message: `Restored version ${version}`,
       });
     },
 
     async tags(orgId: Id, actor: Actor): Promise<{ tag: string; count: number }[]> {
       const vis = visibility(await resolveViewer(actor, orgId));
-      if (!vis) throw forbidden('Nie należysz do tej organizacji');
+      if (!vis) throw forbidden('You are not a member of this organization');
       return db<{ tag: string; count: number }[]>`
         SELECT t.tag, count(*)::int AS count
         FROM knowledge_docs d CROSS JOIN LATERAL unnest(d.tags) AS t(tag)
@@ -818,7 +818,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
     /** counts per scope / project / type for the tree */
     async treeCounts(orgId: Id, actor: Actor): Promise<{ scope: ScopeKind; projectId: Id | null; ownerId: Id | null; type: KnowledgeDocType; count: number }[]> {
       const vis = visibility(await resolveViewer(actor, orgId));
-      if (!vis) throw forbidden('Nie należysz do tej organizacji');
+      if (!vis) throw forbidden('You are not a member of this organization');
       return db`
         SELECT d.scope_kind AS scope, d.project_id, coalesce(d.user_id, d.agent_id) AS owner_id, d.type, count(*)::int AS count
         FROM knowledge_docs d
@@ -826,7 +826,7 @@ export function createKnowledgeService(ctx: ModuleContext, semantic: SemanticInd
         GROUP BY 1, 2, 3, 4`;
     },
 
-    /** Code index (Wiedza → Kod): repositories connected to projects */
+    /** Code index (Knowledge → Code): repositories connected to projects */
     code,
     searchCode: code.search,
     readCode: code.read,

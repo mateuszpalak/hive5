@@ -59,7 +59,7 @@ export function useUpdateProfile() {
   });
 }
 
-/** „Napisz wiadomość”: open (or create) the DM with a person or an agent and go there */
+/** "Write a message": open (or create) the DM with a person or an agent and go there */
 export function useStartDm() {
   const navigate = useNavigate();
   return useMutation({

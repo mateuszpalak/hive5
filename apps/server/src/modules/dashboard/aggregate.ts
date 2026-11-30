@@ -65,7 +65,7 @@ export async function aggregate(
     }),
   );
   const parts = results.map((r) => r.part).filter((p): p is DashboardContribution => p !== null);
-  // mention markup (`@[Ala](user:…)`) is chat-internal: the Pulpit card and the inbox show `@Ala`
+  // mention markup (`@[Ala](user:…)`) is chat-internal: the Dashboard card and the inbox show `@Ala`
   const decisions = parts.flatMap((p) => p.decisions ?? []).map((d) => (d.detail ? { ...d, detail: stripMentionMarkup(d.detail) } : d));
   const activity = parts.flatMap((p) => p.activity ?? []);
   const inProject = <T extends { projectId?: string | null | undefined }>(x: T) => !query.projectId || !x.projectId || x.projectId === query.projectId;

@@ -1,9 +1,9 @@
 # catalog/skills
 
-Skille w formacie [Agent Skills](https://docs.claude.com/en/docs/agents-and-tools/agent-skills):
-`SKILL.md` z frontmatterem YAML (`name` = slug, `description` — *kiedy* agent ma sięgnąć po skill,
-maks. 1024 znaki) i treścią w Markdownie; opcjonalnie dodatkowe pliki (skrypty, szablony) obok.
-Moduł agentów materializuje je do `.claude/skills/<slug>/SKILL.md` w workspace agenta.
+Skills in the [Agent Skills](https://docs.claude.com/en/docs/agents-and-tools/agent-skills) format:
+`SKILL.md` with YAML frontmatter (`name` = slug, `description`: *when* the agent should reach for the skill,
+max. 1024 characters) and a Markdown body; optionally extra files (scripts, templates) next to it.
+The agents module materializes them into `.claude/skills/<slug>/SKILL.md` in the agent's workspace.
 
-Skille startowe kończą odpowiedź blokiem JSON czytanym przez workflow (opis w `workflows/README.md`).
-Walidacja: `validateSkillMd()` w `apps/server/src/modules/marketplace/formats.ts`.
+Starter skills end their answer with a JSON block read by the workflow (described in `workflows/README.md`).
+Validation: `validateSkillMd()` in `apps/server/src/modules/marketplace/formats.ts`.

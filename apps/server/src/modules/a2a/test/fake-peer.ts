@@ -10,8 +10,8 @@ import { agentMessage, partsToText, textPart } from '../mapping.ts';
  * and the JSON-RPC endpoint.
  *
  * - `createSdkPeer` — a v1.0 agent built with @a2a-js/sdk (v0.3 accepted through the compat
- *   layer). Behaviour by message text: contains "wolno" → works until cancelled; contains
- *   "pytanie" → asks for input (input-required), the follow-up on the same task completes;
+ *   layer). Behaviour by message text: contains "slowly" → works until cancelled; contains
+ *   "question" → asks for input (input-required), the follow-up on the same task completes;
  *   anything else → `echo: <text>` artifact.
  * - `createLegacyPeer` — a hand-written v0.3-only agent (card at `/.well-known/agent.json`,
  *   `message/send` + `tasks/get` + `tasks/cancel`, no streaming): tasks complete after a few polls.
@@ -48,7 +48,7 @@ export function createSdkPeer(opts: SdkPeerOptions) {
   const endpoint = `${opts.origin}/a2a`;
   const card = AgentCard.fromJSON({
     name: opts.name ?? 'Echo Peer',
-    description: 'Testowy agent A2A, który odpowiada echem',
+    description: 'A test A2A agent that answers with an echo',
     version: '2.1.0',
     supportedInterfaces: [
       { url: endpoint, protocolBinding: 'JSONRPC', protocolVersion: '1.0' },
@@ -60,7 +60,7 @@ export function createSdkPeer(opts: SdkPeerOptions) {
     securityRequirements: opts.token ? [{ schemes: { bearer: { list: [] } } }] : [],
     defaultInputModes: ['text/plain'],
     defaultOutputModes: ['text/plain'],
-    skills: [{ id: 'echo', name: 'Echo', description: 'Powtarza wiadomość', tags: ['test'], examples: ['cześć'] }],
+    skills: [{ id: 'echo', name: 'Echo', description: 'Repeats the message', tags: ['test'], examples: ['hi'] }],
   });
 
   const slow = new Map<string, () => void>();
@@ -79,15 +79,15 @@ export function createSdkPeer(opts: SdkPeerOptions) {
           rc.task ?? { id: taskId, contextId, status: { state: TaskState.TASK_STATE_SUBMITTED, message: undefined, timestamp: now() }, artifacts: [], history: [rc.userMessage], metadata: undefined },
         ),
       );
-      status(TaskState.TASK_STATE_WORKING, 'Pracuję…');
-      if (text.includes('wolno')) {
+      status(TaskState.TASK_STATE_WORKING, 'Working…');
+      if (text.includes('slowly')) {
         await new Promise<void>((resolve) => slow.set(taskId, resolve));
-        status(TaskState.TASK_STATE_CANCELED, 'Przerwano');
+        status(TaskState.TASK_STATE_CANCELED, 'Stopped');
         bus.finished();
         return;
       }
-      if (text.includes('pytanie') && !rc.task) {
-        status(TaskState.TASK_STATE_INPUT_REQUIRED, 'Podaj numer zamówienia');
+      if (text.includes('question') && !rc.task) {
+        status(TaskState.TASK_STATE_INPUT_REQUIRED, 'Give the order number');
         bus.finished();
         return;
       }
@@ -95,7 +95,7 @@ export function createSdkPeer(opts: SdkPeerOptions) {
         AgentEvent.artifactUpdate({
           taskId,
           contextId,
-          artifact: { artifactId: 'answer', name: 'Odpowiedź', description: '', parts: [textPart(`echo: ${text}`)], metadata: undefined, extensions: [] },
+          artifact: { artifactId: 'answer', name: 'Answer', description: '', parts: [textPart(`echo: ${text}`)], metadata: undefined, extensions: [] },
           append: false,
           lastChunk: true,
           metadata: undefined,
@@ -168,14 +168,14 @@ export function createLegacyPeer(opts: { origin: string; pollsUntilDone?: number
   const card = {
     protocolVersion: '0.3.0',
     name: 'Legacy Peer',
-    description: 'Agent w starej wersji protokołu',
+    description: 'An agent on an old protocol version',
     url: `${opts.origin}/rpc`,
     preferredTransport: 'JSONRPC',
     version: '0.9.0',
     capabilities: { streaming: false, pushNotifications: false },
     defaultInputModes: ['text/plain'],
     defaultOutputModes: ['text/plain'],
-    skills: [{ id: 'legacy', name: 'Legacy', description: 'Odpowiada po chwili', tags: ['old'] }],
+    skills: [{ id: 'legacy', name: 'Legacy', description: 'Answers after a moment', tags: ['old'] }],
   };
   const pollsUntilDone = opts.pollsUntilDone ?? 2;
   const wireTask = (t: { id: string; contextId: string; text: string; state: string }) => ({
@@ -185,7 +185,7 @@ export function createLegacyPeer(opts: { origin: string; pollsUntilDone?: number
     status: {
       state: t.state,
       timestamp: new Date().toISOString(),
-      ...(t.state === 'completed' ? { message: { kind: 'message', role: 'agent', messageId: randomUUID(), parts: [{ kind: 'text', text: `stara odpowiedź: ${t.text}` }] } } : {}),
+      ...(t.state === 'completed' ? { message: { kind: 'message', role: 'agent', messageId: randomUUID(), parts: [{ kind: 'text', text: `old answer: ${t.text}` }] } } : {}),
     },
     artifacts: [],
   });

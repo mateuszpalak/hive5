@@ -173,7 +173,7 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
   `session.detached` (shapes in `protocol.ts` `CoreNotificationMap`). Clients never send
   notifications (they are ignored).
 - **Errors**: standard JSON-RPC codes plus the application range; `error.data.reason` is a stable
-  machine string, `error.message` is human readable (Polish where it reaches the UI). Reasons are a
+  machine string, `error.message` is human readable (it can reach the UI). Reasons are a
   closed list (Rust `ErrorReason` in `src/error.rs`, OpenRPC `components.schemas.ErrorReason`, TS
   `CORE_ERROR_REASONS` in `packages/hive5-core-client/src/error-reasons.ts`, kept equal by tests); a
   reason is added, never renamed, and a client treats one it does not know as `unknown`.
@@ -216,8 +216,8 @@ enable --now hive5-core`, `loginctl enable-linger` on headless machines). Stop d
 - The TS client (`@hive/hive5-core-client`) sends its revision in the hello and checks the answer
   with `coreCompatibility` (`packages/contracts/src/core-contract.ts`): a daemon older than
   `CORE_MIN_CONTRACT_REVISION` (now 0 — every daemon speaking protocol 1 is accepted) or another
-  protocol → `CoreIncompatibleError` with the Polish UI sentence „Hive5 Core wymaga aktualizacji…”;
-  a newer revision → „Aplikacja Hive5 wymaga aktualizacji…”. `client.incompatibility` and the
+  protocol → `CoreIncompatibleError` with the UI sentence "Hive5 Core needs an update…";
+  a newer revision → "The Hive5 app needs an update…". `client.incompatibility` and the
   `incompatible` event expose the state; reconnects keep trying.
 - The client validates **every** incoming line with zod (`src/schema.ts`): a line that is not JSON,
   a bad envelope or a notification with a malformed body is logged and dropped (`frameError`
@@ -345,7 +345,7 @@ claude -p --verbose
 ```
 
 - The executable is `config.claudePath` or `claude` on the session's PATH; missing →
-  `-32005 claude_not_found` (message: „Nie znaleziono Claude Code CLI (claude) — zainstaluj go").
+  `-32005 claude_not_found` (message: "Claude Code CLI (claude) not found: install it").
 - Long system prompts (> 64 KiB) are passed through a file (`--append-system-prompt-file` /
   `--system-prompt-file`, mode 0600 in the session dir).
 - Settings sources: a repository's `.claude/settings*.json` (hooks, permission rules, env) is only
@@ -369,7 +369,7 @@ claude -p --verbose
   without asking; interactive built-ins (`AskUserQuestion, ExitPlanMode, EnterPlanMode`) are
   always disallowed; write built-ins (`Write, Edit, MultiEdit, NotebookEdit, Bash, KillShell,
   Task, Agent`) are disallowed in `read_only`. Everything else reaches the permission prompt tool,
-  which decides by mode: `full` → allow, `read_only` → deny (message „Tryb tylko do odczytu"),
+  which decides by mode: `full` → allow, `read_only` → deny (message "Read-only mode"),
   `ask_first` → ask a human (§6.4). Since PLQ-434 the server starts Claude sessions of
   full-access agents as `ask_first` and allows every call that hits no stop rule itself. WebFetch is deliberately not read-only (exfiltration).
 
@@ -379,7 +379,7 @@ claude -p --verbose
 - **Attachments**: images that pass `isInlineImage` (png/jpeg/gif/webp ≤ 5 MiB) become
   `{"type":"image","source":{"type":"base64","media_type":…,"data":…}}` blocks; other files are
   copied into `<cwd>/.hive/attachments/<turn>/<sanitized name>` and listed at the end of the text
-  („Załączniki: …ścieżki…"). `path` must be inside the workspace roots or the daemon's download
+  ("Attachments: …paths…"). `path` must be inside the workspace roots or the daemon's download
   dir; `dataBase64` ≤ 25 MiB.
 - **Steer**: while a turn runs, the user message is written immediately; Claude Code picks it up
   at its next step. **Queue**: kept in the daemon (`agent.queued`), written after
@@ -397,15 +397,15 @@ The Rust mapper mirrors `plugins/claude/1.1.0/sdk-events.ts`:
 |---|---|
 | `system` / `init` (has `session_id`) | `agent.claude_session` (first time / changed); stored for `--resume` |
 | `stream_event` → `content_block_delta` / `text_delta` | `agent.event {text_delta}` |
-| `assistant` content: text / thinking / tool_use | `agent.event {message}` (full text), `{thinking}`, `{tool_use {id,name,input}}`; `assistant.error` codes → Polish `{error}` (same table as `ASSISTANT_ERRORS`) |
+| `assistant` content: text / thinking / tool_use | `agent.event {message}` (full text), `{thinking}`, `{tool_use {id,name,input}}`; `assistant.error` codes → a readable `{error}` (same table as `ASSISTANT_ERRORS`) |
 | `user` content `tool_result` | `agent.event {tool_result {id, output (text-flattened), isError}}` |
 | `rate_limit_event` | `agent.event {rate_limit {limits: ProviderLimits}}` (windows `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`; utilization 0..1 → percent; `resetsAt` epoch s → ISO), merged per session |
-| `result` | `agent.event {usage}` then `agent.turn.finished` (`success` → succeeded + `result`; `error_max_turns` → „Agent przekroczył maksymalną liczbę kroków."; other → failed + reason) |
+| `result` | `agent.event {usage}` then `agent.turn.finished` (`success` → succeeded + `result`; `error_max_turns` → "The agent exceeded the maximum number of steps."; other → failed + reason) |
 | frames with `parent_tool_use_id` (subagents) | dropped (summarised by the parent's tool_result) |
 | `control_response`, keep-alives, unknown types | not mapped (kept in `claude.ndjson`) |
 
-Process exit while a turn runs → `agent.turn.finished {failed, error: „Proces Claude zakończył się
-nieoczekiwanie (kod N)" + last stderr lines}`, status `error`, lifecycle `suspended`.
+Process exit while a turn runs → `agent.turn.finished {failed, error: "The Claude process exited
+unexpectedly (code N)" + last stderr lines}`, status `error`, lifecycle `suspended`.
 stderr is captured (last 64 KiB ring) into `stderr.log`.
 
 ### 6.4 Ask-first approvals
@@ -427,13 +427,13 @@ claude ──tools/call approve {tool_name, input, tool_use_id}──▶ hive5-c
 - `hive5-core mcp-permission` is a minimal MCP server (protocol `2025-06-18`, `initialize`,
   `tools/list` with one tool `approve`, `tools/call`). It returns the text content Claude Code
   expects: `{"behavior":"allow","updatedInput":<input or updatedInput>}` or
-  `{"behavior":"deny","message":"<message or „Odrzucono przez użytkownika">"}`.
-- `CoreApproval.title` (Polish, ≤ 300 chars) uses the same rules as `describeToolCall`:
-  „Uruchomienie polecenia: npm test", „Edycja pliku src/a.ts", „Zapis pliku …",
-  „Narzędzie <tool> (<server>)"; `detail` = pretty JSON of the input (≤ 20 000 chars).
+  `{"behavior":"deny","message":"<message or "Rejected by the user">"}`.
+- `CoreApproval.title` (≤ 300 chars) uses the same rules as `describeToolCall`:
+  "Running command: npm test", "Editing file src/a.ts", "Writing file …",
+  "Tool <tool> (<server>)"; `detail` = pretty JSON of the input (≤ 20 000 chars).
 - Approvals have no daemon-side timeout (a human may answer tomorrow); clients may implement one
   by sending `deny`. Interrupt/kill/turn end → pending approvals resolve `cancelled` (Claude gets
-  deny „Tura przerwana").
+  deny "Turn interrupted").
 - After a daemon restart pending approvals are gone (the CLI that asked is gone too); the turn
   is `interrupted` (§8.3).
 
@@ -445,16 +445,16 @@ usage` are updated at `agent.turn.finished`. A Hive5 *run* is one turn: the serv
 
 ### 6.6 Recovery prompt
 
-`spec.recoveryPrompt` (e.g. „Hive5 Core został zrestartowany w trakcie Twojej pracy — sprawdź stan
-workspace i dokończ zadanie.") makes the daemon, after a restart that interrupted a turn, emit
+`spec.recoveryPrompt` (e.g. "Hive5 Core was restarted during your work: check the state of the
+workspace and finish the task.") makes the daemon, after a restart that interrupted a turn, emit
 `agent.turn.finished {interrupted}` and immediately start a new turn with that text in mode
 `recovery` (respawning with `--resume`). Without it the session ends the turn as `interrupted`,
-status `error` „Przerwane przez restart hive5-core".
+status `error` "Interrupted by a hive5-core restart".
 
 PLQ-436: Hive5 itself no longer sends a recovery prompt (neither for server sessions nor in
 `RunnerJob.recoveryPrompt`, and the runner has no default any more): an interrupted turn ends
-`interrupted`, the server parks the run `blocked` with a `restart` pause („Przerwane przez
-restart”) and the person continues it („Kontynuuj”, resuming the Claude session) or cancels it.
+`interrupted`, the server parks the run `blocked` with a `restart` pause ("Interrupted by a
+restart") and the person continues it ("Continue", resuming the Claude session) or cancels it.
 The field stays for other clients.
 
 ### 6.7 Codex sessions (`agent.provider = "codex"`, PLQ-427)
@@ -497,14 +497,14 @@ daemons: the in-process provider plugin `plugins/codex`).
   apart) → `usage` at the end; `account/rateLimits/updated` → `rate_limit` (`five_hour` /
   `seven_day` by window length; a window Codex does not report stays `usedPercent: null`);
   `turn/completed` → `agent.turn.finished` (`completed` → succeeded, `interrupted` → cancelled,
-  `failed` → failed with a Polish message, e.g. „Limit planu Codex został wyczerpany”).
+  `failed` → failed with a readable message, e.g. "The Codex plan limit is exhausted").
 - **Approvals**: `item/commandExecution/requestApproval` (tool `Bash`),
   `item/fileChange/requestApproval` (`Edit`/`Write` with the item's files) and MCP tool-call
   elicitations (`mcp__<server>__<tool>`) go through the same flow as §6.4 (policy, then
   `approval.requested` → `session.approve`); allow → `accept`, deny/cancel → `decline` (never
   `acceptForSession`). `item/permissions/requestApproval` is answered with no extra permissions;
   other requests get a JSON-RPC error.
-- Process exit during a turn → `failed` „Proces Codex zakończył się nieoczekiwanie (kod N)” +
+- Process exit during a turn → `failed` "The Codex process exited unexpectedly (code N)" +
   stderr tail; raw stdout is kept in `codex.ndjson`.
 
 ---
@@ -675,7 +675,7 @@ cannot): `bwrap --die-with-parent --unshare-all --share-net --new-session --proc
 --tmpfs /tmp --ro-bind /usr /usr --ro-bind /etc /etc (+ /bin /lib* symlinks) --bind <cwd> <cwd>
 --bind <claudeConfigDir> <same> --bind <session dir> <same> [--bind writablePaths] --chdir <cwd>
 -- claude …`. `network:false` drops `--share-net` (not useful for Claude itself). Unavailable +
-`required:false` → runs without sandbox and emits an `agent.event {thinking: "Sandbox niedostępny…"}`;
+`required:false` → runs without sandbox and emits an `agent.event {thinking: "Sandbox unavailable…"}`;
 `required:true` → `-32005 isolation_unavailable`. macOS/Windows: `sandbox` is `none` (later:
 `sandbox-exec` / AppContainer).
 
@@ -701,7 +701,7 @@ Types: `packages/contracts/src/runners.ts` (`RunnerServerMessage`, `runnerClient
 `RUNNER_RESUME_GRACE_MS`). v2 is backward compatible: a v1 runner never sends `protocol`, a v1
 server announces `protocol: 1` (the current hub does until the server workstream implements v2)
 and the core runner then uses only v1 messages (no seq/ack, no resume, approvals denied with
-„Serwer nie obsługuje zgód z urządzenia").
+"The server does not support approvals from the device").
 
 ### 10.1 Configuration
 
@@ -735,7 +735,7 @@ repository's working copy).
   1. `POST /api/runners/pairings {name, os, runnerVersion}` (no auth, rate limited) →
      `{pairingId, userCode "KQ7M-4XPD", verificationUrl, pollToken, intervalSeconds, expiresAt}`
      (10 min). The CLI prints the code and URL.
-  2. The user opens the URL (Ustawienia → Urządzenia → „Sparuj urządzenie", code pre-filled)
+  2. The user opens the URL (Settings → Devices → "Pair device", code pre-filled)
      and approves: `POST /api/runners/pairings/approve {userCode, name?}` (session auth) → device
      registered for that user/org, `runner.pairing.decided` event.
   3. The CLI polls `POST /api/runners/pairings/:pairingId/poll {pollToken}` →
@@ -746,7 +746,7 @@ repository's working copy).
 | server → device | runner action |
 |---|---|
 | `hello {deviceId, protocol, features, contractRevision?, capabilities?}` | negotiate `min(2, protocol)`; then (v2) send own hello. `contractRevision` (PLQ-421) is compared with `SERVER_CONTRACT_REVISION` (1): another value is logged as a warning, a missing one as info — never a reason to disconnect |
-| `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.repo` (feature `repo_paths`, PLQ-455) → `repos[job.repo.id]`, for the primary repository (`job.repo.primary`) falling back to `projects[job.project.id]` unless that path's GitHub `origin` is another repository than `job.repo.githubRepo`, else `run.rejected {no_project_mapping, „Brak lokalnej ścieżki dla repozytorium <name>. Ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"}` (a non-primary repository never borrows the project path), else (no `job.repo`) `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, „Brak lokalnej ścieżki dla projektu <name> — ustaw ją w aplikacji Hive5 (Urządzenie → Projekty)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}}` and send `run.accepted` |
+| `run.start {job}` | validate; resolve cwd: `job.cwdSource === 'claude_session'` (feature `claude_sessions`, §18) → the folder the Claude Code conversation `job.resumeSessionId` was started in, read from its own session file (`run.rejected {invalid_job}` when it is gone; `busy` when another run works there; never a worktree), else `job.repo` (feature `repo_paths`, PLQ-455) → `repos[job.repo.id]`, for the primary repository (`job.repo.primary`) falling back to `projects[job.project.id]` unless that path's GitHub `origin` is another repository than `job.repo.githubRepo`, else `run.rejected {no_project_mapping, "No local path for the repository <name>. Set it in the Hive5 app (Device → Projects)"}` (a non-primary repository never borrows the project path), else (no `job.repo`) `job.project.id` → `projects[...]` (git repo, must exist), else if `job.workspace === 'none'` → `<state>/scratch/<agentId>`, else `run.rejected {no_project_mapping, "No local path for the project <name>: set it in the Hive5 app (Device → Projects)"}`. Busy (≥ maxConcurrentRuns) → `run.rejected {busy}`. Duplicate `idempotencyKey`/runId → `run.rejected {duplicate}` (or resume if alive). Download `job.attachments` (`GET <server><url>` with `Authorization: Bearer <device token>`, verify `sha256`) into `<state>/downloads/<runId>/`. Then `session.start {kind:'agent', cwd, labels {hive.runId, hive.agentId, hive.orgId, hive.userId, hive.source:'runner'}, idempotencyKey: runId, agent: {prompt, attachments, systemPrompt, systemPromptMode, model, permissionMode, resume: job.resumeSessionId, maxTurns, mcpServers: {hive: {type:'http', url: job.mcp.url, headers: {Authorization: 'Bearer ' + job.mcp.token}}}, recoveryPrompt (only when the job has one)}}` and send `run.accepted` |
 | `run.steer {runId, text}` | `session.send {mode:'steer'}` |
 | `run.interrupt {runId, reason}` | `session.interrupt` (turn ends `cancelled` → `run.done {cancelled}`) |
 | `run.approval.decision {runId, requestId, decision, message}` | `session.approve {decidedBy:'hive-server'}` |
@@ -763,7 +763,7 @@ repository's working copy).
 |---|---|
 | `agent.event {event}` | `run.event {runId, seq, event}` (text deltas coalesced ≤ 50 ms) |
 | `approval.requested {approval}` | `run.approval.request {runId, seq, requestId, tool, input, title, detail}` (the server creates the `AgentApproval`, emits `approval_request` itself and sets the run `blocked`) |
-| `agent.turn.finished` | `run.done {runId, seq, status (succeeded/failed/cancelled; interrupted → failed unless recovered), result, error, providerSessionId: claudeSessionId, usage, reason?: 'restart' (interrupted, not recovered — PLQ-436: the server waits for „Kontynuuj”)}`; the session is then killed (state kept for the transcript) |
+| `agent.turn.finished` | `run.done {runId, seq, status (succeeded/failed/cancelled; interrupted → failed unless recovered), result, error, providerSessionId: claudeSessionId, usage, reason?: 'restart' (interrupted, not recovered; PLQ-436: the server waits for "Continue")}`; the session is then killed (state kept for the transcript) |
 
 `job.provider = "codex"` starts the session with `agent.provider: "codex"` (§6.7) and the device
 user's own Codex login (`~/.codex`); `job.resumeSessionId` is then a Codex thread id.
@@ -784,7 +784,7 @@ messages with `seq ≤` the last one it stored for the run (idempotent replay).
   each with `run.resume {action:'resume', lastSeq: <its last stored seq>}` while the run is still
   live on its side (within `RUNNER_RESUME_GRACE_MS` = 120 s of the disconnect, run not
   cancelled), else `abandon`. Runs the server still waits for but the runner did not list are
-  failed by the server („Urządzenie utraciło przebieg").
+  failed by the server ("The device lost the run").
 - Server side (runners hub v2): on socket close, device runs are **not** failed immediately; they
   get a grace timer. Steer/approval decisions arriving meanwhile are queued for the device.
 
@@ -808,7 +808,7 @@ environment (`env -i`, no `DATABASE_URL`/`SESSION_SECRET`/`GOOGLE_*`) and a mana
 `HIVE5_CORE_SANDBOX`); hive-server runs as `node` and is restarted by the entrypoint when it exits,
 while the daemon (and every session) keeps running. Socket `/run/hive5-core/hive5-core.sock`
 (dir `root:node 0750`, peer uid checked). Container stop: hive-server first, then the daemon with
-SIGTERM (drain: running turns end `interrupted` and wait for „Kontynuuj” after the next
+SIGTERM (drain: running turns end `interrupted` and wait for "Continue" after the next
 start, PLQ-436). `HIVE5_CORE_RUN_AS=0` runs the daemon as `node` without uid switching;
 `HIVE5_CORE_ENABLED=0` or a missing binary = in-process Agent SDK only. (The original design below
 had a separate `hive5-core` service; a single container was chosen so the daemon and the server
@@ -850,7 +850,7 @@ for nothing — it never calls the server).
   every run that the DB has as `running`/`blocked` with `runner = 'server'` to its session (by
   `hive.runId`), and resubscribes from the cursor — missed events are replayed in order and
   persisted with the run's own `PersistedRunEvent.seq` (dedupe by core seq). Runs whose session
-  no longer exists are failed („Sesja agenta zaginęła po restarcie Hive5 Core").
+  no longer exists are failed ("The agent session was lost after a Hive5 Core restart").
 - Pending approvals are re-created from `session.pendingApprovals` if the DB lost them.
 - `replay_gap` → resync from `session.get` of each bound session (final state is in the session).
 
@@ -889,7 +889,7 @@ URL (`http://hive-server:3560/mcp/run`).
 - Runtime (Rust side of the desktop, `src-tauri/src/core.rs`): on start resolve the sidecar path
   next to the main executable; if the socket answers `server.hello` with a version ≥ the bundled
   one, reuse it, else spawn `hive5-core daemon --runner` detached (it keeps running after the app
-  quits — Ustawienia → „Działaj w tle po zamknięciu aplikacji", default on; off → `server.stop
+  quits: Settings → "Keep running in the background after closing the app", default on; off → `server.stop
   {drain:true}` on quit). One typed Tauri command per daemon method the UI uses (PLQ-423,
   `src-tauri/src/commands.rs`): `core_session_list|transcript|approve|attach|detach`,
   `core_terminal_start|input|resize`, `core_runner_status|configure|disable`,
@@ -1007,9 +1007,9 @@ both and prefers hc (§17.7); §17.1–17.4 describe the TUI path, §17.7 the hc
 | herdr surface | used for |
 |---|---|
 | API socket `${XDG_CONFIG_HOME:-~/.config}/herdr/herdr.sock`, named sessions `…/sessions/<name>/herdr.sock`, `HERDR_SOCKET_PATH` override; NDJSON `{id, method, params}` → `{id, result}` / `{id, error: {code, message}}` | everything below (`crates/hive5-core/src/herdr.rs`, one short connection per call) |
-| `workspace.list` / `workspace.create {label, cwd, focus}` | the „Hive5" workspace for exported sessions |
+| `workspace.list` / `workspace.create {label, cwd, focus}` | the "Hive5" workspace for exported sessions |
 | `layout.apply {workspace_id \| tab_id, tab_label, focus, root: {type: "pane", label, cwd, command: argv, env}}` | open a tab whose pane runs `hive5-core attach <id> --control` (the only API that starts a pane on an argv) |
-| pane env `HERDR_ENV=1`, `HERDR_PANE_ID`, `HERDR_BIN_PATH`, `HERDR_SOCKET_PATH` + `herdr pane report-agent <pane> --source --agent --state --seq [--message] [--agent-session-id] [-- resume argv]`, `pane release-agent` | state of an exported session in herdr's sidebar / `herdr agent list` / notifications (herdr's documented „Add Herdr support to your agent" protocol) |
+| pane env `HERDR_ENV=1`, `HERDR_PANE_ID`, `HERDR_BIN_PATH`, `HERDR_SOCKET_PATH` + `herdr pane report-agent <pane> --source --agent --state --seq [--message] [--agent-session-id] [-- resume argv]`, `pane release-agent` | state of an exported session in herdr's sidebar / `herdr agent list` / notifications (herdr's documented "Add Herdr support to your agent" protocol) |
 | `agent.list` → `AgentInfo {pane_id, workspace_id, tab_id, agent, display_agent, title, terminal_title_stripped, cwd, foreground_cwd, agent_status, agent_session {source, value}, focused}` | import of herdr's agent sessions |
 | `pane.read {pane_id, source: "recent", lines, strip_ansi}` → `{read: {text}}` | what Hive5 shows when you open an imported session |
 | `herdr agent attach <pane>` | the hint Hive5 shows for answering an imported agent in a terminal |
@@ -1020,8 +1020,8 @@ remote machines.
 
 ### 17.2 Opt-in
 
-Two switches per device in Ustawienia → Urządzenia (owner only): **„Pokaż sesje w herdr"**
-(`export`) and **„Pokaż sesje z herdr"** (`import`). Stored on the server (`runner_devices.herdr_export
+Two switches per device in Settings → Devices (owner only): **"Show sessions in herdr"**
+(`export`) and **"Show sessions from herdr"** (`import`). Stored on the server (`runner_devices.herdr_export
 / herdr_import`, migration 803, `PATCH /api/runners/devices/:id {herdr}`), pushed to the device as
 `device.settings` after every hello and on change, persisted by the device in `runner.json` →
 `herdr`. A device without the server (or for testing) can enable it in `config.json` → `herdr` or
@@ -1035,7 +1035,7 @@ runners never see them.
 
 - Every 2 s (`herdr::run`), the daemon lists its live sessions (agents and terminals, not exited;
   a session labelled `hive.herdr=off` is skipped) and, for each one not exported yet, opens a tab
-  in the default herdr session's „Hive5" workspace (created with `focus: false` on first use; its
+  in the default herdr session's "Hive5" workspace (created with `focus: false` on first use; its
   initial shell tab is replaced by the first session's tab). Nothing steals focus.
 - The tab's pane runs `<absolute hive5-core> attach <sessionId> --control` with
   `HIVE5_CORE_SOCKET` / `HIVE5_CORE_STATE_DIR` of the daemon. `attach`:
@@ -1070,7 +1070,7 @@ runners never see them.
   with someone shares runs, not its owner's terminal) and
   `GET /api/runners/local-sessions/:deviceId/screen?sessionId=&lines=` (owner only, only ids the
   device reported) → `local.read` to the device → `pane.read` in herdr (8 s timeout).
-- Web: Pulpit → „Agenci pracujący teraz" shows a **„W herdr · tylko podgląd"** section (hidden
+- Web: Dashboard → "Agents working now" shows a **"In herdr · view only"** section (hidden
   until a device has the import on): title, agent, folder, state; opening one shows the pane's
   recent text (refreshing every 5 s while it works) and the command to answer in herdr
   (`herdr [--session <name>] agent attach <pane>`). Since PLQ-470 (D38, §17.8) opening one shows
@@ -1086,7 +1086,7 @@ runners never see them.
 - Exported panes run `hive5-core attach` against the daemon socket (same rules as any local client,
   §2.4). Approving from herdr is the same as approving from the CLI.
 - Imported sessions (titles, folders, screen text) reach the server only with the owner's explicit
-  „Pokaż sesje z herdr" and are visible only to the owner.
+  "Show sessions from herdr" and are visible only to the owner.
 - Live views and typing (§17.8): only ids the last import pass reported, only while the import is
   on (switching it off ends every view), only the device owner's authenticated session opens a
   view, types, resizes or receives its bytes; `observe` (the default) never types. Input is
@@ -1108,7 +1108,7 @@ runners never see them.
   name as resume argv); the desktop sidecar is inside the app bundle, so its panes are not
   restored — the next export pass does not reopen them either (they count as exported until the
   daemon restarts).
-- **`done` / „seen"** is per herdr client; Hive5's `session.ack` is not linked to herdr's seen state
+- **`done` / "seen"** is per herdr client; Hive5's `session.ack` is not linked to herdr's seen state
   (no API to mark a pane seen from outside besides `pane focus`, which also moves focus).
 - **herdr TUI has no pane byte stream**: its live view polls the visible screen (250 ms, repainted
   only when it changed) and keeps herdr's layout size (`pane.resize` moves splits, it does not set a
@@ -1121,7 +1121,7 @@ runners never see them.
 - **Remote herdr machines** (`herdr machine`) are not discovered; only the device's own herdr.
   (hc lists its added machines' terminals as `machine/t7`; those are imported like local ones.)
 - **hc space name**: an hc terminal joins a Herdr app space by label only; the app names an unknown
-  space after its first terminal's folder. Naming it „Hive5" would need the app's own commands
+  space after its first terminal's folder. Naming it "Hive5" would need the app's own commands
   (`space.rename` over `herdr-app.sock`), which are not used.
 
 ### 17.7 herdr core (`hc`, the Herdr app)
@@ -1132,7 +1132,7 @@ Checked against herdr-core 0.1.22 / Herdr.app 0.1.18 (`hc schema` = OpenRPC of t
 |---|---|
 | socket: `HC_SOCKET`, else `socket = "…"` in `${XDG_CONFIG_HOME:-~/.config}/herdr-core/config.toml`, else `${XDG_STATE_HOME:-~/.local/state}/herdr-core/<session>/<session>.sock` (session `default`, `HC_SESSION` picks another); `HC_TERMINAL_SOCKET` inside an hc terminal; `<session>.holder.*.sock` files are hc's internal holders, not the API | discovery: endpoint `hc` (default session) / `hc-<session>`, tried before the TUI's sockets |
 | JSON-RPC 2.0, one message per line, numeric ids; errors `{code: -32xxx, message, data: {kind}}` | `SocketApi` with `Flavor::Core` |
-| `hello {generation: 1}` → `{version, core, …}` (`unsupported_generation` for a newer protocol) | diagnostics: the version shown in `herdr.status` / Ustawienia → Urządzenia, retried every 30 s |
+| `hello {generation: 1}` → `{version, core, …}` (`unsupported_generation` for a newer protocol) | diagnostics: the version shown in `herdr.status` / Settings → Devices, retried every 30 s |
 | `terminal.list` → `{terminals: [{address, state, status: {app, state, title?}, labels, cwd, foreground}], machines}` | import: live terminals with a `status` (agents; shells report none), not ours; `id = herdr:hc:<address>`, title = status title → `where` label → name |
 | `terminal.read {terminal, lines}` → `{text}` | what Hive5 shows when you open an imported agent |
 | `terminal.run {argv, cwd, env, labels, no_parent, no_notify, outlive_parent, rm}` | export: one terminal per session running `hive5-core attach <id> --control`, labels `hive5=1`, `hive5.session=<id>`, `herdr.space=sp4869766535…` (fixed id: the app shows every labelled terminal in that space, a tab each); `rm` drops it from hc when the session ends |
@@ -1183,11 +1183,11 @@ How Hive5 uses it (`crates/hive5-core/src/herdr_live.rs`):
   `…/live/:attachId/input|resize|keepalive`, `DELETE …/live/:attachId`. Bytes go to the owner only
   (`runner.local_live.output|resized|detached`); a view without a keep-alive for 60 s ends
   (`expired`); a device that disconnects ends its views (`offline`).
-- Web: Pulpit → „W herdr" opens `/herdr/<device>/<session>` — the xterm.js view used for Hive5
-  terminals, „Tylko podgląd" by default, „Przejmij sterowanie" to type (quick keys Enter, Esc,
+- Web: Dashboard → "In herdr" opens `/herdr/<device>/<session>`: the xterm.js view used for Hive5
+  terminals, "View only" by default, "Take over control" to type (quick keys Enter, Esc,
   Ctrl-C, ↑, ↓, Tab for phones); on a phone the view scales to the pane's full width and takes
-  control with `keepSize`, unless „Dopasuj terminal do ekranu" is on; state chips (`blocked` = amber „czeka na Ciebie") and a Notice
-  Island entry „herdr: <agent> czeka" that opens the view. Devices or servers without the relay keep
+  control with `keepSize`, unless "Fit terminal to screen" is on; state chips (`blocked` = amber "waiting for you") and a Notice
+  Island entry "herdr: <agent> is waiting" that opens the view. Devices or servers without the relay keep
   the 5 s text preview with the `attach` command.
 - The desktop webview does not reach these methods directly (D27: the Tauri allow-list stays
   without `herdr.*` live methods); it uses the same server relay as the browser.
@@ -1233,7 +1233,7 @@ messages copied as they were (user → the person, assistant → the agent; no m
 notifications, no agent run, original timestamps kept in order). DM privacy applies as to any DM
 tab (D11).
 
-**Read-only until „Kontynuuj w Hive5”.** Posting in an imported tab is refused until the importer
+**Read-only until "Continue in Hive5".** Posting in an imported tab is refused until the importer
 continues it (`POST /api/chat/conversations/:id/continue`, `import_meta.continuedAt`). Then every
 message of the tab runs the agent with `runnerTarget = device:<the import's device>` (anything
 else is refused) and context `claudeImport {deviceId, sessionId}`; the agents module resumes the

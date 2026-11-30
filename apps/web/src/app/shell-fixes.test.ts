@@ -13,7 +13,7 @@ import { FALLBACK_NAV_ITEM } from './core-sections';
 const item = (to: string): NavItem => ({ to, label: to, icon: MessageSquare, order: 0 });
 
 describe('bottom navigation', () => {
-  it('keeps 4 items and moves the rest into "Więcej"', () => {
+  it('keeps 4 items and moves the rest into "More"', () => {
     const items = ['/chat', '/tasks', '/workflows', '/automations', '/knowledge', '/marketplace', '/settings'].map(item);
     const { primary, more } = splitBottomNav(items);
     expect(primary.map((i) => i.to)).toEqual(['/chat', '/tasks', '/workflows', '/automations']);
@@ -42,7 +42,7 @@ describe('icon rail', () => {
     expect(railFooterNavItems(items).map((i) => i.to)).toEqual(['/marketplace', '/support']);
   });
 
-  it('stacks every section incl. Czat and Agenci; Marketplace, Support and Ustawienia go to the footer', () => {
+  it('stacks every section incl. Chat and Agents; Marketplace, Support and Settings go to the footer', () => {
     const rail = railNavItems().map((i) => i.to);
     expect(rail).toEqual(expect.arrayContaining(['/dashboard', '/chat', '/agents', '/tasks', '/workflows', '/automations', '/knowledge', '/files']));
     expect(rail).not.toContain('/settings');
@@ -50,14 +50,14 @@ describe('icon rail', () => {
     expect(rail).not.toContain('/marketplace');
     // PLQ-466: Support right below Marketplace; Ustawienia below Support, above the user menu
     expect(railFooterNavItems().map((i) => i.to)).toEqual(['/marketplace', '/support', '/settings']);
-    // …and keeps its place everywhere else: the phone "Więcej" sheet, the palette pages, the active state
+    // …and keeps its place everywhere else: the phone "More" sheet, the palette pages, the active state
     expect(splitBottomNav(allNavItems).more.map((i) => i.to)).toEqual(expect.arrayContaining(['/marketplace', '/support']));
     expect(activeNavItem('/support', allNavItems)?.to).toBe('/support');
     // PLQ-445: the Support section has its own sidebar block
     expect(sectionBlocks('/support').map((b) => b.id)).toEqual(['support.nav']);
     expect(activeNavItem('/marketplace/item/agent/x', allNavItems)?.to).toBe('/marketplace');
     expect(rail.indexOf('/chat')).toBeLessThan(rail.indexOf('/agents'));
-    // phone: Czat stays in the bottom bar (no conversation list without opening the drawer)
+    // phone: Chat stays in the bottom bar (no conversation list without opening the drawer)
     expect(splitBottomNav(allNavItems).primary.map((i) => i.to)).toContain('/chat');
   });
 });

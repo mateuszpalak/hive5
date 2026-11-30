@@ -42,7 +42,7 @@ export function routerWords(text: string): string[] {
   ).filter((w) => w.length >= 4 && !STOPWORDS.has(w));
 }
 
-/** Rough stem for Polish inflection: „testy”, „testów”, „testami” share the first 5 letters. */
+/** Rough stem for Polish inflection: "testy", "testów", "testami" share the first 5 letters. */
 function stem(word: string): string {
   return word.slice(0, 5);
 }
@@ -81,7 +81,7 @@ export function pickCandidates(input: {
         relevance += 3;
       }
     }
-    // the agent's name said without @ („czy Tester może…”) is a strong keyword
+    // the agent's name said without @ ("can Tester…") is a strong keyword
     const name = agent.name.toLocaleLowerCase('pl');
     if (name.length >= 3 && new RegExp(`(^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\p{L}\\p{N}]|$)`, 'u').test(lowerBody)) {
       signals.add('keyword');
@@ -113,11 +113,11 @@ export function pickCandidates(input: {
 // ---- the judge (one small model call) ---------------------------------------------------------
 
 export const JUDGE_SYSTEM = [
-  'Jesteś routerem wiadomości w czacie zespołu Hive5. Nie odpowiadasz na wiadomość.',
-  'Oceniasz tylko, czy osoba pisze do któregoś z podanych agentów, czyli czy ten agent powinien odpowiedzieć, choć nikt go nie oznaczył.',
-  'Wysoka ocena tylko wtedy, gdy wiadomość jest prośbą lub pytaniem w zakresie agenta. Rozmowa ludzi między sobą, podziękowania i small talk: niska ocena dla wszystkich.',
-  'Zwróć wyłącznie JSON bez komentarza: {"scores":[{"id":"a1","score":0.0,"reason":"..."}]}.',
-  'score: liczba 0..1. reason: po polsku, najwyżej 12 słów, dlaczego ten agent (albo dlaczego nie).',
+  'You are the message router in the Hive5 team chat. You do not answer the message.',
+  'You only judge whether the person is writing to one of the listed agents, that is whether that agent should answer although nobody mentioned it.',
+  'A high score only when the message is a request or a question within the agent scope. People talking to each other, thanks and small talk: a low score for everyone.',
+  'Return only JSON without comments: {"scores":[{"id":"a1","score":0.0,"reason":"..."}]}.',
+  'score: a number 0..1. reason: in Polish, at most 12 words, why this agent (or why not).',
 ].join('\n');
 
 export function buildJudgePrompt(input: {
@@ -128,16 +128,16 @@ export function buildJudgePrompt(input: {
 }): string {
   const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
   return [
-    `Kanał #${input.channelName}.`,
+    `Channel #${input.channelName}.`,
     '',
-    'Agenci (kandydaci):',
+    'Agents (candidates):',
     ...input.candidates.map(
       (c) =>
-        `- ${c.key}: ${c.agent.name}${c.agent.role ? ` (${clip(c.agent.role, 80)})` : ''}${c.agent.description ? ` — ${clip(c.agent.description, 200)}` : ''}${c.agent.skills.length ? `; umiejętności: ${c.agent.skills.slice(0, 8).join(', ')}` : ''}${c.topics.length ? `; tematy w tym kanale: ${c.topics.join(', ')}` : ''}`,
+        `- ${c.key}: ${c.agent.name}${c.agent.role ? ` (${clip(c.agent.role, 80)})` : ''}${c.agent.description ? `: ${clip(c.agent.description, 200)}` : ''}${c.agent.skills.length ? `; skills: ${c.agent.skills.slice(0, 8).join(', ')}` : ''}${c.topics.length ? `; topics in this channel: ${c.topics.join(', ')}` : ''}`,
     ),
     '',
-    ...(input.context.length ? ['Wcześniej w rozmowie:', ...input.context.map((m) => `${m.author}: ${clip(stripMentionMarkup(m.body).replace(/\s+/g, ' '), 200)}`), ''] : []),
-    'Wiadomość do oceny:',
+    ...(input.context.length ? ['Earlier in the conversation:', ...input.context.map((m) => `${m.author}: ${clip(stripMentionMarkup(m.body).replace(/\s+/g, ' '), 200)}`), ''] : []),
+    'Message to judge:',
     `${input.message.author}: ${clip(stripMentionMarkup(input.message.body), 1500)}`,
   ].join('\n');
 }
@@ -170,8 +170,8 @@ export function parseJudgeScores(text: string, keys: string[]): Map<string, { sc
 /** Extra prompt lines for a routed turn: why the agent was picked and how to pass. */
 export function routedPromptNote(reason: string): string {
   return [
-    `Nikt Cię nie oznaczył. Router kanału uznał, że ta wiadomość może być do Ciebie (${reason || 'pasuje do Twojego zakresu'}).`,
-    `Jeśli nie jest do Ciebie albo nie masz nic wartościowego do dodania, odpowiedz dokładnie ${ROUTER_PASS_TOKEN} i nic więcej: wtedy nic nie zostanie opublikowane.`,
+    `Nobody mentioned you. The channel router decided this message may be for you (${reason || 'it fits your scope'}).`,
+    `If it is not for you or you have nothing valuable to add, answer exactly ${ROUTER_PASS_TOKEN} and nothing else: then nothing is posted.`,
   ].join('\n');
 }
 
@@ -187,7 +187,7 @@ export interface RoutePick {
 
 /**
  * Should the router look at this message at all? (cheap checks, no queries). `words: false` skips the
- * „has meaningful words” check — a short „Hej” may still open a burst that is routed as a whole.
+ * "has meaningful words" check: a short "Hey" may still open a burst that is routed as a whole.
  */
 export function routable(message: Message, channel: Pick<ChannelRow, 'kind' | 'archivedAt'>, opts: { words?: boolean } = {}): boolean {
   if (message.author.kind !== 'user' || message.deletedAt) return false;
@@ -233,7 +233,7 @@ export class ChannelRouter {
       this.#log(channel, message, authorId, outcome, extra);
 
     if ((await this.#routedLastHour(channel.id)) >= settings.maxPerHour) {
-      await log('rate_limited', { reason: `Limit ${settings.maxPerHour} odpowiedzi bez @wzmianki na godzinę` });
+      await log('rate_limited', { reason: `Limit of ${settings.maxPerHour} replies without an @mention per hour` });
       return null;
     }
 
@@ -245,7 +245,7 @@ export class ChannelRouter {
     for (const { memberId } of memberRows) {
       const agent = await agents.getAgent(memberId).catch(() => null);
       if (!agent || agent.orgId !== channel.orgId) continue;
-      // „kto może mnie wołać” and `!off` hold for routed turns too
+      // "who can call me" and `!off` hold for routed turns too
       if (
         !canInvokeAgent({
           policy: agent.invocationPolicy ?? null,
@@ -278,7 +278,7 @@ export class ChannelRouter {
       candidates: keyed.map((k) => ({ key: k.key, agent: k.agent, topics: settings.topics[k.agent.id] ?? [] })),
     });
     if (!agents.quickJudge) {
-      await log('judge_failed', { reason: 'Ocena jest niedostępna na tym serwerze', candidates });
+      await log('judge_failed', { reason: 'Judging is not available on this server', candidates });
       return null;
     }
     // PLQ-414: the message author pays for the scoring; nobody else's account is used
@@ -288,8 +288,8 @@ export class ChannelRouter {
       .catch((err: Error) => ({ ok: false as const, reason: 'error' as const, error: err.message }));
     if (!judged.ok) {
       if (judged.reason === 'no_account' || judged.reason === 'limit')
-        await log('payer_skipped', { reason: judged.reason === 'no_account' ? 'Autor nie ma połączonego konta' : 'Limit autora jest wyczerpany', candidates });
-      else await log('judge_failed', { reason: judged.error ?? 'Ocena nie powiodła się', candidates });
+        await log('payer_skipped', { reason: judged.reason === 'no_account' ? 'The author has no connected account' : 'The author limit is used up', candidates });
+      else await log('judge_failed', { reason: judged.error ?? 'Judging failed', candidates });
       return null;
     }
     const scores = parseJudgeScores(
@@ -297,7 +297,7 @@ export class ChannelRouter {
       keyed.map((k) => k.key),
     );
     if (!scores.size) {
-      await log('judge_failed', { reason: 'Nieczytelna odpowiedź oceny', candidates });
+      await log('judge_failed', { reason: 'Unreadable judge answer', candidates });
       return null;
     }
     for (const k of keyed) {
@@ -309,7 +309,7 @@ export class ChannelRouter {
       await log('below_threshold', { agentId: best?.agent.id ?? null, score: best?.candidate.score ?? null, reason: best?.candidate.reason ?? null, candidates });
       return null;
     }
-    const reason = best.candidate.reason || 'pasuje do zakresu agenta';
+    const reason = best.candidate.reason || 'it fits the agent scope';
     const decisionId = await log('invoked', { agentId: best.agent.id, score: best.candidate.score!, reason, candidates });
     return { agentId: best.agent.id, routing: { score: best.candidate.score!, reason, decisionId } };
   }

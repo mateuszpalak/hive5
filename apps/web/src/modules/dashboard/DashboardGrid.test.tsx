@@ -46,7 +46,7 @@ describe('„Dostosuj pulpit” in the right sidebar (PLQ-443)', () => {
 
   it('saves visibility right away, keeping the other dashboard settings', () => {
     setup();
-    fireEvent.click(screen.getByRole('switch', { name: 'Pokaż widżet Moje limity Claude' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Pokaż widżet My Claude limits' }));
     const patch = session.updateSettings.mock.calls.at(-1)![0] as { dashboard: DashboardSettings };
     expect(patch.dashboard.askStay).toBe(true);
     expect(savedWidgets()).toContain('limits');
@@ -55,7 +55,7 @@ describe('„Dostosuj pulpit” in the right sidebar (PLQ-443)', () => {
 
   it('reorders with the arrow buttons and ↑ / ↓ on the handle, and announces the position', () => {
     setup();
-    const decisions = 'Wymaga Twojej decyzji';
+    const decisions = 'Needs your decision';
     fireEvent.click(screen.getByRole('button', { name: `Przesuń niżej: ${decisions}` }));
     expect(before('counters', 'decisions')).toBe(true);
     expect(screen.getByText(new RegExp(`^${decisions}: pozycja \\d+ z \\d+\\.$`))).toBeTruthy();

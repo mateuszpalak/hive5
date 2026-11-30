@@ -9,7 +9,7 @@ import { z } from 'zod';
  * - objects are loose (`z.looseObject`): unknown fields pass through untouched, so data the client
  *   does not know survives a read-modify-write round trip;
  * - an enum a newer server may extend is a `tolerantEnum` with a documented, conservative fallback
- *   (an unknown approval status reads as „cancelled”, never as „pending”);
+ *   (an unknown approval status reads as "cancelled", never as "pending");
  * - an optional sub-object that fails to parse is dropped (`droppable`) instead of failing the page;
  * - sub-objects the client only passes along are `unvalidatedObject<T>()`: checked to be an object,
  *   typed as `T`, contents not validated — the typed escape hatch for deep shapes.
@@ -57,7 +57,7 @@ function hasKnownKind(item: unknown, key: string, kinds: readonly string[]): boo
 
 /** typed escape hatch for nested shapes: must be a JSON object, contents are not validated */
 export function unvalidatedObject<T>() {
-  return z.custom<T>(isObject, 'Oczekiwano obiektu');
+  return z.custom<T>(isObject, 'Expected an object');
 }
 
 /**

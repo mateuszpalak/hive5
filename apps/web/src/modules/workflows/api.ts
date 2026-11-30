@@ -207,7 +207,7 @@ export function useRefreshGate(runId: Id) {
   return useRunAction<{ nodeId: string }>(runId, (b) => `/approvals/${encodeURIComponent(b.nodeId)}/rules/refresh`);
 }
 
-// ---- gate rule defaults (Ustawienia → Reguły bramek) --------------------------------------
+// ---- gate rule defaults (Settings → Gate rules) --------------------------------------
 
 export function useGateRules() {
   const { org } = useSession();
@@ -237,7 +237,7 @@ export function useCompleteHumanTask(runId: Id) {
   return useRunAction<{ nodeId: string; comment?: string; failed?: boolean; output?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/complete`);
 }
 
-/** „Sprawdź ręcznie”: accept (Oznacz jako wykonane), retry (Ponów) or reject a needs_review step. */
+/** "Review manually": accept (Mark as done), retry (Retry) or reject a needs_review step. */
 export function useReviewStep(runId: Id) {
   return useRunAction<{ nodeId: string; decision: 'accept' | 'retry' | 'reject'; comment?: string }>(runId, (b) => `/steps/${encodeURIComponent(b.nodeId)}/review`);
 }

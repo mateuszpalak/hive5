@@ -32,12 +32,12 @@ describe('channel template helpers', () => {
 
   it('reports unknown variables, a missing canvas file and {{channel}} in the name pattern', () => {
     expect(channelTemplateProblems(spec({ variables: [{ key: 'sev', label: 'Ważność' }], topic: '{{sev}} {{owner}}' }), null)).toEqual([]);
-    expect(channelTemplateProblems(spec({ topic: '{{sev}}' }), null)).toEqual(['Nieznana zmienna {{sev}} w temacie kanału']);
-    expect(channelTemplateProblems(spec({ namePattern: '{{channel}}' }), null)).toEqual(['Wzorzec nazwy nie może używać {{channel}}']);
-    expect(channelTemplateProblems(spec({ canvas: { title: 'T', entry: 'CANVAS.md' } }), null)).toEqual(['Brak pliku CANVAS.md']);
+    expect(channelTemplateProblems(spec({ topic: '{{sev}}' }), null)).toEqual(['Unknown variable {{sev}} in the channel topic']);
+    expect(channelTemplateProblems(spec({ namePattern: '{{channel}}' }), null)).toEqual(['The name pattern cannot use {{channel}}']);
+    expect(channelTemplateProblems(spec({ canvas: { title: 'T', entry: 'CANVAS.md' } }), null)).toEqual(['Missing file CANVAS.md']);
     expect(channelTemplateProblems(spec({ canvas: { title: '{{x}}', entry: 'CANVAS.md' } }), '# {{channel}} {{y}}')).toEqual([
-      'Nieznana zmienna {{x}} w dokumencie startowym',
-      'Nieznana zmienna {{y}} w dokumencie startowym',
+      'Unknown variable {{x}} in the starting document',
+      'Unknown variable {{y}} in the starting document',
     ]);
   });
 
@@ -77,7 +77,7 @@ describe('template rendering details', () => {
     const now = new Date(Date.UTC(2026, 10, 26, 23, 30));
     expect(localDate(now, 'Europe/Warsaw')).toBe('2026-11-27');
     expect(localDate(now, 'America/New_York')).toBe('2026-11-26');
-    expect(localDate(now, 'Nie/Istnieje')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(localDate(now, 'No/Such')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const s = spec({
       namePattern: 'sprint-{{n}}',
       variables: [
@@ -104,10 +104,10 @@ describe('template rendering details', () => {
     });
     const r = (variables: Record<string, string>) => renderTemplate(s, s.canvas!.body!, { variables, creator: 'Ala', project: null });
     expect(r({ n: '4' }).topic).toBe('Sprint 4');
-    expect(r({ n: '4', start: '2026-11-30' }).topic).toBe('Sprint 4 (od 2026-11-30)');
-    expect(r({ n: '4', end: '2026-12-11', goal: 'BLIK' }).topic).toBe('Sprint 4 (do 2026-12-11): BLIK');
+    expect(r({ n: '4', start: '2026-11-30' }).topic).toBe('Sprint 4 (from 2026-11-30)');
+    expect(r({ n: '4', end: '2026-12-11', goal: 'BLIK' }).topic).toBe('Sprint 4 (until 2026-12-11): BLIK');
     expect(r({ n: '4', start: '2026-11-30', end: '2026-12-11', goal: 'BLIK' }).topic).toBe('Sprint 4 (2026-11-30 – 2026-12-11): BLIK');
-    expect(r({ n: '4' }).canvas!.body).toBe('**Termin:** do ustalenia – do ustalenia');
+    expect(r({ n: '4' }).canvas!.body).toBe('**Termin:** to be decided – to be decided');
     expect(tidyLine('Incydent SEV-2: Awaria · koordynuje ')).toBe('Incydent SEV-2: Awaria · koordynuje');
     expect(tidyLine('Kanał projektu X: ')).toBe('Kanał projektu X');
   });
@@ -116,7 +116,7 @@ describe('template rendering details', () => {
 describe('built-in channel templates (catalog/channel-templates)', async () => {
   const { index, errors } = await loadCatalog({ catalogDir: resolve(REPO_ROOT, 'catalog'), pluginsDir: resolve(REPO_ROOT, 'plugins') });
 
-  it('loads Incydent, Nowa funkcja, Sprint and Projekt without errors', () => {
+  it('loads Incident, New feature, Sprint and Project without errors', () => {
     expect(errors.filter((e) => e.dir.includes('channel-templates'))).toEqual([]);
     expect(
       index
@@ -125,20 +125,20 @@ describe('built-in channel templates (catalog/channel-templates)', async () => {
         .sort(),
     ).toEqual([...BUILTIN_CHANNEL_TEMPLATES].sort());
     const names = Object.fromEntries(index.latestAll('channel-template').map((v) => [v.slug, v.manifest.name]));
-    expect(names).toEqual({ incident: 'Incydent', feature: 'Nowa funkcja', sprint: 'Sprint', 'project-home': 'Projekt' });
+    expect(names).toEqual({ incident: 'Incident', feature: 'New feature', sprint: 'Sprint', 'project-home': 'Project' });
   });
 
   it('match the PLAN: agents, workflows, TTL and canvas sections', async () => {
     const get = (slug: string) => channelTemplateManifestSchema.parse(index.latest('channel-template', slug)!.raw).channelTemplate;
     const canvas = async (slug: string) => readFile(join(index.latest('channel-template', slug)!.dir, 'CANVAS.md'), 'utf8');
     expect(get('incident')).toMatchObject({ type: 'incident', ttlDays: 7, agents: ['bug-triager'] });
-    for (const heading of ['## Oś czasu', '## Wpływ', '## Przyczyna', '## Zadania do wykonania']) expect(await canvas('incident')).toContain(heading);
+    for (const heading of ['## Timeline', '## Impact', '## Cause', '## Action items']) expect(await canvas('incident')).toContain(heading);
     expect(get('feature')).toMatchObject({ type: 'feature', agents: ['product-discovery', 'tech-planner'], workflows: ['feature-delivery'], ttlDays: null });
-    expect(await canvas('feature')).toContain('## Kryteria akceptacji');
+    expect(await canvas('feature')).toContain('## Acceptance criteria');
     expect(get('sprint')).toMatchObject({ type: 'sprint' });
-    expect(await canvas('sprint')).toContain('## Cel sprintu');
+    expect(await canvas('sprint')).toContain('## Sprint goal');
     expect(get('project-home')).toMatchObject({ type: 'project', ttlDays: null });
-    expect(await canvas('project-home')).toContain('## Zasady pracy');
+    expect(await canvas('project-home')).toContain('## Working rules');
   });
 
   it('declare every variable they use and resolve all dependencies', async () => {
@@ -173,7 +173,7 @@ async function api<T = any>(method: string, url: string, token: string, payload?
   return { status: res.statusCode, body: (res.body ? res.json() : undefined) as T };
 }
 
-describe('„Nowy kanał z szablonu” API', () => {
+describe('"New channel from a template" API', () => {
   beforeAll(async () => {
     fx = await createFixture();
     await fx.item('agent', 'triager', '1.0.0', { name: 'Triager' });
@@ -201,7 +201,7 @@ describe('„Nowy kanał z szablonu” API', () => {
       },
       { 'CANVAS.md': '# {{name}}\n\nKoordynuje {{owner}} na #{{channel}}.\n\n## Oś czasu\n' },
     );
-    await fx.item('channel-template', 'plain', '1.0.0', { name: 'Zwykły', channelTemplate: { namePattern: 'plain-{{name}}', visibility: 'private' } }, {});
+    await fx.item('channel-template', 'plain', '1.0.0', { name: 'Plain', channelTemplate: { namePattern: 'plain-{{name}}', visibility: 'private' } }, {});
 
     t = await createTestApp({ modules: ['marketplace', 'chat', 'canvas'], env: { HIVE_CATALOG_DIR: fx.catalogDir, HIVE_PLUGINS_DIR: fx.pluginsDir } });
     const a = await t.login('ala@example.com', 'Ala');
@@ -292,7 +292,7 @@ describe('„Nowy kanał z szablonu” API', () => {
     expect(channel).toMatchObject({ kind: 'public', topic: 'SEV-2: Awaria API' });
     // TTL is applied when the chat module supports it (PLAN §15.1 p.5), otherwise reported
     if (channel?.ttlDays === 7) expect(r.ttlDays).toBe(7);
-    else expect(r.warnings.join(' ')).toContain('czasu życia');
+    else expect(r.warnings.join(' ')).toContain('channel lifetime');
     const members = await t.db<{ memberKind: string; memberId: string }[]>`SELECT member_kind, member_id FROM chat_channel_members WHERE channel_id = ${r.channel.id}`;
     expect(members).toEqual(
       expect.arrayContaining([
@@ -319,7 +319,7 @@ describe('„Nowy kanał z szablonu” API', () => {
   });
 
   it('only channel writers unpin; readers of a private channel only', async () => {
-    const r = await api<CreateFromTemplateResult>('POST', '/api/marketplace/channels/from-template', ala.token, { slug: 'inc', variables: { name: 'Do odpięcia' } });
+    const r = await api<CreateFromTemplateResult>('POST', '/api/marketplace/channels/from-template', ala.token, { slug: 'inc', variables: { name: 'To unpin' } });
     const pinId = (r.body.pins[0] as { id: string }).id;
     expect((await api('DELETE', `/api/marketplace/channels/${r.body.channel.id}/pins/${pinId}`, bob.token)).status).toBe(200);
     expect((await api('DELETE', `/api/marketplace/channels/${r.body.channel.id}/pins/${pinId}`, bob.token)).status).toBe(404);
@@ -354,7 +354,7 @@ describe('„Nowy kanał z szablonu” API', () => {
     expect(created.status).toBe(201);
     expect(created.body.item.manifest.channelTemplate).toMatchObject({ ttlDays: 3, canvas: { title: 'Retro {{name}}', entry: 'CANVAS.md' } });
     expect(created.body.item.files['CANVAS.md']).toBe('# Retro {{name}}\n\n{{owner}}');
-    const bad = await api('POST', '/api/marketplace/org-items', bob.token, { kind: 'channel-template', name: 'Zły', content: '{{nieznana}}', channelTemplate: { namePattern: 'x' } });
+    const bad = await api('POST', '/api/marketplace/org-items', bob.token, { kind: 'channel-template', name: 'Bad', content: '{{unknown}}', channelTemplate: { namePattern: 'x' } });
     expect(bad.status).toBe(400);
     const patched = await api<{ item: { manifest: { channelTemplate: { ttlDays: number; namePattern: string } } } }>('PATCH', `/api/marketplace/org-items/${created.body.item.id}`, bob.token, {
       channelTemplate: { ttlDays: 5 },

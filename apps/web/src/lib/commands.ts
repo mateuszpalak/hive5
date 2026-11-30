@@ -6,7 +6,7 @@ import type { PaletteCommand } from '@/module-api';
  *
  * Static commands come from modules (`NavItem.commands`, `WebModule.paletteCommands`). This
  * registry is for commands that only make sense while some screen is mounted, e.g. a channel view
- * offering „Oznacz kanał jako przeczytany":
+ * offering "Mark channel as read":
  *
  *   usePaletteCommands('chat.channel', channel ? [{ id: 'chat.mark-read', label: '…', run }] : []);
  */

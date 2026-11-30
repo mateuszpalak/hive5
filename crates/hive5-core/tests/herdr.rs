@@ -37,7 +37,7 @@ fn fake_herdr(d: &TestDaemon) -> Calls {
                     let result = match method.as_str() {
                         "agent.list" => json!({"type": "agent_list", "agents": [
                             {"pane_id": "w1:p1", "terminal_id": "t1", "workspace_id": "w1", "tab_id": "w1:t1", "focused": true,
-                             "agent_status": "working", "agent": "claude", "terminal_title_stripped": "refaktor logowania", "cwd": "/repo", "revision": 1},
+                             "agent_status": "working", "agent": "claude", "terminal_title_stripped": "logging refactor", "cwd": "/repo", "revision": 1},
                         ]}),
                         "workspace.list" => json!({"type": "workspace_list", "workspaces": []}),
                         "workspace.create" => {
@@ -99,7 +99,7 @@ async fn exports_sessions_and_imports_herdr_agents() {
     c.call("herdr.configure", json!({"export": true, "import": true})).await.unwrap();
     let sid = start_terminal(&mut c, &d, "Agent Ali").await;
 
-    // export: one tab in a new „Hive5" workspace, replacing its shell tab, running hive5-core attach
+    // export: one tab in a new "Hive5" workspace, replacing its shell tab, running hive5-core attach
     let apply = wait_for(|| calls.lock().unwrap().iter().find(|(m, _)| m == "layout.apply").map(|(_, p)| p.clone())).await;
     assert_eq!(apply["tab_id"], "w2:t1");
     assert_eq!(apply["tab_label"], "Agent Ali");
@@ -128,7 +128,7 @@ async fn exports_sessions_and_imports_herdr_agents() {
     assert_eq!(first["id"], "herdr:default:w1:p1");
     assert_eq!(first["status"], "working");
     assert_eq!(first["agent"], "claude");
-    assert_eq!(first["title"], "refaktor logowania");
+    assert_eq!(first["title"], "logging refactor");
     let text = c.call("herdr.read", json!({"sessionId": "herdr:default:w1:p1"})).await.unwrap();
     assert_eq!(text["text"], "> claude\nGotowe.");
     let st = c.call("herdr.status", json!({})).await.unwrap();
@@ -230,7 +230,7 @@ fn fake_hc(d: &TestDaemon) -> Calls {
                         "terminal.list" => {
                             let mut ts = vec![
                                 json!({"address": "t5s", "state": "live", "status": null, "cwd": "/Users/ala", "labels": {"herdr.space": "sp1", "where": "hive / 1"}}),
-                                json!({"address": "t5t", "state": "live", "cwd": "/repo", "status": {"app": "claude-code", "state": "working", "title": "refaktor logowania"},
+                                json!({"address": "t5t", "state": "live", "cwd": "/repo", "status": {"app": "claude-code", "state": "working", "title": "logging refactor"},
                                        "labels": {"herdr.space": "sp1", "herdr.tab": "tb1", "where": "hive / Claude Code"}}),
                             ];
                             ts.extend(exported);
@@ -293,7 +293,7 @@ async fn works_with_herdr_core_of_the_herdr_app() {
     assert_eq!(list[0]["herdrSession"], "hc");
     assert_eq!(list[0]["agent"], "claude-code");
     assert_eq!(list[0]["status"], "working");
-    assert_eq!(list[0]["title"], "refaktor logowania");
+    assert_eq!(list[0]["title"], "logging refactor");
     let text = c.call("herdr.read", json!({"sessionId": "herdr:hc:t5t"})).await.unwrap();
     assert_eq!(text["text"], "> claude\nGotowe.");
     let read = calls.lock().unwrap().iter().find(|(m, _)| m == "terminal.read").map(|(_, p)| p.clone()).unwrap();
@@ -337,7 +337,7 @@ async fn status_names_the_searched_sockets() {
     let searched: Vec<String> = h["searched"].as_array().unwrap().iter().map(|s| s.as_str().unwrap().to_string()).collect();
     assert!(searched.iter().any(|s| s.ends_with("st/herdr-core/default/default.sock")), "{searched:?}");
     assert!(searched.iter().any(|s| s.ends_with("xdg/herdr/herdr.sock")), "{searched:?}");
-    assert!(h["lastError"].as_str().unwrap().contains("Nie znaleziono herdr"), "{h}");
+    assert!(h["lastError"].as_str().unwrap().contains("herdr was not found"), "{h}");
     assert_eq!(h["probes"], json!([]));
 }
 
@@ -418,7 +418,7 @@ fn fake_hc_live(d: &TestDaemon) -> Calls {
                         // the pane's size before anyone controls it (100×30)
                         "terminal.get" => json!({"address": "t5t", "state": "live", "cols": 100, "rows": 30}),
                         "terminal.list" => json!({"machines": [], "terminals": [
-                            {"address": "t5t", "state": "live", "cwd": "/repo", "status": {"app": "claude-code", "state": "blocked", "title": "Czy mogę usunąć plik?", "kind": "permission"}, "labels": {}}
+                            {"address": "t5t", "state": "live", "cwd": "/repo", "status": {"app": "claude-code", "state": "blocked", "title": "May I delete the file?", "kind": "permission"}, "labels": {}}
                         ]}),
                         _ => json!({}),
                     };
@@ -435,7 +435,7 @@ fn fake_hc_live(d: &TestDaemon) -> Calls {
                     let (cols, rows) = if observe { (json!(100), json!(30)) } else { (att["params"]["cols"].clone(), att["params"]["rows"].clone()) };
                     let reply = json!({"jsonrpc": "2.0", "id": att["id"], "result": {"channel": 5, "terminal": {"address": "t5t", "cols": cols, "rows": rows}, "resize_notifications": true, "automatic_input": true}});
                     w.write_all(&hc_frame(0, 0, reply.to_string().as_bytes())).await.unwrap();
-                    w.write_all(&hc_frame(5, 0, b"Czy moge usunac plik? (t/n) ")).await.unwrap();
+                    w.write_all(&hc_frame(5, 0, b"May I delete the file? (y/n) ")).await.unwrap();
                     while let Some((ch, kind, p)) = read_hc_frame(&mut r).await {
                         assert_eq!(ch, 5);
                         let shown = if kind == 3 && p.len() == 4 {
@@ -507,7 +507,7 @@ async fn live_view_and_typing_with_herdr_core() {
     let out = next_of(&mut c, "terminal.output").await;
     assert_eq!(out["attachmentId"], json!(aid));
     assert_eq!(out["sessionId"], "herdr:hc:t5t");
-    assert!(decoded(&out).contains("(t/n)"));
+    assert!(decoded(&out).contains("(y/n)"));
     let err = c.call("herdr.input", json!({"attachmentId": aid, "data": "t"})).await.err().unwrap();
     assert!(format!("{err}").contains("not_controller"), "{err}");
     let attach = calls.lock().unwrap().iter().find(|(m, _)| m == "terminal.attach").map(|(_, p)| p.clone()).unwrap();

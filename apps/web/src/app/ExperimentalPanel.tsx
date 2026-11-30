@@ -8,7 +8,7 @@ import { useSession } from './session';
 
 const PLATFORM_LABEL: Record<FeaturePlatform, string> = { web: 'przeglądarka', desktop: 'desktop', mobile: 'telefon' };
 
-/** Ustawienia → Eksperymentalne (PLAN §15.1 p.7): own toggles + org switch for admins. */
+/** Settings → Experimental (PLAN §15.1 p.7): own toggles + org switch for admins. */
 export function ExperimentalPanel() {
   const { org, hasRole } = useSession();
   const qc = useQueryClient();

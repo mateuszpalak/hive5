@@ -8,10 +8,10 @@ import { navItems, sectionRoutes } from './modules';
 import { RightSidebarPhoneButton } from './RightSidebar';
 import { useSession } from './session';
 
-/** desktop: in the rail footer below Marketplace and Support, above the user menu; phones: the bottom bar's „Więcej” */
+/** desktop: in the rail footer below Marketplace and Support, above the user menu; phones: the bottom bar's "More" */
 export const SETTINGS_NAV_ITEM: NavItem = { to: '/settings', label: 'Ustawienia', icon: Settings, order: 1020, rail: 'footer' };
 
-/** PLQ-466: in the rail footer right below Marketplace (above the user menu); phones: „Więcej” */
+/** PLQ-466: in the rail footer right below Marketplace (above the user menu); phones: "More" */
 export const SUPPORT_NAV_ITEM: NavItem = { to: '/support', label: 'Support', icon: LifeBuoy, order: 1010, rail: 'footer' };
 
 /** core routes without a rail item: a person's profile opens next to the conversations */
@@ -82,7 +82,7 @@ function BottomNavLink({ item }: { item: NavItem }) {
   );
 }
 
-/** how many module items fit next to "Więcej" at 360–430 px */
+/** how many module items fit next to "More" at 360–430 px */
 export const BOTTOM_NAV_PRIMARY = 4;
 
 export function splitBottomNav(items: NavItem[], primary = BOTTOM_NAV_PRIMARY): { primary: NavItem[]; more: NavItem[] } {
@@ -158,7 +158,7 @@ function MoreLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
   );
 }
 
-/** Phone bottom navigation: the first items plus a "Więcej" sheet with the rest. */
+/** Phone bottom navigation: the first items plus a "More" sheet with the rest. */
 export function BottomNav() {
   const [open, setOpen] = useState(false);
   const pathname = useRouterState({ select: (st) => st.location.pathname });

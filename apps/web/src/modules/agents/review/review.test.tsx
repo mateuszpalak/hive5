@@ -306,7 +306,7 @@ describe('ResultReviewPanel', () => {
     const composer = await screen.findByTestId('agent-composer');
     const earlier = screen.getByText(/Komentarze z wcześniejszych wersji \(1\)/).closest('details')!;
     expect(earlier.textContent).toContain('nieaktualny');
-    expect(earlier.textContent).toContain('wysłany jako kolejna tura');
+    expect(earlier.textContent).toContain('sent as the next turn');
     fireEvent.click(within(composer).getByRole('button', { name: 'Usuń z wiadomości: src/pay.ts:2' }));
     await waitFor(() => expect(del).toHaveBeenCalledWith('/api/agents/diff-comments/c1'));
   });
@@ -349,7 +349,7 @@ describe('ChatReviewCard', () => {
     render(wrap(<ChatReviewCard runId="run2" streaming={false} messageId="m1" channelId="c1" agentId="a1" />));
     const card = await screen.findByTestId('chat-review-card');
     expect(card.textContent).toContain('Wynik v2');
-    expect(card.textContent).toContain('Czeka na przegląd');
+    expect(card.textContent).toContain('Waiting for review');
     expect((within(card).getByRole('link', { name: /Otwórz przegląd/ }) as HTMLAnchorElement).getAttribute('href')).toBe('/agents/runs/run2#przeglad');
   });
 

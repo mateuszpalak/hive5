@@ -93,7 +93,7 @@ impl AgentHandle {
 }
 
 fn gone() -> RpcError {
-    RpcError::invalid_state(ErrorReason::SessionExited, "Sesja zakończyła działanie")
+    RpcError::invalid_state(ErrorReason::SessionExited, "The session has exited")
 }
 
 enum ProcMsg {
@@ -160,7 +160,7 @@ pub async fn create(d: Arc<Daemon>, s: Arc<Session>, spawn_now: bool) -> RpcResu
     let (proc_tx, proc_rx) = mpsc::unbounded_channel();
     let uid = s.lock().private.plan.uid;
     let (sock_path, task) = permission::serve_session(d.clone(), &s, uid)
-        .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można utworzyć gniazda zgód: {e}")))?;
+        .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot create the approval socket: {e}")))?;
     let claude_session = s.lock().info.agent.as_ref().and_then(|a| a.claude_session_id.clone());
     let mut actor = Actor {
         d,
@@ -292,7 +292,7 @@ impl Actor {
             self.idle_at = None;
             let queue_empty = self.s.lock().private.queue.is_empty();
             if self.turn.is_none() && self.proc.is_some() && queue_empty && self.stopping == Stopping::No {
-                tracing::debug!(session = %self.s.id, "idle timeout — suspending claude");
+                tracing::debug!(session = %self.s.id, "idle timeout: suspending claude");
                 self.stopping = Stopping::Idle;
                 self.stop_process("TERM");
             }
@@ -377,10 +377,10 @@ impl Actor {
 
     async fn on_send(&mut self, text: String, mode: SendMode, attachments: Vec<AttachmentInput>) -> RpcResult<(Option<u32>, bool)> {
         if self.stopping == Stopping::Kill || self.s.lock().info.lifecycle == Lifecycle::Exited {
-            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "Sesja zakończyła działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::SessionExited, "The session has exited"));
         }
         if self.stopping == Stopping::Shutdown {
-            return Err(RpcError::invalid_state(ErrorReason::ShuttingDown, "Hive5 Core kończy działanie"));
+            return Err(RpcError::invalid_state(ErrorReason::ShuttingDown, "Hive5 Core is shutting down"));
         }
         let Some(turn) = self.turn.as_ref().map(|t| t.number) else {
             let n = self.start_turn(text, mode.as_str(), attachments).await?;
@@ -414,7 +414,7 @@ impl Actor {
     fn enqueue(&mut self, q: QueuedSend, front: bool) -> RpcResult<()> {
         let mut st = self.s.lock();
         if st.private.queue.len() >= MAX_QUEUE {
-            return Err(RpcError::limit(ErrorReason::QueueFull, "Kolejka wiadomości jest pełna (maks. 32)"));
+            return Err(RpcError::limit(ErrorReason::QueueFull, "The message queue is full (max. 32)"));
         }
         if front {
             st.private.queue.push_front(q);
@@ -489,11 +489,11 @@ impl Actor {
         self.mapper.interrupting = true;
         {
             let mut st = self.s.lock();
-            self.d.cancel_approvals(&self.s, &mut st, "Tura przerwana");
+            self.d.cancel_approvals(&self.s, &mut st, "Turn interrupted");
             self.s.persist_locked(&st);
         }
         if self.proc.is_none() {
-            self.finish_turn("cancelled", None, Some("Przerwano".into()));
+            self.finish_turn("cancelled", None, Some("Cancelled".into()));
             return;
         }
         let line = input::interrupt_line(&uuid());
@@ -508,14 +508,14 @@ impl Actor {
         self.idle_at = None;
         {
             let mut st = self.s.lock();
-            self.d.cancel_approvals(&self.s, &mut st, "Sesja zakończona");
+            self.d.cancel_approvals(&self.s, &mut st, "Session ended");
             st.private.queue.clear();
             if let Some(a) = st.info.agent.as_mut() {
                 a.queued = 0;
             }
         }
         if self.turn.is_some() {
-            self.finish_turn("cancelled", None, Some("Sesja zakończona".into()));
+            self.finish_turn("cancelled", None, Some("Session ended".into()));
         }
         {
             let mut st = self.s.lock();
@@ -589,7 +589,7 @@ impl Actor {
         t.last = Some(res.clone());
         self.mapper.reset_turn();
         if interrupted {
-            self.finish_turn("cancelled", None, Some("Przerwano".into()));
+            self.finish_turn("cancelled", None, Some("Cancelled".into()));
         } else if pending_steers {
             // steered messages arrived after the CLI finished this step: it continues with them
         } else if res.ok {
@@ -627,7 +627,7 @@ impl Actor {
         let interrupted = self.turn.as_ref().is_some_and(|t| t.interrupt_at.is_some());
         if self.turn.is_some() {
             if interrupted {
-                self.finish_turn("cancelled", None, Some("Przerwano".into()));
+                self.finish_turn("cancelled", None, Some("Cancelled".into()));
             } else {
                 let code_s = code.map(|c| c.to_string()).or(signal.clone()).unwrap_or_else(|| "?".into());
                 let tail = {
@@ -636,7 +636,7 @@ impl Actor {
                     tail_utf8(&bytes, 2000)
                 };
                 let last_lines: Vec<&str> = tail.lines().rev().take(5).collect::<Vec<_>>().into_iter().rev().collect();
-                let mut msg = format!("Proces Claude zakończył się nieoczekiwanie (kod {code_s})");
+                let mut msg = format!("The Claude process exited unexpectedly (code {code_s})");
                 if !last_lines.is_empty() {
                     msg.push_str(": ");
                     msg.push_str(&last_lines.join("\n"));
@@ -646,7 +646,7 @@ impl Actor {
         } else if code.is_some_and(|c| c != 0) || signal.is_some() {
             let mut st = self.s.lock();
             let code_s = code.map(|c| c.to_string()).or(signal).unwrap_or_default();
-            self.d.set_status(&self.s, &mut st, SessionStatus::Error, Some(format!("Proces Claude zakończył się nieoczekiwanie (kod {code_s})")));
+            self.d.set_status(&self.s, &mut st, SessionStatus::Error, Some(format!("The Claude process exited unexpectedly (code {code_s})")));
             self.s.persist_locked(&st);
         }
     }
@@ -658,7 +658,7 @@ impl Actor {
         let usage = t.usage.clone();
         let next = {
             let mut st = self.s.lock();
-            self.d.cancel_approvals(&self.s, &mut st, "Tura przerwana");
+            self.d.cancel_approvals(&self.s, &mut st, "Turn interrupted");
             let csid = self.mapper.claude_session_id.clone().or_else(|| st.info.agent.as_ref().and_then(|a| a.claude_session_id.clone()));
             if let Some(a) = st.info.agent.as_mut() {
                 a.turn_in_progress = false;
@@ -705,8 +705,8 @@ impl Actor {
     fn spawn(&mut self, emit_lifecycle: bool) -> RpcResult<()> {
         let (spec, env, plan, cwd, model, resume, permission_mode) = {
             let st = self.s.lock();
-            let spec = st.private.agent_spec.clone().ok_or_else(|| RpcError::internal("brak specyfikacji agenta"))?;
-            let a = st.info.agent.clone().ok_or_else(|| RpcError::internal("brak danych agenta"))?;
+            let spec = st.private.agent_spec.clone().ok_or_else(|| RpcError::internal("missing agent spec"))?;
+            let a = st.info.agent.clone().ok_or_else(|| RpcError::internal("missing agent data"))?;
             (
                 spec,
                 st.private.env.clone(),
@@ -721,7 +721,7 @@ impl Actor {
         let program = self.d.cfg.claude_program();
         // the daemon's own PATH chooses the binary (never the client's request env)
         let resolved = isolation::resolve_program(&program, self.d.daemon_env.get("PATH").map(String::as_str))
-            .ok_or_else(|| RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Nie znaleziono Claude Code CLI (claude) — zainstaluj go"))?;
+            .ok_or_else(|| RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Claude Code CLI (claude) not found: install it"))?;
         // files the session process reads: its exchange dir (run-as) or the session dir
         let dir = self.d.exchange_dir(&self.s);
         let write_shared = |path: &Path, bytes: &[u8]| -> RpcResult<()> {
@@ -791,7 +791,7 @@ impl Actor {
             cfg.push(b'\n');
             write_shared(&files.config, &cfg)?;
             prepare_hooks_dir(&dir.join("hooks"), plan.uid)
-                .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można przygotować hooków: {e}")))?;
+                .map_err(|e| RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot prepare the hooks: {e}")))?;
             let mut settings =
                 serde_json::to_vec_pretty(&crate::hook::settings_json(&self.d.self_exe, &files)).map_err(|e| RpcError::internal(e.to_string()))?;
             settings.push(b'\n');
@@ -831,9 +831,9 @@ impl Actor {
         }
         let mut child = cmd.spawn().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Nie znaleziono Claude Code CLI (claude) — zainstaluj go")
+                RpcError::spawn_failed(ErrorReason::ClaudeNotFound, "Claude Code CLI (claude) not found: install it")
             } else {
-                RpcError::spawn_failed(ErrorReason::SpawnError, format!("Nie można uruchomić claude: {e}"))
+                RpcError::spawn_failed(ErrorReason::SpawnError, format!("Cannot start claude: {e}"))
             }
         })?;
         self.gen += 1;

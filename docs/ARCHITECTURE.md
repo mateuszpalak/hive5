@@ -16,13 +16,13 @@ typed, catalog formats pinned by tests):
 | knowledge | `…/modules/knowledge` | `…/modules/knowledge` | 700–799 | `knowledge` |
 | runners | `…/modules/runners` | `…/modules/runners` | 800–849 | `runners` (device registry, `/ws/runner`) |
 | desktop | `…/modules/desktop` | — | — | Tauri updater endpoint `/api/desktop/updates/…` |
-| files | `…/modules/files` | `…/modules/files` (Pliki page) | — | `files` (blob storage, signed URLs, agent run input) |
+| files | `…/modules/files` | `…/modules/files` (Files page) | - | `files` (blob storage, signed URLs, agent run input) |
 | a2a | `…/modules/a2a` | `…/modules/a2a` | 850–869 | `a2a` (remote A2A agents, published agents at `/a2a/…`) |
-| team | `…/modules/team` | `…/modules/team` (Limity zespołu) | 870–879 | `team` (PLAN §5a: limit sharing, handoffs) |
-| dashboard | `…/modules/dashboard` | `…/modules/dashboard` (Pulpit) | 880–889 | `dashboard` (PLAN §14: contributors registry, `/api/dashboard`), `inbox` (v3 Skrzynka) |
-| canvas | `…/modules/canvas` | `…/modules/canvas` | 890–899 | `canvas` (v3: dokument kanału, narzędzia agentów) |
+| team | `…/modules/team` | `…/modules/team` (Team limits) | 870–879 | `team` (PLAN §5a: limit sharing, handoffs) |
+| dashboard | `…/modules/dashboard` | `…/modules/dashboard` (Dashboard) | 880–889 | `dashboard` (PLAN §14: contributors registry, `/api/dashboard`), `inbox` (v3 Inbox) |
+| canvas | `…/modules/canvas` | `…/modules/canvas` | 890–899 | `canvas` (v3: channel document, agent tools) |
 
-Core owns 000–099; 880–889 dashboard (v3 Skrzynka), 890–899 canvas, 900–999 are for future modules.
+Core owns 000–099; 880–889 dashboard (v3 Inbox), 890–899 canvas, 900–999 are for future modules.
 
 ### Dashboard (PLAN §14)
 
@@ -33,7 +33,7 @@ person and optional project — pending decisions (`workflow_gate`, `workflow_re
 with a 7-day trend, tasks per status, PRs/tasks in review, workflow runs, agents working, failing
 automations, devices online) and activity. The dashboard module runs them in parallel with a
 timeout (a failing contributor is listed in `unavailable`), adds the person's Claude limits and a
-„Limity zespołu” summary. The web page (first nav item) refreshes on WS events (debounced) and keeps
+"Team limits" summary. The web page (first nav item) refreshes on WS events (debounced) and keeps
 widget order/visibility and the project filter in `UserSettings.dashboard`.
 
 ### Team limits and handoffs (PLAN §5a)
@@ -61,8 +61,8 @@ run detail / lists, `perRun[].payer` and `perUser` in usage reports):
 | trigger | payer (`rule`) |
 |---|---|
 | DM with the agent, channel @mention, thread reply, agent → agent chain | the human who wrote the triggering message (`caller`) |
-| task „Uruchom agenta”, manual run, A2A | the person who started it (`caller`) |
-| accepted „Zleć wykonanie…” | the executor (`handoff`) |
+| task "Run agent", manual run, A2A | the person who started it (`caller`) |
+| accepted "Hand off…" | the executor (`handoff`) |
 | workflow step | started by hand → that person; event / schedule / webhook (also via an automation) → the workflow **author**, never the org owner; started by an agent → the human behind it, else the author (`workflow`) |
 | automation agent action | the automation owner (`automation_owner`) |
 
@@ -76,11 +76,11 @@ own device — the payer's last limit snapshot is checked (`exhaustedLimitWindow
 5 h / 7 day window, a missing account or a CLI limit error fails the run with a message
 `payerBlockReason` recognises. Then:
 - chat: the reply carries `metadata.payerBlocked` (`limit` | `no_account`) and the caller gets
-  „Zleć wykonanie…”; a handoff of such a chat run (`source: {kind: 'run'}`) becomes a `chat`
+  "Hand off…"; a handoff of such a chat run (`source: {kind: 'run'}`) becomes a `chat`
   handoff and the executor's answer is posted back into the same conversation / thread with
-  `metadata.payerId = executor`. Agent replies carry `metadata.payerId` → „na limicie: <osoba>”;
+  `metadata.payerId = executor`. Agent replies carry `metadata.payerId` → "on the limit of: <person>";
 - workflow agent step: no retries on the same account — the step goes `blocked` with
-  `output/meta.payerBlocked`; the run page offers „Zleć wykonanie…”, and an accepted handoff
+  `output/meta.payerBlocked`; the run page offers "Hand off…", and an accepted handoff
   (`WorkflowsService.handoffStep` → `engine.resumePayerBlockedStep`) starts a fresh attempt on the
   executor's account. The team module's proposal links to the workflow run.
 
@@ -89,7 +89,7 @@ PLQ-414 on are `team` — read and added to by everyone who calls the agent them
 (`RunCapabilities.agentMemory`). Memories that existed before are `owner`: visible, editable and
 used only by the agent's owner (`agentPrivateMemory` = owner authority; `recall({ sharedOnly })`
 for everyone else; REST `GET /api/knowledge/memories?agentId` filters them for non-owners, admins
-included, and returns `canShare`; `PATCH … { visibility: 'team' }` — „Udostępnij zespołowi” —
+included, and returns `canShare`; `PATCH … { visibility: 'team' }` ("Share with team")
 only by the owner). The agent's `agent` knowledge scope stays owner-only. User memories are always
 `owner`.
 
@@ -134,7 +134,7 @@ a per-session permission MCP server), terminal sessions = PTY + vt100 screen.
   `HIVE_AGENT_RUNTIME=auto|core|sdk` (`sdk` = in-process Agent SDK fallback via the provider plugin).
   Steering (`AgentsService.steerRun`, `POST /runs/:id/steer`) works for core and device runs; SDK
   runs are turn based (409 `not_steerable`) — the chat then queues the message for the next turn
-  (idea F4, `apps/server/src/modules/chat/README.md` „Seria wiadomości”).
+  (idea F4, `apps/server/src/modules/chat/README.md` "A burst of messages").
 - Device runs: `runners` module hub, `/ws/runner` protocol v2 (seq/ack, resume, approval relay,
   device-code pairing); the device is `hive5-core runner` (desktop sidecar or standalone).
 - Docker: the daemon runs as root with an empty env inside `hive-server` (`docker/hive-entrypoint.sh`),
@@ -158,51 +158,51 @@ Plugin SDK: `AppPlugin.actionChecks` (did an action with this idempotency key ha
 - workflows → agents: `runAgent({ idempotencyKey })` returns the existing run for the same key
   (`agent_runs.idempotency_key`), so a recovered step re-attaches instead of starting a second run.
 
-### v3 (PLAN §15.1) — kontrakty i połączenia między modułami
+### v3 (PLAN §15.1): contracts and connections between modules
 
-Wspólne typy v3 są w `packages/contracts` (bez rozszerzeń przez *declaration merging* w modułach):
-`reminders.ts` (`ChatRemindersService`), `agents-v3.ts` (przyczyna uruchomienia, polityka „kto może
-mnie wołać”, `RunGuardSpec`, `AgentsUsageService`, wiersze aktywności), `gates.ts` (karta reguł,
-rodzaj wymagania `criteria`, `CiChecksQuery/Result`), `canvas.ts` (`CANVAS_MCP_TOOLS` z
+The shared v3 types are in `packages/contracts` (no extensions through *declaration merging* in modules):
+`reminders.ts` (`ChatRemindersService`), `agents-v3.ts` (run cause, the "who can call
+me" policy, `RunGuardSpec`, `AgentsUsageService`, activity rows), `gates.ts` (rules card,
+the `criteria` requirement kind, `CiChecksQuery/Result`), `canvas.ts` (`CANVAS_MCP_TOOLS` with
 `canvas_append`, `CanvasAgentToolsInput`), `channel-templates.ts`, `inbox.ts`, `chat-v3.ts`,
-`features.ts`. Rodzaj `channel-template` należy do `MARKETPLACE_KINDS`, a jego manifest do
-`manifestSchema` w plugin-sdk. `HiveNotification` ma podpowiedzi dostarczania `activeElsewhere` /
-`activeClientIds`; `AgentRunEvent` ma zdarzenie `guard`; `RunnerJob`, `ProviderSessionOptions` i
-`AgentSessionSpec` (hive5-core-client) mają `guards`. Usługi opcjonalne (sprawdzaj `?.`):
+`features.ts`. The `channel-template` kind belongs to `MARKETPLACE_KINDS`, and its manifest to
+`manifestSchema` in plugin-sdk. `HiveNotification` has the delivery hints `activeElsewhere` /
+`activeClientIds`; `AgentRunEvent` has the `guard` event; `RunnerJob`, `ProviderSessionOptions` and
+`AgentSessionSpec` (hive5-core-client) have `guards`. Optional services (check with `?.`):
 `chat.reminders`, `chat.createChannel`, `agents.usage`, `workflows.decideGateAsAgent`,
 `workflows.gateCardsForTask`, `automations.ciChecks`, `canvas.append/restore/listRevisions/getRevision`
-(`canvas.agentTools` deklaruje moduł canvas, bo definicje narzędzi pochodzą z plugin-sdk).
+(`canvas.agentTools` is declared by the canvas module, because the tool definitions come from plugin-sdk).
 
-Połączenia:
+Connections:
 
-- agents → canvas: każdy przebieg dostaje `canvas_get` / `canvas_set` / `canvas_append`
-  (`canvas.agentTools`); przebieg bez uprawnień właściciela (`postAnywhere: false`) widzi tylko
-  dokument swojej rozmowy i kanałów publicznych (`onlyRunChannelOrPublic`).
-- agents → workflows: narzędzie `workflow_gate_decide` zapisuje opinię agenta na bramce
-  (`decideGateAsAgent`) — liczy się jak decyzja właściciela i nigdy nie spełnia wymogu akceptacji
-  człowieka. Właściciel agenta albo admin może zapisać taką opinię przez
+- agents → canvas: every run gets `canvas_get` / `canvas_set` / `canvas_append`
+  (`canvas.agentTools`); a run without owner authority (`postAnywhere: false`) sees only
+  the document of its own conversation and of public channels (`onlyRunChannelOrPublic`).
+- agents → workflows: the `workflow_gate_decide` tool records the agent's opinion on a gate
+  (`decideGateAsAgent`): it counts as the owner's decision and never satisfies a required human
+  approval. The agent's owner or an admin can record such an opinion through
   `POST /api/workflows/runs/:runId/approvals/:nodeId/agent`.
-- knowledge `/mcp`: narzędzia dokumentu kanału dla tokenu użytkownika (dostęp jak w czacie).
-- automations → tasks → workflows: `CreateTaskInput.startWorkflowProvenance` i
-  `TasksService.runWorkflow(…, { provenance })` — workflow uruchomiony przez zadanie z webhooka nie
-  ma uprawnień właściciela.
-- chat → agents: agent zostaje członkiem kanału dopiero, gdy przebieg naprawdę wystartował
-  (odmowa polityki, `!off` i komendy właściciela nie dodają go do kanału); odpowiedź „Wyślij też
-  na kanał” powiadamia także obserwujących wątek.
-- marketplace → chat / canvas / automations: kanał z szablonu przez `chat.createChannel` (TTL,
-  `templateSlug`), dokument startowy przez `canvas.set`, przypięcia automatyzacji przez
+- knowledge `/mcp`: channel document tools for the user's token (access as in chat).
+- automations → tasks → workflows: `CreateTaskInput.startWorkflowProvenance` and
+  `TasksService.runWorkflow(…, { provenance })`: a workflow started by a task from a webhook has
+  no owner authority.
+- chat → agents: an agent becomes a channel member only when the run has really started
+  (a policy refusal, `!off` and owner commands do not add it to the channel); a reply with "Also send
+  to channel" notifies the thread's followers as well.
+- marketplace → chat / canvas / automations: a channel from a template through `chat.createChannel` (TTL,
+  `templateSlug`), the starter document through `canvas.set`, automation pins through
   `automations.listAutomations` (`catalogSlug`).
-- dashboard: Skrzynka i widżety „Przypomnienia” / „Koszt agentów” korzystają z `chat.reminders` i
-  `agents.usage`, a bez nich z własnych zapytań.
+- dashboard: the Inbox and the "Reminders" / "Agent cost" widgets use `chat.reminders` and
+  `agents.usage`, and without them their own queries.
 
-W webie moduły nadal importują tylko `@/shell`, `@/ui`, `@hive/contracts` i swój kod. Do
-rozszerzania cudzych ekranów służą **sloty** (`WebModule.slots`, renderowane przez
-`<ModuleSlot name props>` z `@/shell`): `channel.header` (przycisk dokumentu, przypięte workflow),
-`channel.panel` (panel dokumentu obok rozmowy), `task.panel` (karta reguł bramki na stronie
-zadania); **pozycje menu** `WebModule.menuItems['channel.create']` („Nowy kanał z szablonu” w menu
-„+” przy Kanałach, `moduleMenuItems()`); **karty ustawień** `WebModule.settingsCards` (sloty
-`profile`, `notifications`, `app`, `experimental`) i **polecenia ⌘K** (`NavItem.commands`,
-`WebModule.paletteCommands`, `usePaletteCommands()` dla ekranu, który jest zamontowany).
+In the web app modules still import only `@/shell`, `@/ui`, `@hive/contracts` and their own code. Other
+modules' screens are extended through **slots** (`WebModule.slots`, rendered by
+`<ModuleSlot name props>` from `@/shell`): `channel.header` (document button, pinned workflows),
+`channel.panel` (document panel next to the conversation), `task.panel` (gate rules card on the task
+page); **menu items** `WebModule.menuItems['channel.create']` ("New channel from template" in the
+"+" menu next to Channels, `moduleMenuItems()`); **settings cards** `WebModule.settingsCards` (slots
+`profile`, `notifications`, `app`, `experimental`) and **⌘K commands** (`NavItem.commands`,
+`WebModule.paletteCommands`, `usePaletteCommands()` for the screen that is mounted).
 
 ### Agent sandbox
 
@@ -222,7 +222,7 @@ Agent tool calls pass `SandboxGuard` (plugin `claude`): only the run's workspace
    each workspace). Use what is there.
 3. **Talk to other modules only through `ctx.services.<name>` and bus events** — never import
    another module's files.
-4. **UI text in Polish**, code/comments in English. Tailwind tokens from `apps/web/src/styles.css`;
+4. **UI text follows the language rule in `AGENTS.md` §2**, code/comments in English. Tailwind tokens from `apps/web/src/styles.css`;
    dark + light must both work; layouts must work at phone width (future mobile app).
 5. **Native features only via `platform`** (`apps/web/src/platform`). Never import `@tauri-apps/*`
    in a module.
@@ -341,10 +341,10 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   unparseable JSON, bad content length — too).
 - Throw `HttpError` helpers from `sdk.ts` (`badRequest`, `unauthorized`, `forbidden`, `notFound`,
   `conflict`) or `new HttpError(status, code, message, details?)` → `{ error: { code, message, details? } }`
-  with that status. Messages are Polish (they reach the UI).
+  with that status. Messages are human readable (they reach the UI).
 - **Error codes are closed** (PLQ-425): `code` is an `ApiErrorCode` from
   `packages/contracts/src/api-errors.ts` (type-enforced). A new code is added there, never renamed;
-  the web client gets a Polish fallback text per code in `apps/web/src/lib/api-errors.ts` (exhaustive
+  the web client gets a fallback text per code in `apps/web/src/lib/api-errors.ts` (exhaustive
   switch) and treats a code it does not know (newer server) as `unknown`. One mapping
   (`toApiError` in `core/errors.ts`) serialises every thrown value; anything unexpected is `500 internal`
   (message hidden in production). Routes that answer directly use `apiErrorBody(code, message)`.
@@ -406,7 +406,7 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   with `ctx.services.tasks.getChannelBoard(channelId)`; set it with
   `PUT /api/tasks/channels/:channelId/board` (channel owner or org admin). Event
   `task.channel_board.updated` (channel audience), audit `task.channel_board.set|cleared`,
-  capability `channel-boards`. „Utwórz zadanie z rozmowy” gets a „Tablica” field (channel board,
+  capability `channel-boards`. "Create task from conversation" gets a "Board" field (channel board,
   else the person's last board, else the default board) through `GET /api/chat/task-boards`.
 - **Linear teams on boards (PLQ-456, D36):** a board may name a Linear team
   (`task_boards.linear_team`, key or id, unique per project; migration `408_tasks_linear_boards.sql`
@@ -424,8 +424,8 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   (`AgentRunContext.repoId`, checked against the run's project and task). The agents module picks
   the repository with `resolveRepoRoute` (`packages/contracts/src/repo-routing.ts`): the run's →
   the task's → the board's single default → the project's only repository. It never falls back to
-  the primary repository. When it is still ambiguous, the UI asks before the start („Przypisz
-  agentowi”, „Zleć zadanie”); a start without a UI waits for a person's answer on a decision card
+  the primary repository. When it is still ambiguous, the UI asks before the start ("Assign
+  to agent", "Assign task"); a start without a UI waits for a person's answer on a decision card
   (D30) asked in the agent's name before the worktree exists, and the answer is saved on the task.
   No answer = the agent's own directory. `WorkspaceManager` clones per repository
   (`repos/<repoId>`; the pre-D36 `repos/<projectId>` clone is reused for its own origin) and a run
@@ -437,8 +437,8 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   githubRepo, defaultBranch, primary}`. Hive5 Core maps it through `runner.json` `repos
   {<repoId>: path}` (`runner.configure {repos}`, runner feature `repo_paths`); the old `projects
   {<projectId>: path}` key is the fallback for the primary repository only. A device without
-  `repo_paths` gets no job for a non-primary repository: the run fails with „Zaktualizuj
-  aplikację”. Ustawienia → Urządzenia → To urządzenie asks for one path per repository (per
+  `repo_paths` gets no job for a non-primary repository: the run fails with "Update
+  the app". Settings → Devices → This device asks for one path per repository (per
   project for projects without repositories, older servers and older daemons). Capability:
   `device-repo-paths`. Protocol: `docs/HIVE5-CORE.md` §10.1.
 - **Code index per repository (PLQ-454, D36):** `knowledge_code_repos` (knowledge module, migration
@@ -467,13 +467,13 @@ without `index.ts` is ignored. A throwing `register` aborts server start (fail f
   or project rules refuses an unknown repository (400). Capability: `repo-webhooks`.
 - **File permission rules per repository (PLQ-458, D36):** the only per-repository scope of v1.
   A run records the repository it works in (`agent_runs.repo_id`, plain uuid, set when the
-  workspace or the device route is chosen; NULL = no repository). A file „Zawsze pozwalaj” rule
+  workspace or the device route is chosen; NULL = no repository). A file "Always allow" rule
   (`edit_path` / `write_path`) stores that repository (`agent_permission_rules.repo_id`, FK to
   `project_repos`, deleted with the repository; agents migration
   `237_agents_permission_rules_repo.sql`) and matches only runs with the same `repo_id` (NULL
   matches only runs without a repository). Command, MCP and domain rules, autonomy levels (D32) and
   stop rules (D33) stay per project. `GET /api/agents/permission-rules` takes `repoId` and returns
-  `repoId` / `repoName` / `repoSlug`; rule options return the run's `repo`. Settings › Reguły zgód
+  `repoId` / `repoName` / `repoSlug`; rule options return the run's `repo`. Settings › Approval rules
   shows the repository of each file rule and filters by it. Capability: `permission-rules-repo`.
 
 ### Migrations
@@ -566,8 +566,8 @@ announces both in `GET /api/health`, in the WS `hello` and in the runner hello (
   add a capability id (never rename one). **Incompatible change** (field removed or changes
   meaning): bump `API_CONTRACT_REVISION`.
 - The web client keeps what it heard in `lib/server-contract.ts` (every WS hello, every health
-  check). A lower server revision shows a persistent strip „Serwer wymaga aktualizacji (wersja X,
-  potrzebna Y)” with what does not work; a higher one shows „Zaktualizuj aplikację” (desktop: the
+  check). A lower server revision shows a persistent strip "The server needs an update (version X,
+  Y needed)" with what does not work; a higher one shows "Update the app" (desktop: the
   updater, browser: reload). The status bar's connection item says the same.
 - Gate UI on capabilities, never on versions: `useServerCapability('dm-tabs')` from `@/shell` is
   `true`/`false`, or `null` when unknown (not loaded yet, or a server older than revision 1) — then
@@ -583,8 +583,8 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
 - Web: `api.get(path, schema, opts?)` (and `post/put/patch(path, body, schema, opts?)`,
   `delete(path, schema, opts?)`) parses the 2xx body. A mismatch throws `ContractError` (an
   `ApiError` with `code: 'contract_mismatch'`, `endpoint`, `issues`, the server's and the client's
-  `contractRevision` and the server version), logs the issues and raises a strip „Serwer zwrócił
-  nieoczekiwane dane”; `/api/me` shows a full page with the same message.
+  `contractRevision` and the server version), logs the issues and raises a strip "The server returned
+  unexpected data"; `/api/me` shows a full page with the same message.
 - Forward compatible on purpose: loose objects (unknown fields pass through), `tolerantEnum`
   (an unknown value falls back to the option that offers the fewest actions — e.g. approval status →
   `cancelled`, role → `member`, run status → `running`), `droppable` optional sub-objects (a run
@@ -612,7 +612,7 @@ side fails `tsc`; `apps/server/test/api-contracts.test.ts` parses the real JSON.
   a new org (`HIVE_ORG_NAME`), next users → members of the oldest org.
 - Sessions are opaque tokens `hive_…` (only an HMAC is stored). Browser: httpOnly cookie
   `hive_session`. Desktop/mobile: `Authorization: Bearer`. Personal API tokens (client `api`,
-  Settings → Tokeny API) authenticate MCP and scripts.
+  Settings → API tokens) authenticate MCP and scripts.
 - Desktop flow: `GET /auth/google/start?client=desktop&redirect=<hive5://auth | http://127.0.0.1:<port>/…>&challenge=<S256>`
   → Google → `/auth/google/callback` → redirect with one-time `code` (120 s) → `POST /auth/exchange {code, verifier}` → `{ token, user, expiresAt }`.
 - `ALLOW_DEV_LOGIN=1` enables `POST /auth/dev-login {email, name?, client?}`.
@@ -676,7 +676,7 @@ export default defineWebModule({
     createRoute({ getParentRoute: () => parent, path: '/tasks', component: TasksPage }),
     createRoute({ getParentRoute: () => parent, path: '/tasks/$taskId', component: TaskPage }),
   ],
-  navItems: [{ to: '/tasks', label: 'Zadania', icon: KanbanSquare, order: 20 }],
+  navItems: [{ to: '/tasks', label: 'Tasks', icon: KanbanSquare, order: 20 }],
   sidebarSections: [],      // { id, nav: '/tasks', order, component, filters? } — section sidebar next to the rail
   settingsPanels: [],       // { id, label, icon, order, minRole?, component } — tabs in /settings
   Provider: undefined,      // context provider around the authenticated app
@@ -688,29 +688,29 @@ export default defineWebModule({
   For heavy pages (React Flow, kanban) lazy-load components: `component: lazyRouteComponent(() => import('./WorkflowEditor'))`.
 - Route params: `const { taskId } = useParams({ strict: false }) as { taskId: string }`.
   Links: `<Link to="/tasks/$taskId" params={{ taskId }}>`.
-- Desktop shell: icon rail (every nav item; badges from `useBadge`; Ustawienia, Claude limit rings and the
+- Desktop shell: icon rail (every nav item; badges from `useBadge`; Settings, Claude limit rings and the
   user menu in its footer) + section sidebar (only the `sidebarSections` whose `nav` is the active rail
   item; none → the page takes the full width; collapsible with ⌘\, remembered per user/device) + a top
   bar (sidebar toggle, org / project switcher, search, and `<TopBarSlot name="center|actions|panel">` for
   screens). `NavItem.match` adds path prefixes to a section; `useSectionSidebarOpen()` tells a page the
   sidebar is showing.
-- Nav order: Pulpit 1, Czat 10, Agenci 15, Zadania 20, Workflow 30, Automatyzacje 40, Wiedza 50, Pliki 55, Marketplace 60
-  (Ustawienia is core). Czat sidebar order: Nieprzeczytane 5, Kanały 10, Wiadomości 20.
+- Nav order: Dashboard 1, Chat 10, Agents 15, Tasks 20, Workflows 30, Automations 40, Knowledge 50, Files 55, Marketplace 60
+  (Settings is core). Chat sidebar order: Unread 5, Channels 10, Messages 20.
 - **Import only from `@/shell`, `@/ui`, `@hive/contracts` and your own module.** `@/shell` exports:
   `useSession()` (`user`, `org`, `orgs`, `projects`, `project` (current or null), `setProject`,
   `hasRole`, `settings`, `updateSettings`), `api` (`get/post/put/patch/delete`, sends cookie or
-  bearer + `x-hive-org`, throws `ApiError` with Polish message), `ws`, hooks `useWsEvent(type, fn)`,
+  bearer + `x-hive-org`, throws `ApiError` with a readable message), `ws`, hooks `useWsEvent(type, fn)`,
   `useWsTopic(topic)`, `useWsStatus()`, `usePresence(userId)`, `useOnlineUsers()`,
   `useTyping(channelId, threadId?)`, `queryClient`, `coreKeys`, `platform`, `ComingSoon`,
   sidebar building blocks `SidebarHeading`, `SidebarItem`, `SidebarAddButton`, and `PickProjectState`.
 - **Project context (D36, PLQ-460):** the top bar's project (`useSession().project`, stored as
   `UserSettings.currentProjectId`) is the only project context. Screens that show one project's data
-  (Pulpit, Skrzynka, „Poproś agenta”, Zadania, Wiedza › Zasady) read it and have no project select of
+  (Dashboard, Inbox, "Ask an agent", Tasks, Knowledge › Rules) read it and have no project select of
   their own; a screen that needs one project shows `PickProjectState` while the top bar says
-  „Wszystkie projekty”. Forms that assign an entity to a project (new channel, task from a message,
-  „Zleć zadanie”, workflow and run, automation, knowledge scope, rules, device paths) keep their own
+  "All projects". Forms that assign an entity to a project (new channel, task from a message,
+  "Assign task", workflow and run, automation, knowledge scope, rules, device paths) keep their own
   field; it starts from the top bar's project, except the org-or-project scope pickers of stop rules
-  and gate rules, which start at the organization. The board is chosen only on Zadania. The old `UserSettings.dashboard.projectId` is gone:
+  and gate rules, which start at the organization. The board is chosen only on Tasks. The old `UserSettings.dashboard.projectId` is gone:
   core migration 025 removes it and `PATCH /api/me/settings` drops it from every write.
   Nothing reachable from `@/shell` may import `src/app/modules.ts` (would create an import cycle).
 - Data: TanStack Query with keys prefixed by the module (`['tasks', projectId]`); invalidate on WS events:
@@ -774,7 +774,7 @@ Mock the network with `vi.stubGlobal('fetch', …)`. Example: `src/lib/ws.test.t
 - A failed (or stuck) **agent/action step can be completed by hand**:
   `POST /api/workflows/runs/:runId/steps/:nodeId/complete { output, comment? }` — opens a new
   attempt, stores the text as `output.result` (+ JSON block fields), saves the node's artifact and
-  continues the run (UI: „Uzupełnij ręcznie" in the run view). Without `output` the same endpoint
+  continues the run (UI: "Complete manually" in the run view). Without `output` the same endpoint
   completes `human_task` steps.
 - Steps with `workspace: 'none'` run in the agent's scratch dir even when the run has a task;
   otherwise a task run uses the git worktree `<HIVE_DATA_DIR>/workspaces/<taskId>`.
@@ -798,10 +798,10 @@ automation run, and the v2 parts: chat attachments, semantic knowledge search (o
 fallback), A2A against a fake v0.3 peer served by the script (+ a published Hive5 agent card), and a
 device runner (`hive5-core pair` + `hive5-core runner`, fake or — `SMOKE_CLAUDE=$(which claude)` —
 real Claude Code: one turn + one ask-first approval), the dashboard and a team handoff request,
-plus v3 (PLAN §15.1): przypomnienie → wywołanie, archiwizacja kanału tymczasowego (przesunięcie
-czasu przez `SMOKE_DATABASE_URL` bazy instancji testowej), obserwowany wątek + „Wyślij też na kanał”,
-odmowa polityki wołania agenta, `!stop`, karta reguł bramki z opinią agenta, kanał z szablonu z
-dokumentem, konflikt dokumentu (409) i Skrzynka. Na instancji testowej ustaw
+plus v3 (PLAN §15.1): reminder → firing, archiving a temporary channel (time shift
+through `SMOKE_DATABASE_URL` of the test instance's database), a followed thread + "Also send to channel",
+an agent call policy refusal, `!stop`, the gate rules card with an agent's opinion, a channel from a template with
+a document, a document conflict (409) and the Inbox. On the test instance set
 `HIVE_CHAT_REMINDER_TICK_MS=1000 HIVE_CHAT_TTL_SWEEP_MS=1000`. Agent governance (PLQ-439): consent
 rules (D25), stop rules (D33), autonomy levels (D32), plan-first (D35) and decision requests with a
 decision token (D30) over the API; with the fake device CLI also on real tool calls (a rule created

@@ -36,7 +36,7 @@ export function isOwnerCommand(body: string): boolean {
  * A private conversation (DM, group DM) is defined by its members (`dm_key`), so an agent
  * mentioned there that is not a member answers that one turn as a guest instead of joining —
  * otherwise a 1:1 with agent A would silently become a 3-way conversation under the 1:1's key
- * and „Napisz wiadomość” to A would keep landing in it. Channels keep the join-on-mention rule.
+ * and "Send a message" to A would keep landing in it. Channels keep the join-on-mention rule.
  */
 export function answersAsGuest(channelKind: string, isMember: boolean): boolean {
   return isDirectKind(channelKind) && !isMember;
@@ -120,58 +120,54 @@ export function buildAgentPrompt(input: {
   /** idea F3: picked by the channel router (no @mention) — why, and that it may pass */
   routedReason?: string;
 }): string {
-  const burst = [...(input.earlier ?? []), input.trigger.body].map((b) => stripMentionMarkup(b) || '(wiadomość bez tekstu — tylko załączniki)');
+  const burst = [...(input.earlier ?? []), input.trigger.body].map((b) => stripMentionMarkup(b) || '(message without text, only attachments)');
   const many = burst.length > 1;
-  const where = input.inThread ? ' (w wątku)' : '';
+  const where = input.inThread ? ' (in a thread)' : '';
   return [
-    `Jesteś agentem „${input.agentName}” w czacie zespołu Hive5 (${input.where}).`,
+    `You are the agent "${input.agentName}" in the Hive5 team chat (${input.where}).`,
     ...(input.guest
       ? [
           many
-            ? 'Zaproszono Cię wzmianką do tej prywatnej rozmowy jako gościa: odpowiadasz tylko na te wiadomości i nie zostajesz uczestnikiem rozmowy.'
-            : 'Zaproszono Cię wzmianką do tej prywatnej rozmowy jako gościa: odpowiadasz tylko na tę jedną wiadomość i nie zostajesz uczestnikiem rozmowy.',
+            ? 'You were invited to this private conversation by a mention as a guest: you answer only these messages and do not become a participant of the conversation.'
+            : 'You were invited to this private conversation by a mention as a guest: you answer only this one message and do not become a participant of the conversation.',
         ]
       : []),
-    'Poniżej ostatnie wiadomości rozmowy (najstarsze pierwsze):',
+    'Below are the latest messages of the conversation (oldest first):',
     '',
     '<transcript>',
     input.transcript,
     '</transcript>',
     '',
     ...(many
-      ? [
-          `${input.trigger.authorName} wysłał(a) kilka wiadomości jedna po drugiej${where}. Odpowiedz na nie razem, jedną odpowiedzią:`,
-          '',
-          ...burst.map((b, i) => `${i + 1}. ${b.replace(/\n/g, '\n   ')}`),
-        ]
-      : [`Odpowiedz na ostatnią wiadomość od ${input.trigger.authorName}${where}:`, '', burst[0]!]),
+      ? [`${input.trigger.authorName} sent several messages one after another${where}. Answer them together, in one reply:`, '', ...burst.map((b, i) => `${i + 1}. ${b.replace(/\n/g, '\n   ')}`)]
+      : [`Answer the latest message from ${input.trigger.authorName}${where}:`, '', burst[0]!]),
     '',
     ...(input.attachments ? [input.attachments, ''] : []),
     ...(input.routedReason !== undefined ? [routedPromptNote(input.routedReason), ''] : []),
-    'Twoja odpowiedź zostanie opublikowana w czacie jako wiadomość markdown — pisz zwięźle, w języku rozmówcy.',
+    'Your reply will be posted in the chat as a markdown message. Write concisely, in the language of the person you talk to.',
   ].join('\n');
 }
 
 /** Reply text of a chat turn that could not run on the caller's account (PLQ-414). */
 export function payerBlockedText(reason: PayerBlockReason, callerName: string): string {
   return reason === 'no_account'
-    ? `Nie odpowiedziałem: ${callerName} nie ma połączonego konta Claude, a odpowiadam na limicie osoby, która mnie wywołała.`
-    : `Nie odpowiedziałem: limit Claude osoby ${callerName} jest wyczerpany, a odpowiadam na limicie osoby, która mnie wywołała.`;
+    ? `I did not reply: ${callerName} has no connected Claude account, and I reply on the limit of the person who called me.`
+    : `I did not reply: the Claude limit of ${callerName} is used up, and I reply on the limit of the person who called me.`;
 }
 
 /** Title of a chat-started run for lists: the person's message, not the wrapper prompt. */
 export function chatRunTitle(channel: { kind: string; name: string }, body: string, routed = false): string {
   const text = stripMentionMarkup(body).replace(/\s+/g, ' ').trim();
-  const where = channel.kind === 'public' || channel.kind === 'private' ? (routed ? `Bez wzmianki w #${channel.name}` : `Wzmianka w #${channel.name}`) : 'Wiadomość prywatna';
+  const where = channel.kind === 'public' || channel.kind === 'private' ? (routed ? `No mention in #${channel.name}` : `Mention in #${channel.name}`) : 'Direct message';
   const short = text.length > 160 ? `${text.slice(0, 159)}…` : text;
-  return short ? `${where}: ${short}` : `${where} (załączniki)`;
+  return short ? `${where}: ${short}` : `${where} (attachments)`;
 }
 
 // ---- idea F4: one turn for a burst of messages, steering a turn in progress ---------------------
 
 /** quiet time after a person's last message before the agent answers the burst (HIVE_CHAT_BATCH_MS) */
 export const DEFAULT_BATCH_MS = 2000;
-/** a message ending with „?” usually closes the thought: wait only this long after it */
+/** a message ending with "?" usually closes the thought: wait only this long after it */
 const QUESTION_BATCH_MS = 600;
 /** a person who keeps writing never delays the answer by more than this many windows */
 const MAX_BATCH_WINDOWS = 4;
@@ -207,7 +203,13 @@ export function placeKey(m: Pick<Message, 'channelId' | 'threadId' | 'conversati
 
 /** What a running agent gets when the person writes again mid-turn. */
 export function steerText(authorName: string, body: string): string {
-  return [`${authorName} dopisał(a) w czacie, gdy pracujesz nad odpowiedzią:`, '', stripMentionMarkup(body), '', 'Uwzględnij to w bieżącej odpowiedzi i krótko zaznacz, że to widzisz.'].join('\n');
+  return [
+    `${authorName} added in the chat while you are working on the reply:`,
+    '',
+    stripMentionMarkup(body),
+    '',
+    'Take it into account in the current reply and briefly mention that you see it.',
+  ].join('\n');
 }
 
 /**
@@ -324,7 +326,7 @@ export class AgentRunner {
     // PLQ-432: a decision card waits for a person — it never starts, joins or routes an agent turn
     if (typeof message.metadata['decisionId'] === 'string') return;
     const { agentIds, actingUserId, depth } = await this.targetsFor(message);
-    // in a channel „a jeszcze…” without a new @mention joins the burst the same person just
+    // in a channel "and also…" without a new @mention joins the burst the same person just
     // addressed to an agent there (in a private conversation members get every message anyway,
     // and a guest answers only what mentions it)
     if (this.#batches.size && message.author.kind === 'user' && !message.deletedAt && message.metadata['streaming'] !== true) {
@@ -347,7 +349,7 @@ export class AgentRunner {
     await Promise.all(agentIds.map((agentId) => this.#dispatch(agentId, message, actingUserId, depth)));
   }
 
-  /** F12: „Kontynuuj (+N)” on a braked chain — start the runs it stopped at (still addressed by the message). */
+  /** F12: "Continue (+N)" on a braked chain; start the runs it stopped at (still addressed by the message). */
   async continueChain(message: Message, agentIds: Id[]): Promise<void> {
     const { agentIds: targets, actingUserId, depth } = await this.targetsFor(message);
     if (!actingUserId) return;
@@ -428,7 +430,7 @@ export class AgentRunner {
     const key = turnKey(pick.agentId, messages.at(-1)!, actingUserId);
     // the person @mentioned that agent meanwhile: that turn answers, no routed one on top
     if (this.#turns.has(key) || this.#batches.has(key)) {
-      await this.#router!.settle(pick.routing.decisionId, 'agent_failed', 'Ta osoba rozmawia już z agentem w tym miejscu');
+      await this.#router!.settle(pick.routing.decisionId, 'agent_failed', 'This person is already talking to an agent here');
       return;
     }
     this.#routedTurns.set(place, pick.agentId);
@@ -529,7 +531,7 @@ export class AgentRunner {
       if (this.#turns.get(key) === turn) this.#turns.delete(key);
     }
     if (!turn.queued.length) return;
-    // the queued messages get their own turn now (or none after „Zatrzymaj”): the marker goes
+    // the queued messages get their own turn now (or none after "Stop"): the marker goes
     await Promise.all(turn.queued.map((m) => this.#chat.annotateMessage(m.id, { agentSteer: null }).catch(() => {})));
     if (turn.cancelled || this.#closed) return;
     const current = (await Promise.all(turn.queued.map((m) => this.#chat.getMessage(m.id).catch(() => null)))).filter((m): m is ChatMessage => m !== null && !m.deletedAt);
@@ -545,7 +547,7 @@ export class AgentRunner {
     // attachments cannot be handed to a turn in progress — they go with the next turn
     if (runId && turn.replyId && !turn.cancelled && agents?.steerRun && message.attachments.length === 0) {
       const channel = await this.#chat.getChannelRow(message.channelId);
-      const name = channel ? (await this.#chat.nameResolver(channel.orgId, [message.author]))(message.author) : 'Osoba';
+      const name = channel ? (await this.#chat.nameResolver(channel.orgId, [message.author]))(message.author) : 'Someone';
       try {
         await agents.steerRun(runId, steerText(name, message.body), { id: actingUserId, name });
         const mark: AgentSteerMark = { agentId, replyId: turn.replyId, state: 'steered' };
@@ -576,7 +578,7 @@ export class AgentRunner {
         channelId: channel.id,
         threadId: trigger.threadId,
         author: { kind: 'system' },
-        body: 'Moduł agentów jest niedostępny — agent nie może teraz odpowiedzieć.',
+        body: 'The agents module is unavailable; the agent cannot reply now.',
         metadata: { kind: 'agent_unavailable', agentId },
         conversationId: trigger.conversationId ?? null,
       });
@@ -595,7 +597,7 @@ export class AgentRunner {
     const imported = conversationId ? ((await this.#chat.conversations.get(conversationId))?.import ?? null) : null;
     const claudeImport = imported?.continuedAt && imported.importedBy === actingUserId ? imported : null;
     const nameOf = await this.#chat.nameResolver(channel.orgId, [...history.map((m) => m.author), trigger.author]);
-    const where = channel.kind === 'public' || channel.kind === 'private' ? `kanał #${channel.name}` : 'wiadomość prywatna';
+    const where = channel.kind === 'public' || channel.kind === 'private' ? `channel #${channel.name}` : 'direct message';
     const transcript = renderTranscript(history, { nameOf });
     const attachments = batch.flatMap((m) => m.attachments);
     const attachmentInput = await this.#attachmentInput(trigger.id, attachments);
@@ -649,7 +651,7 @@ export class AgentRunner {
       if (event.type === 'tool_use') void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: event.name }, { audience });
       if (event.type === 'tool_result') void this.#ctx.bus.emit('chat.agent.activity', { channelId: channel.id, messageId: placeholder.id, agentId, activity: null }, { audience });
       if (!acc.push(event)) return;
-      // a routed agent may answer just „[PASS]” — nothing is shown until the text can't be one
+      // a routed agent may answer just "[PASS]"; nothing is shown until the text can't be one
       if (routed && mayBecomeRouterPass(acc.text)) return;
       const wait = STREAM_THROTTLE_MS - (Date.now() - lastEmit);
       if (wait <= 0) flush();
@@ -703,13 +705,13 @@ export class AgentRunner {
       // conversation: there it is a guest for this turn (answersAsGuest).
       if (!guest && !isDirectKind(channel.kind) && !isOwnerCommand(trigger.body) && !(await this.#chat.getMember(channel.id, 'agent', agentId)))
         await this.#chat.addMembers(channel.id, [{ kind: 'agent', id: agentId }], { kind: 'user', id: actingUserId }, { validated: true });
-      if (active.cancelled) await handle.cancel('Anulowano w czacie');
+      if (active.cancelled) await handle.cancel('Cancelled in the chat');
       const done = await handle.done;
       status = done.status;
       error = done.error;
       result = done.result;
     } catch (err) {
-      error = (err as Error).message || 'Nieznany błąd';
+      error = (err as Error).message || 'Unknown error';
     } finally {
       off?.();
       if (timer) clearTimeout(timer);
@@ -723,7 +725,7 @@ export class AgentRunner {
     }
 
     // PLQ-414: the payer has no account / no limit left — no fallback to anyone else's account;
-    // the message carries `payerBlocked` and the chat offers „Zleć wykonanie…” to the payer
+    // the message carries `payerBlocked` and the chat offers "Hand off…" to the payer
     const blocked: PayerBlockReason | null = status === 'failed' && runId ? payerBlockReason(error) : null;
     let body = acc.text || result?.trim() || '';
     // idea F3: a routed turn that passed, or never started (refused, no module), leaves no trace in
@@ -746,12 +748,12 @@ export class AgentRunner {
       this.#finishing.delete(placeholder.id);
       return null;
     }
-    if (status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Odpowiedź przerwana._`;
+    if (status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Reply stopped._`;
     else if (blocked) body = `${body}${body ? '\n\n' : ''}> ⚠️ ${payerBlockedText(blocked, nameOf(trigger.author))}`;
-    else if (status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ Agent nie mógł odpowiedzieć: ${error ?? 'nieznany błąd'}`;
-    else if (!body) body = '_(brak odpowiedzi)_';
+    else if (status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ The agent could not reply: ${error ?? 'unknown error'}`;
+    else if (!body) body = '_(no reply)_';
 
-    // PLQ-414: the human behind the trigger paid (their Claude limit) — „na limicie: …”; only for
+    // PLQ-414: the human behind the trigger paid (their Claude limit): "on the limit of: …"; only for
     // turns that really started a run (not refusals or owner commands)
     const paid = runId !== null && !isOwnerCommand(trigger.body);
     const final = await this.#chat.finalizeMessage(placeholder.id, body, {
@@ -777,19 +779,19 @@ export class AgentRunner {
   async #attachmentInput(triggerId: Id, attachments: Message['attachments']): Promise<{ promptSuffix: string; inlined: Id[] }> {
     if (!attachments.length) return { promptSuffix: '', inlined: [] };
     const files = this.#ctx.services.optional('files');
-    if (!files) return { promptSuffix: `Załączniki: ${attachments.map((a) => a.name).join(', ')}.`, inlined: [] };
+    if (!files) return { promptSuffix: `Attachments: ${attachments.map((a) => a.name).join(', ')}.`, inlined: [] };
     try {
       const input = await files.prepareRunInput({ attachments, runId: triggerId, textOnly: true });
       return { promptSuffix: input.promptSuffix, inlined: input.inlined };
     } catch (err) {
       this.#ctx.log.warn({ err, messageId: triggerId }, 'attachment input failed');
-      return { promptSuffix: `Załączniki: ${attachments.map((a) => a.name).join(', ')}.`, inlined: [] };
+      return { promptSuffix: `Attachments: ${attachments.map((a) => a.name).join(', ')}.`, inlined: [] };
     }
   }
 
   /**
    * F7: the reply of a run paused near the payer's limit says so (`metadata.limitPaused`) instead of
-   * „Pisze odpowiedź…”; the text streamed so far is stored with it (the update carries the body).
+   * "Writing a reply…"; the text streamed so far is stored with it (the update carries the body).
    */
   async markPaused(runId: Id, paused: boolean, reason: LimitPauseReason = 'limit'): Promise<void> {
     await this.#annotateWaiting(runId, { limitPaused: paused, pauseReason: reason });
@@ -822,9 +824,9 @@ export class AgentRunner {
     const channel = await this.#chat.getChannelRow(message.channelId);
     if (!channel) return;
     let body = message.body.trim() || done.result?.trim() || '';
-    if (done.status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Odpowiedź przerwana._`;
-    else if (done.status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ Agent nie mógł odpowiedzieć: ${done.error ?? 'nieznany błąd'}`;
-    else if (!body) body = '_(brak odpowiedzi)_';
+    if (done.status === 'cancelled') body = `${body}${body ? '\n\n' : ''}_Reply stopped._`;
+    else if (done.status !== 'succeeded') body = `${body}${body ? '\n\n' : ''}> ⚠️ The agent could not reply: ${done.error ?? 'unknown error'}`;
+    else if (!body) body = '_(no reply)_';
     const payerId = typeof message.metadata['actingUserId'] === 'string' ? message.metadata['actingUserId'] : null;
     const final = await this.#chat.finalizeMessage(message.id, body, { streaming: false, runId, status: done.status, ...(payerId ? { payerId } : {}) });
     const audience = this.#chat.audience(channel);
@@ -837,7 +839,7 @@ export class AgentRunner {
     const run = this.#active.get(messageId);
     if (!run) return false;
     run.cancelled = true;
-    await run.handle?.cancel('Anulowano w czacie');
+    await run.handle?.cancel('Cancelled in the chat');
     return true;
   }
 

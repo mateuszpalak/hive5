@@ -182,7 +182,7 @@ export async function buildApp(opts: BuildOptions): Promise<HiveApp> {
     if (hasWeb && req.method === 'GET' && !NON_SPA_PREFIXES.some((p) => path.startsWith(p))) {
       return reply.type('text/html').sendFile('index.html');
     }
-    return reply.status(404).send(apiErrorBody('not_found', `Nie znaleziono: ${req.method} ${path}`));
+    return reply.status(404).send(apiErrorBody('not_found', `Not found: ${req.method} ${path}`));
   });
 
   await app.ready();

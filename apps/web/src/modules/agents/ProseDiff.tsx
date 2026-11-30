@@ -3,9 +3,9 @@ import { diffLines, diffWordsWithSpace, type Change } from 'diff';
 import { cn } from '@/ui';
 
 /**
- * Readable diff of two prose texts (agent instructions). „Słowa” marks changed words inline in
- * the running text; „Linie” lists changed lines. Long unchanged stretches fold into „⋯ N linii bez
- * zmian” (click to show).
+ * Readable diff of two prose texts (agent instructions). "Words" marks changed words inline in
+ * the running text; "Lines" lists changed lines. Long unchanged stretches fold into "⋯ N unchanged
+ * lines" (click to show).
  */
 
 export interface DiffStats {

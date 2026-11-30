@@ -32,7 +32,7 @@ export function isDirty(d: Draft): boolean {
   return d.title !== d.baseTitle || d.body.replace(/\s+$/, '') !== d.baseBody.replace(/\s+$/, '');
 }
 
-/** „Połącz” — rebase the draft on a newer document with a three-way merge. */
+/** "Merge": rebase the draft on a newer document with a three-way merge. */
 export function mergeDraft(d: Draft, current: CanvasDocument): { draft: Draft; conflicts: number } {
   const merged = threeWayMerge(d.baseBody, d.body, current.body, { mine: 'Twoja wersja', theirs: `Wersja ${current.revision}` });
   const title = d.title !== d.baseTitle ? d.title : current.title;
@@ -43,7 +43,7 @@ const byteLength = (s: string) => new TextEncoder().encode(s).length;
 
 /**
  * Channel document (PLAN §15.1 p.11): preview, editor with live preview, revision history with
- * diff and restore, conflict handling and „Opublikuj do wiedzy”. Used as the side panel of the
+ * diff and restore, conflict handling and "Publish to knowledge". Used as the side panel of the
  * channel view and as the full page /canvas/$channelId.
  */
 export function ChannelCanvas({ channelId, channelName, layout, onClose }: { channelId: Id; channelName?: string; layout: 'panel' | 'page'; onClose?: () => void }) {

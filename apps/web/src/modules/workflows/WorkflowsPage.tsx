@@ -225,7 +225,7 @@ function NewWorkflowDialog({ open, onClose }: { open: boolean; onClose: () => vo
 export function ApprovalCard({ approval, memberName, viewerId }: { approval: PendingApproval; memberName: (id: string) => string; viewerId?: string }) {
   const { progress, waiting } = gateSummary(approval, memberName, viewerId);
   const satisfied = approval.card?.satisfied === true;
-  // the approvers rule is the „czeka na” line; list what else is still open
+  // the approvers rule is the "waiting for" line; list what else is still open
   const missing = approval.card ? approval.card.requirements.filter((r) => r.state !== 'met' && r.id !== 'approvers') : [];
   return (
     <Card className="flex flex-col gap-3 p-4" data-testid="approval-card">

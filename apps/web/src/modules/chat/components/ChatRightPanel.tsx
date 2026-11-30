@@ -14,7 +14,7 @@ export interface ChatPanelOptions {
 
 /**
  * The chat's right sidebar (PLQ-444): EITHER the profile someone clicked in the conversation
- * (PLQ-463) OR the conversation's own options. The profile sits on top: „Wróć” / Esc goes back to
+ * (PLQ-463) OR the conversation's own options. The profile sits on top: "Back" / Esc goes back to
  * the options; without options it closes the sidebar. Closing the sidebar or changing the channel
  * forgets the profile.
  */

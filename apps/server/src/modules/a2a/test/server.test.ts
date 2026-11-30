@@ -39,8 +39,8 @@ beforeAll(async () => {
   const [org] = await t.identity.listOrgs(a.user.id);
   orgId = org!.id;
   orgSlug = org!.slug;
-  reviewer = await fakeAgents.addAgent(orgId, { slug: 'code-reviewer', name: 'Code Reviewer', role: 'Recenzent kodu', description: 'Robi review PR', skills: ['review-checklist'] });
-  hidden = await fakeAgents.addAgent(orgId, { slug: 'tajny', name: 'Tajny' });
+  reviewer = await fakeAgents.addAgent(orgId, { slug: 'code-reviewer', name: 'Code Reviewer', role: 'Code reviewer', description: 'Reviews PRs', skills: ['review-checklist'] });
+  hidden = await fakeAgents.addAgent(orgId, { slug: 'secret', name: 'Secret' });
 });
 afterAll(() => t.close());
 
@@ -69,7 +69,7 @@ describe('publishing', () => {
     expect(legacy.json()).toMatchObject({
       protocolVersion: '0.3.0',
       name: 'Code Reviewer',
-      description: 'Recenzent kodu — Robi review PR',
+      description: 'Code reviewer: Reviews PRs',
       url: `${BASE}${endpoint()}`,
       preferredTransport: 'JSONRPC',
       capabilities: { streaming: true },
@@ -87,8 +87,8 @@ describe('publishing', () => {
       version: '1.4.0',
     });
     // not published → 404; unknown org → 404
-    expect((await t.app.inject({ method: 'GET', url: `/a2a/${orgSlug}/tajny/.well-known/agent-card.json` })).statusCode).toBe(404);
-    expect((await t.app.inject({ method: 'GET', url: `/a2a/nie-ma/code-reviewer/.well-known/agent-card.json` })).statusCode).toBe(404);
+    expect((await t.app.inject({ method: 'GET', url: `/a2a/${orgSlug}/secret/.well-known/agent-card.json` })).statusCode).toBe(404);
+    expect((await t.app.inject({ method: 'GET', url: `/a2a/missing/code-reviewer/.well-known/agent-card.json` })).statusCode).toBe(404);
   });
 
   it('can hide the card behind a token and override advertised skills', async () => {
@@ -96,24 +96,24 @@ describe('publishing', () => {
       method: 'PUT',
       url: `/api/a2a/exposures/${hidden.id}`,
       headers: t.bearer(owner.token),
-      payload: { enabled: true, cardPublic: false, skills: [{ id: 'sekrety', name: 'Sekrety', description: 'Zna sekrety', tags: ['x'] }] },
+      payload: { enabled: true, cardPublic: false, skills: [{ id: 'secrets', name: 'Secrets', description: 'Knows secrets', tags: ['x'] }] },
     });
-    const url = `/a2a/${orgSlug}/tajny/.well-known/agent-card.json`;
+    const url = `/a2a/${orgSlug}/secret/.well-known/agent-card.json`;
     const anon = await t.app.inject({ method: 'GET', url });
     expect(anon.statusCode).toBe(401);
     expect(anon.headers['www-authenticate']).toBe('Bearer');
     const authed = await t.app.inject({ method: 'GET', url, headers: t.bearer(member.apiToken) });
     expect(authed.statusCode).toBe(200);
-    expect(authed.json()).toMatchObject({ skills: [{ id: 'sekrety', name: 'Sekrety' }] });
+    expect(authed.json()).toMatchObject({ skills: [{ id: 'secrets', name: 'Secrets' }] });
     const preview = await t.app.inject({ method: 'GET', url: `/api/a2a/exposures/${hidden.id}/card`, headers: t.bearer(member.token) });
-    expect(preview.json()).toMatchObject({ card: { name: 'Tajny' } });
+    expect(preview.json()).toMatchObject({ card: { name: 'Secret' } });
   });
 });
 
 /**
  * The desktop app's webview (origin tauri://localhost) calls the server cross-origin with a bearer token.
- * Before CORS allowed PUT, the preflight failed and the toggle in Ustawienia → Agenci A2A showed
- * "Brak połączenia z serwerem Hive5".
+ * Before CORS allowed PUT, the preflight failed and the toggle in Settings → A2A agents showed
+ * "No connection to the Hive5 server".
  */
 describe('publish toggle from the desktop app', () => {
   const ORIGIN = 'tauri://localhost';
@@ -156,13 +156,13 @@ describe('publish toggle from the desktop app', () => {
     expect(member403.headers['access-control-allow-origin']).toBe(ORIGIN);
     expect(member403.json()).toMatchObject({ error: { code: 'forbidden' } });
 
-    const invalid = await put(agent.id, owner.token, { enabled: 'tak' });
+    const invalid = await put(agent.id, owner.token, { enabled: 'yes' });
     expect(invalid.statusCode).toBe(400);
     expect(invalid.headers['access-control-allow-origin']).toBe(ORIGIN);
 
     const unknown = await put('00000000-0000-4000-8000-000000000000', owner.token, { enabled: true });
     expect(unknown.statusCode).toBe(404);
-    expect(unknown.json()).toMatchObject({ error: { message: 'Nie znaleziono agenta' } });
+    expect(unknown.json()).toMatchObject({ error: { message: 'Agent not found' } });
   });
 
   it('refuses to publish an archived agent', async () => {
@@ -184,29 +184,29 @@ describe('JSON-RPC endpoint', () => {
   });
 
   it('requires a personal API token of an org member', async () => {
-    const none = await rpc(endpoint(), legacySend('hej'));
+    const none = await rpc(endpoint(), legacySend('hey'));
     expect(none.statusCode).toBe(401);
     expect(none.json()).toMatchObject({ jsonrpc: '2.0', id: 1, error: { code: -32040 } });
-    const session = await rpc(endpoint(), legacySend('hej'), t.bearer(owner.token));
+    const session = await rpc(endpoint(), legacySend('hey'), t.bearer(owner.token));
     expect(session.statusCode).toBe(401);
 
     const outsider = await t.login('ewa@example.com', 'Ewa');
     await t.db`DELETE FROM org_members WHERE user_id = ${outsider.user.id}`;
     const [other] = await t.db<{ id: Id }[]>`INSERT INTO orgs (name, slug) VALUES ('Inna', 'inna') RETURNING id`;
     await t.db`INSERT INTO org_members (org_id, user_id, role) VALUES (${other!.id}, ${outsider.user.id}, 'owner')`;
-    const foreign = await rpc(endpoint(), legacySend('hej'), t.bearer(await apiToken(outsider.token)));
+    const foreign = await rpc(endpoint(), legacySend('hey'), t.bearer(await apiToken(outsider.token)));
     expect(foreign.statusCode).toBe(403);
     expect(fakeAgents.runs).toHaveLength(0);
   });
 
   it('answers v0.3 message/send as the token owner and keeps tasks private', async () => {
-    const res = await rpc(endpoint(), legacySend('Przejrzyj PR #12'), t.bearer(member.apiToken));
+    const res = await rpc(endpoint(), legacySend('Review PR #12'), t.bearer(member.apiToken));
     expect(res.statusCode).toBe(200);
     const result = (res.json() as { result: Record<string, unknown> }).result;
     expect(result).toMatchObject({
       kind: 'task',
-      status: { state: 'completed', message: { role: 'agent', parts: [{ kind: 'text', text: 'Odpowiedź na: Przejrzyj PR #12' }] } },
-      artifacts: [{ name: 'Odpowiedź', parts: [{ kind: 'text', text: 'Odpowiedź na: Przejrzyj PR #12' }] }],
+      status: { state: 'completed', message: { role: 'agent', parts: [{ kind: 'text', text: 'Answer to: Review PR #12' }] } },
+      artifacts: [{ name: 'Answer', parts: [{ kind: 'text', text: 'Answer to: Review PR #12' }] }],
     });
     const run = fakeAgents.runs.at(-1)!;
     expect(run.agentId).toBe(reviewer.id);
@@ -222,11 +222,11 @@ describe('JSON-RPC endpoint', () => {
   });
 
   it('reports failed runs and malformed requests', async () => {
-    const failed = await rpc(endpoint(), legacySend('zepsuj to'), t.bearer(member.apiToken));
-    expect(failed.json()).toMatchObject({ result: { status: { state: 'failed', message: { parts: [{ text: expect.stringContaining('Brak połączonego konta Claude') }] } } } });
-    const parse = await t.app.inject({ method: 'POST', url: endpoint(), headers: { 'content-type': 'application/json', ...t.bearer(member.apiToken) }, payload: '{nie json' });
+    const failed = await rpc(endpoint(), legacySend('breakit now'), t.bearer(member.apiToken));
+    expect(failed.json()).toMatchObject({ result: { status: { state: 'failed', message: { parts: [{ text: expect.stringContaining('No connected Claude account') }] } } } });
+    const parse = await t.app.inject({ method: 'POST', url: endpoint(), headers: { 'content-type': 'application/json', ...t.bearer(member.apiToken) }, payload: '{not json' });
     expect(parse.json()).toMatchObject({ error: { code: -32700 } });
-    const unknown = await rpc(endpoint(), { jsonrpc: '2.0', id: 9, method: 'nie/istnieje', params: {} }, t.bearer(member.apiToken));
+    const unknown = await rpc(endpoint(), { jsonrpc: '2.0', id: 9, method: 'no/such', params: {} }, t.bearer(member.apiToken));
     expect(unknown.json()).toMatchObject({ id: 9, error: { code: -32601 } });
   });
 
@@ -241,7 +241,7 @@ describe('JSON-RPC endpoint', () => {
       metadata: undefined,
     });
 
-    const first = await client.sendMessage(req('pierwsza'));
+    const first = await client.sendMessage(req('first'));
     expect('role' in first).toBe(false);
     const task = first as Exclude<typeof first, Message>;
     expect(task.status?.state).toBe(TaskState.TASK_STATE_COMPLETED);
@@ -253,7 +253,7 @@ describe('JSON-RPC endpoint', () => {
     expect(last?.$case === 'statusUpdate' && last.value.status?.state).toBe(TaskState.TASK_STATE_COMPLETED);
     expect(fakeAgents.runs.at(-1)!.options.context).toMatchObject({ conversationKey: `a2a:${task.contextId}` });
 
-    const pending = await client.sendMessage(req('pracuj wolno', { returnImmediately: true }));
+    const pending = await client.sendMessage(req('work slowly', { returnImmediately: true }));
     const pendingTask = pending as Exclude<typeof pending, Message>;
     expect(pendingTask.status?.state).not.toBe(TaskState.TASK_STATE_COMPLETED);
     await new Promise((r) => setTimeout(r, 30));
@@ -268,25 +268,25 @@ describe('JSON-RPC endpoint', () => {
   it('marks tasks interrupted by a restart as failed', async () => {
     const res = await rpc(
       endpoint(),
-      { jsonrpc: '2.0', id: 5, method: 'SendMessage', params: { message: { messageId: 'r1', role: 'ROLE_USER', parts: [{ text: 'pracuj wolno' }] }, configuration: { returnImmediately: true } } },
+      { jsonrpc: '2.0', id: 5, method: 'SendMessage', params: { message: { messageId: 'r1', role: 'ROLE_USER', parts: [{ text: 'work slowly' }] }, configuration: { returnImmediately: true } } },
       { ...t.bearer(member.apiToken), 'a2a-version': '1.0' },
     );
     const id = (res.json() as { result: { task: { id: string } } }).result.task.id;
     await new Promise((r) => setTimeout(r, 30));
     expect(await markInterruptedTasks(t.db)).toMatchObject({ served: 1 });
     const get = await rpc(endpoint(), { jsonrpc: '2.0', id: 6, method: 'GetTask', params: { id } }, { ...t.bearer(member.apiToken), 'a2a-version': '1.0' });
-    expect(get.json()).toMatchObject({ result: { id, status: { state: 'TASK_STATE_FAILED', message: { parts: [{ text: 'Przerwane przez restart serwera Hive5' }] } } } });
+    expect(get.json()).toMatchObject({ result: { id, status: { state: 'TASK_STATE_FAILED', message: { parts: [{ text: 'Interrupted by a Hive5 server restart' }] } } } });
     await fakeAgents.runs.at(-1)!.cancel?.();
   });
 
   it('stops serving when unpublished', async () => {
     await t.app.inject({ method: 'PUT', url: `/api/a2a/exposures/${hidden.id}`, headers: t.bearer(owner.token), payload: { enabled: false } });
-    const res = await rpc(`/a2a/${orgSlug}/tajny`, legacySend('hej'), t.bearer(member.apiToken));
+    const res = await rpc(`/a2a/${orgSlug}/secret`, legacySend('hey'), t.bearer(member.apiToken));
     expect(res.statusCode).toBe(404);
     const list = await t.app.inject({ method: 'GET', url: '/api/a2a/exposures', headers: t.bearer(member.token) });
     expect((list.json() as { agents: { agentId: Id; published: boolean; customSkills: unknown }[] }).agents.find((a) => a.agentId === hidden.id)).toMatchObject({
       published: false,
-      customSkills: [{ id: 'sekrety' }],
+      customSkills: [{ id: 'secrets' }],
     });
   });
 });

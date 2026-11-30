@@ -5,7 +5,7 @@ import { catalogKeys } from './catalog-keys';
 import { useSession } from '../app/session';
 
 /**
- * Reading the catalog (/api/marketplace): the marketplace module and the agents module's „Nowy agent”
+ * Reading the catalog (/api/marketplace): the marketplace module and the agents module's "New agent"
  * gallery share these query keys, so both see one cache. Installing and org items stay in the
  * marketplace module.
  */

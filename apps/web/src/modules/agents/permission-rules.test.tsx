@@ -26,7 +26,7 @@ const base: AgentApproval = {
   orgId: 'o1',
   actingUserId: 'u1',
   kind: 'tool',
-  title: 'Uruchomienie polecenia: npm test -- --watch=false',
+  title: 'Run command: npm test -- --watch=false',
   detail: '',
   tool: 'Bash',
   input: { command: 'npm test -- --watch=false' },

@@ -410,7 +410,7 @@ function BarMenu({ at, prefs, onChange, onClose }: { at: { x: number; y: number 
 
 /**
  * Status bar on the bottom edge of the content column (desktop and browser, md+; phones keep their
- * bottom navigation instead). Every item can be switched off in Ustawienia → Aplikacja or with a
+ * bottom navigation instead). Every item can be switched off in Settings → App or with a
  * right click on the bar.
  */
 export function StatusBar() {
@@ -431,7 +431,7 @@ export function StatusBar() {
   const inbox = useFeature(PREVIEW_FEATURE_IDS.inbox);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
-  // limits re-render once a minute so „odnowi się za …” stays right
+  // limits re-render once a minute so "resets in …" stays right
   const [now, setNow] = useState(() => Date.now());
   const limitsOn = show('limits');
   useEffect(() => {

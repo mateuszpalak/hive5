@@ -149,7 +149,7 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const body = updateDocSchema.parse(req.body);
     const user = auth.user(req);
     const existing = await k.readDoc({ docId: id, viewer: me(req) });
-    if (!existing) throw notFound('Dokument nie istnieje');
+    if (!existing) throw notFound('The document does not exist');
     const scope = body.scope ? toKnowledgeScope(body.scope, existing.scope.orgId, user.id) : existing.scope;
     const doc = await k.write({
       id,
@@ -222,7 +222,7 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const org = auth.org(req);
     const owner = agentId ? ({ kind: 'agent', id: agentId } as const) : ({ kind: 'user', id: auth.user(req).id } as const);
     const viewer = await k.resolveViewer(me(req), org.id);
-    if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && (await agentOwnerSees(owner, auth.user(req).id)))) throw forbidden('Brak uprawnień do tej pamięci');
+    if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && (await agentOwnerSees(owner, auth.user(req).id)))) throw forbidden('No permission for this memory');
     const memory = await k.remember({ orgId: org.id, owner, content: body.content, tags: body.tags });
     return reply.status(201).send({ memory });
   });
@@ -237,10 +237,10 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const isOwner = await agentOwnerSees(owner, auth.user(req).id);
     // the agent's owner manages its memory too (PLQ-414), not only admins
     if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
-    // „Udostępnij zespołowi”: only the agent's owner shares an owner-only memory (PLQ-414)
-    if (body.visibility && (owner.kind !== 'agent' || !isOwner)) throw forbidden('Pamięć agenta może udostępnić zespołowi tylko właściciel agenta');
+    // "Share with the team": only the agent's owner shares an owner-only memory (PLQ-414)
+    if (body.visibility && (owner.kind !== 'agent' || !isOwner)) throw forbidden('Only the agent owner can share the agent memory with the team');
     const memory = await k.updateMemory({ orgId: org.id, owner, memoryId: id, ...strip(body), ...(isOwner ? {} : { sharedOnly: true }) });
-    if (!memory) throw notFound('Wpis nie istnieje');
+    if (!memory) throw notFound('The entry does not exist');
     return { memory };
   });
 
@@ -253,7 +253,7 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const isOwner = await agentOwnerSees(owner, auth.user(req).id);
     // the agent's owner manages its memory too (PLQ-414), not only admins
     if (!k.canAccessMemories(owner, viewer, 'write') && !(owner.kind === 'agent' && isOwner)) throw notFound();
-    if (!(await k.forget({ orgId: org.id, owner, memoryId: id, ...(isOwner ? {} : { sharedOnly: true }) }))) throw notFound('Wpis nie istnieje');
+    if (!(await k.forget({ orgId: org.id, owner, memoryId: id, ...(isOwner ? {} : { sharedOnly: true }) }))) throw notFound('The entry does not exist');
     return { ok: true };
   });
 
@@ -278,7 +278,7 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     return k.guidelinesFor(projectId ?? null, auth.org(req).id);
   });
 
-  // ---- semantic search (Wiedza → Wyszukiwanie) ---------------------------------------------------
+  // ---- semantic search (Knowledge → Search) ------------------------------------------------------
 
   app.get('/semantic', member, async (req) => {
     const org = auth.org(req);
@@ -297,30 +297,30 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
   app.post('/semantic/reindex', admin, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    if (!semantic.embedder) throw badRequest('Wyszukiwanie semantyczne jest wyłączone na serwerze');
+    if (!semantic.embedder) throw badRequest('Semantic search is turned off on the server');
     await semantic.reindex(org.id);
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'knowledge.semantic.reindex' });
     return { status: await semantic.status(org.id) };
   });
 
-  // ---- code index (Wiedza → Kod) -----------------------------------------------------------------
+  // ---- code index (Knowledge → Code) --------------------------------------------------------------
 
   const isAdmin = (role: string) => role === 'owner' || role === 'admin';
   const orgProject = async (orgId: string, projectId: string) => {
     const project = await ctx.identity.getProject(projectId);
-    if (!project || project.orgId !== orgId) throw notFound('Projekt nie istnieje');
+    if (!project || project.orgId !== orgId) throw notFound('The project does not exist');
     return project;
   };
   const orgRepo = async (orgId: string, repoId: string) => {
     const repo = await k.code.loadRepo(repoId);
-    if (!repo || repo.orgId !== orgId) throw notFound('Repozytorium nie istnieje');
+    if (!repo || repo.orgId !== orgId) throw notFound('The repository does not exist');
     return repo;
   };
   /** legacy routes (before PLQ-454) name a project: they act on its primary repository */
   const primaryRepo = async (orgId: string, projectId: string) => {
     const project = await orgProject(orgId, projectId);
     const primary = (await ctx.identity.listProjectRepos(project.id)).find((r) => r.primary);
-    if (!primary) throw badRequest('Projekt nie ma repozytorium. Dodaj je w Ustawienia → Projekty');
+    if (!primary) throw badRequest('The project has no repository. Add one in Settings → Projects');
     return orgRepo(orgId, primary.id);
   };
   const projectParam = (req: { params: unknown }) => z.object({ projectId: uuid }).parse(req.params).projectId;
@@ -335,7 +335,7 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
     const org = auth.org(req);
     const user = auth.user(req);
     const body = z.object({ enabled: z.boolean() }).parse(req.body);
-    if (body.enabled && !k.code.config.enabled) throw badRequest(k.code.config.reason || 'Indeksowanie kodu jest wyłączone na serwerze');
+    if (body.enabled && !k.code.config.enabled) throw badRequest(k.code.config.reason || 'Code indexing is turned off on the server');
     await k.code.setEnabled(repo, body.enabled, user.id);
     await ctx.audit({
       orgId: org.id,
@@ -348,7 +348,7 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
   };
   const syncRepo = async (repo: Awaited<ReturnType<typeof orgRepo>>) => {
     const row = await k.code.loadRow(repo.id);
-    if (!row?.enabled) throw badRequest('Indeksowanie kodu nie jest włączone dla tego repozytorium');
+    if (!row?.enabled) throw badRequest('Code indexing is not turned on for this repository');
     k.code.requestSync(repo.id);
     return { repo: (await k.code.repoInfo(repo.id))! };
   };
@@ -408,7 +408,7 @@ export function registerRoutes(ctx: ModuleContext, k: Knowledge, semantic: Seman
       ...(q.start ? { startLine: q.start } : {}),
       ...(q.end ? { endLine: q.end } : {}),
     });
-    if (!file) throw notFound('Pliku nie ma w indeksie kodu');
+    if (!file) throw notFound('The file is not in the code index');
     return { file };
   });
 

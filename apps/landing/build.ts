@@ -52,12 +52,12 @@ function render(): string {
     .replace(/\{\{asset:bee\}\}/g, bee);
 }
 
-const DESCRIPTION = 'Hive5: czat zespołu, agenci AI z rolami i skillami, workflow z bramkami akceptacji, kanban z Linearem i wspólna wiedza firmy. Aplikacja na macOS.';
+const DESCRIPTION = 'Hive5: team chat, AI agents with roles and skills, workflows with approval gates, a kanban synced with Linear and shared company knowledge. An app for macOS.';
 
 function page(body: string): string {
   return [
     '<!doctype html>',
-    '<html lang="pl">',
+    '<html lang="en">',
     '<head>',
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',

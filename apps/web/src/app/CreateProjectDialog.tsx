@@ -6,7 +6,7 @@ import { coreKeys } from '@/lib/query';
 import { Button, Dialog, Field, Input, Textarea, toast } from '@/ui';
 import { useSession } from './session';
 
-/** „Nowy projekt”: from the project switcher (top bar) and Settings. */
+/** "New project": from the project switcher (top bar) and Settings. */
 export function CreateProjectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { org, setProject } = useSession();
   const qc = useQueryClient();

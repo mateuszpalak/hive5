@@ -88,7 +88,7 @@ export function usePostMessage(channelId: Id, threadId: Id | null = null, opts: 
 
 function removeOptimistic(qc: ReturnType<typeof useQueryClient>, channelId: Id, threadId: Id | null, id: Id) {
   if (threadId) qc.setQueryData<ThreadData>(chatKeys.thread(threadId), (d) => (d ? { ...d, replies: d.replies.filter((m) => m.id !== id) } : d));
-  // channel timeline (also holds optimistic „Wyślij też na kanał” replies)
+  // channel timeline (also holds optimistic "Also send to the channel" replies)
   qc.setQueriesData<MessagesData>({ queryKey: chatKeys.messagesAll(channelId) }, (d) => (d ? { ...d, pages: d.pages.map((p) => ({ ...p, messages: p.messages.filter((m) => m.id !== id) })) } : d));
 }
 

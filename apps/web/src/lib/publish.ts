@@ -3,7 +3,7 @@ import { api } from './api';
 /**
  * Publish a definition created in its own module (agent, workflow, automation …) to the org
  * marketplace: first time → new org item (0.1.0 → published), later → a new version (bump) with
- * the current content. Used by the "Opublikuj w marketplace organizacji" actions.
+ * the current content. Used by the "Publish in the organization marketplace" actions.
  */
 
 export type PublishKind = 'agent' | 'skill' | 'workflow' | 'automation' | 'guideline';

@@ -39,7 +39,7 @@ function resultsLabel(n: number): string {
 
 /**
  * Full-text search over all readable conversations. Operators (`from:@ala in:#dev has:link
- * after:7d "fraza" -bez`) turn into removable chips with autocomplete; the „Filtry” menu adds them
+ * after:7d "fraza" -bez`) turn into removable chips with autocomplete; the "Filters" menu adds them
  * without knowing the syntax.
  */
 export function SearchDialog({ open, onClose, channelId, channelLabel }: { open: boolean; onClose: () => void; channelId?: Id; channelLabel?: string }) {

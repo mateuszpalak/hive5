@@ -22,7 +22,7 @@ export type GateRequirementKind =
   | 'ci_check'
   /** required artifact produced by an earlier step */
   | 'required_artifact'
-  /** „brak akceptacji agenta zamiast człowieka” — always enforced, shown for transparency */
+  /** "no agent approval instead of a person": always enforced, shown for transparency */
   | 'no_agent_substitute'
   /** the approver must not be the author of the work (nor the owner of the authoring agent) */
   | 'independent_review'
@@ -33,11 +33,11 @@ export interface GateRequirement {
   /** stable id inside the card, e.g. "min_approvals", "role:admin", "user:<id>", "ci:build" */
   id: string;
   kind: GateRequirementKind;
-  /** Polish label, e.g. „Min. 2 akceptacje”, „Check CI: build” */
+  /** label, e.g. "Min. 2 approvals", "Check CI: build" */
   label: string;
   source: GateRequirementSource;
   state: GateRequirementState;
-  /** e.g. „1 z 2”, „czeka na: Jan”, „Akceptacja agenta Reviewer nie liczy się jako ludzka” */
+  /** e.g. "1 of 2", "waiting for: Jan", "An approval by agent Reviewer does not count as a human one" */
   detail?: string;
 }
 
@@ -55,9 +55,9 @@ export const GATE_REQUIREMENT_SOURCE_LABELS: Record<GateRequirementSource, strin
 };
 
 export const GATE_REQUIREMENT_STATE_LABELS: Record<GateRequirementState, string> = {
-  met: 'Spełnione',
-  pending: 'Oczekuje',
-  failed: 'Niespełnione',
+  met: 'Met',
+  pending: 'Pending',
+  failed: 'Not met',
 };
 
 /** Rules configured at one level (org settings, project settings, workflow approval node). */
@@ -113,7 +113,7 @@ export function countedHumanApprovers(approvals: readonly GateApprovalRecord[], 
   return [...latest.entries()].filter(([id, d]) => d === 'approve' && !(independent && authors.has(id))).map(([id]) => id);
 }
 
-/** Agent approvals present on the gate (shown as „nie zastępuje akceptacji człowieka”). */
+/** Agent approvals present on the gate (shown as "does not replace a human approval"). */
 export function agentApprovals(approvals: readonly GateApprovalRecord[]): GateApprovalRecord[] {
   return approvals.filter((a) => a.actor.kind === 'agent' && a.decision === 'approve');
 }

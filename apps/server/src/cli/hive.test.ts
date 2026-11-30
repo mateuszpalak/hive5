@@ -23,7 +23,7 @@ const decision = (extra: Partial<Decision> = {}): Decision => ({
   id: 'd1',
   orgId: 'o1',
   status: 'pending',
-  question: 'Puścić migrację na prod?',
+  question: 'Run the migration on prod?',
   options: decisionChoiceOptions([]),
   allowFreeText: false,
   context: null,
@@ -39,7 +39,7 @@ const decision = (extra: Partial<Decision> = {}): Decision => ({
   ...extra,
 });
 
-const answered = decision({ status: 'answered', answer: { key: 'A', label: 'Tak', text: null, answeredBy: { id: 'u2', name: 'Bob Nowak' }, answeredAt: '2026-11-29T09:05:00.000Z' } });
+const answered = decision({ status: 'answered', answer: { key: 'A', label: 'Yes', text: null, answeredBy: { id: 'u2', name: 'Bob Nowak' }, answeredAt: '2026-11-29T09:05:00.000Z' } });
 
 async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -78,15 +78,15 @@ describe('hive ask', () => {
   it('asks and, with --wait, long-polls until the answer; exit 0 and the answer on stdout', async () => {
     let polls = 0;
     script = (r) => (r.method === 'POST' ? { status: 201, body: { decision: decision() } } : { status: 200, body: { decision: ++polls < 3 ? decision() : answered } });
-    const res = await cli(['ask', 'Puścić migrację na prod?', '--option', 'Tak', '--option', 'Nie', '--recommended', 'Tak', '--to', '@bob', '--channel', '#deploy', '--timeout', '10m', '--wait']);
+    const res = await cli(['ask', 'Run the migration on prod?', '--option', 'Yes', '--option', 'No', '--recommended', 'Yes', '--to', '@bob', '--channel', '#deploy', '--timeout', '10m', '--wait']);
     expect(res.code).toBe(EXIT.answered);
-    expect(res.out).toBe('Tak');
+    expect(res.out).toBe('Yes');
     expect(res.err).toContain('Bob Nowak');
     const post = seen[0]!;
     expect(post).toMatchObject({ method: 'POST', url: '/api/chat/decisions', auth: 'Bearer hive_dec_test' });
     expect(post.body).toMatchObject({
-      question: 'Puścić migrację na prod?',
-      options: [{ label: 'Tak', recommended: true }, { label: 'Nie' }],
+      question: 'Run the migration on prod?',
+      options: [{ label: 'Yes', recommended: true }, { label: 'No' }],
       to: '@bob',
       channel: '#deploy',
       timeoutSeconds: 600,
@@ -98,14 +98,14 @@ describe('hive ask', () => {
 
   it('exit 2 when the time runs out; --json prints the outcome', async () => {
     script = (r) => (r.method === 'POST' ? { status: 201, body: { decision: decision() } } : { status: 200, body: { decision: decision({ status: 'expired' }) } });
-    const res = await cli(['ask', 'Puścić?', '--wait', '--json']);
+    const res = await cli(['ask', 'Run it?', '--wait', '--json']);
     expect(res.code).toBe(EXIT.timedOut);
     expect(JSON.parse(res.out)).toEqual({ status: 'timed_out', decision_id: 'd1', expires_at: '2026-11-29T10:00:00.000Z' });
   });
 
   it('without --wait prints the id and link and exits 0', async () => {
     script = () => ({ status: 201, body: { decision: decision() } });
-    const res = await cli(['ask', 'Puścić?']);
+    const res = await cli(['ask', 'Run it?']);
     expect(res.code).toBe(0);
     expect(res.out).toBe(`d1\t${base}/chat/c1?message=m1`);
     expect(seen).toHaveLength(1);
@@ -114,22 +114,22 @@ describe('hive ask', () => {
   it('retries a failed POST with the same idempotency key', async () => {
     let n = 0;
     script = () => (++n === 1 ? { status: 503, body: { error: { message: 'busy' } } } : { status: 201, body: { decision: answered } });
-    const res = await cli(['ask', 'Puścić?', '--key', 'deploy-42', '--json']);
+    const res = await cli(['ask', 'Run it?', '--key', 'deploy-42', '--json']);
     expect(res.code).toBe(0);
     expect(seen.map((s) => (s.body as { key: string }).key)).toEqual(['deploy-42', 'deploy-42']);
-    expect(JSON.parse(res.out)).toMatchObject({ status: 'answered', choice: 'Tak', answered_by: { name: 'Bob Nowak' } });
+    expect(JSON.parse(res.out)).toMatchObject({ status: 'answered', choice: 'Yes', answered_by: { name: 'Bob Nowak' } });
   });
 
   it('exit 1 on errors: server refusal, bad input, missing config, unexpected responses', async () => {
-    script = () => ({ status: 403, body: { error: { message: 'Ten token może pytać tylko na swoim kanale' } } });
-    expect(await cli(['ask', 'X?', '--channel', '#inny'])).toMatchObject({ code: EXIT.error, err: 'Błąd 403: Ten token może pytać tylko na swoim kanale' });
+    script = () => ({ status: 403, body: { error: { message: 'This token can only ask on its own channel' } } });
+    expect(await cli(['ask', 'X?', '--channel', '#other'])).toMatchObject({ code: EXIT.error, err: 'Error 403: This token can only ask on its own channel' });
     expect((await cli(['ask', 'X?', '--timeout', '5s'])).code).toBe(EXIT.error);
     expect((await cli(['ask'])).code).toBe(EXIT.error);
     expect((await cli(['ask', 'X?'], { HIVE_URL: base })).err).toContain('HIVE_TOKEN');
     expect((await cli(['ask', 'X?'], { HIVE_TOKEN: 't' })).err).toContain('HIVE_URL');
     expect((await cli(['frobnicate'])).code).toBe(EXIT.error);
     script = () => ({ status: 200, body: { hello: 'world' } });
-    expect((await cli(['ask', 'X?'])).err).toContain('nieoczekiwaną');
+    expect((await cli(['ask', 'X?'])).err).toContain('unexpected');
     // the token never goes on argv: there is no --token flag
     expect((await cli(['ask', 'X?', '--token', 'hive_dec_x'])).code).toBe(EXIT.error);
   });

@@ -4,7 +4,7 @@ import type { CanvasDocument, Id } from '@hive/contracts';
 import { Button, Dialog, Field, Input, Select, toast } from '@/ui';
 import { usePublish } from './api';
 
-/** „Opublikuj do wiedzy” — creates (first time) or updates the knowledge doc of the canvas. */
+/** "Publish to knowledge": creates (first time) or updates the knowledge doc of the canvas. */
 export function PublishDialog({ open, onClose, channelId, canvas, defaultTitle }: { open: boolean; onClose: () => void; channelId: Id; canvas: CanvasDocument; defaultTitle: string }) {
   const publish = usePublish(channelId);
   const navigate = useNavigate();

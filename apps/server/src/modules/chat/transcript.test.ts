@@ -30,23 +30,23 @@ describe('renderTranscript', () => {
   it('renders names, agent tag, local time and date changes', () => {
     const md = renderTranscript(
       [
-        msg({ body: `Hej @[Reviewer](agent:${A}) zobacz\ndruga linia` }),
+        msg({ body: `Hey @[Reviewer](agent:${A}) look\nsecond line` }),
         msg({ author: { kind: 'agent', id: A }, body: 'OK', createdAt: '2026-11-26T11:02:00.000Z' }),
-        msg({ body: 'usunięta', deletedAt: '2026-11-26T11:03:00.000Z' }),
-        msg({ body: 'jutro', createdAt: '2026-11-27T08:00:00.000Z' }),
+        msg({ body: 'deleted', deletedAt: '2026-11-26T11:03:00.000Z' }),
+        msg({ body: 'tomorrow', createdAt: '2026-11-27T08:00:00.000Z' }),
       ],
       { nameOf, channelName: '#ogólny' },
     );
     expect(md).toBe(
-      ['Rozmowa w #ogólny', '', '**Ala** (2026-11-26 12:01): Hej @Reviewer zobacz', '    druga linia', '**Reviewer** [agent] (12:02): OK', '**Ala** (2026-11-27 09:00): jutro'].join('\n'),
+      ['Conversation in #ogólny', '', '**Ala** (2026-11-26 12:01): Hey @Reviewer look', '    second line', '**Reviewer** [agent] (12:02): OK', '**Ala** (2026-11-27 09:00): tomorrow'].join('\n'),
     );
   });
 });
 
 describe('suggestTitle', () => {
   it('uses the first meaningful line', () => {
-    expect(suggestTitle('\n# Błąd w logowaniu\nszczegóły')).toBe('Błąd w logowaniu');
-    expect(suggestTitle('   ')).toBe('Rozmowa z czatu');
+    expect(suggestTitle('\n# Login bug\ndetails')).toBe('Login bug');
+    expect(suggestTitle('   ')).toBe('Chat conversation');
     expect(suggestTitle('a'.repeat(100), 10)).toBe('aaaaaaaaa…');
   });
 });

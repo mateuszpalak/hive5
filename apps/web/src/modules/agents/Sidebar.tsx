@@ -39,7 +39,7 @@ export function AgentViewsSection() {
   );
 }
 
-/** „Ul ożywa przy pracy”: a tiny felt bee hovering next to a working agent (still under reduced motion). */
+/** "The hive comes alive at work": a tiny felt bee hovering next to a working agent (still under reduced motion). */
 export function WorkingBee({ status }: { status?: string | null }) {
   // F11: the bee's tooltip says what the agent is busy with (its `set_status` line)
   const label = status ? `Pracuje: ${status}` : 'Pracuje';
@@ -80,7 +80,7 @@ const GROUP_COPY: GroupCopy = {
 /** the automatic group on top: agents running right now (they leave their own group while they work) */
 export const WORKING_GROUP = '__working';
 
-/** „2 czekają na Ciebie” (screen readers: the badge of a collapsed group) */
+/** "2 waiting for you" (screen readers: the badge of a collapsed group) */
 export function waitingAgentsLabel(n: number): string {
   if (n === 1) return '1 agent czeka na Ciebie';
   return `${n} agentów czeka na Ciebie`;
@@ -88,9 +88,9 @@ export function waitingAgentsLabel(n: number): string {
 
 /**
  * The Agenci section sidebar: every agent with a live status (herdr pattern; hover / long-press =
- * peek), in the person's groups (idea U8) under an automatic „Pracują teraz” group. A collapsed
+ * peek), in the person's groups (idea U8) under an automatic "Working now" group. A collapsed
  * group shows how many of its agents wait for you. The list has the panel to itself, so nothing
- * collapses into „+N więcej”.
+ * collapses into "+N more".
  */
 export function AgentsSection() {
   const { data: agents, isLoading } = useAgents();

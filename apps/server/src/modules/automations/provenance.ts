@@ -7,7 +7,7 @@ import type { RunTriggerKind } from './types.ts';
  *
  * | trigger            | kind       | acts with the owner's authority                  |
  * |--------------------|------------|--------------------------------------------------|
- * | manual („Uruchom”) | `user`     | only when the owner runs it (an admin: no)       |
+ * | manual ("Run")   | `user`     | only when the owner runs it (an admin: no)       |
  * | schedule           | `schedule` | yes — the owner's own trusted trigger            |
  * | webhook / poll     | `webhook`  | no — data and timing come from a third party     |
  * | internal event     | `event`    | no — anyone in the org may cause the event       |

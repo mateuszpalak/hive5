@@ -15,33 +15,33 @@ export class HttpError extends Error {
   }
 }
 
-export const badRequest = (message = 'Niepoprawne żądanie', details?: unknown) => new HttpError(400, 'bad_request', message, details);
-export const unauthorized = (message = 'Wymagane logowanie') => new HttpError(401, 'unauthorized', message);
-export const forbidden = (message = 'Brak uprawnień') => new HttpError(403, 'forbidden', message);
-export const notFound = (message = 'Nie znaleziono') => new HttpError(404, 'not_found', message);
+export const badRequest = (message = 'Bad request', details?: unknown) => new HttpError(400, 'bad_request', message, details);
+export const unauthorized = (message = 'Login required') => new HttpError(401, 'unauthorized', message);
+export const forbidden = (message = 'Permission denied') => new HttpError(403, 'forbidden', message);
+export const notFound = (message = 'Not found') => new HttpError(404, 'not_found', message);
 export const conflict = (message = 'Konflikt', details?: unknown) => new HttpError(409, 'conflict', message, details);
 
 export class ServiceUnavailableError extends Error {
   override name = 'ServiceUnavailableError';
   readonly service: string;
   constructor(service: string) {
-    super(`Serwis "${service}" nie jest dostępny (moduł nie został załadowany)`);
+    super(`Service "${service}" is not available (the module was not loaded)`);
     this.service = service;
   }
 }
 
 /** Codes and Polish messages for client errors raised by Fastify itself (body parsing, rate limit, …), by status. */
 const FRAMEWORK_ERRORS: Readonly<Record<number, { code: ApiErrorCode; message: string }>> = {
-  400: { code: 'validation_failed', message: 'Niepoprawne dane żądania' },
-  401: { code: 'unauthorized', message: 'Wymagane logowanie' },
-  403: { code: 'forbidden', message: 'Brak uprawnień' },
-  404: { code: 'not_found', message: 'Nie znaleziono' },
-  413: { code: 'payload_too_large', message: 'Żądanie jest za duże' },
-  415: { code: 'unsupported_media_type', message: 'Nieobsługiwany typ treści żądania' },
-  429: { code: 'rate_limited', message: 'Za dużo żądań — spróbuj ponownie za chwilę' },
+  400: { code: 'validation_failed', message: 'Invalid request data' },
+  401: { code: 'unauthorized', message: 'Login required' },
+  403: { code: 'forbidden', message: 'Permission denied' },
+  404: { code: 'not_found', message: 'Not found' },
+  413: { code: 'payload_too_large', message: 'The request is too large' },
+  415: { code: 'unsupported_media_type', message: 'Unsupported request content type' },
+  429: { code: 'rate_limited', message: 'Too many requests; try again in a moment' },
 };
 
-const GENERIC_CLIENT_ERROR = { code: 'bad_request', message: 'Niepoprawne żądanie' } as const satisfies { code: ApiErrorCode; message: string };
+const GENERIC_CLIENT_ERROR = { code: 'bad_request', message: 'Bad request' } as const satisfies { code: ApiErrorCode; message: string };
 
 export interface SerializedApiError {
   status: number;
@@ -58,7 +58,7 @@ const clientStatus = (err: Error): number | null => {
 /** The one mapping from a thrown value to the wire error (status + `ApiErrorBody`). */
 export function toApiError(err: unknown, opts: { exposeInternal: boolean }): SerializedApiError {
   if (err instanceof HttpError) return { status: err.status, body: apiErrorBody(err.code, err.message, err.details), unexpected: false };
-  if (err instanceof ZodError) return { status: 400, body: apiErrorBody('validation_failed', 'Niepoprawne dane', err.issues), unexpected: false };
+  if (err instanceof ZodError) return { status: 400, body: apiErrorBody('validation_failed', 'Invalid data', err.issues), unexpected: false };
   if (err instanceof ServiceUnavailableError) return { status: 503, body: apiErrorBody('service_unavailable', err.message), unexpected: false };
   if (err instanceof Error) {
     const status = clientStatus(err);
@@ -67,6 +67,6 @@ export function toApiError(err: unknown, opts: { exposeInternal: boolean }): Ser
       return { status, body: apiErrorBody(known.code, known.message), unexpected: false };
     }
   }
-  const message = opts.exposeInternal && err instanceof Error && err.message ? err.message : 'Błąd serwera';
+  const message = opts.exposeInternal && err instanceof Error && err.message ? err.message : 'Server error';
   return { status: 500, body: apiErrorBody('internal', message), unexpected: true };
 }

@@ -126,7 +126,7 @@ describe('PlanFirstSwitch', () => {
     const sw = screen.getByRole('switch', { name: 'Najpierw plan' }) as HTMLButtonElement;
     expect(sw.disabled).toBe(true);
     expect(sw.getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText(/Codex nie ma trybu planowania/)).toBeTruthy();
+    expect(screen.getByText(/Codex has no planning mode/)).toBeTruthy();
   });
 
   it('works for a provider that plans first, and explains an older server', () => {

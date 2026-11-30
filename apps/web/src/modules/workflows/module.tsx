@@ -18,12 +18,12 @@ function usePendingApprovalsBadge(): number {
   return usePendingApprovals().data?.length ?? 0;
 }
 
-/** Workflow z bramkami akceptacji (PLAN §8). Editor and live run view are lazy (React Flow). */
+/** Workflows with approval gates (PLAN §8). Editor and live run view are lazy (React Flow). */
 export default defineWebModule({
   id: 'workflows',
   slots: {
     'task.panel': [{ id: 'workflows.gate-rules', order: 10, component: TaskGateRules }],
-    // a gate posted into the chat: summary + „Otwórz i zdecyduj” (decided on the run page)
+    // a gate posted into the chat: summary + "Open and decide" (decided on the run page)
     'chat.message.after': [{ id: 'workflows.gate-summary', order: 20, component: ChatGateCard }],
   },
   routes: (parent) => [
@@ -32,7 +32,7 @@ export default defineWebModule({
       getParentRoute: () => parent,
       path: '/workflows/runs/$runId',
       component: lazyRouteComponent(() => import('./RunPage'), 'RunPage'),
-      // ?gate=<nodeId> opens the run with that gate's decision card (from „Do zatwierdzenia”)
+      // ?gate=<nodeId> opens the run with that gate's decision card (from "To approve")
       validateSearch: (search: Record<string, unknown>): { gate?: string } => (typeof search['gate'] === 'string' ? { gate: search['gate'] } : {}),
     }),
     createRoute({

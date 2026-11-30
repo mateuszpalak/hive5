@@ -25,7 +25,7 @@ const TONE_TEXT: Record<RecapTone, string> = {
 };
 
 /**
- * „Od ostatniej wizyty”: what finished, failed, opened or arrived since the last „Oznacz jako przejrzane”
+ * "Since your last visit": what finished, failed, opened or arrived since the last "Mark as seen"
  * (first time: the last 24 h), grouped and collapsed, each row linking to its place. Built from the
  * dashboard feed already loaded — no extra request, no model call.
  */
@@ -113,7 +113,7 @@ export function RecapWidget({ data, settings, onSave }: { data: DashboardData; s
   );
 }
 
-/** „dziś, 9:40” / „wczoraj, 17:05” / „24 lis, 8:00” */
+/** Polish labels: "dziś, 9:40" / "wczoraj, 17:05" / "24 lis, 8:00" (today, yesterday, a date) */
 function sinceLabel(iso: string, nowIso: string): string {
   const d = new Date(iso);
   const now = new Date(nowIso);

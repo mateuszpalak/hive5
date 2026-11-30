@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 
-/** U6 + U7 — „Nowy agent” in two steps in a dialog; a team template creates several agents the same way. */
+/** U6 + U7: "New agent" in two steps in a dialog; a team template creates several agents the same way. */
 
 const catalog = [
   ['product-discovery', 'Product Discovery', 'Rozpoznaje problem'],

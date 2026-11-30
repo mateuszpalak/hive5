@@ -72,7 +72,7 @@ pub fn ws_url(server: &str) -> RpcResult<String> {
     } else if s.starts_with("wss://") || s.starts_with("ws://") {
         s.to_string()
     } else {
-        return Err(RpcError::invalid_params("server musi być adresem http(s)://"));
+        return Err(RpcError::invalid_params("server must be an http(s):// address"));
     };
     if rest.ends_with("/ws/runner") {
         Ok(rest)
@@ -139,8 +139,8 @@ fn project_roots(cfg: &RunnerConfig) -> Vec<PathBuf> {
 pub fn start(d: &Arc<Daemon>) -> RpcResult<CoreRunnerInfo> {
     let cfg = RunnerConfig::load(&d.paths);
     d.set_extra_roots(project_roots(&cfg));
-    let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "Brak tokenu urządzenia — sparuj urządzenie"))?;
-    let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "Brak adresu serwera Hive5"))?;
+    let token = read_token(&d.paths).ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No device token: pair the device"))?;
+    let server = cfg.server.clone().ok_or_else(|| RpcError::invalid_state(ErrorReason::RunnerNotConfigured, "No Hive5 server address"))?;
     let url = ws_url(&server)?;
     if let Some(old) = d.runner.lock().unwrap_or_else(|e| e.into_inner()).take() {
         old.stop();
@@ -191,13 +191,13 @@ pub struct ConfigureParams {
 fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Option<String>>, what: &str) -> RpcResult<()> {
     for (id, path) in patch {
         if id.trim().is_empty() || id.len() > 100 {
-            return Err(RpcError::invalid_params(format!("Niepoprawny identyfikator {what}")));
+            return Err(RpcError::invalid_params(format!("Invalid {what} id")));
         }
         match path {
             Some(path) => {
                 let pb = PathBuf::from(&path);
                 if !pb.is_absolute() || !pb.is_dir() {
-                    return Err(RpcError::invalid_params(format!("Ścieżka {what} nie istnieje: {path}")));
+                    return Err(RpcError::invalid_params(format!("The {what} path does not exist: {path}")));
                 }
                 let canon = std::fs::canonicalize(&pb).unwrap_or(pb);
                 map.insert(id, canon.to_string_lossy().into_owned());
@@ -213,12 +213,12 @@ fn merge_paths(map: &mut BTreeMap<String, String>, patch: BTreeMap<String, Optio
 pub async fn configure(d: &Arc<Daemon>, p: ConfigureParams) -> RpcResult<CoreRunnerInfo> {
     ws_url(&p.server)?;
     if p.device_token.trim().is_empty() || p.device_token.len() > 200 {
-        return Err(RpcError::invalid_params("Niepoprawny token urządzenia"));
+        return Err(RpcError::invalid_params("Invalid device token"));
     }
     let mut cfg = RunnerConfig::load(&d.paths);
     cfg.server = Some(p.server.trim().trim_end_matches('/').to_string());
-    merge_paths(&mut cfg.projects, p.projects.unwrap_or_default(), "projektu")?;
-    merge_paths(&mut cfg.repos, p.repos.unwrap_or_default(), "repozytorium")?;
+    merge_paths(&mut cfg.projects, p.projects.unwrap_or_default(), "project")?;
+    merge_paths(&mut cfg.repos, p.repos.unwrap_or_default(), "repository")?;
     if let Some(n) = p.max_concurrent_runs {
         cfg.max_concurrent_runs = Some(n.clamp(1, 64));
     }

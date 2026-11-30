@@ -316,9 +316,9 @@ describe('built-in stop rules', () => {
 });
 
 describe('custom stop rules', () => {
-  const docker: CustomStopRuleSpec = { id: 'c1', label: 'Czyszczenie Dockera', pattern: 'docker system prune' };
-  const deploy: CustomStopRuleSpec = { id: 'c2', label: 'Wdrożenie', pattern: 'npm run deploy:*' };
-  const envRule: CustomStopRuleSpec = { id: 'c3', label: 'Seed na produkcji', pattern: 'npm NODE_ENV=prod* run seed' };
+  const docker: CustomStopRuleSpec = { id: 'c1', label: 'Docker cleanup', pattern: 'docker system prune' };
+  const deploy: CustomStopRuleSpec = { id: 'c2', label: 'Deployment', pattern: 'npm run deploy:*' };
+  const envRule: CustomStopRuleSpec = { id: 'c3', label: 'Seed on production', pattern: 'npm NODE_ENV=prod* run seed' };
 
   it('validates patterns', () => {
     expect(parseStopPattern('docker system prune')).toEqual({ ok: true, words: ['docker', 'system', 'prune'] });
@@ -362,16 +362,16 @@ describe('stop rules in the permission decision (PLQ-428 rules never win)', () =
   });
 
   it('custom stops passed with permissionStopsWith win over rules too', () => {
-    const custom = [{ id: 'c1', label: 'Czyszczenie Dockera', pattern: 'docker system prune' }];
+    const custom = [{ id: 'c1', label: 'Docker cleanup', pattern: 'docker system prune' }];
     const decision = decideToolPermission(bash('docker system prune -f'), [rule('bash_prefix', 'docker system')], env, { stops: permissionStopsWith(custom) });
     expect(decision).toMatchObject({ action: 'ask', reason: 'stop', stopRule: { id: 'c1', builtin: false } });
     expect(decideToolPermission(bash('docker system df'), [rule('bash_prefix', 'docker system')], env, { stops: permissionStopsWith(custom) }).action).toBe('allow');
   });
 
-  it('no „Zawsze pozwalaj” proposal for a stopped call', () => {
+  it('no "Always allow" proposal for a stopped call', () => {
     const p = proposePermissionRules(bash('git reset --hard'), env);
     expect(p.ok).toBe(false);
-    expect(!p.ok && p.reason).toContain('Reguła zatrzymania');
+    expect(!p.ok && p.reason).toContain('Stop rule');
     expect(proposePermissionRules(bash('docker system prune'), env, permissionStopsWith([{ id: 'c', label: 'Docker', pattern: 'docker system prune' }])).ok).toBe(false);
   });
 });

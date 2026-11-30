@@ -15,20 +15,20 @@ import { CHANNEL_TEMPLATE_KIND, MARKETPLACE_KINDS, channelTemplateSpecSchema } f
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
-export const slugSchema = z.string().regex(SLUG_RE, 'slug: małe litery, cyfry i myślniki');
+export const slugSchema = z.string().regex(SLUG_RE, 'slug: lowercase letters, digits and hyphens');
 
-export const semverSchema = z.string().refine((v) => semver.valid(v) !== null && semver.clean(v) === v, 'niepoprawna wersja semver');
+export const semverSchema = z.string().refine((v) => semver.valid(v) !== null && semver.clean(v) === v, 'invalid semver version');
 
-export const semverRangeSchema = z.string().refine((v) => semver.validRange(v) !== null, 'niepoprawny zakres semver');
+export const semverRangeSchema = z.string().refine((v) => semver.validRange(v) !== null, 'invalid semver range');
 
 /** "slug" or "slug@^1.2.0" */
 export const dependencyRefSchema = z.string().refine((v) => {
   const [slug, range, ...rest] = v.split('@');
   if (rest.length > 0 || !slug || !SLUG_RE.test(slug)) return false;
   return range === undefined || semver.validRange(range) !== null;
-}, 'zależność: "slug" albo "slug@zakres"');
+}, 'dependency: "slug" or "slug@range"');
 
-export const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/, 'sha256: 64 znaki hex');
+export const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/, 'sha256: 64 hex characters');
 
 export const changelogEntrySchema = z.object({
   version: semverSchema,

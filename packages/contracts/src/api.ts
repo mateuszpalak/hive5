@@ -70,22 +70,22 @@ const BRANCH_RE = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/;
 
 const repoFields = {
   name: z.string().trim().min(1).max(120),
-  slug: z.string().trim().regex(PROJECT_REPO_SLUG_RE, 'Identyfikator: małe litery, cyfry i myślniki'),
+  slug: z.string().trim().regex(PROJECT_REPO_SLUG_RE, 'Identifier: lowercase letters, digits and hyphens'),
   role: z.enum(PROJECT_REPO_ROLES),
   description: z.string().max(2000),
   sourceKind: z.enum(PROJECT_REPO_SOURCE_KINDS),
   source: z.string().trim().min(1).max(500),
-  githubRepo: z.union([z.string().trim().regex(GITHUB_REPO_RE, 'Repozytorium GitHub w formacie owner/nazwa'), z.literal(''), z.null()]),
-  defaultBranch: z.union([z.string().trim().regex(BRANCH_RE, 'Niepoprawna nazwa gałęzi'), z.literal(''), z.null()]),
-  sentryProject: z.union([z.string().trim().regex(SENTRY_PROJECT_RE, 'Projekt Sentry: litery, cyfry, myślniki i podkreślenia'), z.literal(''), z.null()]),
+  githubRepo: z.union([z.string().trim().regex(GITHUB_REPO_RE, 'GitHub repository in the form owner/name'), z.literal(''), z.null()]),
+  defaultBranch: z.union([z.string().trim().regex(BRANCH_RE, 'Invalid branch name'), z.literal(''), z.null()]),
+  sentryProject: z.union([z.string().trim().regex(SENTRY_PROJECT_RE, 'Sentry project: letters, digits, hyphens and underscores'), z.literal(''), z.null()]),
   primary: z.boolean(),
 };
 
 /** `source` must match its kind (owner/name, a git URL or an absolute path). */
 export function projectRepoSourceError(kind: ProjectRepoSourceKind, source: string): string | null {
-  if (kind === 'github') return GITHUB_REPO_RE.test(source) ? null : 'Repozytorium GitHub w formacie owner/nazwa';
-  if (kind === 'url') return GIT_URL_RE.test(source) ? null : 'Adres git: https://…, git@…, ssh://… albo file://…';
-  return source.startsWith('/') && !source.split('/').includes('..') ? null : 'Ścieżka musi być bezwzględna';
+  if (kind === 'github') return GITHUB_REPO_RE.test(source) ? null : 'GitHub repository in the form owner/name';
+  if (kind === 'url') return GIT_URL_RE.test(source) ? null : 'Git address: https://…, git@…, ssh://… or file://…';
+  return source.startsWith('/') && !source.split('/').includes('..') ? null : 'The path must be absolute';
 }
 
 /** owner/name of a github.com git URL, or null */
@@ -113,7 +113,7 @@ export const createProjectRepoBodySchema = z
   });
 export type CreateProjectRepoBody = z.input<typeof createProjectRepoBodySchema>;
 
-/** PATCH /api/projects/:id/repos/:repoId: fields left out stay; `primary: true` moves „główne” here */
+/** PATCH /api/projects/:id/repos/:repoId: fields left out stay; `primary: true` moves "primary" here */
 export const updateProjectRepoBodySchema = z.object({
   name: repoFields.name.optional(),
   slug: repoFields.slug.optional(),
@@ -164,7 +164,7 @@ const profileEmoji = z
   .trim()
   .min(1)
   .max(16)
-  .refine((s) => !/[\s<>"'`]/.test(s) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s), 'Wybierz emoji');
+  .refine((s) => !/[\s<>"'`]/.test(s) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s), 'Pick an emoji');
 
 /**
  * PATCH /api/me/profile — every field optional; `null` clears it (avatarEmoji: null = back to the
@@ -172,9 +172,9 @@ const profileEmoji = z
  */
 export const updateProfileBodySchema = z
   .object({
-    name: z.string().trim().min(1, 'Podaj imię i nazwisko').max(80),
+    name: z.string().trim().min(1, 'Enter your full name').max(80),
     title: z.string().trim().max(80),
-    timezone: z.string().trim().max(64).refine(isValidTimeZone, 'Nieznana strefa czasowa').nullable(),
+    timezone: z.string().trim().max(64).refine(isValidTimeZone, 'Unknown time zone').nullable(),
     statusEmoji: profileEmoji.nullable(),
     statusText: z.string().trim().max(100),
     statusExpiresAt: statusExpiresAtSchema,

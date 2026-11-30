@@ -100,10 +100,10 @@ export function createAuthApi(sessions: SessionStore, identity: Identity): AuthA
       return async (req: FastifyRequest) => {
         if (!req.user) throw unauthorized();
         const orgId = await resolveOrgId(req, req.user.id);
-        if (!orgId || !UUID_RE.test(orgId)) throw forbidden('Brak organizacji');
+        if (!orgId || !UUID_RE.test(orgId)) throw forbidden('No organization');
         const actual = await identity.getOrgRole(req.user.id, orgId);
-        if (!actual) throw forbidden('Nie należysz do tej organizacji');
-        if (!roleAtLeast(actual, role)) throw forbidden(`Wymagana rola: ${role}`);
+        if (!actual) throw forbidden('You are not a member of this organization');
+        if (!roleAtLeast(actual, role)) throw forbidden(`Required role: ${role}`);
         req.org = { id: orgId, role: actual };
       };
     },
@@ -112,7 +112,7 @@ export function createAuthApi(sessions: SessionStore, identity: Identity): AuthA
       return req.user;
     },
     org(req) {
-      if (!req.org) throw new Error('auth.org(req) wymaga preHandlera requireOrgRole()');
+      if (!req.org) throw new Error('auth.org(req) needs the requireOrgRole() preHandler');
       return req.org;
     },
     async verifyToken(token) {
@@ -122,8 +122,8 @@ export function createAuthApi(sessions: SessionStore, identity: Identity): AuthA
     getOrgRole: (userId, orgId) => identity.getOrgRole(userId, orgId),
     async assertOrgRole(userId, orgId, role = 'member') {
       const actual = await identity.getOrgRole(userId, orgId);
-      if (!actual) throw forbidden('Nie należysz do tej organizacji');
-      if (!roleAtLeast(actual, role)) throw forbidden(`Wymagana rola: ${role}`);
+      if (!actual) throw forbidden('You are not a member of this organization');
+      if (!roleAtLeast(actual, role)) throw forbidden(`Required role: ${role}`);
       return actual;
     },
     async createApiToken(userId, name) {

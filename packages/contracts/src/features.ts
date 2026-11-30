@@ -16,7 +16,7 @@ export const FEATURE_PLATFORMS = ['web', 'desktop', 'mobile'] as const satisfies
 export const FEATURE_ID_RE = /^[a-z][a-z0-9-]{1,48}$/;
 
 export const previewFeatureDescriptorSchema = z.object({
-  id: z.string().regex(FEATURE_ID_RE, 'id: małe litery, cyfry i myślniki'),
+  id: z.string().regex(FEATURE_ID_RE, 'id: lowercase letters, digits and hyphens'),
   name: z.string().min(1).max(80),
   description: z.string().max(500),
   platforms: z.array(z.enum(FEATURE_PLATFORMS)).min(1),
@@ -30,7 +30,7 @@ export const previewFeaturesFileSchema = z
     $schema: z.string().optional(),
     features: z.array(previewFeatureDescriptorSchema),
   })
-  .refine((f) => new Set(f.features.map((x) => x.id)).size === f.features.length, { message: 'Zduplikowane id funkcji' });
+  .refine((f) => new Set(f.features.map((x) => x.id)).size === f.features.length, { message: 'Duplicate feature id' });
 export type PreviewFeaturesFile = z.infer<typeof previewFeaturesFileSchema>;
 
 /** Org-level server flag of a feature (absent row = allowed). */

@@ -103,7 +103,7 @@ export function codeSnippet(content: string, startLine: number, query: string, m
 }
 
 /**
- * Code index of the knowledge module (Wiedza → Kod): per repository opt-in (PLQ-454, D36: on by
+ * Code index of the knowledge module (Knowledge → Code): per repository opt-in (PLQ-454, D36: on by
  * default for a new primary repository), server-side shallow mirror of each repository, language-aware chunks in `knowledge_code_chunks` with
  * full-text (always) and vectors (filled by the semantic indexer after documents and memories).
  */
@@ -165,15 +165,15 @@ export function createCodeIndex(
     const lower = r.toLowerCase();
     const matches = UUID_RE.test(r) ? repos.filter((x) => x.id === lower) : r.includes('/') ? repos.filter((x) => x.githubRepo?.toLowerCase() === lower) : repos.filter((x) => x.slug === lower);
     if (matches.length === 1) return matches[0]!;
-    if (matches.length === 0) throw notFound(`Nie ma repozytorium „${r.slice(0, 120)}”${projectId ? ' w tym projekcie' : ''}`);
-    throw badRequest(`Repozytorium „${r.slice(0, 120)}” jest w kilku projektach; podaj projekt (projectId)`);
+    if (matches.length === 0) throw notFound(`There is no repository "${r.slice(0, 120)}"${projectId ? ' in this project' : ''}`);
+    throw badRequest(`Repository "${r.slice(0, 120)}" is in several projects; give the project (projectId)`);
   }
 
   /** `repoId` / `repo` of a search or read input → one repository id (undefined = no repository filter). */
   async function repoFilter(input: { orgId: Id; projectId?: Id; repoId?: Id; repo?: string }): Promise<Id | undefined> {
     if (input.repoId) {
       const repo = await ctx.identity.getProjectRepo(input.repoId);
-      if (!repo || repo.orgId !== input.orgId || (input.projectId && repo.projectId !== input.projectId)) throw notFound('Nie ma takiego repozytorium');
+      if (!repo || repo.orgId !== input.orgId || (input.projectId && repo.projectId !== input.projectId)) throw notFound('No such repository');
       return repo.id;
     }
     if (input.repo?.trim()) return (await resolveRepoRef(input.orgId, input.repo, input.projectId)).id;
@@ -406,7 +406,7 @@ export function createCodeIndex(
       let added = 0;
       let removedLater = 0;
       for await (const blob of mirror.readBlobs(checkout.dir, [...bySha.keys()])) {
-        if (stopped) throw new Error('Serwer się zatrzymuje');
+        if (stopped) throw new Error('The server is stopping');
         const files = bySha.get(blob.sha) ?? [];
         if (isBinary(blob.data)) {
           for (const _ of files) skip('binary');
@@ -515,7 +515,7 @@ export function createCodeIndex(
   async function assertAccess(actor: Actor, orgId: Id, actingUserId?: Id): Promise<void> {
     const viewer = await resolveViewer(actor, orgId, actingUserId);
     // code of a project is as visible as the project's documents: every org member and agent
-    if (!canRead({ orgId, scopeKind: 'project', userId: null, agentId: null }, viewer)) throw forbidden('Nie należysz do tej organizacji');
+    if (!canRead({ orgId, scopeKind: 'project', userId: null, agentId: null }, viewer)) throw forbidden('You are not a member of this organization');
   }
 
   async function search(input: CodeSearchInput): Promise<CodeSearchResult> {
@@ -633,7 +633,7 @@ export function createCodeIndex(
     await assertAccess(input.viewer, input.orgId, input.actingUserId);
     const path = input.path.replace(/^\/+/, '');
     const repoId = await repoFilter(input);
-    if (!repoId && !input.projectId) throw badRequest('Podaj projekt albo repozytorium pliku');
+    if (!repoId && !input.projectId) throw badRequest('Give the project or the file repository');
     // with only a project: its primary repository first, then the others (by position)
     const [file] = await db<{ repoId: Id; projectId: Id; language: string; commit: string | null; source: string }[]>`
       SELECT f.repo_id, f.project_id, f.language, r.indexed_commit AS commit, r.source

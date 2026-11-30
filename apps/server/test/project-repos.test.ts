@@ -35,22 +35,22 @@ describe('project repositories migration (020 core, 608 automations)', () => {
     const orgId = org!.id;
     const project = async (slug: string, settings: Record<string, unknown>) =>
       (await db<{ id: string }[]>`INSERT INTO projects (org_id, name, slug, settings) VALUES (${orgId}, ${slug}, ${slug}, ${db.json(settings as never)}) RETURNING id`)[0]!.id;
-    const gh = await project('sklep', { githubRepo: 'acme/sklep', defaultBranch: 'develop', linearTeamId: 'T1' });
-    const local = await project('lokalny', { repoPath: '/srv/repos/lokalny', githubRepo: 'acme/lokalny' });
+    const gh = await project('shop', { githubRepo: 'acme/shop', defaultBranch: 'develop', linearTeamId: 'T1' });
+    const local = await project('local', { repoPath: '/srv/repos/local', githubRepo: 'acme/local' });
     const viaUrl = await project('url', { repoUrl: 'https://github.com/acme/url-repo.git' });
     const none = await project('pusty', {});
-    const mappedOnly = await project('mapowany', {});
-    const pathMapped = await project('sciezka', { repoPath: '/srv/repos/sciezka' });
-    const second = await project('drugi', { githubRepo: 'acme/drugi' });
+    const mappedOnly = await project('mapped', {});
+    const pathMapped = await project('path', { repoPath: '/srv/repos/path' });
+    const second = await project('alpha', { githubRepo: 'acme/alpha' });
     const invalid = await project('zly', { githubRepo: 'not a repo' });
     await db`
       INSERT INTO automation_integrations (org_id, slug, settings) VALUES (${orgId}, 'github', ${db.json({
         defaultRepo: 'acme/default',
         repos: [
           { projectId: mappedOnly, repo: 'acme/mapped' },
-          { projectId: pathMapped, repo: 'acme/sciezka' },
-          { projectId: second, repo: 'acme/drugi-worker' },
-          { projectId: gh, repo: 'ACME/sklep' },
+          { projectId: pathMapped, repo: 'acme/path' },
+          { projectId: second, repo: 'acme/alpha-worker' },
+          { projectId: gh, repo: 'ACME/shop' },
           { projectId: '00000000-0000-4000-8000-000000000000', repo: 'acme/ghost' },
         ],
       } as never)})`;
@@ -71,17 +71,17 @@ describe('project repositories migration (020 core, 608 automations)', () => {
     expect(
       rows.map(({ projectSlug, slug, name, sourceKind, source, githubRepo, defaultBranch, primary }) => ({ projectSlug, slug, name, sourceKind, source, githubRepo, defaultBranch, primary })),
     ).toEqual([
-      { projectSlug: 'drugi', slug: 'drugi', name: 'drugi', sourceKind: 'github', source: 'acme/drugi', githubRepo: 'acme/drugi', defaultBranch: null, primary: true },
-      { projectSlug: 'drugi', slug: 'drugi-worker', name: 'drugi-worker', sourceKind: 'github', source: 'acme/drugi-worker', githubRepo: 'acme/drugi-worker', defaultBranch: null, primary: false },
-      { projectSlug: 'lokalny', slug: 'lokalny', name: 'lokalny', sourceKind: 'path', source: '/srv/repos/lokalny', githubRepo: 'acme/lokalny', defaultBranch: null, primary: true },
-      { projectSlug: 'mapowany', slug: 'mapowany', name: 'mapped', sourceKind: 'github', source: 'acme/mapped', githubRepo: 'acme/mapped', defaultBranch: null, primary: true },
-      { projectSlug: 'sciezka', slug: 'sciezka', name: 'sciezka', sourceKind: 'path', source: '/srv/repos/sciezka', githubRepo: 'acme/sciezka', defaultBranch: null, primary: true },
-      { projectSlug: 'sklep', slug: 'sklep', name: 'sklep', sourceKind: 'github', source: 'acme/sklep', githubRepo: 'acme/sklep', defaultBranch: 'develop', primary: true },
+      { projectSlug: 'alpha', slug: 'alpha', name: 'alpha', sourceKind: 'github', source: 'acme/alpha', githubRepo: 'acme/alpha', defaultBranch: null, primary: true },
+      { projectSlug: 'alpha', slug: 'alpha-worker', name: 'alpha-worker', sourceKind: 'github', source: 'acme/alpha-worker', githubRepo: 'acme/alpha-worker', defaultBranch: null, primary: false },
+      { projectSlug: 'local', slug: 'local', name: 'local', sourceKind: 'path', source: '/srv/repos/local', githubRepo: 'acme/local', defaultBranch: null, primary: true },
+      { projectSlug: 'mapped', slug: 'mapped', name: 'mapped', sourceKind: 'github', source: 'acme/mapped', githubRepo: 'acme/mapped', defaultBranch: null, primary: true },
+      { projectSlug: 'path', slug: 'path', name: 'path', sourceKind: 'path', source: '/srv/repos/path', githubRepo: 'acme/path', defaultBranch: null, primary: true },
+      { projectSlug: 'shop', slug: 'shop', name: 'shop', sourceKind: 'github', source: 'acme/shop', githubRepo: 'acme/shop', defaultBranch: 'develop', primary: true },
       { projectSlug: 'url', slug: 'url', name: 'url-repo', sourceKind: 'url', source: 'https://github.com/acme/url-repo.git', githubRepo: 'acme/url-repo', defaultBranch: null, primary: true },
     ]);
     const settingsOf = async (id: string) => (await db<{ settings: Record<string, unknown> }[]>`SELECT settings FROM projects WHERE id = ${id}`)[0]!.settings;
     // existing settings stay; a repository created from the mapping is mirrored for the agents
-    expect(await settingsOf(gh)).toEqual({ githubRepo: 'acme/sklep', defaultBranch: 'develop', linearTeamId: 'T1' });
+    expect(await settingsOf(gh)).toEqual({ githubRepo: 'acme/shop', defaultBranch: 'develop', linearTeamId: 'T1' });
     expect(await settingsOf(mappedOnly)).toEqual({ githubRepo: 'acme/mapped' });
     expect(await settingsOf(none)).toEqual({});
     expect(await settingsOf(invalid)).toEqual({ githubRepo: 'not a repo' });
@@ -121,7 +121,7 @@ describe('project repositories API', () => {
       method: 'POST',
       url: base(),
       headers: t.bearer(owner),
-      payload: { name: 'payments', source: 'acme/payments', role: 'service', description: 'Płatności', defaultBranch: 'main' },
+      payload: { name: 'payments', source: 'acme/payments', role: 'service', description: 'Payments', defaultBranch: 'main' },
     });
     expect(res.statusCode).toBe(201);
     expect(res.json<{ repo: ProjectRepo }>().repo).toMatchObject({
@@ -129,7 +129,7 @@ describe('project repositories API', () => {
       sourceKind: 'github',
       githubRepo: 'acme/payments',
       role: 'service',
-      description: 'Płatności',
+      description: 'Payments',
       defaultBranch: 'main',
       primary: true,
       projectId: project.id,
@@ -138,7 +138,7 @@ describe('project repositories API', () => {
     expect(await settings()).toEqual({ githubRepo: 'acme/payments', defaultBranch: 'main' });
   });
 
-  it('adds more repositories; „główne” moves and the mirror follows', async () => {
+  it('adds more repositories; "main" moves and the mirror follows', async () => {
     const orders = (await t.app.inject({ method: 'POST', url: base(), headers: t.bearer(owner), payload: { name: 'Orders', sourceKind: 'url', source: 'https://github.com/acme/orders.git' } })).json<{
       repo: ProjectRepo;
     }>().repo;
@@ -184,19 +184,19 @@ describe('project repositories API', () => {
     expect((await t.app.inject({ method: 'DELETE', url: `${base()}/${web!.id}`, headers: t.bearer(member) })).statusCode).toBe(403);
 
     // a project of another org is out of reach, and so is a repository through someone else's project
-    const [other] = await t.db<{ id: string }[]>`INSERT INTO orgs (name, slug) VALUES ('Inna', 'inna') RETURNING id`;
+    const [other] = await t.db<{ id: string }[]>`INSERT INTO orgs (name, slug) VALUES ('Other', 'other') RETURNING id`;
     const [foreign] = await t.db<{ id: string }[]>`INSERT INTO projects (org_id, name, slug) VALUES (${other!.id}, 'Obcy', 'obcy') RETURNING id`;
     expect((await t.app.inject({ url: `/api/projects/${foreign!.id}/repos`, headers: t.bearer(owner) })).statusCode).toBe(403);
-    const mine = (await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner), payload: { name: 'Drugi' } })).json<{ project: Project }>().project;
+    const mine = (await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner), payload: { name: 'Second' } })).json<{ project: Project }>().project;
     expect((await t.app.inject({ method: 'PATCH', url: `/api/projects/${mine.id}/repos/${web!.id}`, headers: t.bearer(owner), payload: { name: 'x' } })).statusCode).toBe(404);
     await t.app.inject({ method: 'DELETE', url: `${base()}/${web!.id}`, headers: t.bearer(owner) });
   });
 
   it('legacy repository keys in project settings keep driving the primary repository', async () => {
-    const created = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner), payload: { name: 'Stary klient', settings: { githubRepo: 'acme/legacy' } } });
+    const created = await t.app.inject({ method: 'POST', url: '/api/projects', headers: t.bearer(owner), payload: { name: 'Old client', settings: { githubRepo: 'acme/legacy' } } });
     const legacy = created.json<{ project: Project }>().project;
     const repos = () => t.identity.listProjectRepos(legacy.id);
-    expect(await repos()).toMatchObject([{ slug: 'stary-klient', name: 'legacy', sourceKind: 'github', source: 'acme/legacy', primary: true }]);
+    expect(await repos()).toMatchObject([{ slug: 'old-client', name: 'legacy', sourceKind: 'github', source: 'acme/legacy', primary: true }]);
 
     await t.app.inject({ method: 'PATCH', url: `/api/projects/${legacy.id}`, headers: t.bearer(owner), payload: { settings: { githubRepo: 'acme/legacy2', defaultBranch: 'dev' } } });
     expect(await repos()).toMatchObject([{ source: 'acme/legacy2', githubRepo: 'acme/legacy2', defaultBranch: 'dev', primary: true }]);

@@ -201,8 +201,8 @@ describe('channel router (idea F3)', () => {
     expect(judgeCalls[0]!.prompt).toContain('a1: Tester');
     expect(runs).toHaveLength(1);
     expect(runs[0]!.actingUserId).toBe(bob.id);
-    expect(runs[0]!.prompt).toContain('Nikt Cię nie oznaczył');
-    expect(runs[0]!.context?.runTitle).toMatch(/^Bez wzmianki w #router-on/);
+    expect(runs[0]!.prompt).toContain('Nobody mentioned you');
+    expect(runs[0]!.context?.runTitle).toMatch(/^No mention in #router-on/);
     const last = (await messages(ch)).at(-1)!;
     expect(last.author).toEqual({ kind: 'agent', id: AGENT_ID });
     expect(last.body).toBe('Odpalam testy regresji.');
@@ -213,7 +213,7 @@ describe('channel router (idea F3)', () => {
     expect(decision!.candidates[0]).toMatchObject({ agentId: AGENT_ID, signals: ['keyword'], score: 0.9 });
   });
 
-  it('a pass posts nothing and is logged as „pominął”', async () => {
+  it('a pass posts nothing and is logged as "skipped"', async () => {
     const ch = await channelWithAgent('router-pass', { enabled: true });
     reply = '[PASS]';
     const before = (await messages(ch)).length;

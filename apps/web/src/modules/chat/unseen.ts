@@ -22,7 +22,7 @@ export function summarizeUnseen(messages: ChatMessage[], ids: readonly Id[], me:
   return { count: list.length, mentionsMe: list.some((m) => m.mentions.some((x) => x.kind === 'user' && x.id === me && !x.auto)), authors };
 }
 
-/** 1 nowa wiadomość · 3 nowe wiadomości · 5 nowych wiadomości */
+/** Polish plural of "new message": 1 nowa wiadomość · 3 nowe wiadomości · 5 nowych wiadomości */
 export function newMessagesLabel(n: number): string {
   const tens = n % 100;
   const ones = n % 10;
@@ -31,7 +31,7 @@ export function newMessagesLabel(n: number): string {
   return `${n} nowych wiadomości`;
 }
 
-/** Accessible name of the „Do najnowszych” button: how many, from whom, a mention of me. */
+/** Accessible name of the "To the newest" button: how many, from whom, a mention of me. */
 export function jumpLabel(s: UnseenSummary): string {
   if (!s.count) return 'Do najnowszych wiadomości';
   const from = s.authors.length ? ` od: ${s.authors.slice(0, 3).join(', ')}${s.authors.length > 3 ? ` i ${s.authors.length - 3} innych` : ''}` : '';

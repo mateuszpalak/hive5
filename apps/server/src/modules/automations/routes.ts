@@ -39,7 +39,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
 
   async function loadInOrg(id: Id, orgId: Id) {
     const automation = await service.getAutomation(id);
-    if (!automation || automation.orgId !== orgId) throw notFound('Nie znaleziono automatyzacji');
+    if (!automation || automation.orgId !== orgId) throw notFound('Automation not found');
     return automation;
   }
 
@@ -111,7 +111,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     return { automation, poll: poll ? toPollState(poll) : null };
   });
 
-  /** Poll trigger: poll right now ("Sprawdź teraz"). */
+  /** Poll trigger: poll right now ("Check now"). */
   app.post('/:id/poll', member, async (req) => {
     const org = auth.org(req);
     const user = auth.user(req);
@@ -119,7 +119,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     const automation = await loadInOrg(id, org.id);
     await service.assertCanEdit(automation, user.id);
     const row = automation.trigger.kind === 'poll' && pollers ? await pollers.forAutomation(id) : null;
-    if (!row || !polls) throw notFound('Ta automatyzacja nie odpytuje integracji');
+    if (!row || !polls) throw notFound('This automation does not poll an integration');
     return polls.pollNow(row.id);
   });
 
@@ -164,9 +164,9 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
     const org = auth.org(req);
     const { runId } = z.object({ runId: z.string().uuid() }).parse(req.params);
     const run = await runs.get(runId);
-    if (!run || run.orgId !== org.id) throw notFound('Nie znaleziono przebiegu');
+    if (!run || run.orgId !== org.id) throw notFound('Run not found');
     const automation = await service.getAutomation(run.automationId);
-    if (!automation || !canSeeRuns(automation, auth.user(req).id, org.role)) throw notFound('Nie znaleziono przebiegu');
+    if (!automation || !canSeeRuns(automation, auth.user(req).id, org.role)) throw notFound('Run not found');
     return { run };
   });
 
@@ -183,7 +183,7 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
   app.get('/integrations/:slug', admin, async (req) => {
     const org = auth.org(req);
     const { slug } = slugParams.parse(req.params);
-    if (!integrations.availableApps().some((a) => a.slug === slug)) throw notFound('Nieznana integracja');
+    if (!integrations.availableApps().some((a) => a.slug === slug)) throw notFound('Unknown integration');
     return { integration: await integrations.summary(org.id, slug) };
   });
 
@@ -225,9 +225,9 @@ export function registerRoutes(ctx: ModuleContext, deps: { service: AutomationsC
   app.post('/integrations/:slug/poll', admin, async (req) => {
     const org = auth.org(req);
     const { slug } = slugParams.parse(req.params);
-    if (!pollers || !polls) throw notFound('Odpytywanie jest niedostępne');
+    if (!pollers || !polls) throw notFound('Polling is unavailable');
     const rows = (await pollers.listForIntegration(org.id, slug)).filter((r) => r.enabled);
-    if (rows.length === 0) throw notFound('Odpytywanie tej integracji jest wyłączone');
+    if (rows.length === 0) throw notFound('Polling of this integration is turned off');
     const results = [];
     for (const row of rows) results.push(await polls.pollNow(row.id));
     return { results, integration: await integrations.summary(org.id, slug) };

@@ -18,7 +18,7 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Hiv
   const compact = data.kind === 'start' || data.kind === 'end';
   const label = data.label || meta.label;
   const subtitle = data.subtitle || meta.label;
-  // „Ul ożywa przy pracy”: an agent is working on this node right now
+  // "The hive comes alive at work": an agent is working on this node right now
   const beeAtWork = data.kind === 'agent' && data.status === 'running';
   return (
     <div

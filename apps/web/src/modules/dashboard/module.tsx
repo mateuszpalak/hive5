@@ -9,7 +9,7 @@ export default defineWebModule({
   id: 'dashboard',
   routes: (parent) => [createRoute({ getParentRoute: () => parent, path: '/dashboard', component: lazyRouteComponent(() => import('./DashboardPage'), 'DashboardPage') })],
   navItems: [{ to: '/dashboard', label: 'Pulpit', icon: LayoutDashboard, order: 1 }],
-  // PLQ-443: „Dostosuj pulpit” — which widgets show and in what order
+  // PLQ-443: "Customize the dashboard": which widgets show and in what order
   rightSidebarSections: [{ id: 'dashboard.customize', nav: '/dashboard', order: 10, match: (p) => p === '/dashboard', title: 'Dostosuj pulpit', component: DashboardCustomizePanel }],
   sidebarSections: [{ id: 'dashboard.views', nav: '/dashboard', order: 10, component: DashboardViewsSection }],
 });

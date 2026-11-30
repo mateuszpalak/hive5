@@ -35,8 +35,8 @@ export function dismiss(id: number): void {
 
 /**
  * Global toasts (no hook needed):
- *   toast.success('Zapisano')
- *   toast.error('Nie udało się', { description: err.message })
+ *   toast.success('Saved')
+ *   toast.error('Could not save', { description: err.message })
  */
 export const toast = Object.assign((title: ReactNode, opts?: Parameters<typeof push>[2]) => push('info', title, opts), {
   info: (title: ReactNode, opts?: Parameters<typeof push>[2]) => push('info', title, opts),

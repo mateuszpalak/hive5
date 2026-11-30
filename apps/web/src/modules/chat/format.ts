@@ -83,7 +83,7 @@ const GROUP_MS = 5 * 60 * 1000;
 
 export type ListRow = { type: 'day'; key: string; label: string } | { type: 'unread'; key: string } | { type: 'message'; key: string; message: ChatMessage; compact: boolean };
 
-/** First message from someone else after `lastReadAt` — where the "Nowe" divider goes. */
+/** First message from someone else after `lastReadAt`: where the "New" divider goes. */
 export function firstUnreadId(messages: ChatMessage[], me: Id, lastReadAt: string | null | undefined): Id | null {
   if (!lastReadAt) return null;
   const lastRead = Date.parse(lastReadAt);
@@ -92,7 +92,7 @@ export function firstUnreadId(messages: ChatMessage[], me: Id, lastReadAt: strin
 }
 
 /**
- * Flatten messages into rows: day dividers, a "Nowe" divider before `unreadFromId` and compact
+ * Flatten messages into rows: day dividers, a "New" divider before `unreadFromId` and compact
  * rows for consecutive messages of the same author within 5 minutes.
  */
 export function buildRows(messages: ChatMessage[], opts: { unreadFromId?: Id | null; now?: Date } = {}): ListRow[] {

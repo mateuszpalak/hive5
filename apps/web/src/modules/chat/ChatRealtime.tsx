@@ -97,7 +97,7 @@ export function ChatRealtime() {
     if (runId) patchMessage(qc, channelId, messageId, (m) => (m.metadata?.['runId'] === runId ? m : { ...m, metadata: { ...m.metadata, runId } }));
   });
 
-  // idea F4: „… czeka na resztę…” while the agent waits out a burst of messages
+  // idea F4: "… is waiting for the rest…" while the agent waits out a burst of messages
   useWsEvent('chat.agent.batching', (e) => setAgentBatching(e));
 
   useWsEvent('chat.message.deleted', ({ channelId, messageId, threadId }) => removeMessage(qc, channelId, messageId, threadId));
