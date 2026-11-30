@@ -9,6 +9,11 @@ const BOARDS = [
   { id: 'pay', projectId: 'p1', name: 'Płatności', isDefault: false },
 ];
 let project: { id: string; name: string } | null = null;
+const PROJECTS = [
+  { id: 'p1', name: 'Platforma', slug: 'plat' },
+  { id: 'p2', name: 'Sklep', slug: 'shop' },
+];
+let projects = PROJECTS;
 let settings: Record<string, unknown> = {};
 let pathname = '/tasks';
 const setProject = vi.fn();
@@ -67,10 +72,7 @@ vi.mock('@/shell', () => {
     ),
     useSession: () => ({
       project,
-      projects: [
-        { id: 'p1', name: 'Platforma', slug: 'plat' },
-        { id: 'p2', name: 'Sklep', slug: 'shop' },
-      ],
+      projects,
       setProject,
       user: { id: 'u1' },
       settings,
@@ -98,6 +100,7 @@ import { TasksPage } from './TasksPage';
 
 beforeEach(() => {
   project = null;
+  projects = PROJECTS;
   settings = {};
   pathname = '/tasks';
   setProject.mockClear();
@@ -153,5 +156,11 @@ describe('Zadania section sidebar (PLQ-460)', () => {
     render(<BoardsSection />);
     expect(screen.getByText(/Wybierz projekt w górnym pasku/)).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says there are no projects when the org has none', () => {
+    projects = [];
+    render(<BoardsSection />);
+    expect(screen.getByText('Brak projektów')).toBeTruthy();
   });
 });
