@@ -2,9 +2,12 @@ import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, CircleSlash, ListChecks, PencilLine, X } from 'lucide-react';
 import { MAX_PLAN_FEEDBACK_CHARS, planFirstSupport, type Id, type PlanFirstChannelSetting, type PlanFirstSupport, type ProviderInfo, type RunPlan, type RunPlanAction } from '@hive/contracts';
-import { api, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type DecisionSlotProps, type NoticeSlotProps } from '@/shell';
+import { api, lazyRecord, useServerCapability, useSession, useWsEvent, type ChannelSlotProps, type ChatMessageSlotProps, type DecisionSlotProps, type NoticeSlotProps } from '@/shell';
 import { Badge, Button, cn, Markdown, Spinner, Switch, Textarea, toast } from '@/ui';
 import { relativeTime } from './format';
+import { rulesMessages } from './rules.messages';
+
+const { t } = rulesMessages;
 
 /**
  * PLQ-433 "Plan first" (D35): the plan card. A plan-first agent works read-only until a person
@@ -78,27 +81,23 @@ export function useCanDecidePlan(plan: Pick<RunPlan, 'actingUserId'>): boolean {
   return plan.actingUserId === user.id || hasRole('admin');
 }
 
-const DONE: Record<RunPlanAction, string> = {
-  approve: 'Plan zatwierdzony — agent pracuje dalej',
-  revise: 'Uwagi wysłane — agent poprawia plan',
-  reject: 'Plan odrzucony',
-};
+const DONE: Readonly<Record<RunPlanAction, string>> = lazyRecord(['approve', 'revise', 'reject'], (a) => t(`plan.done.${a}`));
 
 /** One line for a decided version: what happened, who, when. */
 export function planOutcome(plan: Pick<RunPlan, 'status' | 'version' | 'decidedBy' | 'feedback'>, viewerId?: Id): string {
-  const who = plan.decidedBy ? (plan.decidedBy.id === viewerId ? 'Ty' : plan.decidedBy.name) : null;
+  const who = plan.decidedBy ? (plan.decidedBy.id === viewerId ? t('you') : plan.decidedBy.name) : null;
   const by = who ? ` · ${who}` : '';
   switch (plan.status) {
     case 'approved':
-      return `Plan v${plan.version} zatwierdzony${by}`;
+      return t('plan.approved', { version: plan.version, by });
     case 'revision_requested':
-      return `Plan v${plan.version}: poprawki${by}${plan.feedback ? ` — „${plan.feedback}”` : ''}`;
+      return t('plan.revision', { version: plan.version, by, feedback: plan.feedback ? t('plan.revisionFeedback', { feedback: plan.feedback }) : '' });
     case 'rejected':
-      return `Plan v${plan.version} odrzucony${by}${plan.feedback ? ` — ${plan.feedback}` : ''}`;
+      return t('plan.rejected', { version: plan.version, by, feedback: plan.feedback ? t('plan.rejectedFeedback', { feedback: plan.feedback }) : '' });
     case 'cancelled':
-      return `Plan v${plan.version} bez decyzji (przebieg się zakończył)`;
+      return t('plan.cancelled', { version: plan.version });
     case 'pending':
-      return `Plan v${plan.version} czeka na decyzję`;
+      return t('plan.pending', { version: plan.version });
   }
 }
 
@@ -147,7 +146,7 @@ export function PlanCard({ plan, inChat = false, bare = false, onDecided }: { pl
           setText('');
           onDecided?.();
         },
-        onError: (err) => toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
       },
     );
   const busy = decide.isPending;
@@ -155,27 +154,25 @@ export function PlanCard({ plan, inChat = false, bare = false, onDecided }: { pl
 
   return (
     <section
-      aria-label={`${plan.agentName}: plan do akceptacji (wersja ${plan.version})`}
+      aria-label={t('plan.label', { agent: plan.agentName, version: plan.version })}
       className={cn(!bare && 'rounded-xl border border-border bg-surface shadow-raised', !bare && (inChat ? 'p-3' : 'p-4'))}
     >
       <div className="flex items-start gap-3">
         {!bare && <ListChecks className="mt-0.5 size-5 shrink-0 text-waiting-ink" aria-hidden />}
         <div className="min-w-0 flex-1 space-y-2">
           <div>
-            <p className="text-xs text-muted">
-              {plan.agentName} · najpierw plan · {relativeTime(plan.createdAt)}
-            </p>
-            <p className="font-medium text-balance text-fg">Plan do akceptacji{plan.version > 1 ? ` — wersja ${plan.version}` : ''}</p>
+            <p className="text-xs text-muted">{t('plan.meta', { agent: plan.agentName, when: relativeTime(plan.createdAt) })}</p>
+            <p className="font-medium text-balance text-fg">{plan.version > 1 ? t('plan.titleVersion', { version: plan.version }) : t('plan.title')}</p>
             <div className="mt-1.5 flex flex-wrap gap-1">
-              <Badge tone="waiting">{canDecide ? 'Czeka na Ciebie' : 'Czeka na decyzję'}</Badge>
-              <Badge tone="neutral">tylko do odczytu</Badge>
+              <Badge tone="waiting">{canDecide ? t('waitingForYou') : t('waiting')}</Badge>
+              <Badge tone="neutral">{t('plan.readOnly')}</Badge>
             </div>
           </div>
           <div className={cn('overflow-y-auto rounded-lg bg-surface-2 p-3 text-sm scrollbar-thin', inChat ? 'max-h-72' : 'max-h-[28rem]')}>
             <Markdown>{plan.markdown}</Markdown>
           </div>
           {!canDecide ? (
-            <p className="text-xs text-muted">Zdecyduje osoba, która uruchomiła agenta, albo administrator. Do tego czasu agent niczego nie zmienia.</p>
+            <p className="text-xs text-muted">{t('plan.othersDecide')}</p>
           ) : mode !== 'idle' ? (
             <form
               className="space-y-2"
@@ -191,10 +188,10 @@ export function PlanCard({ plan, inChat = false, bare = false, onDecided }: { pl
             >
               <label htmlFor={fieldId} className="block text-sm font-medium">
                 {mode === 'revise' ? (
-                  'Co poprawić w planie'
+                  t('plan.whatToFix')
                 ) : (
                   <>
-                    Powód odrzucenia <span className="font-normal text-muted">(opcjonalnie)</span>
+                    {t('plan.rejectReason')} <span className="font-normal text-muted">{t('optional')}</span>
                   </>
                 )}
               </label>
@@ -204,21 +201,21 @@ export function PlanCard({ plan, inChat = false, bare = false, onDecided }: { pl
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 maxLength={MAX_PLAN_FEEDBACK_CHARS}
-                placeholder={mode === 'revise' ? 'Np. najpierw dopisz testy, nie ruszaj modułu płatności' : 'Np. robimy to w innym zadaniu'}
+                placeholder={mode === 'revise' ? t('plan.revisePlaceholder') : t('plan.rejectPlaceholder')}
                 className="min-h-16"
               />
               <div className="flex flex-wrap items-center gap-2">
                 {mode === 'revise' ? (
                   <Button type="submit" size="sm" variant="primary" icon={<PencilLine className="size-4" />} loading={busy} disabled={!feedback}>
-                    Wyślij uwagi
+                    {t('plan.sendFeedback')}
                   </Button>
                 ) : (
                   <Button type="submit" size="sm" variant="outline" icon={<X className="size-4" />} loading={busy} className="text-danger">
-                    Odrzuć plan
+                    {t('plan.reject')}
                   </Button>
                 )}
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => setMode('idle')}>
-                  Anuluj
+                  {t('cancel')}
                 </Button>
               </div>
             </form>
@@ -233,16 +230,16 @@ export function PlanCard({ plan, inChat = false, bare = false, onDecided }: { pl
                   disabled={busy}
                   onClick={() => run({ action: 'approve' })}
                 >
-                  Zatwierdź plan
+                  {t('plan.approve')}
                 </Button>
                 <Button size="sm" variant="outline" icon={<PencilLine className="size-4" />} disabled={busy} onClick={() => setMode('revise')}>
-                  Popraw plan…
+                  {t('plan.revise')}
                 </Button>
                 <Button size="sm" variant="ghost" icon={<X className="size-4" />} disabled={busy} onClick={() => setMode('reject')}>
-                  Odrzuć…
+                  {t('plan.rejectMore')}
                 </Button>
               </div>
-              <p className="text-xs text-muted">Po zatwierdzeniu agent wykona plan ze swoimi zwykłymi uprawnieniami (poziom autonomii i reguły zgód nadal obowiązują).</p>
+              <p className="text-xs text-muted">{t('plan.afterApprove')}</p>
             </>
           )}
         </div>
@@ -295,7 +292,7 @@ export function PlanNoticeActions({ notice, onResolved }: NoticeSlotProps) {
 function NoticePlan({ id, onResolved }: { id: Id; onResolved: () => void }) {
   const q = useQuery({ queryKey: planKeys.one(id), queryFn: async () => (await api.get<{ plan: RunPlan }>(`/api/agents/plans/${id}`)).plan });
   if (!q.data) return null;
-  if (q.data.status !== 'pending') return <p className="text-sm text-muted">Ten plan nie czeka już na decyzję.</p>;
+  if (q.data.status !== 'pending') return <p className="text-sm text-muted">{t('plan.notWaiting')}</p>;
   return (
     <div data-notice-replaces-body>
       <PlanCard plan={q.data} inChat bare onDecided={onResolved} />
@@ -318,7 +315,7 @@ export function PlanDecisionSlot({ decision, onDecided }: DecisionSlotProps) {
   });
   if (!id) return null;
   if (q.isLoading) return <Spinner />;
-  if (q.error || !q.data) return <p className="text-sm text-muted">Nie udało się wczytać planu.</p>;
+  if (q.error || !q.data) return <p className="text-sm text-muted">{t('plan.loadFailed')}</p>;
   return <PlanCard plan={q.data} onDecided={onDecided} />;
 }
 
@@ -330,7 +327,7 @@ export function RunPlans({ runId, planFirst, className }: { runId: Id; planFirst
   const plans = q.data ?? [];
   if (!planFirst || !plans.length) return null;
   return (
-    <section aria-label="Plan przebiegu" className={cn('space-y-1.5', className)}>
+    <section aria-label={t('plan.runPlan')} className={cn('space-y-1.5', className)}>
       {plans.map((p) => (
         <PlanCard key={p.id} plan={p} />
       ))}
@@ -350,8 +347,8 @@ export function PlanFirstSwitch({
   checked,
   onChange,
   support,
-  label = 'Najpierw plan',
-  help = 'Agent zaczyna tylko do odczytu i przygotowuje plan. Dopiero po Twojej akceptacji planu działa ze zwykłymi uprawnieniami.',
+  label = t('plan.first'),
+  help = t('plan.firstHelp'),
 }: {
   checked: boolean;
   onChange: (on: boolean) => void;
@@ -360,7 +357,7 @@ export function PlanFirstSwitch({
   help?: string;
 }) {
   const supported = usePlanFirstSupported();
-  const unavailable = !supported ? 'Ten serwer Hive5 nie obsługuje jeszcze trybu „Najpierw plan”.' : support.status === 'unsupported' ? support.reason : null;
+  const unavailable = !supported ? t('plan.unsupported') : support.status === 'unsupported' ? support.reason : null;
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
@@ -390,9 +387,9 @@ export function ChannelPlanFirstToggle({ channelId, canWrite, archived }: Channe
     mutationFn: (planFirst: boolean) => api.put<{ setting: PlanFirstChannelSetting }>(`/api/agents/plan-first/channels/${channelId}`, { planFirst }),
     onSuccess: ({ setting }) => {
       qc.setQueryData(planKeys.channelSetting(channelId), setting);
-      toast.success(setting.planFirst ? 'Agenci w tej rozmowie najpierw przedstawią plan' : 'Agenci w tej rozmowie pracują bez planu');
+      toast.success(setting.planFirst ? t('plan.channelOn') : t('plan.channelOff'));
     },
-    onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }),
   });
   if (!supported || !q.data) return null;
   const on = q.data.planFirst;
@@ -404,12 +401,12 @@ export function ChannelPlanFirstToggle({ channelId, canWrite, archived }: Channe
       aria-pressed={on}
       disabled={!canWrite || archived || save.isPending}
       icon={<ListChecks className={cn('size-4', on && 'text-accent-hover')} />}
-      aria-label="Najpierw plan w tej rozmowie"
-      title={on ? 'Agenci wołani w tej rozmowie najpierw przedstawiają plan do akceptacji. Kliknij, aby wyłączyć.' : 'Agenci wołani w tej rozmowie najpierw przedstawią plan do akceptacji'}
+      aria-label={t('plan.channelLabel')}
+      title={on ? t('plan.channelOnTitle') : t('plan.channelOffTitle')}
       className={cn('px-2 @2xl:px-3', on && 'bg-accent-soft text-fg hover:bg-accent-soft')}
       onClick={() => save.mutate(!on)}
     >
-      <span className="hidden @2xl:inline">{on ? 'Najpierw plan: wł.' : 'Najpierw plan'}</span>
+      <span className="hidden @2xl:inline">{on ? t('plan.channelOnShort') : t('plan.first')}</span>
     </Button>
   );
 }

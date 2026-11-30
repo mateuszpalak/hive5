@@ -8,12 +8,15 @@ import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, M
 import { pairingApi, runnerKeys, useDeviceRepos, useLocalClaude, useLocalCore, useLocalRunner, useProjects, useRevokeDevice } from './api';
 import { devicePathGroups, mappedDirectories, pathPatch, type DeviceMapping, type DevicePathRow } from './repo-paths';
 import { osLabel, pairThisDevice, PairingCancelled } from './pairing';
+import { runnersMessages } from './messages';
+
+const { t, rich } = runnersMessages;
 
 const copy = (text: string) =>
   void navigator.clipboard
     .writeText(text)
-    .then(() => toast.success('Skopiowano'))
-    .catch(() => toast.error('Nie udało się skopiować'));
+    .then(() => toast.success(t('copied')))
+    .catch(() => toast.error(t('copyFailed')));
 
 /**
  * Settings → Devices → "This device" (desktop app only): one-click pairing, sharing the
@@ -43,16 +46,16 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
   const coreBadge = info?.connected ? (
     <Badge tone="success">Hive5 Core {info.version ?? ''}</Badge>
   ) : (
-    <Badge tone={info?.installed ? 'warning' : 'neutral'}>{info?.installed ? 'Hive5 Core nie działa' : 'Brak Hive5 Core'}</Badge>
+    <Badge tone={info?.installed ? 'warning' : 'neutral'}>{info?.installed ? t('this.coreDown') : t('this.noCore')}</Badge>
   );
 
   return (
     <Card>
       <CardHeader
-        title="To urządzenie"
-        description="Agenci mogą pracować na tym komputerze: na Twoich lokalnych repozytoriach, z Twoim logowaniem Claude Code i jego limitami."
+        title={t('this.title')}
+        description={t('this.description')}
         actions={
-          <Button size="icon-sm" variant="ghost" aria-label="Odśwież" onClick={refresh}>
+          <Button size="icon-sm" variant="ghost" aria-label={t('refresh')} onClick={refresh}>
             <RefreshCw className="size-4" />
           </Button>
         }
@@ -60,21 +63,17 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
       <div className="space-y-4 p-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Cpu className="size-4 text-muted" />
-          <span className="font-medium">{device?.name ?? 'Ten komputer'}</span>
+          <span className="font-medium">{device?.name ?? t('thisComputer')}</span>
           {coreBadge}
-          {device && <Badge tone={device.online ? 'success' : 'neutral'}>{device.online ? 'Widoczne dla serwera' : 'Offline na serwerze'}</Badge>}
+          {device && <Badge tone={device.online ? 'success' : 'neutral'}>{device.online ? t('this.visible') : t('this.offline')}</Badge>}
         </div>
         {info?.error && !info.connected && (
           <p className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
             <span className="min-w-0 flex-1">{info.error}</span>
             {info.installed && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void platform.core.start().then(refresh, (err: Error) => toast.error('Nie udało się uruchomić Hive5 Core', { description: err.message }))}
-              >
-                Uruchom
+              <Button size="sm" variant="outline" onClick={() => void platform.core.start().then(refresh, (err: Error) => toast.error(t('this.startFailed'), { description: err.message }))}>
+                {t('this.start')}
               </Button>
             )}
           </p>
@@ -82,11 +81,9 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
 
         {!paired ? (
           <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-3">
-            <p className="min-w-0 flex-1 text-sm text-muted">
-              {binding && !device ? 'To urządzenie zostało usunięte z Twojego konta — sparuj je ponownie.' : 'Sparuj to urządzenie ze swoim kontem, aby agenci mogli uruchamiać się lokalnie.'}
-            </p>
+            <p className="min-w-0 flex-1 text-sm text-muted">{binding && !device ? t('this.removedFromAccount') : t('this.pairHint')}</p>
             <Button variant="primary" icon={<Link2 className="size-4" />} disabled={!info?.connected && !info?.installed} onClick={() => setPairing(true)}>
-              Sparuj to urządzenie
+              {t('this.pair')}
             </Button>
           </div>
         ) : (
@@ -106,20 +103,20 @@ export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; mem
         open={unpairing}
         onClose={() => setUnpairing(false)}
         danger
-        title="Odłączyć to urządzenie?"
-        description="Agenci przestaną działać na tym komputerze, token urządzenia zostanie usunięty z pęku kluczy i unieważniony na serwerze."
-        confirmLabel="Odłącz"
+        title={t('this.unpairTitle')}
+        description={t('this.unpairDescription')}
+        confirmLabel={t('this.unpair')}
         loading={revoke.isPending}
         onConfirm={async () => {
           try {
             await platform.core.disableRunner(true).catch(() => null);
             if (device) await revoke.mutateAsync(device.id);
             await platform.setLocalDevice(null);
-            toast.success('Odłączono urządzenie');
+            toast.success(t('this.unpaired'));
             setUnpairing(false);
             refresh();
           } catch (err) {
-            toast.error('Nie udało się odłączyć', { description: (err as Error).message });
+            toast.error(t('this.unpairFailed'), { description: (err as Error).message });
           }
         }}
       />
@@ -151,9 +148,9 @@ function PairedSettings({
     try {
       if (on) await platform.core.configureRunner({ server, enable: true });
       else await platform.core.disableRunner(false);
-      toast.success(on ? 'Urządzenie jest udostępniane' : 'Urządzenie nie jest już udostępniane');
+      toast.success(on ? t('this.sharing') : t('this.notSharing'));
     } catch (err) {
-      toast.error('Nie udało się zmienić', { description: (err as Error).message });
+      toast.error(t('changeFailed'), { description: (err as Error).message });
     } finally {
       setBusy(false);
       void qc.invalidateQueries({ queryKey: ['runners'] });
@@ -163,38 +160,38 @@ function PairedSettings({
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-3">
-        <Switch checked={shareDevice} onChange={(v) => void toggleShare(v)} disabled={busy} label="Udostępniaj to urządzenie" />
+        <Switch checked={shareDevice} onChange={(v) => void toggleShare(v)} disabled={busy} label={t('this.share')} />
         <div className="min-w-0 flex-1 text-sm">
-          <p className="font-medium">Udostępniaj to urządzenie</p>
-          <p className="text-muted">Przebiegi agentów z runnerem „Moje urządzenie” lub „{device.name}” wykonują się na tym komputerze.</p>
+          <p className="font-medium">{t('this.share')}</p>
+          <p className="text-muted">{t('this.shareHint', { name: device.name })}</p>
           <p className="mt-1 flex flex-wrap items-center gap-2">
             <Badge tone={state.tone}>{state.label}</Badge>
-            {shareDevice && runner.data?.activeRuns ? <Badge tone="info">Aktywne przebiegi: {runner.data.activeRuns}</Badge> : null}
+            {shareDevice && runner.data?.activeRuns ? <Badge tone="info">{t('this.activeRuns', { count: runner.data.activeRuns })}</Badge> : null}
             {shareDevice && runner.data?.lastError && <span className="text-xs text-danger">{runner.data.lastError}</span>}
           </p>
-          {device.sharedWith.length > 0 && <p className="mt-1 text-xs text-muted">Udostępnione też: {device.sharedWith.map(memberName).join(', ')}</p>}
+          {device.sharedWith.length > 0 && <p className="mt-1 text-xs text-muted">{t('this.alsoShared', { names: device.sharedWith.map(memberName).join(', ') })}</p>}
         </div>
       </div>
       <div className="flex items-start gap-3">
         <Switch
           checked={keepRunning}
-          label="Działaj w tle po zamknięciu aplikacji"
+          label={t('this.keepRunning')}
           onChange={(v) =>
             void platform.core
               .setKeepRunning(v)
               .then(() => qc.invalidateQueries({ queryKey: runnerKeys.local }))
-              .catch((err: Error) => toast.error('Nie udało się zapisać', { description: err.message }))
+              .catch((err: Error) => toast.error(t('saveFailed'), { description: err.message }))
           }
         />
         <div className="text-sm">
-          <p className="font-medium">Działaj w tle po zamknięciu aplikacji</p>
-          <p className="text-muted">Rozpoczęte przebiegi kończą się, nawet gdy zamkniesz okno Hive5. Wyłączone: Hive5 Core zatrzymuje się razem z aplikacją.</p>
+          <p className="font-medium">{t('this.keepRunning')}</p>
+          <p className="text-muted">{t('this.keepRunningHint')}</p>
         </div>
       </div>
       <ProjectPaths mapping={{ projects: runner.data?.projects ?? {}, repos: runner.data?.repos }} enabled={shareDevice} />
       <div className="flex justify-end">
         <Button size="sm" variant="ghost" icon={<Link2Off className="size-4" />} onClick={onUnpair}>
-          Odłącz to urządzenie
+          {t('this.unpairButton')}
         </Button>
       </div>
     </div>
@@ -221,10 +218,10 @@ function ProjectPaths({ mapping, enabled }: { mapping: DeviceMapping; enabled: b
       if (path) await platform.core.checkRepoPath(path);
       await platform.core.configureRunner({ server: platform.serverUrl(), ...pathPatch(row, path), enable: enabled });
       setDraft(({ [row.key]: _drop, ...rest }) => rest);
-      toast.success(path ? 'Zapisano ścieżkę repozytorium' : 'Usunięto ścieżkę');
+      toast.success(path ? t('paths.saved') : t('paths.removed'));
       void qc.invalidateQueries({ queryKey: runnerKeys.localRunner });
     } catch (err) {
-      toast.error('Nie udało się zapisać', { description: (err as Error).message });
+      toast.error(t('saveFailed'), { description: (err as Error).message });
     } finally {
       setSaving(null);
     }
@@ -233,62 +230,58 @@ function ProjectPaths({ mapping, enabled }: { mapping: DeviceMapping; enabled: b
   const pathRow = (row: DevicePathRow, nested: boolean) => {
     const v = draft[row.key] ?? row.path;
     const dirty = draft[row.key] !== undefined && draft[row.key] !== row.path;
-    const what = row.kind === 'repo' ? `repozytorium ${row.label}` : `projektu ${row.label}`;
+    const what = row.kind === 'repo' ? t('paths.whatRepo', { label: row.label }) : t('paths.whatProject', { label: row.label });
     return (
       <div key={row.key} className={nested ? 'flex flex-wrap items-center gap-2 py-1' : 'flex flex-wrap items-center gap-2'}>
         <div className="w-40 min-w-0 shrink-0">
           <p className="flex min-w-0 items-center gap-1 text-sm font-medium">
             <span className="truncate">{row.label}</span>
-            {row.primary && <Badge tone="neutral">Główne</Badge>}
+            {row.primary && <Badge tone="neutral">{t('paths.primary')}</Badge>}
           </p>
           {row.detail && <p className="truncate text-xs text-muted">{row.detail}</p>}
         </div>
         <Input
           className="min-w-48 flex-1 font-mono text-xs"
           value={v}
-          placeholder={row.fallback ?? '/ścieżka/do/repozytorium'}
-          aria-label={`Ścieżka ${what}`}
+          placeholder={row.fallback ?? t('paths.placeholder')}
+          aria-label={t('paths.pathOf', { what })}
           onChange={(e) => setDraft((d) => ({ ...d, [row.key]: e.target.value }))}
         />
         <Button
           size="icon-sm"
           variant="ghost"
-          aria-label="Wybierz folder"
+          aria-label={t('paths.pickFolder')}
           onClick={() =>
             void platform.core
-              .pickFolder(row.kind === 'repo' ? `Repozytorium ${row.label}` : `Repozytorium projektu ${row.label}`)
+              .pickFolder(row.kind === 'repo' ? t('paths.pickRepo', { label: row.label }) : t('paths.pickProject', { label: row.label }))
               .then((dir) => dir && setDraft((d) => ({ ...d, [row.key]: dir })))
-              .catch((err: Error) => toast.error('Nie udało się otworzyć wyboru folderu', { description: err.message }))
+              .catch((err: Error) => toast.error(t('paths.pickFailed'), { description: err.message }))
           }
         >
           <FolderOpen className="size-4" />
         </Button>
         {dirty ? (
           <Button size="sm" variant="primary" loading={saving === row.key} onClick={() => void save(row, v.trim() || null)}>
-            Zapisz
+            {t('save')}
           </Button>
         ) : row.path ? (
           <Button size="sm" variant="ghost" loading={saving === row.key} onClick={() => void save(row, null)}>
-            Usuń
+            {t('delete')}
           </Button>
         ) : null}
-        {row.fallback && !dirty && <p className="w-full text-xs text-muted">Bez własnej ścieżki używa ścieżki projektu: {row.fallback}</p>}
+        {row.fallback && !dirty && <p className="w-full text-xs text-muted">{t('paths.fallback', { path: row.fallback })}</p>}
       </div>
     );
   };
 
   return (
     <div>
-      <p className="text-sm font-medium">{perRepo ? 'Repozytoria projektów → lokalne ścieżki' : 'Projekty → lokalne repozytoria'}</p>
-      <p className="mb-2 text-xs text-muted">
-        {perRepo
-          ? 'Agent pracujący nad zadaniem działa w katalogu repozytorium, które wskazuje zadanie (Twoje repozytorium git, Twoje uprawnienia git).'
-          : 'Agent pracujący nad zadaniem projektu działa w tym katalogu (Twoje repozytorium git, Twoje uprawnienia git).'}
-      </p>
+      <p className="text-sm font-medium">{perRepo ? t('paths.titleRepos') : t('paths.titleProjects')}</p>
+      <p className="mb-2 text-xs text-muted">{perRepo ? t('paths.hintRepos') : t('paths.hintProjects')}</p>
       {list.isLoading || repos.isLoading ? (
         <Spinner />
       ) : groups.length === 0 ? (
-        <p className="text-sm text-muted">Brak projektów w organizacji.</p>
+        <p className="text-sm text-muted">{t('paths.noProjects')}</p>
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border">
           {groups.map((g) =>
@@ -318,39 +311,40 @@ function LocalClaude() {
     <div className="rounded-lg bg-surface-2/60 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles className="size-4 text-muted" />
-        <span className="font-medium">Claude Code na tym komputerze</span>
+        <span className="font-medium">{t('claude.title')}</span>
         {status.isLoading ? (
           <Spinner className="size-4" />
         ) : s?.loggedIn ? (
           <Badge tone="success">
             <CheckCircle2 className="mr-1 inline size-3" />
-            Zalogowano{s.email ? `: ${s.email}` : ''}
+            {t('claude.loggedIn')}
+            {s.email ? `: ${s.email}` : ''}
             {s.plan ? ` (${s.plan})` : ''}
           </Badge>
         ) : (
-          <Badge tone={s?.installed ? 'warning' : 'danger'}>{s?.installed ? 'Niezalogowany' : 'Nie zainstalowano'}</Badge>
+          <Badge tone={s?.installed ? 'warning' : 'danger'}>{s?.installed ? t('claude.notLoggedIn') : t('claude.notInstalled')}</Badge>
         )}
         {s?.version && <span className="text-xs text-muted">v{s.version}</span>}
-        <Button size="icon-sm" variant="ghost" aria-label="Sprawdź ponownie" className="ml-auto" onClick={() => void qc.invalidateQueries({ queryKey: runnerKeys.localClaude })}>
+        <Button size="icon-sm" variant="ghost" aria-label={t('claude.recheck')} className="ml-auto" onClick={() => void qc.invalidateQueries({ queryKey: runnerKeys.localClaude })}>
           <RefreshCw className="size-3.5" />
         </Button>
       </div>
       {s && !s.loggedIn && (
         <div className="mt-2 space-y-1 text-muted">
           {s.error && <p className="text-xs">{s.error}</p>}
-          <p>{s.installed ? 'Zaloguj się kontem Claude w terminalu:' : 'Zainstaluj Claude Code, a potem zaloguj się:'} </p>
+          <p>{s.installed ? t('claude.login') : t('claude.install')} </p>
           <div className="flex items-center gap-2">
             <code className="rounded bg-surface px-2 py-1 font-mono text-xs">{s.installed ? 'claude auth login' : 'npm install -g @anthropic-ai/claude-code && claude auth login'}</code>
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label="Kopiuj polecenie"
+              aria-label={t('claude.copyCommand')}
               onClick={() => copy(s.installed ? 'claude auth login' : 'npm install -g @anthropic-ai/claude-code && claude auth login')}
             >
               <Copy className="size-3.5" />
             </Button>
           </div>
-          <p className="text-xs">Agenci na tym urządzeniu używają Twojego logowania i Twoich limitów Claude.</p>
+          <p className="text-xs">{t('claude.limits')}</p>
         </div>
       )}
     </div>
@@ -374,7 +368,7 @@ function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void; onDone
       try {
         const local = await platform.core.deviceInfo().catch(() => ({ hostname: null, os: '', arch: '' }));
         const info = await platform.core.info().catch(() => null);
-        const suggested = local.hostname ?? `Komputer ${user.name}`;
+        const suggested = local.hostname ?? t('pair.computerOf', { name: user.name });
         setName(suggested);
         const device = await pairThisDevice(pairingApi, {
           name: suggested,
@@ -392,7 +386,7 @@ function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void; onDone
             await platform.setLocalDevice({ serverUrl: platform.serverUrl(), deviceId: device.id, name: device.name });
           },
         });
-        toast.success(`Sparowano „${device.name}”`, { description: 'Agenci mogą teraz działać na tym komputerze.' });
+        toast.success(t('pair.done', { name: device.name }), { description: t('pair.doneHint') });
         onDone();
         onClose();
       } catch (err) {
@@ -413,42 +407,40 @@ function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void; onDone
     <Dialog
       open
       onClose={cancel}
-      title="Sparuj to urządzenie"
+      title={t('pair.title')}
       footer={
         step.kind === 'confirm' ? (
           <>
             <Button variant="ghost" onClick={cancel}>
-              Anuluj
+              {t('cancel')}
             </Button>
             <Button variant="primary" disabled={!name.trim()} onClick={() => confirmRef.current?.(name)}>
-              Potwierdź parowanie
+              {t('pair.confirm')}
             </Button>
           </>
         ) : step.kind === 'error' ? (
           <Button variant="primary" onClick={onClose}>
-            Zamknij
+            {t('close')}
           </Button>
         ) : null
       }
     >
       {step.kind === 'starting' && (
         <p className="flex items-center gap-2 text-sm text-muted">
-          <Spinner className="size-4" /> Przygotowuję parowanie…
+          <Spinner className="size-4" /> {t('pair.preparing')}
         </p>
       )}
       {step.kind === 'confirm' && (
         <div className="space-y-4 text-sm">
-          <p>
-            Potwierdź, że to Ty parujesz ten komputer ze swoim kontem <span className="font-medium">{user.email}</span>. Kod parowania:
-          </p>
+          <p>{rich('pair.confirmText', { email: <span className="font-medium">{user.email}</span> })}</p>
           <p className="text-center font-mono text-2xl font-semibold tracking-widest">{step.pairing.userCode}</p>
-          <Field label="Nazwa urządzenia">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} data-autofocus />}</Field>
-          <p className="text-xs text-muted">Token urządzenia zostanie zapisany w pęku kluczy systemu i przekazany lokalnemu Hive5 Core.</p>
+          <Field label={t('deviceName')}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} data-autofocus />}</Field>
+          <p className="text-xs text-muted">{t('pair.keychain')}</p>
         </div>
       )}
       {step.kind === 'activating' && (
         <p className="flex items-center gap-2 text-sm text-muted">
-          <Spinner className="size-4" /> Uruchamiam runner urządzenia…
+          <Spinner className="size-4" /> {t('pair.activating')}
         </p>
       )}
       {step.kind === 'error' && <p className="text-sm text-danger">{step.message}</p>}
@@ -456,13 +448,7 @@ function PairThisDeviceDialog({ onClose, onDone }: { onClose: () => void; onDone
   );
 }
 
-const SESSION_STATUS: Record<LocalCoreSession['status'], { label: string; dot: 'working' | 'blocked' | 'done' | 'idle' }> = {
-  working: { label: 'Pracuje', dot: 'working' },
-  blocked: { label: 'Czeka na zgodę', dot: 'blocked' },
-  done: { label: 'Gotowe', dot: 'done' },
-  idle: { label: 'Bezczynna', dot: 'idle' },
-  error: { label: 'Błąd', dot: 'blocked' },
-};
+const SESSION_DOT: Record<LocalCoreSession['status'], 'working' | 'blocked' | 'done' | 'idle'> = { working: 'working', blocked: 'blocked', done: 'done', idle: 'idle', error: 'blocked' };
 
 /** Sessions of the local daemon (Hive5 runs on this device and local agents/terminals). */
 function LocalSessions() {
@@ -490,36 +476,36 @@ function LocalSessions() {
   return (
     <div>
       <div className="mb-1 flex items-center gap-2">
-        <p className="flex-1 text-sm font-medium">Sesje na tym urządzeniu</p>
+        <p className="flex-1 text-sm font-medium">{t('sessions.title')}</p>
         <Button size="sm" variant="ghost" icon={<SquareTerminal className="size-4" />} onClick={() => setStarting(true)}>
-          Nowy terminal
+          {t('sessions.newTerminal')}
         </Button>
       </div>
-      {list.length === 0 && <p className="text-xs text-muted">Brak aktywnych sesji.</p>}
+      {list.length === 0 && <p className="text-xs text-muted">{t('sessions.none')}</p>}
       <ul className={list.length ? 'divide-y divide-border rounded-lg border border-border' : 'hidden'}>
         {list.map((s) => {
-          const st = SESSION_STATUS[s.status];
+          const st = { label: t(`session.${s.status}`), dot: SESSION_DOT[s.status] };
           const fromHive = s.labels['hive.source'] === 'runner';
           return (
             <li key={s.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
               <StatusDot status={st.dot} />
               <span className="min-w-0 flex-1 truncate">
-                {s.name ?? (s.kind === 'terminal' ? 'Terminal' : 'Agent')}
+                {s.name ?? (s.kind === 'terminal' ? t('sessions.terminal') : t('sessions.agent'))}
                 <span className="ml-2 font-mono text-xs text-muted">{s.cwd}</span>
               </span>
               <Badge tone={s.status === 'blocked' ? 'warning' : s.status === 'error' ? 'danger' : 'neutral'}>{st.label}</Badge>
               {fromHive && s.labels['hive.runId'] && (
                 <button type="button" className="text-xs text-link" onClick={() => void navigate({ to: '/agents/runs/$runId', params: { runId: s.labels['hive.runId']! } })}>
-                  przebieg
+                  {t('sessions.run')}
                 </button>
               )}
               {s.kind === 'terminal' ? (
                 <Button size="sm" variant="ghost" icon={<SquareTerminal className="size-4" />} onClick={() => setTerminal(s)}>
-                  Otwórz
+                  {t('sessions.open')}
                 </Button>
               ) : (
                 <Button size="sm" variant="ghost" icon={<FileText className="size-4" />} onClick={() => setTranscript(s)}>
-                  Transkrypt
+                  {t('sessions.transcript')}
                 </Button>
               )}
               {!fromHive &&
@@ -535,10 +521,10 @@ function LocalSessions() {
                           void platform.core
                             .approve(s.id, a.requestId, decision)
                             .then(() => qc.invalidateQueries({ queryKey: [...runnerKeys.local, 'sessions'] }))
-                            .catch((err: Error) => toast.error('Nie udało się zapisać decyzji', { description: err.message }))
+                            .catch((err: Error) => toast.error(t('decisionFailed'), { description: err.message }))
                         }
                       >
-                        {decision === 'allow' ? 'Zezwól' : 'Odmów'}
+                        {decision === 'allow' ? t('sessions.allow') : t('sessions.deny')}
                       </Button>
                     ))}
                   </span>
@@ -548,7 +534,7 @@ function LocalSessions() {
         })}
       </ul>
       {terminal && (
-        <Dialog open onClose={() => setTerminal(null)} title={terminal.name ?? 'Terminal'} description={terminal.cwd} size="xl">
+        <Dialog open onClose={() => setTerminal(null)} title={terminal.name ?? t('sessions.terminal')} description={terminal.cwd} size="xl">
           <div className="h-[60vh]">
             <Suspense fallback={<Spinner />}>
               <LazyTerminal sessionId={terminal.id} />
@@ -577,9 +563,9 @@ const LazyTerminal = lazy(() => import('./TerminalView').then((m) => ({ default:
 function TranscriptDialog({ session, onClose }: { session: LocalCoreSession; onClose: () => void }) {
   const text = useQuery({ queryKey: [...runnerKeys.local, 'transcript', session.id], queryFn: () => platform.core.readTranscript(session.id) });
   return (
-    <Dialog open onClose={onClose} title={`Transkrypt: ${session.name ?? 'Agent'}`} description={session.cwd} size="xl">
+    <Dialog open onClose={onClose} title={t('sessions.transcriptOf', { name: session.name ?? t('sessions.agent') })} description={session.cwd} size="xl">
       <div className="max-h-[65vh] overflow-y-auto rounded-lg border border-border p-3 text-sm">
-        {text.isLoading ? <Spinner /> : text.error ? <p className="text-danger">{(text.error as Error).message}</p> : <Markdown>{text.data || '_(pusty)_'}</Markdown>}
+        {text.isLoading ? <Spinner /> : text.error ? <p className="text-danger">{(text.error as Error).message}</p> : <Markdown>{text.data || t('sessions.empty')}</Markdown>}
       </div>
     </Dialog>
   );
@@ -596,9 +582,9 @@ function NewTerminalDialog({ onClose, onStarted }: { onClose: () => void; onStar
   const start = async () => {
     setBusy(true);
     try {
-      onStarted(await platform.core.startTerminal({ cwd, cols: 100, rows: 30, name: 'Terminal' }));
+      onStarted(await platform.core.startTerminal({ cwd, cols: 100, rows: 30, name: t('sessions.terminal') }));
     } catch (err) {
-      toast.error('Nie udało się uruchomić terminala', { description: (err as Error).message });
+      toast.error(t('terminal.startFailed'), { description: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -607,23 +593,23 @@ function NewTerminalDialog({ onClose, onStarted }: { onClose: () => void; onStar
     <Dialog
       open
       onClose={onClose}
-      title="Nowy terminal"
-      description="Terminal z Twoją powłoką w lokalnym repozytorium projektu."
+      title={t('terminal.title')}
+      description={t('terminal.description')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {t('cancel')}
           </Button>
           <Button variant="primary" disabled={!cwd} loading={busy} onClick={() => void start()}>
-            Uruchom
+            {t('terminal.start')}
           </Button>
         </>
       }
     >
       {mapped.length === 0 ? (
-        <p className="text-sm text-muted">Najpierw przypisz lokalną ścieżkę repozytorium (sekcja z projektami wyżej).</p>
+        <p className="text-sm text-muted">{t('terminal.noPaths')}</p>
       ) : (
-        <Field label="Katalog">
+        <Field label={t('terminal.directory')}>
           {(p) => (
             <Select {...p} value={cwd} onChange={(e) => setCwd(e.target.value)}>
               {mapped.map((d) => (

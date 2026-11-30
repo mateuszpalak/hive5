@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
 import { cn } from '@/ui';
 import { collapseRows, diffCounts, lineDiff } from './merge';
+import { canvasMessages } from './messages';
+
+const { t } = canvasMessages;
 
 /** Line diff of two texts; unchanged stretches are collapsed. */
-export function DiffView({ before, after, className, emptyLabel = 'Brak zmian w treści.' }: { before: string; after: string; className?: string; emptyLabel?: string }) {
+export function DiffView({ before, after, className, emptyLabel = t('diff.none') }: { before: string; after: string; className?: string; emptyLabel?: string }) {
   const rows = useMemo(() => lineDiff(before, after), [before, after]);
   const counts = diffCounts(rows);
   const shown = useMemo(() => collapseRows(rows), [rows]);
@@ -13,7 +16,7 @@ export function DiffView({ before, after, className, emptyLabel = 'Brak zmian w 
       <p className="border-b border-border bg-surface-2 px-3 py-1.5 text-xs text-muted">
         <span className="text-success">+{counts.added}</span> <span className="text-danger">−{counts.removed}</span> {counts.added + counts.removed === 1 ? 'linia' : 'linii'}
       </p>
-      <pre className="max-h-[50vh] overflow-auto font-mono text-xs leading-5 scrollbar-thin" aria-label="Różnice">
+      <pre className="max-h-[50vh] overflow-auto font-mono text-xs leading-5 scrollbar-thin" aria-label={t('diff.label')}>
         {shown.map((r, i) =>
           r.kind === 'gap' ? (
             <div key={i} className="bg-surface-2/60 px-3 text-subtle select-none">
@@ -27,7 +30,7 @@ export function DiffView({ before, after, className, emptyLabel = 'Brak zmian w 
               <span className="mr-2 inline-block w-3 select-none" aria-hidden>
                 {r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ' '}
               </span>
-              <span className="sr-only">{r.kind === 'add' ? 'dodano: ' : r.kind === 'del' ? 'usunięto: ' : ''}</span>
+              <span className="sr-only">{r.kind === 'add' ? t('diff.added') : r.kind === 'del' ? t('diff.removed') : ''}</span>
               {r.text || ' '}
             </div>
           ),

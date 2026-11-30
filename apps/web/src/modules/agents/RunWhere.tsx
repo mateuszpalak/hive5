@@ -5,6 +5,9 @@ import { api } from '@/shell';
 import { Badge, Button, Input, toast } from '@/ui';
 import { useRunnerDevices } from './api';
 import type { AgentRunDetails } from './types';
+import { runMessages } from './run.messages';
+
+const { t: tr } = runMessages;
 
 /** Where a run executes (PLAN §4a/§4b), as shown on the run page. */
 export interface RunLocation {
@@ -17,18 +20,16 @@ export interface RunLocation {
 export function describeRunLocation(run: Pick<AgentRunDetails, 'runner' | 'context' | 'runtime'>, devices: Device[]): RunLocation {
   if (!run.runner.startsWith('device:')) {
     return run.runtime === 'core'
-      ? { kind: 'server', label: 'Serwer Hive5', detail: 'Hive5 Core — izolowana sesja (osobny użytkownik systemowy, czyste środowisko); przetrwa restart serwera', online: null }
-      : { kind: 'server', label: 'Serwer Hive5', detail: 'Proces serwera (Agent SDK)', online: null };
+      ? { kind: 'server', label: tr('where.server'), detail: tr('where.core'), online: null }
+      : { kind: 'server', label: tr('where.server'), detail: tr('where.sdk'), online: null };
   }
   const id = run.runner.slice('device:'.length);
   const device = devices.find((d) => d.id === id);
   const mine = run.context['requestedRunner'] === 'my-device';
   return {
     kind: 'device',
-    label: `${mine ? 'Moje urządzenie' : 'Urządzenie'}: ${device?.name ?? 'nieznane'}`,
-    detail: device
-      ? `${device.os || 'urządzenie'}${device.ownerName ? ` · ${device.ownerName}` : ''} · lokalne repozytorium i logowanie Claude właściciela`
-      : 'urządzenie zostało usunięte albo nie masz do niego dostępu',
+    label: tr(mine ? 'where.myDevice' : 'where.device', { name: device?.name ?? tr('where.unknown') }),
+    detail: device ? tr('where.detail', { os: device.os || tr('where.deviceFallback'), owner: device.ownerName ? ` · ${device.ownerName}` : '' }) : tr('where.gone'),
     online: device ? device.online : false,
   };
 }
@@ -57,9 +58,9 @@ export function SteerBox({ runId }: { runId: string }) {
     try {
       await api.post(`/api/agents/runs/${runId}/steer`, { text: t });
       setText('');
-      toast.success('Wysłano wskazówkę do agenta');
+      toast.success(tr('steer.sent'));
     } catch (err) {
-      toast.error('Nie udało się wysłać', { description: (err as Error).message });
+      toast.error(tr('steer.failed'), { description: (err as Error).message });
     } finally {
       setSending(false);
     }
@@ -72,16 +73,9 @@ export function SteerBox({ runId }: { runId: string }) {
         void send();
       }}
     >
-      <Input
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="Skoryguj agenta w trakcie pracy (np. „użyj istniejącego helpera”)…"
-        aria-label="Korekta dla agenta"
-        className="flex-1"
-        maxLength={20_000}
-      />
+      <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={tr('steer.placeholder')} aria-label={tr('steer.label')} className="flex-1" maxLength={20_000} />
       <Button type="submit" size="sm" variant="primary" icon={<Send className="size-3.5" />} loading={sending} disabled={!text.trim()}>
-        Wyślij
+        {tr('send')}
       </Button>
     </form>
   );

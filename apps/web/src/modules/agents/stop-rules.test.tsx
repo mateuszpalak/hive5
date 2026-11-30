@@ -7,7 +7,8 @@ const post = vi.fn();
 const get = vi.fn();
 const del = vi.fn();
 let admin = false;
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), delete: (...a: unknown[]) => del(...a) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1' }, projects: [{ id: 'p1', name: 'Sklep' }], hasRole: (r: string) => r === 'admin' && admin }),
   useServerCapability: () => true,

@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Coins } from 'lucide-react';
-import { RUN_TRIGGER_LABELS, type RunTriggerKind } from '@hive/contracts';
+import type { RunTriggerKind } from '@hive/contracts';
+import { formatDate, formatNumber } from '@/shell';
 import { Card, CardHeader, cn, Select, Spinner } from '@/ui';
 import { useAgentUsage, useRunUsage } from './api';
-import { formatCost, formatTokens, formatTotals, preview, relativeTime, totalTokens } from './format';
+import { formatCost, formatTokens, formatTotals, preview, relativeTime, RUN_TRIGGER_LABEL, totalTokens } from './format';
 import type { AgentDetails, UsageTotals } from './types';
+import { profileMessages } from './profile.messages';
+
+const { t: tr } = profileMessages;
 
 /** PLAN §15.1 p.8 — token use and cost: per agent (per day, per run) and per run (per turn). */
 
-const triggerLabel = (k: string | null | undefined): string | null => (k && k in RUN_TRIGGER_LABELS ? RUN_TRIGGER_LABELS[k as RunTriggerKind] : null);
+const triggerLabel = (k: string | null | undefined): string | null => (k && k in RUN_TRIGGER_LABEL ? RUN_TRIGGER_LABEL[k as RunTriggerKind] : null);
 
 /** One bar per UTC day; height by cost (tokens when there is no cost data). */
 export function DailyBars({ days }: { days: { day: string; totals: UsageTotals }[] }) {
@@ -17,11 +21,11 @@ export function DailyBars({ days }: { days: { day: string; totals: UsageTotals }
   const value = (t: UsageTotals) => (byCost ? t.costUsd : totalTokens(t));
   const max = Math.max(...days.map((d) => value(d.totals)), 0);
   return (
-    <div className="flex h-20 items-end gap-0.5" role="img" aria-label={`Zużycie dzienne (${byCost ? 'koszt' : 'tokeny'})`}>
+    <div className="flex h-20 items-end gap-0.5" role="img" aria-label={tr('usage.daily', { kind: byCost ? tr('usage.cost') : tr('usage.tokens') })}>
       {days.map((d) => {
         const v = value(d.totals);
         const pct = max > 0 ? Math.max(v > 0 ? 4 : 0, Math.round((v / max) * 100)) : 0;
-        const date = new Date(`${d.day}T12:00:00Z`).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
+        const date = formatDate(`${d.day}T12:00:00Z`, { day: 'numeric', month: 'short' });
         return (
           <div key={d.day} className="flex h-full min-w-0 flex-1 items-end" title={`${date}: ${formatTotals(d.totals)}`}>
             <div className={cn('w-full rounded-t-sm', v > 0 ? 'bg-accent' : 'bg-surface-3')} style={{ height: `${v > 0 ? pct : 3}%` }} />
@@ -51,13 +55,13 @@ export function PerPersonUsage({ people }: { people: { userId: string; name: str
   const max = Math.max(...people.map((p) => value(p.totals)), 0);
   return (
     <div>
-      <p className="mb-1 text-xs font-medium text-muted">Na czyim limicie</p>
+      <p className="mb-1 text-xs font-medium text-muted">{tr('usage.byPayer')}</p>
       <ul className="space-y-1.5">
         {people.map((p) => {
           const pct = max > 0 ? Math.max(2, Math.round((value(p.totals) / max) * 100)) : 0;
           return (
             <li key={p.userId} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm">
-              <span className="truncate">{p.name || 'Nieznana osoba'}</span>
+              <span className="truncate">{p.name || tr('usage.unknownPerson')}</span>
               <span className="h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
                 <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
               </span>
@@ -81,13 +85,13 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
   return (
     <Card>
       <CardHeader
-        title="Zużycie i koszt"
-        description="Tokeny i koszt każdej tury agenta. Widzisz je jako właściciel albo administrator."
+        title={tr('usage.title')}
+        description={tr('usage.description')}
         actions={
-          <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} className="w-auto" aria-label="Okres">
-            <option value="7">7 dni</option>
-            <option value="30">30 dni</option>
-            <option value="90">90 dni</option>
+          <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} className="w-auto" aria-label={tr('usage.period')}>
+            <option value="7">{tr('usage.days', { n: 7 })}</option>
+            <option value="30">{tr('usage.days', { n: 30 })}</option>
+            <option value="90">{tr('usage.days', { n: 90 })}</option>
           </Select>
         }
       />
@@ -97,17 +101,17 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat label="Koszt" value={formatCost(report.totals.costUsd, report.totals.costPartial)} />
-              <Stat label="Tury" value={report.totals.turns.toLocaleString('pl-PL')} />
-              <Stat label="Wejście / wyjście" value={`${formatTokens(report.totals.inputTokens)} / ${formatTokens(report.totals.outputTokens)}`} />
-              <Stat label="Pamięć podręczna" value={formatTokens(report.totals.cacheReadTokens + report.totals.cacheWriteTokens)} />
+              <Stat label={tr('usage.costLabel')} value={formatCost(report.totals.costUsd, report.totals.costPartial)} />
+              <Stat label={tr('usage.turns')} value={formatNumber(report.totals.turns)} />
+              <Stat label={tr('usage.io')} value={`${formatTokens(report.totals.inputTokens)} / ${formatTokens(report.totals.outputTokens)}`} />
+              <Stat label={tr('usage.cache')} value={formatTokens(report.totals.cacheReadTokens + report.totals.cacheWriteTokens)} />
             </div>
             <DailyBars days={report.perDay} />
-            {report.totals.costPartial && <p className="text-xs text-muted">Część tur nie podała kosztu — suma jest dolnym oszacowaniem.</p>}
+            {report.totals.costPartial && <p className="text-xs text-muted">{tr('usage.partial')}</p>}
             {(report.perUser?.length ?? 0) > 0 && <PerPersonUsage people={report.perUser} />}
             {report.perRun.length > 0 && (
               <div>
-                <p className="mb-1 text-xs font-medium text-muted">Przebiegi</p>
+                <p className="mb-1 text-xs font-medium text-muted">{tr('usage.runs')}</p>
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {report.perRun.slice(0, 10).map((r) => (
                     <li key={r.runId}>
@@ -117,11 +121,11 @@ export function AgentUsageCard({ agent }: { agent: AgentDetails }) {
                         className="flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm hover:bg-surface-2 sm:flex-row sm:items-start sm:gap-3"
                       >
                         <span className="min-w-0 flex-1">
-                          <span className={cn('line-clamp-2 break-words', r.private && 'italic text-muted')}>{r.private ? 'Przebieg prywatny innej osoby' : preview(r.prompt, 160)}</span>
+                          <span className={cn('line-clamp-2 break-words', r.private && 'italic text-muted')}>{r.private ? tr('usage.privateRun') : preview(r.prompt, 160)}</span>
                           <span className="block truncate text-xs text-muted">
                             {relativeTime(r.startedAt)}
                             {triggerLabel(r.trigger) ? ` · ${triggerLabel(r.trigger)}` : ''}
-                            {r.payer?.name ? ` · na limicie: ${r.payer.name}` : ''}
+                            {r.payer?.name ? tr('row.onLimit', { name: r.payer.name }) : ''}
                           </span>
                         </span>
                         <span className="text-xs tabular-nums text-muted sm:max-w-[45%] sm:shrink-0 sm:text-right">{formatTotals(r.totals)}</span>
@@ -149,7 +153,7 @@ export function RunUsageSummary({ runId }: { runId: string }) {
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2 text-left">
         <Coins className="size-4 shrink-0 text-muted" aria-hidden />
         <span className="min-w-0 flex-1 truncate">
-          <span className="font-medium">Zużycie:</span> {formatTotals(data.totals)}
+          <span className="font-medium">{tr('usage.summary')}</span> {formatTotals(data.totals)}
         </span>
         <ChevronDown className={cn('size-4 shrink-0 text-subtle transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
@@ -158,11 +162,11 @@ export function RunUsageSummary({ runId }: { runId: string }) {
           <table className="w-full text-xs tabular-nums">
             <thead className="text-muted">
               <tr>
-                <th className="px-3 py-1.5 text-left font-medium">Tura</th>
-                <th className="px-3 py-1.5 text-right font-medium">Wejście</th>
-                <th className="px-3 py-1.5 text-right font-medium">Wyjście</th>
-                <th className="px-3 py-1.5 text-right font-medium">Cache (odczyt / zapis)</th>
-                <th className="px-3 py-1.5 text-right font-medium">Koszt</th>
+                <th className="px-3 py-1.5 text-left font-medium">{tr('usage.turn')}</th>
+                <th className="px-3 py-1.5 text-right font-medium">{tr('usage.input')}</th>
+                <th className="px-3 py-1.5 text-right font-medium">{tr('usage.output')}</th>
+                <th className="px-3 py-1.5 text-right font-medium">{tr('usage.cacheRw')}</th>
+                <th className="px-3 py-1.5 text-right font-medium">{tr('usage.costLabel')}</th>
               </tr>
             </thead>
             <tbody>

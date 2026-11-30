@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Laptop, Plus, Share2, Trash2 } from 'lucide-react';
 import type { Device } from '@hive/contracts';
-import { platform, useSession } from '@/shell';
+import { formatDateParts, platform, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusDot, toast } from '@/ui';
 import { detectOs, useDecidePairing, useDevices, useMembers, usePairing, useRegisterDevice, useRevokeDevice, useSetMyDevice, useShareDevice } from './api';
 import { HerdrToggles } from './HerdrSettings';
 import { formatUserCode, pairCodeFromUrl } from './pairing';
 import { ThisDeviceCard } from './ThisDevice';
+import { runnersMessages } from './messages';
 
-const ago = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : 'nigdy');
+const { t, rich } = runnersMessages;
+
+const ago = (iso: string | null) => (iso ? formatDateParts(iso, { dateStyle: 'short', timeStyle: 'short' }) : t('never'));
 
 /** Settings → Devices: devices that can run agents locally (PLAN §4a, §4b). */
 export function DevicesPanel() {
@@ -27,7 +30,7 @@ export function DevicesPanel() {
   const setMyDevice = useSetMyDevice();
   const revoke = useRevokeDevice();
   const localDevice = useQuery({ queryKey: ['runners', 'local', 'binding'], queryFn: () => platform.localDevice(), enabled: platform.kind === 'desktop', staleTime: 30_000 });
-  const memberName = (id: string) => members.data?.members.find((m) => m.userId === id)?.user.name ?? 'ktoś';
+  const memberName = (id: string) => members.data?.members.find((m) => m.userId === id)?.user.name ?? t('someone');
 
   const closePairing = () => {
     setPairCode(null);
@@ -43,15 +46,15 @@ export function DevicesPanel() {
       <ThisDeviceCard devices={devices.data ?? []} memberName={memberName} />
       <Card>
         <CardHeader
-          title="Urządzenia"
-          description="Komputery, na których agenci mogą działać lokalnie (Twoje repozytoria, Twoje logowanie Claude). Wybierz „Moje urządzenie” jako runner agenta, kroku workflow lub rozmowy."
+          title={t('devices.title')}
+          description={t('devices.description')}
           actions={
             <div className="flex gap-2">
               <Button size="sm" variant="outline" icon={<KeyRound className="size-4" />} onClick={() => setEnteringCode(true)}>
-                Sparuj kodem
+                {t('devices.pairCode')}
               </Button>
               <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setRegistering(true)}>
-                Token ręcznie
+                {t('devices.manualToken')}
               </Button>
             </div>
           }
@@ -61,10 +64,7 @@ export function DevicesPanel() {
             <Spinner />
           </div>
         ) : (devices.data ?? []).length === 0 ? (
-          <p className="p-4 text-sm text-muted">
-            Brak urządzeń. W aplikacji desktop Hive5 użyj „Sparuj to urządzenie”; na serwerze bez okna uruchom{' '}
-            <code className="font-mono text-xs">hive5-core pair --server {platform.absoluteUrl('/')}</code> i wpisz kod tutaj.
-          </p>
+          <p className="p-4 text-sm text-muted">{rich('devices.empty', { command: <code className="font-mono text-xs">hive5-core pair --server {platform.absoluteUrl('/')}</code> })}</p>
         ) : (
           <ul className="divide-y divide-border">
             {(devices.data ?? []).map((d) => {
@@ -80,14 +80,14 @@ export function DevicesPanel() {
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       {d.name}
                       <Badge tone={d.online ? 'success' : 'neutral'}>{d.online ? 'Online' : 'Offline'}</Badge>
-                      {here && <Badge tone="accent">To urządzenie</Badge>}
-                      {!mine && <Badge>{d.ownerName ? `Udostępnione przez ${d.ownerName}` : 'Udostępnione'}</Badge>}
-                      {mine && d.myDevice === false && <Badge tone="warning">Nie jest „Moim urządzeniem”</Badge>}
+                      {here && <Badge tone="accent">{t('devices.thisDevice')}</Badge>}
+                      {!mine && <Badge>{d.ownerName ? t('devices.sharedBy', { name: d.ownerName }) : t('devices.shared')}</Badge>}
+                      {mine && d.myDevice === false && <Badge tone="warning">{t('devices.notMyDevice')}</Badge>}
                     </p>
                     <p className="truncate text-xs text-muted">
-                      {[d.os || null, d.runnerVersion ? `runner ${d.runnerVersion}` : null, `ostatnio online: ${ago(d.lastSeenAt)}`].filter(Boolean).join(' · ')}
+                      {[d.os || null, d.runnerVersion ? t('devices.runner', { version: d.runnerVersion }) : null, t('devices.lastOnline', { when: ago(d.lastSeenAt) })].filter(Boolean).join(' · ')}
                     </p>
-                    {mine && d.sharedWith.length > 0 && <p className="truncate text-xs text-muted">Udostępnione: {d.sharedWith.map(memberName).join(', ')}</p>}
+                    {mine && d.sharedWith.length > 0 && <p className="truncate text-xs text-muted">{t('devices.sharedWith', { names: d.sharedWith.map(memberName).join(', ') })}</p>}
                     {mine && <HerdrToggles device={d} here={here} />}
                   </div>
                   {mine && (
@@ -95,19 +95,17 @@ export function DevicesPanel() {
                       size="sm"
                       variant="ghost"
                       loading={setMyDevice.isPending && setMyDevice.variables?.id === d.id}
-                      onClick={() =>
-                        setMyDevice.mutate({ id: d.id, myDevice: d.myDevice === false }, { onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }) })
-                      }
+                      onClick={() => setMyDevice.mutate({ id: d.id, myDevice: d.myDevice === false }, { onError: (err) => toast.error(t('saveFailed'), { description: (err as Error).message }) })}
                     >
-                      {d.myDevice === false ? 'Używaj jako „Moje urządzenie”' : 'Nie używaj jako „Moje urządzenie”'}
+                      {d.myDevice === false ? t('devices.useAsMine') : t('devices.dontUseAsMine')}
                     </Button>
                   )}
                   {mine && (
-                    <Button size="icon-sm" variant="ghost" aria-label="Udostępnij" onClick={() => setSharing(d)}>
+                    <Button size="icon-sm" variant="ghost" aria-label={t('devices.share')} onClick={() => setSharing(d)}>
                       <Share2 className="size-4" />
                     </Button>
                   )}
-                  <Button size="icon-sm" variant="ghost" aria-label="Usuń urządzenie" onClick={() => setRevoking(d)}>
+                  <Button size="icon-sm" variant="ghost" aria-label={t('devices.remove')} onClick={() => setRevoking(d)}>
                     <Trash2 className="size-4" />
                   </Button>
                 </li>
@@ -136,17 +134,17 @@ export function DevicesPanel() {
           revoking &&
           revoke.mutate(revoking.id, {
             onSuccess: () => {
-              toast.success('Usunięto urządzenie');
+              toast.success(t('devices.removed'));
               setRevoking(null);
             },
-            onError: (err) => toast.error('Nie udało się usunąć', { description: (err as Error).message }),
+            onError: (err) => toast.error(t('deleteFailed'), { description: (err as Error).message }),
           })
         }
         loading={revoke.isPending}
         danger
-        title={`Usunąć urządzenie „${revoking?.name ?? ''}”?`}
-        description="Token urządzenia przestanie działać, a połączenie zostanie zamknięte. Przebiegi czekające na to urządzenie możesz przenieść na serwer."
-        confirmLabel="Usuń"
+        title={t('devices.removeTitle', { name: revoking?.name ?? '' })}
+        description={t('devices.removeDescription')}
+        confirmLabel={t('delete')}
       />
     </div>
   );
@@ -159,20 +157,20 @@ function EnterCodeDialog({ onClose, onCode }: { onClose: () => void; onCode: (co
     <Dialog
       open
       onClose={onClose}
-      title="Sparuj urządzenie kodem"
-      description="Kod wyświetla `hive5-core pair` na urządzeniu bez aplikacji (np. serwer CI)."
+      title={t('enterCode.title')}
+      description={t('enterCode.description')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {t('cancel')}
           </Button>
           <Button variant="primary" disabled={!valid} onClick={() => onCode(code)}>
-            Dalej
+            {t('enterCode.next')}
           </Button>
         </>
       }
     >
-      <Field label="Kod parowania">
+      <Field label={t('enterCode.code')}>
         {(p) => <Input {...p} value={code} onChange={(e) => setCode(formatUserCode(e.target.value))} placeholder="KQ7M-4XPD" className="font-mono tracking-widest" data-autofocus />}
       </Field>
     </Dialog>
@@ -199,30 +197,30 @@ function ApprovePairingDialog({ code, requireRetype, onClose }: { code: string; 
       { userCode: code, approve, useAsMyDevice: approve && myDevice, ...(approve && name.trim() && name.trim() !== p?.name ? { name: name.trim() } : {}) },
       {
         onSuccess: () => {
-          toast.success(approve ? 'Sparowano urządzenie' : 'Odrzucono parowanie');
+          toast.success(approve ? t('approve.paired') : t('approve.rejected'));
           onClose();
         },
-        onError: (err) => toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message }),
+        onError: (err) => toast.error(t('decisionFailed'), { description: (err as Error).message }),
       },
     );
   return (
     <Dialog
       open
       onClose={onClose}
-      title="Parowanie urządzenia"
+      title={t('approve.title')}
       footer={
         pending ? (
           <>
             <Button variant="ghost" loading={decide.isPending && decide.variables?.approve === false} onClick={() => act(false)}>
-              Odrzuć
+              {t('approve.reject')}
             </Button>
             <Button variant="primary" disabled={!name.trim() || !codeOk} loading={decide.isPending && decide.variables?.approve === true} onClick={() => act(true)}>
-              Sparuj z moim kontem
+              {t('approve.confirm')}
             </Button>
           </>
         ) : (
           <Button variant="primary" onClick={onClose}>
-            Zamknij
+            {t('close')}
           </Button>
         )
       }
@@ -230,37 +228,42 @@ function ApprovePairingDialog({ code, requireRetype, onClose }: { code: string; 
       {pairing.isLoading ? (
         <Spinner />
       ) : pairing.error || !p ? (
-        <p className="text-sm text-danger">{(pairing.error as Error | null)?.message ?? 'Nie znaleziono prośby o sparowanie'}</p>
+        <p className="text-sm text-danger">{(pairing.error as Error | null)?.message ?? t('approve.notFound')}</p>
       ) : !pending ? (
-        <p className="text-sm text-muted">{p.status === 'expired' ? 'Kod wygasł — uruchom parowanie ponownie na urządzeniu.' : 'Ta prośba została już rozstrzygnięta.'}</p>
+        <p className="text-sm text-muted">{p.status === 'expired' ? t('approve.expired') : t('approve.decided')}</p>
       ) : (
         <div className="space-y-3 text-sm">
           <p>
-            Urządzenie <span className="font-medium">{p.name}</span>
-            {p.os ? ` (${p.os}${p.runnerVersion ? `, hive5-core ${p.runnerVersion}` : ''})` : ''} chce wykonywać przebiegi agentów jako <span className="font-medium">{user.email}</span>.
+            {rich('approve.wants', {
+              name: <span className="font-medium">{p.name}</span>,
+              details: p.os ? ` (${p.os}${p.runnerVersion ? `, hive5-core ${p.runnerVersion}` : ''})` : '',
+              email: <span className="font-medium">{user.email}</span>,
+            })}
           </p>
           <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
-            <p className="font-medium text-fg">Nowe urządzenie dostanie Twoje polecenia, kontekst repozytoriów i dostęp do narzędzi Hive5 w Twoim imieniu.</p>
+            <p className="font-medium text-fg">{t('approve.warning')}</p>
             <p className="mt-1 text-muted">
-              Prośba z adresu <span className="font-mono">{p.requesterIp ?? 'nieznany'}</span>
-              {p.createdAt ? `, ${new Date(p.createdAt).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'medium' })}` : ''}
-              {p.requesterAgent ? ` (${p.requesterAgent})` : ''}. Jeśli nie uruchamiasz teraz parowania na swoim komputerze — odrzuć.
+              {rich('approve.from', {
+                ip: <span className="font-mono">{p.requesterIp ?? t('approve.unknownIp')}</span>,
+                when: p.createdAt ? `, ${formatDateParts(p.createdAt, { dateStyle: 'short', timeStyle: 'medium' })}` : '',
+                agent: p.requesterAgent ? ` (${p.requesterAgent})` : '',
+              })}
             </p>
           </div>
           {requireRetype ? (
-            <Field label="Przepisz kod widoczny na urządzeniu" help="Kod z linku nie wystarczy — wpisz ten, który pokazuje urządzenie przed Tobą.">
+            <Field label={t('approve.retype')} help={t('approve.retypeHelp')}>
               {(fp) => <Input {...fp} value={typed} onChange={(e) => setTyped(formatUserCode(e.target.value))} placeholder="KQ7M-4XPD" className="font-mono tracking-widest" data-autofocus />}
             </Field>
           ) : (
             <p className="text-center font-mono text-xl font-semibold tracking-widest">{p.userCode}</p>
           )}
-          <p className="text-xs text-muted">Sprawdź, czy kod jest taki sam jak na urządzeniu. Zatwierdzaj tylko swoje urządzenia.</p>
-          <Field label="Nazwa urządzenia">{(fp) => <Input {...fp} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+          <p className="text-xs text-muted">{t('approve.check')}</p>
+          <Field label={t('deviceName')}>{(fp) => <Input {...fp} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5" checked={myDevice} onChange={(e) => setMyDevice(e.target.checked)} />
             <span>
-              To mój komputer — wysyłaj tu przebiegi z runnerem „Moje urządzenie”
-              <span className="block text-xs text-muted">Bez tego urządzenie dostanie tylko przebiegi przypisane do niego wprost; zmienisz to później na liście urządzeń.</span>
+              {t('approve.myComputer')}
+              <span className="block text-xs text-muted">{t('approve.myComputerHint')}</span>
             </span>
           </label>
         </div>
@@ -271,7 +274,7 @@ function ApprovePairingDialog({ code, requireRetype, onClose }: { code: string; 
 
 function RegisterDialog({ onClose }: { onClose: () => void }) {
   const register = useRegisterDevice();
-  const [name, setName] = useState(platform.kind === 'desktop' ? 'Ten komputer' : '');
+  const [name, setName] = useState(() => (platform.kind === 'desktop' ? t('thisComputer') : ''));
   const [os, setOs] = useState(detectOs());
   const [token, setToken] = useState<string | null>(null);
   const serverUrl = platform.serverUrl() || window.location.origin;
@@ -281,11 +284,11 @@ function RegisterDialog({ onClose }: { onClose: () => void }) {
       <Dialog
         open
         onClose={onClose}
-        title="Urządzenie dodane"
-        description="Skopiuj token teraz — nie zobaczysz go ponownie."
+        title={t('register.added')}
+        description={t('register.copyNow')}
         footer={
           <Button variant="primary" onClick={onClose}>
-            Gotowe
+            {t('register.done')}
           </Button>
         }
       >
@@ -295,22 +298,24 @@ function RegisterDialog({ onClose }: { onClose: () => void }) {
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label="Kopiuj token"
+              aria-label={t('register.copyToken')}
               onClick={() =>
                 void navigator.clipboard
                   .writeText(token)
-                  .then(() => toast.success('Skopiowano token'))
-                  .catch(() => toast.error('Nie udało się skopiować'))
+                  .then(() => toast.success(t('register.tokenCopied')))
+                  .catch(() => toast.error(t('copyFailed')))
               }
             >
               <Copy className="size-4" />
             </Button>
           </div>
           <p className="text-muted">
-            Runner urządzenia łączy się z <code className="font-mono text-xs">{serverUrl.replace(/^http/, 'ws')}/ws/runner</code> z nagłówkiem{' '}
-            <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>, np.{' '}
-            <code className="font-mono text-xs">hive5-core runner --server {serverUrl} --device-token &lt;token&gt;</code>. Wygodniej: aplikacja desktop („Sparuj to urządzenie”) albo{' '}
-            <code className="font-mono text-xs">hive5-core pair</code>.
+            {rich('register.howTo', {
+              url: <code className="font-mono text-xs">{serverUrl.replace(/^http/, 'ws')}/ws/runner</code>,
+              header: <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>,
+              command: <code className="font-mono text-xs">hive5-core runner --server {serverUrl} --device-token &lt;token&gt;</code>,
+              pair: <code className="font-mono text-xs">hive5-core pair</code>,
+            })}
           </p>
         </div>
       </Dialog>
@@ -321,34 +326,31 @@ function RegisterDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       open
       onClose={onClose}
-      title="Dodaj urządzenie"
+      title={t('register.title')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {t('cancel')}
           </Button>
           <Button
             variant="primary"
             loading={register.isPending}
             disabled={!name.trim()}
             onClick={() =>
-              register.mutate(
-                { name: name.trim(), os },
-                { onSuccess: (res) => setToken(res.token), onError: (err) => toast.error('Nie udało się dodać urządzenia', { description: (err as Error).message }) },
-              )
+              register.mutate({ name: name.trim(), os }, { onSuccess: (res) => setToken(res.token), onError: (err) => toast.error(t('register.failed'), { description: (err as Error).message }) })
             }
           >
-            Dodaj
+            {t('add')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Nazwa">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder="np. MacBook Ali" data-autofocus />}</Field>
-        <Field label="System">
+        <Field label={t('register.name')}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('register.namePlaceholder')} data-autofocus />}</Field>
+        <Field label={t('register.os')}>
           {(p) => (
             <Select {...p} value={os} onChange={(e) => setOs(e.target.value)}>
-              <option value="">—</option>
+              <option value="">–</option>
               {['macOS', 'Windows', 'Linux'].map((o) => (
                 <option key={o} value={o}>
                   {o}
@@ -368,11 +370,11 @@ function ShareDialog({ device, onClose }: { device: Device; onClose: () => void 
   const share = useShareDevice();
   const others = (members.data?.members ?? []).filter((m) => m.userId !== user.id);
   return (
-    <Dialog open onClose={onClose} title={`Udostępnij „${device.name}”`} description="Wybrane osoby (i agenci działający w ich imieniu) mogą uruchamiać przebiegi na tym urządzeniu.">
+    <Dialog open onClose={onClose} title={t('share.title', { name: device.name })} description={t('share.description')}>
       {members.isLoading ? (
         <Spinner />
       ) : others.length === 0 ? (
-        <p className="text-sm text-muted">Brak innych osób w organizacji.</p>
+        <p className="text-sm text-muted">{t('share.nobody')}</p>
       ) : (
         <ul className="divide-y divide-border">
           {others.map((m) => {
@@ -387,9 +389,9 @@ function ShareDialog({ device, onClose }: { device: Device; onClose: () => void 
                   size="sm"
                   variant={shared ? 'outline' : 'primary'}
                   loading={share.isPending && share.variables?.userId === m.userId}
-                  onClick={() => share.mutate({ id: device.id, userId: m.userId, share: !shared }, { onError: (err) => toast.error('Nie udało się zmienić', { description: (err as Error).message }) })}
+                  onClick={() => share.mutate({ id: device.id, userId: m.userId, share: !shared }, { onError: (err) => toast.error(t('changeFailed'), { description: (err as Error).message }) })}
                 >
-                  {shared ? 'Cofnij' : 'Udostępnij'}
+                  {shared ? t('share.revoke') : t('share.share')}
                 </Button>
               </li>
             );

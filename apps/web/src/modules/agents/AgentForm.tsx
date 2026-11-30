@@ -3,7 +3,6 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Bot, Check, Plug, Search, Sparkles, Trash2 } from 'lucide-react';
 import {
-  AGENT_INVOCATION_MODE_LABELS,
   AGENT_INVOCATION_MODES,
   DEFAULT_AGENT_GUARDS,
   DEFAULT_AGENT_INVOCATION_POLICY,
@@ -12,16 +11,19 @@ import {
   type AgentInvocationPolicy,
   type OrgMembersResponse,
 } from '@hive/contracts';
-import { api, coreKeys, useSession } from '@/shell';
+import { api, coreKeys, lazyRecord, useSession } from '@/shell';
 import { Avatar, Badge, Button, Card, CardHeader, cn, ConfirmDialog, DEFAULT_MASCOT, EmptyState, Field, Input, PageHeader, Select, Spinner, Switch, Textarea, toast } from '@/ui';
 import { useAgent, useAgentOptions, useDeleteAgent, useRunnerDevices, useSaveAgent } from './api';
 import { AgentAvatar, ChipsInput } from './components';
 import { PlanFirstSwitch, providerPlanSupport } from './plan-first';
 import { ProviderModelFields } from './ProviderFields';
-import { AVATAR_SUGGESTIONS, PERMISSIONS } from './format';
+import { AVATAR_SUGGESTIONS, INVOCATION_MODE_LABEL, PERMISSIONS } from './format';
 import type { AgentDetails, AgentFormValues, PickerOption } from './types';
+import { formMessages } from './form.messages';
 
-const TRAIT_SUGGESTIONS = ['dokładny', 'zwięzły', 'dociekliwy', 'pragmatyczny', 'życzliwy', 'krytyczny', 'systematyczny', 'kreatywny'];
+const { t: tr, rich } = formMessages;
+
+const traitSuggestions = () => tr('traitSuggestions').split(', ');
 
 export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
   return {
@@ -45,12 +47,7 @@ export function defaultValues(agent?: AgentDetails | null): AgentFormValues {
   };
 }
 
-const INVOCATION_HELP: Record<AgentInvocationMode, string> = {
-  owner: 'Tylko Ty (właściciel) możesz go wołać w czacie i używać w swoich workflow.',
-  allowlist: 'Ty i wybrane osoby.',
-  channel_members: 'Każdy, kto może pisać w rozmowie, w której pada wzmianka (dotychczasowe zachowanie).',
-  nobody: 'Wzmianki i DM nie uruchamiają agenta. Twoje workflow i automatyzacje nadal działają.',
-};
+const INVOCATION_HELP: Readonly<Record<AgentInvocationMode, string>> = lazyRecord(AGENT_INVOCATION_MODES, (m) => tr(`invocation.${m}`));
 
 /** PLAN §15.1 p.3c: "who may call me" with the allowlist picker. */
 export function InvocationPolicyField({ value, onChange, ownerId }: { value: AgentInvocationPolicy; onChange: (v: AgentInvocationPolicy) => void; ownerId: string | null }) {
@@ -65,7 +62,7 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
   const toggle = (id: string) => onChange({ ...value, allowlist: selected.has(id) ? value.allowlist.filter((x) => x !== id) : [...value.allowlist, id] });
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-1.5 text-sm font-medium">Kto może mnie wołać</legend>
+      <legend className="mb-1.5 text-sm font-medium">{tr('invocation.legend')}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {AGENT_INVOCATION_MODES.map((mode) => (
           <label
@@ -74,7 +71,7 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
           >
             <span className="flex items-center gap-2 text-sm font-medium">
               <input type="radio" name="invocation" value={mode} checked={value.mode === mode} onChange={() => onChange({ ...value, mode })} className="accent-[var(--color-accent)]" />
-              {AGENT_INVOCATION_MODE_LABELS[mode]}
+              {INVOCATION_MODE_LABEL[mode]}
             </span>
             <span className="text-xs text-muted">{INVOCATION_HELP[mode]}</span>
           </label>
@@ -85,7 +82,7 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
           {members.isLoading ? (
             <Spinner />
           ) : (
-            <ul className="max-h-56 space-y-0.5 overflow-y-auto scrollbar-thin" aria-label="Osoby, które mogą wołać agenta">
+            <ul className="max-h-56 space-y-0.5 overflow-y-auto scrollbar-thin" aria-label={tr('invocation.people')}>
               {(members.data?.members ?? [])
                 .filter((m) => m.userId !== ownerId)
                 .map((m) => (
@@ -99,13 +96,10 @@ export function InvocationPolicyField({ value, onChange, ownerId }: { value: Age
                 ))}
             </ul>
           )}
-          {value.allowlist.length === 0 && !members.isLoading && <p className="px-2 pt-1 text-xs text-muted">Nikogo nie wybrano — agenta możesz wołać tylko Ty.</p>}
+          {value.allowlist.length === 0 && !members.isLoading && <p className="px-2 pt-1 text-xs text-muted">{tr('invocation.nobodyPicked')}</p>}
         </div>
       )}
-      <p className="text-xs text-muted">
-        W czacie właściciel (i administrator) może napisać do agenta: <code>!stop</code> przerywa bieżący przebieg, <code>!reset</code> zaczyna nową sesję, <code>!off</code> wyłącza agenta,{' '}
-        <code>!on</code> włącza go ponownie.
-      </p>
+      <p className="text-xs text-muted">{rich('invocation.commands', { stop: <code>!stop</code>, reset: <code>!reset</code>, off: <code>!off</code>, on: <code>!on</code> })}</p>
     </fieldset>
   );
 }
@@ -124,39 +118,35 @@ export function GuardsField({ value, onChange }: { value: AgentGuardSettings; on
   return (
     <div className="space-y-3">
       {row(
-        'Dokańczaj listę TODO',
-        'Gdy agent chce skończyć z niedokończonymi pozycjami TODO, wraca do pracy.',
+        tr('guards.todo'),
+        tr('guards.todoHelp'),
         <div className="flex items-center gap-2">
           {value.todoContinuation.enabled && (
             <Select
               value={String(value.todoContinuation.maxPerPrompt)}
               onChange={(e) => onChange({ ...value, todoContinuation: { ...value.todoContinuation, maxPerPrompt: Number(e.target.value) } })}
               className="w-auto"
-              aria-label="Ile razy na polecenie"
+              aria-label={tr('guards.todoTimes')}
             >
               {[1, 2, 3, 4, 5].map((n) => (
                 <option key={n} value={n}>
-                  maks. {n}×
+                  {tr('guards.max', { n })}
                 </option>
               ))}
             </Select>
           )}
           <Switch
-            label="Dokańczaj listę TODO"
+            label={tr('guards.todo')}
             checked={value.todoContinuation.enabled}
             onChange={(on) => onChange({ ...value, todoContinuation: { enabled: on, maxPerPrompt: value.todoContinuation.maxPerPrompt || 3 } })}
           />
         </div>,
       )}
+      {row(tr('guards.reply'), tr('guards.replyHelp'), <Switch label={tr('guards.reply')} checked={value.replyGuard} onChange={(on) => onChange({ ...value, replyGuard: on })} />)}
       {row(
-        'Zawsze odpowiadaj w czacie',
-        'Tura wywołana z czatu nie kończy się bez odpowiedzi dla osoby, która wołała agenta.',
-        <Switch label="Zawsze odpowiadaj w czacie" checked={value.replyGuard} onChange={(on) => onChange({ ...value, replyGuard: on })} />,
-      )}
-      {row(
-        'Przypominaj zadanie po kompaktowaniu',
-        'Gdy kontekst rozmowy zostanie skompaktowany, agent dostaje ponownie zadanie, kryteria akceptacji i listę TODO.',
-        <Switch label="Przypominaj zadanie po kompaktowaniu" checked={value.reinjectAfterCompact} onChange={(on) => onChange({ ...value, reinjectAfterCompact: on })} />,
+        tr('guards.reinject'),
+        tr('guards.reinjectHelp'),
+        <Switch label={tr('guards.reinject')} checked={value.reinjectAfterCompact} onChange={(on) => onChange({ ...value, reinjectAfterCompact: on })} />,
       )}
     </div>
   );
@@ -199,7 +189,13 @@ export function Picker({
       {options.length > 6 && (
         <div className="relative">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-subtle" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Szukaj: ${kindLabel}`} className="pl-9" aria-label={`Szukaj: ${kindLabel}`} />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={tr('picker.search', { kind: kindLabel })}
+            className="pl-9"
+            aria-label={tr('picker.search', { kind: kindLabel })}
+          />
         </div>
       )}
       <ul className="grid gap-2 sm:grid-cols-2">
@@ -228,7 +224,7 @@ export function Picker({
                     <span className="truncate">{o.name}</span>
                   </span>
                   {o.description && <span className="mt-0.5 line-clamp-2 block text-xs text-muted">{o.description}</span>}
-                  {!o.installed && <Badge className="mt-1">Zainstaluj w Marketplace</Badge>}
+                  {!o.installed && <Badge className="mt-1">{tr('picker.install')}</Badge>}
                 </span>
               </button>
             </li>
@@ -241,7 +237,7 @@ export function Picker({
                 <Check className="size-3.5" />
               </span>
               <span className="flex-1">
-                {slug} <span className="text-xs text-danger">— niedostępny (kliknij, aby usunąć)</span>
+                {slug} <span className="text-xs text-danger">{tr('picker.unavailable')}</span>
               </span>
             </button>
           </li>
@@ -255,7 +251,7 @@ export function Picker({
 export function PermissionsField({ value, onChange }: { value: AgentFormValues['permissions']; onChange: (v: AgentFormValues['permissions']) => void }) {
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-1.5 text-sm font-medium">Uprawnienia</legend>
+      <legend className="mb-1.5 text-sm font-medium">{tr('permissions.legend')}</legend>
       <div className="grid gap-2 sm:grid-cols-3">
         {(Object.keys(PERMISSIONS) as AgentFormValues['permissions'][]).map((mode) => (
           <label
@@ -288,41 +284,34 @@ export function WhereFields({
   const devices = useRunnerDevices();
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Zakres wiedzy" help="Z jakiej wiedzy agent korzysta domyślnie.">
+      <Field label={tr('where.scope')} help={tr('where.scopeHelp')}>
         {(p) => (
           <Select
             {...p}
             value={knowledgeScope.kind === 'project' ? knowledgeScope.projectId : 'org'}
             onChange={(e) => onChange({ knowledgeScope: e.target.value === 'org' ? { kind: 'org' } : { kind: 'project', projectId: e.target.value } })}
           >
-            <option value="org">Cała organizacja</option>
+            <option value="org">{tr('where.org')}</option>
             {projects.map((pr) => (
               <option key={pr.id} value={pr.id}>
-                Projekt: {pr.name}
+                {tr('where.project', { name: pr.name })}
               </option>
             ))}
           </Select>
         )}
       </Field>
-      <Field
-        label="Gdzie działa"
-        help={
-          runnerTarget === 'server'
-            ? 'Na serwerze Hive5 — działa także po zamknięciu laptopa.'
-            : 'Na urządzeniu z Ustawienia → Urządzenia; gdy jest offline, przebieg czeka (albo przenieś go na serwer).'
-        }
-      >
+      <Field label={tr('where.runs')} help={runnerTarget === 'server' ? tr('where.serverHelp') : tr('where.deviceHelp')}>
         {(p) => (
           <Select {...p} value={runnerTarget} onChange={(e) => onChange({ runnerTarget: e.target.value })}>
-            <option value="server">Serwer Hive5</option>
-            <option value="my-device">Moje urządzenie (dowolne online)</option>
+            <option value="server">{tr('where.server')}</option>
+            <option value="my-device">{tr('where.myDevice')}</option>
             {(devices.data ?? []).map((d) => (
               <option key={d.id} value={`device:${d.id}`}>
-                Urządzenie: {d.name}
+                {tr('where.device', { name: d.name })}
                 {d.online ? '' : ' (offline)'}
               </option>
             ))}
-            {runnerTarget.startsWith('device:') && !(devices.data ?? []).some((d) => `device:${d.id}` === runnerTarget) && <option value={runnerTarget}>Nieznane urządzenie</option>}
+            {runnerTarget.startsWith('device:') && !(devices.data ?? []).some((d) => `device:${d.id}` === runnerTarget) && <option value={runnerTarget}>{tr('where.unknownDevice')}</option>}
           </Select>
         )}
       </Field>
@@ -353,17 +342,17 @@ export function AgentForm({
 
   const submit = () => {
     if (!v.name.trim()) {
-      setNameError('Podaj nazwę agenta');
+      setNameError(tr('save.nameRequired'));
       return;
     }
     // PLQ-433: a provider without a plan mode never gets "Plan first" (the switch shows why)
     const values = v.planFirst && providerPlanSupport(providers, v.provider).status === 'unsupported' ? { ...v, planFirst: false } : v;
     save.mutate(values, {
       onSuccess: (saved) => {
-        toast.success(agent ? 'Zapisano zmiany' : `Utworzono agenta ${saved.name}`);
+        toast.success(agent ? tr('save.saved') : tr('save.created', { name: saved.name }));
         onSaved(saved);
       },
-      onError: (err) => toast.error('Nie udało się zapisać agenta', { description: (err as Error).message }),
+      onError: (err) => toast.error(tr('save.failed'), { description: (err as Error).message }),
     });
   };
 
@@ -375,11 +364,11 @@ export function AgentForm({
         submit();
       }}
     >
-      <Section title="Tożsamość" description="Jak agent nazywa się i przedstawia zespołowi.">
+      <Section title={tr('section.identity')} description={tr('section.identityHelp')}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <div className="flex flex-col items-center gap-2">
-            <AgentAvatar agent={{ name: v.name || 'Agent', avatar: v.avatar || null, status: 'idle' }} size="xl" />
-            <Input value={v.avatar} onChange={(e) => set('avatar', e.target.value)} className="w-20 text-center" aria-label="Awatar (emoji lub URL)" maxLength={200} />
+            <AgentAvatar agent={{ name: v.name || tr('agent'), avatar: v.avatar || null, status: 'idle' }} size="xl" />
+            <Input value={v.avatar} onChange={(e) => set('avatar', e.target.value)} className="w-20 text-center" aria-label={tr('field.avatar')} maxLength={200} />
           </div>
           <div className="min-w-0 flex-1 space-y-3">
             <div className="flex flex-wrap gap-1">
@@ -395,7 +384,7 @@ export function AgentForm({
                 </button>
               ))}
             </div>
-            <Field label="Nazwa" error={nameError}>
+            <Field label={tr('field.name')} error={nameError}>
               {(p) => (
                 <Input
                   {...p}
@@ -404,7 +393,7 @@ export function AgentForm({
                     set('name', e.target.value);
                     setNameError(null);
                   }}
-                  placeholder="np. Code Reviewer"
+                  placeholder={tr('field.namePlaceholder')}
                   maxLength={80}
                   data-autofocus
                 />
@@ -412,54 +401,48 @@ export function AgentForm({
             </Field>
           </div>
         </div>
-        <Field label="Rola" help="Jednym zdaniem: za co agent odpowiada.">
-          {(p) => <Input {...p} value={v.role} onChange={(e) => set('role', e.target.value)} placeholder="np. Recenzent kodu dbający o bezpieczeństwo i czytelność" maxLength={200} />}
+        <Field label={tr('field.role')} help={tr('field.roleHelp')}>
+          {(p) => <Input {...p} value={v.role} onChange={(e) => set('role', e.target.value)} placeholder={tr('field.rolePlaceholder')} maxLength={200} />}
         </Field>
-        <Field label="Opis" help="Widoczny dla zespołu na liście agentów.">
+        <Field label={tr('field.description')} help={tr('field.descriptionHelp')}>
           {(p) => <Textarea {...p} value={v.description} onChange={(e) => set('description', e.target.value)} maxLength={2000} />}
         </Field>
       </Section>
 
-      <Section title="Osobowość" description="Cechy i styl, w jakim agent pracuje i komunikuje się.">
-        <Field label="Cechy" help="Enter lub przecinek dodaje cechę.">
-          {(p) => <ChipsInput id={p.id} value={v.traits} onChange={(t) => set('traits', t)} placeholder="np. dokładny, zwięzły" />}
+      <Section title={tr('section.personality')} description={tr('section.personalityHelp')}>
+        <Field label={tr('field.traits')} help={tr('field.traitsHelp')}>
+          {(p) => <ChipsInput id={p.id} value={v.traits} onChange={(t) => set('traits', t)} placeholder={tr('field.traitsPlaceholder')} />}
         </Field>
         <div className="flex flex-wrap gap-1">
-          {TRAIT_SUGGESTIONS.filter((t) => !v.traits.includes(t)).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => set('traits', [...v.traits, t])}
-              className="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted hover:border-accent hover:text-fg"
-            >
-              + {t}
-            </button>
-          ))}
+          {traitSuggestions()
+            .filter((t) => !v.traits.includes(t))
+            .map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => set('traits', [...v.traits, t])}
+                className="rounded-md border border-dashed border-border px-2 py-0.5 text-xs text-muted hover:border-accent hover:text-fg"
+              >
+                + {t}
+              </button>
+            ))}
         </div>
-        <Field label="Persona">
-          {(p) => (
-            <Textarea
-              {...p}
-              value={v.persona}
-              onChange={(e) => set('persona', e.target.value)}
-              placeholder="np. Doświadczony inżynier, który tłumaczy swoje uwagi i proponuje konkretne poprawki."
-              maxLength={4000}
-            />
-          )}
+        <Field label={tr('field.persona')}>
+          {(p) => <Textarea {...p} value={v.persona} onChange={(e) => set('persona', e.target.value)} placeholder={tr('field.personaPlaceholder')} maxLength={4000} />}
         </Field>
       </Section>
 
-      <Section title="Instrukcje" description="Instrukcje systemowe. Zasady organizacji i projektu oraz pamięć użytkownika są dołączane automatycznie.">
+      <Section title={tr('section.instructions')} description={tr('section.instructionsHelp')}>
         <Textarea
           value={v.instructions}
           onChange={(e) => set('instructions', e.target.value)}
           className="min-h-56 font-mono text-[13px]"
-          placeholder={'## Jak pracujesz\n- …'}
-          aria-label="Instrukcje"
+          placeholder={tr('field.instructionsPlaceholder')}
+          aria-label={tr('section.instructions')}
         />
       </Section>
 
-      <Section title="Model i uprawnienia">
+      <Section title={tr('section.model')}>
         <div className="grid gap-4 sm:grid-cols-2">
           <ProviderModelFields providers={providers} provider={v.provider} model={v.model} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
         </div>
@@ -468,30 +451,30 @@ export function AgentForm({
         <WhereFields knowledgeScope={v.knowledgeScope} runnerTarget={v.runnerTarget} onChange={(patch) => setV((prev) => ({ ...prev, ...patch }))} />
       </Section>
 
-      <Section title="Bezpieczniki" description="Kto może uruchamiać agenta i co pilnuje, żeby kończył pracę.">
+      <Section title={tr('section.guards')} description={tr('section.guardsHelp')}>
         <InvocationPolicyField value={v.invocationPolicy} onChange={(p) => set('invocationPolicy', p)} ownerId={agent ? (agent.ownerId ?? agent.authorId) : user.id} />
         <GuardsField value={v.guards} onChange={(g) => set('guards', g)} />
       </Section>
 
-      <Section title="Skille" description="Instrukcje specjalistyczne (SKILL.md) dostępne dla agenta.">
+      <Section title={tr('section.skills')} description={tr('section.skillsHelp')}>
         {options.isLoading ? (
           <Spinner />
         ) : (
-          <Picker options={options.data?.skills ?? []} value={v.skills} onChange={(s) => set('skills', s)} icon={<Sparkles />} emptyText="Brak skilli — dodaj je w Marketplace." kindLabel="skill" />
+          <Picker options={options.data?.skills ?? []} value={v.skills} onChange={(s) => set('skills', s)} icon={<Sparkles />} emptyText={tr('skills.empty')} kindLabel={tr('skills.kind')} />
         )}
       </Section>
 
-      <Section title="Aplikacje" description="Integracje, z których narzędzi agent może korzystać (np. GitHub, Linear, Sentry).">
+      <Section title={tr('section.apps')} description={tr('section.appsHelp')}>
         {options.isLoading ? (
           <Spinner />
         ) : (
-          <Picker options={options.data?.apps ?? []} value={v.apps} onChange={(a) => set('apps', a)} icon={<Plug />} emptyText="Brak aplikacji — zainstaluj je w Marketplace." kindLabel="aplikacja" />
+          <Picker options={options.data?.apps ?? []} value={v.apps} onChange={(a) => set('apps', a)} icon={<Plug />} emptyText={tr('apps.empty')} kindLabel={tr('apps.kind')} />
         )}
       </Section>
 
       <div className="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-border bg-bg/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <Button type="submit" variant="primary" loading={save.isPending}>
-          {agent ? 'Zapisz zmiany' : 'Utwórz agenta'}
+          {agent ? tr('save.saveChanges') : tr('save.create')}
         </Button>
       </div>
     </form>
@@ -513,17 +496,17 @@ export function AgentEditorPage() {
         <Spinner className="size-6" />
       </div>
     );
-  if (params.agentId && (error || !agent)) return <EmptyState className="h-full" icon={<Bot />} title="Nie znaleziono agenta" description={(error as Error | null)?.message} />;
+  if (params.agentId && (error || !agent)) return <EmptyState className="h-full" icon={<Bot />} title={tr('editor.notFound')} description={(error as Error | null)?.message} />;
 
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title={agent ? `Edycja: ${agent.name}` : 'Nowy agent'}
+        title={agent ? tr('editor.title', { name: agent.name }) : tr('newAgent')}
         icon={<Bot />}
         actions={
           agent && (
             <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>
-              <span className="hidden sm:inline">Usuń</span>
+              <span className="hidden sm:inline">{tr('delete')}</span>
             </Button>
           )
         }
@@ -539,16 +522,16 @@ export function AgentEditorPage() {
           onClose={() => setConfirm(false)}
           danger
           loading={remove.isPending}
-          title={`Usunąć agenta ${agent.name}?`}
-          description="Agent zniknie z listy i czatów. Historia jego przebiegów zostanie zachowana."
-          confirmLabel="Usuń agenta"
+          title={tr('delete.title', { name: agent.name })}
+          description={tr('delete.description')}
+          confirmLabel={tr('delete.confirm')}
           onConfirm={() =>
             remove.mutate(agent, {
               onSuccess: () => {
-                toast.success('Usunięto agenta');
+                toast.success(tr('delete.done'));
                 void navigate({ to: '/agents' });
               },
-              onError: (err) => toast.error('Nie udało się usunąć agenta', { description: (err as Error).message }),
+              onError: (err) => toast.error(tr('delete.failed'), { description: (err as Error).message }),
             })
           }
         />

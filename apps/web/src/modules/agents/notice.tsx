@@ -6,6 +6,7 @@ import { useAgents, useApprovals } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { AgentAvatar } from './components';
 import type { AgentApproval } from './types';
+import { agentsMessages } from './messages';
 
 /**
  * Idea U4 — agents' part of the Notice Island: an agent waiting for my decision on a run
@@ -74,5 +75,5 @@ function RunApproval({ runId, onResolved }: { runId: Id; onResolved: () => void 
     );
   }
   if (!checked) return null;
-  return <p className="text-sm text-muted">Ta prośba nie czeka już na decyzję — ktoś ją rozstrzygnął albo przebieg się zakończył.</p>;
+  return <p className="text-sm text-muted">{agentsMessages.t('notice.resolved')}</p>;
 }

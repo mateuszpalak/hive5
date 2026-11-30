@@ -2,11 +2,13 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Download, GitBranch, Laptop, RefreshCw, Search, SquareTerminal } from 'lucide-react';
 import type { ClaudeCliSession, Device, Id } from '@hive/contracts';
-import { useServerCapability, useSession } from '@/shell';
+import { compareText, formatRelative, getLocale, useServerCapability, useSession } from '@/shell';
 import { Button, EmptyState, Field, FullPageSpinner, Input, PageHeader, Select, toast } from '@/ui';
 import { useClaudeSessions, useDevices, useImportAgents, useImportClaudeSession } from './api';
+import { runnersMessages } from './messages';
 
-const RELATIVE = new Intl.RelativeTimeFormat('pl', { numeric: 'auto' });
+const { t: tr } = runnersMessages;
+
 /** the next unit and how many of the current one make it */
 const STEPS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
   ['hour', 60],
@@ -19,7 +21,7 @@ const STEPS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
 /** "5 minutes ago", "yesterday", "3 weeks ago" */
 export function lastActivity(iso: string | null, now = Date.now()): string {
   const t = iso ? Date.parse(iso) : Number.NaN;
-  if (!Number.isFinite(t)) return 'nieznana data';
+  if (!Number.isFinite(t)) return tr('import.unknownDate');
   let value = (t - now) / 60_000;
   let unit: Intl.RelativeTimeFormatUnit = 'minute';
   for (const [next, size] of STEPS) {
@@ -27,18 +29,18 @@ export function lastActivity(iso: string | null, now = Date.now()): string {
     value /= size;
     unit = next;
   }
-  return RELATIVE.format(Math.round(value), unit);
+  return formatRelative(Math.round(value), unit);
 }
 
 /** own devices first online, then by name (only the owner may read their Claude Code history) */
 export function importDevices(devices: readonly Device[], userId: Id): Device[] {
-  return devices.filter((d) => d.ownerId === userId && !d.revokedAt).sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, 'pl'));
+  return devices.filter((d) => d.ownerId === userId && !d.revokedAt).sort((a, b) => Number(b.online) - Number(a.online) || compareText(a.name, b.name));
 }
 
 export function matchesSession(s: ClaudeCliSession, query: string): boolean {
-  const q = query.trim().toLocaleLowerCase('pl');
+  const q = query.trim().toLocaleLowerCase(getLocale());
   if (!q) return true;
-  return [s.title, s.projectPath, s.gitBranch].some((v) => v?.toLocaleLowerCase('pl').includes(q));
+  return [s.title, s.projectPath, s.gitBranch].some((v) => v?.toLocaleLowerCase(getLocale()).includes(q));
 }
 
 /**
@@ -70,12 +72,12 @@ export function ClaudeImportPage() {
       { deviceId: device.id, sessionId: s.id, agentId: agent.id },
       {
         onSuccess: (r) => {
-          toast.success(r.truncated ? 'Zaimportowano najnowsze wiadomości rozmowy' : 'Zaimportowano rozmowę', {
-            description: `Rozmowa z ${agent.name} — tylko do podglądu, dopóki nie klikniesz „Kontynuuj w Hive5”.`,
+          toast.success(r.truncated ? tr('import.importedLatest') : tr('import.imported'), {
+            description: tr('import.importedHint', { agent: agent.name }),
           });
           void navigate({ to: '/chat/$channelId', params: { channelId: r.channelId }, search: { c: r.conversationId } as never });
         },
-        onError: (err) => toast.error('Nie udało się zaimportować rozmowy', { description: (err as Error).message }),
+        onError: (err) => toast.error(tr('import.failed'), { description: (err as Error).message }),
       },
     );
   };
@@ -84,28 +86,28 @@ export function ClaudeImportPage() {
     <div className="flex h-full min-h-0 flex-col bg-surface">
       <PageHeader
         icon={<SquareTerminal />}
-        title="Importuj z Claude Code"
-        description="Rozmowy z Claude Code CLI na Twoim urządzeniu. Na serwer trafia tylko ta, którą zaimportujesz."
+        title={tr('import.title')}
+        description={tr('import.description')}
         actions={
           supported && device?.online ? (
             <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} loading={sessions.isFetching} onClick={() => void sessions.refetch()}>
-              Odśwież
+              {tr('refresh')}
             </Button>
           ) : null
         }
       />
       {!supported ? (
-        <EmptyState icon={<SquareTerminal />} title="Serwer nie obsługuje importu" description="Ten serwer Hive5 jest starszy niż import rozmów z Claude Code — zaktualizuj serwer." />
+        <EmptyState icon={<SquareTerminal />} title={tr('import.unsupported')} description={tr('import.unsupportedHint')} />
       ) : devices.isLoading ? (
         <FullPageSpinner />
       ) : !own.length ? (
         <EmptyState
           icon={<Laptop />}
-          title="Nie masz połączonego urządzenia"
-          description="Rozmowy Claude Code czyta Hive5 Core na Twoim komputerze. Połącz go w Ustawienia → Urządzenia."
+          title={tr('import.noDevice')}
+          description={tr('import.noDeviceHint')}
           action={
             <Button variant="primary" size="sm" onClick={() => void navigate({ to: '/settings', search: { tab: 'devices' } as never })}>
-              Otwórz Urządzenia
+              {tr('import.openDevices')}
             </Button>
           }
         />
@@ -113,7 +115,7 @@ export function ClaudeImportPage() {
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <div className="mx-auto max-w-3xl space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Urządzenie">
+              <Field label={tr('import.device')}>
                 {(p) => (
                   <Select {...p} value={device?.id ?? ''} onChange={(e) => setPicked(e.target.value)}>
                     {own.map((d) => (
@@ -125,7 +127,7 @@ export function ClaudeImportPage() {
                   </Select>
                 )}
               </Field>
-              <Field label="Kontynuuj z agentem" help="Powstanie nowa karta w Twojej rozmowie z tym agentem.">
+              <Field label={tr('import.agent')} help={tr('import.agentHelp')}>
                 {(p) => (
                   <Select {...p} value={agent?.id ?? ''} disabled={!agents.data?.length} onChange={(e) => setAgentId(e.target.value)}>
                     {(agents.data ?? []).map((a) => (
@@ -139,39 +141,34 @@ export function ClaudeImportPage() {
             </div>
 
             {!device?.online ? (
-              <EmptyState
-                size="sm"
-                icon={<Laptop />}
-                title={`${device?.name ?? 'Urządzenie'} jest offline`}
-                description="Włącz na nim aplikację Hive5 (albo hive5-core), a lista rozmów pojawi się tutaj."
-              />
+              <EmptyState size="sm" icon={<Laptop />} title={tr('import.offline', { name: device?.name ?? tr('import.device') })} description={tr('import.offlineHint')} />
             ) : sessions.isLoading ? (
               <FullPageSpinner />
             ) : sessions.isError ? (
-              <EmptyState size="sm" icon={<SquareTerminal />} title="Nie udało się odczytać rozmów" description={(sessions.error as Error).message} />
+              <EmptyState size="sm" icon={<SquareTerminal />} title={tr('import.readFailed')} description={(sessions.error as Error).message} />
             ) : !sessions.data?.sessions.length ? (
-              <EmptyState size="sm" icon={<SquareTerminal />} title="Brak rozmów Claude Code" description="Na tym urządzeniu nie ma jeszcze rozmów z Claude Code CLI (~/.claude/projects)." />
+              <EmptyState size="sm" icon={<SquareTerminal />} title={tr('import.empty')} description={tr('import.emptyHint')} />
             ) : (
               <>
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
-                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Szukaj po tytule, folderze albo gałęzi" aria-label="Szukaj rozmów" className="pl-9" />
+                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr('import.search')} aria-label={tr('import.searchLabel')} className="pl-9" />
                 </div>
                 {!list.length ? (
-                  <p className="py-6 text-center text-sm text-muted">Nic nie pasuje do „{query.trim()}”.</p>
+                  <p className="py-6 text-center text-sm text-muted">{tr('import.noMatch', { query: query.trim() })}</p>
                 ) : (
                   <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
                     {list.map((s) => (
                       <li key={s.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium text-fg">{s.title ?? 'Rozmowa bez tytułu'}</p>
+                          <p className="truncate font-medium text-fg">{s.title ?? tr('import.untitled')}</p>
                           <p className="truncate font-mono text-xs text-muted" title={s.projectPath ?? undefined}>
-                            {s.projectPath ?? 'folder nieznany'}
+                            {s.projectPath ?? tr('import.unknownFolder')}
                           </p>
                           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
                             <span>{lastActivity(s.lastActivityAt, now)}</span>
                             <span aria-hidden>·</span>
-                            <span className="tabular-nums">{s.messageCount} wiadomości</span>
+                            <span className="tabular-nums">{tr('import.messages', { count: s.messageCount })}</span>
                             {s.gitBranch && (
                               <>
                                 <span aria-hidden>·</span>
@@ -192,15 +189,13 @@ export function ClaudeImportPage() {
                           onClick={() => runImport(s)}
                           className="self-start sm:self-center"
                         >
-                          Importuj
+                          {tr('import.import')}
                         </Button>
                       </li>
                     ))}
                   </ul>
                 )}
-                <p className="text-xs text-muted">
-                  Hive5 tylko czyta pliki Claude Code — niczego w nich nie zmienia. Kontynuacja działa na tym urządzeniu, w folderze rozmowy, na Twoim limicie Claude.
-                </p>
+                <p className="text-xs text-muted">{tr('import.footer')}</p>
               </>
             )}
           </div>

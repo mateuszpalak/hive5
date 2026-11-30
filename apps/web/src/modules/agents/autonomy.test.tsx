@@ -6,7 +6,8 @@ import type { AutoDecisionsResponse, AutonomyView } from '@hive/contracts';
 const get = vi.fn();
 const put = vi.fn();
 let capability: boolean | null = true;
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a) },
   useSession: () => ({ user: { id: 'u1', name: 'Ala' }, org: { id: 'o1', name: 'Acme' }, hasRole: () => false }),
   useServerCapability: () => capability,

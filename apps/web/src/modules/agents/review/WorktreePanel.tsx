@@ -8,6 +8,9 @@ import { clockTime } from '../format';
 import { useDiffComments, useRunWorktree, useSendRunComments, type CommentScope } from './comments-api';
 import { AgentComposer, ChatComposerBridge, CommentableDiff, DiffFileList } from './DiffComments';
 import type { DiffMode } from './ResultDiffView';
+import { reviewMessages } from './messages';
+
+const { t } = reviewMessages;
 
 /**
  * PLQ-431: "File changes" on the run page: the live, uncommitted changes of the run's
@@ -18,11 +21,7 @@ import type { DiffMode } from './ResultDiffView';
 
 const ACTIVE: readonly RunStatus[] = ['queued', 'running', 'blocked', 'waiting_for_runner'];
 
-const BASE_NOTE = {
-  review: ' · względem stanu przed pracą agenta (przegląd wyniku)',
-  turn: ' · względem stanu przed tą turą',
-  head: ' · względem ostatniego commita',
-} as const;
+const baseNote = (base: 'review' | 'turn' | 'head') => t(`wt.base.${base}`);
 
 export interface WorktreeRun {
   id: Id;
@@ -70,18 +69,8 @@ export function WorktreePanel({ run, mode, className }: { run: WorktreeRun; mode
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch is stable; only the transition matters
   }, [active]);
 
-  const blocked = active
-    ? run.actingUserId !== user.id
-      ? 'Agent pracuje na zlecenie innej osoby — wyślesz komentarze, gdy skończy.'
-      : runTakesSteers(run)
-        ? null
-        : 'Agent pracuje, a ten przebieg nie przyjmuje korekt w trakcie — wyślesz komentarze, gdy skończy.'
-    : null;
-  const hint = active
-    ? 'Agent dostanie to w trakcie pracy, jako korektę bieżącej tury.'
-    : data?.reviewId && data.latestVersion
-      ? `Trafi do agenta jako „Popraw” v${data.latestVersion}: kolejna tura w tej samej sesji, na Twoim limicie.`
-      : 'Trafi do agenta jako kolejna tura w tej samej sesji, na Twoim limicie.';
+  const blocked = active ? (run.actingUserId !== user.id ? t('wt.otherPerson') : runTakesSteers(run) ? null : t('wt.noSteer')) : null;
+  const hint = active ? t('wt.hintSteer') : data?.reviewId && data.latestVersion ? t('wt.hintRevise', { version: data.latestVersion }) : t('wt.hintTurn');
 
   const openChat = (target: ComposerTarget) => {
     const q = new URLSearchParams();
@@ -96,16 +85,16 @@ export function WorktreePanel({ run, mode, className }: { run: WorktreeRun; mode
       <div className="flex flex-wrap items-center gap-2">
         <FolderGit2 className="size-4 text-muted" aria-hidden />
         <h3 id={headingId} className="text-base font-semibold">
-          Zmiany w plikach
+          {t('wt.title')}
         </h3>
         {active && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-            <Spinner className="size-3.5" /> na żywo, gdy agent pracuje
+            <Spinner className="size-3.5" /> {t('wt.live')}
           </span>
         )}
         <span className="ml-auto flex items-center gap-2 text-xs text-muted">
-          {data && <span className="tabular-nums">sprawdzono {clockTime(data.checkedAt)}</span>}
-          <Button variant="ghost" size="icon-sm" aria-label="Odśwież zmiany" loading={worktree.isFetching} onClick={() => void worktree.refetch()}>
+          {data && <span className="tabular-nums">{t('wt.checked', { time: clockTime(data.checkedAt) })}</span>}
+          <Button variant="ghost" size="icon-sm" aria-label={t('wt.refresh')} loading={worktree.isFetching} onClick={() => void worktree.refetch()}>
             <RefreshCw className="size-4" />
           </Button>
         </span>
@@ -113,11 +102,11 @@ export function WorktreePanel({ run, mode, className }: { run: WorktreeRun; mode
 
       {worktree.isLoading ? (
         <p className="flex items-center gap-2 text-sm text-muted">
-          <Spinner className="size-4" /> Wczytuję zmiany…
+          <Spinner className="size-4" /> {t('loadingChanges')}
         </p>
       ) : worktree.isError || !data ? (
         <p role="alert" className="text-sm text-danger">
-          {(worktree.error as Error | null)?.message ?? 'Nie udało się wczytać zmian.'}
+          {(worktree.error as Error | null)?.message ?? t('loadFailed')}
         </p>
       ) : !data.available ? (
         <p className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted">{data.reason}</p>
@@ -129,32 +118,32 @@ export function WorktreePanel({ run, mode, className }: { run: WorktreeRun; mode
             <AgentComposer
               drafts={drafts}
               scope={scope}
-              label="Wiadomość dla agenta"
-              placeholder={active ? 'Skoryguj agenta w trakcie pracy…' : 'Napisz, co agent ma zrobić z tymi zmianami…'}
+              label={t('wt.message')}
+              placeholder={active ? t('wt.steerPlaceholder') : t('wt.turnPlaceholder')}
               hint={hint}
               blocked={blocked}
-              sendLabel="Wyślij"
+              sendLabel={t('wt.send')}
               sending={send.isPending}
               onSend={(text, commentIds) =>
                 send
                   .mutateAsync({ text, commentIds, requestId })
                   .then((r) => {
                     setRequestId(crypto.randomUUID());
-                    toast.success(r.mode === 'steer' ? 'Agent dostał komentarze w trakcie pracy' : 'Wysłano agentowi — zaczyna kolejną turę');
+                    toast.success(r.mode === 'steer' ? t('wt.steered') : t('wt.turnSent'));
                     if (r.mode === 'turn' && r.runId !== run.id) void navigate({ to: '/agents/runs/$runId', params: { runId: r.runId } });
                   })
                   .catch((err: unknown) => {
-                    toast.error('Nie udało się wysłać', { description: (err as Error).message });
+                    toast.error(t('wt.sendFailed'), { description: (err as Error).message });
                     throw err;
                   })
               }
             />
           )}
           {data.files.length === 0 ? (
-            <p className="text-sm text-muted">Agent nie zmienił jeszcze żadnych plików{data.base ? BASE_NOTE[data.base].replace(' · ', ' ') : ''}.</p>
+            <p className="text-sm text-muted">{t('wt.noChanges', { base: data.base ? baseNote(data.base).replace(' · ', ' ') : '' })}</p>
           ) : (
             <div className="grid gap-3 lg:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
-              <DiffFileList files={data.files} truncated={data.truncated} note={data.base ? BASE_NOTE[data.base] : ''} />
+              <DiffFileList files={data.files} truncated={data.truncated} note={data.base ? baseNote(data.base) : ''} />
               <CommentableDiff files={data.files} mode={mode} scope={scope} comments={all} readOnly={null} onDrafted={() => undefined} />
             </div>
           )}

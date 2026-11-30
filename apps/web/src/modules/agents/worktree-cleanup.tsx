@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, FolderGit2, Trash2 } from 'lucide-react';
 import type { Id, WorktreeCleanup, WorktreeCleanupBlocker, WorktreeCleanupListing, WorktreeCleanupStatus, WorktreeMergeCleanup } from '@hive/contracts';
-import { api, useServerCapability, useSession } from '@/shell';
+import { api, lazyRecord, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, Field, Select, Spinner, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from './format';
+import { rulesMessages } from './rules.messages';
+
+const { t } = rulesMessages;
 
 /**
  * PLQ-437 Settings > Agent worktrees: the "remove worktree after merge" setting (admins) and the
@@ -15,30 +18,16 @@ export const worktreeCleanupKeys = {
   all: ['agents', 'worktree-cleanups'] as const,
 };
 
-export const MODE_LABEL: Record<WorktreeMergeCleanup, string> = {
-  auto: 'Automatycznie',
-  ask: 'Zapytaj',
-  never: 'Nigdy',
-};
+const MODES = ['auto', 'ask', 'never'] as const satisfies readonly WorktreeMergeCleanup[];
 
-const MODE_HELP: Record<WorktreeMergeCleanup, string> = {
-  auto: 'Worktree znika od razu po scaleniu PR, jeśli nic by nie przepadło. W innym razie Hive5 pyta.',
-  ask: 'Po scaleniu PR osoby, które uruchamiały tam agenta, dostają pytanie, czy usunąć worktree.',
-  never: 'Worktree zostają na serwerze, dopóki ktoś ich nie usunie.',
-};
+export const MODE_LABEL: Readonly<Record<WorktreeMergeCleanup, string>> = lazyRecord(MODES, (m) => t(`wt.mode.${m}`));
 
-const BLOCKER_LABEL: Record<WorktreeCleanupBlocker, string> = {
-  dirty: 'Niezapisane zmiany w plikach',
-  unmerged_commits: 'Commity spoza scalonego PR',
-  active_run: 'Agent pracuje teraz w tym worktree',
-};
+const MODE_HELP: Readonly<Record<WorktreeMergeCleanup, string>> = lazyRecord(MODES, (m) => t(`wt.help.${m}`));
 
-const STATUS: Record<WorktreeCleanupStatus, { label: string; tone: BadgeTone }> = {
-  pending: { label: 'Czeka na decyzję', tone: 'waiting' },
-  removed: { label: 'Usunięto', tone: 'success' },
-  kept: { label: 'Zostawiono', tone: 'neutral' },
-  failed: { label: 'Nie udało się usunąć', tone: 'danger' },
-};
+const BLOCKER_LABEL: Readonly<Record<WorktreeCleanupBlocker, string>> = lazyRecord(['dirty', 'unmerged_commits', 'active_run'], (b) => t(`wt.blocker.${b}`));
+
+const STATUS_TONE: Record<WorktreeCleanupStatus, BadgeTone> = { pending: 'waiting', removed: 'success', kept: 'neutral', failed: 'danger' };
+const status = (s: WorktreeCleanupStatus) => ({ label: t(`wt.status.${s}`), tone: STATUS_TONE[s] });
 
 export function useWorktreeCleanups() {
   const { org } = useSession();
@@ -55,10 +44,10 @@ function useSetMode() {
   return useMutation({
     mutationFn: (onMerge: WorktreeMergeCleanup) => api.put<{ onMerge: WorktreeMergeCleanup }>('/api/agents/worktree-cleanups/settings', { onMerge }),
     onSuccess: ({ onMerge }) => {
-      toast.success('Zapisano', { description: `Usuwaj worktree po scaleniu: ${MODE_LABEL[onMerge]}` });
+      toast.success(t('saved'), { description: t('wt.savedHint', { mode: MODE_LABEL[onMerge] }) });
       void qc.invalidateQueries({ queryKey: worktreeCleanupKeys.all });
     },
-    onError: (err) => toast.error('Nie udało się zapisać ustawienia', { description: (err as Error).message }),
+    onError: (err) => toast.error(t('wt.saveFailed'), { description: (err as Error).message }),
   });
 }
 
@@ -67,11 +56,11 @@ function useDecide() {
   return useMutation({
     mutationFn: (input: { id: Id; action: 'remove' | 'keep' }) => api.post<{ cleanup: WorktreeCleanup }>(`/api/agents/worktree-cleanups/${input.id}/${input.action}`, {}),
     onSuccess: ({ cleanup }) => {
-      toast.success(cleanup.status === 'removed' ? 'Usunięto worktree' : 'Worktree zostaje', { description: `Gałąź ${cleanup.branch} zostaje w repozytorium.` });
+      toast.success(cleanup.status === 'removed' ? t('wt.removed') : t('wt.kept'), { description: t('wt.branchStays', { branch: cleanup.branch }) });
       void qc.invalidateQueries({ queryKey: worktreeCleanupKeys.all });
     },
     onError: (err) => {
-      toast.error('Nie udało się', { description: (err as Error).message });
+      toast.error(t('wt.failed'), { description: (err as Error).message });
       void qc.invalidateQueries({ queryKey: worktreeCleanupKeys.all });
     },
   });
@@ -79,7 +68,7 @@ function useDecide() {
 
 function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
   const decide = useDecide();
-  const status = STATUS[cleanup.status];
+  const state = status(cleanup.status);
   const busy = decide.isPending ? decide.variables?.action : null;
   return (
     <li className="flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-start">
@@ -96,11 +85,11 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
           ) : (
             `PR #${cleanup.pullNumber}`
           )}{' '}
-          · scalony {relativeTime(cleanup.createdAt)}
+          {t('wt.merged', { when: relativeTime(cleanup.createdAt) })}
         </p>
         <div className="flex flex-wrap items-center gap-1">
-          <Badge tone={status.tone}>{status.label}</Badge>
-          {cleanup.automatic && <Badge tone="neutral">automatycznie</Badge>}
+          <Badge tone={state.tone}>{state.label}</Badge>
+          {cleanup.automatic && <Badge tone="neutral">{t('wt.automatic')}</Badge>}
           {cleanup.status === 'pending' &&
             cleanup.blockers.map((b) => (
               <Badge key={b} tone="warning">
@@ -119,13 +108,13 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
             icon={<Trash2 className="size-4" />}
             loading={busy === 'remove'}
             disabled={decide.isPending}
-            aria-label={`Usuń worktree ${cleanup.branch}`}
+            aria-label={t('wt.removeLabel', { branch: cleanup.branch })}
             onClick={() => decide.mutate({ id: cleanup.id, action: 'remove' })}
           >
-            Usuń worktree
+            {t('wt.remove')}
           </Button>
           <Button size="sm" variant="ghost" loading={busy === 'keep'} disabled={decide.isPending} onClick={() => decide.mutate({ id: cleanup.id, action: 'keep' })}>
-            Zostaw
+            {t('wt.keep')}
           </Button>
         </div>
       )}
@@ -141,7 +130,7 @@ export function WorktreeCleanupPanel() {
   if (!supported)
     return (
       <Card>
-        <CardHeader title="Worktree agentów" description="Ten serwer Hive5 nie obsługuje jeszcze sprzątania worktree po scaleniu PR. Poproś administratora o aktualizację serwera." />
+        <CardHeader title={t('wt.title')} description={t('wt.unsupported')} />
       </Card>
     );
   const data = query.data;
@@ -150,17 +139,14 @@ export function WorktreeCleanupPanel() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader
-          title="Usuwaj worktree po scaleniu"
-          description="Agent pracuje nad zadaniem w osobnym worktree na serwerze (gałąź hive/task-… albo hive/run-…). Gdy jego pull request zostanie scalony na GitHubie, worktree nie jest już potrzebne. Gałąź zawsze zostaje."
-        />
+        <CardHeader title={t('wt.settingTitle')} description={t('wt.settingHelp')} />
         <div className="space-y-2 px-4 pb-4">
           {query.isLoading ? (
             <Spinner />
           ) : !data ? (
-            <p className="text-sm text-muted">Nie udało się wczytać ustawienia.</p>
+            <p className="text-sm text-muted">{t('wt.loadFailed')}</p>
           ) : (
-            <Field label="Po scaleniu PR" help={`${MODE_HELP[data.onMerge]}${data.canManage ? '' : ' Zmienia to administrator organizacji.'}`}>
+            <Field label={t('wt.afterMerge')} help={`${MODE_HELP[data.onMerge]}${data.canManage ? '' : t('wt.adminChanges')}`}>
               {(p) => (
                 <Select {...p} value={data.onMerge} disabled={!data.canManage || setMode.isPending} onChange={(e) => setMode.mutate(e.target.value as WorktreeMergeCleanup)} className="sm:max-w-xs">
                   {(Object.keys(MODE_LABEL) as WorktreeMergeCleanup[]).map((m) => (
@@ -172,17 +158,17 @@ export function WorktreeCleanupPanel() {
               )}
             </Field>
           )}
-          <p className="text-xs text-subtle">Działa z webhookiem GitHuba (Integracje → GitHub). Urządzenia sprzątają swoje worktree same po zakończeniu przebiegu.</p>
+          <p className="text-xs text-subtle">{t('wt.webhook')}</p>
         </div>
       </Card>
       {data && (
         <Card>
-          <CardHeader title="Worktree po scalonych PR" description={data.canManage ? 'Wszystkie w organizacji.' : 'Te, w których uruchamiałeś agenta.'} />
+          <CardHeader title={t('wt.listTitle')} description={data.canManage ? t('wt.listAdmin') : t('wt.listMember')} />
           <div className="px-4 pb-3">
             {pending.length + history.length === 0 ? (
-              <p className="pb-2 text-sm text-muted">Na razie nic. Pojawią się tu worktree agentów, których PR został scalony.</p>
+              <p className="pb-2 text-sm text-muted">{t('wt.empty')}</p>
             ) : (
-              <ul className="divide-y divide-border" aria-label="Worktree po scalonych PR">
+              <ul className="divide-y divide-border" aria-label={t('wt.listTitle')}>
                 {[...pending, ...history].map((c) => (
                   <CleanupRow key={c.id} cleanup={c} />
                 ))}

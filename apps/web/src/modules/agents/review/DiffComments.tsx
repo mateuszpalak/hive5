@@ -1,12 +1,15 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { History, MessageSquareCode, Pencil, SendHorizontal, Trash2, X } from 'lucide-react';
-import { commentLocation, DIFF_COMMENT_SENT_LABELS, diffCommentsMessage, type DiffComment, type DiffLineRange, type Id, type ResultFileDiff } from '@hive/contracts';
+import { commentLocation, diffCommentsMessage, type DiffComment, type DiffLineRange, type Id, type ResultFileDiff } from '@hive/contracts';
 import { composerTokens, useSession, type ComposerTarget, type ComposerToken } from '@/shell';
 import { Badge, Button, cn, Textarea, toast } from '@/ui';
 import { relativeTime } from '../format';
 import { fileAnchor, filesLabel } from './diff-rows';
 import { markSentInChat, useCreateComment, useDeleteComment, useUpdateComment, type CommentScope } from './comments-api';
 import { ResultDiffView, type DiffLineAt, type DiffMode, type SelectVia } from './ResultDiffView';
+import { reviewMessages } from './messages';
+
+const { t, rich } = reviewMessages;
 
 /**
  * PLQ-431 — line comments in a diff and the composer that sends them.
@@ -92,17 +95,10 @@ export function CommentableDiff({ files, mode, scope, version, comments, readOnl
   };
   return (
     <div className={cn('min-w-0 space-y-2', className)}>
-      {readOnly ? (
-        <p className="text-xs text-muted">{readOnly}</p>
-      ) : (
-        <p className="hidden text-xs text-muted sm:block">
-          Kliknij numer linii (Shift+klik albo przeciągnięcie zaznacza zakres), żeby napisać komentarz dla agenta. Z klawiatury: Enter na numerze linii, Shift+↓/↑ rozszerza, Tab przechodzi do
-          komentarza.
-        </p>
-      )}
+      {readOnly ? <p className="text-xs text-muted">{readOnly}</p> : <p className="hidden text-xs text-muted sm:block">{t('comments.howTo')}</p>}
       {elsewhere.length > 0 && (
-        <div className="space-y-2" aria-label="Komentarze do linii, których nie ma już w zmianach">
-          <p className="text-xs text-muted">Tych linii nie ma już w zmianach:</p>
+        <div className="space-y-2" aria-label={t('comments.gone')}>
+          <p className="text-xs text-muted">{t('comments.goneTitle')}</p>
           {elsewhere.map((c) => (
             <CommentCard key={c.id} comment={c} scope={scope} showVersion />
           ))}
@@ -164,7 +160,7 @@ function InlineCommentBox({
     if (!body.trim() || create.isPending) return;
     create.mutate(
       { ...range, body: body.trim(), ...(version !== undefined ? { version } : {}) },
-      { onSuccess: onDrafted, onError: (err) => toast.error('Nie udało się dodać komentarza', { description: (err as Error).message }) },
+      { onSuccess: onDrafted, onError: (err) => toast.error(t('comments.addFailed'), { description: (err as Error).message }) },
     );
   };
   return (
@@ -177,8 +173,8 @@ function InlineCommentBox({
       }}
     >
       <label htmlFor={id} className="block text-xs font-medium">
-        Komentarz do: <span className="font-mono">{range.path}</span>, {lineLabel(range)}
-        {range.side === 'old' ? ' (usunięte)' : ''}
+        {rich('comments.on', { path: <span className="font-mono">{range.path}</span>, lines: lineLabel(range) })}
+        {range.side === 'old' ? t('comments.removedLines') : ''}
       </label>
       <Textarea
         ref={ref}
@@ -197,16 +193,16 @@ function InlineCommentBox({
             onCancel();
           }
         }}
-        placeholder="Co agent ma tu zmienić?"
+        placeholder={t('comments.placeholder')}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" size="sm" icon={<MessageSquareCode className="size-4" />} loading={create.isPending} disabled={!body.trim()}>
-          Wyślij agentowi
+          {t('comments.send')}
         </Button>
         <Button variant="ghost" size="sm" onClick={onCancel}>
-          Anuluj
+          {t('cancel')}
         </Button>
-        <span className="text-xs text-muted">Trafi do wiadomości — wyślesz ją razem z innymi komentarzami.</span>
+        <span className="text-xs text-muted">{t('comments.goesToMessage')}</span>
       </div>
     </form>
   );
@@ -215,8 +211,8 @@ function InlineCommentBox({
 function CommentState({ comment: c }: { comment: DiffComment }) {
   return (
     <>
-      {c.state === 'draft' ? <Badge>w wiadomości</Badge> : <Badge tone="success">{c.sentVia ? DIFF_COMMENT_SENT_LABELS[c.sentVia] : 'wysłany'}</Badge>}
-      {c.outdated && <Badge tone="warning">nieaktualny</Badge>}
+      {c.state === 'draft' ? <Badge>{t('comments.inMessage')}</Badge> : <Badge tone="success">{c.sentVia ? t(`sent.${c.sentVia}`) : t('comments.sent')}</Badge>}
+      {c.outdated && <Badge tone="warning">{t('comments.outdated')}</Badge>}
     </>
   );
 }
@@ -230,9 +226,14 @@ export function CommentCard({ comment: c, scope, showVersion = false }: { commen
   const mine = c.author.id === user.id && c.state === 'draft';
   const fail = (title: string) => (err: unknown) => toast.error(title, { description: (err as Error).message });
   return (
-    <article id={commentDomId(c.id)} className="scroll-mt-24 rounded-lg border border-border bg-surface px-3 py-2 text-sm" data-testid="line-comment" aria-label={`Komentarz: ${commentLocation(c)}`}>
+    <article
+      id={commentDomId(c.id)}
+      className="scroll-mt-24 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+      data-testid="line-comment"
+      aria-label={t('comments.label', { location: commentLocation(c) })}
+    >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <span className="font-medium text-fg">{c.author.name ?? 'ktoś z zespołu'}</span>
+        <span className="font-medium text-fg">{c.author.name ?? t('someone')}</span>
         <span className="font-mono">
           {showVersion && c.version !== null ? `v${c.version} · ` : ''}
           {commentLocation(c)}
@@ -241,10 +242,10 @@ export function CommentCard({ comment: c, scope, showVersion = false }: { commen
         <CommentState comment={c} />
         {mine && !editing && (
           <span className="ml-auto flex gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label="Edytuj komentarz" onClick={() => setEditing(true)}>
+            <Button variant="ghost" size="icon-sm" aria-label={t('comments.edit')} onClick={() => setEditing(true)}>
               <Pencil className="size-3.5" />
             </Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Usuń komentarz" loading={remove.isPending} onClick={() => remove.mutate(c.id, { onError: fail('Nie udało się usunąć komentarza') })}>
+            <Button variant="ghost" size="icon-sm" aria-label={t('comments.delete')} loading={remove.isPending} onClick={() => remove.mutate(c.id, { onError: fail(t('comments.deleteFailed')) })}>
               <Trash2 className="size-3.5" />
             </Button>
           </span>
@@ -257,16 +258,16 @@ export function CommentCard({ comment: c, scope, showVersion = false }: { commen
           onSubmit={(e) => {
             e.preventDefault();
             if (!body.trim()) return;
-            update.mutate({ id: c.id, body: body.trim() }, { onSuccess: () => setEditing(false), onError: fail('Nie udało się zapisać komentarza') });
+            update.mutate({ id: c.id, body: body.trim() }, { onSuccess: () => setEditing(false), onError: fail(t('comments.saveFailed')) });
           }}
         >
-          <Textarea aria-label="Treść komentarza" rows={2} value={body} maxLength={10_000} onChange={(e) => setBody(e.target.value)} />
+          <Textarea aria-label={t('comments.body')} rows={2} value={body} maxLength={10_000} onChange={(e) => setBody(e.target.value)} />
           <div className="flex gap-2">
             <Button type="submit" size="sm" variant="primary" loading={update.isPending} disabled={!body.trim()}>
-              Zapisz
+              {t('save')}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
-              Anuluj
+              {t('cancel')}
             </Button>
           </div>
         </form>
@@ -283,7 +284,7 @@ export function EarlierComments({ comments, scope }: { comments: readonly DiffCo
   return (
     <details className="rounded-lg border border-border bg-surface px-3 py-2 text-sm" open={comments.some((c) => !c.outdated)}>
       <summary className="flex min-h-control-sm cursor-pointer items-center gap-2 text-sm font-medium pointer-coarse:min-h-control-md">
-        <History className="size-4 text-muted" aria-hidden /> Komentarze z wcześniejszych wersji ({comments.length})
+        <History className="size-4 text-muted" aria-hidden /> {t('comments.earlier', { count: comments.length })}
       </summary>
       <div className="mt-2 space-y-2">
         {comments.map((c) => (
@@ -351,7 +352,7 @@ export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked
         {label}
       </label>
       {drafts.length > 0 && (
-        <ul aria-label="Komentarze w wiadomości" className="flex flex-wrap gap-1.5">
+        <ul aria-label={t('comments.inMessageList')} className="flex flex-wrap gap-1.5">
           {drafts.map((d) => (
             <li key={d.id} className="flex max-w-full min-w-0 items-center rounded-md border border-border bg-surface-2 text-xs">
               <button
@@ -362,12 +363,12 @@ export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked
               >
                 <MessageSquareCode className="size-3.5 shrink-0 text-muted" aria-hidden />
                 <span className="min-w-0 truncate font-mono text-[12px]">{chipLabel(d)}</span>
-                {d.outdated && <span className="sr-only"> (nieaktualny)</span>}
+                {d.outdated && <span className="sr-only">{t('comments.outdatedSr')}</span>}
               </button>
               <button
                 type="button"
-                aria-label={`Usuń z wiadomości: ${commentLocation(d)}`}
-                onClick={() => remove.mutate(d.id, { onError: (err) => toast.error('Nie udało się usunąć komentarza', { description: (err as Error).message }) })}
+                aria-label={t('comments.removeFromMessage', { location: commentLocation(d) })}
+                onClick={() => remove.mutate(d.id, { onError: (err) => toast.error(t('comments.deleteFailed'), { description: (err as Error).message }) })}
                 className="grid size-8 shrink-0 place-items-center rounded-r-md text-muted hover:bg-surface hover:text-fg pointer-coarse:size-10"
               >
                 <X className="size-3.5" aria-hidden />
@@ -397,7 +398,7 @@ export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked
         </Button>
         {onCancel && (
           <Button variant="ghost" size="sm" onClick={onCancel}>
-            Anuluj
+            {t('cancel')}
           </Button>
         )}
         <span className="min-w-0 flex-1 text-xs text-muted">{blocked ?? hint}</span>
@@ -406,12 +407,9 @@ export function AgentComposer({ drafts, scope, label, placeholder, hint, blocked
   );
 }
 
-/** Polish plural of "comment waiting": "1 komentarz czeka", "3 komentarze czekają", "5 komentarzy czeka" */
+/** "1 comment is waiting" / "3 comments are waiting" (Polish: "1 komentarz czeka", "3 komentarze czekają") */
 export function waitingLabel(n: number): string {
-  if (n === 1) return '1 komentarz czeka';
-  const last = n % 10;
-  const teen = n % 100 >= 12 && n % 100 <= 14;
-  return last >= 2 && last <= 4 && !teen ? `${n} komentarze czekają` : `${n} komentarzy czeka`;
+  return t('comments.waiting', { count: n });
 }
 
 /** For a chat turn: the drafts go to the chat composer of its conversation as tokens. */
@@ -427,12 +425,12 @@ export function ChatComposerBridge({ drafts, target, onOpen }: { drafts: readonl
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm" data-testid="chat-composer-bridge">
       <MessageSquareCode className="size-4 shrink-0 text-muted" aria-hidden />
       <span className="min-w-0 flex-1">
-        {drafts.length ? `${waitingLabel(drafts.length)} na wysłanie.` : 'Komentarze trafiają do wiadomości w rozmowie z agentem.'}
-        <span className="block text-xs text-muted">Ten przebieg to odpowiedź w czacie — dopiszesz tam swoje słowa i wyślesz agentowi jak zwykłą wiadomość.</span>
+        {drafts.length ? t('comments.toSend', { waiting: waitingLabel(drafts.length) }) : t('comments.goToChat')}
+        <span className="block text-xs text-muted">{t('comments.chatTurn')}</span>
       </span>
       {drafts.length > 0 && (
         <Button variant="primary" size="sm" onClick={move}>
-          Otwórz w rozmowie
+          {t('comments.openChat')}
         </Button>
       )}
     </div>
@@ -444,7 +442,7 @@ export function DiffFileList({ files, note, truncated }: { files: readonly Resul
   const additions = files.reduce((n, f) => n + f.additions, 0);
   const deletions = files.reduce((n, f) => n + f.deletions, 0);
   return (
-    <nav aria-label="Zmienione pliki" className="lg:sticky lg:top-0 lg:self-start">
+    <nav aria-label={t('files.changed')} className="lg:sticky lg:top-0 lg:self-start">
       <p className="mb-1 text-xs text-muted">
         {filesLabel(files.length)} · <span className="text-success">+{additions}</span> <span className="text-danger">−{deletions}</span>
         {note}
@@ -465,7 +463,7 @@ export function DiffFileList({ files, note, truncated }: { files: readonly Resul
           ))}
         </ul>
       )}
-      {truncated && <p className="mt-1 text-xs text-muted">Nie wszystkie pliki się zmieściły — pełny diff jest na gałęzi zadania.</p>}
+      {truncated && <p className="mt-1 text-xs text-muted">{t('files.truncated')}</p>}
     </nav>
   );
 }

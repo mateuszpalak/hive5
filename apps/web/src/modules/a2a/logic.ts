@@ -1,5 +1,9 @@
 import type { A2ATaskState, CreateRemoteAgentBody, RemoteAgent, RemoteAgentStatus } from '@hive/contracts';
 import type { BadgeTone } from '@/ui';
+import { lazyRecord } from '@/shell';
+import { a2aMessages } from './messages';
+
+const { t } = a2aMessages;
 
 export type AuthKind = 'none' | 'bearer' | 'api_key';
 
@@ -18,22 +22,22 @@ export const emptyForm: RemoteAgentForm = { cardUrl: '', name: '', slug: '', aut
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const HEADER_RE = /^[A-Za-z0-9-]{1,80}$/;
 
-/** Field errors of the "add remote agent" form (Polish, empty object = valid). */
+/** Field errors of the "add remote agent" form (in the active language, empty object = valid). */
 export function validateForm(f: RemoteAgentForm, mode: 'create' | 'edit' = 'create'): Partial<Record<keyof RemoteAgentForm, string>> {
   const errors: Partial<Record<keyof RemoteAgentForm, string>> = {};
   if (mode === 'create') {
     try {
       const u = new URL(f.cardUrl.trim());
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') errors.cardUrl = 'Adres musi zaczynać się od http:// lub https://';
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') errors.cardUrl = t('error.cardUrlScheme');
     } catch {
-      errors.cardUrl = 'Podaj adres URL karty agenta lub jego bazowy adres';
+      errors.cardUrl = t('error.cardUrl');
     }
-    if (f.slug.trim() && !SLUG_RE.test(f.slug.trim())) errors.slug = 'Dozwolone: małe litery, cyfry i myślniki';
+    if (f.slug.trim() && !SLUG_RE.test(f.slug.trim())) errors.slug = t('error.slug');
   }
-  if (f.authKind === 'bearer' && mode === 'create' && !f.token.trim()) errors.token = 'Podaj token';
+  if (f.authKind === 'bearer' && mode === 'create' && !f.token.trim()) errors.token = t('error.token');
   if (f.authKind === 'api_key') {
-    if (!HEADER_RE.test(f.headerName.trim())) errors.headerName = 'Nazwa nagłówka: litery, cyfry i myślniki';
-    if (mode === 'create' && !f.key.trim()) errors.key = 'Podaj klucz';
+    if (!HEADER_RE.test(f.headerName.trim())) errors.headerName = t('error.headerName');
+    if (mode === 'create' && !f.key.trim()) errors.key = t('error.key');
   }
   return errors;
 }
@@ -70,29 +74,16 @@ export function formFromAgent(a: RemoteAgent): RemoteAgentForm {
   };
 }
 
-export const STATUS_TEXT: Record<RemoteAgentStatus, string> = {
-  ok: 'Działa',
-  unreachable: 'Nieosiągalny',
-  auth_failed: 'Błąd uwierzytelnienia',
-  invalid_card: 'Niepoprawna karta',
-};
+const REMOTE_STATUSES = ['ok', 'unreachable', 'auth_failed', 'invalid_card'] as const satisfies readonly RemoteAgentStatus[];
+export const STATUS_TEXT: Readonly<Record<RemoteAgentStatus, string>> = lazyRecord(REMOTE_STATUSES, (s) => t(`status.${s}`));
 
 export function statusTone(status: RemoteAgentStatus, enabled: boolean): BadgeTone {
   if (!enabled) return 'neutral';
   return status === 'ok' ? 'success' : status === 'auth_failed' ? 'warning' : 'danger';
 }
 
-export const TASK_STATE_TEXT: Record<A2ATaskState, string> = {
-  submitted: 'Wysłano',
-  working: 'W toku',
-  'input-required': 'Czeka na odpowiedź',
-  'auth-required': 'Wymaga uwierzytelnienia',
-  completed: 'Zakończono',
-  canceled: 'Anulowano',
-  failed: 'Błąd',
-  rejected: 'Odrzucono',
-  unknown: 'Nieznany',
-};
+const TASK_STATES = ['submitted', 'working', 'input-required', 'auth-required', 'completed', 'canceled', 'failed', 'rejected', 'unknown'] as const satisfies readonly A2ATaskState[];
+export const TASK_STATE_TEXT: Readonly<Record<A2ATaskState, string>> = lazyRecord(TASK_STATES, (s) => t(`task.${s}`));
 
 export function taskTone(state: A2ATaskState): BadgeTone {
   switch (state) {
@@ -115,11 +106,11 @@ export function taskTone(state: A2ATaskState): BadgeTone {
 export function authLabel(a: RemoteAgent['auth']): string {
   switch (a.kind) {
     case 'none':
-      return 'bez uwierzytelnienia';
+      return t('auth.none');
     case 'bearer':
-      return a.configured ? 'token Bearer' : 'token Bearer (brak)';
+      return a.configured ? t('auth.bearer') : t('auth.bearerMissing');
     case 'api_key':
-      return a.configured ? `klucz w nagłówku ${a.headerName}` : `klucz ${a.headerName} (brak)`;
+      return a.configured ? t('auth.apiKey', { header: a.headerName }) : t('auth.apiKeyMissing', { header: a.headerName });
   }
 }
 
@@ -129,7 +120,7 @@ export function curlExample(endpointUrl: string): string {
     jsonrpc: '2.0',
     id: 1,
     method: 'message/send',
-    params: { message: { kind: 'message', messageId: 'm1', role: 'user', parts: [{ kind: 'text', text: 'Cześć!' }] } },
+    params: { message: { kind: 'message', messageId: 'm1', role: 'user', parts: [{ kind: 'text', text: t('test.curlHello') }] } },
   });
   return `curl -s ${endpointUrl} \\\n  -H "Authorization: Bearer $HIVE_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d '${body}'`;
 }

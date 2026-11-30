@@ -6,6 +6,9 @@ import type { DeviceLocalSessions, LocalSession, LocalSessionScreenResponse } fr
 import { api, useServerCapability } from '@/shell';
 import { Badge, Button, EmptyState, FullPageSpinner, PageHeader, Spinner } from '@/ui';
 import { findLocalSession, sessionName, STATUS_WORD, statusTone, useLocalSessions } from './herdr-live';
+import { herdrMessages } from './herdr.messages';
+
+const { t } = herdrMessages;
 
 const LazyLiveView = lazy(() => import('./HerdrLiveView').then((m) => ({ default: m.HerdrLiveView })));
 
@@ -43,29 +46,25 @@ export function HerdrLivePage() {
     <div className="flex h-full min-h-0 flex-col bg-surface">
       <PageHeader
         icon={<SquareTerminal />}
-        title={session ? sessionName(session) : 'Sesja herdr'}
+        title={session ? sessionName(session) : t('session')}
         description={[session?.agent, session?.cwd, device?.deviceName].filter(Boolean).join(' · ') || undefined}
         actions={
           <Link
             to="/dashboard"
             className="inline-flex h-control-md items-center gap-1.5 rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <ArrowLeft className="size-4" aria-hidden /> Pulpit
+            <ArrowLeft className="size-4" aria-hidden /> {t('dashboard')}
           </Link>
         }
       />
       {!session || !device ? (
-        <EmptyState
-          icon={<SquareTerminal />}
-          title="Tej sesji już nie ma"
-          description={device && !device.online ? `${device.deviceName} jest offline.` : 'Agent w herdr mógł się zakończyć albo pokazywanie sesji z herdr jest wyłączone.'}
-        />
+        <EmptyState icon={<SquareTerminal />} title={t('gone')} description={device && !device.online ? t('deviceOffline', { device: device.deviceName }) : t('goneHint')} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={statusTone(session.status)}>{STATUS_WORD[session.status]}</Badge>
             {session.agent && <Badge tone="neutral">{session.agent}</Badge>}
-            {!live && <Badge tone="neutral">tylko podgląd</Badge>}
+            {!live && <Badge tone="neutral">{t('previewOnly')}</Badge>}
           </div>
           {live ? (
             <Suspense fallback={<Spinner />}>
@@ -93,10 +92,7 @@ function Preview({ device, session, reason }: { device: DeviceLocalSessions; ses
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <p className="text-xs text-muted">
-        {reason === 'server'
-          ? 'Ten serwer Hive5 nie obsługuje pracy z sesją na żywo — zaktualizuj serwer.'
-          : `Na ${device.deviceName} działa starsza wersja Hive5 — zaktualizuj aplikację, żeby pracować z sesją na żywo.`}{' '}
-        Odpowiedz agentowi w terminalu: <code className="font-mono">{attachCommand(session)}</code>
+        {reason === 'server' ? t('preview.serverOld') : t('preview.deviceOld', { device: device.deviceName })} {t('preview.answer')} <code className="font-mono">{attachCommand(session)}</code>
       </p>
       {screen.isLoading ? (
         <Spinner />
@@ -104,12 +100,12 @@ function Preview({ device, session, reason }: { device: DeviceLocalSessions; ses
         <p className="text-sm text-danger">{(screen.error as Error).message}</p>
       ) : (
         <pre className="min-h-0 flex-1 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-fg">
-          {screen.data?.trim() ? screen.data : 'Pusto — herdr nie ma jeszcze tekstu z tej sesji.'}
+          {screen.data?.trim() ? screen.data : t('preview.empty')}
         </pre>
       )}
       <div>
         <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} loading={screen.isFetching} onClick={() => void screen.refetch()}>
-          Odśwież
+          {t('refresh')}
         </Button>
       </div>
     </div>

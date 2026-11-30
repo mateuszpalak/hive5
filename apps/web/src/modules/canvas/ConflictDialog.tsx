@@ -3,6 +3,9 @@ import { Button, Dialog } from '@/ui';
 import { useActorName } from './api';
 import { DiffView } from './DiffView';
 import { timeAgo } from './format';
+import { canvasMessages } from './messages';
+
+const { t } = canvasMessages;
 
 export type ConflictChoice = 'mine' | 'theirs' | 'merge';
 
@@ -33,39 +36,46 @@ export function ConflictDialog({
       open={open}
       onClose={onClose}
       size="xl"
-      title="Dokument zmienił się w trakcie Twojej edycji"
-      description={`${who === 'Ty' ? 'Nowszą wersję zapisano w innym oknie' : `Ktoś zapisał nowszą wersję (autor: ${who})`} — wersja ${current.revision}, ${timeAgo(current.updatedAt)}. Wybierz, co zrobić ze swoimi zmianami.`}
+      title={t('conflict.title')}
+      description={t('conflict.description', {
+        who: who === t('actor.you') ? t('conflict.otherWindow') : t('conflict.someone', { who }),
+        revision: current.revision,
+        ago: timeAgo(current.updatedAt),
+      })}
       footer={
         <>
           <Button variant="ghost" onClick={() => onChoose('theirs')} disabled={saving}>
-            Weź ich wersję
+            {t('conflict.theirs')}
           </Button>
           <Button variant="outline" onClick={() => onChoose('merge')} disabled={saving}>
-            Połącz ręcznie
+            {t('conflict.merge')}
           </Button>
           <Button variant="primary" onClick={() => onChoose('mine')} loading={saving}>
-            Zachowaj moją
+            {t('conflict.mine')}
           </Button>
         </>
       }
     >
       <div className="space-y-3">
-        <p className="text-sm text-muted">Różnice między Twoją wersją a zapisaną (na zielono to, co jest tylko w zapisanej wersji):</p>
+        <p className="text-sm text-muted">{t('conflict.diffIntro')}</p>
         {mine.title !== current.title && (
           <p className="text-sm">
-            Tytuł: <span className="text-danger line-through">{mine.title || '(bez tytułu)'}</span> → <span className="text-success">{current.title || '(bez tytułu)'}</span>
+            {t('titleChange')} <span className="text-danger line-through">{mine.title || t('untitled')}</span> → <span className="text-success">{current.title || t('untitled')}</span>
           </p>
         )}
-        <DiffView before={mine.body} after={current.body} emptyLabel="Treść jest taka sama — możesz bezpiecznie zachować swoją wersję." />
+        <DiffView before={mine.body} after={current.body} emptyLabel={t('conflict.same')} />
         <ul className="list-disc space-y-1 pl-5 text-xs text-muted">
           <li>
-            <strong className="text-fg">Zachowaj moją</strong> — zapisze Twoją treść jako nową wersję (zmiany z wersji {current.revision} zostaną w historii).
+            <strong className="text-fg">{t('conflict.mine')}</strong>
+            {t('conflict.mineHint', { revision: current.revision })}
           </li>
           <li>
-            <strong className="text-fg">Weź ich wersję</strong> — porzuci Twoje zmiany i pokaże zapisany dokument.
+            <strong className="text-fg">{t('conflict.theirs')}</strong>
+            {t('conflict.theirsHint')}
           </li>
           <li>
-            <strong className="text-fg">Połącz ręcznie</strong> — połączy obie wersje w edytorze; sporne fragmenty oznaczymy znacznikami do rozstrzygnięcia.
+            <strong className="text-fg">{t('conflict.merge')}</strong>
+            {t('conflict.mergeHint')}
           </li>
         </ul>
       </div>

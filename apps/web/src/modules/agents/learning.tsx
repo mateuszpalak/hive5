@@ -2,23 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter, useRouterState } from '@tanstack/react-router';
 import { AlertTriangle, Check, FileDiff, MessageSquareText, Pencil, ThumbsDown, ThumbsUp, X } from 'lucide-react';
-import {
-  AGENT_FEEDBACK_REASON_LABELS,
-  AGENT_REPLY_STYLE_HINTS,
-  AGENT_REPLY_STYLE_LABELS,
-  AGENT_REPLY_STYLES,
-  agentReplyStyleOf,
-  type AgentFeedbackSummary,
-  type AgentInstructionProposal,
-  type AgentReplyStyle,
-  type Id,
-} from '@hive/contracts';
+import { AGENT_REPLY_STYLES, agentReplyStyleOf, type AgentFeedbackSummary, type AgentInstructionProposal, type AgentReplyStyle, type Id } from '@hive/contracts';
 import { api, useSession, useWsEvent, type DecisionSlotProps } from '@/shell';
 import { Badge, Button, Card, CardHeader, cn, Spinner, Textarea, toast } from '@/ui';
 import { agentKeys } from './api';
 import { relativeTime } from './format';
 import { ProseDiff } from './ProseDiff';
 import type { AgentDetails } from './types';
+import { rulesMessages } from './rules.messages';
+
+const { t } = rulesMessages;
 
 /**
  * Agents learn from people — the agent-side UI:
@@ -46,8 +39,8 @@ function useDecideProposal(p: Pick<AgentInstructionProposal, 'id' | 'agentId'>, 
   return useMutation({
     mutationFn: (body: { decision: 'accept' | 'reject'; instructions?: string; reason?: string }) => api.post<{ proposal: AgentInstructionProposal }>(`/api/agents/proposals/${p.id}/decide`, body),
     onSuccess: ({ proposal }) => {
-      toast.success(proposal.status === 'accepted' ? 'Zmieniono instrukcje agenta' : 'Odrzucono propozycję', {
-        description: proposal.status === 'accepted' ? 'Nowe instrukcje obowiązują od następnej odpowiedzi.' : proposal.decisionNote ? 'Agent zapamięta powód jako lekcję.' : undefined,
+      toast.success(proposal.status === 'accepted' ? t('learn.accepted') : t('learn.rejected'), {
+        description: proposal.status === 'accepted' ? t('learn.acceptedHint') : proposal.decisionNote ? t('learn.lessonHint') : undefined,
       });
       void qc.invalidateQueries({ queryKey: learningKeys.proposals(p.agentId) });
       void qc.invalidateQueries({ queryKey: learningKeys.proposal(p.id) });
@@ -56,7 +49,7 @@ function useDecideProposal(p: Pick<AgentInstructionProposal, 'id' | 'agentId'>, 
       onDone?.();
     },
     onError: (err) => {
-      toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message });
+      toast.error(t('decisionFailed'), { description: (err as Error).message });
       void qc.invalidateQueries({ queryKey: learningKeys.proposals(p.agentId) });
     },
   });
@@ -104,15 +97,15 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
         </span>
         <div className="min-w-0 flex-1">
           <h3 id={`proposal-${p.id}`} className="font-display text-[15px] leading-snug font-bold text-balance">
-            {p.agentName} proponuje zmianę swoich instrukcji
+            {t('learn.proposes', { agent: p.agentName })}
           </h3>
           <p className="mt-0.5 text-xs text-muted">
-            {p.proposedBy ? `W rozmowie z: ${p.proposedBy.name}` : 'Z przebiegu agenta'} · {relativeTime(p.createdAt)}
+            {p.proposedBy ? t('learn.inConversation', { name: p.proposedBy.name }) : t('learn.fromRun')} · {relativeTime(p.createdAt)}
             {p.runId && (
               <>
                 {' · '}
                 <Link to="/agents/runs/$runId" params={{ runId: p.runId }} className="underline-offset-2 hover:text-fg hover:underline">
-                  przebieg
+                  {t('run')}
                 </Link>
               </>
             )}
@@ -120,11 +113,11 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
         </div>
         {pending ? (
           <Badge tone="waiting" className="shrink-0">
-            Czeka na decyzję
+            {t('waiting')}
           </Badge>
         ) : (
           <Badge tone={p.status === 'accepted' ? 'success' : 'neutral'} className="shrink-0">
-            {p.status === 'accepted' ? 'Zaakceptowano' : p.status === 'rejected' ? 'Odrzucono' : 'Zastąpiona'}
+            {p.status === 'accepted' ? t('learn.statusAccepted') : p.status === 'rejected' ? t('learn.statusRejected') : t('learn.statusSuperseded')}
           </Badge>
         )}
       </header>
@@ -133,7 +126,7 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
           <div className="flex gap-2 text-sm">
             <MessageSquareText className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
             <p className="min-w-0 break-words">
-              <span className="font-medium">Dlaczego: </span>
+              <span className="font-medium">{t('learn.why')}</span>
               {p.rationale}
             </p>
           </div>
@@ -141,14 +134,14 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
         {drifted && pending && (
           <p className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-fg">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
-            Instrukcje zmieniły się od czasu tej propozycji. Różnice pokazujemy względem obecnych instrukcji — sprawdź, czy nie cofają nowszych zmian.
+            {t('learn.drifted')}
           </p>
         )}
         <ProseDiff before={p.currentInstructions} after={after} />
         {mode === 'edit' && (
           <div>
             <label htmlFor={`proposal-edit-${p.id}`} className="mb-1 block text-xs font-medium text-muted">
-              Popraw tekst przed akceptacją — różnice powyżej odświeżają się na bieżąco
+              {t('learn.editLabel')}
             </label>
             <Textarea id={`proposal-edit-${p.id}`} value={draft} onChange={(e) => setDraft(e.target.value)} className="min-h-48 font-mono text-xs leading-5" maxLength={50_000} autoFocus />
           </div>
@@ -156,7 +149,7 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
         {mode === 'reject' && (
           <div>
             <label htmlFor={`proposal-reason-${p.id}`} className="mb-1 block text-xs font-medium text-muted">
-              Dlaczego odrzucasz? Agent zapamięta to jako lekcję (opcjonalnie)
+              {t('learn.rejectLabel')}
             </label>
             <Textarea
               id={`proposal-reason-${p.id}`}
@@ -165,7 +158,7 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
               className="min-h-16 text-sm"
               maxLength={2000}
               autoFocus
-              placeholder="Np. „Nie skracaj odpowiedzi dla klientów — potrzebują pełnych kroków”."
+              placeholder={t('learn.rejectPlaceholder')}
             />
           </div>
         )}
@@ -174,13 +167,13 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
             {mode === 'view' && (
               <>
                 <Button variant="ghost" icon={<X className="size-4" />} disabled={busy} onClick={() => setMode('reject')}>
-                  Odrzuć…
+                  {t('learn.rejectMore')}
                 </Button>
                 <Button variant="outline" icon={<Pencil className="size-4" />} disabled={busy} onClick={() => setMode('edit')}>
-                  Edytuj i zaakceptuj
+                  {t('learn.editAccept')}
                 </Button>
                 <Button variant="primary" icon={<Check className="size-4" />} loading={busy} onClick={() => decide.mutate({ decision: 'accept' })}>
-                  Akceptuj zmianę
+                  {t('learn.accept')}
                 </Button>
               </>
             )}
@@ -194,20 +187,20 @@ export function ProposalCard({ proposal: p, highlighted, onDecided }: { proposal
                     setMode('view');
                   }}
                 >
-                  Anuluj edycję
+                  {t('learn.cancelEdit')}
                 </Button>
                 <Button variant="primary" icon={<Check className="size-4" />} loading={busy} disabled={!draft.trim()} onClick={() => decide.mutate({ decision: 'accept', instructions: draft })}>
-                  Zapisz i zaakceptuj
+                  {t('learn.saveAccept')}
                 </Button>
               </>
             )}
             {mode === 'reject' && (
               <>
                 <Button variant="ghost" disabled={busy} onClick={() => setMode('view')}>
-                  Wróć
+                  {t('back')}
                 </Button>
                 <Button variant="danger" loading={busy} onClick={() => decide.mutate({ decision: 'reject', ...(reason.trim() ? { reason: reason.trim() } : {}) })}>
-                  Odrzuć propozycję
+                  {t('learn.rejectProposal')}
                 </Button>
               </>
             )}
@@ -242,7 +235,7 @@ export function ProposalDecisionSlot({ decision, onDecided }: DecisionSlotProps)
   });
   if (!id) return null;
   if (q.isLoading) return <Spinner />;
-  if (q.error || !q.data) return <p className="text-sm text-muted">Nie udało się wczytać propozycji.</p>;
+  if (q.error || !q.data) return <p className="text-sm text-muted">{t('learn.loadFailed')}</p>;
   return <ProposalCard proposal={q.data} onDecided={onDecided} />;
 }
 
@@ -261,32 +254,32 @@ export function AgentFeedbackCard({ agent, canManage }: { agent: AgentDetails; c
   const total = (d?.up ?? 0) + (d?.down ?? 0);
   return (
     <Card>
-      <CardHeader title="Oceny odpowiedzi" description="Prywatne oceny z czatu (dobra / słaba odpowiedź) z ostatnich 30 dni. Widzisz je Ty i administratorzy — na kanale nikt nie widzi licznika." />
+      <CardHeader title={t('learn.ratings')} description={t('learn.ratingsHelp')} />
       <div className="space-y-3 p-4 text-sm">
         {q.isLoading ? (
           <Spinner />
         ) : q.error || !d ? (
-          <p className="text-muted">Nie udało się wczytać ocen.</p>
+          <p className="text-muted">{t('learn.ratingsFailed')}</p>
         ) : total === 0 ? (
-          <p className="text-muted">Nikt jeszcze nie ocenił odpowiedzi agenta.</p>
+          <p className="text-muted">{t('learn.noRatings')}</p>
         ) : (
           <>
             <div className="flex items-center gap-4 tabular-nums">
               <span className="inline-flex items-center gap-1.5">
                 <ThumbsUp className="size-4 text-success" aria-hidden />
                 <span className="font-semibold">{d.up}</span>
-                <span className="sr-only">dobrych</span>
+                <span className="sr-only">{t('learn.good')}</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <ThumbsDown className="size-4 text-danger" aria-hidden />
                 <span className="font-semibold">{d.down}</span>
-                <span className="sr-only">słabych</span>
+                <span className="sr-only">{t('learn.poor')}</span>
               </span>
               {d.reasons.length > 0 && (
                 <span className="flex min-w-0 flex-wrap gap-1">
                   {d.reasons.slice(0, 3).map((r) => (
                     <Badge key={r.reason}>
-                      {AGENT_FEEDBACK_REASON_LABELS[r.reason]} · {r.count}
+                      {t(`reason.${r.reason}`)} · {r.count}
                     </Badge>
                   ))}
                 </span>
@@ -307,10 +300,10 @@ export function AgentFeedbackCard({ agent, canManage }: { agent: AgentDetails; c
                         onClick={() => router.history.push(`/chat/${r.channelId}?message=${r.messageId}`)}
                         className="ml-auto shrink-0 rounded underline-offset-2 hover:text-fg hover:underline"
                       >
-                        Odpowiedź
+                        {t('learn.reply')}
                       </button>
                     </p>
-                    {r.reasons.length > 0 && <p className="text-xs">{r.reasons.map((x) => AGENT_FEEDBACK_REASON_LABELS[x]).join(' · ')}</p>}
+                    {r.reasons.length > 0 && <p className="text-xs">{r.reasons.map((x) => t(`reason.${x}`)).join(' · ')}</p>}
                     {r.comment && <p className="break-words whitespace-pre-wrap">{r.comment}</p>}
                   </li>
                 ))}
@@ -330,24 +323,24 @@ export function useReplyStyle(): [AgentReplyStyle | null, (s: AgentReplyStyle | 
   const set = (s: AgentReplyStyle | null) =>
     // null removes the key (the server strips nulls) = back to the agent's own style
     void updateSettings({ agentReplyStyle: s } as Record<string, unknown>).catch((err: unknown) =>
-      toast.error('Nie udało się zapisać stylu odpowiedzi', { description: err instanceof Error ? err.message : String(err) }),
+      toast.error(t('style.saveFailed'), { description: err instanceof Error ? err.message : String(err) }),
     );
   return [style, set];
 }
 
-const STYLE_OPTIONS: { id: AgentReplyStyle | null; label: string; hint: string }[] = [
-  { id: null, label: 'Jak agent uzna', hint: 'Każdy agent odpowiada swoim stylem.' },
-  ...AGENT_REPLY_STYLES.map((s) => ({ id: s, label: AGENT_REPLY_STYLE_LABELS[s], hint: AGENT_REPLY_STYLE_HINTS[s] })),
+const styleOptions = (): { id: AgentReplyStyle | null; label: string; hint: string }[] => [
+  { id: null, label: t('style.default'), hint: t('style.defaultHint') },
+  ...AGENT_REPLY_STYLES.map((s) => ({ id: s, label: t(`style.${s}`), hint: t(`style.${s}Hint`) })),
 ];
 
 /** Settings → Overview and profile: how agents answer me */
 export function ReplyStyleSettingsCard() {
   const [style, setStyle] = useReplyStyle();
-  const options = useMemo(() => STYLE_OPTIONS, []);
+  const options = useMemo(() => styleOptions(), []);
   return (
     <Card>
-      <CardHeader title="Jak agenci mają Ci odpowiadać" description="Dotyczy odpowiedzi na Twoje wiadomości i zlecenia — u innych osób agent odpowiada po ich myśli." />
-      <div role="radiogroup" aria-label="Styl odpowiedzi agentów" className="grid gap-2 p-4 sm:grid-cols-3">
+      <CardHeader title={t('style.title')} description={t('style.description')} />
+      <div role="radiogroup" aria-label={t('style.label')} className="grid gap-2 p-4 sm:grid-cols-3">
         {options.map((o) => {
           const on = style === o.id;
           return (

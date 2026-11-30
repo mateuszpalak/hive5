@@ -5,13 +5,16 @@ import { useSession, useStartDm, type AgentProfileSlotProps } from '@/shell';
 import { Badge, Button, Card, Spinner, StatusText, agentStatus } from '@/ui';
 import { useAgent } from './api';
 import { AgentAvatar, AgentStatusBadge } from './components';
+import { agentsMessages } from './messages';
+
+const { t } = agentsMessages;
 
 // the agent page is a lazy route: its "Agent profile" block loads with it, not with the shell
 const AgentProfileBlock = lazy(() => import('./AgentPage').then((m) => ({ default: m.AgentProfileBlock })));
 
 function Loading() {
   return (
-    <div className="grid h-32 place-items-center" role="status" aria-label="Wczytywanie profilu agenta">
+    <div className="grid h-32 place-items-center" role="status" aria-label={t('profile.loading')}>
       <Spinner className="size-5" />
     </div>
   );
@@ -32,7 +35,7 @@ export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
     return (
       <p className="flex items-start gap-2 text-sm text-muted" role="alert">
         <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-        {(q.error as Error | null)?.message ?? 'Nie udało się wczytać profilu agenta.'}
+        {(q.error as Error | null)?.message ?? t('profile.loadFailed')}
       </p>
     );
   }
@@ -48,7 +51,7 @@ export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
               {agent.name}
             </h3>
             {agent.role && <p className="mt-0.5 text-sm text-muted">{agent.role}</p>}
-            <div className="mt-1.5">{agent.disabledAt ? <Badge tone="danger">Wyłączony</Badge> : <AgentStatusBadge status={agent.status} />}</div>
+            <div className="mt-1.5">{agent.disabledAt ? <Badge tone="danger">{t('disabled')}</Badge> : <AgentStatusBadge status={agent.status} />}</div>
           </div>
         </div>
         {status && (
@@ -65,7 +68,7 @@ export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
             loading={dm.isPending}
             onClick={() => dm.mutate({ kind: 'agent', id: agent.id })}
           >
-            Napisz wiadomość
+            {t('profile.message')}
           </Button>
           <Button
             className="flex-auto whitespace-nowrap"
@@ -74,7 +77,7 @@ export function AgentProfileSlot({ agentId, titleId }: AgentProfileSlotProps) {
             icon={<Bot className="size-3.5" />}
             onClick={() => void navigate({ to: '/agents/$agentId', params: { agentId: agent.id } })}
           >
-            Otwórz pełny profil
+            {t('profile.open')}
           </Button>
         </div>
       </Card>

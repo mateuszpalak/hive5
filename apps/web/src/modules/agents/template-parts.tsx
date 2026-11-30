@@ -4,6 +4,9 @@ import { api, catalogKeys, useSession } from '@/shell';
 import { Badge } from '@/ui';
 import type { CatalogItemDetail, CatalogItemView } from '@hive/contracts';
 import { PERMISSIONS } from './format';
+import { agentsMessages } from './messages';
+
+const { t } = agentsMessages;
 
 /** Details of every agent template (role, needs) — the same cache entries as the marketplace item page. */
 export function useTemplateDetails(items: CatalogItemView[]) {
@@ -20,7 +23,7 @@ export function useTemplateDetails(items: CatalogItemView[]) {
 export function NeedsList({ skills, apps, permissions, missing, inTeam }: { skills: string[]; apps: string[]; permissions: keyof typeof PERMISSIONS | null; missing: number; inTeam: boolean }) {
   return (
     <span className="flex flex-wrap gap-1">
-      {inTeam && <Badge tone="success">W zespole</Badge>}
+      {inTeam && <Badge tone="success">{t('template.inTeam')}</Badge>}
       {permissions && (
         <Badge>
           <ShieldCheck className="size-3" />
@@ -30,7 +33,7 @@ export function NeedsList({ skills, apps, permissions, missing, inTeam }: { skil
       {skills.length > 0 && (
         <Badge>
           <Sparkles className="size-3" />
-          {skills.length === 1 ? '1 skill' : `${skills.length} skille`}
+          {t('template.skills', { count: skills.length })}
         </Badge>
       )}
       {apps.map((a) => (
@@ -39,7 +42,7 @@ export function NeedsList({ skills, apps, permissions, missing, inTeam }: { skil
           {a}
         </Badge>
       ))}
-      {missing > 0 && <Badge tone="warning">{missing === 1 ? '1 element do instalacji' : `${missing} elementy do instalacji`}</Badge>}
+      {missing > 0 && <Badge tone="warning">{t('template.missing', { count: missing })}</Badge>}
     </span>
   );
 }

@@ -9,7 +9,8 @@ import { activityTool, summarizeActivity, type AgentActivityRow, type AgentRunWo
 const get = vi.fn();
 const handlers = new Map<string, (p: unknown) => void>();
 const topics: (string | null | undefined)[] = [];
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   api: { get: (...args: unknown[]) => get(...args) },
   useSession: () => ({ user: { id: 'u1' }, org: { id: 'o1' }, hasRole: () => false }),
   useWsEvent: (name: string, fn: (p: unknown) => void) => void handlers.set(name, fn),
@@ -176,7 +177,7 @@ describe('AgentWorkBlock', () => {
         </>,
       ),
     );
-    const line = await screen.findByRole('button', { name: /Edited README\.md/ });
+    const line = await screen.findByRole('button', { name: /Edytował README\.md/ });
     expect(line.textContent).toContain('+2 −0');
     expect(line.textContent).not.toMatch(/1 krok/);
     expect(container.querySelectorAll('[data-testid="agent-work-block"]')).toHaveLength(1);
