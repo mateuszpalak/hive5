@@ -249,7 +249,7 @@ function Tab(props: {
     (mentions > 0 ? (
       <CountBadge count={mentions} className="h-4 min-w-4 px-1 text-[10px] shadow-none" />
     ) : (
-      <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={`${unread} nieprzeczytanych`} />
+      <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={tr('tabs.unread', { count: unread })} />
     ));
 
   if (bar) {

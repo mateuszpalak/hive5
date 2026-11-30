@@ -1,7 +1,10 @@
 import { MarkerType, type Edge, type Node } from '@xyflow/react';
 import type { JsonObject, WorkflowEdge, WorkflowGraph, WorkflowNode, WorkflowNodeKind, WorkflowStepStatus } from '@hive/contracts';
 import { EDGE_COLORS, NODE_KIND_META } from './meta';
+import { workflowsMessages } from './messages';
 import type { EdgeStateMap, GraphIssue, RunStep } from './types';
+
+const { t: tr } = workflowsMessages;
 
 /** Data carried by React Flow nodes in the editor and the live run diagram. */
 export type FlowNodeData = {
@@ -33,23 +36,23 @@ export function nodeSubtitle(node: Pick<WorkflowNode, 'kind' | 'config'>, names:
       if (remote) return `${names.agents?.get(`a2a:${remote}`) ?? remote} · A2A`;
       const id = str(c['agentId']);
       const slug = str(c['agentSlug']);
-      return names.agents?.get(id) ?? names.agents?.get(slug) ?? (slug || (id ? 'agent' : 'wybierz agenta'));
+      return names.agents?.get(id) ?? names.agents?.get(slug) ?? (slug || (id ? 'agent' : tr('subtitle.pickAgent')));
     }
     case 'approval': {
       const a = c['approvers'];
-      if (a === 'project_admins' || a === 'org_admins') return 'Administratorzy';
-      if (a === 'starter' || a === undefined) return 'Osoba uruchamiająca';
-      if (Array.isArray(a)) return `${a.length} os. zatwierdzających`;
-      return 'Zatwierdzający';
+      if (a === 'project_admins' || a === 'org_admins') return tr('subtitle.admins');
+      if (a === 'starter' || a === undefined) return tr('subtitle.starter');
+      if (Array.isArray(a)) return tr('subtitle.approvers', { count: a.length });
+      return tr('subtitle.approversAny');
     }
     case 'condition':
-      return str(c['expression']) || 'brak wyrażenia';
+      return str(c['expression']) || tr('subtitle.noExpression');
     case 'action':
-      return str(c['action']) || 'wybierz akcję';
+      return str(c['action']) || tr('subtitle.pickAction');
     case 'human_task':
-      return str(c['title']) || 'zadanie';
+      return str(c['title']) || tr('subtitle.task');
     case 'end':
-      return c['outcome'] === 'failed' ? 'kończy błędem' : '';
+      return c['outcome'] === 'failed' ? tr('subtitle.endsWithError') : '';
     default:
       return '';
   }
@@ -87,39 +90,43 @@ export function edgeKind(edge: Pick<WorkflowEdge, 'condition'>, sourceKind: Work
 }
 
 /**
- * English edge labels shipped by early catalog workflows (feature-delivery, bugfix-sentry 1.0.0),
- * shown in Polish like the rest of the diagram. Labels people typed themselves stay as they are.
+ * Edge labels shipped by early catalog workflows (feature-delivery, bugfix-sentry 1.0.0), shown in
+ * the app language like the rest of the diagram. Labels people typed themselves stay as they are.
  */
-const LEGACY_EDGE_LABELS: Readonly<Record<string, string>> = {
-  approve: 'Akceptacja',
-  approved: 'Zatwierdzono',
-  reject: 'Odrzucono',
-  rejected: 'Odrzucono',
-  'request changes': 'Do poprawy',
-  'changes requested': 'Do poprawy',
-  passed: 'Zaliczone',
-  pass: 'Zaliczone',
-  failed: 'Niezaliczone',
-  fail: 'Niezaliczone',
-  yes: 'Tak',
-  no: 'Nie',
-  tak: 'Tak',
-  nie: 'Nie',
+const LEGACY_EDGE_LABELS: Readonly<Record<string, EdgeLabelKey>> = {
+  approve: 'edge.acceptance',
+  approved: 'edge.approved',
+  reject: 'edge.rejected',
+  rejected: 'edge.rejected',
+  'request changes': 'edge.changes',
+  'changes requested': 'edge.changes',
+  passed: 'edge.passed',
+  pass: 'edge.passed',
+  failed: 'edge.notPassed',
+  fail: 'edge.notPassed',
+  yes: 'edge.yes',
+  no: 'edge.no',
+  tak: 'edge.yes',
+  nie: 'edge.no',
 };
+type EdgeLabelKey = 'edge.acceptance' | 'edge.approved' | 'edge.rejected' | 'edge.changes' | 'edge.passed' | 'edge.notPassed' | 'edge.yes' | 'edge.no';
 
 export function edgeLabel(edge: WorkflowEdge, sourceKind: WorkflowNodeKind | undefined): string | undefined {
-  if (edge.label) return LEGACY_EDGE_LABELS[edge.label.trim().toLowerCase()] ?? edge.label;
+  if (edge.label) {
+    const legacy = LEGACY_EDGE_LABELS[edge.label.trim().toLowerCase()];
+    return legacy ? tr(legacy) : edge.label;
+  }
   switch (edgeKind(edge, sourceKind)) {
     case 'approve':
-      return sourceKind === 'approval' ? 'Zatwierdzono' : undefined;
+      return sourceKind === 'approval' ? tr('edge.approved') : undefined;
     case 'reject':
-      return 'Odrzucono';
+      return tr('edge.rejected');
     case 'true':
-      return 'Tak';
+      return tr('edge.yes');
     case 'false':
-      return 'Nie';
+      return tr('edge.no');
     case 'else':
-      return 'Inaczej';
+      return tr('edge.else');
     case 'expression':
       return edge.condition && edge.condition.length > 28 ? `${edge.condition.slice(0, 26)}…` : edge.condition;
     default:

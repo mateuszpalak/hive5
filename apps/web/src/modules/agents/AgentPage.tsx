@@ -33,7 +33,7 @@ export function agentPublishPayload(agent: AgentDetails): PublishPayload {
     content: agent.instructions || `# ${agent.name}\n`,
     agent: {
       role: agent.role || agent.name,
-      persona: [agent.persona, agent.traits?.length ? `Cechy: ${agent.traits.join(', ')}` : ''].filter(Boolean).join('\n\n'),
+      persona: [agent.persona, agent.traits?.length ? tr('publish.traits', { traits: agent.traits.join(', ') }) : ''].filter(Boolean).join('\n\n'),
       model: agent.model ?? 'sonnet',
       provider: agent.provider,
       permissions: agent.permissions,

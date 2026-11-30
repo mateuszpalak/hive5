@@ -55,6 +55,8 @@ export const chatViewMessages = defineMessages(
     deleteTitle: 'Delete the message?',
     deleteHint: 'This cannot be undone.',
     delete: 'Delete',
+    'composer.placeholderDm': 'Write to {name}',
+    'composer.placeholderChannel': 'Write in #{channel}',
   },
   {
     loadFailed: 'Nie udało się wczytać czatu',
@@ -108,5 +110,7 @@ export const chatViewMessages = defineMessages(
     deleteTitle: 'Usunąć wiadomość?',
     deleteHint: 'Tej operacji nie można cofnąć.',
     delete: 'Usuń',
+    'composer.placeholderDm': 'Napisz do {name}',
+    'composer.placeholderChannel': 'Napisz na #{channel}',
   },
 );

@@ -5,6 +5,9 @@ import type { Id, Json, JsonObject, WorkflowGraph } from '@hive/contracts';
 import { useSession } from '@/shell';
 import { Button, Dialog, Field, Input, Select, Textarea, toast } from '@/ui';
 import { useProjectTasks, useStartRun } from './api';
+import { workflowsMessages } from './messages';
+
+const { t: tr, rich } = workflowsMessages;
 
 interface Row {
   key: string;
@@ -99,26 +102,26 @@ export function StartRunDialog({
     if (mode === 'json') {
       try {
         const parsed = JSON.parse(json || '{}') as unknown;
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Oczekiwano obiektu');
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(tr('expectedObject'));
         context = parsed as JsonObject;
       } catch (err) {
-        setJsonError(`Niepoprawny JSON: ${(err as Error).message}`);
+        setJsonError(tr('invalidJson', { message: (err as Error).message }));
         setAdvanced(true);
         return;
       }
     } else context = rowsToContext(rows);
     const missing = inputs.filter((i) => i.required && (context[i.key] === undefined || context[i.key] === ''));
     if (missing.length) {
-      toast.error('Uzupełnij wymagane dane', { description: missing.map((i) => i.label).join(', ') });
+      toast.error(tr('fillInTheRequiredData'), { description: missing.map((i) => i.label).join(', ') });
       return;
     }
     try {
       const run = await start.mutateAsync({ workflowId: workflow.id, projectId: projectId || null, taskId: taskId.trim() || null, context });
-      toast.success('Uruchomiono workflow', { description: workflow.name });
+      toast.success(tr('workflowStarted'), { description: workflow.name });
       onClose();
       void navigate({ to: '/workflows/runs/$runId', params: { runId: run.id } });
     } catch (err) {
-      toast.error('Nie udało się uruchomić', { description: (err as Error).message });
+      toast.error(tr('couldNotStart'), { description: (err as Error).message });
     }
   };
 
@@ -127,25 +130,25 @@ export function StartRunDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={`Uruchom: ${workflow.name}`}
-      description="Przebieg ruszy od razu. Agenci dostaną wybrany projekt i zadanie jako kontekst pracy."
+      title={tr('run', { name: workflow.name })}
+      description={tr('theRunStartsRightAway')}
       size="md"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {tr('cancel')}
           </Button>
           <Button variant="primary" icon={<Play className="size-4" />} loading={start.isPending} onClick={() => void submit()} data-autofocus>
-            Uruchom
+            {tr('run2')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Projekt">
+        <Field label={tr('project')}>
           {(p) => (
             <Select {...p} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">— bez projektu —</option>
+              <option value="">{tr('noProject')}</option>
               {projects.map((pr) => (
                 <option key={pr.id} value={pr.id}>
                   {pr.name}
@@ -154,11 +157,11 @@ export function StartRunDialog({
             </Select>
           )}
         </Field>
-        <Field label="Zadanie (opcjonalnie)" help={taskList ? undefined : 'Wklej identyfikator zadania — jego tytuł i opis trafią do kontekstu.'}>
+        <Field label={tr('taskOptional')} help={taskList ? undefined : tr('pasteATaskIdIts')}>
           {(p) =>
             taskList ? (
               <Select {...p} value={taskId} onChange={(e) => setTaskId(e.target.value)}>
-                <option value="">— bez zadania —</option>
+                <option value="">{tr('noTask')}</option>
                 {taskId && !taskList.some((t) => t.id === taskId) && <option value={taskId}>{taskId}</option>}
                 {taskList.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -167,7 +170,7 @@ export function StartRunDialog({
                 ))}
               </Select>
             ) : (
-              <Input {...p} value={taskId} placeholder="uuid zadania" onChange={(e) => setTaskId(e.target.value)} />
+              <Input {...p} value={taskId} placeholder={tr('taskUuid')} onChange={(e) => setTaskId(e.target.value)} />
             )
           }
         </Field>
@@ -183,17 +186,17 @@ export function StartRunDialog({
         <details className="group rounded-lg border border-border" open={advanced} onToggle={(e) => setAdvanced((e.currentTarget as HTMLDetailsElement).open)}>
           <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
-            Zaawansowane
-            <span className="font-normal text-subtle">— dodatkowy kontekst przebiegu</span>
+            {tr('advanced')}
+            <span className="font-normal text-subtle">{tr('extraContext')}</span>
           </summary>
           <div className="space-y-2 border-t border-border px-3 pt-2 pb-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs text-muted">
-                Kroki widzą te pola jako <code className="font-mono">{'{{context.klucz}}'}</code>, a wybrane zadanie jako <code className="font-mono">{'{{task.*}}'}</code>.
+                {rich('fieldsHelp', { context: <code className="font-mono">{`{{context.${tr('keyWord')}}}`}</code>, task: <code className="font-mono">{'{{task.*}}'}</code> })}
               </p>
               <div className="flex shrink-0 gap-1">
                 <Button size="sm" variant={mode === 'rows' ? 'secondary' : 'ghost'} onClick={() => setMode('rows')}>
-                  Pola
+                  {tr('fields')}
                 </Button>
                 <Button
                   size="sm"
@@ -213,15 +216,15 @@ export function StartRunDialog({
                   r.label ? null : (
                     <div key={i} className="flex gap-2">
                       <Input
-                        aria-label="Klucz"
-                        placeholder="klucz"
+                        aria-label={tr('key')}
+                        placeholder={tr('key2')}
                         value={r.key}
                         className="w-2/5 font-mono text-[13px]"
                         onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, key: e.target.value } : x)))}
                       />
                       <Input
-                        aria-label="Wartość"
-                        placeholder="wartość"
+                        aria-label={tr('value')}
+                        placeholder={tr('value2')}
                         value={r.value}
                         className="flex-1"
                         onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)))}
@@ -229,7 +232,7 @@ export function StartRunDialog({
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label="Usuń pole"
+                        aria-label={tr('removeField')}
                         onClick={() => setRows(rows.filter((_, k) => k !== i).length ? rows.filter((_, k) => k !== i) : [{ key: '', value: '' }])}
                       >
                         <Trash2 className="size-4" />
@@ -238,11 +241,11 @@ export function StartRunDialog({
                   ),
                 )}
                 <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setRows([...rows, { key: '', value: '' }])}>
-                  Dodaj pole
+                  {tr('addField')}
                 </Button>
               </div>
             ) : (
-              <Field label="Kontekst (JSON)" error={jsonError ?? undefined}>
+              <Field label={tr('contextJson')} error={jsonError ?? undefined}>
                 {(p) => (
                   <Textarea
                     {...p}

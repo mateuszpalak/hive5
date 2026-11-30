@@ -8,6 +8,9 @@ import { NextRun, RunStatusIcon, TriggerIcon } from './components';
 import { RUN_STATUS, TEMPLATES, describeTrigger, timeAgo, type TemplateId } from './logic';
 import type { AutomationsFilter } from './Sidebar';
 import type { AutomationDef } from './types';
+import { automationsMessages } from './messages';
+
+const { t: tr } = automationsMessages;
 
 const TEMPLATE_ICONS: Record<TemplateId, typeof Bug> = { digest: Newspaper, sentry: Bug, review: GitPullRequest };
 
@@ -41,19 +44,19 @@ export function AutomationsPage() {
     <div className="flex h-full flex-col">
       <PageHeader
         icon={<Zap />}
-        title="Automatyzacje"
-        description="Rutyny uruchamiane harmonogramem, webhookiem integracji lub zdarzeniem w Hive5."
+        title={tr('automations')}
+        description={tr('routinesRunByASchedule')}
         actions={
           <>
             {hasRole('admin') && (
               <Link to="/settings" search={{ tab: 'automations-integrations' } as never} className="hidden sm:block">
                 <Button variant="ghost" size="sm" icon={<Settings2 className="size-4" />}>
-                  Integracje
+                  {tr('integrations')}
                 </Button>
               </Link>
             )}
             <Button variant="primary" size="sm" icon={<Plus className="size-4" />} onClick={() => void navigate({ to: '/automations/new' })}>
-              Nowa automatyzacja
+              {tr('newAutomation')}
             </Button>
           </>
         }
@@ -68,13 +71,13 @@ export function AutomationsPage() {
           ) : automations.isError ? (
             <EmptyState
               icon={<Zap />}
-              title="Nie udało się wczytać automatyzacji"
+              title={tr('couldNotLoadTheAutomations')}
               description={(automations.error as Error).message}
-              action={<Button onClick={() => void automations.refetch()}>Spróbuj ponownie</Button>}
+              action={<Button onClick={() => void automations.refetch()}>{tr('tryAgain')}</Button>}
             />
           ) : (automations.data ?? []).length === 0 ? (
             <>
-              <EmptyState illustration={ILLUSTRATIONS.bee} title="Brak automatyzacji" description="Zacznij od gotowego szablonu albo zbuduj własną rutynę: wyzwalacz + akcje." />
+              <EmptyState illustration={ILLUSTRATIONS.bee} title={tr('noAutomations')} description={tr('startFromAReadyTemplate')} />
               <Templates />
             </>
           ) : (
@@ -82,14 +85,14 @@ export function AutomationsPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-48 flex-1">
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Szukaj automatyzacji…" className="pl-9" aria-label="Szukaj" />
+                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr('searchAutomations')} className="pl-9" aria-label={tr('search')} />
                 </div>
-                <div className={cn('flex gap-1 rounded-lg bg-surface-2 p-1', sidebarOpen && 'md:hidden')} role="group" aria-label="Filtr">
+                <div className={cn('flex gap-1 rounded-lg bg-surface-2 p-1', sidebarOpen && 'md:hidden')} role="group" aria-label={tr('filter')}>
                   {(
                     [
-                      ['all', 'Wszystkie'],
-                      ['enabled', 'Włączone'],
-                      ['failing', `Z błędem${failing ? ` (${failing})` : ''}`],
+                      ['all', tr('all')],
+                      ['enabled', tr('on2')],
+                      ['failing', tr('failing', { value: failing ? ` (${failing})` : '' })],
                     ] as const
                   ).map(([id, label]) => (
                     <button
@@ -104,10 +107,10 @@ export function AutomationsPage() {
                   ))}
                 </div>
               </div>
-              {project && <p className="text-xs text-muted">Pokazuję automatyzacje projektu „{project.name}” i ogólne dla organizacji.</p>}
+              {project && <p className="text-xs text-muted">{tr('showingAutomationsOfTheProject', { name: project.name })}</p>}
 
               {visible.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted">Nic nie pasuje do filtrów.</p>
+                <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted">{tr('nothingMatchesTheFilters')}</p>
               ) : (
                 <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
                   {visible.map((a) => (
@@ -155,30 +158,30 @@ function AutomationRow({
           <span className={cn('truncate font-medium', !a.enabled && 'text-muted')}>{a.name}</span>
           {projectName && <Badge>{projectName}</Badge>}
           {a.catalogSlug && <Badge>Marketplace</Badge>}
-          {a.catalogSlug && (a.configMissing?.length ?? 0) > 0 && <Badge tone="warning">Wymaga konfiguracji</Badge>}
+          {a.catalogSlug && (a.configMissing?.length ?? 0) > 0 && <Badge tone="warning">{tr('needsSetup')}</Badge>}
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
           <span className="truncate">{triggerLabel}</span>
           <span className="inline-flex items-center gap-1">
             <RunStatusIcon status={a.lastStatus} className="size-3" />
-            {a.lastRunAt ? `${a.lastStatus ? RUN_STATUS[a.lastStatus].label : ''} · ${timeAgo(a.lastRunAt)}` : 'jeszcze nie uruchomiono'}
+            {a.lastRunAt ? `${a.lastStatus ? RUN_STATUS[a.lastStatus].label : ''} · ${timeAgo(a.lastRunAt)}` : tr('notRunYet')}
           </span>
           {a.enabled && <NextRun iso={a.nextRunAt} />}
         </div>
       </Link>
       {ownerName && (
-        <span className="hidden md:block" title={`Działa w imieniu: ${ownerName}`}>
+        <span className="hidden md:block" title={tr('runsOnBehalfOf2', { ownerName })}>
           <Avatar name={ownerName} size="sm" />
         </span>
       )}
       <Switch
         checked={a.enabled}
         disabled={!canEdit || save.isPending}
-        label={a.enabled ? 'Wyłącz automatyzację' : 'Włącz automatyzację'}
+        label={a.enabled ? tr('turnTheAutomationOff') : tr('turnTheAutomationOn')}
         onChange={(enabled) =>
           save.mutate(
             { id: a.id, input: { enabled } },
-            { onSuccess: () => toast.success(enabled ? 'Włączono' : 'Wyłączono'), onError: (err) => toast.error('Nie udało się zmienić', { description: (err as Error).message }) },
+            { onSuccess: () => toast.success(enabled ? tr('turnedOn') : tr('turnedOff')), onError: (err) => toast.error(tr('couldNotChange'), { description: (err as Error).message }) },
           )
         }
       />
@@ -190,7 +193,7 @@ function Templates({ compact }: { compact?: boolean }) {
   const navigate = useNavigate();
   return (
     <div className="space-y-2">
-      <h2 className={cn('font-semibold', compact ? 'text-sm text-muted' : 'text-base')}>Szablony</h2>
+      <h2 className={cn('font-semibold', compact ? 'text-sm text-muted' : 'text-base')}>{tr('templates')}</h2>
       <div className="grid gap-3 sm:grid-cols-3">
         {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => {
           const t = TEMPLATES[id];

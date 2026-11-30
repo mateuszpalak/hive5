@@ -2,6 +2,9 @@ import { resolveRepoRoute, type Id, type ProjectRepo, type RepoRoute, type Task,
 import { useProjectRepos, useServerCapability } from '@/shell';
 import type { SelectHTMLAttributes } from 'react';
 import { Select, type ControlSize } from '@/ui';
+import { tasksMessages } from './messages';
+
+const { t } = tasksMessages;
 
 /**
  * PLQ-453 (D36): the repository of a task. Hidden while the project has at most one repository
@@ -21,7 +24,7 @@ export function taskRepoRoute(repos: readonly ProjectRepo[], task: Pick<Task, 'r
 }
 
 export function repoOptionLabel(repo: Pick<ProjectRepo, 'name' | 'slug' | 'primary'>): string {
-  return `${repo.name}${repo.name !== repo.slug ? ` (${repo.slug})` : ''}${repo.primary ? ' · główne' : ''}`;
+  return `${repo.name}${repo.name !== repo.slug ? ` (${repo.slug})` : ''}${repo.primary ? t('primary') : ''}`;
 }
 
 /** A select of the project's repositories; `emptyLabel` is the "none" option (omit it for a required choice). */
@@ -37,7 +40,7 @@ export function RepoSelect({
 > & { controlSize?: ControlSize }) {
   return (
     <Select {...rest} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
-      {emptyLabel !== undefined ? <option value="">{emptyLabel}</option> : !value && <option value="">Wybierz repozytorium…</option>}
+      {emptyLabel !== undefined ? <option value="">{emptyLabel}</option> : !value && <option value="">{t('pickARepository')}</option>}
       {repos.map((r) => (
         <option key={r.id} value={r.id}>
           {repoOptionLabel(r)}

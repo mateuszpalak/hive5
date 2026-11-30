@@ -3,6 +3,9 @@ import { ArrowRight, ShieldCheck } from 'lucide-react';
 import type { ChatMessageSlotProps } from '@/shell';
 import { Badge, Button } from '@/ui';
 import { usePendingApprovals } from './api';
+import { workflowsMessages } from './messages';
+
+const { t } = workflowsMessages;
 
 /** `workflow_approval` system post (approval DM of a gate): its run, node and gate approval ids. */
 export function gateRefOf(m: Pick<ChatMessageSlotProps, 'author' | 'metadata'>): { runId: string; nodeId: string; approvalId: string } | null {
@@ -35,27 +38,27 @@ function GateSummary({ runId, nodeId, approvalId }: { runId: string; nodeId: str
     return (
       <p className="mt-1.5 flex max-w-2xl items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-3 py-1.5 text-sm text-muted">
         <ShieldCheck className="size-4 shrink-0 text-subtle" aria-hidden />
-        <span className="min-w-0 flex-1 truncate">Bramka nie czeka już na Twoją decyzję.</span>
+        <span className="min-w-0 flex-1 truncate">{t('theGateIsNoLonger')}</span>
         <button type="button" onClick={open} className="shrink-0 text-xs font-medium text-link underline-offset-2 hover:underline">
-          Otwórz przebieg
+          {t('openTheRun')}
         </button>
       </p>
     );
   return (
-    <section aria-label={`Bramka akceptacji: ${pending.title}`} className="mt-1.5 flex max-w-2xl flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-3 shadow-raised">
+    <section aria-label={t('approvalGate', { title: pending.title })} className="mt-1.5 flex max-w-2xl flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-3 shadow-raised">
       <ShieldCheck className="size-5 shrink-0 text-waiting-ink" aria-hidden />
       <div className="min-w-0 flex-1 basis-48">
         <p className="truncate font-medium text-fg">{pending.title}</p>
         <p className="truncate text-xs text-muted">
           <Badge tone="waiting" className="mr-1.5">
-            Czeka na Ciebie
+            {t('waitingForYou')}
           </Badge>
-          Bramka akceptacji · {pending.workflowName}
-          {pending.requiredArtifacts.length ? ` · wymaga: ${pending.requiredArtifacts.join(', ')}` : ''}
+          {t('gateOf', { workflow: pending.workflowName })}
+          {pending.requiredArtifacts.length ? t('requires', { artifacts: pending.requiredArtifacts.join(', ') }) : ''}
         </p>
       </div>
       <Button size="sm" variant="primary" icon={<ArrowRight className="size-4" />} onClick={open}>
-        Otwórz i zdecyduj
+        {t('openAndDecide')}
       </Button>
     </section>
   );

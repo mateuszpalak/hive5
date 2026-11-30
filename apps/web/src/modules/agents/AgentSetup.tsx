@@ -68,9 +68,7 @@ export function AgentSetupCard({ agent, onFirstTask, className }: { agent: Agent
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold">{progress.complete ? tr('setup.complete', { name: agent.name }) : tr('setup.finish', { name: agent.name })}</span>
             <span className="flex items-center gap-2 text-xs text-muted">
-              <span className="whitespace-nowrap tabular-nums">
-                {progress.done} z {progress.total}
-              </span>
+              <span className="whitespace-nowrap tabular-nums">{tr('setup.count', { done: progress.done, total: progress.total })}</span>
               <span className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-surface-3" aria-hidden>
                 <span
                   className="block h-full rounded-full bg-accent transition-[width] duration-500 ease-out motion-reduce:transition-none"
@@ -118,7 +116,7 @@ export function AgentSetupResume({ agent }: { agent: AgentDetails }) {
   return (
     <p className="flex items-center gap-2 text-xs text-muted">
       <ListChecks className="size-4 shrink-0" aria-hidden />
-      <span className="tabular-nums">{tr('setup.progress', { done: progress.done, total: progress.total })}</span>
+      <span className="tabular-nums">{tr('setup.count', { done: progress.done, total: progress.total })}</span>
       <button type="button" className="font-medium text-link hover:text-link-hover hover:underline" onClick={() => update({ dismissed: false, collapsed: false })}>
         {tr('setup.showList')}
       </button>
@@ -148,7 +146,7 @@ export function AgentSetupEditor({ agent, step, onClose, onSaved }: { agent: Age
   const submit = () =>
     save.mutate(v, {
       onSuccess: () => {
-        toast.success(`Zapisano: ${meta.title.toLowerCase()}`);
+        toast.success(tr('setup.saved', { what: meta.title.toLowerCase() }));
         onSaved(step);
         onClose();
       },

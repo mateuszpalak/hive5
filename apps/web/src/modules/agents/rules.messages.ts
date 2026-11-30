@@ -225,6 +225,7 @@ export const rulesMessages = defineMessages(
     'style.description': 'Applies to replies to your messages and tasks: for other people the agent replies their way.',
     'style.label': 'Agent reply style',
     'plan.loadFailed': 'Could not load the plan.',
+    projectOption: 'Project: {name}',
   },
   {
     cancel: 'Anuluj',
@@ -448,5 +449,6 @@ export const rulesMessages = defineMessages(
     'style.description': 'Dotyczy odpowiedzi na Twoje wiadomości i zlecenia: u innych osób agent odpowiada po ich myśli.',
     'style.label': 'Styl odpowiedzi agentów',
     'plan.loadFailed': 'Nie udało się wczytać planu.',
+    projectOption: 'Projekt: {name}',
   },
 );

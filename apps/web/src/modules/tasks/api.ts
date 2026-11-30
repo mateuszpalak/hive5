@@ -4,6 +4,9 @@ import { api, ApiError, useSession, useWsEvent } from '@/shell';
 import { toast } from '@/ui';
 import { inView, moveTaskLocally, upsertTask } from './logic';
 import type { AssigneesResponse, BoardResponse, BoardView, LinearStatus, TaskBoard, TaskColumn, TaskComment, TaskDetailResponse, WorkflowOption } from './types';
+import { tasksMessages } from './messages';
+
+const { t: tr } = tasksMessages;
 
 export const tasksKeys = {
   all: ['tasks'] as const,
@@ -127,7 +130,7 @@ export function useCreateTask() {
   return useMutation({
     mutationFn: (body: CreateTaskBody) => api.post<{ task: Task }>('/api/tasks', body),
     onSuccess: ({ task }) => putTask(qc, task),
-    onError: errorToast('Nie udało się utworzyć zadania'),
+    onError: errorToast(tr('couldNotCreateTheTask')),
   });
 }
 
@@ -146,7 +149,7 @@ export function useUpdateTask(task: Pick<Task, 'id' | 'projectId'>) {
     onError: (err, _patch, snapshot) => {
       for (const [key, data] of snapshot?.prevBoard ?? []) qc.setQueryData(key, data);
       if (snapshot?.prevDetail) qc.setQueryData(tasksKeys.detail(task.id), snapshot.prevDetail);
-      errorToast('Nie udało się zapisać zmian')(err);
+      errorToast(tr('couldNotSaveTheChanges'))(err);
     },
     onSuccess: ({ task: fresh }, patch) => {
       putTask(qc, fresh);
@@ -169,7 +172,7 @@ export function useMoveTask(projectId: Id) {
     },
     onError: (err, _input, snapshot) => {
       for (const [key, data] of snapshot?.prev ?? []) qc.setQueryData(key, data);
-      errorToast('Nie udało się przenieść zadania')(err);
+      errorToast(tr('couldNotMoveTheTask'))(err);
     },
     onSuccess: ({ task }) => putTask(qc, task),
   });
@@ -183,7 +186,7 @@ export function useDeleteTask() {
       patchBoard(qc, task.projectId, (tasks) => tasks.filter((t) => t.id !== task.id));
       qc.removeQueries({ queryKey: tasksKeys.detail(task.id) });
     },
-    onError: errorToast('Nie udało się usunąć zadania'),
+    onError: errorToast(tr('couldNotDeleteTheTask')),
   });
 }
 
@@ -195,17 +198,17 @@ export function useCommentMutations(taskId: Id) {
     onSuccess: ({ comment }) => {
       qc.setQueryData<TaskDetailResponse>(tasksKeys.detail(taskId), (prev) => (prev && !prev.comments.some((c) => c.id === comment.id) ? { ...prev, comments: [...prev.comments, comment] } : prev));
     },
-    onError: errorToast('Nie udało się dodać komentarza'),
+    onError: errorToast(tr('couldNotAddTheComment')),
   });
   const edit = useMutation({
     mutationFn: (input: { id: Id; body: string }) => api.patch<{ comment: TaskComment }>(`/api/tasks/${taskId}/comments/${input.id}`, { body: input.body }),
     onSuccess: refresh,
-    onError: errorToast('Nie udało się zapisać komentarza'),
+    onError: errorToast(tr('couldNotSaveTheComment')),
   });
   const remove = useMutation({
     mutationFn: (id: Id) => api.delete<void>(`/api/tasks/${taskId}/comments/${id}`),
     onSuccess: refresh,
-    onError: errorToast('Nie udało się usunąć komentarza'),
+    onError: errorToast(tr('couldNotDeleteTheComment')),
   });
   return { add, edit, remove };
 }
@@ -216,7 +219,7 @@ export function useSetColumns(projectId: Id, boardId: Id | null) {
     mutationFn: (input: { columns: { key?: string | null; name: string; color?: string | null; isDone?: boolean }[]; moveTo?: string }) =>
       api.put<{ columns: TaskColumn[] }>(`/api/tasks/projects/${projectId}/columns`, boardId ? { ...input, boardId } : input),
     onSuccess: () => void qc.invalidateQueries({ queryKey: tasksKeys.boards(projectId) }),
-    onError: errorToast('Nie udało się zapisać kolumn'),
+    onError: errorToast(tr('couldNotSaveTheColumns')),
   });
 }
 
@@ -229,23 +232,23 @@ export function useBoardMutations(projectId: Id) {
   const create = useMutation({
     mutationFn: (body: BoardBody & { name: string; copyColumnsFrom?: Id | null }) => api.post<{ board: TaskBoard; boards: TaskBoard[] }>(base, body),
     onSuccess: refresh,
-    onError: errorToast('Nie udało się utworzyć tablicy'),
+    onError: errorToast(tr('couldNotCreateTheBoard')),
   });
   const update = useMutation({
     mutationFn: (input: { boardId: Id; patch: BoardBody & { isDefault?: true } }) => api.patch<{ board: TaskBoard; boards: TaskBoard[] }>(`${base}/${input.boardId}`, input.patch),
     onSuccess: refresh,
-    onError: errorToast('Nie udało się zapisać tablicy'),
+    onError: errorToast(tr('couldNotSaveTheBoard')),
   });
   const reorder = useMutation({
     mutationFn: (boardIds: Id[]) => api.put<{ boards: TaskBoard[] }>(`${base}/order`, { boardIds }),
     onSuccess: refresh,
-    onError: errorToast('Nie udało się zmienić kolejności tablic'),
+    onError: errorToast(tr('couldNotReorderTheBoards')),
   });
   const remove = useMutation({
     mutationFn: (input: { boardId: Id; moveTo?: Id }) =>
       api.delete<{ moved: number; to: TaskBoard; boards: TaskBoard[] }>(`${base}/${input.boardId}`, input.moveTo ? { query: { moveTo: input.moveTo } } : undefined),
     onSuccess: refresh,
-    onError: errorToast('Nie udało się usunąć tablicy'),
+    onError: errorToast(tr('couldNotDeleteTheBoard')),
   });
   return { create, update, reorder, remove };
 }
@@ -258,9 +261,9 @@ export function useAssignAgent(task: Pick<Task, 'id' | 'projectId'>) {
     onSuccess: ({ task: fresh, runId }) => {
       putTask(qc, fresh);
       void qc.invalidateQueries({ queryKey: tasksKeys.detail(task.id) });
-      toast.success(runId ? 'Agent pracuje nad zadaniem' : 'Przypisano agenta');
+      toast.success(runId ? tr('agentWorkingOnTask') : tr('agentAssigned'));
     },
-    onError: errorToast('Nie udało się przypisać agenta'),
+    onError: errorToast(tr('couldNotAssignTheAgent')),
   });
 }
 
@@ -271,9 +274,9 @@ export function useRunWorkflow(task: Pick<Task, 'id' | 'projectId'>) {
     onSuccess: ({ task: fresh }) => {
       putTask(qc, fresh);
       void qc.invalidateQueries({ queryKey: tasksKeys.detail(task.id) });
-      toast.success('Uruchomiono workflow');
+      toast.success(tr('workflowStarted'));
     },
-    onError: errorToast('Nie udało się uruchomić workflow'),
+    onError: errorToast(tr('couldNotStartTheWorkflow')),
   });
 }
 
@@ -285,10 +288,10 @@ export function useLinearSync() {
     onSuccess: ({ result, status }) => {
       qc.setQueryData(tasksKeys.linear(org.id), status);
       void qc.invalidateQueries({ queryKey: ['tasks', 'board'] });
-      if (result.error) toast.error('Synchronizacja z Linear nie powiodła się', { description: result.error });
-      else toast.success('Zsynchronizowano z Linear', { description: `Nowe: ${result.created}, zaktualizowane: ${result.updated}` });
+      if (result.error) toast.error(tr('syncWithLinearFailed'), { description: result.error });
+      else toast.success(tr('syncedWithLinear'), { description: tr('newUpdated', { created: result.created, updated: result.updated }) });
     },
-    onError: errorToast('Synchronizacja z Linear nie powiodła się'),
+    onError: errorToast(tr('syncWithLinearFailed')),
   });
 }
 

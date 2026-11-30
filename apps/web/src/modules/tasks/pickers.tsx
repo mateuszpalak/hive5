@@ -6,6 +6,9 @@ import { PRIORITIES, PRIORITY_LABEL } from './format';
 import { actorKey } from './logic';
 import { LabelChip } from './parts';
 import type { TaskColumn } from './types';
+import { tasksMessages } from './messages';
+
+const { t } = tasksMessages;
 
 export function parseActorKey(key: string): Actor | null {
   const [kind, id] = key.split(':');
@@ -31,10 +34,10 @@ export function AssigneeSelect({
 }) {
   const { data } = useAssignees();
   return (
-    <Select id={id} className={className} disabled={disabled} value={actorKey(value)} onChange={(e) => onChange(parseActorKey(e.target.value))} aria-label="Przypisanie">
-      <option value="none">{agentsOnly ? 'Wybierz agenta…' : 'Nieprzypisane'}</option>
+    <Select id={id} className={className} disabled={disabled} value={actorKey(value)} onChange={(e) => onChange(parseActorKey(e.target.value))} aria-label={t('assignee')}>
+      <option value="none">{agentsOnly ? t('pickAnAgent') : t('unassigned')}</option>
       {!agentsOnly && (data?.users.length ?? 0) > 0 && (
-        <optgroup label="Osoby">
+        <optgroup label={t('people')}>
           {data!.users.map((u) => (
             <option key={u.id} value={`user:${u.id}`}>
               {u.name}
@@ -43,7 +46,7 @@ export function AssigneeSelect({
         </optgroup>
       )}
       {(data?.agents.length ?? 0) > 0 && (
-        <optgroup label="Agenci">
+        <optgroup label={t('agents')}>
           {data!.agents.map((a) => (
             <option key={a.id} value={`agent:${a.id}`}>
               {a.avatar && !/^(https?:|data:|\/)/.test(a.avatar) ? `${a.avatar} ` : ''}
@@ -58,7 +61,7 @@ export function AssigneeSelect({
 
 export function PrioritySelect({ value, onChange, id, className }: { value: TaskPriority; onChange: (p: TaskPriority) => void; id?: string; className?: string }) {
   return (
-    <Select id={id} className={className} value={value} onChange={(e) => onChange(e.target.value as TaskPriority)} aria-label="Priorytet">
+    <Select id={id} className={className} value={value} onChange={(e) => onChange(e.target.value as TaskPriority)} aria-label={t('priority')}>
       {PRIORITIES.map((p) => (
         <option key={p} value={p}>
           {PRIORITY_LABEL[p]}
@@ -112,9 +115,9 @@ export function LabelsInput({ value, onChange, suggestions = [], id }: { value: 
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={onKeyDown}
         onBlur={() => draft.trim() && add(draft)}
-        placeholder={value.length ? '' : 'Dodaj etykietę…'}
+        placeholder={value.length ? '' : t('addALabel')}
         className="h-7 min-w-24 flex-1 border-0 px-1 shadow-none focus:ring-0"
-        aria-label="Nowa etykieta"
+        aria-label={t('newLabel')}
       />
       <datalist id={listId}>
         {available.slice(0, 30).map((s) => (

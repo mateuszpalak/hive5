@@ -6,6 +6,9 @@ import { KnowledgeHeader, TagList, TagsInput } from './components';
 import { formatDateTime, timeAgo } from './labels';
 import { SearchModeNote } from './semantic';
 import type { MemoryItem } from './types';
+import { knowledgeMessages } from './messages';
+
+const { t } = knowledgeMessages;
 
 /** /knowledge/memory: "My memory": personal facts agents acting for me know about. */
 export function MemoryPage() {
@@ -29,16 +32,16 @@ export function MemoryPage() {
         onSuccess: () => {
           setContent('');
           setTags([]);
-          toast.success('Zapamiętano');
+          toast.success(t('remembered'));
         },
-        onError: (err) => toast.error('Nie udało się zapisać', { description: (err as Error).message }),
+        onError: (err) => toast.error(t('couldNotSave'), { description: (err as Error).message }),
       },
     );
   };
 
   return (
     <div className="flex h-full flex-col">
-      <KnowledgeHeader section="memory" title="Moja pamięć" description="Twoje ustalenia i preferencje — znają je agenci działający w Twoim imieniu." />
+      <KnowledgeHeader section="memory" title={t('myMemory')} description={t('yourAgreementsAndPreferencesAgents')} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
           <Card className="p-4">
@@ -58,8 +61,8 @@ export function MemoryPage() {
                     submit();
                   }
                 }}
-                placeholder="Co zapamiętać? np. „Wolę krótkie odpowiedzi po polsku” albo „Deploy tylko po akceptacji Ani”."
-                aria-label="Nowy wpis pamięci"
+                placeholder={t('whatShouldIRememberE')}
+                aria-label={t('newMemoryEntry')}
                 maxLength={20000}
               />
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -67,7 +70,7 @@ export function MemoryPage() {
                   <TagsInput value={tags} onChange={setTags} />
                 </div>
                 <Button type="submit" variant="primary" icon={<Brain className="size-4" />} loading={add.isPending} disabled={!content.trim()}>
-                  Zapamiętaj
+                  {t('remember')}
                 </Button>
               </div>
             </form>
@@ -75,7 +78,7 @@ export function MemoryPage() {
 
           <div className="relative">
             <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-subtle" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Przeszukaj pamięć… (słowa albo znaczenie)" className="pl-8" aria-label="Przeszukaj pamięć" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchMemoryWordsOrMeaning')} className="pl-8" aria-label={t('searchMemory')} />
           </div>
           {debounced && memories.data && (
             <p className="text-xs text-muted">
@@ -86,11 +89,7 @@ export function MemoryPage() {
           {memories.isLoading ? (
             <Spinner className="mx-auto my-8 size-5" />
           ) : (memories.data?.memories.length ?? 0) === 0 ? (
-            <EmptyState
-              icon={<Brain />}
-              title={debounced ? 'Nic nie znaleziono' : 'Pamięć jest pusta'}
-              description={debounced ? 'Spróbuj innych słów.' : 'Dodaj fakty, preferencje i decyzje. Możesz też zapisywać je z Claude Code przez narzędzie MCP „remember”.'}
-            />
+            <EmptyState icon={<Brain />} title={debounced ? t('nothingFound') : t('memoryIsEmpty')} description={debounced ? t('tryOtherWords') : t('addFactsPreferencesAndDecisions')} />
           ) : (
             <ul className="space-y-2">
               {memories.data!.memories.map((m) => (
@@ -104,15 +103,15 @@ export function MemoryPage() {
         open={deleting !== null}
         onClose={() => setDeleting(null)}
         danger
-        title="Zapomnieć ten wpis?"
+        title={t('forgetThisEntry')}
         description={deleting?.content.slice(0, 200)}
-        confirmLabel="Usuń"
+        confirmLabel={t('delete')}
         loading={remove.isPending}
         onConfirm={() =>
           deleting &&
           remove.mutate(deleting.id, {
             onSuccess: () => setDeleting(null),
-            onError: (err) => toast.error('Nie udało się usunąć', { description: (err as Error).message }),
+            onError: (err) => toast.error(t('couldNotDelete'), { description: (err as Error).message }),
           })
         }
       />
@@ -135,11 +134,11 @@ function MemoryRow({ memory, onSave, onDelete, saving }: { memory: MemoryItem; o
     <li className="group rounded-xl border border-border bg-surface p-3">
       {editing ? (
         <div className="space-y-2">
-          <Textarea value={content} onChange={(e) => setContent(e.target.value)} aria-label="Treść wpisu" autoFocus />
+          <Textarea value={content} onChange={(e) => setContent(e.target.value)} aria-label={t('entryContent')} autoFocus />
           <TagsInput value={tags} onChange={setTags} />
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={() => setEditing(false)}>
-              Anuluj
+              {t('cancel')}
             </Button>
             <Button
               size="sm"
@@ -150,10 +149,10 @@ function MemoryRow({ memory, onSave, onDelete, saving }: { memory: MemoryItem; o
               onClick={() =>
                 void onSave({ content: content.trim(), tags })
                   .then(() => setEditing(false))
-                  .catch((err: Error) => toast.error('Nie udało się zapisać', { description: err.message }))
+                  .catch((err: Error) => toast.error(t('couldNotSave'), { description: err.message }))
               }
             >
-              Zapisz
+              {t('save')}
             </Button>
           </div>
         </div>
@@ -167,10 +166,10 @@ function MemoryRow({ memory, onSave, onDelete, saving }: { memory: MemoryItem; o
             </div>
           </div>
           <div className="flex shrink-0 gap-0.5 sm:opacity-0 sm:transition-opacity sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-            <Button size="icon-sm" variant="ghost" aria-label="Edytuj" onClick={() => setEditing(true)}>
+            <Button size="icon-sm" variant="ghost" aria-label={t('edit2')} onClick={() => setEditing(true)}>
               <Pencil className="size-4" />
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label="Usuń" onClick={onDelete}>
+            <Button size="icon-sm" variant="ghost" aria-label={t('delete')} onClick={onDelete}>
               <Trash2 className="size-4" />
             </Button>
           </div>

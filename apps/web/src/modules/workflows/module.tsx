@@ -4,6 +4,7 @@ import { defineWebModule } from '@/shell';
 import { usePendingApprovals, useWorkflowsRealtime } from './api';
 import { ChatGateCard } from './ChatGateCard';
 import { GateRulesSettings } from './GateRulesSettings';
+import { workflowsMessages } from './messages';
 import { TaskGateRules } from './TaskGateRules';
 import { validateWorkflowsSearch, WorkflowsPage } from './WorkflowsPage';
 import { WorkflowViewsSection } from './Sidebar';
@@ -48,9 +49,30 @@ export default defineWebModule({
       },
     }),
   ],
-  navItems: [{ to: '/workflows', label: 'Workflow', icon: Workflow, order: 30, useBadge: usePendingApprovalsBadge }],
+  navItems: [
+    {
+      to: '/workflows',
+      get label() {
+        return workflowsMessages.t('nav');
+      },
+      icon: Workflow,
+      order: 30,
+      useBadge: usePendingApprovalsBadge,
+    },
+  ],
   sidebarSections: [{ id: 'workflows.views', nav: '/workflows', order: 10, component: WorkflowViewsSection }],
   // v3 (PLAN §15.1 p.12): org / project defaults of the gate rules card
-  settingsPanels: [{ id: 'workflows-gate-rules', label: 'Reguły bramek', icon: ShieldCheck, order: 35, minRole: 'admin', component: GateRulesSettings }],
+  settingsPanels: [
+    {
+      id: 'workflows-gate-rules',
+      get label() {
+        return workflowsMessages.t('settingsPanel');
+      },
+      icon: ShieldCheck,
+      order: 35,
+      minRole: 'admin',
+      component: GateRulesSettings,
+    },
+  ],
   Background: WorkflowsRealtime,
 });

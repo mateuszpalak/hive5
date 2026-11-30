@@ -166,7 +166,7 @@ function AddStopRuleForm({ onDone }: { onDone: () => void }) {
             <option value="">{t('stop.wholeOrg')}</option>
             {projects.map((pr) => (
               <option key={pr.id} value={pr.id}>
-                Projekt: {pr.name}
+                {t('projectOption', { name: pr.name })}
               </option>
             ))}
           </Select>

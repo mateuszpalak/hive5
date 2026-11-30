@@ -4,6 +4,9 @@ import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { cn, DEFAULT_MASCOT } from '@/ui';
 import type { HiveFlowNode } from './graph-utils';
 import { NODE_KIND_META, STEP_STATUS_META } from './meta';
+import { workflowsMessages } from './messages';
+
+const { t: tr } = workflowsMessages;
 
 const handleClass = '!size-3 !border-2 !border-surface !bg-subtle hover:!bg-accent transition-colors';
 
@@ -55,14 +58,14 @@ export const FlowNode = memo(function FlowNode({ data, selected }: NodeProps<Hiv
           <StatusIcon className={cn('size-4 shrink-0', status.text, data.status === 'running' && 'animate-spin motion-reduce:animate-none')} aria-label={status.label} role="img" />
         )}
         {!status && (errors.length > 0 || warnings.length > 0) && (
-          <AlertTriangle className={cn('size-4 shrink-0', errors.length ? 'text-danger' : 'text-warning')} aria-label="Problemy w konfiguracji" />
+          <AlertTriangle className={cn('size-4 shrink-0', errors.length ? 'text-danger' : 'text-warning')} aria-label={tr('configurationProblems')} />
         )}
       </div>
       {status && !compact && (
         <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-1.5 text-xs">
           <span className={cn('font-medium', data.status === 'pending' || data.status === 'skipped' ? 'text-muted' : status.text)}>{status.label}</span>
           {data.attempt && data.attempt > 1 ? (
-            <span className="inline-flex items-center gap-0.5 text-subtle" title="Próba">
+            <span className="inline-flex items-center gap-0.5 text-subtle" title={tr('attempt')}>
               <RotateCcw className="size-3" />
               {data.attempt}
             </span>

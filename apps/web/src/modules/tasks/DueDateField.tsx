@@ -1,6 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { dateTimeFormat } from '@/shell';
 import { Button, cn } from '@/ui';
+import { tasksMessages } from './messages';
+
+const { t } = tasksMessages;
 
 /** "YYYY-MM-DD" of a local date */
 export function ymd(d: Date): string {
@@ -12,16 +16,16 @@ function parseYmd(v: string): Date | null {
 }
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
-const LONG = new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
-const MONTH = new Intl.DateTimeFormat('pl-PL', { month: 'long', year: 'numeric' });
-const DAY_NAME = new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-// Monday first, the two-letter Polish calendar headings (Intl gives uneven "czw", "niedz")
-const WEEKDAYS = ['pn', 'wt', 'śr', 'cz', 'pt', 'sb', 'nd'];
+const LONG = () => dateTimeFormat({ weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+const MONTH = () => dateTimeFormat({ month: 'long', year: 'numeric' });
+const DAY_NAME = () => dateTimeFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+// Monday first, two-letter calendar headings (Intl gives uneven "czw", "niedz" in Polish)
+const WEEKDAYS = () => t('weekdays').split(' ');
 
 /** "pt., 12 grudnia 2026" (Fri, 12 December 2026): the due date as the field shows it */
 export function dueDateLabel(v: string): string {
   const d = parseYmd(v);
-  return d ? LONG.format(d) : '';
+  return d ? LONG().format(d) : '';
 }
 
 /** the 6×7 grid of days around `month` (Monday first) */
@@ -95,9 +99,9 @@ export function DueDateField({
   };
 
   const quick: { label: string; date: Date }[] = [
-    { label: 'Dziś', date: today },
-    { label: 'Jutro', date: addDays(today, 1) },
-    { label: 'Za tydzień', date: addDays(today, 7) },
+    { label: t('today'), date: today },
+    { label: t('tomorrow'), date: addDays(today, 1) },
+    { label: t('inAWeek'), date: addDays(today, 7) },
   ];
 
   return (
@@ -119,18 +123,18 @@ export function DueDateField({
         aria-expanded={open}
         aria-controls={open ? dialogId : undefined}
         aria-describedby={describedBy}
-        aria-label={ariaLabel ? `${ariaLabel}: ${selected ? dueDateLabel(value) : 'brak'}` : undefined}
+        aria-label={ariaLabel ? `${ariaLabel}: ${selected ? dueDateLabel(value) : t('none')}` : undefined}
         onClick={() => setOpen((o) => !o)}
         className="flex h-full min-h-control-sm w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 text-left text-sm text-fg transition-colors focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
       >
         <CalendarDays className="size-4 shrink-0 text-muted" />
-        <span className={cn('min-w-0 flex-1 truncate', !selected && 'text-subtle')}>{selected ? dueDateLabel(value) : 'Bez terminu'}</span>
+        <span className={cn('min-w-0 flex-1 truncate', !selected && 'text-subtle')}>{selected ? dueDateLabel(value) : t('noDueDate')}</span>
       </button>
       {selected && (
         <button
           type="button"
-          aria-label="Usuń termin"
-          title="Usuń termin"
+          aria-label={t('removeDueDate')}
+          title={t('removeDueDate')}
           onClick={() => pick(null)}
           className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"
         >
@@ -141,7 +145,7 @@ export function DueDateField({
         <div
           id={dialogId}
           role="dialog"
-          aria-label="Wybierz termin"
+          aria-label={t('pickADueDate')}
           className="absolute top-full right-0 z-40 mt-1 w-72 max-w-[calc(100vw-2rem)] animate-pop-in rounded-xl border border-border bg-surface p-3 shadow-pop"
         >
           <div className="mb-3 flex flex-wrap gap-1.5">
@@ -152,18 +156,18 @@ export function DueDateField({
             ))}
           </div>
           <div className="mb-1 flex items-center justify-between">
-            <Button variant="ghost" size="icon-sm" aria-label="Poprzedni miesiąc" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
+            <Button variant="ghost" size="icon-sm" aria-label={t('previousMonth')} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
               <ChevronLeft className="size-4" />
             </Button>
             <span className="text-sm font-semibold first-letter:uppercase" aria-live="polite">
-              {MONTH.format(month)}
+              {MONTH().format(month)}
             </span>
-            <Button variant="ghost" size="icon-sm" aria-label="Następny miesiąc" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
+            <Button variant="ghost" size="icon-sm" aria-label={t('nextMonth')} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
               <ChevronRight className="size-4" />
             </Button>
           </div>
-          <div ref={grid} role="group" aria-label={MONTH.format(month)} className="grid grid-cols-7 gap-0.5 text-center" onKeyDown={onGridKey}>
-            {WEEKDAYS.map((w) => (
+          <div ref={grid} role="group" aria-label={MONTH().format(month)} className="grid grid-cols-7 gap-0.5 text-center" onKeyDown={onGridKey}>
+            {WEEKDAYS().map((w) => (
               <span key={w} aria-hidden className="py-1 text-[11px] font-medium text-subtle">
                 {w}
               </span>
@@ -180,7 +184,7 @@ export function DueDateField({
                   data-day={key}
                   tabIndex={key === ymd(focus) ? 0 : -1}
                   aria-pressed={isSel}
-                  aria-label={DAY_NAME.format(d)}
+                  aria-label={DAY_NAME().format(d)}
                   aria-current={isToday ? 'date' : undefined}
                   onClick={() => pick(d)}
                   className={cn(

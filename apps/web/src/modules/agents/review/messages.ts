@@ -119,6 +119,8 @@ export const reviewMessages = defineMessages(
     'wt.turnSent': 'Sent to the agent: it starts the next turn',
     'wt.sendFailed': 'Could not send',
     'wt.noChanges': 'The agent has not changed any files yet{base}.',
+    lineOne: 'line {line}',
+    lineRange: 'lines {start}–{end}',
   },
   {
     'status.pending': 'Czeka na przegląd',
@@ -237,5 +239,7 @@ export const reviewMessages = defineMessages(
     'wt.turnSent': 'Wysłano agentowi: zaczyna kolejną turę',
     'wt.sendFailed': 'Nie udało się wysłać',
     'wt.noChanges': 'Agent nie zmienił jeszcze żadnych plików{base}.',
+    lineOne: 'linia {line}',
+    lineRange: 'linie {start}–{end}',
   },
 );

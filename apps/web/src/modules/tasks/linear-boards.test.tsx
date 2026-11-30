@@ -6,7 +6,8 @@ const update = vi.fn();
 const create = vi.fn();
 let capable = true;
 
-vi.mock('@/shell', () => ({
+vi.mock('@/shell', async () => ({
+  ...(await vi.importActual<object>('@/lib/i18n')),
   useSession: () => ({ hasRole: () => true }),
   useServerCapability: () => capable,
 }));

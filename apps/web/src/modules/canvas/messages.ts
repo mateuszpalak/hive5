@@ -128,6 +128,8 @@ export const canvasMessages = defineMessages(
     'publish.auto': 'Automatic',
     'publish.org': 'Whole organization',
     'publish.project': "Channel's project",
+    'diff.lines': { one: 'line', other: 'lines' },
+    'diff.unchanged': { one: '⋯ {count} unchanged', other: '⋯ {count} unchanged' },
   },
   {
     justNow: 'przed chwilą',
@@ -254,5 +256,7 @@ export const canvasMessages = defineMessages(
     'publish.auto': 'Automatycznie',
     'publish.org': 'Cała organizacja',
     'publish.project': 'Projekt kanału',
+    'diff.lines': { one: 'linia', few: 'linie', many: 'linii', other: 'linii' },
+    'diff.unchanged': { one: '⋯ {count} bez zmian', few: '⋯ {count} bez zmian', many: '⋯ {count} bez zmian', other: '⋯ {count} bez zmian' },
   },
 );

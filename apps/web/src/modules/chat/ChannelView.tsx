@@ -374,7 +374,7 @@ function ChannelView({ channelId }: { channelId: Id }) {
   const agentPeer = peer?.kind === 'agent' ? directory?.agents.find((a) => a.id === peer.id) : undefined;
   // F11: the DM header says what the other side is up to
   const peerStatus = agentPeer ? agentStatus(agentPeer) : peer?.kind === 'user' ? personStatus(directory?.users.find((u) => u.id === peer.id)) : null;
-  const placeholder = direct ? `Napisz do ${title}` : `Napisz na #${channel.name}`;
+  const placeholder = direct ? t('composer.placeholderDm', { name: title }) : t('composer.placeholderChannel', { channel: channel.name });
   const tabArchived = Boolean(currentTab?.archivedAt);
   const tabImport = currentTab?.import ?? null;
   const stop = runs.length ? { title: stopTitle(runs, lookup), onStop: stopRuns } : null;

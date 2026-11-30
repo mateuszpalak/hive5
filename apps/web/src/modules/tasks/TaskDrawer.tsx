@@ -11,6 +11,9 @@ import { DueDateField } from './DueDateField';
 import { AssigneeSelect, LabelsInput, PrioritySelect, StatusSelect } from './pickers';
 import { RepoSelect, useTaskRepos } from './repos';
 import type { TaskAgentRun, TaskComment, TaskDetailResponse } from './types';
+import { tasksMessages } from './messages';
+
+const { t } = tasksMessages;
 
 /**
  * The task's details and editing. `embedded`: inside the app's right sidebar (PLQ-444, while it's
@@ -34,11 +37,11 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false
   ) : error || !data ? (
     <div className="flex flex-1 flex-col">
       <div className={cn('flex justify-end p-2', embedded && 'hidden')}>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Zamknij">
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('close')}>
           <X className="size-4" />
         </Button>
       </div>
-      <EmptyState title="Nie znaleziono zadania" description={error instanceof Error ? error.message : 'Zadanie mogło zostać usunięte.'} />
+      <EmptyState title={t('taskNotFound')} description={error instanceof Error ? error.message : t('theTaskMayHaveBeen')} />
     </div>
   ) : (
     <DrawerContent detail={data} onClose={onClose} labelSuggestions={labelSuggestions} embedded={embedded} />
@@ -49,7 +52,7 @@ export function TaskDrawer({ taskId, onClose, labelSuggestions, embedded = false
     <div className="fixed inset-0 z-40 flex justify-end md:static md:inset-auto md:z-auto md:h-full">
       <div className="absolute inset-0 animate-fade-in bg-black/40 md:hidden" onClick={onClose} aria-hidden />
       <aside
-        aria-label="Szczegóły zadania"
+        aria-label={t('taskDetails')}
         className="relative flex h-full w-full animate-pop-in flex-col border-l border-border bg-surface shadow-pop safe-area-pad sm:max-w-xl md:w-[34rem] md:max-w-none md:animate-none md:shadow-none"
       >
         {body}
@@ -77,9 +80,9 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(platform.absoluteUrl(`/tasks/${task.id}`));
-      toast.success('Skopiowano link');
+      toast.success(t('linkCopied'));
     } catch {
-      toast.error('Nie udało się skopiować linku');
+      toast.error(t('couldNotCopyTheLink'));
     }
   };
 
@@ -90,27 +93,27 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
         <SourceBadge kind={task.source.kind} />
         {task.source.url && (
           <Button variant="ghost" size="sm" className="px-2 text-xs" icon={<ExternalLink className="size-3.5" />} onClick={() => void platform.openExternal(task.source.url!)}>
-            {linearIdentifier ?? 'Otwórz źródło'}
+            {linearIdentifier ?? t('openSource')}
           </Button>
         )}
         <span className="flex-1" />
         <Menu
           align="end"
           items={[
-            { label: 'Kopiuj link', icon: <Link2 />, onSelect: () => void copyLink() },
+            { label: t('copyLink'), icon: <Link2 />, onSelect: () => void copyLink() },
             // in the right sidebar its own ✕ hides the sidebar; closing the task is here (PLQ-443)
-            ...(embedded ? [{ label: 'Zamknij zadanie', icon: <X />, onSelect: onClose }] : []),
+            ...(embedded ? [{ label: t('closeTask'), icon: <X />, onSelect: onClose }] : []),
             { type: 'separator' },
-            { label: 'Usuń zadanie', icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) },
+            { label: t('deleteTask'), icon: <Trash2 />, danger: true, onSelect: () => setConfirmDelete(true) },
           ]}
           trigger={(p) => (
-            <Button {...p} ref={p.ref as never} variant="ghost" size="icon-sm" aria-label="Więcej">
+            <Button {...p} ref={p.ref as never} variant="ghost" size="icon-sm" aria-label={t('more')}>
               <MoreHorizontal className="size-4" />
             </Button>
           )}
         />
         {!embedded && (
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Zamknij">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('close')}>
             <X className="size-4" />
           </Button>
         )}
@@ -122,9 +125,9 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
 
           <dl className="grid grid-cols-[7rem_1fr] items-center gap-x-3 gap-y-2.5 text-sm">
             {(detail.boards?.length ?? 0) > 1 && (
-              <Prop label="Tablica">
+              <Prop label={t('board2')}>
                 {/* D36: another board of the project; the task keeps its number, its column maps by key or to the first one */}
-                <Select value={task.boardId} onChange={(e) => update.mutate({ boardId: e.target.value })} controlSize="sm" aria-label="Tablica">
+                <Select value={task.boardId} onChange={(e) => update.mutate({ boardId: e.target.value })} controlSize="sm" aria-label={t('board2')}>
                   {detail.boards!.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -134,36 +137,36 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
               </Prop>
             )}
             {(repos.length > 1 || (task.repoId && repos.length > 0)) && (
-              <Prop label="Repozytorium">
+              <Prop label={t('repository')}>
                 <RepoSelect
                   repos={repos}
                   value={task.repoId}
                   onChange={(repoId) => update.mutate({ repoId })}
-                  emptyLabel={board && board.defaultRepoIds.length === 1 ? 'Domyślne repozytorium tablicy' : 'Nie wybrano'}
+                  emptyLabel={board && board.defaultRepoIds.length === 1 ? t('boardSDefaultRepository') : t('notSelected')}
                   controlSize="sm"
-                  aria-label="Repozytorium"
+                  aria-label={t('repository')}
                 />
               </Prop>
             )}
             <Prop label="Status">
               <StatusSelect value={task.status} onChange={(status) => update.mutate({ status })} columns={columns} className="h-control-sm" />
             </Prop>
-            <Prop label="Priorytet">
+            <Prop label={t('priority')}>
               <PrioritySelect value={task.priority} onChange={(priority) => update.mutate({ priority })} className="h-control-sm" />
             </Prop>
-            <Prop label="Przypisanie">
+            <Prop label={t('assignee')}>
               <div className="flex items-center gap-2">
                 <ActorAvatar actor={task.assignee} size="sm" />
                 <AssigneeSelect value={task.assignee} onChange={(assignee) => update.mutate({ assignee })} className="h-control-sm" />
               </div>
             </Prop>
-            <Prop label="Etykiety">
+            <Prop label={t('labels')}>
               <LabelsInput value={task.labels} onChange={(labels) => update.mutate({ labels })} suggestions={labelSuggestions} />
             </Prop>
-            <Prop label="Termin">
-              <DueDateField className="h-control-sm" aria-label="Termin" value={dateInputValue(task.dueAt)} onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })} />
+            <Prop label={t('dueDate')}>
+              <DueDateField className="h-control-sm" aria-label={t('dueDate')} value={dateInputValue(task.dueAt)} onChange={(v) => update.mutate({ dueAt: dateFromInput(v) })} />
             </Prop>
-            <Prop label="Utworzone">
+            <Prop label={t('created')}>
               <span className="flex items-center gap-2 text-muted">
                 <ActorAvatar actor={task.createdBy} />
                 {actorDisplayName(task.createdBy, lookup)} · {relativeTime(task.createdAt)}
@@ -173,28 +176,28 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
 
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" size="sm" icon={<Bot className="size-4" />} onClick={() => setAgentOpen(true)}>
-              Przypisz agentowi
+              {t('assignToAnAgent')}
             </Button>
             {/* PLAN §5a: run it on the account of a teammate with free Claude limits */}
             <HandoffButton variant="outline" target={{ kind: 'task', id: task.id, title: `#${task.number} ${task.title}` }} agentId={task.assignee?.kind === 'agent' ? task.assignee.id : null} />
             <Button variant="outline" size="sm" icon={<Workflow className="size-4" />} onClick={() => setWorkflowOpen(true)}>
-              Uruchom workflow
+              {t('runWorkflow')}
             </Button>
           </div>
 
           <Description key={`d-${task.id}`} value={task.description} onSave={(description) => update.mutate({ description })} />
 
           {conversation && (
-            <Section icon={<MessageSquareText />} title="Kontekst — rozmowa">
+            <Section icon={<MessageSquareText />} title={t('contextConversation')}>
               <div className="max-h-72 overflow-y-auto rounded-xl border border-border bg-surface-2/60 px-3 py-2 text-sm scrollbar-thin">
-                <Markdown>{conversation.transcript || '_Pusta rozmowa_'}</Markdown>
+                <Markdown>{conversation.transcript || t('emptyConversation')}</Markdown>
               </div>
               <Link
                 to={`/chat/${conversation.channelId}`}
                 search={{ message: conversation.messageId } as never}
                 className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent-hover hover:underline dark:text-accent"
               >
-                <MessageSquare className="size-3.5" /> Otwórz w czacie
+                <MessageSquare className="size-3.5" /> {t('openInChat')}
               </Link>
             </Section>
           )}
@@ -202,7 +205,7 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
           <ModuleSlot name="task.panel" props={{ taskId: task.id, projectId: task.projectId }} />
 
           {agentRuns.length > 0 && (
-            <Section icon={<Bot />} title="Przebiegi agentów">
+            <Section icon={<Bot />} title={t('agentRuns')}>
               <ul className="space-y-1.5">
                 {agentRuns.map((r) => (
                   <li key={r.runId} className="flex items-center gap-2 text-sm">
@@ -217,7 +220,7 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
           )}
 
           {task.links.length > 0 && (
-            <Section icon={<Link2 />} title="Powiązane">
+            <Section icon={<Link2 />} title={t('related')}>
               <ul className="space-y-1">
                 {task.links.map((l, i) => {
                   const v = linkView(l);
@@ -248,8 +251,8 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
           <div>
             <Tabs
               items={[
-                { id: 'comments', label: 'Komentarze', icon: <MessageSquare />, badge: detail.comments.length ? <span className="text-xs text-subtle">{detail.comments.length}</span> : undefined },
-                { id: 'activity', label: 'Aktywność', icon: <History /> },
+                { id: 'comments', label: t('comments'), icon: <MessageSquare />, badge: detail.comments.length ? <span className="text-xs text-subtle">{detail.comments.length}</span> : undefined },
+                { id: 'activity', label: t('activity'), icon: <History /> },
               ]}
               value={tab}
               onChange={setTab}
@@ -268,14 +271,14 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
           del.mutate(task, {
             onSuccess: () => {
               setConfirmDelete(false);
-              toast.success('Usunięto zadanie');
+              toast.success(t('taskDeleted'));
               onClose();
             },
           })
         }
-        title="Usunąć zadanie?"
-        description={task.source.kind === 'linear' ? 'Zadanie zniknie z tablicy (zgłoszenie w Linear pozostanie i nie będzie ponownie importowane).' : 'Tej operacji nie można cofnąć.'}
-        confirmLabel="Usuń"
+        title={t('deleteTheTask')}
+        description={task.source.kind === 'linear' ? t('theTaskDisappearsFromThe') : t('thisCannotBeUndone')}
+        confirmLabel={t('delete')}
         danger
         loading={del.isPending}
       />
@@ -329,7 +332,7 @@ function EditableTitle({ value, onSave }: { value: string; onSave: (v: string) =
       }}
       rows={1}
       maxLength={500}
-      aria-label="Tytuł zadania"
+      aria-label={t('taskTitle')}
       className="field-sizing-content w-full resize-none rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-lg leading-snug font-semibold text-fg hover:border-border focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none"
     />
   );
@@ -342,13 +345,13 @@ function Description({ value, onSave }: { value: string; onSave: (v: string) => 
     if (!editing) setDraft(value);
   }, [value, editing]);
   return (
-    <Section icon={<Pencil />} title="Opis">
+    <Section icon={<Pencil />} title={t('description')}>
       {editing ? (
         <div className="space-y-2">
-          <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={8} autoFocus placeholder="Opis w Markdown…" />
+          <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={8} autoFocus placeholder={t('descriptionInMarkdown')} />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>
-              Anuluj
+              {t('cancel')}
             </Button>
             <Button
               variant="primary"
@@ -358,13 +361,18 @@ function Description({ value, onSave }: { value: string; onSave: (v: string) => 
                 setEditing(false);
               }}
             >
-              Zapisz
+              {t('save')}
             </Button>
           </div>
         </div>
       ) : (
-        <button type="button" onClick={() => setEditing(true)} className="block w-full rounded-xl border border-transparent px-1 py-1 text-left text-sm hover:border-border" aria-label="Edytuj opis">
-          {value.trim() ? <Markdown>{value}</Markdown> : <span className="text-subtle">Dodaj opis…</span>}
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="block w-full rounded-xl border border-transparent px-1 py-1 text-left text-sm hover:border-border"
+          aria-label={t('editDescription')}
+        >
+          {value.trim() ? <Markdown>{value}</Markdown> : <span className="text-subtle">{t('addADescription')}</span>}
         </button>
       )}
     </Section>
@@ -387,7 +395,7 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
 
   return (
     <div className="space-y-3">
-      {comments.length === 0 && <p className="text-sm text-subtle">Brak komentarzy.</p>}
+      {comments.length === 0 && <p className="text-sm text-subtle">{t('noComments')}</p>}
       <ul className="space-y-3">
         {comments.map((c) => {
           const mine = c.author.kind === 'user' && c.author.id === user.id;
@@ -405,10 +413,10 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
                   {mine && editing?.id !== c.id && (
                     <span className="ml-auto flex gap-1">
                       <button type="button" className="text-subtle hover:text-fg" onClick={() => setEditing({ id: c.id, body: c.body })}>
-                        Edytuj
+                        {t('edit')}
                       </button>
                       <button type="button" className="text-subtle hover:text-danger" onClick={() => remove.mutate(c.id)}>
-                        Usuń
+                        {t('delete')}
                       </button>
                     </span>
                   )}
@@ -418,10 +426,10 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
                     <Textarea value={editing.body} onChange={(e) => setEditing({ id: c.id, body: e.target.value })} rows={3} autoFocus />
                     <div className="flex justify-end gap-2">
                       <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
-                        Anuluj
+                        {t('cancel')}
                       </Button>
                       <Button size="sm" variant="primary" loading={edit.isPending} onClick={() => edit.mutate({ id: c.id, body: editing.body }, { onSuccess: () => setEditing(null) })}>
-                        Zapisz
+                        {t('save')}
                       </Button>
                     </div>
                   </div>
@@ -446,12 +454,12 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
             }
           }}
           rows={3}
-          placeholder="Napisz komentarz… (Ctrl+Enter wysyła)"
-          aria-label="Nowy komentarz"
+          placeholder={t('writeACommentCtrlEnter')}
+          aria-label={t('newComment')}
         />
         <div className="flex justify-end">
           <Button variant="primary" size="sm" onClick={submit} loading={add.isPending} disabled={!body.trim()}>
-            Skomentuj
+            {t('comment')}
           </Button>
         </div>
       </div>
@@ -462,7 +470,7 @@ function Comments({ taskId, comments }: { taskId: string; comments: TaskComment[
 function ActivityList({ detail }: { detail: TaskDetailResponse }) {
   const lookup = useActorLookup();
   const items = detail.activity.slice().reverse();
-  if (items.length === 0) return <p className="text-sm text-subtle">Brak aktywności.</p>;
+  if (items.length === 0) return <p className="text-sm text-subtle">{t('noActivity')}</p>;
   return (
     <ol className="relative space-y-3 border-l border-border pl-4">
       {items.map((a) => (

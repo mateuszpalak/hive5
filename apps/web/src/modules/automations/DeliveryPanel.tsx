@@ -3,12 +3,15 @@ import { Badge, Button, Select, Switch, cn, toast } from '@/ui';
 import { usePollIntegrationNow, useSetPolling } from './api';
 import { DELIVERY_LABEL, POLL_INTERVALS, describeIntervalSeconds, describePoller, deliveryTone, timeAgo } from './logic';
 import type { IntegrationDelivery, IntegrationSummary } from './types';
+import { automationsMessages } from './messages';
+
+const { t } = automationsMessages;
 
 /** "Webhook / Odpytywanie" status chip of an integration (header of the card). */
 export function DeliveryBadge({ delivery }: { delivery: IntegrationDelivery | undefined }) {
   if (!delivery) return null;
   return (
-    <Badge tone={deliveryTone(delivery.mode)} title="Jak zdarzenia integracji docierają do Hive5">
+    <Badge tone={deliveryTone(delivery.mode)} title={t('howIntegrationEventsReachHive5')}>
       {DELIVERY_LABEL[delivery.mode]}
     </Badge>
   );
@@ -31,42 +34,42 @@ export function DeliveryPanel({ integration: i, canEdit }: { integration: Integr
     setPolling.mutate(
       { slug: i.slug, enabled, intervalSeconds },
       {
-        onSuccess: () => toast.success(enabled ? `${i.name}: odpytywanie ${describeIntervalSeconds(intervalSeconds)}` : `${i.name}: odpytywanie wyłączone`),
-        onError: (err) => toast.error('Nie udało się zmienić odpytywania', { description: (err as Error).message }),
+        onSuccess: () => toast.success(enabled ? t('pollingOn', { name: i.name, interval: describeIntervalSeconds(intervalSeconds) }) : t('pollingTurnedOff', { name: i.name })),
+        onError: (err) => toast.error(t('couldNotChangePolling'), { description: (err as Error).message }),
       },
     );
   return (
-    <section className="space-y-3 rounded-lg border border-border p-3" aria-label="Dostarczanie zdarzeń">
+    <section className="space-y-3 rounded-lg border border-border p-3" aria-label={t('eventDelivery')}>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="flex-1 text-sm font-medium">Dostarczanie zdarzeń</p>
+        <p className="flex-1 text-sm font-medium">{t('eventDelivery')}</p>
         <DeliveryBadge delivery={d} />
       </div>
       <div className="flex items-start gap-2 text-xs text-muted">
         <Webhook className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <span>
-          Webhook:{' '}
+          {t('webhook')}{' '}
           {d.webhook.lastAt
-            ? `ostatnie zdarzenie ${timeAgo(d.webhook.lastAt)}${d.webhook.lastEvent ? ` (${d.webhook.lastEvent})` : ''}`
+            ? t('lastEvent', { timeAgo: timeAgo(d.webhook.lastAt), value: d.webhook.lastEvent ? ` (${d.webhook.lastEvent})` : '' })
             : d.webhook.configured
-              ? 'skonfigurowany, jeszcze nic nie dotarło'
-              : 'nie skonfigurowany — wymaga publicznego adresu serwera'}
+              ? t('setUpNothingHasArrived')
+              : t('notSetUpNeedsA')}
         </span>
       </div>
       {!p.supported ? (
-        <p className="text-xs text-muted">Ta wersja aplikacji nie obsługuje odpytywania — zaktualizuj ją w Marketplace, aby działała bez publicznego adresu webhooka.</p>
+        <p className="text-xs text-muted">{t('thisAppVersionDoesNot')}</p>
       ) : (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-3">
             <RefreshCw className={cn('size-3.5 text-muted', pollNow.isPending && 'animate-spin')} aria-hidden />
-            <span className="flex-1 text-sm">Odpytywanie (bez publicznego adresu)</span>
+            <span className="flex-1 text-sm">{t('pollingNoPublicAddress')}</span>
             {canEdit && (
-              <Switch checked={p.enabled} disabled={setPolling.isPending || !i.configured} label={p.enabled ? 'Wyłącz odpytywanie' : 'Włącz odpytywanie'} onChange={(enabled) => change(enabled)} />
+              <Switch checked={p.enabled} disabled={setPolling.isPending || !i.configured} label={p.enabled ? t('turnPollingOff') : t('turnPollingOn')} onChange={(enabled) => change(enabled)} />
             )}
           </div>
           {canEdit && (
             <div className="flex flex-wrap items-center gap-2">
               <Select
-                aria-label="Interwał odpytywania"
+                aria-label={t('pollingInterval')}
                 className="w-auto"
                 value={String(p.intervalSeconds)}
                 disabled={setPolling.isPending}
@@ -88,19 +91,19 @@ export function DeliveryPanel({ integration: i, canEdit }: { integration: Integr
                       onSuccess: (r) => {
                         const fired = r.results.reduce((n, x) => n + x.fired, 0);
                         const error = r.results.find((x) => x.error)?.error;
-                        if (error) toast.error('Odpytywanie nie powiodło się', { description: error });
-                        else toast.success(fired ? `Nowe zdarzenia: ${fired}` : 'Brak nowych zdarzeń');
+                        if (error) toast.error(t('pollingFailed'), { description: error });
+                        else toast.success(fired ? t('newEvents', { fired }) : t('noNewEvents'));
                       },
-                      onError: (err) => toast.error('Odpytywanie nie powiodło się', { description: (err as Error).message }),
+                      onError: (err) => toast.error(t('pollingFailed'), { description: (err as Error).message }),
                     })
                   }
                 >
-                  Sprawdź teraz
+                  {t('checkNow')}
                 </Button>
               )}
             </div>
           )}
-          {!i.configured && canEdit && <p className="text-xs text-muted">Najpierw zapisz ustawienia połączenia.</p>}
+          {!i.configured && canEdit && <p className="text-xs text-muted">{t('saveTheConnectionSettingsFirst')}</p>}
           <ul className="space-y-1">
             {p.pollers.map((poller) => (
               <li key={poller.id} className={cn('text-xs', poller.lastError ? 'text-danger' : 'text-muted')}>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { codeRepoKey, withCodeRepo } from './api';
-import { CodeHitRow, CodeLines, CoverageList, embeddedProgress, formatBytes, plural, repoSentence, skippedSummary } from './code';
+import { CodeHitRow, CodeLines, CoverageList, embeddedProgress, formatBytes, repoSentence, skippedSummary } from './code';
+import { knowledgeMessages } from './messages';
 import type { CodeIndexOverview, CodeRepoInfo } from './types';
 
 const repo = (over: Partial<CodeRepoInfo> = {}): CodeRepoInfo => ({
@@ -36,11 +37,7 @@ const overview = (repos: CodeRepoInfo[], over: Partial<CodeIndexOverview> = {}):
 
 describe('code index labels', () => {
   it('pluralizes in Polish', () => {
-    expect(plural(1, 'plik', 'pliki', 'plików')).toBe('plik');
-    expect(plural(3, 'plik', 'pliki', 'plików')).toBe('pliki');
-    expect(plural(12, 'plik', 'pliki', 'plików')).toBe('plików');
-    expect(plural(22, 'plik', 'pliki', 'plików')).toBe('pliki');
-    expect(plural(25, 'plik', 'pliki', 'plików')).toBe('plików');
+    expect([1, 3, 12, 22, 25].map((count) => knowledgeMessages.t('files', { count }))).toEqual(['1 plik', '3 pliki', '12 plików', '22 pliki', '25 plików']);
   });
 
   it('summarizes skipped files and sizes', () => {

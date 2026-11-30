@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { useRouterState } from '@tanstack/react-router';
 import { ShieldCheck, Sparkles, UserCheck, Wrench } from 'lucide-react';
-import { AGENT_PERMISSION_LABELS, type AgentDetails, type Id } from '@hive/contracts';
+import type { AgentDetails, Id } from '@hive/contracts';
 import { useAgentMood } from '@/lib/agent-mood';
 import { Avatar, Badge, StatusDot, StatusText, STATUS_LABEL, agentStatus, cn } from '@/ui';
 import { useAgentProfile, useOrgMembers } from './api';
@@ -166,7 +166,8 @@ function AgentCard({ agentId, titleId, anchor }: { agentId: Id; titleId: string;
   if (!agent) return <CardState loading={q.isLoading} error={q.error} />;
   const ownerId = agent.ownerId ?? agent.authorId;
   const owner = ownerId ? members.data?.members.find((m) => m.userId === ownerId) : undefined;
-  const permission = AGENT_PERMISSION_LABELS[agent.permissions];
+  // web translation of `AGENT_PERMISSION_LABELS` (PLQ-478)
+  const permission = { label: profileMessages.t(`permission.${agent.permissions}`), description: profileMessages.t(`permission.${agent.permissions}.description`) };
   return (
     <div>
       <div className="flex items-start gap-3 p-4 pb-3">

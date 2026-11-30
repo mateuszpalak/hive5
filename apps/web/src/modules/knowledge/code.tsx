@@ -2,18 +2,15 @@ import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Check, ExternalLink, FileCode2, FolderGit2, FolderKanban, Minus, X } from 'lucide-react';
 import { Badge, cn, type BadgeTone } from '@/ui';
+import { formatNumber, lazyRecord } from '@/shell';
+import { knowledgeMessages } from './messages';
 import { MatchBadges } from './semantic';
 import type { CodeIndexOverview, CodeRepoInfo, CodeRepoStatus, CodeSearchHit } from './types';
 
+const { t } = knowledgeMessages;
+
 /** UI labels of the code index (Knowledge → Code). */
-export const CODE_STATUS_LABEL: Record<CodeRepoStatus, string> = {
-  off: 'Nie indeksowane',
-  'no-repo': 'Brak repozytorium',
-  queued: 'W kolejce',
-  syncing: 'Synchronizacja…',
-  ready: 'Zaindeksowane',
-  error: 'Błąd',
-};
+export const CODE_STATUS_LABEL: Readonly<Record<CodeRepoStatus, string>> = lazyRecord(['off', 'no-repo', 'queued', 'syncing', 'ready', 'error'], (k) => t(`codeStatus.${k}`));
 
 export const CODE_STATUS_TONE: Record<CodeRepoStatus, BadgeTone> = {
   off: 'neutral',
@@ -24,35 +21,23 @@ export const CODE_STATUS_TONE: Record<CodeRepoStatus, BadgeTone> = {
   error: 'danger',
 };
 
-const SKIP_LABEL: Record<string, string> = {
-  vendored: 'zależności, build i pliki generowane',
-  unsupported: 'nie kod (obrazy, inne formaty)',
-  size: 'za duże',
-  binary: 'binarne',
-  limit: 'ponad limit serwera',
-};
+const SKIP_KEYS = ['vendored', 'unsupported', 'size', 'binary', 'limit'] as const;
+const SKIP_LABEL: Readonly<Record<string, string>> = lazyRecord(SKIP_KEYS, (k) => t(`skip.${k}`));
 
 /** "skipped 12 files: 9 dependencies…, 3 binary" ('' when nothing was skipped). */
 export function skippedSummary(skipped: Record<string, number>): string {
   const parts = Object.entries(skipped)
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1])
-    .map(([k, n]) => `${n} ${SKIP_LABEL[k] ?? k}`);
+    .map(([k, n]) => `${formatNumber(n)} ${SKIP_LABEL[k] ?? k}`);
   const total = Object.values(skipped).reduce((a, b) => a + b, 0);
-  return total ? `Pominięto ${total} ${plural(total, 'plik', 'pliki', 'plików')}: ${parts.join(', ')}` : '';
-}
-
-export function plural(n: number, one: string, few: string, many: string): string {
-  if (n === 1) return one;
-  const d = n % 10;
-  const t = n % 100;
-  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? few : many;
+  return total ? t('skipped', { files: t('files', { count: total }), parts: parts.join(', ') }) : '';
 }
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+  return `${formatNumber(n / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 }
 
 /** 0..100 % of chunks with a vector */
@@ -63,20 +48,20 @@ export function embeddedProgress(r: Pick<CodeRepoInfo, 'chunks' | 'embedded'>): 
 
 /** Short answer to "is my code in Wiedza?" for one repository (one project on older servers). */
 export function repoSentence(r: CodeRepoInfo): string {
-  if (!r.source) return r.repoId ? 'Źródło repozytorium jest niepoprawne. Popraw je w Ustawienia → Projekty.' : 'Projekt nie ma podłączonego repozytorium — ustaw je w Ustawienia → Projekty.';
+  if (!r.source) return r.repoId ? t('repo.invalidSource') : t('repo.noRepo');
   switch (r.status) {
     case 'off':
-      return 'Repozytorium jest podłączone, ale jego kod nie jest indeksowany — Wiedza go nie przeszukuje.';
+      return t('repo.off');
     case 'no-repo':
-      return r.repoId ? 'Indeksowanie włączone, ale źródła repozytorium nie da się odczytać.' : 'Indeksowanie włączone, ale projekt nie ma repozytorium.';
+      return r.repoId ? t('repo.unreadable') : t('repo.missing');
     case 'queued':
-      return 'Czeka na synchronizację.';
+      return t('repo.queued');
     case 'syncing':
-      return 'Pobieranie i dzielenie plików na fragmenty…';
+      return t('repo.syncing');
     case 'ready':
-      return `Przeszukiwane: ${r.files} ${plural(r.files, 'plik', 'pliki', 'plików')} z gałęzi ${r.branch ?? 'domyślnej'}.`;
+      return r.branch ? t('repo.ready', { files: t('files', { count: r.files }), branch: r.branch }) : t('repo.readyDefault', { files: t('files', { count: r.files }) });
     case 'error':
-      return r.files > 0 ? 'Ostatnia synchronizacja nie powiodła się — przeszukiwana jest poprzednia wersja.' : 'Synchronizacja nie powiodła się.';
+      return r.files > 0 ? t('repo.errorPrevious') : t('repo.error');
   }
 }
 
@@ -94,7 +79,7 @@ function CoverageRow({ state, title, detail }: { state: 'yes' | 'partial' | 'no'
     ) : (
       <X className="size-4 text-subtle" aria-hidden />
     );
-  const label = state === 'yes' ? 'Tak' : state === 'partial' ? 'Częściowo' : 'Nie';
+  const label = state === 'yes' ? t('coverage.yes') : state === 'partial' ? t('coverage.partial') : t('coverage.no');
   return (
     <li className="flex gap-3 py-2.5">
       <span className="mt-0.5 shrink-0" title={label}>
@@ -120,24 +105,22 @@ export function CoverageList({ overview, className }: { overview: CodeIndexOverv
   // PLQ-454: rows are repositories; an older server sends one row per project
   const perRepo = withRepo.some((r) => r.repoId);
   const codeDetail = !overview
-    ? 'Sprawdzanie…'
+    ? t('coverage.checking')
     : !overview.available
-      ? `Wyłączone na tym serwerze${overview.unavailableReason ? ` (${overview.unavailableReason})` : ''}.`
+      ? overview.unavailableReason
+        ? t('coverage.serverOffReason', { reason: overview.unavailableReason })
+        : t('coverage.serverOff')
       : withRepo.length === 0
-        ? 'Żaden projekt nie ma podłączonego repozytorium (Ustawienia → Projekty).'
+        ? t('coverage.noRepos')
         : perRepo
-          ? `Indeksowane: ${indexed.length} z ${withRepo.length} ${plural(withRepo.length, 'repozytorium', 'repozytoriów', 'repozytoriów')}. Indeksowanie włącza się osobno dla każdego repozytorium; nowe główne repozytorium projektu jest indeksowane od razu.`
-          : `Indeksowane w ${indexed.length} z ${withRepo.length} ${plural(withRepo.length, 'projektu', 'projektów', 'projektów')} z repozytorium. Administrator włącza to dla każdego projektu osobno — samo podłączenie repozytorium niczego nie indeksuje.`;
+          ? t('coverage.perRepo', { indexed: indexed.length, count: withRepo.length })
+          : t('coverage.perProject', { indexed: indexed.length, count: withRepo.length });
   return (
-    <ul className={cn('divide-y divide-border', className)} aria-label="Co obejmuje wyszukiwanie w Wiedzy">
-      <CoverageRow state="yes" title="Dokumenty i pamięć" detail="Notatki, PRD, ADR, zasady i wpisy pamięci — słowa kluczowe oraz znaczenie, gdy wyszukiwanie znaczeniowe jest włączone." />
-      <CoverageRow state={codeState} title="Kod repozytoriów projektów" detail={codeDetail} />
-      <CoverageRow state="no" title="Wiadomości i załączniki z czatu" detail="Mają osobne wyszukiwanie w czacie. Rozmowę można zapisać do wiedzy jako dokument (menu wiadomości → Zapisz do wiedzy)." />
-      <CoverageRow
-        state="no"
-        title="Lokalne kopie repozytoriów na urządzeniach"
-        detail="Niezatwierdzone zmiany i gałęzie z komputerów (hive5-core) nie trafiają do indeksu — indeksowana jest gałąź repozytorium pobrana przez serwer."
-      />
+    <ul className={cn('divide-y divide-border', className)} aria-label={t('whatTheKnowledgeSearchCovers')}>
+      <CoverageRow state="yes" title={t('coverage.docs')} detail={t('coverage.docsDetail')} />
+      <CoverageRow state={codeState} title={t('coverage.code')} detail={codeDetail} />
+      <CoverageRow state="no" title={t('coverage.chat')} detail={t('coverage.chatDetail')} />
+      <CoverageRow state="no" title={t('coverage.local')} detail={t('coverage.localDetail')} />
     </ul>
   );
 }

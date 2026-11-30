@@ -1,23 +1,41 @@
 import { Bot, Cpu, LayoutTemplate, Plug, ScrollText, Sparkles, Workflow, Zap, type LucideIcon } from 'lucide-react';
+import { CHANNEL_TEMPLATE_TYPES, type ChannelTemplateType } from '@hive/contracts';
+import { formatDateParts, formatNumber, lazyRecord } from '@/shell';
+import { marketplaceMessages } from './messages';
 import type { CatalogItemView, PlanStepView, CatalogKind } from './types';
+
+const { t } = marketplaceMessages;
 
 export const KIND_ORDER: CatalogKind[] = ['agent', 'skill', 'app', 'workflow', 'automation', 'channel-template', 'guideline', 'provider'];
 
-export const KIND_META: Record<CatalogKind, { label: string; plural: string; icon: LucideIcon; description: string }> = {
-  agent: { label: 'Agent', plural: 'Agenci', icon: Bot, description: 'Gotowi członkowie zespołu z rolą, skillami i aplikacjami.' },
-  skill: { label: 'Skill', plural: 'Skille', icon: Sparkles, description: 'Procedury i wiedza, po które agenci sięgają w trakcie pracy.' },
-  app: { label: 'Aplikacja', plural: 'Aplikacje', icon: Plug, description: 'Integracje z GitHubem, Linearem, Sentry i innymi.' },
-  workflow: { label: 'Workflow', plural: 'Workflow', icon: Workflow, description: 'Procesy z bramkami akceptacji — od wymagań po deploy.' },
-  automation: { label: 'Automatyzacja', plural: 'Automatyzacje', icon: Zap, description: 'Rutyny uruchamiane harmonogramem, webhookiem lub zdarzeniem.' },
-  guideline: { label: 'Zasady', plural: 'Zasady', icon: ScrollText, description: 'Standardy kodu i pracy wstrzykiwane do instrukcji agentów.' },
-  provider: { label: 'Provider', plural: 'Providerzy', icon: Cpu, description: 'Modele AI, na których działają agenci.' },
-  'channel-template': {
-    label: 'Szablon kanału',
-    plural: 'Szablony kanałów',
-    icon: LayoutTemplate,
-    description: 'Gotowe kanały: dokument startowy, agenci, przypięte workflow i czas życia, np. dla incydentu albo sprintu.',
-  },
+function kindMeta(kind: CatalogKind, icon: LucideIcon): { readonly label: string; readonly plural: string; readonly icon: LucideIcon; readonly description: string } {
+  return {
+    get label() {
+      return t(`kind.${kind}`);
+    },
+    get plural() {
+      return t(`kind.${kind}.plural`);
+    },
+    icon,
+    get description() {
+      return t(`kind.${kind}.description`);
+    },
+  };
+}
+
+export const KIND_META: Record<CatalogKind, { readonly label: string; readonly plural: string; readonly icon: LucideIcon; readonly description: string }> = {
+  agent: kindMeta('agent', Bot),
+  skill: kindMeta('skill', Sparkles),
+  app: kindMeta('app', Plug),
+  workflow: kindMeta('workflow', Workflow),
+  automation: kindMeta('automation', Zap),
+  guideline: kindMeta('guideline', ScrollText),
+  provider: kindMeta('provider', Cpu),
+  'channel-template': kindMeta('channel-template', LayoutTemplate),
 };
+
+/** web translation of `CHANNEL_TEMPLATE_TYPE_LABELS` (PLQ-478) */
+export const TEMPLATE_TYPE_LABEL: Readonly<Record<ChannelTemplateType, string>> = lazyRecord(CHANNEL_TEMPLATE_TYPES, (k) => t(`templateType.${k}`));
 
 /** Kinds that have a create-your-own editor in this iteration. */
 export const EDITABLE_KINDS = ['skill', 'guideline', 'channel-template'] as const;
@@ -50,15 +68,15 @@ export function slugify(input: string): string {
 
 export function formatBytes(size: number): string {
   if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / 1024 / 1024).toFixed(1)} MB`;
+  if (size < 1024 * 1024) return `${formatNumber(size / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} KB`;
+  return `${formatNumber(size / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 }
 
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
+  return formatDateParts(d, { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 /** Client-side filter used for instant search while the server query is in flight. */
@@ -68,7 +86,7 @@ export function filterItems(items: CatalogItemView[], query: string): CatalogIte
   if (!terms.length) return items;
   return items.filter((i) => {
     const hay = norm([i.name, i.slug, i.description, i.category, ...i.tags].join(' '));
-    return terms.every((t) => hay.includes(t));
+    return terms.every((term) => hay.includes(term));
   });
 }
 
@@ -80,55 +98,16 @@ export function planSummary(steps: PlanStepView[]): { install: PlanStepView[]; u
   };
 }
 
-/** Polish plural of "item": "1 element" / "2 elementy" / "5 elementów" */
+/** "1 item" / "2 items"; in Polish "1 element" / "2 elementy" / "5 elementów" */
 export function pluralElements(n: number): string {
-  if (n === 1) return '1 element';
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} elementy`;
-  return `${n} elementów`;
+  return t('elements', { count: n });
 }
 
-export const SKILL_TEMPLATE = `# Nazwa skilla
+/** Starting content of a new skill (in the app language). */
+export const skillTemplate = () => t('template.skill');
 
-Krótko: po co jest ten skill i jaki daje wynik.
+/** Starting content of new rules. */
+export const guidelineTemplate = () => t('template.guideline');
 
-## Kiedy używać
-- …
-
-## Procedura
-1. …
-2. …
-
-## Format wyniku
-…
-`;
-
-export const GUIDELINE_TEMPLATE = `# Zasady: …
-
-## Styl
-- …
-
-## Błędy i bezpieczeństwo
-- …
-
-## Testy
-- …
-`;
-
-export const CHANNEL_TEMPLATE_CANVAS = `# {{name}}
-
-**Prowadzi:** {{owner}} · **Od:** {{date}}
-
-## Cel
-
-…
-
-## Ustalenia
-
--
-
-## Zadania
-
-- [ ]
-`;
+/** Starting document of a new channel template ({{…}} variables stay as they are). */
+export const channelTemplateCanvas = () => t('template.canvas', { name: '{{name}}', owner: '{{owner}}', date: '{{date}}' });

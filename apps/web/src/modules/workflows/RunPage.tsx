@@ -17,6 +17,9 @@ import { graphToFlow, latestSteps, type HiveFlowNode } from './graph-utils';
 import { formatDateTime, formatDuration, localizeLog, NODE_KIND_META, STEP_STATUS_META } from './meta';
 import { RunStatusBadge } from './RunsList';
 import type { Artifact, Catalog, RunDetail, RunStep } from './types';
+import { workflowsMessages } from './messages';
+
+const { t: tr, rich } = workflowsMessages;
 
 /** Node text is 14px (12px secondary); below this zoom it gets too small to read, so the first view stops here. */
 export const READABLE_ZOOM = 0.9;
@@ -30,11 +33,11 @@ export function RunPage() {
   if (q.error || !q.data) {
     return (
       <EmptyState
-        title="Nie znaleziono przebiegu"
+        title={tr('runNotFound')}
         description={(q.error as Error | null)?.message}
         action={
           <Link to="/workflows" search={{ tab: 'runs' } as never} className="text-sm underline">
-            Wróć do przebiegów
+            {tr('backToRuns')}
           </Link>
         }
       />
@@ -48,7 +51,7 @@ export function RunPage() {
 }
 
 /** Settings places named in server messages ("… in Settings → AI accounts") as real links. */
-const SETTINGS_LINKS: { pattern: RegExp; tab: string; label: string }[] = [{ pattern: /Ustawieni(?:ach|a)\s*→\s*Konta AI/, tab: 'ai-accounts', label: 'Ustawienia → Konta AI' }];
+const SETTINGS_LINKS: { pattern: RegExp; tab: string }[] = [{ pattern: /Settings\s*→\s*AI accounts|Ustawieni(?:ach|a)\s*→\s*Konta AI/, tab: 'ai-accounts' }];
 
 export function withSettingsLinks(text: string): ReactNode {
   for (const l of SETTINGS_LINKS) {
@@ -58,7 +61,7 @@ export function withSettingsLinks(text: string): ReactNode {
       <>
         {text.slice(0, m.index)}
         <Link to="/settings" search={{ tab: l.tab } as never} className="font-medium underline underline-offset-2 hover:no-underline">
-          {l.label}
+          {m[0]}
         </Link>
         {withSettingsLinks(text.slice(m.index + m[0].length))}
       </>
@@ -159,7 +162,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface px-3 py-2.5 sm:px-4">
-        <Link to="/workflows" search={{ tab: 'runs' } as never} className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label="Wróć do przebiegów">
+        <Link to="/workflows" search={{ tab: 'runs' } as never} className="grid size-9 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg" aria-label={tr('backToRuns')}>
           <ArrowLeft className="size-4" />
         </Link>
         <div className="min-w-0 flex-1">
@@ -169,15 +172,10 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
             <Badge>v{run.workflowVersion}</Badge>
           </div>
           <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
-            <span>start: {formatDateTime(run.startedAt)}</span>
-            <span>czas: {formatDuration(run.startedAt, run.finishedAt)}</span>
+            <span>{tr('start', { dateTime: formatDateTime(run.startedAt) })}</span>
+            <span>{tr('duration', { duration: formatDuration(run.startedAt, run.finishedAt) })}</span>
             <ProvenanceInline run={run} catalog={catalog} />
-            {task?.title && (
-              <span className="truncate">
-                zadanie: {task.number ? `#${task.number} ` : ''}
-                {task.title}
-              </span>
-            )}
+            {task?.title && <span className="truncate">{tr('taskRef', { task: `${task.number ? `#${task.number} ` : ''}${task.title}` })}</span>}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -188,12 +186,12 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
               className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg"
             >
               <Pencil className="size-3.5" />
-              <span className="hidden sm:inline">Edytuj workflow</span>
+              <span className="hidden sm:inline">{tr('editWorkflow')}</span>
             </Link>
           )}
           {active && (
             <Button size="sm" variant="outline" icon={<Ban className="size-4" />} onClick={() => setConfirmCancel(true)}>
-              Anuluj
+              {tr('cancel')}
             </Button>
           )}
           {(run.status === 'failed' || run.status === 'cancelled') && (
@@ -202,9 +200,9 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
               variant="primary"
               icon={<RotateCcw className="size-4" />}
               loading={retry.isPending}
-              onClick={() => void retry.mutateAsync({}).catch((err: Error) => toast.error('Nie udało się ponowić', { description: err.message }))}
+              onClick={() => void retry.mutateAsync({}).catch((err: Error) => toast.error(tr('couldNotRetry'), { description: err.message }))}
             >
-              Ponów
+              {tr('retry')}
             </Button>
           )}
         </div>
@@ -218,7 +216,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
       {pending.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm">
           <ShieldCheck className="size-4 text-warning" />
-          <span className="font-medium">Czeka na decyzję:</span>
+          <span className="font-medium">{tr('waitingForADecision2')}</span>
           {pending.map((a) => (
             <button key={a.id} type="button" onClick={() => setSelected(a.nodeId)} className="rounded-md bg-surface px-2 py-0.5 text-sm font-medium ring-1 ring-border hover:ring-accent">
               {a.title}
@@ -230,7 +228,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
       {toReview.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-(--wf-review)/10 px-4 py-2 text-sm" role="status">
           <SearchCheck className="size-4 text-(--wf-review)" />
-          <span className="font-medium">Sprawdź ręcznie:</span>
+          <span className="font-medium">{tr('reviewManually')}</span>
           {toReview.map((st) => (
             <button key={st.id} type="button" onClick={() => setSelected(st.nodeId)} className="rounded-md bg-surface px-2 py-0.5 text-sm font-medium ring-1 ring-border hover:ring-accent">
               {graph.nodes.find((n) => n.id === st.nodeId)?.label || st.nodeId}
@@ -270,7 +268,7 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
         </div>
         {/* the step's details and decisions: in the right sidebar while it's open (PLQ-444), here otherwise */}
         {inSidebar ? (
-          <RightPanel title="Szczegóły kroku">
+          <RightPanel title={tr('stepDetails')}>
             <div className="-m-4 flex min-h-full flex-col">
               <SidePanel detail={detail} nodeId={selected} catalog={catalog} />
             </div>
@@ -284,15 +282,15 @@ function RunView({ detail, catalog, initialNode }: { detail: RunDetail; catalog:
       <ConfirmDialog
         open={confirmCancel}
         onClose={() => setConfirmCancel(false)}
-        title="Anulować przebieg?"
-        description="Działający agenci zostaną zatrzymani, a otwarte bramki zamknięte."
-        confirmLabel="Anuluj przebieg"
+        title={tr('cancelTheRun')}
+        description={tr('runningAgentsWillBeStopped')}
+        confirmLabel={tr('cancelRun')}
         danger
         loading={cancel.isPending}
         onConfirm={() =>
           void cancel.mutateAsync({}).then(
             () => setConfirmCancel(false),
-            (err: Error) => toast.error('Nie udało się anulować', { description: err.message }),
+            (err: Error) => toast.error(tr('couldNotCancel'), { description: err.message }),
           )
         }
       />
@@ -307,11 +305,11 @@ export function ProvenanceInline({ run, catalog }: { run: RunDetail['run']; cata
   const v = provenanceView(p, { actor });
   return (
     <span className="inline-flex items-center gap-1" title={v.trusted ? AUTHORITY_TEXT.trusted : AUTHORITY_TEXT.untrusted}>
-      przyczyna: {v.label}
+      {tr('cause', { cause: v.label })}
       {v.detail ? ` (${v.detail})` : ''}
       {!v.trusted && (
         <Badge tone="warning" className="ml-1">
-          bez uprawnień właściciela
+          {tr('withoutOwnerPermissions')}
         </Badge>
       )}
     </span>
@@ -327,7 +325,7 @@ export const LEGEND_STATUSES: RunStep['status'][] = ['pending', 'running', 'bloc
 export function Legend() {
   return (
     <div
-      aria-label="Legenda statusów"
+      aria-label={tr('statusLegend')}
       className="flex shrink-0 gap-x-3 overflow-x-auto border-b border-border bg-surface px-4 py-1.5 text-[11px] whitespace-nowrap text-muted scrollbar-thin sm:flex-wrap sm:gap-y-1 sm:overflow-visible"
     >
       {LEGEND_STATUSES.map((s) => {
@@ -358,18 +356,13 @@ function SidePanel({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: str
         value={tab}
         onChange={setTab}
         items={[
-          { id: 'step', label: 'Krok' },
-          { id: 'artifacts', label: `Artefakty (${detail.artifacts.length})` },
-          { id: 'context', label: 'Kontekst' },
+          { id: 'step', label: tr('step') },
+          { id: 'artifacts', label: tr('artifactsCount', { count: detail.artifacts.length }) },
+          { id: 'context', label: tr('context') },
         ]}
       />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 scrollbar-thin">
-        {tab === 'step' &&
-          (nodeId ? (
-            <StepDetails key={nodeId} detail={detail} nodeId={nodeId} catalog={catalog} />
-          ) : (
-            <p className="text-sm text-muted">Kliknij węzeł na diagramie, aby zobaczyć jego stan, wynik i log.</p>
-          ))}
+        {tab === 'step' && (nodeId ? <StepDetails key={nodeId} detail={detail} nodeId={nodeId} catalog={catalog} /> : <p className="text-sm text-muted">{tr('clickANodeOnThe')}</p>)}
         {tab === 'artifacts' && <ArtifactsTab detail={detail} />}
         {tab === 'context' && <JsonBlock value={detail.run.context} />}
       </div>
@@ -391,7 +384,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
     const el = logRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [step?.log]);
-  if (!node) return <p className="text-sm text-muted">Węzeł nie istnieje w tej wersji workflow.</p>;
+  if (!node) return <p className="text-sm text-muted">{tr('theNodeDoesNotExist')}</p>;
   const meta = NODE_KIND_META[node.kind];
   const Icon = meta.icon;
   const status = step ? STEP_STATUS_META[step.status] : STEP_STATUS_META.pending;
@@ -414,7 +407,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       </div>
       {attempts.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-muted">Próby:</span>
+          <span className="text-muted">{tr('attempts')}</span>
           {attempts.map((a) => (
             <button
               key={a.id}
@@ -430,11 +423,11 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {step && (
         <dl className="grid grid-cols-2 gap-2 text-xs">
           <div>
-            <dt className="text-subtle">Start</dt>
+            <dt className="text-subtle">{tr('start2')}</dt>
             <dd>{formatDateTime(step.startedAt)}</dd>
           </div>
           <div>
-            <dt className="text-subtle">Czas</dt>
+            <dt className="text-subtle">{tr('time')}</dt>
             <dd>{step.startedAt ? formatDuration(step.startedAt, step.finishedAt) : '—'}</dd>
           </div>
         </dl>
@@ -443,7 +436,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
         (errorShownAbove ? (
           <p className="flex items-center gap-1.5 text-sm text-danger">
             <XCircle className="size-4 shrink-0" aria-hidden />
-            Ten krok zatrzymał przebieg — przyczyna jest na górze strony.
+            {tr('thisStepStoppedTheRun')}
           </p>
         ) : (
           <div className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{withSettingsLinks(step.error)}</div>
@@ -457,17 +450,14 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {/* PLQ-414: the step waits — its payer (the workflow's acting user) has no account / limit; no fallback */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'blocked' && typeof step.output?.['payerBlocked'] === 'string' && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1">
-            Krok czeka: {step.output['payerBlocked'] === 'limit' ? 'wyczerpany limit Claude' : 'brak połączonego konta Claude'} osoby, na której limicie działa ten workflow. Zleć go komuś z wolnym
-            limitem — ruszy na jej koncie.
-          </span>
+          <span className="min-w-0 flex-1">{step.output['payerBlocked'] === 'limit' ? tr('payerBlocked.limit') : tr('payerBlocked.account')}</span>
           <HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />
         </div>
       )}
       {/* PLAN §5a: an agent step that failed (e.g. exhausted Claude limits) can run on a teammate's account */}
       {node.kind === 'agent' && step && isCurrent && step.status === 'failed' && !node.config['remoteAgent'] && !node.config['remoteAgentId'] && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm">
-          <span className="text-muted">Agent nie ruszył (np. wyczerpany limit)? Zleć ten krok osobie z wolnym limitem.</span>
+          <span className="text-muted">{tr('theAgentDidNotStart')}</span>
           <HandoffButton variant="outline" target={{ kind: 'workflow_step', id: detail.run.id, nodeId, title: `${detail.run.workflowName ?? 'Workflow'}: ${node.label || nodeId}` }} />
         </div>
       )}
@@ -475,15 +465,15 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
 
       {result !== null && (
         <section className="space-y-1.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">Wynik</h4>
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">{tr('result2')}</h4>
           <div className="rounded-lg border border-border p-3 text-sm">
-            <Markdown>{result || '_(pusty)_'}</Markdown>
+            <Markdown>{result || tr('emptyMarkdown')}</Markdown>
           </div>
         </section>
       )}
       {output && node.kind !== 'approval' && (result === null || Object.keys(output).length > 1) && (
         <details className="group" open={result === null}>
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">Dane wyjściowe</summary>
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">{tr('output')}</summary>
           <div className="mt-1.5">
             <JsonBlock value={result !== null ? Object.fromEntries(Object.entries(output).filter(([k]) => k !== 'result')) : output} />
           </div>
@@ -491,7 +481,7 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       )}
       {step && Object.keys(step.input).length > 0 && (
         <details>
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">Wejście (po podstawieniu zmiennych)</summary>
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">{tr('inputAfterVariableSubstitution')}</summary>
           <div className="mt-1.5">
             <JsonBlock value={step.input} />
           </div>
@@ -500,15 +490,18 @@ function StepDetails({ detail, nodeId, catalog }: { detail: RunDetail; nodeId: s
       {step?.log ? (
         // a failed step's log mostly repeats the cause shown above — keep it one click away
         <details className="group" open={!step.error}>
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">Log{step.error ? ` (${step.log.trim().split('\n').length})` : ''}</summary>
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-subtle">
+            {tr('log')}
+            {step.error ? ` (${step.log.trim().split('\n').length})` : ''}
+          </summary>
           <pre ref={logRef} className="mt-1.5 max-h-72 overflow-y-auto rounded-lg bg-sidebar p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words text-sidebar-fg scrollbar-thin">
             {localizeLog(step.log, step.startedAt ?? detail.run.startedAt)}
           </pre>
         </details>
       ) : (
         <section className="space-y-1.5">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">Log</h4>
-          <p className="text-sm text-muted">{step?.status === 'pending' ? 'Krok jeszcze się nie rozpoczął.' : 'Brak wpisów.'}</p>
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-subtle">{tr('log')}</h4>
+          <p className="text-sm text-muted">{step?.status === 'pending' ? tr('theStepHasNotStarted') : tr('noEntries')}</p>
         </section>
       )}
     </div>
@@ -528,62 +521,52 @@ export function ReviewBox({ runId, nodeId, step, run }: { runId: Id; nodeId: str
   const submit = async (decision: 'accept' | 'retry' | 'reject') => {
     try {
       await review.mutateAsync({ nodeId, decision, ...(comment.trim() ? { comment: comment.trim() } : {}) });
-      toast.success(decision === 'accept' ? 'Oznaczono jako wykonane' : decision === 'retry' ? 'Ponawiam krok' : 'Krok odrzucony');
+      toast.success(decision === 'accept' ? tr('markedAsDone') : decision === 'retry' ? tr('retryingTheStep') : tr('stepRejected'));
       setComment('');
       setRejecting(false);
     } catch (err) {
-      toast.error('Nie udało się zapisać decyzji', { description: (err as Error).message });
+      toast.error(tr('couldNotSaveTheDecision'), { description: (err as Error).message });
     }
   };
   return (
     <Card className="space-y-3 border-(--wf-review)/60 p-3" data-testid="review-box">
       <div className="flex items-center gap-2">
         <SearchCheck className="size-4 text-(--wf-review)" />
-        <span className="font-medium">Sprawdź ręcznie</span>
+        <span className="font-medium">{tr('reviewManually2')}</span>
       </div>
       {step.review?.reason && <p className="text-sm whitespace-pre-wrap">{step.review.reason}</p>}
-      {step.idempotencyKey && (
-        <p className="text-xs text-muted">
-          Klucz idempotencji: <code className="font-mono break-all">{step.idempotencyKey}</code> — integracja oznacza nim swoje komentarze i zmiany.
-        </p>
-      )}
+      {step.idempotencyKey && <p className="text-xs text-muted">{rich('idempotencyKey', { key: <code className="font-mono break-all">{step.idempotencyKey}</code> })}</p>}
       {mayDecide ? (
         <div className="space-y-2 border-t border-border pt-3">
-          <Textarea
-            aria-label="Komentarz"
-            rows={2}
-            placeholder={rejecting ? 'Dlaczego odrzucasz? (wymagane)' : 'Co sprawdzono? (opcjonalnie)'}
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-          />
+          <Textarea aria-label={tr('comment')} rows={2} placeholder={rejecting ? tr('whyReject') : tr('whatWasCheckedOptional')} value={comment} onChange={(e) => setComment(e.target.value)} />
           <div className="flex flex-wrap justify-end gap-2">
             {rejecting ? (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>
-                  Wróć
+                  {tr('back')}
                 </Button>
                 <Button size="sm" variant="danger" disabled={!comment.trim()} loading={review.isPending} onClick={() => void submit('reject')}>
-                  Odrzuć krok
+                  {tr('rejectStep')}
                 </Button>
               </>
             ) : (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setRejecting(true)}>
-                  Odrzuć…
+                  {tr('reject2')}
                 </Button>
                 <Button size="sm" variant="outline" icon={<RotateCcw className="size-4" />} loading={review.isPending} onClick={() => void submit('retry')}>
-                  Ponów
+                  {tr('retry')}
                 </Button>
                 <Button size="sm" variant="primary" icon={<CheckCircle2 className="size-4" />} loading={review.isPending} onClick={() => void submit('accept')}>
-                  Oznacz jako wykonane
+                  {tr('markAsDone')}
                 </Button>
               </>
             )}
           </div>
-          <p className="text-xs text-muted">„Ponów” uruchomi krok jeszcze raz z tym samym kluczem — jeśli efekt jednak istnieje, integracja go rozpozna i nie powtórzy.</p>
+          <p className="text-xs text-muted">{tr('retryRunsTheStepAgain')}</p>
         </div>
       ) : (
-        <p className="text-xs text-muted">Decyzję podejmuje osoba uruchamiająca przebieg albo administrator.</p>
+        <p className="text-xs text-muted">{tr('thePersonWhoStartedThe2')}</p>
       )}
     </Card>
   );
@@ -598,9 +581,9 @@ function ManualResultBox({ runId, nodeId, hasArtifact }: { runId: Id; nodeId: st
   if (!open) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm">
-        <span className="text-muted">Możesz uzupełnić wynik ręcznie i kontynuować przebieg.</span>
+        <span className="text-muted">{tr('youCanFillInThe')}</span>
         <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setOpen(true)}>
-          Uzupełnij ręcznie
+          {tr('fillInManually')}
         </Button>
       </div>
     );
@@ -608,25 +591,25 @@ function ManualResultBox({ runId, nodeId, hasArtifact }: { runId: Id; nodeId: st
   const submit = async () => {
     try {
       await complete.mutateAsync({ nodeId, output, ...(comment.trim() ? { comment: comment.trim() } : {}) });
-      toast.success('Krok uzupełniony', { description: 'Przebieg jest kontynuowany.' });
+      toast.success(tr('stepFilledIn'), { description: tr('theRunContinues') });
       setOpen(false);
       setOutput('');
     } catch (err) {
-      toast.error('Nie udało się uzupełnić kroku', { description: (err as Error).message });
+      toast.error(tr('couldNotFillInThe'), { description: (err as Error).message });
     }
   };
   return (
     <Card className="space-y-2 p-3">
-      <div className="text-sm font-medium">Wynik kroku (markdown)</div>
-      <Textarea aria-label="Wynik kroku" rows={8} value={output} onChange={(e) => setOutput(e.target.value)} placeholder="Np. treść PRD lub planu…" />
-      {hasArtifact && <p className="text-xs text-muted">Tekst zostanie zapisany jako artefakt tego kroku (w Wiedzy).</p>}
-      <Input aria-label="Komentarz" placeholder="Komentarz (opcjonalnie)" value={comment} onChange={(e) => setComment(e.target.value)} />
+      <div className="text-sm font-medium">{tr('stepResultMarkdown')}</div>
+      <Textarea aria-label={tr('stepResult')} rows={8} value={output} onChange={(e) => setOutput(e.target.value)} placeholder={tr('eGThePrdOr')} />
+      {hasArtifact && <p className="text-xs text-muted">{tr('theTextIsSavedAs')}</p>}
+      <Input aria-label={tr('comment')} placeholder={tr('commentOptional')} value={comment} onChange={(e) => setComment(e.target.value)} />
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
-          Anuluj
+          {tr('cancel')}
         </Button>
         <Button size="sm" variant="primary" icon={<CheckCircle2 className="size-4" />} disabled={!output.trim()} loading={complete.isPending} onClick={() => void submit()}>
-          Zapisz i kontynuuj
+          {tr('saveAndContinue')}
         </Button>
       </div>
     </Card>
@@ -643,37 +626,41 @@ function HumanTaskBox({ runId, nodeId, step, canComplete }: { runId: Id; nodeId:
     <Card className="space-y-3 p-3">
       <div className="flex items-center gap-2">
         <ClipboardCheck className="size-4 text-success" />
-        <span className="font-medium">{typeof output['title'] === 'string' ? output['title'] : 'Zadanie dla człowieka'}</span>
+        <span className="font-medium">{typeof output['title'] === 'string' ? output['title'] : tr('taskForAPerson')}</span>
       </div>
       {taskNumber !== null && taskId ? (
         <Link to="/tasks/$taskId" params={{ taskId }} className="inline-flex items-center gap-1 text-sm text-info hover:underline">
-          Zadanie #{taskNumber} na tablicy <ExternalLink className="size-3.5" />
+          {tr('taskOnBoard', { number: taskNumber })} <ExternalLink className="size-3.5" />
         </Link>
       ) : (
-        <p className="text-sm text-muted">Krok nie utworzył zadania na tablicy — oznacz go ręcznie po wykonaniu.</p>
+        <p className="text-sm text-muted">{tr('theStepDidNotCreate')}</p>
       )}
       {canComplete && (
         <div className="space-y-2 border-t border-border pt-3">
-          <Input aria-label="Komentarz" placeholder="Komentarz (opcjonalnie)" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <Input aria-label={tr('comment')} placeholder={tr('commentOptional')} value={comment} onChange={(e) => setComment(e.target.value)} />
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
               variant="outline"
               loading={complete.isPending}
               onClick={() =>
-                void complete.mutateAsync({ nodeId, failed: true, ...(comment.trim() ? { comment: comment.trim() } : {}) }).catch((err: Error) => toast.error('Błąd', { description: err.message }))
+                void complete
+                  .mutateAsync({ nodeId, failed: true, ...(comment.trim() ? { comment: comment.trim() } : {}) })
+                  .catch((err: Error) => toast.error(tr('error'), { description: err.message }))
               }
             >
-              Nie da się wykonać
+              {tr('cannotBeDone')}
             </Button>
             <Button
               size="sm"
               variant="primary"
               icon={<CheckCircle2 className="size-4" />}
               loading={complete.isPending}
-              onClick={() => void complete.mutateAsync({ nodeId, ...(comment.trim() ? { comment: comment.trim() } : {}) }).catch((err: Error) => toast.error('Błąd', { description: err.message }))}
+              onClick={() =>
+                void complete.mutateAsync({ nodeId, ...(comment.trim() ? { comment: comment.trim() } : {}) }).catch((err: Error) => toast.error(tr('error'), { description: err.message }))
+              }
             >
-              Oznacz jako wykonane
+              {tr('markAsDone')}
             </Button>
           </div>
         </div>
@@ -687,7 +674,7 @@ function ArtifactsTab({ detail }: { detail: RunDetail }) {
   const [preview, setPreview] = useState<Artifact | null>(null);
   return (
     <div className="space-y-3">
-      {detail.artifacts.length === 0 && <p className="text-sm text-muted">Kroki nie zapisały jeszcze żadnych artefaktów.</p>}
+      {detail.artifacts.length === 0 && <p className="text-sm text-muted">{tr('theStepsHaveNotSaved')}</p>}
       <ul className="space-y-2">
         {detail.artifacts.map((a) => (
           <li key={a.id} className="flex items-center gap-2 rounded-lg border border-border p-2.5">
@@ -701,18 +688,18 @@ function ArtifactsTab({ detail }: { detail: RunDetail }) {
             </div>
             {a.docId ? (
               <Link to="/knowledge/doc/$docId" params={{ docId: a.docId }} className="text-sm text-info hover:underline">
-                Otwórz
+                {tr('open')}
               </Link>
             ) : (
               <Button size="sm" variant="ghost" onClick={() => setPreview(a)}>
-                Podgląd
+                {tr('preview')}
               </Button>
             )}
           </li>
         ))}
       </ul>
       <Button size="sm" variant="outline" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-        Dodaj artefakt
+        {tr('addArtifact')}
       </Button>
       <AddArtifactDialog runId={detail.run.id} open={adding} onClose={() => setAdding(false)} />
       <Dialog open={!!preview} onClose={() => setPreview(null)} title={preview?.title ?? ''} size="lg">
@@ -730,41 +717,41 @@ function AddArtifactDialog({ runId, open, onClose }: { runId: Id; open: boolean;
   const submit = async () => {
     try {
       await add.mutateAsync({ name: name.trim(), ...(title.trim() ? { title: title.trim() } : {}), body });
-      toast.success('Dodano artefakt');
+      toast.success(tr('artifactAdded'));
       setName('');
       setTitle('');
       setBody('');
       onClose();
     } catch (err) {
-      toast.error('Nie udało się dodać artefaktu', { description: (err as Error).message });
+      toast.error(tr('couldNotAddTheArtifact'), { description: (err as Error).message });
     }
   };
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      title="Dodaj artefakt"
-      description="Dokument zostanie zapisany w wiedzy i powiązany z przebiegiem (np. wymagany przez bramkę)."
+      title={tr('addArtifact')}
+      description={tr('theDocumentIsSavedIn')}
       size="lg"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Anuluj
+            {tr('cancel')}
           </Button>
           <Button variant="primary" disabled={!name.trim() || !body.trim()} loading={add.isPending} onClick={() => void submit()}>
-            Dodaj
+            {tr('add')}
           </Button>
         </>
       }
     >
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Nazwa" help="np. spec — tak jak w wymaganiach bramki">
+          <Field label={tr('name')} help={tr('eGSpecAsIn')}>
             {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} data-autofocus />}
           </Field>
-          <Field label="Tytuł">{(p) => <Input {...p} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>
+          <Field label={tr('title')}>{(p) => <Input {...p} value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>
         </div>
-        <Field label="Treść (markdown)">{(p) => <Textarea {...p} rows={10} value={body} onChange={(e) => setBody(e.target.value)} className="font-mono text-[13px]" />}</Field>
+        <Field label={tr('contentMarkdown')}>{(p) => <Textarea {...p} rows={10} value={body} onChange={(e) => setBody(e.target.value)} className="font-mono text-[13px]" />}</Field>
       </div>
     </Dialog>
   );

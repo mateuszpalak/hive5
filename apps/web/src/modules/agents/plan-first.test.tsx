@@ -147,7 +147,7 @@ describe('PlanDecisionSlot (Dashboard / Inbox, PLQ-438)', () => {
     get.mockImplementation(async () => ({ plan }));
     const onDecided = vi.fn();
     wrap(<PlanDecisionSlot decision={{ kind: 'plan', ref: { planId: plan.id, runId: 'r1', version: '2' } }} onDecided={onDecided} />);
-    expect(await screen.findByText('Plan do akceptacji — wersja 2')).toBeTruthy();
+    expect(await screen.findByText('Plan do akceptacji: wersja 2')).toBeTruthy();
     expect(get).toHaveBeenCalledWith(`/api/agents/plans/${plan.id}`);
     fireEvent.click(screen.getByRole('button', { name: 'Popraw plan…' }));
     fireEvent.change(screen.getByLabelText('Co poprawić w planie'), { target: { value: 'Najpierw testy' } });
