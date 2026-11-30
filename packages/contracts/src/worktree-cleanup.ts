@@ -2,12 +2,13 @@ import { z } from 'zod';
 import type { Id, IsoDate } from './domain.ts';
 
 /**
- * PLQ-437: cleaning up an agent's task worktree (`hive/task-<n>`) after its pull request was
- * merged on GitHub. The organisation chooses what happens („Usuwaj worktree po scaleniu”):
+ * PLQ-437: cleaning up an agent's server worktree (`hive/task-<n>`, `hive/run-<id>`) after its
+ * pull request was merged on GitHub. The organisation chooses what happens ("remove worktree
+ * after merge"):
  *
  * - `auto` : remove the worktree right away when nothing would be lost (clean files, the
  *   worktree's commit is in the merged PR, no agent working there); otherwise ask
- * - `ask`  : a person decides („Usuń worktree” / „Zostaw”); the default
+ * - `ask`  : a person decides ("Remove worktree" / "Keep"); the default
  * - `never`: leave the worktree on disk
  *
  * The branch always stays. Only server worktrees are tracked: device runs work in the person's
@@ -39,6 +40,8 @@ export interface WorktreeCleanup {
   taskTitle: string | null;
   projectId: Id | null;
   projectName: string | null;
+  /** D36: the project repository of the worktree; null on servers or worktrees from before D36 */
+  repoId?: Id | null;
   branch: string;
   /** GitHub `owner/name` */
   repo: string;
@@ -63,9 +66,3 @@ export interface WorktreeCleanupListing {
   canManage: boolean;
   cleanups: WorktreeCleanup[];
 }
-
-export const WORKTREE_CLEANUP_BLOCKER_LABEL: Record<WorktreeCleanupBlocker, string> = {
-  dirty: 'Niezapisane zmiany w plikach',
-  unmerged_commits: 'Commity spoza scalonego PR',
-  active_run: 'Agent pracuje teraz w tym worktree',
-};

@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, FolderGit2, Trash2 } from 'lucide-react';
-import { WORKTREE_CLEANUP_BLOCKER_LABEL, type Id, type WorktreeCleanup, type WorktreeCleanupListing, type WorktreeCleanupStatus, type WorktreeMergeCleanup } from '@hive/contracts';
+import type { Id, WorktreeCleanup, WorktreeCleanupBlocker, WorktreeCleanupListing, WorktreeCleanupStatus, WorktreeMergeCleanup } from '@hive/contracts';
 import { api, useServerCapability, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, Field, Select, Spinner, toast, type BadgeTone } from '@/ui';
 import { relativeTime } from './format';
 
 /**
- * PLQ-437 Settings › Worktree agentów: „Usuwaj worktree po scaleniu” (admins) and the worktrees
- * of merged pull requests that wait for a decision. The branch always stays.
+ * PLQ-437 Settings > Agent worktrees: the "remove worktree after merge" setting (admins) and the
+ * worktrees of merged pull requests that wait for a decision. The branch always stays.
  */
 
 export const worktreeCleanupKeys = {
@@ -25,6 +25,12 @@ const MODE_HELP: Record<WorktreeMergeCleanup, string> = {
   auto: 'Worktree znika od razu po scaleniu PR, jeśli nic by nie przepadło. W innym razie Hive5 pyta.',
   ask: 'Po scaleniu PR osoby, które uruchamiały tam agenta, dostają pytanie, czy usunąć worktree.',
   never: 'Worktree zostają na serwerze, dopóki ktoś ich nie usunie.',
+};
+
+const BLOCKER_LABEL: Record<WorktreeCleanupBlocker, string> = {
+  dirty: 'Niezapisane zmiany w plikach',
+  unmerged_commits: 'Commity spoza scalonego PR',
+  active_run: 'Agent pracuje teraz w tym worktree',
 };
 
 const STATUS: Record<WorktreeCleanupStatus, { label: string; tone: BadgeTone }> = {
@@ -98,7 +104,7 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
           {cleanup.status === 'pending' &&
             cleanup.blockers.map((b) => (
               <Badge key={b} tone="warning">
-                {WORKTREE_CLEANUP_BLOCKER_LABEL[b]}
+                {BLOCKER_LABEL[b]}
               </Badge>
             ))}
           {cleanup.decidedByName && cleanup.status !== 'pending' && <span className="text-xs text-muted">{cleanup.decidedByName}</span>}
@@ -127,7 +133,7 @@ function CleanupRow({ cleanup }: { cleanup: WorktreeCleanup }) {
   );
 }
 
-/** Settings › Worktree agentów */
+/** Settings > Agent worktrees */
 export function WorktreeCleanupPanel() {
   const supported = useServerCapability('worktree-cleanup') !== false;
   const query = useWorktreeCleanups();
@@ -146,7 +152,7 @@ export function WorktreeCleanupPanel() {
       <Card>
         <CardHeader
           title="Usuwaj worktree po scaleniu"
-          description="Agent pracuje nad zadaniem w osobnym worktree na serwerze (gałąź hive/task-…). Gdy jego pull request zostanie scalony na GitHubie, worktree nie jest już potrzebne. Gałąź zawsze zostaje."
+          description="Agent pracuje nad zadaniem w osobnym worktree na serwerze (gałąź hive/task-… albo hive/run-…). Gdy jego pull request zostanie scalony na GitHubie, worktree nie jest już potrzebne. Gałąź zawsze zostaje."
         />
         <div className="space-y-2 px-4 pb-4">
           {query.isLoading ? (
@@ -174,7 +180,7 @@ export function WorktreeCleanupPanel() {
           <CardHeader title="Worktree po scalonych PR" description={data.canManage ? 'Wszystkie w organizacji.' : 'Te, w których uruchamiałeś agenta.'} />
           <div className="px-4 pb-3">
             {pending.length + history.length === 0 ? (
-              <p className="pb-2 text-sm text-muted">Na razie nic. Pojawią się tu worktree zadań, których PR został scalony.</p>
+              <p className="pb-2 text-sm text-muted">Na razie nic. Pojawią się tu worktree agentów, których PR został scalony.</p>
             ) : (
               <ul className="divide-y divide-border" aria-label="Worktree po scalonych PR">
                 {[...pending, ...history].map((c) => (

@@ -46,7 +46,7 @@ export default defineWebModule({
     { id: 'agents-permission-rules', label: 'Reguły zgód', icon: ShieldCheck, order: 16, component: PermissionRulesPanel },
     // PLQ-434: always-ask commands — everyone sees them, admins add their own
     { id: 'agents-stop-rules', label: 'Reguły zatrzymania', icon: OctagonPause, order: 17, component: StopRulesPanel },
-    // PLQ-437: „Usuwaj worktree po scaleniu” (admins) and the merged PRs' worktrees waiting for a decision
+    // PLQ-437: "remove worktree after merge" (admins) and the merged PRs' worktrees waiting for a decision
     { id: 'agents-worktrees', label: 'Worktree agentów', icon: FolderGit2, order: 18, component: WorktreeCleanupPanel },
   ],
   // "Simple / Technical": how agents answer this person (F10)

@@ -1,8 +1,8 @@
--- PLQ-437: cleaning up task worktrees after their pull request was merged on GitHub.
+-- PLQ-437: cleaning up agent worktrees after their pull request was merged on GitHub.
 --
--- agent_worktree_settings: the organisation's „Usuwaj worktree po scaleniu” (auto / ask / never);
---   no row = the default `ask`.
--- agent_worktree_cleanups: one row per merged PR that matched a server task worktree: removed right
+-- agent_worktree_settings: the organisation's "remove worktree after merge" setting
+--   (auto / ask / never); no row = the default `ask`.
+-- agent_worktree_cleanups: one row per merged PR that matched a server agent worktree: removed right
 --   away (`auto`), or waiting for a person (`pending`), then `removed` / `kept` / `failed`. The
 --   branch always stays.
 
@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS agent_worktree_cleanups (
   -- no FK: the tasks module (4xx) migrates after agents
   task_id          uuid,
   project_id       uuid REFERENCES projects (id) ON DELETE SET NULL,
+  -- D36: the project repository of the worktree (NULL = the project's legacy settings); a plain
+  -- uuid like agent_runs.repo_id: a deleted repository is looked up as missing
+  repo_id          uuid,
   workspace        text NOT NULL,
   branch           text NOT NULL,
   repo             text NOT NULL,
