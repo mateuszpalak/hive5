@@ -14,7 +14,6 @@ import {
   type InboxService,
   type OrgRole,
   type Reminder,
-  systemMessageI18n,
   type ServerLocale,
   type ServerMessage,
 } from '@hive/contracts';
@@ -28,6 +27,7 @@ import { agentActivitySource, decisionsSource, draftsSource, listReminders, remi
 import { remindersService, usageService } from './shims.ts';
 import { dashboardUsage, type DashboardUsageResponse } from './usage.ts';
 import { viewerLocale } from './locale.ts';
+import { messageBody } from './text.ts';
 
 /**
  * Inbox (PLAN §15.1 p.9, preview feature `inbox`) + the "Reminders" and "Agent cost"
@@ -279,11 +279,6 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
     if (q.threadId && !rows.some((r) => r.id === q.threadId)) throw notFound(sm('threadNotFound'));
     const draft = await repo.draft(who.orgId, who.userId, q.channelId, q.threadId ?? null);
     const t = (m: ServerMessage) => renderServerMessage(who.locale, m);
-    // a system message (archive notice, …) in the viewer's language (PLQ-485 `metadata.i18n`)
-    const systemBody = (r: MessageRow) => {
-      const i18n = r.authorKind === 'system' ? systemMessageI18n(r.metadata) : null;
-      return i18n ? t(i18n) : r.body;
-    };
     return {
       ...access,
       threadId: q.threadId ?? null,
@@ -296,7 +291,7 @@ export function registerInbox(ctx: ModuleContext, dashboardContributors: () => D
           id: r.authorId,
           name: r.authorName ?? (r.authorKind === 'system' ? 'Hive5' : t(sm('card.unknownAuthor'))),
         },
-        body: r.deletedAt ? t(sm('card.messageDeleted')) : systemBody(r).replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`),
+        body: r.deletedAt ? t(sm('card.messageDeleted')) : messageBody(who.locale, r).replace(MENTION_MARKUP_RE, (_m, name: string) => `@${name}`),
         createdAt: r.createdAt,
         replyCount: r.replyCount,
       })),

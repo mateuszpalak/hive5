@@ -259,6 +259,57 @@ describe('conversation and drafts', () => {
   });
 });
 
+describe('system replies in the viewer language (PLQ-491)', () => {
+  const inboxIn = async (token: string, locale: 'en' | 'pl') => {
+    const res = await t.app.inject({ method: 'GET', url: '/api/dashboard/inbox?filter=threads', headers: { ...t.bearer(token), 'x-hive-locale': locale } });
+    return res.json() as InboxResponse;
+  };
+  const conversationIn = async (token: string, locale: 'en' | 'pl', root: Id) => {
+    const res = await t.app.inject({ method: 'GET', url: `/api/dashboard/inbox/conversation?channelId=${channelId}&threadId=${root}`, headers: { ...t.bearer(token), 'x-hive-locale': locale } });
+    return res.json() as ConversationResponse;
+  };
+  /** A thread Ala took part in whose latest reply is a system message with this body and metadata. */
+  async function threadWithSystemReply(body: string, metadata: object): Promise<Id> {
+    const root = (await post(ala.token, channelId, `System thread ${crypto.randomUUID()}`)).body.message.id;
+    await post(ala.token, channelId, 'Watching this', root);
+    await t.db`
+      INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, body, metadata)
+      VALUES (${orgId}, ${channelId}, ${root}, 'system', ${body}, ${t.db.json(metadata as never)})`;
+    return root;
+  }
+  const previewOf = (res: InboxResponse, root: Id) => res.items.find((i) => i.id === `thread:${channelId}:${root}`)?.preview;
+
+  it('renders metadata.i18n for an English and a Polish viewer, like the conversation panel', async () => {
+    const root = await threadWithSystemReply('Bob restored the channel from the archive.', { notice: true, i18n: { key: 'notice.channelRestored', params: { name: 'Bob' } } });
+    expect(previewOf(await inboxIn(ala.token, 'en'), root)).toBe('Hive5: Bob restored the channel from the archive.');
+    expect(previewOf(await inboxIn(ala.token, 'pl'), root)).toBe('Hive5: Kanał przywrócony z archiwum przez Bob.');
+    expect((await conversationIn(ala.token, 'pl', root)).messages.at(-1)?.body).toBe('Kanał przywrócony z archiwum przez Bob.');
+
+    const noParams = await threadWithSystemReply('The agents module is unavailable; the agent cannot reply now.', { kind: 'agent_unavailable', i18n: { key: 'notice.agentUnavailable' } });
+    expect(previewOf(await inboxIn(ala.token, 'en'), noParams)).toBe('Hive5: The agents module is unavailable; the agent cannot reply now.');
+    expect(previewOf(await inboxIn(ala.token, 'pl'), noParams)).toBe('Hive5: Moduł agentów jest niedostępny; agent nie może teraz odpowiedzieć.');
+  });
+
+  it('falls back to the stored body without a usable metadata.i18n', async () => {
+    const plain = await threadWithSystemReply('Legacy notice without a translation', { notice: true });
+    const unknown = await threadWithSystemReply('Notice with an unknown key', { i18n: { key: 'no.such.key' } });
+    for (const locale of ['en', 'pl'] as const) {
+      const res = await inboxIn(ala.token, locale);
+      expect(previewOf(res, plain)).toBe('Hive5: Legacy notice without a translation');
+      expect(previewOf(res, unknown)).toBe('Hive5: Notice with an unknown key');
+    }
+  });
+
+  it('never reads metadata.i18n of a message written by a person', async () => {
+    const root = (await post(ala.token, channelId, `Person thread ${crypto.randomUUID()}`)).body.message.id;
+    await post(ala.token, channelId, 'Watching this', root);
+    await t.db`
+      INSERT INTO chat_messages (org_id, channel_id, thread_id, author_kind, author_id, body, metadata)
+      VALUES (${orgId}, ${channelId}, ${root}, 'user', ${bob.id}, 'Plain words from Bob', ${t.db.json({ i18n: { key: 'notice.agentUnavailable' } } as never)})`;
+    expect(previewOf(await inboxIn(ala.token, 'pl'), root)).toBe('Bob: Plain words from Bob');
+  });
+});
+
 describe('agent activity and usage', () => {
   let agentId: Id;
   beforeAll(async () => {
