@@ -243,8 +243,9 @@ fn schemas() -> Value {
             ("connectedAt", nullable(s("string"))),
             ("activeRuns", s("integer")),
             ("projects", str_map()),
+            ("repos", str_map()),
         ],
-        &["state", "server", "deviceId", "lastError", "connectedAt", "activeRuns", "projects"],
+        &["state", "server", "deviceId", "lastError", "connectedAt", "activeRuns", "projects", "repos"],
     );
     let daemon_info = obj(
         &[
@@ -565,11 +566,12 @@ pub fn document() -> Value {
         method("runner.status", "Runner mode state.", vec![], obj(&[("runner", r("RunnerInfo"))], &["runner"]), &[]),
         method(
             "runner.configure",
-            "Store the server + device token (+ project mapping) and start the runner.",
+            "Store the server + device token (+ project and repository mapping) and start the runner.",
             vec![
                 param("server", s("string"), true),
                 param("deviceToken", s("string"), true),
                 param("projects", json!({"type": "object", "additionalProperties": {"type": ["string", "null"]}}), false),
+                param("repos", json!({"type": "object", "additionalProperties": {"type": ["string", "null"]}}), false),
                 param("enable", s("boolean"), false),
                 param("maxConcurrentRuns", s("integer"), false),
             ],

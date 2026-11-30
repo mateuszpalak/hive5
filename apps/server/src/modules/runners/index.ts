@@ -122,6 +122,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   const service: RunnersServiceImpl = {
     setOrphanHandler: (handler) => hub.setOrphanHandler(handler),
     protocolOf: (deviceId) => hub.protocolOf(deviceId),
+    supportsFeature: (deviceId, feature) => hub.supportsFeature(deviceId, feature),
     async resolveDevice(userId, orgId, target) {
       const parsed = parseRunnerTarget(target);
       if (!parsed || parsed.kind === 'server') return null;

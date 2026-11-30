@@ -5,7 +5,8 @@ import { CheckCircle2, Copy, Cpu, FileText, FolderOpen, Link2, Link2Off, Refresh
 import type { Device, PairingStartResponse } from '@hive/contracts';
 import { platform, useSession, runnerStateLabel, type LocalCoreSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Markdown, Select, Spinner, StatusDot, Switch, toast } from '@/ui';
-import { pairingApi, runnerKeys, useLocalClaude, useLocalCore, useLocalRunner, useProjects, useRevokeDevice } from './api';
+import { pairingApi, runnerKeys, useDeviceRepos, useLocalClaude, useLocalCore, useLocalRunner, useProjects, useRevokeDevice } from './api';
+import { devicePathGroups, mappedDirectories, pathPatch, type DeviceMapping, type DevicePathRow } from './repo-paths';
 import { osLabel, pairThisDevice, PairingCancelled } from './pairing';
 
 const copy = (text: string) =>
@@ -16,7 +17,7 @@ const copy = (text: string) =>
 
 /**
  * Ustawienia → Urządzenia → "To urządzenie" (desktop app only): one-click pairing, sharing the
- * device as a runner, local Claude Code login, project → local repository mapping, background mode.
+ * device as a runner, local Claude Code login, repository → local path mapping, background mode.
  */
 export function ThisDeviceCard({ devices, memberName }: { devices: Device[]; memberName: (id: string) => string }) {
   const local = useLocalCore();
@@ -190,7 +191,7 @@ function PairedSettings({
           <p className="text-muted">Rozpoczęte przebiegi kończą się, nawet gdy zamkniesz okno Hive5. Wyłączone: Hive5 Core zatrzymuje się razem z aplikacją.</p>
         </div>
       </div>
-      <ProjectPaths projects={runner.data?.projects ?? {}} enabled={shareDevice} />
+      <ProjectPaths mapping={{ projects: runner.data?.projects ?? {}, repos: runner.data?.repos }} enabled={shareDevice} />
       <div className="flex justify-end">
         <Button size="sm" variant="ghost" icon={<Link2Off className="size-4" />} onClick={onUnpair}>
           Odłącz to urządzenie
@@ -200,20 +201,26 @@ function PairedSettings({
   );
 }
 
-/** project → local repository path (runner.configure projects) */
-function ProjectPaths({ projects, enabled }: { projects: Record<string, string>; enabled: boolean }) {
+/**
+ * Local paths of the projects' repositories (PLQ-455, D36): one path per repository
+ * (`runner.configure {repos}`); a project without repositories, an older server or an older Hive5
+ * Core keep one path per project (`projects`), which is also the primary repository's fallback.
+ */
+function ProjectPaths({ mapping, enabled }: { mapping: DeviceMapping; enabled: boolean }) {
   const list = useProjects();
+  const repos = useDeviceRepos();
   const qc = useQueryClient();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
-  const value = (id: string) => draft[id] ?? projects[id] ?? '';
+  const groups = devicePathGroups(list.data ?? [], repos.repos, mapping);
+  const perRepo = groups.some((g) => g.rows.some((r) => r.kind === 'repo'));
 
-  const save = async (projectId: string, path: string | null) => {
-    setSaving(projectId);
+  const save = async (row: DevicePathRow, path: string | null) => {
+    setSaving(row.key);
     try {
       if (path) await platform.core.checkRepoPath(path);
-      await platform.core.configureRunner({ server: platform.serverUrl(), projects: { [projectId]: path }, enable: enabled });
-      setDraft(({ [projectId]: _drop, ...rest }) => rest);
+      await platform.core.configureRunner({ server: platform.serverUrl(), ...pathPatch(row, path), enable: enabled });
+      setDraft(({ [row.key]: _drop, ...rest }) => rest);
       toast.success(path ? 'Zapisano ścieżkę repozytorium' : 'Usunięto ścieżkę');
       void qc.invalidateQueries({ queryKey: runnerKeys.localRunner });
     } catch (err) {
@@ -223,57 +230,79 @@ function ProjectPaths({ projects, enabled }: { projects: Record<string, string>;
     }
   };
 
+  const pathRow = (row: DevicePathRow, nested: boolean) => {
+    const v = draft[row.key] ?? row.path;
+    const dirty = draft[row.key] !== undefined && draft[row.key] !== row.path;
+    const what = row.kind === 'repo' ? `repozytorium ${row.label}` : `projektu ${row.label}`;
+    return (
+      <div key={row.key} className={nested ? 'flex flex-wrap items-center gap-2 py-1' : 'flex flex-wrap items-center gap-2'}>
+        <div className="w-40 min-w-0 shrink-0">
+          <p className="flex min-w-0 items-center gap-1 text-sm font-medium">
+            <span className="truncate">{row.label}</span>
+            {row.primary && <Badge tone="neutral">Główne</Badge>}
+          </p>
+          {row.detail && <p className="truncate text-xs text-muted">{row.detail}</p>}
+        </div>
+        <Input
+          className="min-w-48 flex-1 font-mono text-xs"
+          value={v}
+          placeholder={row.fallback ?? '/ścieżka/do/repozytorium'}
+          aria-label={`Ścieżka ${what}`}
+          onChange={(e) => setDraft((d) => ({ ...d, [row.key]: e.target.value }))}
+        />
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Wybierz folder"
+          onClick={() =>
+            void platform.core
+              .pickFolder(row.kind === 'repo' ? `Repozytorium ${row.label}` : `Repozytorium projektu ${row.label}`)
+              .then((dir) => dir && setDraft((d) => ({ ...d, [row.key]: dir })))
+              .catch((err: Error) => toast.error('Nie udało się otworzyć wyboru folderu', { description: err.message }))
+          }
+        >
+          <FolderOpen className="size-4" />
+        </Button>
+        {dirty ? (
+          <Button size="sm" variant="primary" loading={saving === row.key} onClick={() => void save(row, v.trim() || null)}>
+            Zapisz
+          </Button>
+        ) : row.path ? (
+          <Button size="sm" variant="ghost" loading={saving === row.key} onClick={() => void save(row, null)}>
+            Usuń
+          </Button>
+        ) : null}
+        {row.fallback && !dirty && <p className="w-full text-xs text-muted">Bez własnej ścieżki używa ścieżki projektu: {row.fallback}</p>}
+      </div>
+    );
+  };
+
   return (
     <div>
-      <p className="text-sm font-medium">Projekty → lokalne repozytoria</p>
-      <p className="mb-2 text-xs text-muted">Agent pracujący nad zadaniem projektu działa w tym katalogu (Twoje repozytorium git, Twoje uprawnienia git).</p>
-      {list.isLoading ? (
+      <p className="text-sm font-medium">{perRepo ? 'Repozytoria projektów → lokalne ścieżki' : 'Projekty → lokalne repozytoria'}</p>
+      <p className="mb-2 text-xs text-muted">
+        {perRepo
+          ? 'Agent pracujący nad zadaniem działa w katalogu repozytorium, które wskazuje zadanie (Twoje repozytorium git, Twoje uprawnienia git).'
+          : 'Agent pracujący nad zadaniem projektu działa w tym katalogu (Twoje repozytorium git, Twoje uprawnienia git).'}
+      </p>
+      {list.isLoading || repos.isLoading ? (
         <Spinner />
-      ) : (list.data ?? []).length === 0 ? (
+      ) : groups.length === 0 ? (
         <p className="text-sm text-muted">Brak projektów w organizacji.</p>
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border">
-          {(list.data ?? []).map((p) => {
-            const v = value(p.id);
-            const dirty = draft[p.id] !== undefined && draft[p.id] !== (projects[p.id] ?? '');
-            return (
-              <li key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <div className="w-40 min-w-0 shrink-0">
-                  <p className="truncate text-sm font-medium">{p.name}</p>
-                  {p.settings.githubRepo && <p className="truncate text-xs text-muted">{p.settings.githubRepo}</p>}
-                </div>
-                <Input
-                  className="min-w-48 flex-1 font-mono text-xs"
-                  value={v}
-                  placeholder="/ścieżka/do/repozytorium"
-                  aria-label={`Ścieżka repozytorium projektu ${p.name}`}
-                  onChange={(e) => setDraft((d) => ({ ...d, [p.id]: e.target.value }))}
-                />
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Wybierz folder"
-                  onClick={() =>
-                    void platform.core
-                      .pickFolder(`Repozytorium projektu ${p.name}`)
-                      .then((dir) => dir && setDraft((d) => ({ ...d, [p.id]: dir })))
-                      .catch((err: Error) => toast.error('Nie udało się otworzyć wyboru folderu', { description: err.message }))
-                  }
-                >
-                  <FolderOpen className="size-4" />
-                </Button>
-                {dirty ? (
-                  <Button size="sm" variant="primary" loading={saving === p.id} onClick={() => void save(p.id, v.trim() || null)}>
-                    Zapisz
-                  </Button>
-                ) : projects[p.id] ? (
-                  <Button size="sm" variant="ghost" loading={saving === p.id} onClick={() => void save(p.id, null)}>
-                    Usuń
-                  </Button>
-                ) : null}
+          {groups.map((g) =>
+            g.rows.length === 1 && g.rows[0]!.kind === 'project' ? (
+              <li key={g.project.id} className="px-3 py-2">
+                {pathRow(g.rows[0]!, false)}
               </li>
-            );
-          })}
+            ) : (
+              <li key={g.project.id} className="px-3 py-2">
+                <p className="mb-1 text-xs font-medium text-muted">{g.project.name}</p>
+                {g.rows.map((row) => pathRow(row, true))}
+              </li>
+            ),
+          )}
         </ul>
       )}
     </div>
@@ -560,10 +589,10 @@ function TranscriptDialog({ session, onClose }: { session: LocalCoreSession; onC
 function NewTerminalDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (s: LocalCoreSession) => void }) {
   const runner = useLocalRunner(true);
   const projects = useProjects();
-  const mapped = Object.entries(runner.data?.projects ?? {});
-  const [cwd, setCwd] = useState(mapped[0]?.[1] ?? '');
+  const repos = useDeviceRepos();
+  const mapped = mappedDirectories(projects.data ?? [], repos.repos ?? [], { projects: runner.data?.projects ?? {}, repos: runner.data?.repos });
+  const [cwd, setCwd] = useState(mapped[0]?.path ?? '');
   const [busy, setBusy] = useState(false);
-  const name = (id: string) => projects.data?.find((p) => p.id === id)?.name ?? id;
   const start = async () => {
     setBusy(true);
     try {
@@ -592,14 +621,14 @@ function NewTerminalDialog({ onClose, onStarted }: { onClose: () => void; onStar
       }
     >
       {mapped.length === 0 ? (
-        <p className="text-sm text-muted">Najpierw przypisz lokalne repozytorium do projektu (sekcja „Projekty” wyżej).</p>
+        <p className="text-sm text-muted">Najpierw przypisz lokalną ścieżkę repozytorium (sekcja z projektami wyżej).</p>
       ) : (
         <Field label="Katalog">
           {(p) => (
             <Select {...p} value={cwd} onChange={(e) => setCwd(e.target.value)}>
-              {mapped.map(([id, path]) => (
-                <option key={id} value={path}>
-                  {name(id)} — {path}
+              {mapped.map((d) => (
+                <option key={d.path} value={d.path}>
+                  {d.label}: {d.path}
                 </option>
               ))}
             </Select>

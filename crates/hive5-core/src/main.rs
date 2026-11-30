@@ -185,6 +185,9 @@ enum Cmd {
         /// project mapping id=/abs/path
         #[arg(long = "project")]
         projects: Vec<String>,
+        /// repository mapping repoId=/abs/path (PLQ-455)
+        #[arg(long = "repo")]
+        repos: Vec<String>,
         #[command(flatten)]
         daemon: DaemonOpts,
     },
@@ -262,7 +265,9 @@ fn main() -> ExitCode {
     let code = match cmd {
         Cmd::Daemon(o) => daemon(&root.loc, o),
         Cmd::Server(ServerCmd::Start(o)) => daemon(&root.loc, DaemonOpts { foreground: false, ..o }),
-        Cmd::Runner { server, device_token, token_file, name, projects, daemon: o } => runner(&root.loc, server, device_token, token_file, name, projects, o),
+        Cmd::Runner { server, device_token, token_file, name, projects, repos, daemon: o } => {
+            runner(&root.loc, server, device_token, token_file, name, Mappings { projects, repos }, o)
+        }
         Cmd::Hook { config, state } => hive5_core::hook::run(&config, &state),
         Cmd::McpPermission { socket } => {
             hive5_core::process::init_tracing(None);
@@ -334,13 +339,19 @@ fn daemon(loc: &Loc, o: DaemonOpts) -> i32 {
     })
 }
 
+/// `--project id=path` and `--repo id=path` of `hive5-core runner`
+struct Mappings {
+    projects: Vec<String>,
+    repos: Vec<String>,
+}
+
 fn runner(
     loc: &Loc,
     server: Option<String>,
     token: Option<String>,
     token_file: Option<PathBuf>,
     name: Option<String>,
-    projects: Vec<String>,
+    mappings: Mappings,
     o: DaemonOpts,
 ) -> i32 {
     let paths = loc.paths();
@@ -376,12 +387,19 @@ fn runner(
     if name.is_some() {
         cfg.name = name;
     }
-    for p in projects {
+    for p in mappings.projects {
         let Some((id, path)) = p.split_once('=') else {
             eprintln!("hive5-core: --project oczekuje id=/ścieżka");
             return exit::USAGE;
         };
         cfg.projects.insert(id.to_string(), path.to_string());
+    }
+    for p in mappings.repos {
+        let Some((id, path)) = p.split_once('=') else {
+            eprintln!("hive5-core: --repo oczekuje id=/ścieżka");
+            return exit::USAGE;
+        };
+        cfg.repos.insert(id.to_string(), path.to_string());
     }
     if cfg.server.is_none() || hive5_core::runner::read_token(&paths).is_none() {
         eprintln!("hive5-core: brak serwera lub tokenu — użyj --server i --device-token albo hive5-core pair");

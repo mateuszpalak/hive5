@@ -9,6 +9,7 @@ import {
   type Project,
   type ProjectRepo,
   type RepoRoute,
+  type RunnerJobRepo,
   type Task,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
@@ -150,4 +151,17 @@ export async function askForRepo(ctx: ModuleContext, input: AskRepoInput): Promi
   if (repo) return { kind: 'chosen', repo, by: final.answer?.answeredBy.name ?? 'osoba' };
   if (final.status === 'answered') return { kind: 'unanswered', reason: 'odpowiedź nie wskazuje żadnego z repozytoriów projektu' };
   return { kind: 'unanswered', reason: final.status === 'expired' ? 'nikt nie wybrał repozytorium w ciągu 30 minut' : 'pytanie o repozytorium anulowano' };
+}
+
+/** PLQ-455 (D36): the repository part of a device job (`RunnerJob.repo`); the device maps `id` to its local path. */
+export function runnerJobRepo(repo: ProjectRepo): RunnerJobRepo {
+  return { id: repo.id, projectId: repo.projectId, slug: repo.slug, name: repo.name, githubRepo: repo.githubRepo, defaultBranch: repo.defaultBranch, primary: repo.primary };
+}
+
+/**
+ * PLQ-455: a device without feature `repo_paths` knows only the per-project path, which is the
+ * primary repository's working copy. A job for any other repository must not go there.
+ */
+export function deviceCannotRunRepo(job: { repo?: RunnerJobRepo | null }, supportsRepoPaths: boolean): boolean {
+  return Boolean(job.repo && !job.repo.primary && !supportsRepoPaths);
 }

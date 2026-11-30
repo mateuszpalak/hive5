@@ -161,6 +161,10 @@ pub struct RunnerConfigureInput {
     #[serde(default)]
     #[specta(optional)]
     pub projects: Option<BTreeMap<String, Option<String>>>,
+    /// project repository id → local repository path (null removes the mapping; PLQ-455)
+    #[serde(default)]
+    #[specta(optional)]
+    pub repos: Option<BTreeMap<String, Option<String>>>,
     #[serde(default)]
     #[specta(optional)]
     pub enable: Option<bool>,
@@ -233,9 +237,12 @@ pub struct CoreRunnerInfo {
     pub last_error: Option<String>,
     pub connected_at: Option<String>,
     pub active_runs: u32,
-    /// project id → local repository path (runner config)
+    /// project id → local repository path (runner config; the primary repository's fallback since PLQ-455)
     #[serde(default)]
     pub projects: BTreeMap<String, String>,
+    /// project repository id → local repository path (runner config, PLQ-455)
+    #[serde(default)]
+    pub repos: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -395,8 +402,10 @@ mod tests {
 
     #[test]
     fn inputs_reject_unknown_fields() {
-        let ok: RunnerConfigureInput = serde_json::from_value(json!({"server": "https://h", "projects": {"p1": "/repo", "p2": null}})).unwrap();
+        let ok: RunnerConfigureInput =
+            serde_json::from_value(json!({"server": "https://h", "projects": {"p1": "/repo", "p2": null}, "repos": {"r1": null}})).unwrap();
         assert_eq!(ok.projects.unwrap().get("p2"), Some(&None));
+        assert_eq!(ok.repos.unwrap().get("r1"), Some(&None));
         assert!(serde_json::from_value::<RunnerConfigureInput>(json!({"server": "https://h", "command": "rm -rf /"})).is_err());
         assert!(serde_json::from_value::<TerminalStartInput>(json!({"cwd": "/r", "cols": 80, "rows": 24, "command": ["sh"]})).is_err());
     }

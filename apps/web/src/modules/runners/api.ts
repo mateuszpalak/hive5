@@ -11,10 +11,12 @@ import {
   type OrgMembersResponse,
   type PairingPollResponse,
   type PairingStartResponse,
+  type ProjectRepo,
+  type ProjectReposResponse,
   type ProjectsResponse,
   type RegisterDeviceResponse,
 } from '@hive/contracts';
-import { api, platform, useSession, useWsEvent } from '@/shell';
+import { api, platform, useServerCapability, useSession, useWsEvent } from '@/shell';
 import type { PairingApi } from './pairing';
 
 export const runnerKeys = {
@@ -24,6 +26,7 @@ export const runnerKeys = {
   localRunner: ['runners', 'local', 'runner'] as const,
   pairing: (code: string) => ['runners', 'pairing', code] as const,
   projects: (orgId: string) => ['runners', 'projects', orgId] as const,
+  repos: (orgId: string) => ['runners', 'repos', orgId] as const,
 };
 
 /** pairing endpoints (POST /api/runners/pairings …) */
@@ -72,6 +75,25 @@ export function useDecidePairing() {
 export function useProjects() {
   const { org } = useSession();
   return useQuery({ queryKey: runnerKeys.projects(org.id), queryFn: async () => (await api.get<ProjectsResponse>('/api/projects')).projects, staleTime: 60_000 });
+}
+
+/**
+ * PLQ-455 (D36): every repository of the org's projects for per-repository device paths. null
+ * while loading or against a server without `device-repo-paths` (the device then keeps one path
+ * per project). Refreshed on `project.repos.updated`.
+ */
+export function useDeviceRepos(): { repos: ProjectRepo[] | null; isLoading: boolean } {
+  const { org } = useSession();
+  const qc = useQueryClient();
+  const supported = useServerCapability('device-repo-paths') === true;
+  useWsEvent('project.repos.updated', () => void qc.invalidateQueries({ queryKey: runnerKeys.repos(org.id) }), supported);
+  const query = useQuery({
+    queryKey: runnerKeys.repos(org.id),
+    queryFn: async () => (await api.get<ProjectReposResponse>('/api/repos')).repos,
+    enabled: supported,
+    staleTime: 30_000,
+  });
+  return { repos: supported ? (query.data ?? null) : null, isLoading: supported && query.isLoading };
 }
 
 // ---- this desktop (platform.core) ----------------------------------------------------------------

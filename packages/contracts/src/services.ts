@@ -32,7 +32,7 @@ import type {
   SearchMode,
   Attachment,
 } from './domain.ts';
-import type { ClaudeCliTranscript, Runner, RunnerOrphanHandler } from './runners.ts';
+import type { ClaudeCliTranscript, Runner, RunnerFeature, RunnerOrphanHandler } from './runners.ts';
 import type { RemoteAgent, RemoteAgentMentionable, RemoteAgentTask, SendToRemoteAgentInput } from './a2a.ts';
 import type { FilesService, StoredAttachment } from './attachments.ts';
 import type { QuickJudgeInput, QuickJudgeResult } from './channel-router.ts';
@@ -524,6 +524,8 @@ export interface RunnersService {
   setOrphanHandler(handler: RunnerOrphanHandler | null): void;
   /** negotiated /ws/runner protocol of a connected device (null = offline) */
   protocolOf(deviceId: Id): number | null;
+  /** PLQ-455: the connected device announced this runner feature in its hello (false when offline) */
+  supportsFeature(deviceId: Id, feature: RunnerFeature): boolean;
   /** v2: a user's own devices in the org (team limits: who is online) */
   devicesOf?(userId: Id, orgId: Id): Promise<{ id: Id; name: string; online: boolean; myDevice: boolean }[]>;
   /** v2: devices visible to the user (own + shared; admins: all) — dashboard counters */

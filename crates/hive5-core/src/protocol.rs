@@ -841,6 +841,7 @@ pub fn sample_frames() -> Vec<Value> {
         connected_at: Some("2026-11-29T09:59:30.000Z".into()),
         active_runs: 1,
         projects: BTreeMap::from([("p_1".to_string(), "/home/ala/repo".to_string())]),
+        repos: BTreeMap::from([("r_1".to_string(), "/home/ala/payments".to_string())]),
     };
     let daemon = DaemonInfo {
         version: "0.2.0".into(),

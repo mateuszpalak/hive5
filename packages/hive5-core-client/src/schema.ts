@@ -263,6 +263,8 @@ const runnerInfoSchema = z.looseObject({
   connectedAt: nullableStr,
   activeRuns: count,
   projects: z.record(z.string(), z.string()),
+  /** PLQ-455: absent on a daemon before it */
+  repos: z.record(z.string(), z.string()).optional(),
 }) satisfies z.ZodType<CoreRunnerInfo>;
 
 const daemonInfoSchema = z.looseObject({
