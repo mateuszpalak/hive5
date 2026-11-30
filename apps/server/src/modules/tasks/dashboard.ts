@@ -5,7 +5,7 @@ const DEFAULT_LABELS: Record<string, string> = { backlog: 'Backlog', todo: 'Do z
 
 /** a task counts as an error to fix when it came from Sentry (source, dedupe key or label) */
 const SENTRY = `(t.source_kind = 'sentry' OR t.dedupe_key LIKE 'sentry:%' OR 'sentry' = ANY(t.labels))`;
-const OPEN = `NOT EXISTS (SELECT 1 FROM task_columns c WHERE c.project_id = t.project_id AND c.key = t.status AND c.is_done)`;
+const OPEN = `NOT EXISTS (SELECT 1 FROM task_columns c WHERE c.board_id = t.board_id AND c.key = t.status AND c.is_done)`;
 
 /**
  * Dashboard contribution of the tasks module (PLAN §14): tasks per status (mine / the team's),

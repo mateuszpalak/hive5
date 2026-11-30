@@ -158,7 +158,8 @@ afterAll(async () => {
 });
 
 describe('resolveStatus', () => {
-  const cols = (keys: [string, string, boolean?][]): TaskColumn[] => keys.map(([key, name, isDone], i) => ({ id: key, projectId: 'p', key, name, color: null, position: i, isDone: isDone ?? false }));
+  const cols = (keys: [string, string, boolean?][]): TaskColumn[] =>
+    keys.map(([key, name, isDone], i) => ({ id: key, projectId: 'p', boardId: 'b', key, name, color: null, position: i, isDone: isDone ?? false }));
   it('prefers the suggested key, then the column name, then done/first column', () => {
     const c = cols([
       ['inbox', 'Inbox'],

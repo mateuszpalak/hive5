@@ -70,6 +70,8 @@ export const SERVER_CAPABILITIES = [
   'herdr-live',
   /** PLQ-451 (D36): 0..N repositories per project (`/api/projects/:id/repos`, `/api/repos`) */
   'project-repos',
+  /** PLQ-452 (D36): boards in Zadania (`/api/tasks/projects/:id/boards`, `boardId` on tasks and columns) */
+  'task-boards',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);

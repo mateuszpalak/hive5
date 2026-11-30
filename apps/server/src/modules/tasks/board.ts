@@ -88,3 +88,32 @@ export function taskKeyPrefix(projectSlug: string): string {
   const letters = projectSlug.replace(/[^a-z0-9]/gi, '').toUpperCase();
   return letters.slice(0, 4) || 'TASK';
 }
+
+export const BOARD_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+export const MAX_BOARDS = 50;
+
+/** „Zespół Płatności” → "zespol-platnosci" (stable board slug, unique within the project). */
+export function boardSlugFromName(name: string, taken: Iterable<string> = []): string {
+  const base =
+    name
+      .normalize('NFKD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[łŁ]/g, 'l')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 50) || 'tablica';
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  let i = 2;
+  while (used.has(`${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
+
+/**
+ * Status of a task that moves to another board: the same column key when the target board has it,
+ * otherwise the target board's first column (D36: a task keeps its number when it changes boards).
+ */
+export function statusOnBoard(status: string, targetKeys: string[]): string {
+  return targetKeys.includes(status) ? status : (targetKeys[0] ?? status);
+}

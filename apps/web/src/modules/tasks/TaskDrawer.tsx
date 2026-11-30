@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Bot, ExternalLink, History, Link2, MessageSquare, MessageSquareText, MoreHorizontal, Pencil, Trash2, Workflow, X } from 'lucide-react';
 import { HandoffButton, ModuleSlot, platform, useSession } from '@/shell';
-import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
+import { Avatar, Badge, Button, ConfirmDialog, EmptyState, Markdown, Menu, Select, Spinner, Tabs, Textarea, cn, toast } from '@/ui';
 import { useCommentMutations, useDeleteTask, useTaskDetail, useUpdateTask } from './api';
 import { AssignAgentDialog, RunWorkflowDialog } from './dialogs';
 import { activityText, dateFromInput, dateInputValue, linkView, relativeTime, RUN_STATUS_LABEL } from './format';
@@ -117,6 +117,18 @@ function DrawerContent({ detail, onClose, labelSuggestions, embedded }: { detail
           <EditableTitle key={task.id} value={task.title} onSave={(title) => update.mutate({ title })} />
 
           <dl className="grid grid-cols-[7rem_1fr] items-center gap-x-3 gap-y-2.5 text-sm">
+            {(detail.boards?.length ?? 0) > 1 && (
+              <Prop label="Tablica">
+                {/* D36: another board of the project; the task keeps its number, its column maps by key or to the first one */}
+                <Select value={task.boardId} onChange={(e) => update.mutate({ boardId: e.target.value })} controlSize="sm" aria-label="Tablica">
+                  {detail.boards!.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              </Prop>
+            )}
             <Prop label="Status">
               <StatusSelect value={task.status} onChange={(status) => update.mutate({ status })} columns={columns} className="h-control-sm" />
             </Prop>
