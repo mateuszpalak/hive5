@@ -14,8 +14,8 @@ import type { Id, IsoDate } from './domain.ts';
  * - "Reject": the run ends.
  *
  * Plans are versioned per run (v1, v2 …): a decision names the version and applies only to the
- * latest one. Only a person in an app session decides — never an agent, never a personal API
- * token — and the decision is recorded (who, when, which version).
+ * latest one. Only a person in an app session decides (never an agent, never a personal API
+ * token) and the decision is recorded (who, when, which version).
  */
 
 /** the longest plan a run may hand over (markdown) */
@@ -27,11 +27,11 @@ export const MAX_PLAN_FEEDBACK_CHARS = 4000;
 export type RunPlanPhase = 'planning' | 'approved';
 
 /**
- * - pending            — waits for a person
+ * - pending:             waits for a person
  * - approved           : "Approve plan": the run works on it
  * - revision_requested : "Revise plan": a newer version replaces it
  * - rejected           : "Reject": the run ended
- * - cancelled          — the run ended before a decision (cancelled, failed, server gone)
+ * - cancelled:           the run ended before a decision (cancelled, failed, server gone)
  */
 export type RunPlanStatus = 'pending' | 'approved' | 'revision_requested' | 'rejected' | 'cancelled';
 export const RUN_PLAN_STATUSES = ['pending', 'approved', 'revision_requested', 'rejected', 'cancelled'] as const satisfies readonly RunPlanStatus[];
@@ -74,7 +74,7 @@ export const runPlanDecisionSchema = z.discriminatedUnion('action', [
 ]);
 export type RunPlanDecision = z.infer<typeof runPlanDecisionSchema>;
 
-/** PUT /api/agents/plan-first/channels/:channelId — the conversation's default for its agents */
+/** PUT /api/agents/plan-first/channels/:channelId: the conversation's default for its agents */
 export const planFirstChannelSchema = z.object({ planFirst: z.boolean() });
 
 export interface PlanFirstChannelSetting {

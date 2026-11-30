@@ -6,7 +6,7 @@ import { aggregate } from './aggregate.ts';
 import { registerInbox } from './inbox-routes.ts';
 
 /**
- * Dashboard (PLAN §14): the start page — what needs the signed-in person's decision, counters,
+ * Dashboard (PLAN §14): the start page: what needs the signed-in person's decision, counters,
  * their Claude limits (+ shortcut to "Team limits") and recent activity. Modules contribute
  * through the `dashboard` service (`register` in their onReady); this module only merges.
  *

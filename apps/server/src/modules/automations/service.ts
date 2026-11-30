@@ -167,7 +167,7 @@ export function createAutomationsService(deps: {
       const r = await role(userId, automation.orgId);
       if (!r) throw forbidden('You are not a member of this organization');
       // not the creator: after an admin hands the automation to someone else, it runs on *their*
-      // account (agents, memories) — only the current owner or an admin may change or run it
+      // account (agents, memories); only the current owner or an admin may change or run it
       if (automation.ownerId === userId || roleAtLeast(r, 'admin')) return;
       throw forbidden('Only the automation owner or an admin can change it');
     },

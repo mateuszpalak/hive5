@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 /**
  * Short-lived signed URLs: `<path>?exp=<unix seconds>&sig=<base64url HMAC-SHA256(path \n exp)>`.
  * The signature covers the exact path (including `thumb`/`download` variants passed in `scope`),
- * so a link cannot be reused for another file. Whoever holds the link may fetch it until `exp` —
+ * so a link cannot be reused for another file. Whoever holds the link may fetch it until `exp`;
  * the owner of the URL still re-checks that the file was not deleted.
  */
 

@@ -63,7 +63,7 @@ describe('channel template helpers', () => {
     expect(r).toEqual({
       channelName: 'inc-2026-11-26-awaria-platnosci',
       topic: 'SEV-2: Awaria płatności',
-      canvas: { title: 'Incydent: Awaria płatności', body: '# Awaria płatności\nAla 2026-11-26 #inc-2026-11-26-awaria-platnosci — {{unknown}}' },
+      canvas: { title: 'Incydent: Awaria płatności', body: '# Awaria płatności\nAla 2026-11-26 #inc-2026-11-26-awaria-platnosci – {{unknown}}' },
       missing: [],
     });
     expect(renderTemplate(s, '', { variables: {}, creator: 'Ala', project: null }).missing).toEqual(['name']);
@@ -84,10 +84,10 @@ describe('template rendering details', () => {
         { key: 'n', label: 'N', required: true },
         { key: 'start', label: 'Początek', type: 'date', default: '{{date}}' },
       ],
-      canvas: { title: 'x', body: '- {{start}} — start' },
+      canvas: { title: 'x', body: '- {{start}}: start' },
     });
-    expect(renderTemplate(s, s.canvas!.body!, { variables: { n: '4' }, creator: 'Ala', project: null, now, timeZone: 'Europe/Warsaw' }).canvas!.body).toBe('- 2026-11-27 — start');
-    expect(renderTemplate(s, s.canvas!.body!, { variables: { n: '4', start: '2026-11-30' }, creator: 'Ala', project: null, now }).canvas!.body).toBe('- 2026-11-30 — start');
+    expect(renderTemplate(s, s.canvas!.body!, { variables: { n: '4' }, creator: 'Ala', project: null, now, timeZone: 'Europe/Warsaw' }).canvas!.body).toBe('- 2026-11-27: start');
+    expect(renderTemplate(s, s.canvas!.body!, { variables: { n: '4', start: '2026-11-30' }, creator: 'Ala', project: null, now }).canvas!.body).toBe('- 2026-11-30: start');
   });
 
   it('leaves empty variables out of the topic and marks them in the document', () => {
@@ -251,7 +251,7 @@ describe('"New channel from a template" API', () => {
     expect(res.body.items.map((i) => i.slug).sort()).toEqual(['inc', 'plain']);
     const all = await api<{ items: CatalogItemView[] }>('GET', '/api/marketplace/items', bob.token);
     expect(all.body.items.some((i) => i.kind === 'channel-template')).toBe(true);
-    // `channel-template` is a contract kind (MARKETPLACE_KINDS) — the service lists it too
+    // `channel-template` is a contract kind (MARKETPLACE_KINDS); the service lists it too
     expect((await t.services.marketplace.list({ orgId })).some((i) => i.kind === 'channel-template')).toBe(true);
     const detail = await api<{ item: { content: string; entry: string } }>('GET', '/api/marketplace/items/channel-template/inc', bob.token);
     expect(detail.body.item).toMatchObject({ entry: 'CANVAS.md', content: expect.stringContaining('{{owner}}') });

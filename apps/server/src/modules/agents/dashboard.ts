@@ -6,7 +6,7 @@ import { createUsageService } from './usage.ts';
  * Dashboard contribution of the agents module (PLAN §14): tool approvals waiting for the person
  * (ask-first prompts of runs on their account), agents working now, and recently finished runs
  * the person may see (their own / executed for them / org-level runs), and (v3, PLAN §15.1 p.8)
- * the token use and cost of agent turns — the viewer's own, or the whole org for admins.
+ * the token use and cost of agent turns: the viewer's own, or the whole org for admins.
  */
 type DecisionSource = (orgId: Id, userId: Id) => Promise<DashboardDecision[]>;
 
@@ -43,7 +43,7 @@ export function agentsDashboard(
         ref: { approvalId: a.id, runId: a.runId, ...riskToRef(approvalRisk(a)) },
         from: a.agentName,
       }));
-      // the agent proposes new instructions for itself — its owner decides (learning.ts)
+      // the agent proposes new instructions for itself: its owner decides (learning.ts)
       if (extra.proposals) decisions.push(...(await extra.proposals(q.orgId, q.userId)));
       // F7: runs paused at 95 % of the person's limit · F12: agent chains waiting for them
       if (extra.limitPauses) decisions.push(...(await extra.limitPauses(q.orgId, q.userId)));

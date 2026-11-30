@@ -9,11 +9,11 @@ const MAX_BODY = 5 * 1024 * 1024;
 const rawBodies = new WeakMap<object, string>();
 
 /**
- * `POST /webhooks/<app>/<orgId>` — entry point for integration webhooks (GitHub, Sentry, Linear …).
+ * `POST /webhooks/<app>/<orgId>`: entry point for integration webhooks (GitHub, Sentry, Linear …).
  * Configure the external system to send `application/json`. The installed app plugin verifies
  * the signature over the raw body and turns the request into events, which are fed to
  * automations (`kind: webhook, source: <app>`) and the internal bus (`integration.event`).
- * No session auth — the plugin's `verify` is the authentication.
+ * No session auth; the plugin's `verify` is the authentication.
  */
 export function registerWebhooks(ctx: ModuleContext, service: MarketplaceServiceImpl): void {
   ctx.rootApp.post(

@@ -29,7 +29,7 @@ const normHeading = (s: string) =>
     .trim();
 
 /**
- * Append `text` to the document — at the end, or at the end of the section whose heading matches
+ * Append `text` to the document: at the end, or at the end of the section whose heading matches
  * `section` (case and diacritics insensitive; "cafe log" matches "## Café log"). The section ends
  * before the next heading of the same or a higher level. A missing section is created at the end
  * as a `##` heading. Code fences are respected (a `#` line inside ``` is not a heading).

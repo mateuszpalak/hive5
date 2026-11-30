@@ -4,7 +4,7 @@ import type { ServiceRegistry } from '../../../sdk.ts';
 import { callsLongRunningTool } from '../run-mcp.ts';
 import { buildHiveTools } from '../tools.ts';
 
-/** PLQ-432 — the `request_decision` tool against a fake decisions service (no DB). */
+/** PLQ-432: the `request_decision` tool against a fake decisions service (no DB). */
 
 const pending: Decision = {
   id: 'd1',

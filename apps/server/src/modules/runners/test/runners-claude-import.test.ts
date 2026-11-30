@@ -20,7 +20,7 @@ import { createTestApp, type TestApp } from '../../../../test/helpers.ts';
 import { fakeState, writeFakePlugins } from '../../../../test/fake-provider.ts';
 
 /**
- * PLQ-436: Claude Code CLI conversations of a device — listed and read on the device only when the
+ * PLQ-436: Claude Code CLI conversations of a device: listed and read on the device only when the
  * owner asks, imported into a read-only DM tab, continued with `--resume` on that device; and
  * "Continue" after a device restart instead of resuming by itself.
  */

@@ -193,7 +193,7 @@ export const automationActionSchema = z.discriminatedUnion('kind', [
     instruction: z.string().min(1),
     /** where the agent's answer is posted ("{{settings.channelId}}") */
     replyTo: z.object({ channelId: z.string() }).optional(),
-    /** a result starting with this marker counts as "no changes" — nothing is posted */
+    /** a result starting with this marker counts as "no changes"; nothing is posted */
     noChangesMarker: z.string().optional(),
   }),
   z.object({ id: actionId, kind: z.literal('run_workflow'), workflowSlug: z.string().regex(SLUG_RE), context: z.record(z.string(), z.unknown()).default({}) }),

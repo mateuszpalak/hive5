@@ -16,7 +16,7 @@ export interface TestApp extends HiveApp {
 }
 
 export interface TestAppOptions {
-  /** modules to load (default none — pass e.g. ['chat'] to test a module) */
+  /** modules to load (default none; pass e.g. ['chat'] to test a module) */
   modules?: string[];
   env?: Record<string, string>;
   google?: GoogleOAuth | null;

@@ -80,7 +80,7 @@ describe('agent prompt', () => {
     expect(prompt).toContain('Priority: high');
     expect(prompt).toContain('Due: 2026-12-01');
     expect(prompt).toContain('**Ala**: does not work');
-    expect(prompt).toContain('Log — https://example.com');
+    expect(prompt).toContain('Log: https://example.com');
     expect(prompt).toContain('## Instruction\nAdd a test');
   });
 });

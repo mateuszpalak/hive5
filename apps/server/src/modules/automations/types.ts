@@ -18,7 +18,7 @@ export type SchedulePreset = { type: 'daily'; time: string } | { type: 'weekdays
 
 /**
  * What to do with ticks missed while the server was down (or asleep): `skip` them, run `once`
- * (default — e.g. one digest instead of none) or run `all` of them in order (capped).
+ * (default, e.g. one digest instead of none) or run `all` of them in order (capped).
  */
 export type CatchUpPolicy = 'skip' | 'once' | 'all';
 
@@ -50,7 +50,7 @@ export interface EventTrigger {
 
 /**
  * Periodic pull from an integration (contracts `AutomationPollTrigger`): every new item of the
- * app's poller that emits `event` fires this automation — no public webhook URL needed.
+ * app's poller that emits `event` fires this automation; no public webhook URL needed.
  */
 export interface PollTrigger {
   kind: 'poll';
@@ -136,7 +136,7 @@ export interface AutomationDef extends Omit<Automation, 'trigger' | 'actions'> {
   actions: AutomationActionDef[];
   /**
    * Template for the de-duplication key ("{{issue.id}}"). Runs with a key that already produced
-   * a successful run are recorded as `no_changes` — e.g. the same Sentry issue firing twice.
+   * a successful run are recorded as `no_changes`, e.g. the same Sentry issue firing twice.
    * Empty = use `payload.dedupeKey` provided by the integration (if any).
    */
   dedupeKey: string;
@@ -187,7 +187,7 @@ export interface AutomationInput {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Integrations (app plugins) — settings live in this module (see integrations.ts)
+// Integrations (app plugins): settings live in this module (see integrations.ts)
 // ---------------------------------------------------------------------------------------------
 
 export interface IntegrationSummary {
@@ -242,7 +242,7 @@ export interface IntegrationDelivery {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Contract extensions (declaration merging — no shared files edited)
+// Contract extensions (declaration merging: no shared files edited)
 // ---------------------------------------------------------------------------------------------
 
 declare module '@hive/contracts' {

@@ -200,7 +200,7 @@ describe('guest agents in private conversations', () => {
     ]);
     expect(group.kind).toBe('group_dm');
     expect(group.id).not.toBe(dm.id);
-    // in the group B is a member (group DMs: agents answer when mentioned) — not a guest
+    // in the group B is a member (group DMs: agents answer when mentioned); not a guest
     runs.length = 0;
     await postAndSettle(ala.token, group.id, `${atB} hi`, 1);
     expect(runs.map((r) => r.agentId)).toEqual([B_ID]);
@@ -223,7 +223,7 @@ describe('guest agents in private conversations', () => {
 describe('repair of DMs converted by an old mention (107_chat_dm_mention_guests.sql)', () => {
   it('turns them into the group DM they look like and frees the 1:1', async () => {
     const repair = await readFile(new URL('./migrations/107_chat_dm_mention_guests.sql', import.meta.url), 'utf8');
-    // the old behaviour: Bob's 1:1 with A, B joined by a mention — still `dm` under the 1:1 key
+    // the old behaviour: Bob's 1:1 with A, B joined by a mention: still `dm` under the 1:1 key
     const polluted = await openDm(bob.token, [{ kind: 'agent', id: A_ID }]);
     await t.db`INSERT INTO chat_channel_members (channel_id, member_kind, member_id) VALUES (${polluted.id}, 'agent', ${B_ID})`;
     // …and a people-only 1:1 where the agent joined

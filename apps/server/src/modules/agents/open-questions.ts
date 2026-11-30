@@ -8,12 +8,12 @@ import type { ModuleContext } from '../../sdk.ts';
  *
  * Privacy (PLQ-414 / DM privacy): `viewerId` is the acting user of the run that will read the list.
  * Chat questions come only from conversations the viewer can read; an approval counts only when
- * its run's conversation is readable by the viewer, or — for runs without a conversation — when
+ * its run's conversation is readable by the viewer, or (for runs without a conversation) when
  * the viewer is the person asked (their own approvals, as in the Inbox).
  *
  * The list is read in a conversation too (`runChannelId`): when that conversation has other people
  * than the viewer (a channel, a DM with a colleague), questions from DMs and private channels stay
- * out — except those asked in that very conversation — so the agent cannot repeat the viewer's
+ * out (except those asked in that very conversation) so the agent cannot repeat the viewer's
  * private exchanges where others read along.
  */
 

@@ -6,7 +6,7 @@ import { parseManifest, type Manifest } from '@hive/plugin-sdk';
 import { hashPluginDir, IntegrityError, MANIFEST_FILE } from '@hive/plugin-sdk/node';
 
 /**
- * PLAN §15.1 p.10 — marketplace kind `channel-template`.
+ * PLAN §15.1 p.10: marketplace kind `channel-template`.
  *
  * The manifest schema lives in @hive/plugin-sdk (`channelTemplateManifestSchema`, part of
  * `manifestSchema`); these helpers keep the marketplace's names for it. Layout:

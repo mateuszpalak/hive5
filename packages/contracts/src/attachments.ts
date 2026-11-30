@@ -119,7 +119,7 @@ export interface PrepareRunInputOptions {
   skipIds?: Id[];
   /**
    * only inline text files; everything else is returned in `deferred` (and named in the prompt)
-   * for the agents module/runner to materialize — used by chat, which has no workspace
+   * for the agents module/runner to materialize; used by chat, which has no workspace
    */
   textOnly?: boolean;
 }
@@ -132,7 +132,7 @@ export interface FilesService {
   /**
    * Agent run input from chat attachments (text inlined, images as image input when supported,
    * other files written to `<workspaceDir>/.hive/attachments/<runId>/`). Reads the bytes through
-   * `chat.readAttachment` — call it only for attachments the acting user may read.
+   * `chat.readAttachment`: call it only for attachments the acting user may read.
    */
   prepareRunInput(opts: PrepareRunInputOptions): Promise<RunInput>;
   /** `RunnerJob.attachments` for device runners: signed download URLs (default TTL 1 h) */

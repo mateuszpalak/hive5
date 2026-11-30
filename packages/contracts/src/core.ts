@@ -1,7 +1,7 @@
 import type { Id, IsoDate, TokenUsage } from './domain.ts';
 
 /**
- * Hive5 Core (PLAN §4b, docs/HIVE5-CORE.md) — shared vocabulary of the `hive5-core` daemon that the
+ * Hive5 Core (PLAN §4b, docs/HIVE5-CORE.md): shared vocabulary of the `hive5-core` daemon that the
  * server, the web UI (desktop) and `@hive/hive5-core-client` use. The full JSON-RPC protocol lives
  * in `@hive/hive5-core-client` (`protocol.ts`); this file holds only what other packages show or
  * store.
@@ -11,22 +11,22 @@ export type CoreSessionKind = 'agent' | 'terminal';
 
 /**
  * Attention status (herdr pattern, extended with `error`):
- * - working — a turn is running / the terminal produced output recently
- * - blocked — waiting for a human (pending tool approval)
- * - done    — the last turn finished successfully and nobody looked yet (`session.ack` → idle)
- * - idle    — nothing to do
- * - error   — the last turn failed or the process died unexpectedly
+ * - working:  a turn is running / the terminal produced output recently
+ * - blocked:  waiting for a human (pending tool approval)
+ * - done:     the last turn finished successfully and nobody looked yet (`session.ack` → idle)
+ * - idle:     nothing to do
+ * - error:    the last turn failed or the process died unexpectedly
  */
 export type CoreSessionStatus = 'working' | 'blocked' | 'done' | 'idle' | 'error';
 export const CORE_SESSION_STATUSES = ['working', 'blocked', 'done', 'idle', 'error'] as const satisfies readonly CoreSessionStatus[];
 
 /**
  * Process lifecycle, independent of the attention status:
- * - starting  — spawning
- * - running   — process alive
- * - suspended — agent only: the CLI process was stopped while idle (or lost with a daemon
+ * - starting:   spawning
+ * - running:    process alive
+ * - suspended:  agent only: the CLI process was stopped while idle (or lost with a daemon
  *               restart); the next `session.send` respawns it with `--resume`
- * - exited    — terminal process ended / agent session closed for good
+ * - exited:     terminal process ended / agent session closed for good
  */
 export type CoreSessionLifecycle = 'starting' | 'running' | 'suspended' | 'exited';
 

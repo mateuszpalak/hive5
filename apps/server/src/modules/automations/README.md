@@ -2,7 +2,7 @@
 
 **Owner:** the `automations` module agent. Work only inside `apps/server/src/modules/automations/` (and
 `apps/web/src/modules/automations/` for the UI). Shared files (core, contracts, plugin-sdk, shell) are
-read-only for module agents — see `docs/ARCHITECTURE.md`.
+read-only for module agents. See `docs/ARCHITECTURE.md`.
 
 ## Scope
 Automations/routines (PLAN §9): cron (croner) / webhook / internal event triggers (subscription `ctx.bus.onAny`), actions: agent, workflow, task, message; run history, "no changes" without spam; the Sentry → task → bugfix workflow loop.
@@ -12,7 +12,7 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   The module is skipped until `index.ts` exists.
 - Routes: `ctx.app` is mounted at **`/api/automations`**.
 - Migrations: `migrations/NNN_automations_<opis>.sql`, numbers **600-699**.
-- Services: provides `automations` (AutomationsService) — interfaces in `packages/contracts/src/services.ts`.
+- Services: provides `automations` (AutomationsService): interfaces in `packages/contracts/src/services.ts`.
 - Events: `automation.*` from `HiveEventMap` (`packages/contracts/src/events.ts`); add new ones with
   `declare module '@hive/contracts'` inside this module.
 - Web: /automations; nav Automations (40).
@@ -34,7 +34,7 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
 ## Reliability (v2)
 
 - **Schedule catch-up** (`catchup.ts`, `engine.catchUp/catchUpAll`): ticks missed while the server was
-  down or asleep — in `(max(last_fired_slot, schedule_anchor), now − 90 s]` — follow
+  down or asleep (in `(max(last_fired_slot, schedule_anchor), now − 90 s]`) follow
   `trigger.catchUp`: `skip`, `once` (default: one run, `payload.catchUp = { policy, missed, … }`) or
   `all` (each tick in order, max 24, runs awaited one by one). Runs on boot and every 60 s
   (watchdog). Every handled tick is claimed (`claimSlot`), so it is idempotent across instances.
@@ -66,7 +66,7 @@ Automations/routines (PLAN §9): cron (croner) / webhook / internal event trigge
   again…" is added, the step and run end as `no_changes` (later actions are skipped, so no second
   workflow); once the task is done, the next event creates a new task.
 - `run_workflow` starts runs idempotently (`idempotencyKey: automation:<runId>:<action>:<workflowId>`).
-- `checkAppAction(orgId, action, input, key)` — plugin `actionChecks` for workflow crash recovery.
+- `checkAppAction(orgId, action, input, key)`: plugin `actionChecks` for workflow crash recovery.
 
 Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
 
@@ -78,7 +78,7 @@ Migration `603_automations_reliability.sql`. Tests: `reliability.test.ts`.
   webhook / poll → `webhook` (`sourceId = <source>:<event>`), event → `event`. Shown in the run
   history (Cause, "without owner authority").
 - **Least privilege:** a run without the owner's authority passes `context.provenance` with
-  `onBehalfOfOwner: false` to `run_agent` (and forces the `server` runner — never the owner's device)
+  `onBehalfOfOwner: false` to `run_agent` (and forces the `server` runner, never the owner's device)
   and `StartWorkflowRunInput.provenance` to `run_workflow` (the workflow's agent steps inherit the
   restriction). The agents module gives such runs the least-privileged identity.
 - **`ciChecks(orgId, { repo?, ref?, pullNumber?, projectId?, repoId? })`** (`ci-checks.ts`): GitHub check

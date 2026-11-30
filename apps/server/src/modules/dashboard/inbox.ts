@@ -17,7 +17,7 @@ import { plainText, stripMentionMarkup } from './text.ts';
 /**
  * Pure part of the inbox (PLAN §15.1 p.9): turning dashboard decisions and local rows into inbox
  * items, collapsing one conversation into one item, applying the person's read/done/snooze state,
- * filtering, counting and paging. No I/O — see `inbox-sources.ts` and `inbox-repo.ts`.
+ * filtering, counting and paging. No I/O. See `inbox-sources.ts` and `inbox-repo.ts`.
  */
 
 export interface InboxItemState {
@@ -135,7 +135,7 @@ export function reminderToItem(r: Reminder, projectId: Id | null = null): InboxI
     return {
       ...base,
       title,
-      preview: [r.note, r.preview?.excerpt].filter(Boolean).join(' — '),
+      preview: [r.note, r.preview?.excerpt].filter(Boolean).join(': '),
       link: r.preview?.link ?? messageLink(t.channelId, t.messageId, t.threadId),
       channelId: t.channelId,
       threadId: thread,

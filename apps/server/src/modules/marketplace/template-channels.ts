@@ -167,7 +167,7 @@ export function renderTemplate(
     date: localDate(input.now ?? new Date(), input.timeZone),
     owner: input.creator,
     creator: input.creator,
-    project: input.project ?? '—',
+    project: input.project ?? '–',
   };
   const vars: Record<string, string> = {};
   for (const f of fields) {

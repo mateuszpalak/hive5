@@ -18,7 +18,7 @@ export function describeLink(link: TaskLink): string {
     case 'knowledge':
       return `knowledge document ${link.docId}`;
     case 'url':
-      return link.title ? `${link.title} — ${link.url}` : link.url;
+      return link.title ? `${link.title}: ${link.url}` : link.url;
   }
 }
 

@@ -24,7 +24,7 @@ import type { Chat } from './service.ts';
  *   POST   /decision-tokens           session → 201 {token (shown once), info}
  *   DELETE /decision-tokens/:id       session → {ok}
  *
- * The decision routes take only `Authorization: Bearer hive_dec_…` — never a cookie or a session
+ * The decision routes take only `Authorization: Bearer hive_dec_…`, never a cookie or a session
  * token, so they have no CSRF surface and a leaked decision token can't do anything else.
  */
 

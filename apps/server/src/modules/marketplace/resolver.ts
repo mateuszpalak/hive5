@@ -79,7 +79,7 @@ export function planInstall(index: CatalogIndex, installed: ReadonlyMap<string, 
     } else if (current && semver.satisfies(current.version, range)) {
       chosen = versions.find((v) => v.version === current.version) ?? null;
       if (!chosen) {
-        // installed version vanished from the catalog — keep it, nothing to recurse into
+        // installed version vanished from the catalog: keep it, nothing to recurse into
         const step: PlanStep = { kind, slug, version: current.version, action: 'keep', fromVersion: current.version, requiredBy, entry: versions[0]! };
         planned.set(key, step);
         steps.push(step);
@@ -130,7 +130,7 @@ export function dependentsOf(index: CatalogIndex, installed: readonly InstalledW
 }
 
 /**
- * Implicitly installed items (explicit = false) that nothing installed depends on any more —
+ * Implicitly installed items (explicit = false) that nothing installed depends on any more:
  * removed after an uninstall ("autoremove"). Iterates until stable.
  */
 export function orphans(index: CatalogIndex, installed: readonly InstalledWithDeps[]): InstalledWithDeps[] {

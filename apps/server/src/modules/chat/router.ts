@@ -19,7 +19,7 @@ import type { ChannelRow } from './types.ts';
 import { stripMentionMarkup } from './mentions.ts';
 
 /**
- * Idea F3 — opt-in router for channel messages without an @mention (see `ChannelRouterSettings`).
+ * Idea F3: opt-in router for channel messages without an @mention (see `ChannelRouterSettings`).
  * Code picks the candidates (no model call), one small model call scores them, the best one above
  * the threshold answers and may still pass. Every decision lands in `chat_router_decisions`.
  */
@@ -193,7 +193,7 @@ export function routable(message: Message, channel: Pick<ChannelRow, 'kind' | 'a
   if (message.author.kind !== 'user' || message.deletedAt) return false;
   if (channel.kind !== 'public' && channel.kind !== 'private') return false;
   if (channel.archivedAt) return false;
-  // any mention (a person or an agent) means the message is addressed — no guessing
+  // any mention (a person or an agent) means the message is addressed: no guessing
   if (message.mentions.length > 0) return false;
   if (message.metadata['choiceAnswer'] || message.metadata['kind']) return false;
   const text = stripMentionMarkup(message.body).trim();
@@ -211,8 +211,8 @@ export class ChannelRouter {
   }
 
   /**
-   * The agent that should answer this unaddressed message — or a burst of them from one person in
-   * one place (idea F4: one decision, logged against the last message) — or null.
+   * The agent that should answer this unaddressed message, or a burst of them from one person in
+   * one place (idea F4: one decision, logged against the last message), or null.
    */
   async route(burst: Message | Message[]): Promise<RoutePick | null> {
     const all = Array.isArray(burst) ? burst : [burst];
@@ -321,7 +321,7 @@ export class ChannelRouter {
     );
   }
 
-  /** Last decisions of a channel (managers only — checked by the route). */
+  /** Last decisions of a channel (managers only, checked by the route). */
   async decisions(channelId: Id, limit = 50): Promise<RouterDecision[]> {
     return this.#chat.db<RouterDecision[]>`
       SELECT id, channel_id, message_id, author_id, outcome, agent_id, score, reason, candidates, created_at

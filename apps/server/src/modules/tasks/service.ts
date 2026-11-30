@@ -112,7 +112,7 @@ export interface TasksServiceImpl extends TasksService {
   /** latest task created with the key (`openOnly`: only when it is not in a done column) */
   findTaskByDedupeKey(orgId: Id, key: string, opts?: { openOnly?: boolean }): Promise<Task | null>;
   isTombstoned(orgId: Id, kind: Task['source']['kind'], externalId: string): Promise<boolean>;
-  /** resolves when background work (hooks, agent bookkeeping) has settled — tests */
+  /** resolves when background work (hooks, agent bookkeeping) has settled (for tests) */
   idle(): Promise<void>;
 }
 
@@ -335,7 +335,7 @@ export function createTasksService(ctx: ModuleContext): TasksServiceImpl {
       return;
     }
     const agents = ctx.services.optional('agents');
-    if (!agents) return; // agents module not loaded — accept, cannot verify
+    if (!agents) return; // agents module not loaded: accept, cannot verify
     const agent = await agents.getAgent(assignee.id);
     if (!agent || agent.orgId !== orgId) throw badRequest('Agent not found in this organization');
   }

@@ -154,7 +154,7 @@ export const providerManifestSchema = z.object({
 });
 
 /**
- * v3 (PLAN §15.1 p.10): channel template — catalog/channel-templates/<slug>/<version>/manifest.json
+ * v3 (PLAN §15.1 p.10): channel template in catalog/channel-templates/<slug>/<version>/manifest.json
  * (+ CANVAS.md when `channelTemplate.canvas.entry` is set).
  */
 export const channelTemplateManifestSchema = z.object({

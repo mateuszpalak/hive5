@@ -4,7 +4,7 @@ import { badRequest, forbidden, hmac, notFound, randomToken } from '../../sdk.ts
 import type { Chat } from './service.ts';
 
 /**
- * PLQ-432 — decision tokens for scripts and CI (`hive ask`). Scope `decisions:ask` only: create
+ * PLQ-432: decision tokens for scripts and CI (`hive ask`). Scope `decisions:ask` only: create
  * decisions as the token's owner and read the decisions that owner asked. Only
  * HMAC(SESSION_SECRET, 'decision:' + token) is stored; the token is shown once. The prefix
  * `hive_dec_` never verifies as a session (no session row has its hash), so the token grants

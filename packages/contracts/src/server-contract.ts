@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * PLQ-421 — the client ↔ server contract revision and the server's capabilities.
+ * PLQ-421: the client ↔ server contract revision and the server's capabilities.
  *
  * `API_CONTRACT_REVISION` is bumped only when the REST/WS contract changes **incompatibly** (a field
  * is removed or changes meaning, an endpoint the client relies on goes away). Additive changes keep
@@ -28,7 +28,7 @@ export const LEGACY_CONTRACT_REVISION = 0;
 export const SERVER_CAPABILITIES = [
   /** CORS allows PUT/PATCH/DELETE for the desktop webview (before: GET/HEAD/POST only) */
   'cors-methods',
-  /** PLQ-407: tabs (separate conversations) in DMs — `/api/chat/channels/:id/conversations` */
+  /** PLQ-407: tabs (separate conversations) in DMs: `/api/chat/channels/:id/conversations` */
   'dm-tabs',
   /** PLQ-415: per-device herdr opt-ins stored on the server (`device.herdr`, `device.settings` to the runner) */
   'herdr',
@@ -164,9 +164,9 @@ export function serverHas(contract: ServerContract | null, capability: ServerCap
 
 export type ContractCompatibility =
   | { status: 'ok' }
-  /** the server is older than this client needs — update the server */
+  /** the server is older than this client needs; update the server */
   | { status: 'server-outdated'; server: number; required: number }
-  /** the server is newer than this client understands — update the app */
+  /** the server is newer than this client understands; update the app */
   | { status: 'client-outdated'; server: number; client: number };
 
 export function contractCompatibility(serverRevision: number, clientRevision: number = API_CONTRACT_REVISION): ContractCompatibility {

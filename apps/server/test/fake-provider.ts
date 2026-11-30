@@ -243,7 +243,7 @@ export async function writeFakePlugins(opts: { withoutPlanMode?: string[] } = {}
   return root;
 }
 
-/** Add a newer version (same code) — for the provider update test. */
+/** Add a newer version (same code): for the provider update test. */
 export async function addFakeVersion(root: string, version: string): Promise<void> {
   const dir = join(root, 'claude', version);
   await mkdir(dir, { recursive: true });

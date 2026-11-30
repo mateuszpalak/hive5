@@ -31,7 +31,7 @@ function parseBody(raw: string, contentType: string | undefined): unknown {
 }
 
 /**
- * POST /api/plugins/:slug/webhook[?org=<orgId>] — incoming webhooks of app plugins.
+ * POST /api/plugins/:slug/webhook[?org=<orgId>]: incoming webhooks of app plugins.
  * No session auth: the plugin verifies the signature (HMAC) with the org's webhook secret.
  * Verified events become automation triggers (kind webhook, source = slug).
  */

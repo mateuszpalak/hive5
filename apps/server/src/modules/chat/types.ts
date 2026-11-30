@@ -19,7 +19,7 @@ export interface MemberRow {
 }
 
 /** Channel as returned to clients (sidebar, browse, header). */
-/** Channel as returned to clients (sidebar, browse, header) — the wire contract lives in @hive/contracts (PLQ-422). */
+/** Channel as returned to clients (sidebar, browse, header); the wire contract lives in @hive/contracts (PLQ-422). */
 export type ChannelSummary = ChatChannelView;
 
 export interface ChannelMemberInfo {
@@ -85,7 +85,7 @@ export interface AttachmentListItem {
 /** Notification payload of the chat module: `HiveNotification` + delivery hints. */
 export interface ChatNotificationHints {
   /**
-   * the recipient was active in Hive5 (any client) within the last 2 minutes — native popups
+   * the recipient was active in Hive5 (any client) within the last 2 minutes; native popups
    * should be held back on clients other than `activeClientIds` (PLAN §15.1 p.6)
    */
   activeElsewhere: boolean;

@@ -5,7 +5,7 @@ import type { Id } from './domain.ts';
  * Choice cards (chat): an agent ends its turn with a question and up to six lettered options
  * (hive tool `ask_choices`). The card lives in `message.metadata.choices` of the agent's message;
  * a person answers with `POST /api/chat/messages/:id/choice`, which posts their reply as a normal
- * message (`metadata.choiceAnswer`) — that reply starts the agent's next turn on the answering
+ * message (`metadata.choiceAnswer`): that reply starts the agent's next turn on the answering
  * person's limit, like any reply. The first answer wins; the card then shows it read-only.
  */
 
@@ -41,7 +41,7 @@ export const messageChoicesSchema = z.object({
   allowOther: z.boolean(),
   /** several options may be picked (checkboxes + "Send") */
   multiple: z.boolean(),
-  /** the agent asking — its next turn is started by the answer (null: a decision a person's script asked) */
+  /** the agent asking; its next turn is started by the answer (null: a decision a person's script asked) */
   agentId: z.string().nullable(),
   /** only this person may answer; null = anyone who may write in the conversation */
   addressedTo: z.string().nullable(),
@@ -49,7 +49,7 @@ export const messageChoicesSchema = z.object({
   answer: choiceAnswerSchema.optional(),
   /**
    * PLQ-432: the card of a decision request (`request_decision`, `hive ask`). The answer resolves the
-   * decision instead of starting an agent turn — no reply message is posted.
+   * decision instead of starting an agent turn: no reply message is posted.
    */
   decision: z
     .object({

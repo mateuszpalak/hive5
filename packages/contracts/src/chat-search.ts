@@ -6,7 +6,7 @@ import { z } from 'zod';
  *
  *   from:@ala in:#ogólny has:link before:wczoraj "baza danych" -test
  *
- * - `from:@osoba|@agent` author, `in:#kanał` / `in:@osoba` (DM) conversation — resolved to ids by
+ * - `from:@osoba|@agent` author, `in:#kanał` / `in:@osoba` (DM) conversation, resolved to ids by
  *   the client (chips); the server only accepts ids for them
  * - `has:link|plik|obraz|wzmianka|zadanie`, `is:nieprzeczytane|wątek`
  * - `before:` / `after:` / `on:` with a Polish date: `12.03.2026`, `12.03`, `2026-03-12`,
@@ -411,7 +411,7 @@ const UUID = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 
 /**
  * Query string of `GET /api/chat/search`. `q` is free text; operators typed into it are applied
- * too (`has:`, `is:` and dates — dates relative to the server clock), `from:` / `in:` only as ids
+ * too (`has:`, `is:` and dates, dates relative to the server clock), `from:` / `in:` only as ids
  * (`from=user:<id>,agent:<id>`, `in=<channel id>,…`). Lists are comma-separated; several authors
  * or channels widen the search (OR), several `has` / `is` narrow it (AND).
  */
@@ -478,7 +478,7 @@ export function chatSearchFilters(params: ChatSearchParams, now: Date = new Date
   };
 }
 
-/** Nothing to search for (no text and no filter) — the endpoint answers with no results. */
+/** Nothing to search for (no text and no filter); the endpoint answers with no results. */
 export function isEmptyChatSearch(f: ChatSearchFilters): boolean {
   return !f.terms.length && !f.phrases.length && !f.excludes.length && !f.from.length && !f.channelIds.length && !f.has.length && !f.is.length && !f.after && !f.before;
 }

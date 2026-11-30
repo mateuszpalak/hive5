@@ -151,7 +151,7 @@ export const decideInstructionProposalBodySchema = z.object({
   decision: z.enum(['accept', 'reject']),
   /** accept: the text to apply (edited proposal); default = the proposal as is */
   instructions: z.string().max(50_000).optional(),
-  /** reject: why — stored as a lesson in the agent's memory */
+  /** reject: why, stored as a lesson in the agent's memory */
   reason: z.string().trim().max(2000).optional(),
 });
 export type DecideInstructionProposalBody = z.input<typeof decideInstructionProposalBodySchema>;

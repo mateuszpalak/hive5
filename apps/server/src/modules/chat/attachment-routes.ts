@@ -148,7 +148,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
   async function serve(req: FastifyRequest, reply: FastifyReply, row: AttachmentRow, opts: { thumb: boolean; download: boolean; signed: boolean }) {
     const files = attachments.files;
     reply.header('x-content-type-options', 'nosniff');
-    // a sandboxed CSP also blocks the browser's built-in PDF viewer — PDFs are not web content
+    // a sandboxed CSP also blocks the browser's built-in PDF viewer; PDFs are not web content
     if (opts.thumb || row.mimeType !== 'application/pdf') reply.header('content-security-policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
     reply.header('cache-control', opts.signed ? 'private, max-age=60' : 'private, max-age=300');
     reply.header('vary', 'cookie, authorization');

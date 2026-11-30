@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Id, IsoDate } from './domain.ts';
 
 /**
- * Idea U8 — channel categories (Czat) and agent groups (Agenci) in the section sidebar.
+ * Idea U8: channel categories (Czat) and agent groups (Agenci) in the section sidebar.
  *
  * Scope: every person arranges their own sidebar (per org). An org admin can publish an arrangement
  * as the org default: whoever has not arranged their own sidebar sees it, and "Restore defaults"
@@ -48,7 +48,7 @@ export const sidebarGroupSchema = z.object({
 
 const groupsSchema = z.array(sidebarGroupSchema).max(SIDEBAR_GROUP_LIMITS.groups);
 
-/** PATCH /api/sidebar-layouts/:scope — `groups: null` drops the own groups (back to the org default) */
+/** PATCH /api/sidebar-layouts/:scope: `groups: null` drops the own groups (back to the org default) */
 export const updateSidebarLayoutBodySchema = z
   .object({
     groups: groupsSchema.nullable().optional(),
@@ -58,7 +58,7 @@ export const updateSidebarLayoutBodySchema = z
   .refine((b) => b.groups !== undefined || b.collapsed !== undefined, { message: 'No changes' });
 export type UpdateSidebarLayoutBody = z.infer<typeof updateSidebarLayoutBodySchema>;
 
-/** PUT /api/sidebar-layouts/:scope/org-default (admin) — `groups: null` removes the org default */
+/** PUT /api/sidebar-layouts/:scope/org-default (admin): `groups: null` removes the org default */
 export const setSidebarOrgDefaultBodySchema = z.object({ groups: groupsSchema.nullable() }).strict();
 
 /**

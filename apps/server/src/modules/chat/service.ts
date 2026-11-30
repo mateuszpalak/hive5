@@ -320,7 +320,7 @@ export class Chat implements ChatService {
     }
   }
 
-  /** Public and private (non-DM, not archived) channels of the org — for pickers in other modules. */
+  /** Public and private (non-DM, not archived) channels of the org: for pickers in other modules. */
   async listChannels(orgId: Id): Promise<ContractChannelSummary[]> {
     if (!isUuid(orgId)) return [];
     return this.db<ContractChannelSummary[]>`
@@ -426,7 +426,7 @@ export class Chat implements ChatService {
     topic?: string;
     projectId?: Id | null;
     members?: Mention[];
-    /** v3: temporary channel — archived after this many days without activity */
+    /** v3: temporary channel: archived after this many days without activity */
     ttlDays?: number | null;
     templateSlug?: string | null;
   }): Promise<ChannelSummary> {
@@ -633,8 +633,8 @@ export class Chat implements ChatService {
   }
 
   /**
-   * System notice in a channel (archived / restored). Inserted directly — archived channels are
-   * read-only for everybody else — and it does not count as activity.
+   * System notice in a channel (archived / restored). Inserted directly (archived channels are
+   * read-only for everybody else) and it does not count as activity.
    */
   async postNotice(channel: ChannelRow, body: string, metadata: JsonObject): Promise<ChatMessage> {
     const [row] = await this.db<{ id: Id }[]>`
@@ -738,7 +738,7 @@ export class Chat implements ChatService {
     const channel = await this.getChannelRow(channelId);
     if (!channel) throw notFound('Channel not found');
     // the members of a private conversation are its identity (`dm_key`): adding someone would turn
-    // the 1:1 into a group under the 1:1's key — a group DM is a separate conversation (ensureDirectChannel)
+    // the 1:1 into a group under the 1:1's key; a group DM is a separate conversation (ensureDirectChannel)
     if (isDirectKind(channel.kind)) throw badRequest('Participants cannot be added to a direct conversation; create a group conversation');
     const valid = opts.validated ? members : await this.validateMembers(channel.orgId, members);
     for (const m of valid) {
@@ -940,7 +940,7 @@ export class Chat implements ChatService {
 
   /**
    * `deferAgentMembership`: an agent author is NOT added to the channel by this message (the chat
-   * agent runner's reply placeholder — it adds the agent only once a run really started).
+   * agent runner's reply placeholder; it adds the agent only once a run really started).
    */
   async createMessage(input: PostMessageInput & { alsoSendToChannel?: boolean; deferAgentMembership?: boolean }): Promise<ChatMessage> {
     const channel = await this.getChannelRow(input.channelId);
@@ -989,7 +989,7 @@ export class Chat implements ChatService {
     }
     const alsoSent = threadId !== null && input.alsoSendToChannel === true;
 
-    // PLQ-407: the tab of a private conversation — thread replies always follow their root
+    // PLQ-407: the tab of a private conversation; thread replies always follow their root
     let conversationId: Id | null = threadRoot ? (threadRoot.conversationId ?? null) : (input.conversationId ?? null);
     if (conversationId && !threadRoot) {
       const conversation = await this.conversations.get(conversationId);
@@ -1079,7 +1079,7 @@ export class Chat implements ChatService {
   }
 
   /**
-   * Notifications for a new (or finalized / edited) message — quiet by default (PLAN §15.1 p.6):
+   * Notifications for a new (or finalized / edited) message, quiet by default (PLAN §15.1 p.6):
    * real @mentions, DMs, replies in followed threads and channels set to "all"; `none` mutes
    * everything. `onlyMentions` (edits) notifies newly added mentions only. Every payload carries
    * `activeElsewhere` / `activeClientIds` so clients hold native popups back when the person is
@@ -1138,7 +1138,7 @@ export class Chat implements ChatService {
       const asMessage = isThreadReply ? asThread : shouldNotify({ ...base, isThreadReply: false }) || asThread;
       if (!asMessage) continue;
       const kind: HiveNotification['kind'] = isMention ? 'mention' : isThreadReply || (asThread && threadState === 'following') ? 'thread' : direct ? 'dm' : 'system';
-      // replies of agents in a DM: the unread badge is enough while the user is actively online — no
+      // replies of agents in a DM: the unread badge is enough while the user is actively online; no
       // popup or toast, only the (client-side) notification sound
       const quiet = kind === 'dm' && message.author.kind === 'agent' && this.#ctx.presence.status(uid) === 'online';
       const settings = await this.#ctx.identity.getSettings(uid);
@@ -1166,7 +1166,7 @@ export class Chat implements ChatService {
     }
   }
 
-  /** Merge keys into a message's metadata without broadcasting (the agent reply's `runId` while it streams) — internal. */
+  /** Merge keys into a message's metadata without broadcasting (the agent reply's `runId` while it streams): internal. */
   async mergeMessageMetadata(messageId: Id, metadata: JsonObject): Promise<void> {
     await this.db`UPDATE chat_messages SET metadata = metadata || ${this.db.json(metadata as never)} WHERE id = ${messageId} AND deleted_at IS NULL`;
   }
@@ -1193,7 +1193,7 @@ export class Chat implements ChatService {
     return row?.found ?? false;
   }
 
-  /** Remove an agent reply placeholder that ended up empty — internal, no permission checks. */
+  /** Remove an agent reply placeholder that ended up empty: internal, no permission checks. */
   async discardPlaceholder(messageId: Id): Promise<void> {
     const existing = await this.getMessage(messageId);
     if (!existing || existing.deletedAt) return;
@@ -1211,7 +1211,7 @@ export class Chat implements ChatService {
     }
   }
 
-  /** Replace the body of a message (agent streaming finalize) — internal, no permission checks. */
+  /** Replace the body of a message (agent streaming finalize): internal, no permission checks. */
   async finalizeMessage(messageId: Id, body: string, metadata: JsonObject): Promise<ChatMessage | null> {
     const existing = await this.getMessage(messageId);
     if (!existing) return null;
@@ -1334,7 +1334,7 @@ export class Chat implements ChatService {
    * Full-text + operator search over the messages the user can read: public channels and the
    * channels / DMs they are a member of (org admins get no extra access to private content).
    * `query` may carry operators (`has:link`, `is:wątek`, `after:7d` …); `filters` adds the ones the
-   * client resolved to ids (`from`, `in`) — see packages/contracts/src/chat-search.ts. Without
+   * client resolved to ids (`from`, `in`); see packages/contracts/src/chat-search.ts. Without
    * words the newest matching messages come first.
    */
   async search(userId: Id, orgId: Id, query: string, opts: { channelId?: Id; limit?: number; filters?: Omit<ChatSearchParams, 'q' | 'limit' | 'channelId'> } = {}): Promise<SearchHit[]> {
@@ -1441,7 +1441,7 @@ export class Chat implements ChatService {
   }
 
   /**
-   * Last `limit` messages of a channel (top level) or a whole thread — agent context. In a
+   * Last `limit` messages of a channel (top level) or a whole thread: agent context. In a
    * private conversation only the tab `conversationId` (null = the main tab) is included.
    */
   async recentContext(channelId: Id, threadId: Id | null, limit = 30, conversationId: Id | null = null): Promise<Message[]> {

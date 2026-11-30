@@ -8,14 +8,14 @@ import type { RunTriggerKind } from './types.ts';
  * | trigger            | kind       | acts with the owner's authority                  |
  * |--------------------|------------|--------------------------------------------------|
  * | manual ("Run")   | `user`     | only when the owner runs it (an admin: no)       |
- * | schedule           | `schedule` | yes — the owner's own trusted trigger            |
- * | webhook / poll     | `webhook`  | no — data and timing come from a third party     |
- * | internal event     | `event`    | no — anyone in the org may cause the event       |
+ * | schedule           | `schedule` | yes: the owner's own trusted trigger             |
+ * | webhook / poll     | `webhook`  | no: data and timing come from a third party      |
+ * | internal event     | `event`    | no: anyone in the org may cause the event        |
  *
  * THE RULE: a run without the owner's authority still uses the owner's account to execute, but
  * its agent steps get `context.provenance.onBehalfOfOwner = false` (the agents module then gives
  * them the least-privileged identity: no owner-private knowledge or memories, no auto-approved
- * tools) and always run on the server — never on the owner's device. Workflows started by such a
+ * tools) and always run on the server, never on the owner's device. Workflows started by such a
  * run inherit the provenance (and with it the restriction).
  */
 export function automationRunProvenance(

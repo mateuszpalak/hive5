@@ -34,7 +34,7 @@ export interface UpsertUserInput {
   googleSub?: string | null;
 }
 
-/** an expired status reads as none (F11) — no sweep needed */
+/** an expired status reads as none (F11): no sweep needed */
 const LIVE_STATUS = (t: string) =>
   `CASE WHEN ${t}status_expires_at <= now() THEN NULL ELSE ${t}status_emoji END AS status_emoji, ` +
   `CASE WHEN ${t}status_expires_at <= now() THEN '' ELSE ${t}status_text END AS status_text, ` +

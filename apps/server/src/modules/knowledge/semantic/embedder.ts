@@ -3,7 +3,7 @@ import { EMBEDDING_DIMENSIONS, embeddingInput } from '@hive/contracts';
 
 /**
  * A model that turns texts into L2-normalized vectors. Texts arrive already prefixed
- * (`query: …` / `passage: …`, see embeddingInput) — the backend does not care about e5 details.
+ * (`query: …` / `passage: …`, see embeddingInput); the backend does not care about e5 details.
  */
 export interface EmbeddingBackend {
   readonly model: string;
@@ -39,7 +39,7 @@ export interface WorkerBackendOptions {
   cacheDir: string;
   dtype: string;
   allowRemote: boolean;
-  /** ONNX threads for inference (default 2 — leave the other cores to the server); 0 = all cores */
+  /** ONNX threads for inference (default 2; leave the other cores to the server); 0 = all cores */
   threads?: number;
   dimensions?: number;
   defaultMinSimilarity?: number;
@@ -169,7 +169,7 @@ export function createWorkerBackend(opts: WorkerBackendOptions): EmbeddingBacken
     },
     async close() {
       // terminating the worker while ONNX Runtime creates its session or runs inference aborts
-      // the whole process (native exception) — let running work finish first (bounded)
+      // the whole process (native exception): let running work finish first (bounded)
       const deadline = Date.now() + (opts.closeTimeoutMs ?? 60_000);
       while ((loading && !loaded) || pending.size > 0) {
         if (Date.now() > deadline) break;
@@ -362,7 +362,7 @@ export class Embedder {
         } catch (err) {
           const e = err instanceof Error ? err : new Error(String(err));
           job.reject(e);
-          // a crashed/unloaded model makes every next call fail too — reload with backoff
+          // a crashed/unloaded model makes every next call fail too: reload with backoff
           if (e instanceof ModelUnavailableError && this.stateValue !== 'closed') this.markFailed(e);
         }
       }

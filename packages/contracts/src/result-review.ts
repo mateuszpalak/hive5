@@ -3,7 +3,7 @@ import type { Id, IsoDate } from './domain.ts';
 import { conforms, idSchema, isoDateSchema, tolerantEnum } from './wire-schema.ts';
 
 /**
- * PLQ-429 — review of an agent's result in a task worktree.
+ * PLQ-429: review of an agent's result in a task worktree.
  *
  * Every finished agent turn that changed the files of a task worktree adds an immutable
  * **version** (v1, v2, …) to the worktree's open **review**: a snapshot commit of the whole
@@ -22,10 +22,10 @@ export const RESULT_VERSION_STATUSES = ['pending', 'accepted', 'superseded'] as 
 export type ResultVersionStatus = (typeof RESULT_VERSION_STATUSES)[number];
 
 /**
- * - `pending` — the latest version waits for a person;
+ * - `pending`: the latest version waits for a person;
  * - `revising`: "Revise" started the agent's next turn;
- * - `accepted` — the latest version is accepted (commit / PR available);
- * - `merged` — the accepted version was committed to the task branch (the review is closed).
+ * - `accepted`: the latest version is accepted (commit / PR available);
+ * - `merged`: the accepted version was committed to the task branch (the review is closed).
  */
 export const RESULT_REVIEW_STATUSES = ['pending', 'revising', 'accepted', 'merged'] as const;
 export type ResultReviewStatus = (typeof RESULT_REVIEW_STATUSES)[number];

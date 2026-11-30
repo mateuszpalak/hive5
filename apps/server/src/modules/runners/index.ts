@@ -50,9 +50,9 @@ export type RunnersServiceImpl = RunnersService & Required<Pick<RunnersService, 
  *   PATCH  /api/runners/devices/:id                rename (owner)
  *   POST   /api/runners/devices/:id/shares         share with a member (owner)
  *   DELETE /api/runners/devices/:id/shares/:userId stop sharing (owner)
- *   DELETE /api/runners/devices/:id                revoke (owner or admin) — closes the connection
+ *   DELETE /api/runners/devices/:id                revoke (owner or admin): closes the connection
  *   GET    /api/runners/local-sessions             herdr sessions on the caller's own devices (import on)
- *   GET    /api/runners/local-sessions/:id/screen  ?sessionId= — recent text of one (read on the device)
+ *   GET    /api/runners/local-sessions/:id/screen  ?sessionId=, recent text of one (read on the device)
  *   POST   /api/runners/local-sessions/:id/live    open a live view {sessionId, mode, cols, rows} (PLQ-470)
  *   POST   /api/runners/local-sessions/:id/live/:attachId/input|resize|keepalive, DELETE …/live/:attachId
  *   GET    /api/runners/devices/:id/claude-sessions                 Claude Code CLI conversations on the caller's own device (PLQ-436)
@@ -131,7 +131,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
         const d = usable.find((x) => x.id === parsed.deviceId);
         return d ? { deviceId: d.id, online: hub.isOnline(d.id) } : null;
       }
-      // my-device: an online device of the user (own first), else their most recently seen one —
+      // my-device: an online device of the user (own first), else their most recently seen one:
       // only devices the owner confirmed as theirs (not ones freshly paired through a link)
       const own = usable.filter((d) => d.ownerId === userId && d.myDevice !== false);
       const online = own.find((d) => hub.isOnline(d.id));
@@ -267,7 +267,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     return live.open({ userId, orgId, deviceId: id, sessionId: session.id, agent: session.agent, mode: body.mode, cols: body.cols, rows: body.rows, keepSize: body.keepSize });
   });
 
-  // typing: one request per keystroke burst — the route allows fast typing, the view limits bytes
+  // typing: one request per keystroke burst; the route allows fast typing, the view limits bytes
   ctx.app.post('/local-sessions/:id/live/:attachId/input', { ...member, config: { rateLimit: { max: 1500, timeWindow: '1 minute' } } }, async (req) => {
     const { id, attachId } = liveParams.parse(req.params);
     const { data } = localLiveInputRequestSchema.parse(req.body);
@@ -299,7 +299,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     return { ok: true };
   });
 
-  // PLQ-436: Claude Code CLI conversations of the caller's own device — read on the device only
+  // PLQ-436: Claude Code CLI conversations of the caller's own device: read on the device only
   // when the person asks (the list when the import opens, one transcript when they import it)
   async function ownOnlineDevice(req: FastifyRequest): Promise<{ device: DeviceRecord; userId: Id; orgId: Id }> {
     const org = ctx.auth.org(req);

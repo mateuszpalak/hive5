@@ -23,7 +23,7 @@ import type {
 } from './protocol.ts';
 
 /**
- * PLQ-424 — zod schemas of every frame the daemon sends. The source of truth is the Rust side
+ * PLQ-424: zod schemas of every frame the daemon sends. The source of truth is the Rust side
  * (`crates/hive5-core/src/protocol.rs` → `crates/hive5-core/schema/hive5-core.schema.json`);
  * `schema.test.ts` checks these schemas against that file and against the sample frames it ships.
  *

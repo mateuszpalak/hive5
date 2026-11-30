@@ -155,7 +155,7 @@ const RUN_TITLE: Record<string, string> = {
   waiting_for_runner: 'is waiting for a device',
 };
 
-/** Runs on the person's account (or executed by them) — finished in the last 7 days, or blocked. */
+/** Runs on the person's account (or executed by them): finished in the last 7 days, or blocked. */
 export function agentActivitySource(db: Queryable): InboxContributor {
   return {
     id: 'agent-activity',
@@ -270,7 +270,7 @@ export async function listReminders(reminders: RemindersServiceShim | null, repo
       userId,
       statuses: ['pending', 'fired'],
     });
-    // never trust a service to filter by owner — reminders are private
+    // never trust a service to filter by owner: reminders are private
     return {
       reminders: list.filter((r) => r.userId === userId && r.orgId === orgId),
       source: 'service',

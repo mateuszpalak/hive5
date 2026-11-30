@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 /**
  * AES-256-GCM sealing of integration secrets (tokens, webhook secrets). The key is derived from
  * SESSION_SECRET with HKDF, so rotating SESSION_SECRET makes stored secrets unreadable (they must
- * be entered again) — this is reported as "not configured", never as a crash.
+ * be entered again); this is reported as "not configured", never as a crash.
  *
  * Format: "v1.<iv b64url>.<tag b64url>.<ciphertext b64url>"
  */

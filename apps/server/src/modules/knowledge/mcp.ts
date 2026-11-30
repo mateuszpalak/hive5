@@ -99,7 +99,7 @@ export const MCP_TOOLS = [
   defineTool({
     name: CANVAS_MCP_TOOLS.set,
     description:
-      'Replace the channel document (canvas). expectedRevision must be the revision you read — when someone saved in the meantime you get a conflict with the current text; merge and try again.',
+      'Replace the channel document (canvas). expectedRevision must be the revision you read; when someone saved in the meantime you get a conflict with the current text; merge and try again.',
     readOnly: false,
     input: z.object({ channelId: uuid, body: z.string().max(300_000), title: z.string().max(200).optional(), expectedRevision: z.number().int().min(0) }),
     async run(args, t) {
@@ -113,7 +113,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: CANVAS_MCP_TOOLS.append,
-    description: 'Append markdown to the channel document (canvas) — at the end, or at the end of a section (heading text). No revision needed.',
+    description: 'Append markdown to the channel document (canvas): at the end, or at the end of a section (heading text). No revision needed.',
     readOnly: false,
     input: z.object({ channelId: uuid, text: z.string().min(1).max(50_000), section: z.string().max(200).optional() }),
     async run(args, t) {
@@ -347,7 +347,7 @@ export const MCP_TOOLS = [
   }),
   defineTool({
     name: 'get_guidelines',
-    description: 'Organization-wide guidelines merged with the project rules — the same instructions Hive5 agents follow.',
+    description: 'Organization-wide guidelines merged with the project rules: the same instructions Hive5 agents follow.',
     readOnly: true,
     input: z.object({ projectId: uuid.optional() }),
     async run(args, t) {
@@ -440,7 +440,7 @@ function rpcError(reply: FastifyReply, status: number, message: string, code = -
   return reply.status(status).send({ jsonrpc: '2.0', error: { code, message }, id: null });
 }
 
-/** Only `Authorization: Bearer` — never the session cookie (no CSRF surface). */
+/** Only `Authorization: Bearer`; never the session cookie (no CSRF surface). */
 export function bearerToken(req: FastifyRequest): string | null {
   const header = req.headers.authorization;
   const m = header ? /^Bearer\s+(\S+)\s*$/i.exec(header) : null;

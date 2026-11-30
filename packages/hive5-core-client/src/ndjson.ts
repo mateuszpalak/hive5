@@ -6,7 +6,7 @@ export class LineTooLongError extends Error {
 
 /**
  * Splits a byte stream into NDJSON lines. Incomplete lines are kept until the next chunk; a line
- * longer than `maxLineBytes` throws (the connection must then be closed — the stream can not be
+ * longer than `maxLineBytes` throws (the connection must then be closed; the stream can not be
  * resynchronised reliably).
  */
 export class NdjsonDecoder {

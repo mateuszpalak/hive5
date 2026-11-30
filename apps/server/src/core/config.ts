@@ -97,7 +97,7 @@ export const SECRET_ENV_KEYS = [
   'HIVE_ORG_NAME',
 ] as const;
 
-/** development fallback only — production refuses it (docker/rotate-postgres-password.sh) */
+/** development fallback only; production refuses it (docker/rotate-postgres-password.sh) */
 const DEV_DATABASE_URL = 'postgres://hive:hive@127.0.0.1:5442/hive';
 
 export interface HiveConfig {
@@ -122,7 +122,7 @@ export interface HiveConfig {
   orgName: string;
   /** cookies get the Secure flag when the base URL is https */
   secureCookies: boolean;
-  /** absolute path of HIVE_SECRETS_FILE ('' when unused) — agents are never allowed to read it */
+  /** absolute path of HIVE_SECRETS_FILE ('' when unused); agents are never allowed to read it */
   secretsFile: string;
   /** Fastify trustProxy value */
   trustProxy: boolean | string | number;
