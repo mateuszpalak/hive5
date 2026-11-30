@@ -174,3 +174,8 @@ Hive5 builds on ideas from [an Apache-2.0 project](https://github.com/an Apache-
 ## License
 
 [Apache License 2.0](LICENSE).
+
+The Claude Agent SDK and the Claude Code CLI are proprietary Anthropic software under
+[Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance). They are not part of
+this repository: npm downloads them when you build the Docker image. The project publishes no
+prebuilt image. See [`NOTICE`](NOTICE).
