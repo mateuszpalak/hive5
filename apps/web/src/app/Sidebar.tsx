@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { Building2, Check, ChevronsUpDown, FolderKanban, Plus, Search } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Link } from '@tanstack/react-router';
+import { Building2, Check, ChevronsUpDown, FolderKanban, Plus, Search, WifiOff } from 'lucide-react';
 import type { NavItem, SidebarSection } from '@/module-api';
 import { openCommandPalette } from '@/lib/commands';
+import { useWsStatus } from '@/lib/hooks';
 import { detectMac, formatShortcut } from '@/lib/shortcuts';
-import { cn, Menu } from '@/ui';
+import { CountBadge, cn, Menu } from '@/ui';
 export { SidebarHeading, SidebarItem, SidebarAddButton, SidebarMore, collapseList, useSidebarExpanded } from './sidebar-parts';
 export { CreateProjectDialog } from './CreateProjectDialog';
 import { CreateProjectDialog } from './CreateProjectDialog';
@@ -13,11 +15,14 @@ import { useSession } from './session';
 import { Logo } from './Logo';
 import { useSidebarFilter } from './sidebar-filter';
 import { SIDEBAR_PANEL_ID, SidebarFilters, sidebarTabId } from './SidebarFilters';
+import { footerNavItems, mainNavItems } from './TopNav';
+import { NavTip } from './NavTip';
+import { UserMenu } from './UserMenu';
 import { shellMessages } from './messages';
 
 const ALL_SECTIONS: readonly SidebarSection[] = [...sidebarSections, ...CORE_SIDEBAR_SECTIONS].sort((a, b) => a.order - b.order);
 
-/** The section sidebar's blocks of a rail section (`SidebarSection.nav`), in order (module blocks and the app's own). */
+/** The sub-items of a section (`SidebarSection.nav`), in order (module blocks and the app's own). */
 export function sectionBlocks(nav: string | null | undefined, sections: readonly SidebarSection[] = ALL_SECTIONS): SidebarSection[] {
   return nav ? sections.filter((s) => s.nav === nav) : [];
 }
@@ -111,7 +116,7 @@ export function SearchButton({ variant }: { variant: 'bar' | 'panel' }) {
   );
 }
 
-// ---- section content -------------------------------------------------------------------------------
+// ---- section sub-items -----------------------------------------------------------------------------
 
 /** true while the element scrolls and its end is out of view; drives the "more below" fade */
 function useMoreBelow<T extends HTMLElement>() {
@@ -134,73 +139,184 @@ function useMoreBelow<T extends HTMLElement>() {
   return [ref, more] as const;
 }
 
-/** Title, filter switch (when a block declares filters) and the blocks of one rail section. */
-function SectionContent({ item, blocks }: { item: NavItem; blocks: SidebarSection[] }) {
-  const [listRef, moreBelow] = useMoreBelow<HTMLElement>();
+/** the list continues below the fold: fade the edge so it doesn't read as ending there */
+const fadeWhenMoreBelow = (more: boolean) => more && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-3rem),transparent)]';
+
+/** The filter switch (when a block declares filters) and the blocks of one section. */
+function SectionBlocks({ blocks }: { blocks: SidebarSection[] }) {
   const [filter] = useSidebarFilter();
   const filtered = blocks.some((b) => b.filters);
   const shown = filtered ? blocks.filter((b) => filter === 'all' || b.filters?.includes(filter)) : blocks;
   const list = shown.map(({ id, component: Block }) => <Block key={id} />);
+  if (!filtered) return <div className="space-y-4">{list}</div>;
   return (
     <>
-      <h2 className="truncate px-4 pt-3 pb-1 font-display text-[15px] font-extrabold tracking-[-0.01em] text-white">{item.label}</h2>
-      {filtered && <SidebarFilters />}
-      <nav
-        ref={listRef}
-        aria-label={item.label}
-        data-more-below={moreBelow || undefined}
-        className={cn(
-          'mt-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3 scrollbar-thin',
-          // the list continues below the fold: fade the edge so it doesn't read as ending there
-          moreBelow && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-3rem),transparent)]',
-        )}
-      >
-        {filtered ? (
-          <div id={SIDEBAR_PANEL_ID} role="tabpanel" aria-labelledby={sidebarTabId(filter)} className="space-y-4">
-            {list}
-          </div>
-        ) : (
-          list
-        )}
-      </nav>
+      <SidebarFilters />
+      <div id={SIDEBAR_PANEL_ID} role="tabpanel" aria-labelledby={sidebarTabId(filter)} className="mt-2 space-y-4">
+        {list}
+      </div>
     </>
   );
 }
 
-/**
- * Desktop section sidebar next to the rail: only the active section's lists and navigation. Every
- * section has one (PLQ-445), so the content keeps the same width on every screen; it is hidden
- * (width → 0, `inert`) only when collapsed with ⌘\.
- */
-export function SectionSidebar({ item, open }: { item: NavItem | null; open: boolean }) {
-  const blocks = sectionBlocks(item?.to);
-  const show = open && !!item && blocks.length > 0;
-  // keep the last section's content while the panel slides shut
-  const last = useRef<{ item: NavItem; blocks: SidebarSection[] } | null>(null);
-  if (item && blocks.length) last.current = { item, blocks };
-  const content = show ? { item: item!, blocks } : last.current;
+// ---- desktop sidebar -------------------------------------------------------------------------------
+
+const ROW = 'flex items-center rounded-lg text-sm transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none';
+
+interface SectionRowProps {
+  item: NavItem;
+  active: boolean;
+  /** the section's sub-items show below the row */
+  open: boolean;
+  collapsed: boolean;
+}
+
+function SectionRow({ item, active, open, collapsed, count }: SectionRowProps & { count: number }) {
+  const Icon = item.icon;
+  const label = count > 0 ? `${item.label} (${count})` : item.label;
   return (
-    <div
-      id={SECTION_SIDEBAR_ID}
-      inert={!show}
-      aria-hidden={!show || undefined}
-      data-open={show || undefined}
-      className={cn('h-full shrink-0 overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none', show ? 'w-64' : 'w-0')}
-    >
-      {content && (
-        <aside aria-label={shellMessages.t('sidebar.sectionPanel', { section: content.item.label })} className="flex h-full w-64 flex-col text-sidebar-fg">
-          <SectionContent key={content.item.to} item={content.item} blocks={content.blocks} />
-        </aside>
-      )}
+    <NavTip tip={collapsed ? label : null}>
+      <Link
+        to={item.to}
+        aria-label={collapsed ? label : undefined}
+        aria-current={active ? 'page' : undefined}
+        data-nav-item
+        className={cn(
+          ROW,
+          collapsed ? 'relative size-10 shrink-0 justify-center' : 'h-control-sm w-full gap-2.5 px-2',
+          // an open section's own row stays light: its sub-item carries the selection
+          active ? (open ? 'font-semibold text-white hover:bg-sidebar-hover' : 'bg-sidebar-active font-semibold text-white') : 'text-sidebar-fg hover:bg-sidebar-hover hover:text-white',
+        )}
+      >
+        <Icon className={cn('size-[18px] shrink-0', active ? 'text-accent' : 'text-sidebar-muted')} strokeWidth={active ? 2.25 : 2} aria-hidden />
+        {collapsed ? (
+          count > 0 && (
+            <span
+              aria-hidden
+              className="absolute -top-0.5 -right-0.5 h-4 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-accent-fg tabular-nums ring-2 ring-sidebar"
+            >
+              {count > 99 ? '99+' : count}
+            </span>
+          )
+        ) : (
+          <>
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <CountBadge count={count} className="h-[18px] min-w-[18px] px-1" />
+          </>
+        )}
+      </Link>
+    </NavTip>
+  );
+}
+
+function BadgedSectionRow({ useBadge, ...props }: SectionRowProps & { useBadge: () => number }) {
+  return <SectionRow {...props} count={useBadge()} />;
+}
+
+/**
+ * One section of the sidebar: its row (icon, label, badge) and, while it is the active section and
+ * the sidebar is expanded, its sub-items nested right below it (the `sidebarSections` whose `nav` is
+ * the section). The badge hook is fixed per item, so a dedicated component keeps hook order stable.
+ */
+function SectionEntry({ item, active, collapsed }: { item: NavItem; active: boolean; collapsed: boolean }) {
+  const blocks = active && !collapsed ? sectionBlocks(item.to) : [];
+  const open = blocks.length > 0;
+  const row = item.useBadge ? (
+    <BadgedSectionRow item={item} active={active} open={open} collapsed={collapsed} useBadge={item.useBadge} />
+  ) : (
+    <SectionRow item={item} active={active} open={open} collapsed={collapsed} count={0} />
+  );
+  if (!open) return row;
+  return (
+    <div>
+      {row}
+      <div role="group" aria-label={item.label} className="mt-1 mb-3 ml-[17px] border-l border-white/10 pl-1.5">
+        <SectionBlocks blocks={blocks} />
+      </div>
     </div>
   );
 }
 
+function ConnectionWarning({ collapsed }: { collapsed: boolean }) {
+  const status = useWsStatus();
+  if (status === 'open') return null;
+  const label = shellMessages.t('sidebar.reconnecting');
+  return (
+    <NavTip tip={collapsed ? label : null}>
+      <span role="status" aria-label={label} className={cn('flex items-center text-sm text-warning', collapsed ? 'size-10 justify-center' : 'h-control-sm w-full gap-2.5 px-2')}>
+        <WifiOff className="size-4 shrink-0 animate-pulse motion-reduce:animate-none" aria-hidden />
+        {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
+      </span>
+    </NavTip>
+  );
+}
+
+/** ↑/↓ (and Home/End) move between the section rows and the account button; Tab works as usual */
+function onNavKeyDown(e: KeyboardEvent<HTMLElement>) {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-nav-item]'));
+  const i = items.indexOf(document.activeElement as HTMLElement);
+  if (i < 0) return;
+  e.preventDefault();
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+  items[next]?.focus();
+}
+
+const MAIN_ITEMS = mainNavItems();
+const FOOTER_ITEMS = footerNavItems();
+
 /**
- * Phone drawer: org/project switcher, search and the active section's lists, or the chat lists
- * when the section has none (the drawer is how phones reach conversations).
+ * The desktop sidebar (PLQ-493, D44): one menu with every section by name, the active section's
+ * sub-items nested right below it, then (pushed to the bottom) Marketplace, Support and Settings,
+ * and the account menu. ⌘\ / the top-bar button collapse it to icons with tooltips (remembered per
+ * user, `useSidebarCollapsed`); collapsed, a section's sub-items are reached on its pages.
+ */
+export function Sidebar({ active, collapsed }: { active: NavItem | null; collapsed: boolean }) {
+  const [listRef, moreBelow] = useMoreBelow<HTMLElement>();
+  // keep the active row in view when the window is short enough for the list to scroll
+  useLayoutEffect(() => {
+    listRef.current?.querySelector('[data-nav-item][aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [active?.to, listRef]);
+  const entry = (item: NavItem) => <SectionEntry key={item.to} item={item} active={active?.to === item.to} collapsed={collapsed} />;
+  return (
+    <div
+      id={SECTION_SIDEBAR_ID}
+      data-collapsed={collapsed || undefined}
+      onKeyDown={onNavKeyDown}
+      className={cn(
+        'flex h-full shrink-0 flex-col overflow-hidden text-sidebar-fg transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+        collapsed ? 'w-14' : 'w-68',
+      )}
+    >
+      <nav
+        ref={listRef}
+        aria-label={shellMessages.t('sidebar.sections')}
+        data-more-below={moreBelow || undefined}
+        className={cn('min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-2', collapsed ? '[scrollbar-width:none]' : 'scrollbar-thin', fadeWhenMoreBelow(moreBelow))}
+      >
+        <div className={cn('flex min-h-full flex-col', collapsed ? 'items-center gap-1' : 'gap-0.5')}>
+          {MAIN_ITEMS.map(entry)}
+          {/* Marketplace, Support, Settings: at the bottom while there is room, scrolled to otherwise */}
+          <div className={cn('mt-auto flex w-full flex-col border-t border-white/10 pt-2', collapsed ? 'items-center gap-1' : 'gap-0.5')}>{FOOTER_ITEMS.map(entry)}</div>
+        </div>
+      </nav>
+      <div className={cn('flex shrink-0 flex-col gap-1 border-t border-white/10 p-2', collapsed && 'items-center')}>
+        <ConnectionWarning collapsed={collapsed} />
+        <UserMenu collapsed={collapsed} />
+      </div>
+    </div>
+  );
+}
+
+// ---- phone drawer ----------------------------------------------------------------------------------
+
+/**
+ * Phone drawer: org/project switcher, search and the active section's sub-items, or the chat lists
+ * when the section has none (the drawer is how phones reach conversations; the bottom bar has the
+ * sections).
  */
 export function DrawerSidebar({ item, chat, className }: { item: NavItem | null; chat: NavItem | null; className?: string }) {
+  const [listRef, moreBelow] = useMoreBelow<HTMLElement>();
   const own = sectionBlocks(item?.to);
   const [shownItem, blocks] = item && own.length ? [item, own] : chat ? [chat, sectionBlocks(chat.to)] : [null, []];
   return (
@@ -209,7 +325,19 @@ export function DrawerSidebar({ item, chat, className }: { item: NavItem | null;
       <div className="titlebar-inset" data-tauri-drag-region />
       <OrgProjectSwitcher variant="panel" />
       <SearchButton variant="panel" />
-      {shownItem && blocks.length > 0 && <SectionContent key={shownItem.to} item={shownItem} blocks={blocks} />}
+      {shownItem && blocks.length > 0 && (
+        <>
+          <h2 className="truncate px-4 pt-3 pb-1 font-display text-[15px] font-extrabold tracking-[-0.01em] text-white">{shownItem.label}</h2>
+          <nav
+            ref={listRef}
+            aria-label={shownItem.label}
+            data-more-below={moreBelow || undefined}
+            className={cn('min-h-0 flex-1 overflow-y-auto px-2 pb-3 scrollbar-thin', fadeWhenMoreBelow(moreBelow))}
+          >
+            <SectionBlocks key={shownItem.to} blocks={blocks} />
+          </nav>
+        </>
+      )}
     </aside>
   );
 }
