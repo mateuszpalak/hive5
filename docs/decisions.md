@@ -59,6 +59,7 @@ follows in code and product), **links**.
 | [D42](#d42) | 2026-11-30 | The app speaks English and Polish; English is the base and default |
 | [D43](#d43) | 2026-11-30 | Going public: copyright holder, conduct reports, squashed history, third-party SDK (publishing on hold) |
 | [D44](#d44) | 2026-11-30 | One left sidebar: named sections with the active section's sub-items nested below, collapsible to icons |
+| [D45](#d45) | 2026-11-30 | Polish: an agent is not a person, the plural is "agenty" |
 
 ---
 
@@ -960,3 +961,17 @@ follows in code and product), **links**.
   top bar (org / project switcher, search, slots), the right sidebar, the phone drawer and bottom
   bar are unchanged. Pages outside every section have no sub-items (the sidebar lists every section).
 - **Links:** PLQ-493, PLQ-445, PLQ-446, PLQ-447, PLQ-466, PLQ-467, PR #28.
+
+<a id="d45"></a>
+## D45 (2026-11-30) Polish: an agent is not a person, the plural is "agenty"
+
+- **Context:** PLQ-495, owner request. The Polish translation used the personal plural "agenci"
+  ("Twoi agenci", "wszyscy agenci"), which in Polish means human agents (spies, sales agents).
+- **Decision:** in Hive5 an agent is an AI agent, a non-personal noun. The Polish plural is
+  **agenty** with non-personal agreement ("Twoje agenty", "Wszystkie agenty", "agenty pracowały",
+  "Dodaj agenty"); counted: 1 agent, 2-4 agenty, 5+ agentów. Other cases stay (agentów, agentom,
+  agentami, agentach).
+- **Consequences:** the web catalogs, server messages and landing page follow it; the glossary in
+  `apps/web/src/lib/i18n/README.md` records it with the rest of the Polish terminology. Published
+  plugin and catalog versions keep their text until their next version.
+- **Links:** PLQ-495, D42.
