@@ -119,6 +119,49 @@ export function agentApprovals(approvals: readonly GateApprovalRecord[]): GateAp
 }
 
 // ---------------------------------------------------------------------------------------------
+// CI checks per repository (PLQ-457, D36)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A required CI check, optionally for one repository: `build` (any repository the gate checks) or
+ * `build@payments` / `build@acme/payments` (only when the gate checks that repository; the part
+ * after the last `@` is a project repository slug or a GitHub owner/name).
+ */
+export interface CiCheckRef {
+  name: string;
+  /** slug or owner/name as written; null = every repository */
+  repo: string | null;
+}
+
+/** a repository reference after `@`: a project repository slug or a GitHub owner/name */
+export const CI_CHECK_REPO_RE = /^(?:[a-z0-9][a-z0-9-]{0,62}|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/;
+
+export function parseCiCheckRef(value: string): CiCheckRef {
+  const v = value.trim();
+  const at = v.lastIndexOf('@');
+  if (at > 0 && at < v.length - 1) {
+    const name = v.slice(0, at).trim();
+    const repo = v.slice(at + 1).trim();
+    if (name && CI_CHECK_REPO_RE.test(repo)) return { name, repo };
+  }
+  return { name: v, repo: null };
+}
+
+/** The repository a gate checks, with every name a `check@repo` rule may use for it. */
+export interface GateCiRepo {
+  /** display name */
+  name: string;
+  /** lowercased GitHub owner/name, repository slugs and ids */
+  aliases: string[];
+}
+
+/** Does a check rule apply to the gate's repository? Unknown repository = it applies (never drops a rule). */
+export function ciCheckApplies(ref: CiCheckRef, repo: GateCiRepo | null | undefined): boolean {
+  if (!ref.repo || !repo) return true;
+  return repo.aliases.includes(ref.repo.toLowerCase());
+}
+
+// ---------------------------------------------------------------------------------------------
 // CI checks of a commit / PR (AutomationsService.ciChecks — GitHub check runs + statuses)
 // ---------------------------------------------------------------------------------------------
 
@@ -148,4 +191,10 @@ export interface CiChecksQuery {
   pullNumber?: number;
   /** project whose mapped repository is used when no repo is given */
   projectId?: Id;
+  /**
+   * PLQ-457 (D36): a project repository whose GitHub name is used when no repo is given (before
+   * the project's primary repository). It must belong to the org and, with `projectId`, to that
+   * project.
+   */
+  repoId?: Id;
 }

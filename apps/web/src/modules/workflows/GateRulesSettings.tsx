@@ -160,8 +160,11 @@ function RuleSetEditor({
             ))}
           </div>
         </details>
-        <Field label="Wymagane checki CI" help="Nazwy checków GitHub (oddzielone przecinkami). Dotyczą przebiegów z commitem lub pull requestem, gdy integracja GitHub jest skonfigurowana.">
-          {(p) => <Input {...p} value={form.requiredChecks} placeholder="build, test" onChange={(e) => patch({ requiredChecks: e.target.value })} />}
+        <Field
+          label="Wymagane checki CI"
+          help="Nazwy checków GitHub (oddzielone przecinkami). Dotyczą przebiegów z commitem lub pull requestem, gdy integracja GitHub jest skonfigurowana. Check tylko dla jednego repozytorium: nazwa@repozytorium, np. test@payments (identyfikator repozytorium albo owner/nazwa)."
+        >
+          {(p) => <Input {...p} value={form.requiredChecks} placeholder="build, test@payments" onChange={(e) => patch({ requiredChecks: e.target.value })} />}
         </Field>
         <Field label="Wymagane artefakty" help="Nazwy artefaktów, które muszą powstać przed zatwierdzeniem.">
           {(p) => <Input {...p} value={form.requiredArtifacts} placeholder="plan, test-report" onChange={(e) => patch({ requiredArtifacts: e.target.value })} />}

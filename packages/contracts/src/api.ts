@@ -64,6 +64,8 @@ export const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export const PROJECT_REPO_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 /** git URLs accepted as a repository source */
 export const GIT_URL_RE = /^(https:\/\/|git@|ssh:\/\/|file:\/\/)\S+$/;
+/** a Sentry project slug (PLQ-457: `ProjectRepo.sentryProject`) */
+export const SENTRY_PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 const BRANCH_RE = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/;
 
 const repoFields = {
@@ -75,6 +77,7 @@ const repoFields = {
   source: z.string().trim().min(1).max(500),
   githubRepo: z.union([z.string().trim().regex(GITHUB_REPO_RE, 'Repozytorium GitHub w formacie owner/nazwa'), z.literal(''), z.null()]),
   defaultBranch: z.union([z.string().trim().regex(BRANCH_RE, 'Niepoprawna nazwa gałęzi'), z.literal(''), z.null()]),
+  sentryProject: z.union([z.string().trim().regex(SENTRY_PROJECT_RE, 'Projekt Sentry: litery, cyfry, myślniki i podkreślenia'), z.literal(''), z.null()]),
   primary: z.boolean(),
 };
 
@@ -101,6 +104,7 @@ export const createProjectRepoBodySchema = z
     sourceKind: repoFields.sourceKind.default('github'),
     githubRepo: repoFields.githubRepo.optional(),
     defaultBranch: repoFields.defaultBranch.optional(),
+    sentryProject: repoFields.sentryProject.optional(),
     primary: repoFields.primary.optional(),
   })
   .superRefine((b, ctx) => {
@@ -119,6 +123,7 @@ export const updateProjectRepoBodySchema = z.object({
   source: repoFields.source.optional(),
   githubRepo: repoFields.githubRepo.optional(),
   defaultBranch: repoFields.defaultBranch.optional(),
+  sentryProject: repoFields.sentryProject.optional(),
   primary: z.literal(true).optional(),
   position: z.number().int().min(0).max(10_000).optional(),
 });

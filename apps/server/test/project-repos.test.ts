@@ -25,8 +25,8 @@ describe('project repositories migration (020 core, 608 automations)', () => {
     const all = await collectMigrations({ coreDir: join(SERVER_SRC, 'core/migrations'), modulesDir: join(SERVER_SRC, 'modules') });
     const isNew = (id: string) => id === '020_core_project_repos' || id === '608_automations_github_repos';
     expect(all.filter((m) => isNew(m.id))).toHaveLength(2);
-    // the database as it was before this change (406_tasks_repos and 705_knowledge_code_per_repo reference project_repos)
-    const later = (id: string) => isNew(id) || id === '406_tasks_repos' || id === '705_knowledge_code_per_repo';
+    // the database as it was before this change (023_core_repo_sentry, 406_tasks_repos and 705_knowledge_code_per_repo reference project_repos)
+    const later = (id: string) => isNew(id) || id === '023_core_repo_sentry' || id === '406_tasks_repos' || id === '705_knowledge_code_per_repo';
     await runMigrations(
       db,
       all.filter((m) => !later(m.id)),
@@ -56,7 +56,7 @@ describe('project repositories migration (020 core, 608 automations)', () => {
       } as never)})`;
 
     const res = await runMigrations(db, all);
-    expect(res.applied).toEqual(['020_core_project_repos', '406_tasks_repos', '608_automations_github_repos', '705_knowledge_code_per_repo']);
+    expect(res.applied).toEqual(['020_core_project_repos', '023_core_repo_sentry', '406_tasks_repos', '608_automations_github_repos', '705_knowledge_code_per_repo']);
 
     const rows = await db<(ProjectRepo & { projectSlug: string })[]>`
       SELECT p.slug AS project_slug, r.slug, r.name, r.source_kind, r.source, r.github_repo, r.default_branch, r.is_primary AS primary

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { roleAtLeast, type Id, type Task, type TasksService } from '@hive/contracts';
+import { parseCiCheckRef, roleAtLeast, type Id, type ProjectRepo, type Task, type TasksService } from '@hive/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { ModuleContext } from '../../sdk.ts';
 import { badRequest, forbidden, notFound } from '../../sdk.ts';
@@ -253,6 +253,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { rules } = rulesBody.parse(req.body);
     const clean = cleanRuleSet(rules);
     await assertMembers(org.id, clean.requiredUserIds ?? []);
+    await assertCheckRepos(clean.requiredChecks ?? [], await ctx.identity.listOrgRepos(org.id));
     const row = await store.putGateRules(ctx.db, { orgId: org.id, projectId: null, rules: clean, userId: user.id });
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'workflow.gate_rules.updated', target: org.id, data: { level: 'org', rules: clean as never } });
     return { rules: row };
@@ -268,6 +269,7 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     const { rules } = rulesBody.parse(req.body);
     const clean = cleanRuleSet(rules);
     await assertMembers(org.id, clean.requiredUserIds ?? []);
+    await assertCheckRepos(clean.requiredChecks ?? [], await ctx.identity.listProjectRepos(projectId));
     const row = await store.putGateRules(ctx.db, { orgId: org.id, projectId, rules: clean, userId: user.id });
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'workflow.gate_rules.updated', target: projectId, data: { level: 'project', rules: clean as never } });
     return { rules: row };
@@ -282,6 +284,16 @@ export function registerRoutes(ctx: ModuleContext, mod: WorkflowsModule): void {
     await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'workflow.gate_rules.deleted', target: projectId });
     reply.code(204);
   });
+
+  /**
+   * PLQ-457: `check@repo` must name a known repository (a slug or GitHub owner/name of the
+   * project's repositories; for org rules, of any repository in the org).
+   */
+  async function assertCheckRepos(checks: string[], repos: ProjectRepo[]) {
+    const known = new Set(repos.flatMap((r) => [r.slug.toLowerCase(), ...(r.githubRepo ? [r.githubRepo.toLowerCase()] : [])]));
+    const unknown = checks.map(parseCiCheckRef).filter((c) => c.repo && !known.has(c.repo.toLowerCase()));
+    if (unknown.length) throw badRequest(`Nieznane repozytorium w checku CI: ${unknown.map((c) => `${c.name}@${c.repo}`).join(', ')}`);
+  }
 
   async function assertMembers(orgId: Id, ids: Id[]) {
     if (!ids.length) return;

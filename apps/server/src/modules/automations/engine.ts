@@ -477,6 +477,8 @@ export class AutomationEngine {
         // least privilege for webhook / event / third-person runs: server runner, no owner authority
         const provenance = actionProvenance(automation.id, run);
         const runnerTarget = provenance.onBehalfOfOwner ? action.runner : 'server';
+        // PLQ-457 (D36): the repository the webhook named (GitHub repo / Sentry project) is the run's repository
+        const repoId = await this.#repoOf(automation.orgId, projectId, vars);
         const handle = await agents.runAgent(agentId, {
           prompt,
           actingUserId: automation.ownerId,
@@ -486,6 +488,7 @@ export class AutomationEngine {
             automationRunId: run.id,
             provenance,
             ...(projectId ? { projectId } : {}),
+            ...(repoId ? { repoId } : {}),
             ...(taskId ? { taskId } : {}),
             ...(action.postToChannelId && isUuid(action.postToChannelId) ? { channelId: action.postToChannelId } : {}),
           },
@@ -555,9 +558,12 @@ export class AutomationEngine {
         const external = (vars['payload'] as JsonObject | undefined)?.['external'] as { kind?: string; id?: string; url?: string } | undefined;
         const sourceKind = (['sentry', 'github', 'linear'].includes(external?.kind ?? '') ? external!.kind : 'hive') as TaskSourceKind;
         const taskKey = action.dedupeKey ? renderTemplate(action.dedupeKey, vars).trim().slice(0, 500) : '';
+        // PLQ-457 (D36): a task from a webhook gets the repository the webhook named (same project only)
+        const repoId = await this.#repoOf(automation.orgId, projectId, vars);
         const input: CreateTaskInput = {
           orgId: automation.orgId,
           projectId,
+          ...(repoId ? { repoId } : {}),
           title,
           description,
           ...(action.priority ? { priority: action.priority } : {}),
@@ -608,6 +614,17 @@ export class AutomationEngine {
   // ---------------------------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------------------------
+
+  /**
+   * PLQ-457 (D36): the payload's `repoId` (set from core data for webhooks, see
+   * `Integrations.withProject`) when it is a repository of this org and of `projectId`; else null.
+   */
+  async #repoOf(orgId: Id, projectId: string | undefined, vars: JsonObject): Promise<Id | null> {
+    const repoId = vars['repoId'];
+    if (!isUuid(repoId) || !isUuid(projectId)) return null;
+    const repo = await this.#ctx.identity.getProjectRepo(repoId).catch(() => null);
+    return repo && repo.orgId === orgId && repo.projectId === projectId ? repo.id : null;
+  }
 
   #vars(automation: AutomationDef, opts: StartOptions): JsonObject {
     const tz = automation.trigger.kind === 'schedule' ? automation.trigger.timezone || 'Europe/Warsaw' : 'Europe/Warsaw';

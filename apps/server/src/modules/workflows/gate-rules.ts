@@ -1,8 +1,11 @@
 import {
+  ciCheckApplies,
   countedHumanApprovers,
+  parseCiCheckRef,
   isGateCardSatisfied,
   roleAtLeast,
   type GateApprovalRecord,
+  type GateCiRepo,
   type GateRequirement,
   type GateRequirementKind,
   type GateRequirementSource,
@@ -109,6 +112,11 @@ export interface GateEvalInput {
   ci: CiStatus | null;
   /** the run has a commit / PR to check (org/project-level CI rules only apply then) */
   hasCiTarget: boolean;
+  /**
+   * PLQ-457 (D36): the repository the gate checks (the CI target's, else the task's). A
+   * `check@repo` rule applies only to that repository; unknown (null / absent) = every rule applies.
+   */
+  ciRepo?: GateCiRepo | null;
   now?: IsoDate;
 }
 
@@ -430,11 +438,15 @@ export function evaluateGate(input: GateEvalInput): GateCard {
   // approval waives it.
   const adminWaiver = counted.find((id) => isAdminRole(input.roles.get(id)));
   for (const c of rules.checks) {
+    // PLQ-457: `build@payments` is required only on gates that check the payments repository
+    const ref = parseCiCheckRef(c.value);
+    if (!ciCheckApplies(ref, input.ciRepo)) continue;
+    const label = ref.repo ? `Check CI: ${ref.name} (${ref.repo})` : `Check CI: ${c.value}`;
     if (c.source !== 'workflow' && !input.hasCiTarget) {
       push({
         id: `ci:${c.value}`,
         kind: 'ci_check',
-        label: `Check CI: ${c.value}`,
+        label,
         source: c.source,
         state: adminWaiver ? 'met' : 'pending',
         detail: adminWaiver
@@ -443,8 +455,8 @@ export function evaluateGate(input: GateEvalInput): GateCard {
       });
       continue;
     }
-    const { state, detail } = ciState(input.ci, c.value);
-    push({ id: `ci:${c.value}`, kind: 'ci_check', label: `Check CI: ${c.value}`, source: c.source, state, ...(detail ? { detail } : {}) });
+    const { state, detail } = ciState(input.ci, ref.name);
+    push({ id: `ci:${c.value}`, kind: 'ci_check', label, source: c.source, state, ...(detail ? { detail } : {}) });
   }
 
   return { requirements: reqs, satisfied: isGateCardSatisfied(reqs), evaluatedAt: input.now ?? new Date().toISOString(), countedApproverIds: counted };

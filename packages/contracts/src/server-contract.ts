@@ -80,6 +80,8 @@ export const SERVER_CAPABILITIES = [
   'device-repo-paths',
   /** PLQ-456 (D36): a Linear team links to a board (`linearTeam` on boards); Linear issues land on the board of their team */
   'linear-boards',
+  /** PLQ-457 (D36): webhooks map to a project repository (`repoId` in GitHub / Sentry payloads, `sentryProject` on repositories); gate CI checks per repository (`check@repo`) */
+  'repo-webhooks',
 ] as const;
 
 export const serverCapabilitySchema = z.enum(SERVER_CAPABILITIES);
