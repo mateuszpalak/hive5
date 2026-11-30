@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, KeyRound, Laptop, Plus, Share2, Trash2 } from 'lucide-react';
-import type { Device } from '@hive/contracts';
-import { formatDateParts, platform, useSession } from '@/shell';
+import { PREVIEW_FEATURE_IDS, type Device } from '@hive/contracts';
+import { formatDateParts, platform, useFeature, useSession } from '@/shell';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, Field, Input, Select, Spinner, StatusDot, toast } from '@/ui';
 import { detectOs, useDecidePairing, useDevices, useMembers, usePairing, useRegisterDevice, useRevokeDevice, useSetMyDevice, useShareDevice } from './api';
 import { HerdrToggles } from './HerdrSettings';
@@ -18,6 +18,8 @@ const ago = (iso: string | null) => (iso ? formatDateParts(iso, { dateStyle: 'sh
 export function DevicesPanel() {
   const { user } = useSession();
   const devices = useDevices();
+  // D46: herdr is an experimental feature (Settings → Experimental), off by default
+  const herdr = useFeature(PREVIEW_FEATURE_IDS.herdr);
   const members = useMembers();
   const [registering, setRegistering] = useState(false);
   const [sharing, setSharing] = useState<Device | null>(null);
@@ -88,7 +90,7 @@ export function DevicesPanel() {
                       {[d.os || null, d.runnerVersion ? t('devices.runner', { version: d.runnerVersion }) : null, t('devices.lastOnline', { when: ago(d.lastSeenAt) })].filter(Boolean).join(' · ')}
                     </p>
                     {mine && d.sharedWith.length > 0 && <p className="truncate text-xs text-muted">{t('devices.sharedWith', { names: d.sharedWith.map(memberName).join(', ') })}</p>}
-                    {mine && <HerdrToggles device={d} here={here} />}
+                    {mine && herdr && <HerdrToggles device={d} here={here} />}
                   </div>
                   {mine && (
                     <Button

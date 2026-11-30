@@ -90,6 +90,18 @@ export class DevicesRepo {
     return rows.map((r) => toDevice(r, false));
   }
 
+  /** a person's devices in every org (not revoked) */
+  async ownedBy(userId: Id): Promise<DeviceRecord[]> {
+    const rows = await this.#db.unsafe<DeviceRow[]>(`${SELECT} WHERE d.owner_id = $1 AND d.revoked_at IS NULL`, [userId]);
+    return rows.map((r) => toDevice(r, false));
+  }
+
+  /** every device of an org (not revoked) */
+  async ofOrg(orgId: Id): Promise<DeviceRecord[]> {
+    const rows = await this.#db.unsafe<DeviceRow[]>(`${SELECT} WHERE d.org_id = $1 AND d.revoked_at IS NULL`, [orgId]);
+    return rows.map((r) => toDevice(r, false));
+  }
+
   async rename(id: Id, name: string): Promise<void> {
     await this.#db`UPDATE runner_devices SET name = ${name} WHERE id = ${id}`;
   }

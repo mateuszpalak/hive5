@@ -11,6 +11,7 @@ import {
   pairingStartBodySchema,
   PAIRING_USER_CODE_RE,
   parseRunnerTarget,
+  PREVIEW_FEATURE_IDS,
   registerDeviceBodySchema,
   roleAtLeast,
   shareDeviceBodySchema,
@@ -18,6 +19,7 @@ import {
   type ClaudeCliSessionsResponse,
   type ClaudeCliTranscript,
   type Device,
+  type DeviceHerdrSettings,
   type DeviceLocalSessions,
   type Id,
   type ImportClaudeSessionResponse,
@@ -103,6 +105,43 @@ export async function register(ctx: ModuleContext): Promise<void> {
     ...(Number.isFinite(leaseOverride) && leaseOverride > 0 ? { leaseMs: leaseOverride } : {}),
     emit: (type, payload, userId) => ctx.bus.emit(type, payload, { audience: { users: [userId] } }),
     audit: ({ orgId, userId, action, target, data }) => ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action, target, data }),
+  });
+
+  // PLQ-494 (D46): herdr is an experimental feature, off by default (`preview-features.json`).
+  // While it is off for a device's owner the device gets herdr switched off (no discovery, no
+  // socket), the stored switches stay for when it comes back on, and no herdr route answers.
+  const HERDR_OFF: DeviceHerdrSettings = { export: false, import: false };
+  /** what each device was last told about herdr (to skip repeats on unrelated settings changes) */
+  const herdrSent = new Map<Id, string>();
+
+  async function herdrOn(orgId: Id, userId: Id): Promise<boolean> {
+    return (await ctx.services.optional('features')?.isEnabled(PREVIEW_FEATURE_IDS.herdr, { orgId, userId })) ?? false;
+  }
+
+  async function effectiveHerdr(d: DeviceRecord): Promise<DeviceHerdrSettings> {
+    return (await herdrOn(d.orgId, d.ownerId)) ? (d.herdr ?? HERDR_OFF) : HERDR_OFF;
+  }
+
+  /** tell the device its herdr settings (always after a hello, otherwise only when they changed) */
+  async function pushHerdr(d: DeviceRecord, force = false): Promise<void> {
+    const herdr = await effectiveHerdr(d);
+    const key = JSON.stringify(herdr);
+    if (!force && herdrSent.get(d.id) === key) return;
+    if (hub.sendSettings(d.id, herdr)) herdrSent.set(d.id, key);
+    if (!herdr.import) await live.closeDevice(d.id);
+  }
+
+  async function assertHerdrOn(orgId: Id, userId: Id): Promise<void> {
+    if (!(await herdrOn(orgId, userId))) throw badRequest(sm('herdrIntegrationOff'));
+  }
+
+  // the owner (own toggle) or an admin (org flag) switched the feature: devices follow at once
+  ctx.bus.on('user.settings.changed', async ({ userId }) => {
+    for (const d of await repo.ownedBy(userId)) await pushHerdr(d);
+  });
+  ctx.bus.on('features.changed', async ({ orgId, featureId }) => {
+    if (featureId !== PREVIEW_FEATURE_IDS.herdr) return;
+    for (const d of await repo.ofOrg(orgId)) await pushHerdr(d);
   });
 
   function localView(d: DeviceRecord): DeviceLocalSessions {
@@ -206,9 +245,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const body = updateDeviceBodySchema.parse(req.body);
     if (body.name) await repo.rename(id, body.name);
     if (body.herdr) {
+      await assertHerdrOn(org.id, user.id);
       await repo.setHerdr(id, body.herdr);
-      hub.sendSettings(id, body.herdr);
-      if (!body.herdr.import) await live.closeDevice(id);
+      await pushHerdr((await repo.get(id))!);
       await ctx.audit({ orgId: org.id, actor: { kind: 'user', id: user.id }, action: 'runner.device.herdr', target: id, data: body.herdr });
     }
     if (body.myDevice !== undefined) {
@@ -223,6 +262,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
   ctx.app.get('/local-sessions', member, async (req): Promise<LocalSessionsResponse> => {
     const org = ctx.auth.org(req);
     const user = ctx.auth.user(req);
+    if (!(await herdrOn(org.id, user.id))) return { devices: [] };
     const own = (await repo.usableBy(org.id, user.id)).filter((d) => d.ownerId === user.id && d.herdr?.import);
     return { devices: own.map(localView) };
   });
@@ -234,6 +274,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const { sessionId, lines } = z.object({ sessionId: z.string().min(1).max(200), lines: z.coerce.number().int().min(1).max(400).optional() }).parse(req.query);
     const d = await loadDevice(org.id, id);
     if (d.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerSeesLocalSessions'));
+    await assertHerdrOn(org.id, user.id);
     if (!d.herdr?.import) throw badRequest(sm('showingHerdrSessionsTurnedOffDevice'));
     if (!hub.localSessions(id)?.sessions.some((s) => s.id === sessionId)) throw notFound(sm('noSuchSessionMayEnded'));
     try {
@@ -252,6 +293,7 @@ export async function register(ctx: ModuleContext): Promise<void> {
     const user = ctx.auth.user(req);
     const device = await loadDevice(org.id, id);
     if (device.ownerId !== user.id) throw forbidden(sm('onlyDeviceOwnerSeesLocalSessions'));
+    await assertHerdrOn(org.id, user.id);
     if (!device.herdr?.import) throw badRequest(sm('showingHerdrSessionsTurnedOffDevice'));
     return { device, userId: user.id, orgId: org.id };
   }
@@ -530,8 +572,9 @@ export async function register(ctx: ModuleContext): Promise<void> {
         .touch(device.id, { runnerVersion: hello.runnerVersion, os: hello.os })
         .then(async () => {
           // the opt-ins live on the server; the device applies what it gets after every hello
+          // (all off while the experimental herdr feature is off for the owner, D46)
           const fresh = await repo.get(device.id);
-          if (fresh?.herdr) hub.sendSettings(device.id, fresh.herdr);
+          if (fresh) await pushHerdr(fresh, true);
           await announce(device.id);
         })
         .catch((err) => ctx.log.warn({ err }, 'device hello failed'));
