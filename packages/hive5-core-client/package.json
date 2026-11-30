@@ -1,6 +1,7 @@
 {
   "name": "@hive/hive5-core-client",
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "description": "JSON-RPC client for the hive5-core daemon (docs/HIVE5-CORE.md) + FakeCore test double",

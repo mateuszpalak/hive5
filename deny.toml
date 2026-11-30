@@ -49,8 +49,8 @@ confidence-threshold = 0.9
 unused-allowed-license = "allow"
 
 [licenses.private]
-# our own crates (publish = false) carry no license
-ignore = true
+# our own crates (publish = false) are Apache-2.0 like the rest of the repo (LICENSE) and are checked too
+ignore = false
 
 [bans]
 # duplicate versions are common in the Tauri tree (windows-sys, syn, …): report, don't fail
