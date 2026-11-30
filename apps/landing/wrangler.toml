@@ -1,5 +1,6 @@
 # Cloudflare Worker for the Hive5 landing page (see README.md): static assets, plus a small script
-# for /video/* only, because Workers Static Assets ignore `Range` (Safari needs 206 for mp4, PLQ-482).
+# for /video/* (Workers Static Assets ignore `Range`, Safari needs 206 for mp4, PLQ-482) and for
+# /download/* (desktop packages from R2, PLQ-501).
 name = "hive5-landing"
 main = "src/worker.ts"
 compatibility_date = "2026-11-01"
@@ -12,4 +13,10 @@ routes = [
 directory = "./dist"
 binding = "ASSETS"
 # Only these paths invoke the script; everything else stays pure static (free, not billed).
-run_worker_first = ["/video/*"]
+run_worker_first = ["/video/*", "/download/*"]
+
+# Desktop packages: https://hive5.run/download/<key> (src/downloads.ts). Filled by
+# packaging/arch/release.sh --upload; create once with `npx wrangler r2 bucket create hive5-downloads`.
+[[r2_buckets]]
+binding = "DOWNLOADS"
+bucket_name = "hive5-downloads"
