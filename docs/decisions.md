@@ -898,6 +898,6 @@ follows in code and product), **links**.
   - Web tests run in Polish (`apps/web/src/test-setup.ts`), so existing text assertions keep
     working; English is tested where a test switches the language.
 - **Consequences:** `AGENTS.md` §2 carries the rule. New UI strings go
-  through a catalog with both languages and no em dash. Server messages, the native desktop menu,
-  system notifications and marketplace content are translated in later PLQ-478 steps.
-- **Links:** PLQ-478, PLQ-474, PLQ-475.
+  through a catalog with both languages and no em dash. Server messages, seeded content, the native
+  desktop menu, system notifications and marketplace content are translated later (PLQ-485).
+- **Links:** PLQ-478, PLQ-474, PLQ-475, PLQ-485.
