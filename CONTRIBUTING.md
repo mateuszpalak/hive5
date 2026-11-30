@@ -42,8 +42,8 @@ With `ALLOW_DEV_LOGIN=1` the sign-in screen has a test login (any e-mail, no pas
 person to sign in becomes the organization owner. Never enable it on a server other people can
 reach.
 
-The [README](README.md) (Polish) has the details for the desktop app, Hive5 Core, devices and
-integrations.
+The [README](README.md) and [`docs/GUIDE.md`](docs/GUIDE.md) have the details for the desktop app,
+Hive5 Core, devices and integrations.
 
 ## Checks
 
@@ -73,8 +73,9 @@ Tests never use the network: inject fakes (a provider plugin, `FakeCore`, a fake
   its own files. Shared wire types live in `packages/contracts`.
 - Database migrations are new files with a globally unique number inside the module's range; an
   applied migration is never edited (`AGENTS.md` section 4).
-- UI copy and API error messages are **Polish**. Code, comments, docs, commit messages and pull
-  request descriptions are **English**.
+- The repository is **English**: code, comments, UI copy, log and error messages, docs, commit
+  messages, pull requests and issues. Polish exists only as a UI translation (`AGENTS.md`
+  section 2).
 - UI follows [`docs/DESIGN.md`](docs/DESIGN.md): `@/ui` components, theme tokens, light and dark
   themes, phone width.
 - Add a dependency only when the change needs it, and name it with its licence in the pull request.
