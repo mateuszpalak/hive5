@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
-import { ORG_HEADER, SESSION_COOKIE, roleAtLeast, type Id, type OrgRole, type SessionClient } from '@hive/contracts';
+import { ORG_HEADER, SESSION_COOKIE, roleAtLeast, type Id, type OrgRole, type SessionClient, sm } from '@hive/contracts';
 import { forbidden, unauthorized } from '../errors.ts';
 import type { Identity } from '../identity.ts';
 import type { SessionStore, VerifiedSession } from './sessions.ts';
@@ -100,10 +100,10 @@ export function createAuthApi(sessions: SessionStore, identity: Identity): AuthA
       return async (req: FastifyRequest) => {
         if (!req.user) throw unauthorized();
         const orgId = await resolveOrgId(req, req.user.id);
-        if (!orgId || !UUID_RE.test(orgId)) throw forbidden('No organization');
+        if (!orgId || !UUID_RE.test(orgId)) throw forbidden(sm('noOrganization'));
         const actual = await identity.getOrgRole(req.user.id, orgId);
-        if (!actual) throw forbidden('You are not a member of this organization');
-        if (!roleAtLeast(actual, role)) throw forbidden(`Required role: ${role}`);
+        if (!actual) throw forbidden(sm('notMemberOrganization'));
+        if (!roleAtLeast(actual, role)) throw forbidden(sm('requiredRole', { role }));
         req.org = { id: orgId, role: actual };
       };
     },
@@ -122,8 +122,8 @@ export function createAuthApi(sessions: SessionStore, identity: Identity): AuthA
     getOrgRole: (userId, orgId) => identity.getOrgRole(userId, orgId),
     async assertOrgRole(userId, orgId, role = 'member') {
       const actual = await identity.getOrgRole(userId, orgId);
-      if (!actual) throw forbidden('You are not a member of this organization');
-      if (!roleAtLeast(actual, role)) throw forbidden(`Required role: ${role}`);
+      if (!actual) throw forbidden(sm('notMemberOrganization'));
+      if (!roleAtLeast(actual, role)) throw forbidden(sm('requiredRole', { role }));
       return actual;
     },
     async createApiToken(userId, name) {

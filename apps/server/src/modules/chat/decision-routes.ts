@@ -10,7 +10,7 @@ import {
   type Id,
 } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { notFound, unauthorized } from '../../sdk.ts';
+import { notFound, unauthorized, sm } from '../../sdk.ts';
 import { DecisionTokens, type DecisionTokenPrincipal } from './decision-tokens.ts';
 import type { ChatDecisions } from './decisions.ts';
 import type { Chat } from './service.ts';
@@ -46,7 +46,7 @@ export function registerDecisionRoutes(ctx: ModuleContext, chat: Chat, decisions
     const found = raw ? await tokens.resolve(raw) : null;
     if (!found) {
       reply.header('www-authenticate', 'Bearer realm="hive-decisions"');
-      throw unauthorized(raw ? 'The decision token is invalid, expired or revoked' : 'A decision token is required: Authorization: Bearer hive_dec_… (Settings → API tokens)');
+      throw unauthorized(raw ? sm('decisionTokenInvalid') : sm('decisionTokenRequired'));
     }
     DecisionTokens.require(found, 'decisions:ask');
     return found;
@@ -59,7 +59,7 @@ export function registerDecisionRoutes(ctx: ModuleContext, chat: Chat, decisions
       SELECT id FROM chat_channels
       WHERE org_id = ${orgId} AND lower(name) = ${name} AND kind IN ('public', 'private') AND archived_at IS NULL
       LIMIT 1`;
-    if (!row) throw notFound(`Channel #${name} not found`);
+    if (!row) throw notFound(sm('channelNamedNotFound', { name }));
     return row.id;
   };
 
@@ -90,7 +90,7 @@ export function registerDecisionRoutes(ctx: ModuleContext, chat: Chat, decisions
     const { wait } = waitQuery.parse(req.query);
     const found = await decisions.get(id);
     // only the decisions this token's owner asked as a person (never an agent's or someone else's)
-    if (!found || found.orgId !== who.orgId || found.askedBy.kind !== 'user' || found.askedBy.id !== who.userId) throw notFound('Decision request not found');
+    if (!found || found.orgId !== who.orgId || found.askedBy.kind !== 'user' || found.askedBy.id !== who.userId) throw notFound(sm('decisionRequestNotFound'));
     if (wait === 0 || found.status !== 'pending') return { decision: found };
     const abort = new AbortController();
     const onClose = () => abort.abort();

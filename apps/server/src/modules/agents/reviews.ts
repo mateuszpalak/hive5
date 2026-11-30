@@ -15,8 +15,8 @@ import {
   type ResultReviewStatus,
   type ResultVersionStatus,
 } from '@hive/contracts';
-import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { conflict, forbidden, HttpError, notFound } from '../../sdk.ts';
+import type { Localizable, ModuleContext, Queryable } from '../../sdk.ts';
+import { conflict, forbidden, HttpError, notFound, sm } from '../../sdk.ts';
 import { createRunAccess } from './access.ts';
 import * as repo from './repo.ts';
 import { ReviewGit, ReviewGitError, resultRef } from './review-git.ts';
@@ -140,7 +140,7 @@ export function pullRequestUrl(origin: string | null, branch: string): string | 
   return m ? `https://github.com/${m[1]}/pull/new/${branch.split('/').map(encodeURIComponent).join('/')}` : null;
 }
 
-const refuse = (message: string): never => {
+const refuse = (message: Localizable): never => {
   throw conflict(message);
 };
 
@@ -412,11 +412,11 @@ export class ResultReviews {
 
   async diff(reviewId: Id, viewer: ReviewActor, orgId: Id, query: { version: number; against?: number | undefined }): Promise<ResultDiff> {
     const found = await this.#readable(reviewId, viewer.id, orgId);
-    if (!found) throw notFound('Result review not found');
+    if (!found) throw notFound(sm('resultReviewNotFound'));
     const to = found.versions.find((v) => v.version === query.version);
     const from = query.against === undefined ? null : found.versions.find((v) => v.version === query.against);
-    if (!to || from === undefined) throw notFound('No such version');
-    if (!this.#git.isRepository(found.row.workspace)) throw new HttpError(410, 'gone', 'The working directory of this task no longer exists; the diff is unavailable');
+    if (!to || from === undefined) throw notFound(sm('noSuchVersion'));
+    if (!this.#git.isRepository(found.row.workspace)) throw new HttpError(410, 'gone', sm('workingDirectoryGoneNoDiff'));
     try {
       const result = await this.#git.diff(found.row.workspace, from ? from.commitSha : found.row.baseSha, to.commitSha);
       return { reviewId, from: from ? from.version : null, to: to.version, ...result };
@@ -429,24 +429,24 @@ export class ResultReviews {
   // ---- decisions -------------------------------------------------------------------------------
 
   #assertHuman(actor: ReviewActor): void {
-    if (actor.client === 'api') throw forbidden('A version is accepted and approved by a person in the Hive5 app; an API token (script, MCP, agent) cannot make this decision');
+    if (actor.client === 'api') throw forbidden(sm('versionAcceptedApprovedPersonHive5App'));
   }
 
   async #decidable(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<{ row: ReviewRow; latest: VersionRow; runs: AgentRunDetails[] }> {
     this.#assertHuman(actor);
     const found = await this.#readable(reviewId, actor.id, orgId);
-    if (!found) throw notFound('Result review not found');
+    if (!found) throw notFound(sm('resultReviewNotFound'));
     const latest = found.versions.at(-1);
-    if (!latest) throw notFound('This review has no version yet');
-    if (version !== latest.version) refuse(`The decision is about version v${version}, but the latest is v${latest.version}; refresh the review`);
-    if (found.row.status === 'merged') refuse('This version is already saved on the branch');
+    if (!latest) throw notFound(sm('reviewNoVersionYet'));
+    if (version !== latest.version) refuse(sm('reviewVersionOutdated', { version, latest: latest.version }));
+    if (found.row.status === 'merged') refuse(sm('versionAlreadyOnBranch'));
     return { row: found.row, latest, runs: found.runs };
   }
 
   async accept(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<ResultReview> {
     const { row, latest } = await this.#decidable(reviewId, actor, orgId, version);
-    if (row.status === 'revising') refuse('The agent is revising this version; wait for the new version');
-    if (row.status === 'accepted') refuse(`Version v${version} is already accepted`);
+    if (row.status === 'revising') refuse(sm('agentRevisingWait'));
+    if (row.status === 'accepted') refuse(sm('versionAlreadyAccepted', { version }));
     const { db } = this.#ctx;
     const updated = await db.begin(async (tx) => {
       const [r] = await tx<{ id: Id }[]>`
@@ -458,7 +458,7 @@ export class ResultReviews {
       await tx`UPDATE agent_result_versions SET status = 'accepted', decided_by = ${actor.id}, decided_at = now() WHERE id = ${latest.id}`;
       return true;
     });
-    if (!updated) refuse('The review changed in the meantime; refresh it');
+    if (!updated) refuse(sm('reviewChangedRefresh'));
     await this.#ctx.audit({ orgId, actor: { kind: 'user', id: actor.id }, action: 'agent.result.accepted', target: reviewId, data: { version, runId: latest.runId } });
     await this.#emit(reviewId);
     return (await this.get(reviewId, actor, orgId))!;
@@ -471,13 +471,13 @@ export class ResultReviews {
     input: { version: number; feedback: string; requestId?: string | undefined; comments?: readonly PromptComment[] },
   ): Promise<{ review: ResultReview; runId: Id }> {
     const comments = input.comments ?? [];
-    if (!input.feedback.trim() && !comments.length) throw new HttpError(400, 'validation_failed', 'Write what the agent should fix');
+    if (!input.feedback.trim() && !comments.length) throw new HttpError(400, 'validation_failed', sm('writeWhatAgentShouldFix'));
     const feedback = feedbackSummary(input.feedback, comments);
     const { row, latest, runs } = await this.#decidable(reviewId, actor, orgId, input.version);
-    if (row.status === 'revising') refuse('The agent is already revising this version');
+    if (row.status === 'revising') refuse(sm('agentAlreadyRevising'));
     const source = runs.find((r) => r.id === latest.runId);
-    if (!source) throw notFound('The run of this version was not found');
-    if (!this.#startRun) throw new HttpError(503, 'unavailable', 'Running agents is unavailable');
+    if (!source) throw notFound(sm('runVersionNotFound'));
+    if (!this.#startRun) throw new HttpError(503, 'unavailable', sm('runningAgentsUnavailable'));
     // "Revise" on an accepted version withdraws the acceptance: the next version needs a new one
     const claimed = await this.#ctx.db.begin(async (tx) => {
       const [r] = await tx<{ id: Id }[]>`
@@ -488,7 +488,7 @@ export class ResultReviews {
       if (r) await tx`UPDATE agent_result_versions SET status = 'pending', decided_by = NULL, decided_at = NULL WHERE id = ${latest.id} AND status = 'accepted'`;
       return Boolean(r);
     });
-    if (!claimed) refuse('The review changed in the meantime; refresh it');
+    if (!claimed) refuse(sm('reviewChangedRefresh'));
     let runId: Id;
     try {
       ({ runId } = await this.#startRun({
@@ -524,15 +524,14 @@ export class ResultReviews {
   async merge(reviewId: Id, actor: ReviewActor, orgId: Id, version: number): Promise<ResultReview> {
     const { row, latest } = await this.#decidable(reviewId, actor, orgId, version);
     const versionCount = latest.version;
-    if (!canMergeResult({ status: row.status, acceptedVersion: row.acceptedVersion, latestVersion: versionCount }))
-      refuse('First accept the latest version ("Accept this version"); only an accepted result can be saved on the branch');
+    if (!canMergeResult({ status: row.status, acceptedVersion: row.acceptedVersion, latestVersion: versionCount })) refuse(sm('acceptLatestFirst'));
     const { db } = this.#ctx;
     const [active] = await db<{ id: Id }[]>`SELECT id FROM agent_runs WHERE cwd = ${row.workspace} AND status IN ${db(ACTIVE_RUN_STATUSES)} LIMIT 1`;
-    if (active) refuse('The agent is working in this working directory now; wait until it finishes');
-    if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'gone', 'The working directory of this task no longer exists');
+    if (active) refuse(sm('agentWorkingInDirectory'));
+    if (!this.#git.isRepository(row.workspace)) throw new HttpError(410, 'gone', sm('workingDirectoryTaskNoLongerExists'));
     const merged = await this.#locked(row.workspace, async () => {
       const now = await this.#git.snapshot(row.workspace);
-      if (now.tree !== latest.treeSha) refuse('The files in the working directory changed since the accepted version; ask the agent for a new version or revert the changes');
+      if (now.tree !== latest.treeSha) refuse(sm('workingDirectoryChanged'));
       const message = `${row.agentName}: result v${version} (accepted by ${actor.name})\n\nHive5 result review ${reviewId}`;
       const commit = await this.#git.commitToBranch(row.workspace, { tree: latest.treeSha, message });
       const origin = await this.#git.originUrl(row.workspace);

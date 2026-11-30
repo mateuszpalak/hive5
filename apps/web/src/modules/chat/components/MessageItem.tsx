@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { AlarmClock, BookmarkPlus, CircleStop, Copy, CornerDownRight, Gauge, ListChecks, ListTodo, MessageSquareReply, MoreHorizontal, PauseCircle, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import type { Id } from '@hive/contracts';
-import { HandoffButton, ModuleSlot, useServerCapability, useSession } from '@/shell';
+import { HandoffButton, ModuleSlot, systemMessageBody, useServerCapability, useSession } from '@/shell';
 import { ChatProfileLink } from './ProfileLink';
 import { Avatar, Button, cn, Menu, type MenuItem } from '@/ui';
 import { fullDateLabel, replyLabel, timeLabel, type NameLookup } from '../format';
@@ -251,7 +251,7 @@ export const MessageItem = memo(function MessageItem({
             {timeLabel(m.createdAt)}
           </span>
           <div className="min-w-0 flex-1" data-chat-part="content">
-            <MessageBody body={m.body} className="text-sm text-muted" />
+            <MessageBody body={systemMessageBody(m)} className="text-sm text-muted" />
             {!preview && <MessageCards m={m} />}
           </div>
         </div>

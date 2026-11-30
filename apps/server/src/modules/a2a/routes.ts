@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Id } from '@hive/contracts';
-import { forbidden, notFound, type ModuleContext } from '../../sdk.ts';
+import { forbidden, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import * as repo from './repo.ts';
 import type { A2AServiceImpl } from './service.ts';
 
@@ -20,7 +20,7 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
 
   const ownRemote = async (id: Id, userId: Id) => {
     const agent = await service.remote.get(id);
-    if (!agent) throw notFound('Remote agent not found');
+    if (!agent) throw notFound(sm('remoteAgentNotFound'));
     await ctx.auth.assertOrgRole(userId, agent.orgId);
     return agent;
   };
@@ -31,14 +31,14 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
   ctx.app.put('/exposures/:agentId', admin, async (req) => {
     const { agentId } = agentParams.parse(req.params);
     const agent = await ctx.services.agents.getAgent(agentId);
-    if (!agent || agent.orgId !== ctx.auth.org(req).id) throw notFound('Agent not found');
+    if (!agent || agent.orgId !== ctx.auth.org(req).id) throw notFound(sm('agentNotFound'));
     return { agent: await service.setExposure(agentId, ctx.auth.user(req).id, req.body ?? {}) };
   });
 
   ctx.app.get('/exposures/:agentId/card', member, async (req) => {
     const { agentId } = agentParams.parse(req.params);
     const agent = await ctx.services.agents.getAgent(agentId);
-    if (!agent || agent.orgId !== ctx.auth.org(req).id) throw notFound('Agent not found');
+    if (!agent || agent.orgId !== ctx.auth.org(req).id) throw notFound(sm('agentNotFound'));
     return { card: await service.previewCard(agentId) };
   });
 
@@ -111,7 +111,7 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
     const user = ctx.auth.user(req);
     await ownRemote(id, user.id);
     const all = (req.query as Record<string, unknown>)['all'] === '1';
-    if (all && ctx.auth.org(req).role === 'member') throw forbidden('Only admins see all tasks');
+    if (all && ctx.auth.org(req).role === 'member') throw forbidden(sm('onlyAdminsSeeAllTasks'));
     return { tasks: await service.remote.listTasks(id, all ? undefined : user.id, 50) };
   });
 
@@ -119,7 +119,7 @@ export function registerRoutes(ctx: ModuleContext, service: A2AServiceImpl): voi
     const { id } = idParams.parse(req.params);
     const user = ctx.auth.user(req);
     const task = await repo.getRemoteTask(ctx.db, id);
-    if (!task) throw notFound('Task not found');
+    if (!task) throw notFound(sm('taskNotFound'));
     if (task.actingUserId !== user.id) await ctx.auth.assertOrgRole(user.id, task.orgId, 'admin');
     return { task };
   });

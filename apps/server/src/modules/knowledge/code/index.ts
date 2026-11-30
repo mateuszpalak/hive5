@@ -14,7 +14,7 @@ import type {
   SearchMode,
 } from '@hive/contracts';
 import type { ModuleContext, Queryable } from '../../../sdk.ts';
-import { badRequest, forbidden, notFound } from '../../../sdk.ts';
+import { badRequest, forbidden, notFound, sm } from '../../../sdk.ts';
 import { canRead, type Viewer } from '../access.ts';
 import { prefixTsQuery } from '../text.ts';
 import type { SemanticIndex } from '../semantic/index.ts';
@@ -165,15 +165,15 @@ export function createCodeIndex(
     const lower = r.toLowerCase();
     const matches = UUID_RE.test(r) ? repos.filter((x) => x.id === lower) : r.includes('/') ? repos.filter((x) => x.githubRepo?.toLowerCase() === lower) : repos.filter((x) => x.slug === lower);
     if (matches.length === 1) return matches[0]!;
-    if (matches.length === 0) throw notFound(`There is no repository "${r.slice(0, 120)}"${projectId ? ' in this project' : ''}`);
-    throw badRequest(`Repository "${r.slice(0, 120)}" is in several projects; give the project (projectId)`);
+    if (matches.length === 0) throw notFound(projectId ? sm('noRepositoryNamedInProject', { name: r.slice(0, 120) }) : sm('noRepositoryNamed', { name: r.slice(0, 120) }));
+    throw badRequest(sm('repositoryInSeveralProjects', { name: r.slice(0, 120) }));
   }
 
   /** `repoId` / `repo` of a search or read input → one repository id (undefined = no repository filter). */
   async function repoFilter(input: { orgId: Id; projectId?: Id; repoId?: Id; repo?: string }): Promise<Id | undefined> {
     if (input.repoId) {
       const repo = await ctx.identity.getProjectRepo(input.repoId);
-      if (!repo || repo.orgId !== input.orgId || (input.projectId && repo.projectId !== input.projectId)) throw notFound('No such repository');
+      if (!repo || repo.orgId !== input.orgId || (input.projectId && repo.projectId !== input.projectId)) throw notFound(sm('noSuchRepository'));
       return repo.id;
     }
     if (input.repo?.trim()) return (await resolveRepoRef(input.orgId, input.repo, input.projectId)).id;
@@ -515,7 +515,7 @@ export function createCodeIndex(
   async function assertAccess(actor: Actor, orgId: Id, actingUserId?: Id): Promise<void> {
     const viewer = await resolveViewer(actor, orgId, actingUserId);
     // code of a project is as visible as the project's documents: every org member and agent
-    if (!canRead({ orgId, scopeKind: 'project', userId: null, agentId: null }, viewer)) throw forbidden('You are not a member of this organization');
+    if (!canRead({ orgId, scopeKind: 'project', userId: null, agentId: null }, viewer)) throw forbidden(sm('notMemberOrganization'));
   }
 
   async function search(input: CodeSearchInput): Promise<CodeSearchResult> {
@@ -633,7 +633,7 @@ export function createCodeIndex(
     await assertAccess(input.viewer, input.orgId, input.actingUserId);
     const path = input.path.replace(/^\/+/, '');
     const repoId = await repoFilter(input);
-    if (!repoId && !input.projectId) throw badRequest('Give the project or the file repository');
+    if (!repoId && !input.projectId) throw badRequest(sm('giveProjectFileRepository'));
     // with only a project: its primary repository first, then the others (by position)
     const [file] = await db<{ repoId: Id; projectId: Id; language: string; commit: string | null; source: string }[]>`
       SELECT f.repo_id, f.project_id, f.language, r.indexed_commit AS commit, r.source

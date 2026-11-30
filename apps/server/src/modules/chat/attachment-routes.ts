@@ -4,7 +4,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ATTACHMENT_FORCE_DOWNLOAD_MIME_RE, ATTACHMENTS_PER_MESSAGE_MAX, uploadAttachmentFieldsSchema, type Attachment } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, HttpError, notFound, unauthorized } from '../../sdk.ts';
+import { badRequest, HttpError, notFound, unauthorized, sm } from '../../sdk.ts';
 import { CHAT_FILES_NS, type AttachmentRow, type ChatAttachments } from './attachments.ts';
 
 const uuid = z.string().uuid();
@@ -69,7 +69,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
   app.post('/attachments', { ...member, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
     const org = auth.org(req);
     const user = auth.user(req);
-    if (!req.isMultipart()) throw badRequest('Send the file as multipart/form-data (field "file")');
+    if (!req.isMultipart()) throw badRequest(sm('sendFileMultipartFormDataField'));
     const query = uploadAttachmentFieldsSchema.parse(req.query ?? {});
     let channelId: string | null = query.channelId ?? null;
     let attachment: Attachment | null = null;
@@ -81,7 +81,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
         }
         if (part.fieldname !== 'file' || attachment) {
           part.file.resume();
-          if (attachment) throw badRequest('One file per request');
+          if (attachment) throw badRequest(sm('oneFilePerRequest'));
           continue;
         }
         await attachments.assertCanUpload(user.id, org.id, channelId);
@@ -91,11 +91,11 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
       if (err instanceof HttpError || err instanceof z.ZodError) throw err;
       // busboy / @fastify/multipart parse errors (malformed body, limits)
       const e = err as { statusCode?: number; message?: string };
-      if (e.statusCode === 413) throw new HttpError(413, 'file_too_large', 'The file is too large');
-      if ((e.statusCode && e.statusCode < 500) || /multipart|boundary|part/i.test(e.message ?? '')) throw badRequest('Invalid form data (multipart)');
+      if (e.statusCode === 413) throw new HttpError(413, 'file_too_large', sm('fileTooLarge'));
+      if ((e.statusCode && e.statusCode < 500) || /multipart|boundary|part/i.test(e.message ?? '')) throw badRequest(sm('invalidFormDataMultipart'));
       throw err;
     }
-    if (!attachment) throw badRequest('No file in the request (field "file")');
+    if (!attachment) throw badRequest(sm('noFileRequestFieldFile'));
     reply.code(201);
     return { attachment };
   });
@@ -127,7 +127,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     const { id } = z.object({ id: uuid }).parse(req.params);
     const { download, thumb } = z.object({ download: z.boolean().default(false), thumb: z.boolean().default(false) }).parse(req.body ?? {});
     const row = await attachments.forDownload(id, user.id);
-    if (thumb && !row.hasThumbnail) throw notFound('No preview');
+    if (thumb && !row.hasThumbnail) throw notFound(sm('noPreview'));
     const path = `/api/chat/attachments/${row.id}/${encodeURIComponent(row.name)}`;
     const signed = attachments.files.signUrl(path);
     const extra = download ? '&download=1' : thumb ? '&thumb=1' : '';
@@ -154,9 +154,9 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     reply.header('vary', 'cookie, authorization');
 
     if (opts.thumb) {
-      if (!row.hasThumbnail) throw notFound('No preview');
+      if (!row.hasThumbnail) throw notFound(sm('noPreview'));
       const thumb = await files.thumbnail(CHAT_FILES_NS, row.sha256);
-      if (!thumb) throw notFound('No preview');
+      if (!thumb) throw notFound(sm('noPreview'));
       const etag = `"${row.sha256}-t"`;
       reply.header('etag', etag);
       if (req.headers['if-none-match'] === etag) return reply.code(304).send();
@@ -166,7 +166,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     }
 
     const size = await files.size(CHAT_FILES_NS, row.sha256);
-    if (size === null) throw new HttpError(410, 'gone', 'The file is no longer available');
+    if (size === null) throw new HttpError(410, 'gone', sm('fileNoLongerAvailable'));
     const etag = `"${row.sha256}"`;
     reply.header('etag', etag);
     reply.header('accept-ranges', 'bytes');
@@ -182,7 +182,7 @@ export async function registerAttachmentRoutes(ctx: ModuleContext, attachments: 
     const range = parseRange(typeof req.headers.range === 'string' ? req.headers.range : undefined, size);
     if (range === 'invalid') {
       reply.header('content-range', `bytes */${size}`);
-      throw new HttpError(416, 'range_not_satisfiable', 'Invalid range');
+      throw new HttpError(416, 'range_not_satisfiable', sm('invalidRange'));
     }
     if (range) {
       reply.code(206);

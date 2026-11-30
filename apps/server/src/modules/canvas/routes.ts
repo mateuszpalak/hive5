@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CANVAS_CONFLICT_CODE, canvasPublishBodySchema, canvasRestoreBodySchema, canvasSetBodySchema, type CanvasWriteResult } from '@hive/contracts';
 import type { ModuleContext } from '../../sdk.ts';
-import { HttpError } from '../../sdk.ts';
+import { HttpError, sm } from '../../sdk.ts';
 import type { CanvasServiceImpl } from './service.ts';
 
 /**
@@ -22,13 +22,13 @@ export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): v
   const context = async (req: Parameters<typeof auth.user>[0]) => {
     const user = auth.user(req);
     const org = auth.org(req);
-    if (!(await canvas.orgEnabled(org.id))) throw new HttpError(403, 'feature_disabled', 'The channel document is turned off in this organization');
+    if (!(await canvas.orgEnabled(org.id))) throw new HttpError(403, 'feature_disabled', sm('channelDocumentTurnedOffOrganization'));
     return { user, org };
   };
 
   const written = (res: CanvasWriteResult) => {
     if (!res.ok) {
-      throw new HttpError(409, CANVAS_CONFLICT_CODE, `The document was changed in the meantime (current version: ${res.conflict.current.revision})`, res.conflict);
+      throw new HttpError(409, CANVAS_CONFLICT_CODE, sm('documentChangedMeantimeCurrentVersion', { revision: res.conflict.current.revision }), res.conflict);
     }
     return { canvas: res.canvas };
   };
@@ -71,7 +71,7 @@ export function registerRoutes(ctx: ModuleContext, canvas: CanvasServiceImpl): v
     const { user, org } = await context(req);
     await canvas.assertRead(user.id, channelId, org.id);
     const rev = await canvas.getRevision(channelId, revision);
-    if (!rev) throw new HttpError(404, 'not_found', `Version ${revision} does not exist`);
+    if (!rev) throw new HttpError(404, 'not_found', sm('versionDoesNotExist', { revision }));
     return { revision: rev };
   });
 

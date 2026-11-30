@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { SESSION_COOKIE, authExchangeBodySchema, devLoginBodySchema, type AuthConfigResponse, type AuthTokenResponse, type SessionClient, type User } from '@hive/contracts';
+import { SESSION_COOKIE, authExchangeBodySchema, devLoginBodySchema, type AuthConfigResponse, type AuthTokenResponse, type SessionClient, type User, sm } from '@hive/contracts';
 import { isEmailAllowed, type HiveConfig } from '../config.ts';
 import type { Db } from '../db.ts';
 import { badRequest, HttpError, notFound, unauthorized } from '../errors.ts';
@@ -136,15 +136,15 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
   }));
 
   app.get('/auth/google/start', strictLimit, async (req, reply) => {
-    if (!google) throw new HttpError(503, 'google_disabled', 'Google login is not configured');
+    if (!google) throw new HttpError(503, 'google_disabled', sm('googleLoginNotConfigured'));
     const q = startQuerySchema.parse(req.query);
     let redirect: string | null = null;
     if (q.client !== 'web') {
       // codes for native clients travel through hive5:// (any local app can register it) or a
       // loopback port: without a PKCE challenge an interceptor could redeem them
-      if (!q.challenge) throw badRequest('Missing challenge parameter (PKCE); update the Hive5 app');
+      if (!q.challenge) throw badRequest(sm('pkceChallengeMissing'));
       if (!q.redirect || !isAllowedNativeRedirect(q.redirect)) {
-        throw badRequest(`Return address not allowed (allowed: ${APP_SCHEME}://… or http://127.0.0.1:<port>)`);
+        throw badRequest(sm('returnAddressNotAllowedAllowedHttp', { APP_SCHEME }));
       }
       redirect = q.redirect;
     }
@@ -226,7 +226,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
   app.post('/auth/exchange', strictLimit, async (req): Promise<AuthTokenResponse> => {
     const body = authExchangeBodySchema.parse(req.body);
     const consumed = await sessions.consumeAuthCode(body.code, body.verifier);
-    if (!consumed) throw unauthorized('The login code is invalid or expired');
+    if (!consumed) throw unauthorized(sm('loginCodeInvalidExpired'));
     const user = await identity.getUser(consumed.userId);
     if (!user) throw unauthorized();
     const { token, session } = await issueSession(req, user.id, consumed.client);
@@ -239,7 +239,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesD
       const body = devLoginBodySchema.parse(req.body ?? {});
       const user = await identity.upsertUser({ email: body.email, ...(body.name ? { name: body.name } : {}) });
       const membership = await identity.ensureMembership(user.id, { allowFallback: true });
-      if (!membership) throw new HttpError(403, 'forbidden', `The account ${user.email} has no access to this Hive5 server`);
+      if (!membership) throw new HttpError(403, 'forbidden', sm('accountNoAccessHive5Server', { email: user.email }));
       await announceJoined(membership);
       await writeAudit(db, { orgId: membership.org.id, actor: { kind: 'user', id: user.id }, action: 'auth.login', data: { client: body.client, method: 'dev' }, ip: req.ip });
       const { token, session } = await issueSession(req, user.id, body.client);

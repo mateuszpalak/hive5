@@ -10,6 +10,7 @@ import {
   type ProjectRepoSourceKind,
   type ProjectSettings,
   type UpdateProjectRepoBody,
+  sm,
 } from '@hive/contracts';
 import type { Db, Queryable } from './db.ts';
 import { badRequest, conflict, notFound } from './errors.ts';
@@ -148,17 +149,17 @@ export class ProjectRepos {
         return { repo: repo!, project: updated, repos: await listProjectRepos(tx, project.id) };
       });
     } catch (err) {
-      if (uniqueViolation(err)) throw conflict(`A repository with the identifier "${slug}" is already in this project`);
+      if (uniqueViolation(err)) throw conflict(sm('repositoryIdentifierAlreadyProject', { slug }));
       throw err;
     }
   }
 
   async update(project: Project, repoId: Id, body: UpdateProjectRepoBody): Promise<RepoChange & { repo: ProjectRepo }> {
-    if (Object.keys(body).length === 0) throw badRequest('No changes');
+    if (Object.keys(body).length === 0) throw badRequest(sm('noChanges'));
     try {
       return await this.#db.begin(async (tx) => {
         const [current] = await tx.unsafe<ProjectRepo[]>(`SELECT ${REPO_COLS} FROM project_repos WHERE id = $1 AND project_id = $2 FOR UPDATE`, [repoId, project.id]);
-        if (!current) throw notFound('Repository not found');
+        if (!current) throw notFound(sm('repositoryNotFound'));
         const sourceKind = body.sourceKind ?? current.sourceKind;
         const source = body.source?.trim() ?? current.source;
         const err = projectRepoSourceError(sourceKind, source);
@@ -189,7 +190,7 @@ export class ProjectRepos {
         return { repo: repo!, project: updated, repos: await listProjectRepos(tx, project.id) };
       });
     } catch (err) {
-      if (uniqueViolation(err)) throw conflict(`A repository with the identifier "${body.slug ?? ''}" is already in this project`);
+      if (uniqueViolation(err)) throw conflict(sm('repositoryIdentifierAlreadyProject', { slug: body.slug ?? '' }));
       throw err;
     }
   }
@@ -198,7 +199,7 @@ export class ProjectRepos {
   async remove(project: Project, repoId: Id): Promise<RepoChange & { repo: ProjectRepo }> {
     return this.#db.begin(async (tx) => {
       const [repo] = await tx.unsafe<ProjectRepo[]>(`DELETE FROM project_repos WHERE id = $1 AND project_id = $2 RETURNING ${REPO_COLS}`, [repoId, project.id]);
-      if (!repo) throw notFound('Repository not found');
+      if (!repo) throw notFound(sm('repositoryNotFound'));
       await ensurePrimary(tx, project.id);
       const updated = await mirrorPrimary(tx, project.id);
       return { repo, project: updated, repos: await listProjectRepos(tx, project.id) };

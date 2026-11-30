@@ -1,6 +1,6 @@
 import type { AutomationsService, Id, JsonObject, OrgRole } from '@hive/contracts';
 import { roleAtLeast } from '@hive/contracts';
-import { badRequest, forbidden, notFound, type ModuleContext } from '../../sdk.ts';
+import { badRequest, forbidden, notFound, type ModuleContext, sm } from '../../sdk.ts';
 import { fetchCiChecks } from './ci-checks.ts';
 import type { AutomationEngine } from './engine.ts';
 import type { Integrations } from './integrations.ts';
@@ -48,18 +48,19 @@ export function createAutomationsService(deps: {
   ): Promise<void> {
     if (input.projectId) {
       const project = await ctx.identity.getProject(input.projectId);
-      if (!project || project.orgId !== orgId) throw badRequest('The project does not belong to this organization');
+      if (!project || project.orgId !== orgId) throw badRequest(sm('projectDoesNotBelongOrganization'));
     }
-    if (input.ownerId && !(await ctx.identity.getOrgRole(input.ownerId, orgId))) throw badRequest('The owner must be a member of the organization');
+    if (input.ownerId && !(await ctx.identity.getOrgRole(input.ownerId, orgId))) throw badRequest(sm('ownerMustMemberOrganization'));
     const trigger = input.trigger;
     if (trigger?.kind === 'webhook' || trigger?.kind === 'poll') {
       const available = integrations.availableApps().some((a) => a.slug === trigger.source);
-      if (!available && !KNOWN_SOURCES.has(trigger.source)) throw badRequest(`Unknown ${trigger.kind === 'poll' ? 'polling' : 'webhook'} source: ${trigger.source}`);
+      if (!available && !KNOWN_SOURCES.has(trigger.source))
+        throw badRequest(trigger.kind === 'poll' ? sm('unknownPollingSource', { source: trigger.source }) : sm('unknownWebhookSource', { source: trigger.source }));
     }
     for (const action of input.actions ?? []) {
       if (action.kind === 'create_task' && /^[0-9a-f-]{36}$/i.test(action.projectId)) {
         const project = await ctx.identity.getProject(action.projectId);
-        if (!project || project.orgId !== orgId) throw badRequest('The task project does not belong to this organization');
+        if (!project || project.orgId !== orgId) throw badRequest(sm('taskProjectDoesNotBelongOrganization'));
       }
       const channelRef = action.kind === 'post_message' ? action.channelId : action.kind === 'run_agent' ? (action.postToChannelId ?? '') : '';
       if (/^[0-9a-f-]{36}$/i.test(channelRef)) {
@@ -67,17 +68,17 @@ export function createAutomationsService(deps: {
         const chat = ctx.services.optional('chat');
         const channel = chat ? await chat.getChannel(channelRef).catch(() => null) : null;
         if (!chat || !channel || channel.orgId !== orgId || !(await chat.canWrite(effectiveOwnerId, channelRef))) {
-          throw badRequest('The automation owner cannot write in the chosen channel');
+          throw badRequest(sm('automationOwnerCannotWriteChosenChannel'));
         }
       }
       if (action.kind === 'run_agent' && action.agentId) {
         const agents = ctx.services.optional('agents');
         const agent = agents ? await agents.getAgent(action.agentId).catch(() => null) : undefined;
-        if (agent === null || (agent && agent.orgId !== orgId)) throw badRequest('The chosen agent does not exist in this organization');
+        if (agent === null || (agent && agent.orgId !== orgId)) throw badRequest(sm('chosenAgentDoesNotExistOrganization'));
       }
     }
     if (!input.projectId && input.trigger?.kind === 'schedule' && input.actions?.some((a) => a.kind === 'create_task' && !a.projectId)) {
-      throw badRequest('A scheduled task needs a project; choose the project of the automation or the action');
+      throw badRequest(sm('scheduledTaskNeedsProjectChooseProject'));
     }
   }
 
@@ -96,9 +97,9 @@ export function createAutomationsService(deps: {
 
     async createAutomation(orgId: Id, input: AutomationInput, actingUserId: Id): Promise<AutomationDef> {
       const actingRole = await role(actingUserId, orgId);
-      if (!actingRole) throw forbidden('You are not a member of this organization');
+      if (!actingRole) throw forbidden(sm('notMemberOrganization'));
       const ownerId = input.ownerId ?? actingUserId;
-      if (ownerId !== actingUserId && !roleAtLeast(actingRole, 'admin')) throw forbidden('Only an admin can set another owner');
+      if (ownerId !== actingUserId && !roleAtLeast(actingRole, 'admin')) throw forbidden(sm('onlyAdminSetAnotherOwner'));
       const trigger = normalizeTrigger(input.trigger);
       await validateRefs(orgId, { projectId: input.projectId, trigger, actions: input.actions, ownerId }, ownerId);
       const automation = await repo.insert({
@@ -122,11 +123,11 @@ export function createAutomationsService(deps: {
 
     async update(id, patch, actingUserId) {
       const current = await repo.get(id);
-      if (!current) throw notFound('Automation not found');
+      if (!current) throw notFound(sm('automationNotFound'));
       await service.assertCanEdit(current, actingUserId);
       if (patch.ownerId && patch.ownerId !== current.ownerId && patch.ownerId !== actingUserId) {
         const r = await role(actingUserId, current.orgId);
-        if (!r || !roleAtLeast(r, 'admin')) throw forbidden('Only an admin can set another owner');
+        if (!r || !roleAtLeast(r, 'admin')) throw forbidden(sm('onlyAdminSetAnotherOwner'));
       }
       const trigger = patch.trigger ? normalizeTrigger(patch.trigger) : undefined;
       const merged = {
@@ -145,7 +146,7 @@ export function createAutomationsService(deps: {
         ...(patch.actions !== undefined ? { actions: patch.actions } : {}),
         ...(trigger ? { trigger } : {}),
       });
-      if (!updated) throw notFound('Automation not found');
+      if (!updated) throw notFound(sm('automationNotFound'));
       await sync(updated);
       await ctx.audit({ orgId: updated.orgId, actor: { kind: 'user', id: actingUserId }, action: 'automations.updated', target: id, data: { fields: Object.keys(patch) } });
       await ctx.bus.emit('automation.updated', { automation: updated }, { audience: { org: updated.orgId } });
@@ -154,7 +155,7 @@ export function createAutomationsService(deps: {
 
     async remove(id, actingUserId) {
       const current = await repo.get(id);
-      if (!current) throw notFound('Automation not found');
+      if (!current) throw notFound(sm('automationNotFound'));
       if (actingUserId) await service.assertCanEdit(current, actingUserId);
       await repo.delete(id);
       scheduler.remove(id);
@@ -165,11 +166,11 @@ export function createAutomationsService(deps: {
 
     async assertCanEdit(automation, userId) {
       const r = await role(userId, automation.orgId);
-      if (!r) throw forbidden('You are not a member of this organization');
+      if (!r) throw forbidden(sm('notMemberOrganization'));
       // not the creator: after an admin hands the automation to someone else, it runs on *their*
       // account (agents, memories); only the current owner or an admin may change or run it
       if (automation.ownerId === userId || roleAtLeast(r, 'admin')) return;
-      throw forbidden('Only the automation owner or an admin can change it');
+      throw forbidden(sm('onlyAutomationOwnerAdminChange'));
     },
 
     async getAutomation(id) {
@@ -183,11 +184,11 @@ export function createAutomationsService(deps: {
 
     async runNow(id, input) {
       const automation = await repo.get(id);
-      if (!automation) throw notFound('Automation not found');
+      if (!automation) throw notFound(sm('automationNotFound'));
       await service.assertCanEdit(automation, input.actingUserId);
       const payload: JsonObject = { ...(input.payload ?? {}), manual: true, startedBy: input.actingUserId };
       const runId = await engine.start(automation, { triggerKind: 'manual', triggerEvent: null, payload, skipDedupe: true, actingUserId: input.actingUserId });
-      if (!runId) throw badRequest('Could not run the automation');
+      if (!runId) throw badRequest(sm('couldNotRunAutomation'));
       return { runId };
     },
 

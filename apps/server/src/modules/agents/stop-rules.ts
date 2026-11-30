@@ -12,7 +12,7 @@ import {
 } from '@hive/contracts';
 import { z } from 'zod';
 import type { ModuleContext } from '../../sdk.ts';
-import { badRequest, conflict, notFound } from '../../sdk.ts';
+import { badRequest, conflict, notFound, sm } from '../../sdk.ts';
 import { capabilitiesFor } from './policy.ts';
 
 /**
@@ -128,13 +128,13 @@ export function createStopRules(ctx: ModuleContext) {
       const projectId = body.projectId ?? null;
       if (projectId) {
         const [project] = await db<{ orgId: Id }[]>`SELECT org_id FROM projects WHERE id = ${projectId}`;
-        if (!project || project.orgId !== orgId) throw notFound('Project not found');
+        if (!project || project.orgId !== orgId) throw notFound(sm('projectNotFound'));
       }
       const [row] = await db<StopRuleRow[]>`
         INSERT INTO agent_stop_rules (org_id, project_id, label, pattern, description, created_by)
         VALUES (${orgId}, ${projectId}, ${body.label}, ${pattern}, ${body.description || null}, ${userId})
         ON CONFLICT DO NOTHING RETURNING *`;
-      if (!row) throw conflict('Such a stop rule already exists');
+      if (!row) throw conflict(sm('suchStopRuleAlreadyExists'));
       cache.delete(orgId);
       await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'agent.stop_rule.created', target: row.id, data: { label: row.label, pattern: row.pattern, projectId } });
       return toRule(row);
@@ -144,7 +144,7 @@ export function createStopRules(ctx: ModuleContext) {
       const [row] = await db<StopRuleRow[]>`
         UPDATE agent_stop_rules SET revoked_at = now(), revoked_by = ${userId}
         WHERE id = ${id} AND org_id = ${orgId} AND revoked_at IS NULL RETURNING *`;
-      if (!row) throw notFound('Stop rule not found');
+      if (!row) throw notFound(sm('stopRuleNotFound'));
       cache.delete(orgId);
       await ctx.audit({ orgId, actor: { kind: 'user', id: userId }, action: 'agent.stop_rule.revoked', target: id, data: { label: row.label, pattern: row.pattern, projectId: row.projectId } });
       return toRule(row);

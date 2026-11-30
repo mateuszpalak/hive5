@@ -1,4 +1,5 @@
 import { libMessages } from './messages';
+import { serverMessageText } from './server.messages';
 import { apiErrorBodySchema, isApiErrorCode, type ApiErrorCode } from '@hive/contracts';
 
 /**
@@ -157,7 +158,8 @@ export interface ParsedApiError {
 }
 
 /**
- * Parse the body of a failed response. Known codes keep the server's (Polish) message; a code
+ * Parse the body of a failed response. A known message key (PLQ-485) is translated, otherwise the
+ * server's (English) message is kept; a code
  * from a newer server becomes `unknown` and keeps its message, so nothing breaks; a missing or
  * malformed body falls back to the status.
  */
@@ -167,7 +169,9 @@ export function parseApiError(status: number, data: unknown): ParsedApiError {
     const code = STATUS_CODES[status] ?? 'unknown';
     return { code, rawCode: null, message: errorCodeMessage(code), details: undefined };
   }
-  const { code: rawCode, message, details } = parsed.data.error;
+  const { code: rawCode, message, details, key, params } = parsed.data.error;
   const code: ErrorCode = isApiErrorCode(rawCode) ? rawCode : 'unknown';
-  return { code, rawCode, message: message.trim() || errorCodeMessage(code), details };
+  // PLQ-485 (D42): a message key the client knows is shown in the active language; otherwise the server text
+  const text = message.trim() ? serverMessageText(key, params, message) : errorCodeMessage(code);
+  return { code, rawCode, message: text, details };
 }

@@ -9,15 +9,14 @@ import {
   type ChainBrakeStatus,
   type ChainStep,
   type DashboardDecision,
-  type HiveNotification,
   type Id,
   type OrgRole,
   type ProviderLimits,
   type ProvidersService,
 } from '@hive/contracts';
 import { randomUUID } from 'node:crypto';
-import type { ModuleContext, Queryable } from '../../sdk.ts';
-import { conflict, forbidden, notFound } from '../../sdk.ts';
+import type { ModuleContext, Queryable, Localizable } from '../../sdk.ts';
+import { conflict, forbidden, notFound, sm, renderLocalizable } from '../../sdk.ts';
 
 /**
  * F12: the autonomy brake of agent ↔ agent chains (packages/contracts/src/limit-guard.ts).
@@ -207,12 +206,12 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
     await ctx.bus.emit('agent.chain_brake.changed', { brake }, { audience: [{ channel: brake.channelId }, { users: [brake.payerId] }] });
   }
 
-  async function notify(userId: Id, n: Pick<HiveNotification, 'title' | 'body' | 'link'>): Promise<void> {
-    await ctx.bus.emit(
-      'notification',
-      { notification: { id: randomUUID(), kind: 'approval', title: n.title, body: n.body, link: n.link, createdAt: new Date().toISOString() } },
-      { audience: { users: [userId] } },
-    );
+  /** PLQ-485 (D42): title and body in the recipient's language */
+  async function notify(userId: Id, n: { title: Localizable; body: Localizable; link: string }): Promise<void> {
+    const locale = await ctx.identity.localeOf(userId);
+    const title = renderLocalizable(locale, n.title);
+    const body = renderLocalizable(locale, n.body);
+    await ctx.bus.emit('notification', { notification: { id: randomUUID(), kind: 'approval', title, body, link: n.link, createdAt: new Date().toISOString() } }, { audience: { users: [userId] } });
   }
 
   return {
@@ -273,8 +272,11 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
       const chat = ctx.services.optional('chat');
       const channel = chat ? await chat.getChannel(input.channelId).catch(() => null) : null;
       await notify(input.payerId, {
-        title: `Agents have been talking to each other for ${runCount} steps`,
-        body: `${brake.pendingAgentNames.join(', ')} ${brake.pendingAgentNames.length > 1 ? 'are' : 'is'} waiting for your decision${channel && (channel.kind === 'public' || channel.kind === 'private') ? ` in #${channel.name}` : ''}.`,
+        title: sm('notify.chainSteps', { count: runCount }),
+        body:
+          channel && (channel.kind === 'public' || channel.kind === 'private')
+            ? sm('notify.chainWaitingIn', { channel: channel.name, agents: brake.pendingAgentNames.join(', ') })
+            : sm('notify.chainWaiting', { agents: brake.pendingAgentNames.join(', ') }),
         // `chainBrake=<id>`: the Notice Island shows the card from the link
         link: `/chat/${input.channelId}?chainBrake=${brake.id}`,
       });
@@ -284,13 +286,13 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
 
     async decide(id: Id, userId: Id, role: OrgRole | null, action: 'continue' | 'stop'): Promise<ChainBrake> {
       const [row] = await db<BrakeRow[]>`${SELECT()} WHERE b.id = ${id}`;
-      if (!row || !role) throw notFound('Not found');
-      if (row.payerId !== userId && !roleAtLeast(role, 'admin')) throw forbidden('The chain is decided by the person whose limit the agents use, or an admin');
-      if (row.status !== 'pending') throw conflict('This decision was already made');
+      if (!row || !role) throw notFound(sm('notFound'));
+      if (row.payerId !== userId && !roleAtLeast(role, 'admin')) throw forbidden(sm('chainDecidedPersonWhoseLimitAgents'));
+      if (row.status !== 'pending') throw conflict(sm('decisionAlreadyMade'));
       const pending = await db<{ id: Id; triggerMessageId: Id; pendingAgentIds: Id[] }[]>`
         UPDATE agent_chain_brakes SET status = ${action === 'continue' ? 'continued' : 'stopped'}, decided_by = ${userId}, decided_at = now()
         WHERE chain_row_id = ${row.chainRowId} AND status = 'pending' RETURNING id, trigger_message_id, pending_agent_ids`;
-      if (!pending.length) throw conflict('This decision was already made');
+      if (!pending.length) throw conflict(sm('decisionAlreadyMade'));
       if (action === 'continue') {
         // N more agent runs from here, and as much of each provider's 5-hour window again
         const limits = await limitsFor(row.orgId, row.channelId);
@@ -388,7 +390,7 @@ export function createChainBrakes(ctx: ModuleContext, deps: { providers: Provide
           continue;
         }
         const channel = chat ? await chat.getChannel(c.channelId).catch(() => null) : null;
-        if (!channel || channel.orgId !== orgId) throw notFound('Channel not found');
+        if (!channel || channel.orgId !== orgId) throw notFound(sm('channelNotFound'));
         await q`
           INSERT INTO agent_chain_settings (org_id, channel_id, max_runs, max_five_hour_percent, updated_by)
           VALUES (${orgId}, ${c.channelId}, ${c.limits.maxRuns}, ${c.limits.maxFiveHourPercent}, ${userId})

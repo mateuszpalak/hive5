@@ -14,6 +14,7 @@ import {
   type Id,
   type PreviewFeatureDescriptor,
   type PreviewFeatureState,
+  sm,
 } from '@hive/contracts';
 import type { AuthApi } from './auth/guards.ts';
 import type { EventBus } from './bus.ts';
@@ -93,7 +94,7 @@ export async function registerFeatureRoutes(
   const { db, auth, identity, bus, service } = deps;
   const featureParam = z.object({ featureId: z.string().min(1).max(64) });
   const known = (id: string) => {
-    if (!service.list().some((d) => d.id === id)) throw notFound('Unknown feature');
+    if (!service.list().some((d) => d.id === id)) throw notFound(sm('unknownFeature'));
   };
 
   app.get('/api/features', { preHandler: auth.requireOrgRole('member') }, async (req): Promise<FeaturesResponse> => {
